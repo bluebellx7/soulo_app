@@ -195,9 +195,9 @@
     "module": "home",
     "file": "home/app-desk.html",
     "name": "应用桌面",
-    "summary": "应用图标、收藏、时间和随手记同屏。原生搜索支持语音和平台切换，向下滑可访问全部首页工具。",
+    "summary": "手机桌面式布局，集成原生搜索、收藏、时间和随手记。开启定位后可查看附近气象站实况。",
     "workId": "cf4e2870-8567-4867-aa0b-0b345b65f563",
-    "version": 1
+    "version": 2
   },
   {
     "module": "home",
