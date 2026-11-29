@@ -352,6 +352,10 @@
     const subtitle = official && (zh() ? official.subtitle : official.subtitle_en);
     if (subtitle) heading.append(el('p', 'extension-subtitle', subtitle));
     else heading.append(el('p', 'extension-subtitle', `${item.authorName} · v${item.version}`));
+    if (Number.isSafeInteger(item.installCount)) {
+      const count = new Intl.NumberFormat(zh() ? 'zh-CN' : 'en').format(item.installCount);
+      heading.append(el('p', 'market-install-count', zh() ? `${count} 次安装` : `${count} ${item.installCount === 1 ? 'install' : 'installs'}`));
+    }
     if (item.contentRating === 'teen') heading.append(el('span', 'market-pill teen', say('ratingTeen')));
     identity.append(heading);
     body.append(identity);
@@ -750,6 +754,8 @@ ${text}`;
     addMeta(say('module'), modName(work.module));
     addMeta(say('author'), work.authorName);
     addMeta(say('version'), `v${work.version}`);
+    if (Number.isSafeInteger(work.installCount))
+      addMeta(zh() ? '安装次数' : 'Installs', new Intl.NumberFormat(zh() ? 'zh-CN' : 'en').format(work.installCount));
     addMeta(say('rating'), work.contentRating === 'teen' ? say('ratingTeen') : say('ratingEveryone'));
     addMeta(say('needs'), work.minSouloVersion);
     addMeta(say('size'), formatBytes(work.packageBytes));

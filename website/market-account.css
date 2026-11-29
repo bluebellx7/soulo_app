@@ -1,0 +1,49 @@
+.custom-market-page .catalog-intro { display:flex; align-items:flex-end; justify-content:space-between; gap:1.1rem; }
+.market-account-tools,.market-account-actions { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+.market-account-tools { flex:none; }
+.market-account-tools svg { width:1.15rem; height:1.15rem; }
+.market-account-dialog { width:min(680px,calc(100% - 28px)); max-height:calc(100dvh - 30px); padding:0; border:1px solid var(--catalog-line); border-radius:20px; color:var(--catalog-ink); background:var(--catalog-paper); }
+.market-account-dialog [hidden] { display:none !important; }
+.market-account-dialog::backdrop { background:#111326ac; }
+.market-account-shell { padding:clamp(16px,4vw,27px); }
+.market-account-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.75rem; }
+.market-account-head h2 { margin:0; font-size:1.4rem; }
+.market-account-status { border:1px solid var(--catalog-line); border-radius:10px; padding:.65rem .8rem; margin:0 0 .85rem; overflow-wrap:anywhere; }
+.market-account-status[data-error] { color:var(--catalog-ink); border-color:#c26367; }
+.market-account-pane { display:grid; gap:.9rem; }
+.market-account-pane p { margin:0; color:var(--catalog-muted); }
+.market-login-tabs { display:flex; gap:.35rem; border-bottom:1px solid var(--catalog-line); }
+.market-login-tabs button { min-height:44px; border:0; color:var(--catalog-muted); border-radius:0; border-bottom:2px solid transparent; background:transparent; padding:.5rem .8rem; }
+.market-login-tabs button[aria-pressed="true"] { color:var(--catalog-ink); border-color:var(--catalog-accent); font-weight:700; }
+.market-pair-content { display:grid; grid-template-columns:152px minmax(0,1fr); align-items:center; gap:1rem; }
+.market-pair-content canvas { width:152px; height:152px; background:white; border-radius:12px; }
+.market-pair-digits { display:block; margin:.2rem 0 .45rem; font:700 1.65rem/1.1 ui-monospace,monospace; letter-spacing:.15em; color:var(--catalog-ink); }
+.market-pair-content .market-account-actions { margin-top:.75rem; }
+.market-account-form { display:grid; gap:.85rem; }
+.market-account-pane > small { color:var(--catalog-muted); }
+.market-account-field { display:grid; gap:.3rem; min-width:0; font-size:.9rem; font-weight:650; }
+.market-account-field input,.market-account-field select,.market-account-field textarea { width:100%; min-width:0; color:var(--catalog-ink); background:var(--catalog-paper); border:1px solid var(--catalog-line); border-radius:9px; padding:.66rem .75rem; font:inherit; font-weight:400; }
+.market-account-field input,.market-account-field select { min-height:43px; }
+.market-account-field textarea { min-height:140px; resize:vertical; line-height:1.5; font-family:ui-monospace,monospace; }
+.market-account-field small { color:var(--catalog-muted); font-weight:400; }
+.market-account-grid { display:grid; grid-template-columns:1fr 1fr; gap:.72rem; }
+.market-account-preview { max-width:140px; max-height:140px; object-fit:contain; display:block; border-radius:9px; }
+.market-account-history { border:1px solid var(--catalog-line); border-radius:12px; overflow:hidden; }
+.market-account-entry { display:grid; gap:.35rem; padding:.8rem .9rem; }
+.market-account-entry + .market-account-entry { border-top:1px solid var(--catalog-line); }
+.market-account-entry h3 { margin:0; font-size:1rem; overflow-wrap:anywhere; }
+.market-account-entry .market-account-actions { margin-top:.3rem; }
+.market-account-entry small,.market-install-count { color:var(--catalog-muted); }
+.market-install-count { margin:.18rem 0 0; font-size:.75rem; font-variant-numeric:tabular-nums; }
+.market-account-entry summary { cursor:pointer; }
+.market-account-entry ol { margin:.35rem 0; padding-inline-start:1.15rem; }
+.market-account-entry li { padding:.18rem 0; }
+.market-account-reason { overflow-wrap:anywhere; white-space:pre-wrap; }
+@media(max-width:700px) {
+  .custom-market-page .catalog-intro { align-items:flex-start; flex-direction:column; }
+  .market-account-tools { align-self:stretch; }
+}
+@media(max-width:420px) {
+  .market-pair-content { grid-template-columns:minmax(0,1fr); }
+  .market-account-grid { grid-template-columns:minmax(0,1fr); }
+}

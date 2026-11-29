@@ -44,17 +44,10 @@
     <script id="directory-locales" type="application/json">{"zh":{"page.title":"Soulo 自定义市场 - 首页、小组件、搜索平台与脚本扩展","page.description":"浏览用户投稿、经人工审核上架的 Soulo 首页、新标签页、小组件、搜索平台、用户脚本与浏览器扩展，在 Soulo 中预览权限并一键安装。"},"en":{"page.title":"Soulo Custom Market - Home Pages, Widgets, Search Platforms & Extensions","page.description":"Browse user-created Home pages, New Tab pages, Widgets, Search Platforms, User Scripts and Browser Extensions reviewed by hand and installed natively in Soulo."},"categories":{}}</script>
     <script src="site-ui.js?v=d3911782" defer></script>
     <script src="market-qrcode.js?v=18ae399f" defer></script>
-    <script src="custom-market.js?v=06ed38a3" defer></script>
+    <script src="custom-market.js?v=market-account-1" defer></script>
+    <script src="market-account.js?v=121f" defer></script>
+    <link rel="stylesheet" href="market-account.css?v=121f" />
 
-    <script>
-      var _hmt = _hmt || [];
-      (function() {
-        var hm = document.createElement("script");
-        hm.src = "https://hm.baidu.com/hm.js?bdc8ea6c501e6ff0d7b16dc13b09b991";
-        var s = document.getElementsByTagName("script")[0];
-        s.parentNode.insertBefore(hm, s);
-      })();
-    </script>
   </head>
   <body class="extensions-page custom-market-page">
     <a class="skip-link" href="#main-content" data-text-zh="跳到作品列表" data-text-en="Skip to works">跳到作品列表</a>
@@ -74,8 +67,17 @@
     <!-- site-nav:end -->
     <main class="catalog-wrap" id="main-content">
       <header class="catalog-intro">
+        <div class="market-heading-copy">
         <h1 data-text-zh="Soulo 自定义市场" data-text-en="Soulo Custom Market">Soulo 自定义市场</h1>
         <p data-text-zh="在 Soulo 中安装，或用 Soulo 扫码。" data-text-en="Install in Soulo or scan with Soulo.">在 Soulo 中安装，或用 Soulo 扫码。</p>
+        </div>
+        <div class="market-account-tools" aria-label="市场账号" data-label-zh="市场账号" data-label-en="Market account">
+          <button class="catalog-button" id="market-account-open" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-1.5a7 7 0 0 1 14 0V21"/></svg>
+            <span id="market-account-label">登录 / 我的投稿</span>
+          </button>
+          <button class="catalog-button primary" id="market-publish-open" type="button" data-text-zh="发布作品" data-text-en="Publish">发布作品</button>
+        </div>
       </header>
       <div class="market-categories" id="market-categories" role="tablist" aria-label="作品分类" data-label-zh="作品分类" data-label-en="Work categories"></div>
       <div class="market-controls">
@@ -102,7 +104,7 @@
         <h2 data-text-zh="在 Soulo 中安装与投稿" data-text-en="Install &amp; Publish in Soulo">在 Soulo 中安装与投稿</h2>
         <p data-text-zh="点击「在 Soulo 中安装」会拉起 Soulo 原生确认页，展示预览、版本、完整性校验及适用权限。需要 Soulo 1.2.23 或更高版本。" data-text-en="“Install in Soulo” opens a native confirmation screen showing the preview, version, integrity check and permissions. Requires Soulo 1.2.23 or later.">点击「在 Soulo 中安装」会拉起 Soulo 原生确认页，展示预览、版本、完整性校验及适用权限。需要 Soulo 1.2.23 或更高版本。</p>
         <p><span data-text-zh="尚未安装或版本过旧？" data-text-en="Need Soulo or an update?">尚未安装或版本过旧？</span> <a href="https://apps.apple.com/app/id6761165330" target="_blank" rel="noopener noreferrer" data-text-zh="前往 App Store 获取或更新 Soulo" data-text-en="Get or update Soulo on the App Store">前往 App Store 获取或更新 Soulo</a></p>
-        <p data-text-zh="想投稿自己的作品？在 Soulo 的「设置 → 个性化 → 自定义」中编辑并预览作品，点击「发布到市场」。脚本与扩展可从「脚本与扩展」长按项目推荐。审核状态见「我的投稿」。" data-text-en="Want to share your own work? Create and preview it in Soulo under Settings → Personalization → Customize, tap Publish to Market. To recommend a script or extension, long-press it in Scripts &amp; Extensions. Track reviews under My Submissions.">想投稿自己的作品？在 Soulo 的「设置 → 个性化 → 自定义」中编辑并预览作品，点击「发布到市场」。脚本与扩展可从「脚本与扩展」长按项目推荐。审核状态见「我的投稿」。</p>
+        <p data-text-zh="登录后可在网页发布作品或在 Soulo 的「自定义」中投稿。审核状态和退回原因见「我的投稿」。" data-text-en="Sign in to publish here or submit from Customize in Soulo. My submissions shows review status and feedback.">登录后可在网页发布作品或在 Soulo 的「自定义」中投稿。审核状态和退回原因见「我的投稿」。</p>
       </aside>
       <p class="catalog-attribution" data-text-zh="作品由用户提供，经人工审核后上架，但不代表 Soulo 或 DKluge 对第三方网站或内容负责。如发现违规或异常作品，可在作品详情页提交举报。" data-text-en="Works are contributed by users and listed after manual review. Soulo and DKluge are not responsible for third-party sites or content. Use Report inside any work’s detail view to flag issues.">作品由用户提供，经人工审核后上架，但不代表 Soulo 或 DKluge 对第三方网站或内容负责。如发现违规或异常作品，可在作品详情页提交举报。</p>
     </main>
@@ -111,5 +113,15 @@
     </dialog>
     <dialog class="market-dialog market-qr-dialog" id="market-qr-dialog" aria-labelledby="market-qr-title"></dialog>
     <footer class="site-footer wrap"><div><a class="footer-brand" href="./">Soulo</a><span>© 2026 DKluge</span></div><div class="footer-links"><a href="sources.html" data-i18n="sources">搜索源</a><a href="movies.html" data-i18n="movies">影视导航</a><a href="resources.html" data-i18n="resources">资源搜索</a><a href="reading.html" data-i18n="reading">阅读导航</a><a href="music.html" data-i18n="music">音乐资源</a><a href="stocks.html" data-i18n="stocks">股票导航</a><a href="https://www.dkluge.com/zh/bag" data-i18n="tools" target="_blank" rel="noopener noreferrer">在线工具</a><a href="privacy.html" data-i18n="privacy">隐私政策</a><a href="https://www.dkluge.com/contact-us" data-i18n="support">技术支持</a></div></footer>
+    <dialog class="market-account-dialog" id="market-account-dialog" aria-labelledby="market-account-title">
+      <div class="market-account-shell">
+        <header class="market-account-head">
+          <h2 id="market-account-title"></h2>
+          <button class="market-dialog-close" id="market-account-close" type="button" aria-label="关闭" data-label-zh="关闭" data-label-en="Close">×</button>
+        </header>
+        <p class="market-account-status" id="market-account-status" role="status" hidden></p>
+        <div id="market-account-body"></div>
+      </div>
+    </dialog>
   </body>
 </html>
