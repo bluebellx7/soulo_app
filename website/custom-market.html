@@ -45,8 +45,8 @@
     <script src="site-ui.js?v=d3911782" defer></script>
     <script src="market-qrcode.js?v=18ae399f" defer></script>
     <script src="custom-market.js?v=market-account-1" defer></script>
-    <script src="market-account.js?v=12b0" defer></script>
-    <link rel="stylesheet" href="market-account.css?v=121f" />
+    <script src="market-account.js?v=author-pages-1" defer></script>
+    <link rel="stylesheet" href="market-account.css?v=author-pages-1" />
 
   </head>
   <body class="extensions-page custom-market-page">
@@ -72,11 +72,11 @@
         <p data-text-zh="在 Soulo 中安装，或用 Soulo 扫码。" data-text-en="Install in Soulo or scan with Soulo.">在 Soulo 中安装，或用 Soulo 扫码。</p>
         </div>
         <div class="market-account-tools" aria-label="市场账号" data-label-zh="市场账号" data-label-en="Market account">
-          <button class="catalog-button" id="market-account-open" type="button">
+          <a class="catalog-button" href="market-submissions.html" data-market-link>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-1.5a7 7 0 0 1 14 0V21"/></svg>
-            <span id="market-account-label">登录 / 我的投稿</span>
-          </button>
-          <button class="catalog-button primary" id="market-publish-open" type="button" data-text-zh="发布作品" data-text-en="Publish">发布作品</button>
+            <span data-text-zh="我的投稿" data-text-en="My submissions">我的投稿</span>
+          </a>
+          <a class="catalog-button primary" href="market-publish.html" data-market-link data-text-zh="发布作品" data-text-en="Publish">发布作品</a>
         </div>
       </header>
       <div class="market-categories" id="market-categories" role="tablist" aria-label="作品分类" data-label-zh="作品分类" data-label-en="Work categories"></div>
@@ -113,15 +113,5 @@
     </dialog>
     <dialog class="market-dialog market-qr-dialog" id="market-qr-dialog" aria-labelledby="market-qr-title"></dialog>
     <footer class="site-footer wrap"><div><a class="footer-brand" href="./">Soulo</a><span>© 2026 DKluge</span></div><div class="footer-links"><a href="sources.html" data-i18n="sources">搜索源</a><a href="movies.html" data-i18n="movies">影视导航</a><a href="resources.html" data-i18n="resources">资源搜索</a><a href="reading.html" data-i18n="reading">阅读导航</a><a href="music.html" data-i18n="music">音乐资源</a><a href="stocks.html" data-i18n="stocks">股票导航</a><a href="https://www.dkluge.com/zh/bag" data-i18n="tools" target="_blank" rel="noopener noreferrer">在线工具</a><a href="privacy.html" data-i18n="privacy">隐私政策</a><a href="https://www.dkluge.com/contact-us" data-i18n="support">技术支持</a></div></footer>
-    <dialog class="market-account-dialog" id="market-account-dialog" aria-labelledby="market-account-title">
-      <div class="market-account-shell">
-        <header class="market-account-head">
-          <h2 id="market-account-title"></h2>
-          <button class="market-dialog-close" id="market-account-close" type="button" aria-label="关闭" data-label-zh="关闭" data-label-en="Close">×</button>
-        </header>
-        <p class="market-account-status" id="market-account-status" role="status" hidden></p>
-        <div id="market-account-body"></div>
-      </div>
-    </dialog>
   </body>
 </html>

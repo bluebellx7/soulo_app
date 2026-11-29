@@ -2,15 +2,23 @@
   'use strict';
 
   const $ = id => document.getElementById(id);
-  const dialog = $('market-account-dialog');
-  if (!dialog) return;
+  const page = $('main-content')?.dataset.authorPage;
   const body = $('market-account-body');
   const heading = $('market-account-title');
   const message = $('market-account-status');
-  const apiOverride = new URLSearchParams(location.search).get('api') || '';
-  const base = ['localhost', '127.0.0.1'].includes(location.hostname)
-    && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api\/soulo\/custom-market\/v1$/.test(apiOverride)
-    ? apiOverride : 'https://api2.dkluge.com/api/soulo/custom-market/v1';
+  const parameters = new URLSearchParams(location.search);
+  const apiOverride = parameters.get('api') || '';
+  const localAPI = ['localhost', '127.0.0.1'].includes(location.hostname)
+    && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api\/soulo\/custom-market\/v1$/.test(apiOverride);
+  function marketURL(path, values = {}) {
+    const url = new URL(path, location.href);
+    for (const [key, value] of Object.entries(values)) url.searchParams.set(key, value);
+    if (localAPI) url.searchParams.set('api', apiOverride);
+    return url.href;
+  }
+  for (const link of document.querySelectorAll('[data-market-link]')) link.href = marketURL(link.href);
+  if (!page) return;
+  const base = localAPI ? apiOverride : 'https://api2.dkluge.com/api/soulo/custom-market/v1';
   const api = base + '/account/web';
   const t = (zh, en) => document.documentElement.lang?.startsWith('en') ? en : zh;
   const modules = {
@@ -23,8 +31,8 @@
     revoked:['已停用','Disabled'], superseded:['已被更新','Superseded']
   };
   let account = null;
-  let panel = '';
-  let destination = 'mine';
+  let ready = false;
+  let submissionNotice = parameters.get('submitted') === '1';
   let loginTab = 'qr';
   let generation = 0;
   let pair = null;
@@ -50,9 +58,6 @@
     message.hidden = !value;
     message.textContent = value;
     message.toggleAttribute('data-error', isError);
-  }
-  function userLabel() {
-    $('market-account-label').textContent = account ? t('我的投稿','My submissions') : t('登录 / 我的投稿','Sign in / My submissions');
   }
   async function request(path, payload, signal) {
     const response = await fetch(api + path, {
@@ -86,27 +91,28 @@
       void request('/qr/cancel', {ticket:old.ticket}).catch(() => {});
     }
   }
-  function open(next) {
-    destination = next;
-    if (!dialog.open) dialog.showModal();
-    if (account) next === 'mine' ? renderMine() : renderPublish();
-    else renderLogin();
+  function renderPage() {
+    if (!account) renderLogin();
+    else if (page === 'mine') renderMine();
+    else if (draft || !parameters.has('work')) renderPublish();
+    else void loadRevision();
   }
-  function pane(name, title) {
+  function pane(title) {
     generation++;
     stopPair();
-    panel = name;
     heading.textContent = title;
+    document.title = title + ' · Soulo';
+    document.querySelector('.market-account-head').after(message);
     status();
     const node = element('div','market-account-pane');
     body.replaceChildren(node);
+    body.setAttribute('aria-busy', 'false');
     return node;
   }
   function signedIn(user) {
     pair = null;
     account = user;
-    userLabel();
-    open(destination);
+    renderPage();
   }
   function qrCanvas(value) {
     const code = window.qrcode(0, 'M');
@@ -130,7 +136,7 @@
     return canvas;
   }
   function renderLogin() {
-    const node = pane('login',t('登录 Soulo 市场','Sign in to Soulo Market'));
+    const node = pane(t('登录 Soulo 市场','Sign in to Soulo Market'));
     const tabs = element('div','market-login-tabs');
     for (const [tab, label] of [['qr',t('Soulo 扫码','Scan with Soulo')],['email',t('邮箱验证码','Email code')]]) {
       const choice = button(label,() => { loginTab = tab; renderLogin(); });
@@ -318,30 +324,27 @@
     const label = work.module in modules ? t(...modules[work.module]) : work.module;
     const state = name => Object.hasOwn(states,name) ? t(...states[name]) : name;
     const installs = new Intl.NumberFormat(document.documentElement.lang).format(work.installCount ?? 0);
-    const meta = element('small','',`${label} · v${version.version} · ${state(version.status)} · ${installs} ${t('次安装','installs')}`);
-    article.append(element('h3','',version.name),meta);
+    const header = element('header','market-entry-head');
+    const labelGroup = element('div','');
+    labelGroup.append(element('h3','',version.name),
+      element('small','market-entry-meta',`${label} · v${version.version} · ${installs} ${t('次安装','installs')}`));
+    const pill = element('span','market-entry-state',state(version.status));
+    pill.dataset.state = version.status;
+    header.append(labelGroup,pill);
+    article.append(header);
     const reason = version.rejectReason || version.revokedReason;
     if (reason) article.append(element('p','market-account-reason',reason));
     const actions = element('div','market-account-actions');
     if (work.publishedVersion) {
       const view = element('a','catalog-button',t('查看上架作品','View published work'));
-      view.href = 'custom-market.html?work=' + encodeURIComponent(work.workId);
+      view.href = marketURL('custom-market.html', {work:work.workId});
       actions.append(view);
     }
     if (version.status !== 'revoked') {
-      const edit = button(t(version.status === 'rejected' ? '修改后重新投稿' : '编辑新版本','Edit a new version'),async () => {
-        edit.disabled = true;
-        try {
-          const pkg = await request(`/submissions/${work.workId}/versions/${version.version}/package`);
-          if (generation !== current) return;
-          draft = {module:work.module, name:version.name, summary:version.summary, authorName:version.authorName,
-            contentRating:version.contentRating, source:JSON.stringify(pkg,null,2), workId:work.workId,
-            ...(version.status === 'pending' ? {replacesPendingVersion:version.version} : {})};
-          renderPublish();
-        } catch (error) {
-          if (generation === current) handleAccountError(error,'mine');
-        } finally { edit.disabled = false; }
-      });
+      const edit = element('a','catalog-button',version.status === 'rejected'
+        ? t('修改后重新投稿','Revise and resubmit')
+        : version.status === 'pending' ? t('编辑待审版本','Edit version in review') : t('编辑新版本','Edit a new version'));
+      edit.href = marketURL('market-publish.html', {work:work.workId});
       actions.append(edit);
     }
     if (version.status === 'pending') {
@@ -352,7 +355,7 @@
           await request(`/submissions/${work.workId}/versions/${version.version}/withdraw`,{});
           if (generation === current) renderMine();
         } catch (error) {
-          if (generation === current) handleAccountError(error,'mine');
+          if (generation === current) handleAccountError(error);
         } finally { withdraw.disabled = false; }
       });
       actions.append(withdraw);
@@ -372,12 +375,16 @@
     }
     return article;
   }
-  async function renderMine(success) {
-    destination = 'mine';
-    const node = pane('mine',t('我的投稿','My submissions'));
-    if (success) status(success);
+  async function renderMine() {
+    const node = pane(t('我的投稿','My submissions'));
+    if (submissionNotice) {
+      status(t('已提交审核。','Submitted for review.'));
+      submissionNotice = false;
+      const url = new URL(location.href);
+      url.searchParams.delete('submitted');
+      history.replaceState(history.state,'',url);
+    }
     const current = generation;
-    const actions = element('div','market-account-actions');
     const logout = button(t('退出登录','Sign out'),async () => {
       logout.disabled = true;
       try {
@@ -385,34 +392,41 @@
         if (current !== generation) return;
         account = null;
         draft = null;
-        userLabel();
         renderLogin();
       } catch (error) {
         if (current === generation) status(errorText(error),true);
       } finally { logout.disabled = false; }
     });
-    actions.append(button(t('发布作品','Publish a work'),() => { draft = null; open('publish'); },true),logout);
-    node.append(element('p','',account.displayName),actions,paragraph('正在加载投稿…','Loading submissions…'));
-    const loading = node.lastElementChild;
+    const profile = element('div','market-account-profile');
+    profile.append(element('span','market-profile-name',account.displayName),logout);
+    const loading = paragraph('正在加载投稿…','Loading submissions…');
+    node.append(profile,loading);
     try {
       const result = await request('/submissions');
       if (current !== generation) return;
       const list = element('div','market-account-history');
       for (const work of result.items) if (work.versions?.length) list.append(listItem(work,work.versions[0],current));
-      loading.replaceWith(list.childNodes.length ? list : paragraph('还没有投稿。','You haven’t submitted any works.'));
+      if (list.childNodes.length) loading.replaceWith(list);
+      else {
+        const empty = element('div','market-account-empty');
+        empty.append(element('h2','',t('还没有投稿','You haven’t submitted any works')),
+          paragraph('提交作品后，可以在这里查看审核进度。','Review progress will appear here after you submit a work.'));
+        const publish = element('a','catalog-button',t('发布第一件作品','Publish your first work'));
+        publish.href = marketURL('market-publish.html');
+        empty.append(publish);
+        loading.replaceWith(empty);
+      }
     } catch (error) {
       if (current === generation) {
         loading.replaceWith(button(t('重新加载','Reload'),() => renderMine()));
-        handleAccountError(error,'mine');
+        handleAccountError(error);
       }
     }
   }
 
-  function handleAccountError(error, next) {
+  function handleAccountError(error) {
     if (error.status === 401) {
       account = null;
-      userLabel();
-      destination = next;
       renderLogin();
       status(t('会话已过期，请重新登录。','Your session expired. Sign in again.'));
     } else status(errorText(error),true);
@@ -480,11 +494,36 @@
       throw Error(t('预览图压缩后仍然过大。','The compressed preview is too large.'));
     } finally { URL.revokeObjectURL(url); }
   }
+  async function loadRevision() {
+    const node = pane(t('提交新版本','Submit a new version'));
+    const current = generation;
+    node.append(paragraph('正在读取作品源内容…','Loading work source…'));
+    try {
+      const {items} = await request('/submissions');
+      if (generation !== current) return;
+      const work = items.find(item => item.workId === parameters.get('work'));
+      const version = work?.versions?.[0];
+      if (!version || version.status === 'revoked') {
+        node.replaceChildren(paragraph('这件作品无法编辑。','This work is unavailable for editing.'));
+        return;
+      }
+      const pkg = await request(`/submissions/${work.workId}/versions/${version.version}/package`);
+      if (generation !== current) return;
+      draft = {module:work.module, name:version.name, summary:version.summary, authorName:version.authorName,
+        contentRating:version.contentRating, source:JSON.stringify(pkg,null,2), workId:work.workId,
+        ...(version.status === 'pending' ? {replacesPendingVersion:version.version} : {})};
+      renderPublish();
+    } catch (error) {
+      if (generation !== current) return;
+      node.replaceChildren(button(t('重新加载','Reload'),loadRevision));
+      handleAccountError(error);
+    }
+  }
+
   function renderPublish() {
-    destination = 'publish';
     const values = draft ??= {module:'home', name:'', summary:'', authorName:account.displayName,
       contentRating:'everyone', source:''};
-    const node = pane('publish',values.workId ? t('提交新版本','Submit a new version') : t('发布作品','Publish a work'));
+    const node = pane(values.workId ? t('提交新版本','Submit a new version') : t('发布作品','Publish a work'));
     const current = generation;
     const form = element('form','market-account-form');
     const category = element('select');
@@ -498,9 +537,12 @@
     rating.append(option('everyone',t('全年龄','Everyone')),option('teen',t('青少年','Teen')));
     rating.value = values.contentRating;
     const source = element('textarea');
+    source.setAttribute('aria-label',t('源内容','Source'));
+    source.setAttribute('aria-describedby','market-source-hint');
     source.value = values.source; source.required = true; source.spellcheck = false;
     source.autocapitalize = 'off';
-    const explanation = element('small','',t(...sourceHints[values.module]));
+    const explanation = element('small','market-source-hint',t(...sourceHints[values.module]));
+    explanation.id = 'market-source-hint';
     function updateDraft() {
       Object.assign(values,{module:category.value,name:name.value,authorName:author.value,summary:summary.value,
         contentRating:rating.value,source:source.value});
@@ -509,14 +551,24 @@
     form.addEventListener('input',updateDraft);
     const importFile = input('file');
     importFile.accept = '.html,.htm,.json,.js,.txt,text/html,application/json,text/javascript,text/plain';
+    importFile.hidden = true;
+    const importLabel = element('small','market-import-filename');
+    importLabel.hidden = true;
+    const chooseSource = button(t('导入文件','Import file'),() => importFile.click());
     importFile.addEventListener('change',async () => {
       try {
         const file = importFile.files[0];
         if (!file) return;
         if (file.size > 2 * 1024 * 1024) throw Error(t('源文件需小于 2 MB。','Use a source file under 2 MB.'));
-        source.value = await file.text();
+        const contents = await file.text();
+        if (generation !== current) return;
+        source.value = contents;
+        importLabel.textContent = file.name;
+        importLabel.hidden = false;
         updateDraft();
+        status();
       } catch (error) { if (generation === current) status(error.message,true); }
+      finally { importFile.value = ''; }
     });
     const imageFile = input('file');
     imageFile.accept = 'image/png,image/jpeg,image/webp';
@@ -553,11 +605,24 @@
     const meta = element('div','market-account-grid');
     meta.append(field(t('类型','Category'),category),field(t('内容分级','Rating'),rating),
       field(t('作品名称','Work name'),name),field(t('作者名','Author name'),author));
-    const actions = element('div','market-account-actions');
-    actions.append(save,button(t('我的投稿','My submissions'),() => open('mine')));
-    form.append(meta,field(t('简介','Summary'),summary),field(t('源文件','Source file'),importFile),
-      field(t('源内容','Source'),source),explanation,field(t('预览图（可选）','Preview image (optional)'),imageFile),
-      thumb,removeImage,actions);
+    const layout = element('div','market-publish-layout');
+    const editor = element('section','market-publish-section market-source-editor');
+    const sourceTools = element('div','market-source-tools');
+    sourceTools.append(element('h2','',t('源内容','Source')),chooseSource);
+    editor.append(sourceTools,importFile,importLabel,source,explanation);
+    const aside = element('div','market-publish-aside');
+    const details = element('section','market-publish-section');
+    details.append(element('h2','',t('作品信息','Work information')),meta,field(t('简介（可选）','Summary (optional)'),summary));
+    const image = element('section','market-publish-section');
+    image.append(element('h2','',t('预览图','Preview image')),thumb,
+      field(t('上传图片（可选）','Upload an image (optional)'),imageFile),removeImage);
+    aside.append(details,image);
+    layout.append(editor,aside);
+    const actions = element('div','market-account-actions market-publish-actions');
+    actions.append(paragraph('通过审核后，作品会出现在市场。','Your work appears in the market after approval.'),save);
+    const footer = element('div','market-publish-footer');
+    footer.append(message,actions);
+    form.append(layout,footer);
     form.addEventListener('submit',async event => {
       event.preventDefault();
       updateDraft();
@@ -574,31 +639,27 @@
           ...(values.replacesPendingVersion ? {replacesPendingVersion:values.replacesPendingVersion} : {})});
         if (generation === current) {
           draft = null;
-          renderMine(t('已提交审核。','Submitted for review.'));
+          location.assign(marketURL('market-submissions.html',{submitted:'1'}));
         }
       } catch (error) {
-        if (generation === current) handleAccountError(error,'publish');
+        if (generation === current) handleAccountError(error);
       } finally { save.disabled = false; }
     });
-    node.append(paragraph('通过审核后，作品会出现在市场。','The work will appear in the market after approval.'),form);
+    node.append(form);
   }
 
-  $('market-account-open').addEventListener('click',() => open('mine'));
-  $('market-publish-open').addEventListener('click',() => open('publish'));
-  $('market-account-close').addEventListener('click',() => dialog.close());
-  dialog.addEventListener('click',event => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener('close',() => { generation++; stopPair(); panel = ''; });
-  window.addEventListener('soulo:langchange',() => {
-    userLabel();
-    if (!dialog.open) return;
-    if (panel === 'publish') renderPublish();
-    else if (panel === 'mine') renderMine();
-    else renderLogin();
-  });
-  userLabel();
-  void request('/config').then(config => { appleEnabled = config.appleEnabled; }).catch(() => {});
-  void request('/session').then(user => {
-    if (dialog.open && panel === 'login') signedIn(user);
-    else { account = user; userLabel(); }
-  }).catch(() => {});
+  addEventListener('pagehide',() => { generation++; stopPair(); });
+  addEventListener('pageshow',event => { if (event.persisted) void bootstrap(); });
+  addEventListener('soulo:langchange',() => { if (ready) renderPage(); });
+
+  async function bootstrap() {
+    const current = ++generation;
+    const [settings, session] = await Promise.allSettled([request('/config'),request('/session')]);
+    if (current !== generation) return;
+    appleEnabled = settings.status === 'fulfilled' && settings.value.appleEnabled;
+    account = session.status === 'fulfilled' ? session.value : null;
+    ready = true;
+    renderPage();
+  }
+  void bootstrap();
 })();
