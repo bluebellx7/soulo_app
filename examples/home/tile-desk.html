@@ -26,7 +26,8 @@ ul { list-style:none; padding:0; }
 .list a,.list button { display:flex; text-align:start; gap:9px; align-items:center; min-height:44px; width:100%; text-decoration:none; overflow:hidden; }
 .list button { border:0; background:none; padding:0; }
 .list .label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.list .initial { display:grid; place-items:center; width:30px; height:30px; flex:none; }
+.list .initial { display:grid; place-items:center; width:30px; height:30px; flex:none; font-weight:700; }
+.entry-favicon { display:block; width:18px; height:18px; object-fit:contain; border-radius:3px; }
 .sr { position:absolute; width:1px; height:1px; clip:rect(0,0,0,0); overflow:hidden; white-space:nowrap; }
 .empty { color:var(--muted); font-size:.86rem; }
 
@@ -111,7 +112,17 @@ function fill(selector, kind, options = {}) {
       action.type = 'button';
       action.addEventListener('click', () => bridge?.search(title));
     }
-    if (options.initial) action.append(element('span','initial',Array.from(title)[0]?.toUpperCase() ?? '·'));
+    if (bookmark || options.initial) {
+      const initial = element('span','initial',Array.from(title)[0]?.toLocaleUpperCase() ?? '·');
+      initial.setAttribute('aria-hidden', 'true');
+      if (bookmark && item.favicon) {
+        const image = element('img','entry-favicon');
+        image.alt = '';
+        image.addEventListener('load', () => initial.replaceChildren(image), {once: true});
+        image.src = item.favicon;
+      }
+      action.append(initial);
+    }
     action.append(element('span','label',title));
     const li = element('li');
     li.append(action);

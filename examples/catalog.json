@@ -5,7 +5,7 @@
     "name": "潮汐桌面",
     "summary": "深海色首页，带潮线插画、半透明搜索和常用入口。",
     "workId": "6ae2c34b-b244-4608-8125-3c776aa81aea",
-    "version": 3
+    "version": 4
   },
   {
     "module": "newTab",
@@ -29,7 +29,7 @@
     "name": "每日索引",
     "summary": "报刊式首页，左栏收藏、右栏最近搜索。",
     "workId": "4faba48c-66fa-4bdd-b88d-a3e8b5ddcdb4",
-    "version": 2
+    "version": 3
   },
   {
     "module": "home",
@@ -37,7 +37,7 @@
     "name": "磁贴桌面",
     "summary": "紧凑的收藏磁贴，可切换最近搜索，底部直达常用工具。",
     "workId": "44c9297f-36b6-4364-9965-c1cc7a9582cf",
-    "version": 2
+    "version": 3
   },
   {
     "module": "home",
@@ -53,7 +53,7 @@
     "name": "阅览台",
     "summary": "面向书签和阅读记录的冷白首页，标题折页保留长链接名称。",
     "workId": "b470b238-e24d-44b5-8423-18a21afff4d9",
-    "version": 2
+    "version": 3
   },
   {
     "module": "home",
@@ -61,7 +61,7 @@
     "name": "今日清单",
     "summary": "消息便签风格，保留搜索，待办可添加、完成和删除。",
     "workId": "f3681aef-3a75-4d96-a5b0-ffc1b3777289",
-    "version": 2
+    "version": 3
   },
   {
     "module": "home",
@@ -85,7 +85,7 @@
     "name": "专注计时",
     "summary": "可暂停的专注计时器，支持 5、15、25 分钟和搜索。",
     "workId": "2bb5a50f-9720-41fa-8f54-c8ff38a889e3",
-    "version": 2
+    "version": 3
   },
   {
     "module": "newTab",
@@ -109,7 +109,7 @@
     "name": "收藏检索",
     "summary": "按标题或网址筛选收藏，可直接开链接或继续搜索。",
     "workId": "d7757697-bf68-4d5f-984d-094a09704475",
-    "version": 2
+    "version": 3
   },
   {
     "module": "newTab",
@@ -189,6 +189,22 @@
     "name": "设备空间",
     "summary": "查看并管理 Soulo 占用。",
     "workId": "8876f0f2-139f-40da-9963-0014b27d4beb",
+    "version": 1
+  },
+  {
+    "module": "home",
+    "file": "home/app-desk.html",
+    "name": "应用桌面",
+    "summary": "应用图标、收藏、时间和随手记同屏。原生搜索支持语音和平台切换，向下滑可访问全部首页工具。",
+    "workId": "cf4e2870-8567-4867-aa0b-0b345b65f563",
+    "version": 1
+  },
+  {
+    "module": "home",
+    "file": "home/quiet-grid.html",
+    "name": "留白桌面",
+    "summary": "让当前壁纸留在首屏。带可翻月的日历、本机待办清单，以及收藏、下载和扫码入口。",
+    "workId": "0cb49717-cc28-454a-b69a-c987deacd536",
     "version": 1
   }
 ]

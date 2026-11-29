@@ -40,11 +40,12 @@ time { font-size:.82rem; color:var(--muted); }
 .sheet { background:#fff8ec; padding:12px 14px 9px; border-left:3px solid #d66c51; }
 #tasks { margin:6px 0; }
 #tasks li { display:flex; align-items:center; justify-content:space-between; min-height:48px; border-bottom:1px solid #dbcbc0; gap:8px; }
-#tasks label { flex:1; min-width:0; display:flex; align-items:center; gap:8px; overflow-wrap:anywhere; }
+#tasks label { flex:1; min-width:0; min-height:44px; display:flex; align-items:center; gap:8px; overflow-wrap:anywhere; }
 #tasks input { accent-color:var(--accent); flex:none; }
 #tasks input:checked+span { text-decoration:line-through; color:var(--muted); }
 #tasks button,#task-form button { border:0; background:none; min-width:44px; min-height:44px; color:var(--accent); }
 #task-form { display:flex; gap:5px; }
+#task-form button:disabled { opacity:.45; cursor:default; }
 #task-form input { flex:1; width:100%; border:0; border-bottom:1px solid #b49a83; background:none; }
 
 </style>
@@ -135,6 +136,10 @@ const initial = stored(key, []);
 let tasks = Array.isArray(initial) ? initial.filter(item => item && typeof item.title === 'string').slice(0,20) : [];
 function persist() { save(key,tasks); }
 function render() {
+  const full = tasks.length >= 20;
+  const field = $('#task');
+  field.disabled = $('#task-form button').disabled = full;
+  field.placeholder = full ? '已满 20 项' : '添加待办';
   $('#tasks').replaceChildren(...tasks.map((task,index) => {
     const row = element('li'), label = element('label'), box = element('input'), remove = element('button','','×');
     box.type = 'checkbox'; box.checked = task.done === true;

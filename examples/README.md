@@ -1,6 +1,6 @@
 # Soulo 官方模板
 
-[自定义市场](https://soulo.dkluge.com/custom-market.html) 提供 8 个首页、8 个新标签页和 8 个小组件。`catalog.json` 记录源文件、模块、名称、正式作品 ID 和已上架版本。更新已上架模板时使用原作品 ID，以便设备上的安装记录能识别新版本。
+[自定义市场](https://soulo.dkluge.com/custom-market.html) 提供 10 个首页、8 个新标签页和 8 个小组件。`catalog.json` 记录源文件、模块、名称、正式作品 ID 和已上架版本。更新已上架模板时使用原作品 ID，以便设备上的安装记录能识别新版本。
 
 - 首页和新标签页为可编辑的单文件 HTML。搜索与快捷入口调用 Soulo，便笺、计时和待办使用本机存储。
 - 小组件为 WidgetKit 使用的 JSON。配置沿用现有市场协议，图标、主入口和中号快捷入口由 Soulo 渲染。
@@ -10,6 +10,6 @@
 
 ## 市场预览的壁纸
 
-- 「壁纸首页」预览用 [Laughing Zhu 的九寨沟湖景](https://unsplash.com/photos/jJPzwgjY2hY)。
-- 「晨昏时钟」预览用 [Alexandr Popadin 的暮色芦苇](https://unsplash.com/photos/2Et2QxdvuJ0)。
+- 「壁纸首页」「留白桌面」预览用 [Laughing Zhu 的九寨沟湖景](https://unsplash.com/photos/jJPzwgjY2hY)。
+- 「晨昏时钟」「应用桌面」预览用 [Alexandr Popadin 的暮色芦苇](https://unsplash.com/photos/2Et2QxdvuJ0)。
 - 照片依据 [Unsplash License](https://unsplash.com/license) 用于市场预览。实际模板沿用 Soulo 当前壁纸。

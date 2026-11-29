@@ -136,8 +136,9 @@ function persist() { save(timerKey,{selected,remaining,deadline}); }
 let tick;
 function render() {
   clearTimeout(tick);
-  if (deadline && deadline <= Date.now()) { deadline = 0; remaining = 0; persist(); }
-  const seconds = Math.ceil((deadline ? deadline-Date.now() : remaining)/1000);
+  const now = Date.now();
+  if (deadline && deadline <= now) { deadline = 0; remaining = 0; persist(); }
+  const seconds = Math.ceil((deadline ? deadline-now : remaining)/1000);
   const label = String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
   if ($('#timer').textContent !== label) $('#timer').textContent = label;
   const toggle = $('#toggle');
@@ -147,7 +148,7 @@ function render() {
     const pressed = String(Number(button.dataset.min) === selected);
     if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
   });
-  if (deadline && !document.hidden) tick = setTimeout(render, Math.max(16, (deadline - Date.now()) % 1000 || 1000));
+  if (deadline && !document.hidden) tick = setTimeout(render, Math.max(16, (deadline - now) % 1000 || 1000));
 }
 document.querySelectorAll('[data-min]').forEach(button => button.addEventListener('click',() => {
   selected = Number(button.dataset.min); remaining = selected*60000; deadline = 0; persist(); render();

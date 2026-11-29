@@ -254,13 +254,13 @@
         link.href = url.href;
         const copy = element('span', 'entry-copy');
         copy.append(element('span', '', title), element('span', 'hostname', url.hostname));
-        const initial = element('span', 'initial', Array.from(title)[0].toLocaleUpperCase());
+        const initial = element('span', 'initial', Array.from(title)[0]?.toLocaleUpperCase() ?? '·');
         initial.setAttribute('aria-hidden', 'true');
         if (item.favicon) {
           const image = element('img', 'entry-favicon');
-          image.src = item.favicon;
           image.alt = '';
           image.addEventListener('load', () => initial.replaceChildren(image), {once: true});
+          image.src = item.favicon;
         }
         link.append(initial, copy);
         return [link];

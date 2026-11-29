@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-Hans" class="soulo-wallpaper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="soulo-home" content="wallpaper-and-search">
+<meta name="soulo-zoom" content="disabled">
+<title>应用桌面</title>
+<style>
+:root { color-scheme:dark; background:#273c4c; color:#f7f9fc; font:16px/1.35 system-ui,sans-serif; }
+* { box-sizing:border-box; }
+html { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+html.soulo-wallpaper body { margin:0; min-height:100dvh; background:linear-gradient(#101d2e55,#101820c9 70%,#101820e6); }
+main { width:min(100%,920px); margin:auto; padding:calc(env(safe-area-inset-top) + var(--soulo-top-inset,12px) + 16px) clamp(14px,4vw,32px) calc(env(safe-area-inset-bottom) + 80px); }
+h1,h2,p { margin:0; }
+h1 { font-size:1.4rem; letter-spacing:-.04em; }
+h2 { font-size:.9rem; }
+button,input,textarea { font:inherit; color:inherit; min-width:0; }
+button { cursor:pointer; border:0; }
+input,textarea { user-select:text; -webkit-user-select:text; -webkit-touch-callout:default; }
+a { color:inherit; text-decoration:none; -webkit-user-drag:none; }
+img { -webkit-user-drag:none; }
+button:focus-visible,a:focus-visible { outline:2px solid #7ed9ff; outline-offset:3px; }
+button:active,a:active { opacity:.76; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.search { display:flex; align-items:center; gap:0; min-height:52px; margin:12px 0 16px; border:1px solid #fff5; border-radius:99px; background:#ffffff38; }
+.search input { background:none; flex:1; width:100%; border:0; padding:12px 0; font-size:16px; outline:0; }
+.search input::placeholder { color:#ffffffe6; }
+.search button { display:grid; place-items:center; width:44px; height:48px; flex:none; background:none; }
+.search img { width:21px; height:21px; filter:brightness(0) invert(1); }
+.grid { display:grid; gap:14px 10px; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:start; }
+.card { grid-column:span 2; min-width:0; height:133px; border-radius:19px; padding:13px; }
+.clock { background:#e8f0fc; color:#17314f; display:flex; flex-direction:column; justify-content:space-between; }
+.clock time { font-size:clamp(1.96rem,9vw,2.8rem); font-weight:650; font-variant-numeric:tabular-nums; letter-spacing:-.065em; line-height:1; }
+.clock p,.weather p { font-size:.77rem; }
+.weather { color:#503514; background:#f7e6c9; display:flex; flex-direction:column; justify-content:space-between; gap:2px; }
+.weather .art { font-size:1.75rem; line-height:1; color:#95591c; }
+.weather button { width:fit-content; min-height:44px; display:flex; align-items:center; gap:5px; padding:0; background:none; color:#623a14; font-size:.76rem; font-weight:650; text-align:start; }
+.weather button:focus-visible { outline-color:#7e4d20; }
+.tile { width:100%; min-width:0; min-height:75px; padding:0 0 4px; background:none; display:grid; justify-items:center; align-content:start; gap:5px; text-align:center; font-size:.73rem; line-height:1.17; overflow-wrap:anywhere; }
+.tile > span:last-child { text-shadow:0 1px 4px #000; }
+.well { width:52px; height:52px; display:grid; place-items:center; border-radius:16px; border:1px solid #fff3; background:var(--tile,#2e5891); box-shadow:0 2px 4px #0004; font-size:1.23rem; font-weight:650; }
+.well img { display:block; width:25px; height:25px; object-fit:contain; filter:brightness(0) invert(1); }
+.well.site { background:#eaf0f8; color:#123253; }
+.well.site img { filter:none; width:28px; height:28px; border-radius:4px; }
+.well[data-color="sea"] { --tile:#21685c; }
+.well[data-color="rose"] { --tile:#884572; }
+.well[data-color="cider"] { --tile:#90501f; }
+.well[data-color="slate"] { --tile:#405879; }
+.well[data-color="plum"] { --tile:#5c4f92; }
+.well[data-color="lake"] { --tile:#276b83; }
+.group { margin-top:26px; }
+.group > h2 { margin-bottom:12px; text-shadow:0 1px 5px #000; }
+.notebook { height:140px; color:#293648; background:#f4f0e8; }
+.notebook textarea { background:transparent; width:100%; resize:none; border:0; padding:6px 0 0; margin-top:5px; height:88px; font-size:16px; }
+.notebook textarea:focus { outline:0; }
+.notebook textarea::placeholder { color:#5d6672; }
+.quote { height:140px; background:#213d40; color:#e1f1e5; border:1px solid #8fc7a65c; display:flex; flex-direction:column; justify-content:space-between; }
+.quote p { font-size:.96rem; text-wrap:pretty; }
+.entries[hidden] { display:none; }
+.recent { display:flex; flex-wrap:wrap; gap:8px; }
+.recent button { min-height:44px; border-radius:12px; padding:8px 12px; background:#17222de6; text-align:start; overflow-wrap:anywhere; max-width:100%; }
+.empty { color:#e0e8f2; font-size:.8rem; line-height:1.5; }
+@media(min-width:680px) {
+  .grid { grid-template-columns:repeat(8,minmax(0,1fr)); gap:16px; }
+  .card { height:146px; }
+  .clock time { font-size:3rem; }
+  .search { max-width:560px; }
+  .top .tile { padding-top:10px; align-self:center; }
+  .notebook,.quote { grid-column:span 4; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="heading">应用桌面</h1>
+  <form class="search" role="search" data-soulo-surface="search">
+    <button id="engines" type="button" aria-label="搜索平台"><img src="soulo-asset://symbol/magnifyingglass" alt=""></button>
+    <label class="sr" for="query">搜索或输入网址</label>
+    <input id="query" type="search" placeholder="搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
+    <button id="voice" type="button" aria-label="语音搜索"><img src="soulo-asset://symbol/mic" alt=""></button>
+    <button id="submit-search" type="submit" aria-label="搜索"><img src="soulo-asset://symbol/arrow.right" alt=""></button>
+  </form>
+
+  <section class="grid top" aria-label="桌面">
+    <div class="card clock"><h2 id="clock-title">本地时间</h2><time id="clock"></time><p id="date"></p></div>
+    <div class="card weather">
+      <h2 id="weather-title">天气</h2><span class="art" aria-hidden="true">☀︎</span>
+      <button type="button" id="weather-link">查看本地天气 <span aria-hidden="true">↗</span></button>
+    </div>
+  </section>
+
+  <section class="group entries" id="favorite-section">
+    <h2 id="favorite-title">网站收藏</h2><div class="grid" id="favorites"></div>
+    <p class="empty" id="favorite-empty">收藏的网站会出现在这里。</p>
+  </section>
+
+  <section class="group grid" aria-label="记事与每日一句">
+    <div class="card notebook"><h2><label id="note-title" for="note">随手记</label></h2><textarea id="note" placeholder="写点什么…" maxlength="1600"></textarea></div>
+    <div class="card quote"><h2 id="quote-title">每日一句</h2><p id="quote"></p></div>
+  </section>
+
+  <section class="group entries" id="recent-section">
+    <h2 id="recent-title">最近搜索</h2><div class="recent" id="recent"></div>
+    <p class="empty" id="recent-empty">还没有搜索记录。</p>
+  </section>
+  <div id="groups"></div>
+</main>
+<script>
+const bridge = window.Soulo;
+const $ = id => document.getElementById(id);
+const chinese = navigator.language.startsWith('zh');
+const pick = (zh, en) => chinese ? zh : en;
+const groups = [
+  ['', '', 'blue', [
+    ['bookmarks','收藏','Bookmarks','bookmark'], ['tabs','标签页','Tabs','square.on.square'],
+    ['downloads','下载','Downloads','arrow.down.circle'], ['files','文件','Files','folder'],
+    ['scanner','扫一扫','Scan QR','qrcode.viewfinder'], ['history','历史','History','clock.arrow.circlepath'],
+    ['privateBrowsing','无痕浏览','Private','eye.slash'], ['settings','设置','Settings','gearshape']
+  ]],
+  ['浏览', 'Browsing', 'sea', [
+    ['search','搜索','Search','magnifyingglass'], ['platforms','搜索平台','Search engines','square.grid.2x2'],
+    ['newTab','新标签页','New tab','plus.square'], ['restoreTab','恢复标签','Restore tab','arrow.uturn.backward'],
+    ['extensions','脚本与扩展','Add-ons','puzzlepiece.extension'], ['websiteZoom','网页缩放','Page zoom','text.magnifyingglass'],
+    ['browsingDisplay','浏览显示','Display','rectangle.topthird.inset.filled'], ['videoSettings','视频设置','Video','play.rectangle']
+  ]],
+  ['文件与设备', 'Files & device', 'cider', [
+    ['newDownload','新建下载','New download','plus.circle'], ['wifiTransfer','无线互传','Wi-Fi transfer','wifi'],
+    ['storage','设备空间','Storage','internaldrive'], ['backups','同步备份','Sync & backup','icloud']
+  ]],
+  ['外观与操作', 'Appearance & controls', 'rose', [
+    ['wallpaper','壁纸','Wallpaper','photo'], ['refreshWallpaper','换张壁纸','Next wallpaper','sparkles'],
+    ['appearance','外观','Appearance','circle.lefthalf.filled'], ['webAppearance','网页外观','Page style','paintbrush'],
+    ['browserToolbar','浏览工具栏','Browser bar','rectangle.bottomthird.inset.filled'], ['homeToolbar','首页工具栏','Home bar','rectangle.split.2x2'],
+    ['quickActions','桌面菜单','App shortcuts','hand.tap'], ['gestures','手势','Gestures','hand.draw'],
+    ['shake','摇一摇','Shake','iphone.radiowaves.left.and.right'], ['language','语言','Language','globe']
+  ]],
+  ['隐私与支持', 'Privacy & support', 'slate', [
+    ['privacy','隐私','Privacy','hand.raised'], ['adBlock','广告拦截','Ad blocking','shield.lefthalf.filled'],
+    ['urlSchemes','网址协议','URL schemes','link'], ['shareApp','分享 Soulo','Share Soulo','square.and.arrow.up'],
+    ['feedback','反馈','Feedback','bubble.left.and.bubble.right'], ['feedbackPreferences','反馈偏好','Feedback settings','speaker.wave.2'],
+    ['version','关于 Soulo','About Soulo','info.circle']
+  ]]
+];
+
+function element(tag, className, content) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = content ?? '';
+  return node;
+}
+
+function symbol(name) {
+  const image = element('img', '');
+  image.alt = '';
+  image.src = bridge?.icon?.(name) ?? 'soulo-asset://symbol/' + name;
+  return image;
+}
+
+const context = bridge?.getContext?.() ?? {};
+const primaryColors = {
+  bookmarks:'cider', tabs:'blue', downloads:'sea', files:'lake',
+  scanner:'plum', history:'rose', privateBrowsing:'slate', settings:'blue'
+};
+for (const [zh, en, color, actions] of groups) {
+  let grid = document.querySelector('.top');
+  if (zh) {
+    const section = element('section', 'group');
+    grid = element('div', 'grid');
+    section.append(element('h2', '', pick(zh, en)), grid);
+    $('groups').append(section);
+  }
+  for (const [id, name, translation, fallback] of actions) {
+    if (context.actions && !context.actions.includes(id)) continue;
+    const control = element('button', 'tile');
+    control.type = 'button';
+    control.dataset.souloAction = id;
+    const icon = element('span', 'well');
+    icon.dataset.color = zh ? color : primaryColors[id];
+    icon.append(symbol(context.icons?.[id] ?? fallback));
+    control.append(icon, element('span', '', pick(name, translation)));
+    control.addEventListener('click', () => bridge?.perform(id));
+    grid.append(control);
+  }
+}
+
+const query = $('query');
+query.form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (query.value.trim()) bridge?.search(query.value.trim());
+});
+$('voice').addEventListener('click', () => bridge?.voiceSearch());
+$('engines').addEventListener('click', () => bridge?.perform('platforms'));
+document.addEventListener('pointerdown', event => {
+  const active = document.activeElement;
+  if (active?.matches('input,textarea') && !event.target.closest('input,textarea,label')) active.blur();
+}, {passive:true});
+
+for (const [id, en] of Object.entries({
+  heading:'App Desk', 'clock-title':'Local time', 'weather-title':'Weather',
+  'favorite-title':'Favorite sites', 'favorite-empty':'Your favorite sites appear here.',
+  'note-title':'Jot a note', 'quote-title':'Daily line', 'recent-title':'Recent searches',
+  'recent-empty':'Search history appears here.'
+})) if (!chinese) $(id).textContent = en;
+$('weather-link').firstChild.nodeValue = pick('查看本地天气 ', 'Local forecast ');
+$('weather-link').addEventListener('click', () => bridge?.search(pick('本地天气预报', 'local weather')));
+query.placeholder = pick('搜索或输入网址', 'Search or enter a URL');
+query.labels[0].textContent = query.placeholder;
+$('engines').ariaLabel = pick('搜索平台', 'Search engines');
+$('voice').ariaLabel = pick('语音搜索', 'Voice search');
+$('submit-search').ariaLabel = pick('搜索', 'Search');
+
+function renderHistory() {
+  const data = bridge?.getContext?.() ?? {};
+  const sites = (data.bookmarks ?? []).slice(0, 10).flatMap(item => {
+    let url;
+    try { url = new URL(item.url); } catch { return []; }
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return [];
+    const name = item.title || url.hostname;
+    const link = element('a', 'tile');
+    link.href = url.href;
+    const icon = element('span', 'site well', Array.from(name)[0].toLocaleUpperCase());
+    icon.setAttribute('aria-hidden', 'true');
+    if (item.favicon) {
+      const image = element('img', '');
+      image.alt = '';
+      image.addEventListener('load', () => icon.replaceChildren(image), {once:true});
+      image.src = item.favicon;
+    }
+    link.append(icon, element('span', '', name));
+    return [link];
+  });
+  $('favorites').replaceChildren(...sites);
+  $('favorite-empty').hidden = sites.length > 0;
+  const searches = (data.recentSearches ?? []).slice(0, 6).map(term => {
+    const button = element('button', '', term);
+    button.type = 'button';
+    button.addEventListener('click', () => bridge?.search(term));
+    return button;
+  });
+  $('recent').replaceChildren(...searches);
+  $('recent-empty').hidden = searches.length > 0;
+}
+renderHistory();
+document.addEventListener('soulo:contextchange', renderHistory);
+
+const lines = [
+  ['把眼前的小事做完，再看远处。','Finish what is in front of you, then look farther.'],
+  ['给今天留一点空白。','Leave a little room in today.'],
+  ['走慢一点，也能走得很远。','A slower pace can still take you far.'],
+  ['记住让你停下来多看了一眼的东西。','Keep track of what made you look twice.'],
+  ['换条路走，也许能遇见熟悉的地方。','Try another route to somewhere familiar.'],
+  ['先动笔，细节会慢慢浮现。','Start writing; the details will come.'],
+  ['忙里也可以有一段安静的时间。','A busy day can still hold a quiet moment.']
+];
+const timeFormat = new Intl.DateTimeFormat(navigator.language, {hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+const dateFormat = new Intl.DateTimeFormat(navigator.language, {weekday:'short', month:'long', day:'numeric'});
+let tickTimer;
+function tick() {
+  clearTimeout(tickTimer);
+  const now = new Date();
+  $('clock').textContent = timeFormat.format(now);
+  $('clock').dateTime = now.toISOString();
+  $('date').textContent = dateFormat.format(now);
+  $('quote').textContent = lines[now.getDay()][chinese ? 0 : 1];
+  if (!document.hidden) tickTimer = setTimeout(tick, 60020 - now.getTime() % 60000);
+}
+tick();
+document.addEventListener('visibilitychange', tick);
+
+const note = $('note');
+const noteKey = 'soulo.app-desk.note.v1';
+note.placeholder = pick('写点什么…', 'Write something…');
+try { note.value = localStorage.getItem(noteKey) ?? ''; } catch {}
+let noteTimer;
+function saveNote() {
+  clearTimeout(noteTimer);
+  try { localStorage.setItem(noteKey, note.value); } catch {}
+}
+note.addEventListener('input', () => { clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 150); });
+note.addEventListener('blur', saveNote);
+window.addEventListener('pagehide', saveNote);
+</script>
+</body>
+</html>
