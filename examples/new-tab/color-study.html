@@ -14,7 +14,6 @@ main { width: min(100%,var(--measure,660px)); margin-inline: auto; }
 button,input,textarea { font:inherit; color:inherit; min-width:0; }
 button { cursor:pointer; }
 a { color:inherit; }
-button:focus-visible,a:focus-visible,textarea:focus-visible { outline: 2px solid var(--accent); outline-offset:3px; }
 h1,h2,p,ul { margin:0; }
 h2 { font-size:1rem; }
 ul { list-style:none; padding:0; }
@@ -45,6 +44,8 @@ h1 { font:650 clamp(2.05rem,10vw,5rem)/1 "Songti SC", Georgia,serif; margin-bott
 .rose { background:#b66373; }.grove { background:#71996c; }.ink { background:#38396d; }
 .search { border-block:1px solid var(--muted); }
 
+  :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
 </style>
   <meta name="soulo-zoom" content="disabled">
   <style>

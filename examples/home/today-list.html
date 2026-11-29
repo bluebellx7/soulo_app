@@ -14,7 +14,6 @@ main { width: min(100%,var(--measure,660px)); margin-inline: auto; }
 button,input,textarea { font:inherit; color:inherit; min-width:0; }
 button { cursor:pointer; }
 a { color:inherit; }
-button:focus-visible,a:focus-visible,textarea:focus-visible { outline: 2px solid var(--accent); outline-offset:3px; }
 h1,h2,p,ul { margin:0; }
 h2 { font-size:1rem; }
 ul { list-style:none; padding:0; }
@@ -48,6 +47,8 @@ time { font-size:.82rem; color:var(--muted); }
 #task-form button:disabled { opacity:.45; cursor:default; }
 #task-form input { flex:1; width:100%; border:0; border-bottom:1px solid #b49a83; background:none; }
 
+  :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
 </style>
   <meta name="soulo-zoom" content="disabled">
   <style>

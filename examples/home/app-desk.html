@@ -24,7 +24,6 @@ button { cursor:pointer; border:0; }
 input,textarea { user-select:text; -webkit-user-select:text; -webkit-touch-callout:default; }
 a { color:inherit; text-decoration:none; -webkit-user-drag:none; }
 img { -webkit-user-drag:none; }
-button:focus-visible,a:focus-visible { outline:2px solid #7ed9ff; outline-offset:3px; }
 button:active,a:active { opacity:.76; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .search { display:flex; align-items:center; gap:0; min-height:52px; margin:12px 0 16px; border:1px solid #fff5; border-radius:99px; background:#ffffff38; }
@@ -45,7 +44,7 @@ button:active,a:active { opacity:.76; }
 .weather-art { font-size:1.22rem; color:#486453; }
 .weather p { line-height:1.25; }
 .weather button { background:none; color:#355746; font-size:.76rem; font-weight:670; text-align:start; }
-.weather button:focus-visible { outline-color:#49705d; }
+
 .weather button[data-ready="false"] { min-height:44px; padding:0; justify-self:start; }
 .weather button[data-ready="true"] { position:absolute; inset:2px 2px auto auto; width:44px; height:44px; text-align:center; font-size:1.25rem; }
 .weather button:disabled { opacity:.6; cursor:wait; }
@@ -82,6 +81,8 @@ button:active,a:active { opacity:.76; }
   .top .tile { padding-top:10px; align-self:center; }
   .notebook,.quote { grid-column:span 4; }
 }
+  :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
 </style>
 </head>
 <body>

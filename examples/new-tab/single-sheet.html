@@ -14,7 +14,6 @@ main { width: min(100%,var(--measure,660px)); margin-inline: auto; }
 button,input,textarea { font:inherit; color:inherit; min-width:0; }
 button { cursor:pointer; }
 a { color:inherit; }
-button:focus-visible,a:focus-visible,textarea:focus-visible { outline: 2px solid var(--accent); outline-offset:3px; }
 h1,h2,p,ul { margin:0; }
 h2 { font-size:1rem; }
 ul { list-style:none; padding:0; }
@@ -36,10 +35,11 @@ ul { list-style:none; padding:0; }
 h1 { font:600 clamp(2.1rem,8vw,3.4rem) "Songti SC",Georgia,serif; margin-top:12px; }
 .note { border:1px solid #c8d4e3; border-left:4px solid #5078b9; margin-top:12px; background:#fff; }
 textarea { display:block; width:100%; min-height:168px; height:44dvh; max-height:420px; resize:vertical; border:0; padding:11px 13px; background:repeating-linear-gradient(transparent 0 31px,#edf1f8 32px 33px); line-height:33px; }
-textarea:focus-visible { outline:none; }
 .note:focus-within { border-color:#5078b9; }
 .search { margin-top:14px; border-bottom:1px solid #8c9ab1; }
 
+  :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
 </style>
   <meta name="soulo-zoom" content="disabled">
   <style>

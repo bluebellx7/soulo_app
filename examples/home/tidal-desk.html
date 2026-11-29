@@ -30,7 +30,6 @@
     button, a { -webkit-tap-highlight-color: transparent; }
     button { cursor: pointer; border: 0; }
     button:active, a:active { opacity: .72; }
-    :focus-visible { outline: 2px solid var(--sea-glass); outline-offset: 3px; }
     .cover {
       isolation: isolate;
       position: relative;
@@ -77,7 +76,7 @@
       outline: none;
     }
     form input::placeholder { color: #f0f7f5d1; }
-    #query:focus, #query:focus-visible { outline: none; box-shadow: none; }
+    #query:focus, #query:focus-visible { outline:none; box-shadow: none; }
     form button {
       display: grid;
       place-items: center;
@@ -146,7 +145,9 @@
       section + section { margin-top: 0; }
     }
    .entry-favicon { display: block; width: 16px; height: 16px; object-fit: contain; border-radius: 3px; }
-  </style>
+    :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+</style>
   <meta name="soulo-zoom" content="disabled">
   <style>
     html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

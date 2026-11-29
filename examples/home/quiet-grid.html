@@ -18,7 +18,6 @@ h2 { font-size:.81rem; font-weight:650; }
 button,input { color:inherit; font:inherit; min-width:0; }
 input { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
 button { cursor:pointer; border:0; }
-button:focus-visible { outline:2px solid #009165; outline-offset:2px; }
 button:active { opacity:.78; }
 img { -webkit-user-drag:none; }
 .search { display:flex; align-items:center; min-height:52px; background:#15212792; border:1px solid #ffffff66; border-radius:27px; margin:12px 0 17px; }
@@ -40,7 +39,7 @@ img { -webkit-user-drag:none; }
 .tasks header { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
 .tasks p { font-size:.73rem; }
 .tasks form { display:flex; align-items:center; margin-top:4px; }
-.tasks input[type="text"] { flex:1; width:100%; border:0; border-bottom:1px solid #51695b85; padding:8px 0; color:#243e37; background:transparent; outline-offset:2px; font-size:16px; }
+.tasks input[type="text"] { flex:1; width:100%; border:0; border-bottom:1px solid #51695b85; padding:8px 0; color:#243e37; background:transparent; outline:none; font-size:16px; }
 .tasks input::placeholder { color:#526659; }
 .tasks button { width:44px; min-height:44px; padding:0; background:none; font-size:1.12rem; color:#235743; }
 .tasks ul { margin:3px 0 0; padding:0; list-style:none; }
@@ -50,16 +49,17 @@ img { -webkit-user-drag:none; }
 .tasks li input { accent-color:#286452; width:17px; height:17px; flex:none; }
 .tasks li input:checked + span { text-decoration:line-through; color:#526659; }
 .tasks .remove { width:44px; flex:none; }
-.dock { margin:22px auto 0; width:fit-content; max-width:100%; display:flex; flex-wrap:wrap; justify-content:center; gap:6px; padding:7px; border:1px solid #ffffff50; border-radius:18px; background:#19292cc9; }
-.dock button { display:grid; place-items:center; min-width:44px; min-height:49px; padding:5px 4px; border-radius:10px; color:#fff; background:none; font-size:.66rem; }
-.dock button:focus-visible { outline-color:#fff; }
+.dock { margin:22px auto 0; width:100%; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px; padding:7px; border:1px solid #ffffff50; border-radius:18px; background:#19292cc9; }
+.dock button { display:grid; place-items:center; min-width:0; min-height:49px; padding:5px 4px; border-radius:10px; color:#fff; background:none; font-size:.66rem; }
+
 .dock img { width:19px; height:19px; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 @media(min-width:620px) {
   .desk { grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
-  .search { max-width:540px; }
   .month,.tasks { padding:16px; }
 }
+  :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
 </style>
 </head>
 <body>

@@ -15,7 +15,6 @@ main { width: min(100%,var(--measure,660px)); margin-inline: auto; }
 button,input,textarea { font:inherit; color:inherit; min-width:0; }
 button { cursor:pointer; }
 a { color:inherit; }
-button:focus-visible,a:focus-visible,textarea:focus-visible { outline: 2px solid var(--accent); outline-offset:3px; }
 h1,h2,p,ul { margin:0; }
 h2 { font-size:1rem; }
 ul { list-style:none; padding:0; }
@@ -41,6 +40,8 @@ main { min-height:calc(100dvh - 124px); display:flex; flex-direction:column; jus
 nav { display:flex; flex-wrap:wrap; gap:4px; }
 nav button { min-height:44px; border:0; background:none; padding:0 6px; font-size:.87rem; }
 
+  :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
 </style>
   <meta name="soulo-zoom" content="disabled">
   <style>

@@ -14,7 +14,6 @@ main { width: min(100%,var(--measure,660px)); margin-inline: auto; }
 button,input,textarea { font:inherit; color:inherit; min-width:0; }
 button { cursor:pointer; }
 a { color:inherit; }
-button:focus-visible,a:focus-visible,textarea:focus-visible { outline: 2px solid var(--accent); outline-offset:3px; }
 h1,h2,p,ul { margin:0; }
 h2 { font-size:1rem; }
 ul { list-style:none; padding:0; }
@@ -47,6 +46,8 @@ h1 { font-size:clamp(2rem,9vw,3.4rem); line-height:1.08; font-weight:800; letter
 .tools button { min-height:49px; border:0; border-radius:9px; background:#d7cbea; text-align:start; padding-left:11px; }
 @media(min-width:520px) { .list { grid-template-columns:repeat(3,minmax(0,1fr)); } .tools { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 
+  :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
 </style>
   <meta name="soulo-zoom" content="disabled">
   <style>

@@ -32,9 +32,10 @@
       color: #684459; background: transparent; cursor: pointer; font-size: 1.25rem;
     }
     button:active { background: #66425517; }
-    button:focus-visible { outline: 2px solid #935f74; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
-  </style>
+    :is(button, a, input, textarea, select):focus { outline: none; }
+  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+</style>
   <meta name="soulo-zoom" content="disabled">
   <style>
     html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
