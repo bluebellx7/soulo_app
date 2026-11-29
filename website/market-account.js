@@ -373,6 +373,7 @@
     return article;
   }
   async function renderMine(success) {
+    destination = 'mine';
     const node = pane('mine',t('我的投稿','My submissions'));
     if (success) status(success);
     const current = generation;
@@ -480,6 +481,7 @@
     } finally { URL.revokeObjectURL(url); }
   }
   function renderPublish() {
+    destination = 'publish';
     const values = draft ??= {module:'home', name:'', summary:'', authorName:account.displayName,
       contentRating:'everyone', source:''};
     const node = pane('publish',values.workId ? t('提交新版本','Submit a new version') : t('发布作品','Publish a work'));
