@@ -80,6 +80,7 @@ struct CustomMarketInstalledWork: Codable, Equatable, Sendable {
     var packageSha256: String?
     var activeSourceSHA256: String?
     var installedAt: Date
+    var firstInstalledAt: Date?
     var revokedAt: Date?
     var revokedReason: String?
 
@@ -102,7 +103,7 @@ struct CustomMarketInstalledWork: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case module, version, name, platformID, ownsPlatform, scriptID, extensionID, packageSha256, activeSourceSHA256, installedAt, revokedAt, revokedReason
+        case module, version, name, platformID, ownsPlatform, scriptID, extensionID, packageSha256, activeSourceSHA256, installedAt, firstInstalledAt, revokedAt, revokedReason
     }
 
     init(from decoder: Decoder) throws {
@@ -117,6 +118,7 @@ struct CustomMarketInstalledWork: Codable, Equatable, Sendable {
         packageSha256 = try c.decodeIfPresent(String.self, forKey: .packageSha256)
         activeSourceSHA256 = try c.decodeIfPresent(String.self, forKey: .activeSourceSHA256)
         installedAt = (try? c.decode(Date.self, forKey: .installedAt)) ?? Date()
+        firstInstalledAt = try? c.decodeIfPresent(Date.self, forKey: .firstInstalledAt)
         revokedAt = try c.decodeIfPresent(Date.self, forKey: .revokedAt)
         revokedReason = try c.decodeIfPresent(String.self, forKey: .revokedReason)
     }
@@ -218,7 +220,11 @@ final class CustomMarketInstallStore: ObservableObject {
         get { all[workID] }
         set {
             var copy = all
-            copy[workID] = newValue
+            var entry = newValue
+            if let previous = copy[workID] {
+                entry?.firstInstalledAt = previous.firstInstalledAt ?? previous.installedAt
+            }
+            copy[workID] = entry
             defaults.set(try? JSONEncoder().encode(copy), forKey: key)
             revision += 1
         }

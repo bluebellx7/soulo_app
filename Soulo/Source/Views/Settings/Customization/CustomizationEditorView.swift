@@ -55,7 +55,10 @@ struct CustomizationEditorView: View {
     @State private var publishDraft: CustomMarketPublishDraft?
     @State private var activeContext: CustomMarketEditContext?
     @State private var message: String?
+    @State private var toastID = UUID()
+    @State private var generatedCopyThumbnails: [UUID: UIImage] = [:]
     @State private var error: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Preview {
         case landing(CustomizationLanding)
@@ -105,7 +108,7 @@ struct CustomizationEditorView: View {
                     if let banner = displayedStatusBanner {
                         marketStatusBanner(banner)
                     }
-                    previewCard(landingHeight: max(300, viewport.size.height - 32))
+                    previewCard(landingHeight: max(270, viewport.size.height - 82))
                     if case .landing(let layout) = preview, layout.html != nil {
                         Label(CustomizationText.text(module == .home ? "home_layout_gesture_hint" : "layout_editor_hint"),
                               systemImage: "hand.tap")
@@ -134,6 +137,28 @@ struct CustomizationEditorView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .overlay(alignment: .top) {
+            if let message {
+                Label(message, systemImage: "checkmark.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(color: .black.opacity(0.12), radius: 9, y: 3)
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("customization.success")
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: message)
+        .task(id: toastID) {
+            guard message != nil else { return }
+            do { try await Task.sleep(for: .seconds(2)) }
+            catch { return }
+            message = nil
+        }
         .background(Color.themeGroupedBg.ignoresSafeArea())
         .navigationTitle(module.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -872,6 +897,7 @@ struct CustomizationEditorView: View {
         .task(id: marketWorkToApply) {
             if let id = marketWorkToApply { await applyMarketWork(id) }
         }
+        .task(id: copies.map(\.id)) { await fillMissingCopyThumbnails() }
         .alert(CustomizationText.text("market_title"), isPresented: Binding(
             get: { marketApplyError != nil }, set: { if !$0 { marketApplyError = nil } }
         )) {
@@ -891,20 +917,8 @@ struct CustomizationEditorView: View {
                     showsSavedCopies = false
                 } label: {
                     HStack(spacing: 10) {
-                        if let image = library.thumbnail(for: item) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 42, height: 52)
-                                .clipShape(RoundedRectangle(cornerRadius: 7))
-                                .accessibilityHidden(true)
-                        } else {
-                            Image(systemName: item.module.symbol)
-                                .foregroundStyle(Color.themePrimary)
-                                .frame(width: 42, height: 52)
-                                .background(Color.themePrimary.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
-                                .accessibilityHidden(true)
-                        }
+                        CustomizationRowThumbnail(symbol: item.module.symbol,
+                                                  image: generatedCopyThumbnails[item.id] ?? library.thumbnail(for: item))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.name).foregroundStyle(.primary).font(.body.weight(.medium))
                             Text(item.createdAt, format: .dateTime.year().month().day())
@@ -972,11 +986,6 @@ struct CustomizationEditorView: View {
         VStack(spacing: 0) {
             Divider().opacity(0.6)
             VStack(spacing: 8) {
-                if let message {
-                    Label(message, systemImage: "checkmark.circle.fill")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.green)
-                        .accessibilityIdentifier("customization.success")
-                }
                 editorTools
                 Divider().opacity(0.35)
                 HStack(spacing: 10) {
@@ -1264,19 +1273,34 @@ struct CustomizationEditorView: View {
         let image: UIImage?
         switch preview {
         case .landing(let layout):
-            image = capturedSnapshot.map { CustomizationLandingPreview.marketScreenshot($0, layout: layout) }
+            image = previewCapture.image() ?? capturedSnapshot.map { CustomizationLandingPreview.marketScreenshot($0, layout: layout) }
         case .widget(let widget):
             image = renderWidgetSnapshot(widget)
         default:
             image = nil
         }
-        guard let image, image.size.width > 0, image.size.height > 0 else { return nil }
-        let scale = 136 / max(image.size.width, image.size.height)
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.79) { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
+        return image.flatMap(CustomizationLibrary.thumbnailData(for:))
+    }
+
+    private func fillMissingCopyThumbnails() async {
+        let renderer = CustomizationCopyThumbnailRenderer()
+        for copy in copies where generatedCopyThumbnails[copy.id] == nil && library.thumbnail(for: copy) == nil {
+            guard !Task.isCancelled else { return }
+            guard let bytes = try? library.content(for: copy), let source = String(data: bytes, encoding: .utf8) else { continue }
+            let image: UIImage?
+            if copy.module.isLanding, let layout = try? CustomizationLanding.parse(source, module: copy.module) {
+                image = await renderer.image(for: layout, module: copy.module)
+            } else if copy.module == .widget,
+                      let widget = try? CustomizationInput.decode(SouloCustomWidgetConfiguration.self, from: source, module: .widget) {
+                image = renderWidgetSnapshot(widget)
+            } else {
+                continue
+            }
+            guard !Task.isCancelled else { return }
+            if let image, let data = CustomizationLibrary.thumbnailData(for: image) {
+                library.cacheThumbnail(data, for: copy)
+                generatedCopyThumbnails[copy.id] = UIImage(data: data)
+            }
         }
     }
 
@@ -1339,7 +1363,6 @@ struct CustomizationEditorView: View {
             try CustomMarketInstaller(platforms: platforms, library: library, records: installStore)
                 .applyInstalledWork(work, into: scope)
             selectAppliedMarketWork(work)
-            HapticsManager.success()
         } catch {
             guard !Task.isCancelled else { return }
             if let error = error as? CustomMarketError, error.isNotFound {
@@ -1448,6 +1471,7 @@ struct CustomizationEditorView: View {
 
     private func showSuccess(_ key: String) {
         message = CustomizationText.text(key)
+        toastID = UUID()
         HapticsManager.success()
     }
 }

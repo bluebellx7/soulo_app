@@ -32,8 +32,8 @@ body {
   min-height: 100dvh;
   padding: max(22px, env(safe-area-inset-top)) 16px max(26px, env(safe-area-inset-bottom));
   background:
-    radial-gradient(ellipse 80% 42% at 85% 0%, rgba(166, 74, 40, 0.10), transparent 62%),
-    linear-gradient(180deg, #faf4e8 0%, var(--paper) 100%);
+    radial-gradient(ellipse 80% 42% at 85% 0%, var(--accent-soft), transparent 62%),
+    linear-gradient(180deg, var(--sl-tone-card, #faf4e8) 0%, var(--paper) 100%);
   color: var(--ink);
 }
 main { width: min(100%, 580px); margin-inline: auto; padding-top: 6px; }
@@ -96,7 +96,7 @@ h1 {
 .week button.is-today { border-color: rgba(166, 74, 40, 0.42); }
 .week button[aria-pressed="true"] {
   color: rgba(255, 255, 255, 0.88);
-  background: linear-gradient(150deg, #b85631, #8d3c1e);
+  background: linear-gradient(150deg, var(--sl-tone-accent, #b85631), var(--sl-tone-accent-deep, #8d3c1e));
   border-color: transparent;
   box-shadow: 0 6px 14px rgba(141, 60, 30, 0.28);
 }
@@ -128,7 +128,7 @@ h1 {
   justify-content: space-between;
   padding: 10px 14px;
   border-bottom: 1px solid #ede2d1;
-  background: #fdf9f0;
+  background: var(--sl-tone-page, #fdf9f0);
 }
 .memo-date { font-size: 0.8rem; font-weight: 700; color: var(--accent); }
 .memo-clear {

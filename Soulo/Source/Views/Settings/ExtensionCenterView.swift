@@ -452,10 +452,6 @@ struct ExtensionCenterView: View {
             // this release. The implementation stays compiled for later tests.
             if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled {
                 Section {
-                    installSourceRow(FeatureText.text("soulo_extensions"), icon: "square.stack.3d.up.fill", tint: .blue,
-                                     url: "https://soulo.dkluge.com/extensions.html")
-                        .accessibilityIdentifier("extensions.soulo-catalog")
-
                     Button { showStoreLinkInstaller = true } label: {
                         Label(
                             LanguageManager.shared.localizedString("web_extension_install_store_link"),
@@ -476,6 +472,9 @@ struct ExtensionCenterView: View {
                 }
 
                 Section {
+                    installSourceRow(FeatureText.text("soulo_extensions"), icon: "square.stack.3d.up.fill", tint: .blue,
+                                     url: CustomMarketConfiguration.websiteURL(for: .webExtension).absoluteString)
+                        .accessibilityIdentifier("extensions.soulo-catalog")
                     installSourceRow("Chrome Web Store", icon: "safari.fill", tint: Color.themePrimary, url: "https://chromewebstore.google.com/category/extensions")
                     installSourceRow("Microsoft Edge Extensions", icon: "globe", tint: .cyan, url: "https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home")
                     installSourceRow("Firefox Add-ons", icon: "flame.fill", tint: .orange, url: "https://addons.mozilla.org/")

@@ -32,7 +32,7 @@ body {
   min-height: 100dvh;
   padding: max(20px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
   background:
-    radial-gradient(ellipse 75% 45% at 50% 24%, rgba(240, 188, 116, 0.12), transparent 64%),
+    radial-gradient(ellipse 75% 45% at 50% 24%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 64%),
     var(--bg);
   color: var(--ink);
 }
@@ -62,7 +62,7 @@ h1 { font-size: 0.96rem; font-weight: 650; letter-spacing: 0.04em; }
   font: 600 0.72rem/1 ui-monospace, "SF Mono", Menlo, monospace;
   padding: 5px 9px;
   border-radius: 999px;
-  background: rgba(240, 188, 116, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   border: 1px solid rgba(240, 188, 116, 0.26);
   color: var(--accent);
 }
@@ -149,7 +149,7 @@ h1 { font-size: 0.96rem; font-weight: 650; letter-spacing: 0.04em; }
   transition: background 0.16s ease, color 0.16s ease;
 }
 .durations button[aria-pressed="true"] {
-  background: rgba(240, 188, 116, 0.18);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent);
 }
 
@@ -172,7 +172,7 @@ h1 { font-size: 0.96rem; font-weight: 650; letter-spacing: 0.04em; }
 .controls .primary {
   border-color: var(--accent);
   color: #211608;
-  background: linear-gradient(145deg, #f5ca8a, var(--accent-deep));
+  background: linear-gradient(145deg, var(--sl-tone-accent, #f5ca8a), var(--accent-deep));
   box-shadow: 0 8px 22px rgba(240, 188, 116, 0.24);
 }
 
@@ -230,7 +230,7 @@ h1 { font-size: 0.96rem; font-weight: 650; letter-spacing: 0.04em; }
   z-index: 10;
   border-radius: 16px;
   border: 1px solid var(--edge);
-  background: #202428;
+  background: var(--sl-tone-card, #202428);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }

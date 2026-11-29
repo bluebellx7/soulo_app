@@ -388,6 +388,7 @@ final class CustomMarketInstallerTests: XCTestCase {
         try installer.install(first, into: scope)
         try installer.install(second, into: scope)
         XCTAssertEqual(installer.appliedWorkIDs(for: .home), [second.id])
+        let originalDate = try XCTUnwrap(records[first.id]?.installedAt)
 
         let updatedHTML = "<h1>Updated first home</h1>"
         let updated = try work(id: first.id, version: 2, html: updatedHTML)
@@ -398,6 +399,7 @@ final class CustomMarketInstallerTests: XCTestCase {
         XCTAssertEqual(library.draft(for: .home), draft)
         XCTAssertEqual(installer.appliedWorkIDs(for: .home), [first.id])
         XCTAssertEqual(records[first.id]?.version, 2)
+        XCTAssertEqual(records[first.id]?.firstInstalledAt, originalDate)
         XCTAssertThrowsError(try installer.applyInstalledWork(first, into: scope))
 
         installer.applyRevocation(workID: second.id, reason: "Revoked")

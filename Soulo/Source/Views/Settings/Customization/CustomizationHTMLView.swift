@@ -159,7 +159,6 @@ struct CustomizationHTML: Codable, Equatable {
         <meta charset="utf-8">
         \(renderID.map { "<meta name=\"soulo-render-id\" content=\"\($0.uuidString)\">" } ?? "")
         \(templateLayout?.encoded().map { "<meta name=\"soulo-template-layout\" content=\"\($0)\">" } ?? "")
-        \(templateLayout?.id == "reading-room" ? "<meta name=\"soulo-reading-room\" content=\"1\">" : "")
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover\(disablesZoom ? ", maximum-scale=1, user-scalable=no" : "")">
         <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob: soulo-asset:; style-src 'unsafe-inline' https: data:; script-src 'unsafe-inline' blob:; img-src https: data: blob: soulo-asset:; media-src https: data: blob:; font-src https: data:; connect-src https: wss: data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
         <style>
@@ -386,47 +385,85 @@ enum CustomizationHTMLBridge {
         return escapeForScript(str)
     }
 
-    static var readingRoomRecents: String {
-        let empty = jsonLiteral(CustomizationText.text("layout_recent_empty"), fallback: "\"Your searches will appear here.\"")
+    static var catalogCollections: String {
+        let recentsEmpty = jsonLiteral(CustomizationText.text("layout_recent_empty"), fallback: "\"Your searches will appear here.\"")
+        let favoritesEmpty = jsonLiteral(CustomizationText.text("layout_favorites_empty"), fallback: "\"Saved websites will appear here.\"")
         return """
-        (function mount() {
+        (() => {
           const bridge = window.Soulo;
-          if (!bridge || !document.querySelector('meta[name="soulo-reading-room"]')) return;
-          const list = document.querySelector('main .sl-reading-recents ul');
-          if (!list) {
-            document.addEventListener('soulo:reading-recents-mounted', mount, { once: true });
-            return;
-          }
+          if (!bridge || !document.querySelector('meta[name="soulo-template-layout"]')) return;
           const make = (tag, className, text) => {
             const node = document.createElement(tag);
-            node.className = className;
+            if (className) node.className = className;
             if (text) node.textContent = text;
             return node;
           };
+          let mounted;
           const render = () => {
-            const terms = (bridge.getContext()?.recentSearches ?? []).slice(0, 8);
-            list.replaceChildren(...terms.map(term => {
-              const row = make('li', '');
-              const button = make('button', 'sl-reading-term');
-              button.type = 'button';
-              const badge = make('span', 'initial');
-              const image = make('img', 'entry-favicon');
-              image.alt = '';
-              image.src = bridge.icon('clock.arrow.circlepath');
-              badge.append(image);
-              button.append(badge, make('span', 'label', term));
-              button.addEventListener('click', event => {
-                if (!event.isTrusted) return;
-                bridge.haptic('light');
-                bridge.search(term);
+            mounted ??= document.querySelectorAll('main [data-sl-collection]');
+            for (const section of mounted) {
+              if (section.hasAttribute('data-soulo-layout-hidden')) continue;
+              const favorites = section.dataset.slCollection === 'favorites';
+              const reading = section.classList.contains('sl-reading-recents');
+              const list = section.querySelector('ul');
+              const context = bridge.getContext();
+              const items = (favorites ? context.bookmarks : context.recentSearches).slice(0, 8);
+              const rows = items.flatMap(item => {
+                const row = make('li');
+                if (favorites) {
+                  let url;
+                  try { url = new URL(item.url); } catch { return []; }
+                  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return [];
+                  const title = item.title || url.hostname;
+                  const link = make('a', 'sl-library-item');
+                  link.href = url.href;
+                  const badge = make('span', 'sl-library-badge', Array.from(title)[0]?.toLocaleUpperCase());
+                  badge.setAttribute('aria-hidden', 'true');
+                  if (typeof item.favicon === 'string' && item.favicon.startsWith('data:image/')) {
+                    const image = make('img');
+                    image.alt = '';
+                    image.addEventListener('load', () => badge.replaceChildren(image), { once: true });
+                    image.src = item.favicon;
+                  }
+                  const copy = make('span', 'sl-library-copy');
+                  copy.append(make('span', 'sl-library-name', title),
+                              make('span', 'sl-library-host', url.hostname.replace(/^www\\./, '')));
+                  link.append(badge, copy);
+                  row.append(link);
+                } else {
+                  if (typeof item !== 'string' || !item) return [];
+                  const button = make('button', reading ? 'sl-reading-term' : 'sl-library-item');
+                  button.type = 'button';
+                  const badge = make('span', reading ? 'initial' : 'sl-library-badge');
+                  const icon = make('span', 'sl-symbol');
+                  icon.style.setProperty('--sl-symbol', 'url("soulo-asset://symbol/clock.arrow.circlepath")');
+                  icon.setAttribute('aria-hidden', 'true');
+                  badge.append(icon);
+                  const title = make('span', reading ? 'label' : 'sl-library-name', item);
+                  button.append(badge, title);
+                  button.addEventListener('click', event => {
+                    if (!event.isTrusted) return;
+                    bridge.haptic('light');
+                    bridge.search(item);
+                  });
+                  row.append(button);
+                }
+                return [row];
               });
-              row.append(button);
-              return row;
-            }));
-            if (!terms.length) list.append(make('li', 'empty', \(empty)));
+              list.replaceChildren(...rows);
+              if (!rows.length) list.append(make('li', reading ? 'empty' : 'sl-library-empty',
+                                                  favorites ? \(favoritesEmpty) : \(recentsEmpty)));
+            }
           };
-          render();
+          const updateLayout = () => {
+            mounted = document.querySelectorAll('main [data-sl-collection]');
+            const active = document.querySelector('html[data-catalog-layout="tile-desk"] [data-pane][aria-pressed="true"][data-soulo-layout-hidden]');
+            if (active) active.parentElement.querySelector('[data-pane]:not([data-soulo-layout-hidden])')?.click();
+            render();
+          };
+          document.addEventListener('soulo:catalog-collections-layout', updateLayout);
           document.addEventListener('soulo:contextchange', render);
+          updateLayout();
         })();
         """
     }
@@ -947,8 +984,8 @@ enum CustomizationHTMLBridge {
               schedule();
             })();
             """
-        if module == .home {
-            scripts.append(WKUserScript(source: readingRoomRecents, injectionTime: .atDocumentEnd,
+        if module.isLanding {
+            scripts.append(WKUserScript(source: catalogCollections, injectionTime: .atDocumentEnd,
                                         forMainFrameOnly: true, in: .page))
         }
         if module.isLanding, let layoutScript = CustomizationTemplateLayout.script {

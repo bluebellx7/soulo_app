@@ -67,26 +67,30 @@
     for (const button of shortcutBar.querySelectorAll('button[data-soulo-action]')) {
       if (!shortcutOptions.has(button.dataset.souloAction) || shortcutButtons.has(button.dataset.souloAction)) continue;
       shortcutButtons.set(button.dataset.souloAction, button);
-      button.querySelector(':scope > span:not(.key-tag,.tool-badge,.dock-icon)')?.classList.add('sl-dock-label');
+      const label = button.querySelector(':scope > span:not(.key-tag,.tool-badge,.dock-icon)');
+      label?.classList.add('sl-dock-label');
     }
   }
   const defaultShortcuts = Array.from(shortcutButtons.keys()).slice(0, configuration.shortcutLimit);
   const dockHasIcons = Array.from(shortcutButtons.values()).some(button => button.querySelector('img,svg'))
     || defaultShortcuts.length === 0;
-  if (readingRoom) {
-    const shelf = main.querySelector('#shelf')?.closest('.sections');
-    const recents = configuration.sections.find(section => section.id === 'recent');
-    if (shelf && recents) {
-      const section = make('section', 'sections sl-reading-recents');
-      const header = make('div', 'shelf-head');
-      const title = make('h2', '', recents.label);
-      title.id = 'sl-reading-recent-title';
-      section.setAttribute('aria-labelledby', title.id);
-      header.append(title);
-      section.append(header, make('ul', 'list'));
-      shelf.after(section);
-      document.dispatchEvent(new Event('soulo:reading-recents-mounted'));
-    }
+  const catalogCollections = new Set(['favorites', 'recent']);
+  const supplemental = new Set();
+  for (const { id, selector, label } of configuration.sections) {
+    if (!catalogCollections.has(id) || main.querySelector(selector)) continue;
+    const readingRecents = readingRoom && id === 'recent';
+    const section = make('section', readingRecents ? 'sections sl-reading-recents' : 'sl-library');
+    const header = make('div', readingRecents ? 'shelf-head' : 'sl-library-heading');
+    const title = make('h2', '', label);
+    title.id = 'sl-library-' + id;
+    section.dataset.slCollection = id;
+    section.setAttribute('aria-labelledby', title.id);
+    header.append(title);
+    section.append(header, make('ul', readingRecents ? 'list' : 'sl-library-list'));
+    const shelf = readingRecents && main.querySelector('#shelf')?.closest('.sections');
+    if (shelf) shelf.after(section);
+    else main.append(section);
+    if (!readingRecents) supplemental.add(id);
   }
   const authored = Array.from(main.querySelectorAll('[data-soulo-layout-section]')).slice(0, 24);
   const generic = authored.length ? authored : Array.from(main.children).filter(node =>
@@ -159,6 +163,7 @@
   let state = configuration.state;
   const hidden = new Set(state.hidden);
   const hiddenEntries = new Set(state.hiddenEntries || []);
+  const shownCollections = new Set(state.shownCollections || []);
   if (hiddenEntries.size) indexControls();
   const shortcutSection = entries.find(entry => entry.node === shortcutBar);
   const shortcuts = () => state.shortcutActions ?? state.readingRoomShortcuts ??
@@ -200,6 +205,18 @@
       min-inline-size: 0; max-inline-size: 100%;
     }
     html[data-catalog-layout="reading-room"] .sections { border-left: 1px solid var(--line); }
+    html[data-catalog-layout="reading-room"]:not([data-reading-theme]) {
+      --paper: #fbefe2; --sheet: #fdf7f0; --forest: #78512f; --forest-deep: #53391f;
+      --brass: #efbd86; --ink: #492f21; --muted: #826651; --accent: #895431; --line: #eed8c7;
+    }
+    html[data-catalog-layout="reading-room"]:not([data-reading-theme]) body {
+      background: linear-gradient(180deg, #fdf6ef, var(--paper));
+    }
+    html[data-catalog-layout="reading-room"] :is(.study-tools button,.search button) { color: var(--brass); }
+    html[data-catalog-layout="reading-room"] .list .initial {
+      background: color-mix(in srgb, var(--accent) 12%, var(--sheet));
+    }
+    html[data-catalog-layout="reading-room"] .list li + li { border-color: var(--line); }
     main [data-layout-shortcuts] {
       display: grid; grid-template-columns: repeat(var(--sl-dock-columns), minmax(0, 1fr));
       min-inline-size: 0; max-inline-size: 100%;
@@ -220,8 +237,45 @@
       background: none; border: 0; border-radius: 8px; color: inherit; font: 500 .78rem/1.25 system-ui, sans-serif;
     }
     main .sl-added-toolbar > button:active { background: color-mix(in srgb, currentColor 10%, transparent); }
-    main .sl-added-toolbar > button img, .dock-icon img { width: 16px; height: 16px; object-fit: contain; }
-    html[data-template-dark] .sl-added-toolbar > button img, .dock-icon img { filter: invert(1); }
+    .sl-symbol {
+      display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor;
+      -webkit-mask: var(--sl-symbol) center / contain no-repeat;
+      mask: var(--sl-symbol) center / contain no-repeat;
+    }
+    .sl-library {
+      min-width: 0; margin-block: 14px 0; padding: 12px 14px 6px;
+      color: var(--sl-library-ink); background: var(--sl-library-surface);
+      border-radius: var(--sl-library-radius, 14px);
+      border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    }
+    .sl-library-heading h2 { margin: 0; color: var(--sl-library-accent); font-size: .9rem; font-weight: 650; }
+    .sl-library-list { list-style: none; margin: 3px 0 0; padding: 0; }
+    .sl-library-list li + li { border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+    :is(a, button).sl-library-item {
+      display: flex; gap: 9px; align-items: center; min-height: 44px; width: 100%; padding: 5px 0;
+      white-space: normal; border: 0; background: transparent; color: inherit; text-align: start;
+      font: inherit; font-size: .85rem; text-decoration: none;
+    }
+    .sl-library-item :is(.sl-library-name,.sl-library-host) {
+      display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    }
+    .sl-library-item .sl-library-copy { flex: 1; min-width: 0; }
+    .sl-library-item .sl-library-host, .sl-library-empty { font-size: .74rem; opacity: .76; }
+    .sl-library-empty { padding: 12px 0; margin: 0; }
+    .sl-library-badge {
+      display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 7px;
+      background: color-mix(in srgb, var(--sl-library-accent) 13%, var(--sl-library-surface));
+      color: var(--sl-library-accent); font-size: .76rem; font-weight: 650;
+    }
+    .sl-library-badge img { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
+    html[data-catalog-layout="command-line"] .sl-library { font-family: inherit; }
+    html[data-catalog-layout="tile-desk"] main:not(:has([data-pane]:not([data-soulo-layout-hidden]))) :is(.switch,#tiles) { display: none; }
+    html[data-catalog-layout="today-list"] .sheet { border-left-width: 1px; border-left-color: var(--line); }
+    html[data-catalog-layout="single-sheet"] .note::before { display: none; }
+    html[data-catalog-layout="tidal-desk"] .dock-icon {
+      background: color-mix(in srgb, var(--sea-glass) 12%, transparent);
+      border-color: color-mix(in srgb, var(--sea-glass) 20%, transparent);
+    }
     .study-tools[data-layout-shortcuts] { gap: 3px; }
     .study-tools[data-layout-shortcuts] button { padding: 6px 2px; }
     .study-tools[data-layout-shortcuts][data-dense] button { flex-direction: column; gap: 4px; }
@@ -260,6 +314,27 @@
       --layout-ink: var(--ink) !important;
       --layout-accent: var(--accent) !important;
     }
+    html[data-template-theme] .sl-library {
+      --sl-library-surface: var(--sl-tone-card); --sl-library-ink: var(--sl-tone-ink);
+      --sl-library-accent: var(--sl-tone-accent);
+    }
+    html[data-catalog-layout="tidal-desk"][data-template-theme] {
+      --tidal-cover-light: color-mix(in srgb, var(--soulo-theme-color) 30%, #20232d);
+      --tidal-cover-deep: color-mix(in srgb, var(--soulo-theme-color) 14%, #141720);
+      --tidal-cover-edge: color-mix(in srgb, var(--soulo-theme-color) 22%, #232532);
+      --tidal-search: color-mix(in srgb, var(--tidal-cover-deep) 62%, transparent);
+      --sunlight: color-mix(in srgb, var(--soulo-theme-color) 24%, #ffe1ae);
+    }
+    html[data-catalog-layout="tidal-desk"][data-template-theme] body {
+      background: radial-gradient(ellipse at top right, var(--tidal-cover-light), transparent 56%), var(--bg);
+    }
+    html[data-catalog-layout="tidal-desk"][data-template-theme] .cover {
+      background: linear-gradient(138deg, var(--tidal-cover-light), var(--tidal-cover-deep) 55%, var(--tidal-cover-edge));
+    }
+    html[data-catalog-layout="tidal-desk"][data-template-theme] .cover form {
+      background: var(--tidal-search);
+    }
+    html[data-catalog-layout="tidal-desk"][data-template-theme] canvas.chart { mix-blend-mode: luminosity; }
     html[data-template-theme] {
       --sl-tone-page: color-mix(in srgb, var(--soulo-theme-color) 10%, #f9f7f1);
       --sl-tone-card: color-mix(in srgb, var(--soulo-theme-color) 5%, #fffdf9);
@@ -267,8 +342,11 @@
       --sl-tone-ink: color-mix(in srgb, var(--soulo-theme-color) 13%, #182322);
       --sl-tone-muted: color-mix(in srgb, var(--soulo-theme-color) 18%, #4b5453);
       --sl-tone-accent: color-mix(in srgb, var(--soulo-theme-color) 48%, #24302a);
+      --sl-tone-accent-deep: color-mix(in srgb, var(--soulo-theme-color) 35%, #242a28);
+      --sl-tone-accent-bloom: color-mix(in srgb, var(--soulo-theme-color) 66%, #a7a09a);
       --sl-tone-line: color-mix(in srgb, var(--soulo-theme-color) 20%, #eeeae4);
       --sl-tone-glass: color-mix(in srgb, var(--sl-tone-card) 85%, transparent);
+      --sl-wallpaper-glass: color-mix(in srgb, var(--sl-tone-accent-deep) 76%, transparent);
     }
     html:is([data-template-dark], [data-catalog-layout="color-study"][data-color="ink"])[data-template-theme] {
       --sl-tone-page: color-mix(in srgb, var(--soulo-theme-color) 9%, #10131b);
@@ -282,6 +360,18 @@
     html[data-catalog-layout="color-study"][data-color="grove"][data-template-theme] {
       --sl-tone-page: color-mix(in srgb, var(--soulo-theme-color) 14%, #e9efe6);
       --sl-tone-card: color-mix(in srgb, var(--soulo-theme-color) 8%, #f5faf1);
+    }
+    html[data-catalog-layout="color-study"][data-template-theme] {
+      --sl-color-rose-light: color-mix(in srgb, var(--soulo-theme-color) 55%, #d594a2);
+      --sl-color-rose-deep: color-mix(in srgb, var(--soulo-theme-color) 52%, #854353);
+      --sl-color-grove-light: color-mix(in srgb, var(--soulo-theme-color) 46%, #9aba93);
+      --sl-color-grove-deep: color-mix(in srgb, var(--soulo-theme-color) 45%, #356148);
+      --sl-color-ink-light: color-mix(in srgb, var(--soulo-theme-color) 49%, #535a86);
+      --sl-color-ink-deep: color-mix(in srgb, var(--soulo-theme-color) 27%, #232443);
+    }
+    html[data-catalog-layout="night-window"][data-template-theme][data-dim="true"] {
+      --sl-tone-page: color-mix(in srgb, var(--soulo-theme-color) 7%, #0a0c11);
+      --sl-tone-card: color-mix(in srgb, var(--soulo-theme-color) 9%, #141922);
     }
     html[data-neutral-template][data-template-theme]:not(.soulo-wallpaper) body {
       background-color: var(--sl-tone-page);
@@ -315,6 +405,12 @@
   for (const card of cardNodes) card.setAttribute('data-soulo-layout-card', '');
   const root = document.documentElement;
   if (configuration.catalogTemplate) root.dataset.catalogLayout = configuration.id;
+  if (supplemental.size) {
+    root.style.setProperty('--sl-library-surface', theme.surface || 'Canvas');
+    root.style.setProperty('--sl-library-ink', theme.ink || 'CanvasText');
+    root.style.setProperty('--sl-library-accent', theme.accent || 'LinkText');
+    if (theme.shape === 'terminal') root.style.setProperty('--sl-library-radius', '10px');
+  }
   const darkTemplate = /^#[a-f0-9]{6}$/i.test(theme.ink) &&
     [1, 3, 5].reduce((luminance, start, index) =>
       luminance + parseInt(theme.ink.slice(start, start + 2), 16) * [0.299, 0.587, 0.114][index], 0) > 160;
@@ -333,7 +429,7 @@
     'bookmark-drawer': { page: 'paper', card: 'card', tint: 'accent-soft', ink: 'ink', muted: 'muted', accent: 'accent', line: 'edge' },
     'color-study': { page: 'paper', glass: 'surface', ink: 'ink', muted: 'muted', accent: 'accent', line: 'glow edge' },
     'daylight-clock': { glass: 'glass glass-strong', ink: 'ink', muted: 'muted', accent: 'gold', line: 'edge edge-soft' },
-    'focus-session': { page: 'bg', card: 'ring-bg', ink: 'ink', muted: 'muted', accent: 'accent accent-deep', line: 'edge' },
+    'focus-session': { page: 'bg', card: 'ring-bg', ink: 'ink', muted: 'muted', accent: 'accent', 'accent-bloom': 'accent-deep', line: 'edge' },
     'night-window': { page: 'paper', card: 'card', ink: 'ink', muted: 'muted', accent: 'accent', line: 'edge glow' },
     'single-sheet': { page: 'paper', card: 'sheet', ink: 'ink', muted: 'muted', accent: 'accent', tint: 'accent-soft', line: 'rule edge' },
     'week-card': { page: 'paper', card: 'sheet', ink: 'ink', muted: 'muted', accent: 'accent', tint: 'accent-soft', line: 'edge' },
@@ -371,9 +467,9 @@
     }
   };
   const shortcutIcon = item => {
-    const icon = document.createElement('img');
-    icon.alt = '';
-    icon.src = 'soulo-asset://symbol/' + item.icon;
+    const icon = make('span', 'sl-symbol');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.style.setProperty('--sl-symbol', 'url("soulo-asset://symbol/' + encodeURIComponent(item.icon) + '")');
     return icon;
   };
   const applyShortcuts = () => {
@@ -392,7 +488,7 @@
           button.append(badge);
         } else button.append(icon);
       }
-      button.append(make('span', 'sl-dock-label', item.label));
+      button.append(make('span', 'sl-dock-label', item.compactLabel ?? item.label));
       button.addEventListener('click', event => {
         if (event.isTrusted) send('layoutAction', id);
       });
@@ -406,17 +502,27 @@
     const columns = configuration.id === 'quiet-grid' && desired.length === 6 ? 3 : Math.min(5, desired.length);
     shortcutBar.style.setProperty('--sl-dock-columns', Math.max(1, columns));
     shortcutBar.toggleAttribute('data-dense', selection.length >= 4);
+    for (const id of selection) {
+      const item = shortcutOptions.get(id);
+      if (!item.compactLabel) continue;
+      const button = shortcutButtons.get(id);
+      const label = button?.querySelector('.sl-dock-label');
+      if (label && label.textContent !== item.compactLabel) label.textContent = item.compactLabel;
+      button?.setAttribute('aria-label', item.label);
+    }
     shortcutBar.toggleAttribute('data-soulo-layout-hidden', desired.length === 0);
     if (selection.length) shortcutBar.hidden = false;
   };
+  const isVisible = id => {
+    if (readingRoom && id === 'recent') return state.readingRoomShowsRecents !== false;
+    if (supplemental.has(id)) return shownCollections.has(id);
+    return !hidden.has(id);
+  };
+  let collectionVisibility;
   const apply = () => {
     for (const [node, id] of sectionNodes) {
       if (node === shortcutBar) continue;
-      if (readingRoom && id === 'recent') {
-        node.toggleAttribute('data-soulo-layout-hidden', state.readingRoomShowsRecents === false);
-        continue;
-      }
-      node.toggleAttribute('data-soulo-layout-hidden', hidden.has(id) || hiddenEntries.has(individualNodes.get(node)));
+      node.toggleAttribute('data-soulo-layout-hidden', !isVisible(id) || hiddenEntries.has(individualNodes.get(node)));
     }
     for (const [node, id] of individualNodes) {
       if (!sectionNodes.has(node)) node.toggleAttribute('data-soulo-layout-hidden', hiddenEntries.has(id));
@@ -434,10 +540,18 @@
       });
       slots.forEach((slot, index) => slot.replaceWith(desired[index].node));
     }
+    if (supplemental.size || readingRoom || configuration.id === 'tile-desk') {
+      const visible = [...catalogCollections].filter(isVisible).join(',');
+      if (visible !== collectionVisibility) {
+        collectionVisibility = visible;
+        document.dispatchEvent(new Event('soulo:catalog-collections-layout'));
+      }
+    }
   };
   const persist = () => {
     state.hidden = Array.from(hidden);
     state.hiddenEntries = Array.from(hiddenEntries);
+    state.shownCollections = Array.from(shownCollections);
     send('layout', JSON.stringify(state));
   };
   apply();
@@ -550,7 +664,8 @@
       for (const option of available) {
         const button = make('button', 'sl-shortcut-choice');
         if (option.id === id) button.setAttribute('aria-current', 'true');
-        button.append(shortcutIcon(option), make('span', '', option.label));
+        button.setAttribute('aria-label', option.label);
+        button.append(shortcutIcon(option), make('span', 'sl-choice-label', option.compactLabel ?? option.label));
         button.addEventListener('click', event => choose(event, option.id));
         choices.append(button);
       }
@@ -573,9 +688,9 @@
       if (expanded) trigger.setAttribute('aria-controls', 'sl-shortcut-options');
       else if (!item) trigger.classList.add('sl-add-shortcut');
       const icon = shortcutIcon(item ?? { icon: 'plus.circle' });
-      icon.className = 'sl-shortcut-icon';
+      icon.classList.add('sl-shortcut-icon');
       const chevron = shortcutIcon({ icon: 'chevron.down' });
-      chevron.className = 'sl-shortcut-chevron';
+      chevron.classList.add('sl-shortcut-chevron');
       trigger.append(icon, make('span', 'sl-shortcut-label', item?.label ?? words('addShortcut')), chevron);
       trigger.addEventListener('click', event => {
         if (!event.isTrusted) return;
@@ -631,9 +746,12 @@
     for (const group of sortedGroups) {
       group.forEach((entry, index) => {
         const isReadingRecents = readingRoom && entry.id === 'recent';
-        const visible = isReadingRecents ? state.readingRoomShowsRecents !== false : !hidden.has(entry.id);
-        const row = switchRow(entry.label, visible, show => {
+        const row = switchRow(entry.label, isVisible(entry.id), show => {
           if (isReadingRecents) state.readingRoomShowsRecents = show;
+          else if (supplemental.has(entry.id)) {
+            if (show) shownCollections.add(entry.id);
+            else shownCollections.delete(entry.id);
+          }
           else if (show) hidden.delete(entry.id);
           else hidden.add(entry.id);
         });
@@ -783,7 +901,8 @@
       border: 1px solid transparent; color: var(--layout-ink);
       text-align: center; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere;
     }
-    .sl-shortcut-choice img { width: 19px; height: 19px; object-fit: contain; }
+    .sl-shortcut-choice .sl-symbol { width: 19px; height: 19px; }
+    .sl-choice-label { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .soulo-layout-dialog .sl-shortcut-choice[aria-current="true"] {
       background: color-mix(in srgb, var(--layout-accent) 15%, var(--layout-surface));
       border-color: color-mix(in srgb, var(--layout-accent) 45%, transparent);
@@ -831,6 +950,7 @@
       expandedShortcut = null;
       hidden.clear();
       hiddenEntries.clear();
+      shownCollections.clear();
       apply();
       persist();
       render();

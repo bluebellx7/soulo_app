@@ -470,3 +470,10 @@
 "prompt_current_widget" = "Revise the current widget JSON below. Keep its working destinations and feed unless the requested change requires it.";
 "ai_prompt_help_widget" = "The prompt includes the current widget JSON. Describe what to change, then paste the revised JSON into Code.";
 "prompt_home_layout_standard" = "Home layout settings are required. Leave a blank area for Soulo’s long press. Give editable sections unique, stable data-soulo-layout-section IDs and readable data-soulo-layout-label values. Give the page title data-soulo-editable-title. Use --soulo-theme-color with a fallback in your CSS so one color can tint the whole theme. Let Soulo open the layout panel and save settings after the template is applied.";
+"layout_short_browser_toolbar" = "Toolbar";
+"layout_short_home_toolbar" = "Home Bar";
+"layout_short_web_appearance" = "Page Style";
+"layout_short_page_zoom" = "Zoom";
+"layout_short_browsing_display" = "Display";
+"layout_favorites_empty" = "Saved websites will appear here.";
+"prompt_landing_collections" = "Home and New Tab pages must offer independently configurable Favorites and Recent Searches sections. Read bookmarks (including favicon) and recentSearches from Soulo.getContext() and refresh on soulo:contextchange. Choose sensible defaults for the template. Apply the theme color across the header and main cards, with enough contrast for icons and text.";

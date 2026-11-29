@@ -208,6 +208,7 @@ struct NewTabPageView: View {
                 return .init(title: $0.title, url: url.absoluteString,
                              id: $0.id, isFavorite: $0.isFavorite)
             },
+            recentSearches: privateMode ? [] : Array(SearchHistoryService.recentSearchKeywords(context: modelContext).prefix(10)),
             recentlyClosed: privateMode ? [] : (tabManager?.recentlyClosed.prefix(5).map {
                 .init(id: $0.id, title: $0.title, host: $0.url?.host)
             } ?? []),

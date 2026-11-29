@@ -1251,6 +1251,7 @@ enum CustomizationExamples {
             prompt += "\n" + CustomizationText.text("html_api_managed_shortcuts")
             prompt += "\n" + CustomizationText.text("prompt_adaptive_template")
             if module == .home { prompt += "\n" + CustomizationText.text("prompt_home_layout_standard") }
+            prompt += "\n" + CustomizationText.text("prompt_landing_collections")
             prompt += "\n\n" + CustomizationText.text("html_api_wallpaper")
             if module == .home, previewHTML == nil || previewHTML?.contains("wallpaper-and-search") == true {
                 prompt += "\n" + CustomizationText.text("html_api_home_chrome")

@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 
 private let customizationModules: [CustomizationModule] = [.home, .newTab, .widget, .platform]
 
@@ -321,7 +322,11 @@ struct CustomizationSavedMarketSections: View {
         installStore.all
             .filter { $0.value.module.customizationModule == module }
             .map { ($0.key, $0.value) }
-            .sorted { $0.record.installedAt > $1.record.installedAt }
+            .sorted { first, second in
+                let firstDate = first.record.firstInstalledAt ?? first.record.installedAt
+                let secondDate = second.record.firstInstalledAt ?? second.record.installedAt
+                return firstDate == secondDate ? first.workID < second.workID : firstDate > secondDate
+            }
     }
 
     var body: some View {
@@ -336,7 +341,8 @@ struct CustomizationSavedMarketSections: View {
                             NavigationLink {
                                 CustomMarketWorkDetailView(workID: entry.workID, onApplied: canApplyInline ? onApplied : nil)
                             } label: {
-                                installedWorkLabel(entry.record, latestVersion: installStore.latestPublishedVersions[entry.workID])
+                                installedWorkLabel(entry.record, id: entry.workID,
+                                                   latestVersion: installStore.latestPublishedVersions[entry.workID])
                             }
                             .disabled(applyingWorkID != nil)
                             if canApplyInline {
@@ -426,13 +432,20 @@ struct CustomizationSavedMarketSections: View {
         }
     }
 
-    private func installedWorkLabel(_ record: CustomMarketInstalledWork, latestVersion: Int?) -> some View {
+    private func installedWorkLabel(_ record: CustomMarketInstalledWork, id: String, latestVersion: Int?) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: record.module.symbol)
-                .foregroundStyle(record.revokedAt == nil ? Color.themePrimary : .red)
+            let cover = record.revokedAt == nil
+                ? CustomMarketClient.previewURL(for: "works/\(id)/versions/\(record.version)/preview") : nil
+            let latestCover = latestVersion.flatMap { version in
+                record.revokedAt == nil && version > record.version
+                    ? CustomMarketClient.previewURL(for: "works/\(id)/versions/\(version)/preview") : nil
+            }
+            CustomizationRowThumbnail(symbol: record.module.symbol, tint: record.revokedAt == nil ? .themePrimary : .red,
+                                      cover: cover, latestCover: latestCover)
             VStack(alignment: .leading, spacing: 3) {
                 Text(record.name.isEmpty ? record.module.title : record.name)
                     .font(.body.weight(.medium))
+                    .lineLimit(2)
                 HStack(spacing: 6) {
                     Text(record.module.title + " · v\(record.version)")
                         .font(.caption).foregroundStyle(.secondary)
@@ -499,5 +512,60 @@ struct CustomizationSavedMarketSections: View {
         if CustomMarketSession.shared.isSignedIn {
             try? await CustomMarketClient(authorizer: CustomMarketSession.shared).unblockAuthor(authorRef: authorRef)
         }
+    }
+}
+
+struct CustomizationRowThumbnail: View {
+    let symbol: String
+    var tint: Color = .themePrimary
+    var image: UIImage?
+    var cover: URL?
+    var latestCover: URL?
+    @State private var remoteImage: UIImage?
+
+    var body: some View {
+        Color.themePrimary.opacity(0.08)
+            .overlay {
+                if let image = image ?? remoteImage {
+                    Image(uiImage: image).resizable().scaledToFit()
+                } else {
+                    Image(systemName: symbol).font(.body).foregroundStyle(tint)
+                }
+            }
+            .frame(width: 40, height: 50)
+            .clipShape(.rect(cornerRadius: 7))
+            .task(id: [cover, latestCover]) {
+                remoteImage = nil
+                for url in [cover, latestCover].compactMap({ $0 }) {
+                    guard !Task.isCancelled else { return }
+                    if let thumbnail = await CustomizationMarketThumbnailCache.shared.image(for: url) {
+                        if !Task.isCancelled { remoteImage = thumbnail }
+                        return
+                    }
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+private actor CustomizationMarketThumbnailCache {
+    static let shared = CustomizationMarketThumbnailCache()
+    private let cache = NSCache<NSURL, UIImage>()
+
+    init() { cache.countLimit = 80 }
+
+    func image(for url: URL) async -> UIImage? {
+        if let cached = cache.object(forKey: url as NSURL) { return cached }
+        guard let (bytes, response) = try? await URLSession.shared.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 150
+              ] as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: thumbnail)
+        cache.setObject(image, forKey: url as NSURL)
+        return image
     }
 }

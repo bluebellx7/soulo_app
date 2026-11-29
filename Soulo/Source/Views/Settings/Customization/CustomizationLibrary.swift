@@ -447,6 +447,23 @@ final class CustomizationLibrary: ObservableObject {
         return UIImage(data: bytes)
     }
 
+    func cacheThumbnail(_ data: Data, for copy: SavedCustomization) {
+        guard data.count <= 65_536, savedCopies.contains(where: { $0.id == copy.id }) else { return }
+        try? data.write(to: copyDirectory(copy).appendingPathComponent("thumbnail.jpg"), options: .atomic)
+    }
+
+    static func thumbnailData(for image: UIImage) -> Data? {
+        let longest = max(image.size.width, image.size.height)
+        guard longest > 0 else { return nil }
+        let scale = min(1, 150 / longest)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
     func deleteCopy(_ copy: SavedCustomization) throws {
         try fm.removeItem(at: copyDirectory(copy))
         savedCopies.removeAll { $0.id == copy.id }

@@ -30,7 +30,7 @@
       margin: 0;
       min-height: 100dvh;
       background:
-        radial-gradient(ellipse 80% 45% at 50% 15%, rgba(255, 244, 224, 0.85), transparent 68%),
+        radial-gradient(ellipse 80% 45% at 50% 15%, var(--sl-tone-card, rgba(255, 244, 224, 0.85)), transparent 68%),
         radial-gradient(ellipse 70% 40% at 85% 95%, rgba(196, 148, 134, 0.14), transparent 62%),
         var(--paper);
     }
@@ -110,7 +110,7 @@
     form button:active { background: rgba(140, 77, 102, 0.12); transform: scale(0.92); }
     form button img { width: 17px; height: 17px; opacity: 0.72; }
     #go {
-      background: linear-gradient(145deg, #9d5a74, #7c4058);
+      background: linear-gradient(145deg, var(--sl-tone-accent, #9d5a74), var(--sl-tone-accent-deep, #7c4058));
       color: #fffaf5;
       font-size: 1.05rem;
       font-weight: 600;
@@ -123,7 +123,7 @@
       top: calc(100% + 8px);
       border-radius: 16px;
       border: 1px solid var(--edge);
-      background: #fffaf3;
+      background: var(--sl-tone-card, #fffaf3);
       box-shadow: 0 14px 32px rgba(82, 52, 42, 0.16);
       overflow: hidden;
     }

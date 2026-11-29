@@ -35,8 +35,8 @@ html body, html.soulo-wallpaper body {
   min-height: 100dvh;
   padding: calc(env(safe-area-inset-top) + 16px + var(--soulo-top-controls-space, 42px)) 16px max(28px, env(safe-area-inset-bottom));
   background:
-    radial-gradient(ellipse 85% 40% at 85% 0%, rgba(214, 114, 78, 0.12), transparent 62%),
-    linear-gradient(180deg, #faf1e6 0%, var(--paper) 100%);
+    radial-gradient(ellipse 85% 40% at 85% 0%, var(--sl-tone-tint, rgba(214, 114, 78, 0.12)), transparent 62%),
+    linear-gradient(180deg, var(--sl-tone-card, #faf1e6) 0%, var(--paper) 100%);
   color: var(--ink);
 }
 main { width: min(100%, 560px); margin-inline: auto; }
@@ -118,7 +118,6 @@ time {
   border-radius: 20px;
   padding: 16px 16px 14px;
   border: 1px solid var(--line);
-  border-left: 4px solid var(--accent);
   box-shadow: 0 10px 28px rgba(90, 48, 34, 0.08);
 }
 .sheet-head {
@@ -151,7 +150,7 @@ h2 { font-size: 0.95rem; font-weight: 700; }
 .meter {
   height: 4px;
   border-radius: 999px;
-  background: #f0e3d5;
+  background: var(--line);
   margin: 10px 0 8px;
   overflow: hidden;
 }
@@ -159,7 +158,7 @@ h2 { font-size: 0.95rem; font-weight: 700; }
   height: 100%;
   width: 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, #be442c, #e07250);
+  background: linear-gradient(90deg, var(--accent), var(--sl-tone-accent-bloom, #e07250));
   transition: width 0.24s ease;
 }
 
@@ -209,7 +208,7 @@ h2 { font-size: 0.95rem; font-weight: 700; }
   gap: 6px;
   padding: 2px 4px 2px 12px;
   border-radius: 13px;
-  background: #f9f1e6;
+  background: var(--sl-tone-page, #f9f1e6);
   border: 1px solid var(--line);
 }
 #task-form:focus-within { border-color: var(--accent); background: #fffdf8; }

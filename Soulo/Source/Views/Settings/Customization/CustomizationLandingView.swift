@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 extension CustomizationLanding.Palette {
     var background: Color {
@@ -171,5 +172,79 @@ struct CustomizationWallpaperBackdrop: View {
     var body: some View {
         WallpaperBackground(appearanceOverride: wallpapers.displayAppearance, reportsAppearance: false)
             .task(id: wallpapers.source) { wallpapers.ensureLoaded() }
+    }
+}
+
+@MainActor
+final class CustomizationCopyThumbnailRenderer: NSObject, WKNavigationDelegate {
+    private let size = CGSize(width: 328, height: 430)
+    private var loading: CheckedContinuation<Bool, Never>?
+    private var navigation: WKNavigation?
+    private lazy var webView: WKWebView = {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.setURLSchemeHandler(CustomizationHTMLAssets(), forURLScheme: CustomizationHTMLAssets.scheme)
+        let view = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: configuration)
+        view.navigationDelegate = self
+        view.isOpaque = false
+        return view
+    }()
+
+    func image(for layout: CustomizationLanding, module: CustomizationModule) async -> UIImage? {
+        guard let html = layout.html else {
+            let renderer = ImageRenderer(content: CustomizationLandingPreview(layout: layout, module: module, drawsWallpaper: false)
+                .frame(width: size.width, height: size.height).background(layout.palette.background))
+            renderer.scale = 1
+            return renderer.uiImage
+        }
+        // Produce an offline preview of older copies without running their scripts.
+        let charset = "<meta charset=\"utf-8\">"
+        let policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data: soulo-asset:\">"
+        let document = html.document
+        let source = document.replacingOccurrences(of: charset, with: charset + policy,
+                                                   range: document.range(of: charset))
+        let timeout = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            self?.webView.stopLoading()
+            self?.finish(false)
+        }
+        let loaded = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                loading = continuation
+                navigation = webView.loadHTMLString(source, baseURL: nil)
+                if navigation == nil { finish(false) }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.webView.stopLoading()
+                self?.finish(false)
+            }
+        }
+        timeout.cancel()
+        guard loaded, !Task.isCancelled else { return nil }
+        let snapshot = WKSnapshotConfiguration()
+        snapshot.snapshotWidth = 150
+        guard let image = try? await webView.takeSnapshot(configuration: snapshot) else { return nil }
+        return CustomizationLandingPreview.marketScreenshot(image, layout: layout)
+    }
+
+    private func finish(_ success: Bool) {
+        navigation = nil
+        let pending = loading
+        loading = nil
+        pending?.resume(returning: success)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if navigation == self.navigation { finish(true) }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if navigation == self.navigation { finish(false) }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if navigation == self.navigation { finish(false) }
     }
 }

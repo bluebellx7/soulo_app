@@ -470,3 +470,10 @@
 "prompt_current_widget" = "修改下面的当前小组件 JSON。除非用户要求改变，否则保留现有的入口和数据源。";
 "ai_prompt_help_widget" = "提示词已附上当前小组件 JSON。告诉 AI 要改什么，再把返回的 JSON 粘贴到「代码」中。";
 "prompt_home_layout_standard" = "首页必须支持布局设置。预留可长按的空白区域。可调区块用唯一、稳定的 data-soulo-layout-section 标识，并用 data-soulo-layout-label 提供清晰名称。标题加 data-soulo-editable-title。CSS 使用带默认值的 --soulo-theme-color，让同一个主题色联动整个页面。由 Soulo 打开布局设置并保存应用后的调整。";
+"layout_short_browser_toolbar" = "浏览栏";
+"layout_short_home_toolbar" = "首页栏";
+"layout_short_web_appearance" = "网页外观";
+"layout_short_page_zoom" = "缩放";
+"layout_short_browsing_display" = "浏览显示";
+"layout_favorites_empty" = "收藏的网站会显示在这里。";
+"prompt_landing_collections" = "首页和新标签页都要提供可独立显示或隐藏的收藏与最近搜索。使用 Soulo.getContext() 的 bookmarks（含 favicon）和 recentSearches，监听 soulo:contextchange 更新。默认是否显示由模板布局决定。主题色要覆盖页首和主要卡片，图标与文字保持足够对比。";

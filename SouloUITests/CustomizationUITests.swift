@@ -427,6 +427,12 @@ final class CustomizationUITests: XCTestCase {
         blank.press(forDuration: 0.85)
         let layout = web.staticTexts["Home Layout Settings"]
         XCTAssertTrue(layout.waitForExistence(timeout: 6), app.debugDescription)
+        let addShortcut = web.buttons["Add shortcut"]
+        XCTAssertTrue(addShortcut.isHittable)
+        addShortcut.tap()
+        XCTAssertTrue(web.buttons["Files"].firstMatch.isHittable)
+        capture("Tidal Desk themed shortcut grid")
+        addShortcut.tap()
         web.buttons["Reset Layout"].tap()
         capture("Tidal Desk layout settings")
         XCTAssertTrue(web.buttons["Move Recent searches up"].exists)

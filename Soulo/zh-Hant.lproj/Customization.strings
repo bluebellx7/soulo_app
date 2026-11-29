@@ -470,3 +470,10 @@
 "prompt_current_widget" = "修改下面的目前小工具 JSON。除非使用者要求變更，否則保留既有捷徑與資料來源。";
 "ai_prompt_help_widget" = "提示詞已附上目前小工具的 JSON。告訴 AI 要修改什麼，再將回傳的 JSON 貼到「程式碼」。";
 "prompt_home_layout_standard" = "首頁必須支援版面設定。保留可長按的空白區域。可調區塊使用唯一且穩定的 data-soulo-layout-section，並以 data-soulo-layout-label 提供清楚名稱。標題加上 data-soulo-editable-title。CSS 使用帶預設值的 --soulo-theme-color，讓同一主題色套用到整頁。由 Soulo 開啟版面設定並儲存套用後的調整。";
+"layout_short_browser_toolbar" = "瀏覽列";
+"layout_short_home_toolbar" = "首頁列";
+"layout_short_web_appearance" = "網頁外觀";
+"layout_short_page_zoom" = "縮放";
+"layout_short_browsing_display" = "瀏覽顯示";
+"layout_favorites_empty" = "收藏的網站會顯示在這裡。";
+"prompt_landing_collections" = "首頁和新分頁都要提供可獨立顯示或隱藏的收藏與最近搜尋。使用 Soulo.getContext() 的 bookmarks（含 favicon）及 recentSearches，監聽 soulo:contextchange 更新。預設是否顯示由版面決定。主題色要連動頁首和主要卡片，圖示與文字需有足夠對比。";

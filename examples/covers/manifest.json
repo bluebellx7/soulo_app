@@ -6,9 +6,9 @@
     "sourceFile": "home/tidal-desk.html",
     "coverFile": "covers/home-tidal-desk.jpg",
     "mimeType": "image/jpeg",
-    "width": 635,
-    "height": 1200,
-    "bytes": 89767
+    "width": 480,
+    "height": 780,
+    "bytes": 54008
   },
   {
     "workId": "7420b0ba-4c7e-46d1-99f4-fb22b776c990",
@@ -72,9 +72,9 @@
     "sourceFile": "home/reading-room.html",
     "coverFile": "covers/home-reading-room.jpg",
     "mimeType": "image/jpeg",
-    "width": 738,
-    "height": 1200,
-    "bytes": 80927
+    "width": 480,
+    "height": 780,
+    "bytes": 36635
   },
   {
     "workId": "f3681aef-3a75-4d96-a5b0-ffc1b3777289",
@@ -83,9 +83,9 @@
     "sourceFile": "home/today-list.html",
     "coverFile": "covers/home-today-list.jpg",
     "mimeType": "image/jpeg",
-    "width": 738,
-    "height": 1200,
-    "bytes": 63773
+    "width": 480,
+    "height": 780,
+    "bytes": 29038
   },
   {
     "workId": "20ab37ae-70ef-4bee-a670-49a833f87904",
@@ -127,9 +127,9 @@
     "sourceFile": "new-tab/single-sheet.html",
     "coverFile": "covers/newtab-single-sheet.jpg",
     "mimeType": "image/jpeg",
-    "width": 635,
-    "height": 1200,
-    "bytes": 38800
+    "width": 480,
+    "height": 780,
+    "bytes": 23641
   },
   {
     "workId": "23a01b3b-1b80-4a24-a087-2bbced453583",

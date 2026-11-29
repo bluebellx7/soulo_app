@@ -21,6 +21,7 @@
   font: 15px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
 }
 :root[data-dim="true"] {
+  --night-overlay: rgba(0, 0, 0, 0.18);
   --paper: #0c0a09;
   --card: #161210;
   --ink: #e2cfa9;
@@ -40,7 +41,7 @@ body {
   margin: 0;
   min-height: 100dvh;
   padding: max(22px, env(safe-area-inset-top)) 18px max(26px, env(safe-area-inset-bottom));
-  background:
+  background: linear-gradient(var(--night-overlay, transparent), var(--night-overlay, transparent)),
     radial-gradient(ellipse 80% 42% at 50% 18%, var(--glow), transparent 65%),
     var(--paper);
   color: var(--ink);

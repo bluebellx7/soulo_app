@@ -553,6 +553,10 @@ enum CustomMarketConfiguration {
 
     static var marketBase: URL { apiBase.appendingPathComponent("soulo/custom-market/v1") }
 
+    static func websiteURL(for module: MarketModule) -> URL {
+        websiteURL.appending(queryItems: [URLQueryItem(name: "module", value: module.rawValue)])
+    }
+
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? AppConstants.appVersion
     }

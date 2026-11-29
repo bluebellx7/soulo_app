@@ -114,7 +114,7 @@ final class CustomizationTests: XCTestCase {
         configuration.userContentController.addUserScript(WKUserScript(
             source: layoutScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient
         ))
-        configuration.userContentController.addUserScript(WKUserScript(source: CustomizationHTMLBridge.readingRoomRecents, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        configuration.userContentController.addUserScript(WKUserScript(source: CustomizationHTMLBridge.catalogCollections, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 520), configuration: configuration)
         let newDesks = ["home/app-desk.html", "home/quiet-grid.html"]
         let wallpapers = Dictionary(uniqueKeysWithValues: zip(
@@ -167,6 +167,7 @@ final class CustomizationTests: XCTestCase {
             let html = try CustomizationHTML.parse(try XCTUnwrap(String(data: data, encoding: .utf8)))
             let module: CustomizationModule = entry.module == "home" ? .home : .newTab
             let layout = try XCTUnwrap(CustomizationTemplateLayout.configuration(for: html, module: module, restoresState: false))
+            XCTAssertTrue(Set(["favorites", "recent"]).isSubset(of: Set(layout.sections.map(\.id))), entry.name)
             XCTAssertEqual(layout.id, URL(fileURLWithPath: entry.file).deletingPathExtension().lastPathComponent, entry.name)
             XCTAssertGreaterThanOrEqual(layout.sections.count, 3, entry.name)
             let firstSection = try XCTUnwrap(layout.sections.first { !$0.required })
@@ -453,6 +454,7 @@ final class CustomizationTests: XCTestCase {
             personalized.state.hiddenEntries = ["control-voice"]
             let reading = layout.id == "reading-room"
             personalized.state.colors = ["accent": "#cbaa80"]
+            personalized.state.shownCollections = ["favorites", "recent"]
             let shortcutIDs = ["history", "tabs", "settings", "platforms", "browserToolbar"]
             personalized.state.shortcutActions = shortcutIDs
             if reading {
@@ -488,15 +490,29 @@ final class CustomizationTests: XCTestCase {
                         \(reading ? "!hidden(document.querySelector('.sl-reading-recents')) && document.querySelectorAll('.sl-reading-term').length === 3"
                                   : "true"),
                         document.querySelectorAll('meta[name="viewport"]').length === 1,
-                        !title || title.textContent === 'Personalized template'
+                        !title || title.textContent === 'Personalized template',
+                        [...document.querySelectorAll('main [data-sl-collection]')].every(section =>
+                          !hidden(section) && section.querySelectorAll('li').length === 3),
+                        root.dataset.catalogLayout !== 'tidal-desk' ||
+                          !getComputedStyle(document.querySelector('.cover')).backgroundImage.includes('19, 53, 72')
                       ];
                     })()
                     """) as? [Bool]
                 if checks?.allSatisfy({ $0 }) == true { break }
                 try await Task.sleep(for: .milliseconds(30))
             }
-            XCTAssertEqual(checks, [true, true, true, true, true, true, true], entry.name)
+            XCTAssertEqual(checks, Array(repeating: true, count: 9), entry.name)
         }
+    }
+
+    @MainActor
+    func testOlderSavedLandingCanRenderAThumbnail() async throws {
+        let layout = try CustomizationLanding.parse("<h1>Saved home</h1><style>body{background:#81563e}</style>", module: .home)
+        let rendered = await CustomizationCopyThumbnailRenderer().image(for: layout, module: .home)
+        let image = try XCTUnwrap(rendered)
+        XCTAssertGreaterThan(image.size.width, 20)
+        XCTAssertGreaterThan(image.size.height, 20)
+        XCTAssertNotNil(CustomizationLibrary.thumbnailData(for: image))
     }
 
     @MainActor

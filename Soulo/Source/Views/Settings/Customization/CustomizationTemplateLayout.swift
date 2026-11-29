@@ -11,6 +11,7 @@ struct CustomizationTemplateLayout: Encodable {
         var shortcutActions: [String]?
         var readingRoomShortcuts: [String]?
         var readingRoomShowsRecents: Bool?
+        var shownCollections: [String]?
     }
 
     struct Section: Encodable {
@@ -44,6 +45,7 @@ struct CustomizationTemplateLayout: Encodable {
     struct Shortcut: Encodable {
         let id: String
         let label: String
+        let compactLabel: String?
         let icon: String
     }
 
@@ -123,7 +125,16 @@ struct CustomizationTemplateLayout: Encodable {
         }
         if configuration.catalogTemplate || source.contains("data-soulo-shortcuts") {
             configuration.shortcuts = CustomizationHTML.actions(for: module).map {
-                Shortcut(id: $0.rawValue, label: $0.title, icon: $0 == .tabs ? "square.on.square" : $0.symbol)
+                let compactLabel: String? = switch $0 {
+                case .browserToolbar: CustomizationText.text("layout_short_browser_toolbar")
+                case .homeToolbar: CustomizationText.text("layout_short_home_toolbar")
+                case .webAppearance: CustomizationText.text("layout_short_web_appearance")
+                case .websiteZoom: CustomizationText.text("layout_short_page_zoom")
+                case .browsingDisplay: CustomizationText.text("layout_short_browsing_display")
+                default: nil
+                }
+                return Shortcut(id: $0.rawValue, label: $0.title, compactLabel: compactLabel,
+                                icon: $0 == .tabs ? "square.on.square" : $0.symbol)
             }
             configuration.labels["moveEarlier"] = CustomizationText.text("layout_move_earlier")
             configuration.labels["moveLater"] = CustomizationText.text("layout_move_later")
@@ -166,12 +177,15 @@ struct CustomizationTemplateLayout: Encodable {
         let ids = Set(sections.map(\.id))
         let hiddenEntries = state.hiddenEntries ?? []
         let colors = state.colors ?? [:]
+        let shownCollections = state.shownCollections ?? []
         for selection in [state.shortcutActions, state.readingRoomShortcuts].compactMap({ $0 }) {
             guard let shortcuts, selection.count <= shortcutLimit, Set(selection).count == selection.count,
                   Set(selection).isSubset(of: Set(shortcuts.map(\.id))) else { return nil }
         }
         if (state.readingRoomShowsRecents != nil || state.readingRoomShortcuts != nil), id != "reading-room" { return nil }
         guard state.hidden.count <= 24, state.order.count <= 24,
+              shownCollections.count <= 2, Set(shownCollections).count == shownCollections.count,
+              Set(shownCollections).isSubset(of: ["favorites", "recent"]),
               Set(state.hidden).count == state.hidden.count, Set(state.order).count == state.order.count,
               hiddenEntries.count <= 96, Set(hiddenEntries).count == hiddenEntries.count,
               hiddenEntries.allSatisfy({ $0.range(of: #"^[a-zA-Z0-9_-]{1,64}$"#, options: .regularExpression) != nil }),
@@ -243,7 +257,7 @@ struct CustomizationTemplateLayout: Encodable {
                 .init("tasks", ".tasks"), .init("tools", ".dock", required: true)
             ]
         case "reading-room":
-            theme = .init("#f3f0e5", "#233b36", "#24634f", "paper")
+            theme = .init("#faf0e5", "#543a28", "#8b5735", "paper")
             sections = [.init("search", ".search-slot"), .init("tools", ".study-tools"),
                         .init("favorites", ".sections:not(.sl-reading-recents)"), .init("heading", ".header-top"),
                         .init("recent", ".sl-reading-recents")]
@@ -258,6 +272,7 @@ struct CustomizationTemplateLayout: Encodable {
         case "tile-desk":
             theme = .init("#eee5f7", "#322140", "#6e4d9d")
             sections = [.init("heading", ".head"), .init("search", ".search-slot"),
+                        .init("favorites", "[data-pane=bookmarks]"), .init("recent", "[data-pane=recentSearches]"),
                         .init("collections", "#tiles"), .init("tools", ".tools", required: true)]
         case "today-list":
             theme = .init("#f7e9d6", "#462f27", "#a64d3b", "paper")
@@ -296,12 +311,15 @@ struct CustomizationTemplateLayout: Encodable {
         case "standard-new-tab":
             theme = genericTheme
             sections = [.init("heading", "main > header"), .init("search", "main > form"),
-                        .init("collections", "main > .details")]
+                        .init("favorites", ".details")]
         default:
             return nil
         }
         var layout = Self(id: id, name: title ?? "", theme: theme, sections: sections)
         layout.catalogTemplate = true
+        for kind in ["favorites", "recent"] where !sections.contains(where: { $0.id == kind }) {
+            layout.sections.append(.init(kind, "[data-sl-collection=\(kind)]"))
+        }
         switch id {
         case "command-line", "night-window": layout.shortcutBar = "main > nav"
         case "daily-index": layout.shortcutBar = "main > footer"
