@@ -1,10 +1,10 @@
 {
   "version": 1,
   "title": "下载取件",
-  "subtitle": "查看下载任务与文件",
+  "subtitle": "随时查看下载任务与离线文件",
   "palette": "forest",
   "destination": "downloads",
-  "symbol": "arrow.down.circle",
+  "symbol": "arrow.down.circle.fill",
   "shortcuts": [
     {
       "title": "下载",
@@ -13,6 +13,10 @@
     {
       "title": "文件",
       "destination": "files"
+    },
+    {
+      "title": "空间",
+      "destination": "storage"
     }
   ]
 }

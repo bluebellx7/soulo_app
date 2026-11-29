@@ -3,70 +3,360 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="soulo-home" content="wallpaper-and-search">
+<meta name="soulo-wallpaper" content="current">
 <meta name="soulo-zoom" content="disabled">
+<meta name="soulo-top-controls" content="none">
+<meta name="soulo-layout" content="quiet-grid">
 <title>留白桌面</title>
 <style>
-:root { color-scheme:dark; background:#41494a; color:#fdfcf6; font:16px/1.4 system-ui,sans-serif; }
-* { box-sizing:border-box; }
-html { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-html.soulo-wallpaper body { margin:0; min-height:100dvh; background:linear-gradient(180deg,#20282b80 0%,transparent 70%,#131b1f71 100%); }
-main { width:min(100%,820px); min-height:100dvh; margin:auto; padding:calc(env(safe-area-inset-top) + var(--soulo-top-inset,12px) + 18px) clamp(16px,5vw,44px) calc(env(safe-area-inset-bottom) + 76px); }
-h1,h2,p { margin:0; }
-h1 { font-size:1.22rem; font-weight:650; text-shadow:0 1px 5px #172626; }
-h2 { font-size:.81rem; font-weight:650; }
-button,input { color:inherit; font:inherit; min-width:0; }
-input { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
-button { cursor:pointer; border:0; }
-button:active { opacity:.78; }
-img { -webkit-user-drag:none; }
-.search { display:flex; align-items:center; min-height:52px; background:#15212792; border:1px solid #ffffff66; border-radius:27px; margin:12px 0 17px; }
-.search input { flex:1; background:none; width:100%; border:0; padding:12px 0; outline:0; font-size:16px; }
-.search input::placeholder { color:#fff; }
-.search button { display:grid; place-items:center; width:43px; height:48px; flex:none; background:none; }
-.search img,.dock img { width:21px; height:21px; filter:brightness(0) invert(1); }
-.desk { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
-.month,.tasks { border-radius:18px; padding:13px; box-shadow:0 3px 12px #101d2340; }
-.month { background:#f5f1e6; color:#283831; }
-.month header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
-.month header button { width:44px; height:44px; border-radius:12px; background:#e6e6d9; color:#294438; font-size:1.2rem; }
-#month-title { text-align:center; font-size:.9rem; }
-.days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center; font-size:.77rem; font-variant-numeric:tabular-nums; }
-.days span { display:grid; place-items:center; min-height:25px; }
-.days .weekday { color:#556855; font-weight:650; }
-.days .today { width:25px; justify-self:center; border-radius:50%; background:#286452; color:#fff; font-weight:750; }
-.tasks { color:#243e37; background:#e8efe8; }
-.tasks header { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
-.tasks p { font-size:.73rem; }
-.tasks form { display:flex; align-items:center; margin-top:4px; }
-.tasks input[type="text"] { flex:1; width:100%; border:0; border-bottom:1px solid #51695b85; padding:8px 0; color:#243e37; background:transparent; outline:none; font-size:16px; }
-.tasks input::placeholder { color:#526659; }
-.tasks button { width:44px; min-height:44px; padding:0; background:none; font-size:1.12rem; color:#235743; }
-.tasks ul { margin:3px 0 0; padding:0; list-style:none; }
-.tasks li { display:flex; align-items:center; gap:3px; }
-.tasks li + li { border-top:1px solid #243e3722; }
-.tasks li label { flex:1; display:flex; align-items:center; min-height:44px; overflow-wrap:anywhere; gap:8px; font-size:.86rem; }
-.tasks li input { accent-color:#286452; width:17px; height:17px; flex:none; }
-.tasks li input:checked + span { text-decoration:line-through; color:#526659; }
-.tasks .remove { width:44px; flex:none; }
-.dock { margin:22px auto 0; width:100%; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px; padding:7px; border:1px solid #ffffff50; border-radius:18px; background:#19292cc9; }
-.dock button { display:grid; place-items:center; min-width:0; min-height:49px; padding:5px 4px; border-radius:10px; color:#fff; background:none; font-size:.66rem; }
-
-.dock img { width:19px; height:19px; }
-.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-@media(min-width:620px) {
-  .desk { grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
-  .month,.tasks { padding:16px; }
+:root {
+  color-scheme: dark;
+  --mist: rgba(250, 248, 242, 0.80);
+  --sage-glass: rgba(235, 244, 238, 0.78);
+  --ink-dark: #19312a;
+  --muted-dark: #4f665d;
+  --jade: #1d6b56;
+  --jade-soft: rgba(29, 107, 86, 0.14);
+  --coral: #a8523d;
+  background: #2f3b3a;
+  color: #fdfcf7;
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
 }
-  :is(button, a, input, textarea, select):focus { outline: none; }
-  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+* { box-sizing: border-box; }
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.soulo-wallpaper body {
+  margin: 0;
+  min-height: 100dvh;
+  background: linear-gradient(180deg, rgba(16, 26, 26, 0.42) 0%, rgba(16, 26, 26, 0.06) 48%, rgba(10, 18, 20, 0.56) 100%);
+}
+main {
+  width: min(100%, 840px);
+  min-height: 100dvh;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 18px + var(--soulo-top-controls-space, 52px)) clamp(16px, 5vw, 40px) calc(env(safe-area-inset-bottom) + 70px);
+}
+h1, h2, p { margin: 0; }
+button, input { color: inherit; font: inherit; min-width: 0; }
+button, a { -webkit-tap-highlight-color: transparent; }
+input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+button { cursor: pointer; border: 0; }
+img { -webkit-user-drag: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.top-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+h1 {
+  font: 600 1.32rem/1.15 "Songti SC", "STSong", Georgia, serif;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 12px rgba(10, 20, 20, 0.58);
+}
+.today-pill {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: rgba(255, 253, 246, 0.88);
+  text-shadow: 0 1px 8px rgba(10, 20, 20, 0.56);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 4px;
+  margin: 12px 0 18px;
+  background: rgba(16, 27, 30, 0.52);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 10px 26px rgba(10, 18, 20, 0.24);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.search:focus-within {
+  border-color: rgba(255, 255, 255, 0.62);
+  background: rgba(15, 25, 28, 0.68);
+}
+.search input {
+  flex: 1;
+  background: none;
+  width: 100%;
+  border: 0;
+  padding: 12px 2px;
+  outline: 0;
+  font-size: 16px;
+}
+.search input::placeholder { color: rgba(255, 255, 255, 0.82); }
+.search button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 999px;
+  background: none;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.search button:active { background: rgba(255, 255, 255, 0.14); transform: scale(0.92); }
+.search img, .dock img { width: 19px; height: 19px; filter: brightness(0) invert(1); }
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+.month, .tasks {
+  border-radius: 22px;
+  padding: 14px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 12px 30px rgba(8, 18, 20, 0.24);
+}
+.month { background: var(--mist); color: var(--ink-dark); }
+.month header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.month-nav {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(25, 49, 42, 0.08);
+  color: var(--ink-dark);
+  font-size: 1.15rem;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.month-nav:active { background: rgba(25, 49, 42, 0.18); transform: scale(0.92); }
+.month-center {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#month-title {
+  text-align: center;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.jump-today {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--jade-soft);
+  color: var(--jade);
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+.jump-today[hidden] { display: none; }
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  font-size: 0.79rem;
+  font-variant-numeric: tabular-nums;
+  row-gap: 3px;
+}
+.days span {
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+  border-radius: 999px;
+}
+.days .weekday {
+  color: var(--muted-dark);
+  font-size: 0.71rem;
+  font-weight: 650;
+  margin-bottom: 2px;
+}
+.days .weekend { color: var(--coral); }
+.days .today {
+  width: 28px;
+  height: 28px;
+  justify-self: center;
+  background: linear-gradient(145deg, #257e66, #175746);
+  color: #ffffff;
+  font-weight: 750;
+  box-shadow: 0 3px 10px rgba(23, 87, 70, 0.34);
+}
+
+.tasks { background: var(--sage-glass); color: var(--ink-dark); }
+.tasks header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tasks h2 { font-size: 0.88rem; font-weight: 700; }
+.tasks-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tasks p {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--jade);
+  font-variant-numeric: tabular-nums;
+}
+.clear-done {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(25, 49, 42, 0.09);
+  color: var(--muted-dark);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.clear-done[hidden] { display: none; }
+.progress-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(25, 49, 42, 0.10);
+  margin: 8px 0 4px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #247d65, #3ea284);
+  transition: width 0.25s ease;
+}
+.tasks form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 2px 4px 2px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(25, 49, 42, 0.12);
+}
+.tasks form:focus-within {
+  border-color: rgba(29, 107, 86, 0.45);
+  background: rgba(255, 255, 255, 0.78);
+}
+.tasks input[type="text"] {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  padding: 9px 0;
+  color: var(--ink-dark);
+  background: transparent;
+  outline: none;
+  font-size: 16px;
+}
+.tasks input::placeholder { color: #5f756b; }
+#add {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--jade);
+  color: #ffffff;
+  font-size: 1.15rem;
+  display: grid;
+  place-items: center;
+  flex: none;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+#add:active { transform: scale(0.92); }
+#add:disabled { opacity: 0.4; cursor: default; }
+.tasks ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.tasks li { display: flex; align-items: center; gap: 4px; }
+.tasks li + li { border-top: 1px solid rgba(25, 49, 42, 0.10); }
+.tasks li label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  gap: 10px;
+  font-size: 0.88rem;
+  padding: 4px 2px;
+}
+.tasks li input {
+  accent-color: var(--jade);
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.tasks li input:checked + span {
+  text-decoration: line-through;
+  color: var(--muted-dark);
+  opacity: 0.72;
+}
+.tasks .remove {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted-dark);
+  font-size: 1.15rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.tasks .remove:active { background: rgba(168, 82, 61, 0.14); color: var(--coral); }
+
+.dock {
+  margin: 18px auto 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 22px;
+  background: rgba(15, 25, 28, 0.58);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  backdrop-filter: blur(26px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 12px 28px rgba(8, 16, 18, 0.28);
+}
+.dock button {
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 2px;
+  border-radius: 14px;
+  color: rgba(255, 255, 255, 0.94);
+  background: none;
+  font-size: 0.67rem;
+  font-weight: 500;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.dock button:active { background: rgba(255, 255, 255, 0.14); transform: scale(0.93); }
+.dock img { width: 19px; height: 19px; opacity: 0.94; }
+
+@media (max-width: 374px) {
+  .dock { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 620px) {
+  .desk { grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .month, .tasks { padding: 17px 18px; }
+}
+:is(button, a, input, textarea, select):focus { outline: none; }
+:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
 </style>
 </head>
 <body>
 <main>
-  <h1 id="title">留白桌面</h1>
-  <form class="search" role="search" data-soulo-surface="search">
-    <button id="engines" type="button" aria-label="搜索平台"><img src="soulo-asset://symbol/magnifyingglass" alt=""></button>
+  <header class="top-bar">
+    <h1 id="title">留白桌面</h1>
+    <span class="today-pill" id="today-pill"></span>
+  </header>
+
+  <form class="search" role="search" data-soulo-search-controls>
+    <button id="engines" data-soulo-search-menu type="button" aria-label="搜索平台"><img src="soulo-asset://symbol/magnifyingglass" alt=""></button>
     <label class="sr" for="query">搜索或输入网址</label>
     <input id="query" type="search" placeholder="搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
     <button id="voice" type="button" aria-label="语音搜索"><img src="soulo-asset://symbol/mic" alt=""></button>
@@ -76,14 +366,25 @@ img { -webkit-user-drag:none; }
   <div class="desk">
     <section class="month" aria-labelledby="month-title">
       <header>
-        <button id="prev" type="button" aria-label="上个月">‹</button>
-        <h2 id="month-title" aria-live="polite"></h2>
-        <button id="next" type="button" aria-label="下个月">›</button>
+        <button id="prev" class="month-nav" type="button" aria-label="上个月">‹</button>
+        <div class="month-center">
+          <h2 id="month-title" aria-live="polite"></h2>
+          <button id="jump-today" class="jump-today" type="button" hidden>今</button>
+        </div>
+        <button id="next" class="month-nav" type="button" aria-label="下个月">›</button>
       </header>
       <div class="days" id="days"></div>
     </section>
+
     <section class="tasks" aria-labelledby="tasks-title">
-      <header><h2 id="tasks-title">随手清单</h2><p id="task-count" aria-live="polite"></p></header>
+      <header>
+        <h2 id="tasks-title">随手清单</h2>
+        <div class="tasks-meta">
+          <p id="task-count" aria-live="polite"></p>
+          <button id="clear-done" class="clear-done" type="button" hidden>清已完成</button>
+        </div>
+      </header>
+      <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
       <form id="tasks-form">
         <label class="sr" for="task">添加待办</label>
         <input id="task" type="text" placeholder="添加待办…" maxlength="96" required enterkeyhint="done">
@@ -93,65 +394,84 @@ img { -webkit-user-drag:none; }
     </section>
   </div>
 
-  <nav class="dock" aria-label="常用入口">
+  <nav class="dock" aria-label="常用入口" data-soulo-shortcuts>
     <button type="button" data-soulo-action="bookmarks"><img src="soulo-asset://symbol/bookmark" alt=""><span>收藏</span></button>
     <button type="button" data-soulo-action="tabs"><img src="soulo-asset://symbol/square.on.square" alt=""><span>标签页</span></button>
     <button type="button" data-soulo-action="downloads"><img src="soulo-asset://symbol/arrow.down.circle" alt=""><span>下载</span></button>
     <button type="button" data-soulo-action="scanner"><img src="soulo-asset://symbol/qrcode.viewfinder" alt=""><span>扫一扫</span></button>
-    <button type="button" data-soulo-action="refreshWallpaper"><img src="soulo-asset://symbol/photo" alt=""><span>换壁纸</span></button>
+    <button type="button" data-soulo-action="refreshWallpaper"><img src="soulo-asset://symbol/sparkles" alt=""><span>换壁纸</span></button>
+    <button type="button" data-soulo-action="settings"><img src="soulo-asset://symbol/gearshape" alt=""><span>设置</span></button>
   </nav>
 </main>
 <script>
 const bridge = window.Soulo;
 const $ = id => document.getElementById(id);
-const chinese = navigator.language.startsWith('zh');
+const chinese = (navigator.language || 'zh-Hans').startsWith('zh');
 const pick = (zh, en) => chinese ? zh : en;
+const haptic = style => bridge?.haptic?.(style || 'light');
+
 const query = $('query');
 query.placeholder = pick('搜索或输入网址', 'Search or enter a URL');
 query.labels[0].textContent = query.placeholder;
 query.form.addEventListener('submit', event => {
   event.preventDefault();
-  if (query.value.trim()) bridge?.search(query.value.trim());
+  if (query.value.trim()) { haptic('light'); bridge?.search(query.value.trim()); }
 });
-$('voice').addEventListener('click', () => bridge?.voiceSearch());
-$('engines').addEventListener('click', () => bridge?.perform('platforms'));
+$('voice').addEventListener('click', () => { haptic('light'); bridge?.voiceSearch(); });
+$('engines').addEventListener('click', () => { haptic('light'); bridge?.perform('platforms'); });
 document.addEventListener('pointerdown', event => {
   const active = document.activeElement;
   if (active?.matches('input') && !event.target.closest('input,label')) active.blur();
-}, {passive:true});
-const dockNames = ['Bookmarks','Tabs','Downloads','Scan QR','Next wallpaper'];
+}, { passive: true });
+
+const dockNames = ['Bookmarks', 'Tabs', 'Downloads', 'Scan QR', 'Wallpaper', 'Settings'];
 document.querySelectorAll('[data-soulo-action]').forEach((button, index) => {
-  button.addEventListener('click', () => bridge?.perform(button.dataset.souloAction));
+  button.addEventListener('click', () => { haptic('light'); bridge?.perform(button.dataset.souloAction); });
   if (!chinese) button.lastElementChild.textContent = dockNames[index];
 });
-for (const [id, en] of Object.entries({prev:'Previous month',next:'Next month',voice:'Voice search',engines:'Search engines',go:'Search',add:'Add task'})) {
-  if (!chinese) $(id).ariaLabel = en;
+for (const [id, en] of Object.entries({
+  prev: 'Previous month', next: 'Next month', voice: 'Voice search',
+  engines: 'Search engines', go: 'Search', add: 'Add task'
+})) {
+  if (!chinese) $(id).setAttribute('aria-label', en);
 }
 if (!chinese) {
+  document.documentElement.lang = 'en';
+  document.title = 'Quiet Desk';
   $('title').textContent = 'Quiet Desk';
   $('tasks-title').textContent = 'Checklist';
+  $('jump-today').textContent = 'Today';
+  $('clear-done').textContent = 'Clear done';
 }
 
-const monthFormat = new Intl.DateTimeFormat(navigator.language, {month:'long', year:'numeric'});
-const weekdayFormat = new Intl.DateTimeFormat(navigator.language, {weekday:'narrow'});
+const monthFormat = new Intl.DateTimeFormat(navigator.language, { month: 'long', year: 'numeric' });
+const weekdayFormat = new Intl.DateTimeFormat(navigator.language, { weekday: 'narrow' });
+const todayFormat = new Intl.DateTimeFormat(navigator.language, { month: 'short', day: 'numeric', weekday: 'short' });
 const initial = new Date();
 let month = new Date(initial.getFullYear(), initial.getMonth(), 1);
+
 function renderMonth() {
+  const today = new Date();
+  $('today-pill').textContent = todayFormat.format(today);
   $('month-title').textContent = monthFormat.format(month);
-  const nodes = Array.from({length:7}, (_, index) => {
+  const sameMonth = today.getFullYear() === month.getFullYear() && today.getMonth() === month.getMonth();
+  $('jump-today').hidden = sameMonth;
+
+  const nodes = Array.from({ length: 7 }, (_, index) => {
     const label = document.createElement('span');
-    label.className = 'weekday';
+    label.className = index >= 5 ? 'weekday weekend' : 'weekday';
     label.textContent = weekdayFormat.format(new Date(2024, 0, index + 1));
     return label;
   });
   const offset = (month.getDay() + 6) % 7;
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const today = new Date();
-  const sameMonth = today.getFullYear() === month.getFullYear() && today.getMonth() === month.getMonth();
   for (let i = 0; i < offset + daysInMonth; i++) {
     const day = document.createElement('span');
     const number = i - offset + 1;
-    if (number > 0) day.textContent = number;
+    if (number > 0) {
+      day.textContent = number;
+      if (i % 7 >= 5) day.className = 'weekend';
+    }
     if (sameMonth && number === today.getDate()) {
       day.className = 'today';
       day.setAttribute('aria-current', 'date');
@@ -162,10 +482,17 @@ function renderMonth() {
 }
 for (const [id, shift] of [['prev', -1], ['next', 1]]) {
   $(id).addEventListener('click', () => {
+    haptic('selection');
     month = new Date(month.getFullYear(), month.getMonth() + shift, 1);
     renderMonth();
   });
 }
+$('jump-today').addEventListener('click', () => {
+  haptic('selection');
+  const now = new Date();
+  month = new Date(now.getFullYear(), now.getMonth(), 1);
+  renderMonth();
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderMonth(); });
 renderMonth();
 
@@ -178,9 +505,13 @@ try {
   const saved = JSON.parse(localStorage.getItem(key) ?? '[]');
   if (Array.isArray(saved)) tasks = saved.filter(item => typeof item?.text === 'string').slice(0, 30);
 } catch {}
+
 function renderCount() {
   const open = tasks.filter(task => !task.done).length;
-  $('task-count').textContent = pick(open + ' 项待办', open + (open === 1 ? ' task left' : ' tasks left'));
+  const done = tasks.length - open;
+  $('task-count').textContent = pick(open + ' 项待办', open + (open === 1 ? ' left' : ' left'));
+  $('clear-done').hidden = done === 0;
+  $('progress-fill').style.width = tasks.length ? Math.round((done / tasks.length) * 100) + '%' : '0%';
 }
 function saveTasks() {
   try { localStorage.setItem(key, JSON.stringify(tasks)); } catch {}
@@ -193,15 +524,20 @@ function renderTasks() {
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.checked = !!task.done;
-    check.addEventListener('change', () => { task.done = check.checked; saveTasks(); });
+    check.addEventListener('change', () => {
+      task.done = check.checked;
+      haptic(task.done ? 'success' : 'light');
+      saveTasks();
+    });
     const title = document.createElement('span');
     title.textContent = task.text;
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'remove';
     remove.textContent = '×';
-    remove.ariaLabel = pick('删除 ', 'Remove ') + task.text;
+    remove.setAttribute('aria-label', pick('删除 ', 'Remove ') + task.text);
     remove.addEventListener('click', () => {
+      haptic('light');
       tasks.splice(tasks.indexOf(task), 1);
       saveTasks();
       renderTasks();
@@ -214,11 +550,18 @@ function renderTasks() {
   field.disabled = $('add').disabled = full;
   field.placeholder = full ? pick('已满 30 项', '30-task limit reached') : pick('添加待办…', 'Add a task…');
 }
+$('clear-done').addEventListener('click', () => {
+  haptic('light');
+  tasks = tasks.filter(task => !task.done);
+  saveTasks();
+  renderTasks();
+});
 $('tasks-form').addEventListener('submit', event => {
   event.preventDefault();
   const text = field.value.trim();
   if (!text || tasks.length >= 30) return;
-  tasks.push({text, done:false});
+  haptic('light');
+  tasks.push({ text, done: false });
   field.value = '';
   saveTasks();
   renderTasks();

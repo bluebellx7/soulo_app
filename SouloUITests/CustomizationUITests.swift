@@ -1,0 +1,721 @@
+import XCTest
+import UIKit
+
+@MainActor
+final class CustomizationUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-AppleLanguages", "(en-US)", "-AppleLocale", "en_US",
+                               "-home_toolbar_actions", "(settings,newTab)", "-restore_last_page_on_launch", "NO",
+                               "-icloud_sync_enabled", "NO", "-wallpaper_source", "gradient",
+                               "-last_selected_region", "international", "-last_selected_group_id", ""]
+        app.launchEnvironment["SOULO_BROWSER_TRACE"] = "1"
+        app.launch()
+    }
+
+    override func tearDownWithError() throws { app.terminate() }
+
+    func testDefaultHomePublicationCapturesRenderedPreview() {
+        openCustomization()
+        openModule("home")
+        let example = app.buttons["customization.example"]
+        if !example.isSelected { example.tap() }
+        XCTAssertTrue(app.webViews.staticTexts["Search anytime, anywhere."].firstMatch.waitForExistence(timeout: 10))
+        let publish = app.buttons["customization.publish"]
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: publish)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 8), .completed)
+        publish.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["market.publish.preview-image"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        capture("Default home publishing preview")
+    }
+
+    func testHomeSourceCanBeSharedAsAFileFromBothEditors() {
+        openCustomization()
+        openModule("home")
+        let example = app.buttons["customization.example"]
+        if !example.isSelected { example.tap() }
+        app.buttons["customization.tools.more"].tap()
+        app.buttons["customization.source.share"].tap()
+        verifyAndCloseSourceShareSheet()
+
+        app.buttons["customization.source.expand"].tap()
+        app.buttons["customization.source.fullscreen-share"].tap()
+        verifyAndCloseSourceShareSheet()
+        XCTAssertTrue(app.textViews["customization.source.fullscreen"].exists)
+    }
+
+    private func verifyAndCloseSourceShareSheet() {
+        let activity = app.otherElements["ActivityListView"].firstMatch
+        XCTAssertTrue(activity.waitForExistence(timeout: 10), app.debugDescription)
+        let file = activity.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "soulo-home")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 5), app.debugDescription)
+        let close = app.descendants(matching: .any)["header.closeButton"].firstMatch
+        if close.exists && close.isHittable {
+            close.tap()
+        } else {
+            let start = activity.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTAssertTrue(activity.waitForNonExistence(timeout: 8))
+    }
+
+    func testHomeExampleDraftApplyAndRestore() throws {
+        openCustomization()
+        capture("Customization modules")
+        openModule("home")
+        let example = app.buttons["customization.example"]
+        let startedWithExample = example.isSelected
+        if !startedWithExample { example.tap() }
+        XCTAssertTrue(example.isSelected)
+        example.tap()
+        XCTAssertFalse(example.isSelected)
+        if startedWithExample { XCTAssertFalse(app.buttons["customization.apply"].isEnabled) }
+        example.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Search anytime, anywhere."].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        capture("Home editor preview")
+        app.buttons["Full-screen preview"].firstMatch.tap()
+        let closePreview = app.navigationBars["Home Screen"].buttons["Done"].firstMatch
+        XCTAssertTrue(closePreview.waitForExistence(timeout: 8))
+        let wallpaperButtons = app.webViews.buttons.matching(NSPredicate(format: "label == %@", "Wallpaper"))
+        let viewportBottom = app.frame.maxY
+        let previewReady = NSPredicate { _, _ in
+            wallpaperButtons.allElementsBoundByIndex.contains { $0.frame.midY > viewportBottom - 155 }
+        }
+        expectation(for: previewReady, evaluatedWith: nil)
+        waitForExpectations(timeout: 8)
+        let fullWebView = try XCTUnwrap(app.webViews.allElementsBoundByIndex.last)
+        let fullWallpaper = try XCTUnwrap(wallpaperButtons.allElementsBoundByIndex.last)
+        let originalWidth = fullWallpaper.frame.width
+        fullWebView.pinch(withScale: 1.8, velocity: 1)
+        XCTAssertEqual(fullWallpaper.frame.width, originalWidth, accuracy: 1)
+        capture("Full-screen wallpaper preview")
+        let first = app.screenshot()
+        app.buttons["customization.preview.wallpaper"].tap()
+        let solid = app.buttons["wallpaper.source.solid"]
+        XCTAssertTrue(app.navigationBars["Wallpaper"].waitForExistence(timeout: 5), app.debugDescription)
+        if !solid.isHittable {
+            app.scrollViews["wallpaper.sources"].firstMatch.swipeLeft()
+        }
+        solid.tap()
+        XCTAssertTrue(solid.isSelected)
+        app.navigationBars["Wallpaper"].buttons["Done"].tap()
+        XCTAssertTrue(app.webViews.buttons["Wallpaper"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(first.pngRepresentation, app.screenshot().pngRepresentation)
+        capture("Full-screen preview after changing wallpaper")
+        closePreview.tap()
+        app.buttons["customization.editor.menu"].tap()
+        app.buttons["customization.save-draft"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["customization.success"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["customization.apply"].tap()
+        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 5), app.debugDescription)
+        back()
+        back()
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+        let subtitle = app.buttons["home.heading.subtitle"]
+        XCTAssertTrue(subtitle.waitForExistence(timeout: 8), app.debugDescription)
+        subtitle.tap()
+        let titleEditor = app.alerts.firstMatch
+        XCTAssertTrue(titleEditor.textFields.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        titleEditor.buttons["Cancel"].tap()
+        let search = app.textFields["search.query"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertGreaterThanOrEqual(search.frame.minX, app.frame.minX)
+        XCTAssertLessThanOrEqual(search.frame.maxX, app.frame.maxX)
+        app.buttons["search.actions"].tap()
+        let scan = app.buttons["search.scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertGreaterThan(scan.frame.minY, search.frame.midY)
+        capture("Custom home search menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
+        XCTAssertTrue(app.buttons["search.scan"].waitForNonExistence(timeout: 5))
+
+        search.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        search.typeText("Soulo")
+        let platformGroups = app.buttons["browser.platformGroupPicker"]
+        XCTAssertTrue(platformGroups.waitForExistence(timeout: 5), app.debugDescription)
+        let platformContent = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ OR label == %@", "browser.platform.", "No platforms yet")).firstMatch
+        XCTAssertTrue(platformContent.waitForExistence(timeout: 5), app.debugDescription)
+        capture("Custom home platform panel")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.16)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(platformGroups.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(search.value as? String, "Soulo")
+        app.buttons["search.clear"].tap()
+        let wallpaper = app.webViews.buttons["Wallpaper"].firstMatch
+        XCTAssertTrue(wallpaper.waitForExistence(timeout: 5), app.debugDescription)
+        wallpaper.tap()
+        XCTAssertTrue(app.navigationBars["Wallpaper"].waitForExistence(timeout: 5), app.debugDescription)
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+        capture("Applied home")
+        XCTAssertFalse(app.buttons["customization.landing.studio"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.21)).press(forDuration: 0.85)
+        let dismissLayout = app.webViews.buttons["Done"].firstMatch
+        XCTAssertTrue(dismissLayout.waitForExistence(timeout: 6), app.debugDescription)
+        capture("Home layout opened by pressing blank space")
+        dismissLayout.tap()
+
+        let term = "Soulo menu " + String(UUID().uuidString.prefix(6))
+        var searchRoute = URLComponents(string: "soulo://search")
+        searchRoute?.queryItems = [URLQueryItem(name: "q", value: term)]
+        app.open(try XCTUnwrap(searchRoute?.url))
+        app.open(try XCTUnwrap(URL(string: "soulo://home")))
+        let recent = app.webViews.buttons[term].firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 8), app.debugDescription)
+        recent.press(forDuration: 0.8)
+        let deleteRecent = app.webViews.buttons["Delete"].firstMatch
+        XCTAssertTrue(deleteRecent.waitForExistence(timeout: 5), app.debugDescription)
+        deleteRecent.tap()
+        XCTAssertTrue(recent.waitForNonExistence(timeout: 5))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.webViews.buttons["Settings"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        openCustomization()
+        openModule("home")
+        XCTAssertTrue(app.webViews.buttons["Settings"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["customization.editor.menu"].tap()
+        app.buttons["customization.restore"].tap()
+        let restore = app.buttons["Restore Default"].firstMatch
+        XCTAssertTrue(restore.waitForExistence(timeout: 5), app.debugDescription)
+        restore.tap()
+        XCTAssertTrue(app.staticTexts["Default restored"].waitForExistence(timeout: 5), app.debugDescription)
+        back()
+        back()
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+        XCTAssertFalse(app.webViews.buttons["Settings"].firstMatch.exists)
+        let nativeSearch = app.textFields["search.query"]
+        XCTAssertTrue(nativeSearch.waitForExistence(timeout: 5))
+        nativeSearch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("Native home keyboard")
+    }
+
+    func testWidgetPreviewAndApply() {
+        openCustomization()
+        openModule("widget")
+        let examples = app.buttons["customization.example"]
+        examples.tap()
+        let shortcuts = app.buttons["customization.widget.shortcuts"]
+        for preset in ["shortcuts", "quote", "weather", "reading"] {
+            XCTAssertTrue(app.buttons["customization.widget." + preset].waitForExistence(timeout: 5))
+        }
+        for retired in ["transfer", "browsing", "library"] {
+            XCTAssertFalse(app.buttons["customization.widget." + retired].exists)
+        }
+        shortcuts.tap()
+        let preview = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Ready to search")).firstMatch
+        if !preview.waitForExistence(timeout: 2) {
+            examples.tap()
+            shortcuts.tap()
+        }
+        XCTAssertTrue(preview.waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["Medium"].firstMatch.tap()
+        capture("Medium custom widget preview")
+        app.buttons["customization.apply"].tap()
+        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 6), app.debugDescription)
+    }
+
+    func testWidgetSettingsUpdateEditorPreview() {
+        openCustomization()
+        openModule("widget")
+        let settings = app.buttons["customization.widget.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 6))
+        settings.tap()
+        let title = app.textFields["customization.widget.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 6), app.debugDescription)
+        let oldTitle = title.value as? String ?? ""
+        title.tap()
+        title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldTitle.count) + "My workbench")
+        XCTAssertTrue(app.staticTexts["My workbench"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["customization.widget.icon-picker"].exists)
+        capture("Widget settings and live preview")
+        app.buttons["customization.widget.settings-done"].tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["My workbench"].firstMatch.exists, app.debugDescription)
+    }
+
+    func testTwoNamedCopiesCanBeOpenedAndApplied() {
+        openCustomization()
+        openModule("home")
+        XCTAssertFalse(app.textViews["customization.source"].exists)
+        let code = app.buttons["customization.source.expand"]
+        let prompt = app.buttons["customization.copy-prompt"]
+        XCTAssertTrue(code.isHittable)
+        let saved = app.buttons["customization.copies"]
+        let save = app.buttons["customization.save-copy"]
+        XCTAssertEqual(code.frame.midY, prompt.frame.midY, accuracy: 2)
+        XCTAssertLessThan(saved.frame.minX, save.frame.minX)
+        XCTAssertLessThan(save.frame.minX, prompt.frame.minX)
+        prompt.tap()
+        let copyPrompt = app.buttons["customization.prompt.copy"]
+        XCTAssertTrue(copyPrompt.waitForExistence(timeout: 5))
+        copyPrompt.tap()
+        let example = app.buttons["customization.example"]
+        if !example.isSelected { example.tap() }
+        XCTAssertTrue(example.isSelected)
+        XCTAssertTrue(app.webViews.staticTexts["Search anytime, anywhere."].firstMatch.waitForExistence(timeout: 8))
+        let publish = app.buttons["customization.publish"]
+        publish.tap()
+        XCTAssertTrue(app.images["market.publish.preview-image"].waitForExistence(timeout: 6), app.debugDescription)
+        capture("Published example includes wallpaper")
+        app.buttons["market.publish.close"].tap()
+        saveCopy(named: "Morning Copy")
+
+        XCTAssertTrue(example.isSelected)
+        example.tap()
+        XCTAssertFalse(example.isSelected)
+        app.buttons["customization.source.expand"].tap()
+        let editor = app.textViews["customization.source.fullscreen"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("<h1>Evening design</h1>")
+        app.buttons["customization.source.done"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["Evening design"].firstMatch.waitForExistence(timeout: 8))
+        saveCopy(named: "Evening Copy")
+
+        example.tap()
+        XCTAssertTrue(example.isSelected)
+        app.buttons["customization.copies"].tap()
+        XCTAssertTrue(app.staticTexts["Morning Copy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Evening Copy"].exists)
+        let copies = app.buttons.matching(identifier: "customization.copy.apply")
+        XCTAssertEqual(copies.count, 2)
+        app.buttons.matching(identifier: "customization.copy.open").firstMatch.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Evening design"].firstMatch.waitForExistence(timeout: 8))
+        app.buttons["customization.copies"].tap()
+        copies.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 7), app.debugDescription)
+        app.buttons["customization.copies"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["customization.copy.applied"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(copies.count, 1)
+    }
+
+    private func saveCopy(named title: String) {
+        app.buttons["customization.save-copy"].tap()
+        let prompt = app.alerts["Save a Copy"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        let name = prompt.textFields.firstMatch
+        name.tap()
+        if let current = name.value as? String, current != "Name" {
+            name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        name.typeText(title)
+        prompt.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Copy saved"].waitForExistence(timeout: 7), app.debugDescription)
+    }
+
+    func testDefaultNewTabExampleRendersInWebKit() {
+        openCustomization()
+        openModule("newTab")
+        XCTAssertFalse(app.buttons["customization.landing.studio"].exists)
+        let example = app.buttons["customization.example"]
+        if !example.isSelected { example.tap() }
+        let emptyState = app.webViews.staticTexts["Press and hold a bookmark, then mark it with a heart to show it here."].firstMatch
+        XCTAssertTrue(emptyState.waitForExistence(timeout: 7), app.debugDescription)
+        XCTAssertTrue(app.webViews.staticTexts["New Tab"].firstMatch.exists)
+        XCTAssertTrue(app.webViews.buttons["Search"].firstMatch.exists)
+        capture("Standard new tab rendered as HTML")
+    }
+
+    func testIconQuickActionRestoresHomeAndKeepsSource() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone icon menu") }
+        openCustomization()
+        openModule("home")
+        XCTAssertTrue(app.webViews.buttons["Wallpaper"].firstMatch.waitForExistence(timeout: 8))
+        app.buttons["customization.apply"].tap()
+        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 6), app.debugDescription)
+        back()
+        back()
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.webViews.buttons["Settings"].firstMatch.waitForExistence(timeout: 6))
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let icon = springboard.icons["Soulo"].firstMatch
+        for _ in 0..<4 where !icon.isHittable { springboard.swipeLeft() }
+        XCTAssertTrue(icon.waitForExistence(timeout: 5), springboard.debugDescription)
+        icon.press(forDuration: 1.1)
+        let recovery = springboard.descendants(matching: .any)["Restore Default Home"].firstMatch
+        XCTAssertTrue(recovery.waitForExistence(timeout: 5), springboard.debugDescription)
+        recovery.tap()
+        XCTAssertTrue(app.buttons["home.toolbar.0"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.webViews.buttons["Settings"].firstMatch.exists)
+        openCustomization()
+        openModule("home")
+        XCTAssertTrue(app.webViews.buttons["Wallpaper"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+    }
+
+    func testIPadFullScreenWorkspace() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad workspace") }
+        openCustomization()
+        let sidebar = app.staticTexts["My Customizations"].firstMatch
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 8), app.debugDescription)
+        let example = app.buttons["customization.example"]
+        XCTAssertTrue(example.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertLessThan(sidebar.frame.midX, example.frame.midX)
+        XCTAssertTrue(app.frame.contains(example.frame), app.debugDescription)
+        XCTAssertTrue(app.webViews.buttons["Wallpaper"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        capture("iPad full-screen customization workspace")
+    }
+
+    func testCustomizationGuideShowsWorkflowsAndUsesTheEditorType() {
+        openCustomization()
+        let usesWorkspace = UIDevice.current.userInterfaceIdiom == .pad
+        let entry = app.buttons[usesWorkspace
+            ? "customization.workspace.guide" : "customization.overview.guide"].firstMatch
+        for _ in 0..<3 where !entry.isHittable { app.swipeUp() }
+        XCTAssertTrue(entry.isHittable, app.debugDescription)
+        if !usesWorkspace {
+            let icon = app.buttons["customization.app-icon"].firstMatch
+            XCTAssertEqual(entry.frame.midY, icon.frame.midY, accuracy: 1)
+        }
+        entry.tap()
+
+        let modulePicker = app.buttons["customization.guide.module"].firstMatch
+        XCTAssertTrue(modulePicker.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Choose a type"].exists)
+        capture("Customization guide creation workflow")
+
+        for (topic, step) in [("install", "Open the install screen"), ("saved", "Open a saved copy"),
+                              ("publish", "Listing Details"), ("widget", "Prepare the widget"),
+                              ("icon", "Choose a design"), ("create", "Choose a type")] {
+            app.buttons["customization.guide.topic." + topic].tap()
+            XCTAssertTrue(app.staticTexts[step].waitForExistence(timeout: 5), app.debugDescription)
+            if topic == "install" {
+                XCTAssertFalse(modulePicker.exists)
+                capture("Customization guide installation workflow")
+            }
+        }
+
+        modulePicker.tap()
+        let platform = app.buttons["customization.guide.module.platform"].firstMatch
+        XCTAssertTrue(platform.waitForExistence(timeout: 5), app.debugDescription)
+        platform.tap()
+        XCTAssertTrue(modulePicker.label.contains("Search Platform"))
+        XCTAssertTrue(app.staticTexts["Import Platforms"].exists)
+
+        if usesWorkspace {
+            app.collectionViews["Sidebar"].staticTexts["New Tab"].tap()
+        } else {
+            app.navigationBars["How to Use"].buttons["Customize"].tap()
+            openModule("newTab")
+        }
+        app.buttons["customization.guide"].tap()
+        XCTAssertTrue(modulePicker.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(modulePicker.label.contains("New Tab"))
+        app.navigationBars["How to Use"].buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["customization.guide"].isHittable)
+    }
+
+    func testTidalTemplateLayoutAndPrompt() throws {
+        let web = app.webViews.firstMatch
+        let heading = web.staticTexts["Tidal Desk"]
+        guard heading.waitForExistence(timeout: 6) else { throw XCTSkip("Requires the Tidal Desk fixture applied") }
+        XCTAssertFalse(app.buttons["home.menu"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["home.tabs"].exists)
+        XCTAssertTrue(web.buttons["Settings"].exists)
+
+        let blank = web.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.56))
+        blank.press(forDuration: 0.85)
+        let layout = web.staticTexts["Home Layout Settings"]
+        XCTAssertTrue(layout.waitForExistence(timeout: 6), app.debugDescription)
+        web.buttons["Reset Layout"].tap()
+        capture("Tidal Desk layout settings")
+        XCTAssertTrue(web.buttons["Move Recent searches up"].exists)
+        let favorites = web.descendants(matching: .any)["Favorites"].firstMatch
+        XCTAssertTrue(favorites.isHittable, app.debugDescription)
+        favorites.tap()
+        web.buttons["Done"].tap()
+        XCTAssertFalse(web.staticTexts["Bookmarks"].exists)
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(heading.waitForExistence(timeout: 6))
+        XCTAssertFalse(web.staticTexts["Bookmarks"].exists)
+        blank.press(forDuration: 0.85)
+        XCTAssertTrue(layout.waitForExistence(timeout: 6))
+        favorites.tap()
+        web.buttons["Move Recent searches up"].tap()
+        web.buttons["Done"].tap()
+        XCTAssertTrue(web.staticTexts["Bookmarks"].exists)
+        XCTAssertLessThan(web.staticTexts["Recent Searches"].frame.minY, web.staticTexts["Bookmarks"].frame.minY)
+
+        blank.press(forDuration: 0.85)
+        XCTAssertTrue(layout.waitForExistence(timeout: 6))
+        web.buttons["Reset Layout"].tap()
+        web.buttons["Done"].tap()
+
+        openCustomization()
+        openModule("home")
+        app.buttons["customization.copy-prompt"].tap()
+        let prompt = app.staticTexts["customization.prompt.text"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(prompt.label.contains("bookmarks-heading"))
+        XCTAssertFalse(prompt.label.contains("id=\"cfg-modal\""))
+        app.buttons["customization.prompt.copy"].tap()
+        XCTAssertTrue(app.staticTexts["Prompt copied"].waitForExistence(timeout: 5))
+    }
+
+    func testLegacyReadingRoomUsesAnInlineTabSwitcher() throws {
+        let web = app.webViews.firstMatch
+        guard web.buttons["History"].firstMatch.waitForExistence(timeout: 6) else {
+            throw XCTSkip("Requires the legacy Reading Room fixture")
+        }
+        XCTAssertFalse(app.descendants(matching: .any)["home.tabs"].exists)
+        XCTAssertFalse(app.buttons["home.menu"].exists)
+        let tabs = web.buttons["Tabs"].firstMatch
+        XCTAssertTrue(tabs.exists, app.debugDescription)
+        XCTAssertTrue(web.buttons["Settings"].exists)
+        capture("Reading Room with inline tab switcher")
+        tabs.tap()
+        let closeTabs = app.buttons["tabs.done"]
+        XCTAssertTrue(closeTabs.waitForExistence(timeout: 5), app.debugDescription)
+        closeTabs.tap()
+        XCTAssertTrue(closeTabs.waitForNonExistence(timeout: 5))
+
+        let blank = web.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.54))
+        blank.press(forDuration: 0.85)
+        let layout = web.staticTexts["Home Layout Settings"]
+        XCTAssertTrue(layout.waitForExistence(timeout: 6), app.debugDescription)
+        web.buttons["Reset Layout"].tap()
+        XCTAssertTrue(web.staticTexts["Quick shortcuts"].exists)
+        XCTAssertFalse(web.staticTexts["Top tab count"].exists)
+        XCTAssertFalse(web.staticTexts["Top More button"].exists)
+        let addShortcut = web.buttons["Add shortcut"]
+        XCTAssertTrue(addShortcut.exists)
+        capture("Reading Room shortcut settings")
+        let downloads = web.buttons["Downloads"].firstMatch
+        web.buttons["History"].firstMatch.tap()
+        XCTAssertTrue(downloads.isHittable, app.debugDescription)
+        capture("Reading Room shortcut grid")
+        downloads.tap()
+        XCTAssertTrue(downloads.exists)
+        XCTAssertFalse(web.buttons["Remove shortcut"].exists)
+        addShortcut.tap()
+        let files = web.buttons["Files"].firstMatch
+        XCTAssertTrue(files.isHittable, app.debugDescription)
+        files.tap()
+        files.tap()
+        web.buttons["Remove shortcut"].tap()
+        XCTAssertFalse(files.exists)
+        let moveTabs = web.buttons["Move Tabs earlier"]
+        XCTAssertTrue(moveTabs.isHittable, app.debugDescription)
+        moveTabs.tap()
+        web.buttons["Done"].tap()
+        XCTAssertLessThan(tabs.frame.minX, downloads.frame.minX)
+        XCTAssertTrue(web.staticTexts["Recent searches"].exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(web.buttons["Settings"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertLessThan(tabs.frame.minX, downloads.frame.minX)
+        blank.press(forDuration: 0.85)
+        XCTAssertTrue(layout.waitForExistence(timeout: 6))
+        XCTAssertTrue(web.descendants(matching: .any)["Recent searches"].firstMatch.exists)
+        XCTAssertTrue(web.descendants(matching: .any)["Theme color"].firstMatch.exists)
+        XCTAssertFalse(web.descendants(matching: .any)["Page color"].firstMatch.exists)
+        XCTAssertTrue(web.textFields["Title"].exists)
+        web.buttons["Reset Layout"].tap()
+        web.buttons["Done"].tap()
+        XCTAssertTrue(tabs.exists)
+        XCTAssertTrue(web.staticTexts["Recent searches"].exists)
+    }
+
+    func testNewTabPreviewOpensItsLayoutOnBlankPress() {
+        openCustomization()
+        openModule("newTab")
+        let example = app.buttons["customization.example"]
+        if !example.isSelected { example.tap() }
+        let web = app.descendants(matching: .any)["customization.preview"].webViews.firstMatch
+        XCTAssertTrue(web.searchFields.firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        let blank = web.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.62))
+        blank.press(forDuration: 0.85)
+        XCTAssertTrue(web.staticTexts["New Tab Layout Settings"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(web.descendants(matching: .any)["Search field"].firstMatch.exists)
+        capture("New Tab layout settings")
+        web.buttons["Done"].tap()
+        XCTAssertTrue(web.searchFields.firstMatch.exists)
+    }
+
+    func testOtherExamplesReachPreviewOrInstallReview() {
+        openCustomization()
+        openModule("newTab")
+        app.buttons["customization.guide"].tap()
+        XCTAssertTrue(app.buttons["customization.guide.module"].waitForExistence(timeout: 5))
+        app.navigationBars["How to Use"].buttons["Done"].tap()
+        app.buttons["customization.source.expand"].tap()
+        let editor = app.textViews["customization.source.fullscreen"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue((editor.value as? String)?.contains("soulo-asset://symbol/globe.desk") == true)
+        capture("Full-screen HTML source")
+        app.buttons["customization.source.done"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["Press and hold a bookmark, then mark it with a heart to show it here."].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        capture("HTML new tab sample")
+        app.buttons["customization.apply"].tap()
+        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 5))
+        back()
+        back()
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+        app.buttons["home.toolbar.1"].tap()
+        let search = app.webViews.buttons["Search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.webViews.staticTexts["New Tab"].firstMatch.exists)
+        search.tap()
+        let scope = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "International")).firstMatch
+        XCTAssertTrue(scope.waitForExistence(timeout: 5), app.debugDescription)
+        scope.tap()
+        capture("Applied HTML new tab with search scopes")
+        app.terminate()
+        app.launch()
+
+        openCustomization()
+        openModule("platform")
+        XCTAssertTrue(app.staticTexts["Reference"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Wikipedia"].exists)
+        app.buttons["customization.apply"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["customization.success"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testCustomizationOverviewShowsOnlyItsFourEditors() {
+        openCustomization()
+        for module in ["home", "newTab", "widget", "platform"] {
+            XCTAssertTrue(app.buttons["customization.module." + module].exists)
+        }
+        XCTAssertFalse(app.buttons["customization.module.script"].exists)
+        XCTAssertFalse(app.buttons["customization.module.webExtension"].exists)
+        let submissions = app.buttons["customization.my-submissions"]
+        let library = app.buttons["customization.my-items"]
+        let market = app.buttons["customization.market"]
+        XCTAssertFalse(library.exists)
+        XCTAssertTrue(submissions.exists && market.exists)
+        XCTAssertEqual(submissions.frame.minY, market.frame.minY, accuracy: 2)
+        capture("Customization overview")
+    }
+
+    func testBuiltInIconChangesTheInstalledAppIcon() {
+        dismissIconConfirmationIfPresent()
+        // Verify App Icon entry is accessible inside Customize as well
+        openCustomization()
+        let customIconEntry = app.buttons["customization.app-icon"]
+        for _ in 0..<3 where !customIconEntry.isHittable { app.swipeUp() }
+        XCTAssertTrue(customIconEntry.waitForExistence(timeout: 5), app.debugDescription)
+        customIconEntry.tap()
+
+        let reading = app.buttons["app-icon.style.reading"]
+        XCTAssertTrue(reading.waitForExistence(timeout: 5), app.debugDescription)
+        reading.tap()
+        dismissIconConfirmationIfPresent()
+        app.activate()
+        let selectedReading = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: reading)
+        XCTAssertEqual(XCTWaiter.wait(for: [selectedReading], timeout: 8), .completed, app.debugDescription)
+
+        let cat = app.buttons["app-icon.style.cat"]
+        cat.tap()
+        dismissIconConfirmationIfPresent()
+        app.activate()
+        let selectedCat = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: cat)
+        XCTAssertEqual(XCTWaiter.wait(for: [selectedCat], timeout: 8), .completed, app.debugDescription)
+
+        let restore = app.buttons["app-icon.restore-default"]
+        for _ in 0..<2 where !restore.isHittable { app.swipeUp() }
+        XCTAssertTrue(restore.waitForExistence(timeout: 5), app.debugDescription)
+        restore.tap()
+        dismissIconConfirmationIfPresent()
+        app.activate()
+        let soulo = app.buttons["app-icon.style.soulo"]
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: soulo)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 8), .completed, app.debugDescription)
+    }
+
+    func testActiveCustomHomeCoversHomeToolbarSettings() {
+        openCustomization()
+        openModule("home")
+        XCTAssertTrue(app.webViews.buttons["Wallpaper"].firstMatch.waitForExistence(timeout: 8))
+        let apply = app.buttons["customization.apply"]
+        let previewReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: apply)
+        XCTAssertEqual(XCTWaiter.wait(for: [previewReady], timeout: 12), .completed, app.debugDescription)
+        apply.tap()
+        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 5))
+        back()
+        back()
+
+        let toolbar = app.buttons["settings.toolbar"]
+        for _ in 0..<4 where !toolbar.isHittable { app.swipeUp() }
+        XCTAssertTrue(toolbar.waitForExistence(timeout: 5))
+        toolbar.tap()
+        let edit = app.buttons["home-toolbar.edit-custom-home"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 8), app.debugDescription)
+        let save = app.buttons["home-toolbar.save"]
+        if save.exists { XCTAssertFalse(save.isEnabled) }
+        capture("Covered native home toolbar")
+        edit.tap()
+        XCTAssertTrue(app.buttons["customization.example"].waitForExistence(timeout: 5))
+        back()
+
+        app.buttons["home-toolbar.restore-system-home"].tap()
+        XCTAssertTrue(edit.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(save.isEnabled)
+    }
+
+    private func dismissIconConfirmationIfPresent() {
+        let predicate = NSPredicate(format: "label IN %@", ["OK", "好", "確定"])
+        let inApp = app.alerts.buttons.matching(predicate).firstMatch
+        if inApp.waitForExistence(timeout: 3), inApp.isHittable {
+            inApp.tap()
+            return
+        }
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let confirmation = system.buttons.matching(predicate).firstMatch
+        if confirmation.waitForExistence(timeout: 2), confirmation.isHittable { confirmation.tap() }
+        app.activate()
+    }
+
+    private func openSettings() {
+        let native = app.buttons["home.toolbar.0"]
+        let custom = app.webViews.buttons["Settings"].firstMatch
+        if native.waitForExistence(timeout: 2) {
+            native.tap()
+        } else if custom.waitForExistence(timeout: 4) && custom.isHittable {
+            custom.tap()
+        } else {
+            let menu = app.buttons["home.menu"]
+            XCTAssertTrue(menu.waitForExistence(timeout: 8), app.debugDescription)
+            menu.tap()
+            app.buttons["Settings"].firstMatch.tap()
+        }
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 6), app.debugDescription)
+    }
+
+    private func openCustomization() {
+        openSettings()
+        let entry = app.buttons["settings.customization"]
+        if !entry.waitForExistence(timeout: 2) || !entry.isHittable {
+            for _ in 0..<4 where !entry.isHittable { app.swipeUp() }
+        }
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), app.debugDescription)
+        entry.tap()
+    }
+
+    private func openModule(_ module: String) {
+        let button = app.buttons["customization.module." + module]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
+        button.tap()
+    }
+
+    private func back() { app.navigationBars.buttons.firstMatch.tap() }
+
+    private func capture(_ name: String) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+}

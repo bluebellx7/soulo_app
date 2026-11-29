@@ -9,12 +9,14 @@ struct SettingsView: View {
     @EnvironmentObject var languageManager: LanguageManager
     @EnvironmentObject var themeManager: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var tabManager: TabManager
     @EnvironmentObject var searchVM: SearchViewModel
     @Environment(\.managedObjectContext) private var modelContext
 
     @State private var settingsQuery = ""
     @ObservedObject private var quickCleanup = StorageQuickCleanupService.shared
+    @ObservedObject private var marketSubmissions = CustomMarketSubmissionLinkStore.shared
     @State private var quickClearNotice: String?
 
     private var appVersion: String {
@@ -64,6 +66,8 @@ struct SettingsView: View {
                             }.accessibilityIdentifier("settings.language")
                             settingsLink(.toolbar, title: ToolText.text("toolbar_settings"), icon: "slider.horizontal.3", id: "toolbar",
                                 description: BrowserToolbarSettingsView.Section.allCases.map(\.title).joined(separator: " · "))
+                            settingsLink(.customization, title: CustomizationText.text("title"), icon: "square.grid.2x2",
+                                         id: "customization", description: marketSubmissions.returnedSummary)
                         } header: { SectionHeader(title: ToolText.text("settings_personalization")) }
 
                         Section {
@@ -121,6 +125,11 @@ struct SettingsView: View {
                     .fontWeight(.semibold)
                 }
             }
+            .task(id: scenePhase) {
+                if scenePhase == .active {
+                    await marketSubmissions.refreshReviewState(for: .shared)
+                }
+            }
             // Appearance controlled by UIKit via ThemeManager.applyAppearance()
         }
     }
@@ -155,15 +164,18 @@ struct SettingsView: View {
         .init(destination: .feedbackPreferences, key: "feedback_settings", icon: "speaker.wave.2"),
         .init(destination: .websiteZoom, key: "page_zoom", icon: "text.magnifyingglass"),
         .init(destination: .toolbar, key: "toolbar_settings", icon: "slider.horizontal.3"),
+        .init(destination: .appIcon, key: "customization_icon", icon: "app.badge"),
+        .init(destination: .customization, key: "customization_title", icon: "square.grid.2x2"),
         .init(destination: .homeDisplay, key: "home_toolbar_visibility_page", icon: "eye"),
         .init(destination: .browsingDisplay, key: "browsing_display_settings", icon: "rectangle.topthird.inset.filled"),
         .init(destination: .homeToolbar, key: "home_toolbar_customize", icon: "rectangle.split.2x2"),
         .init(destination: .adBlock, key: "settings_ads_and_privacy", icon: "shield.lefthalf.filled"),
+        .init(destination: .privacy, key: "clipboard_prompt", icon: "doc.on.clipboard"),
         .init(destination: .extensions, key: "userscripts", icon: "puzzlepiece.extension"),
         .init(destination: .backups, key: "settings_sync_backup", icon: "icloud"),
         .init(destination: .quickActions, key: "app_icon_shortcuts", icon: "hand.tap"),
         .init(destination: .version, key: "about_feedback_settings", icon: "info.circle.fill"),
-        .init(destination: .telegram, key: "feedback_telegram", icon: "paperplane.fill"),
+        .init(destination: .telegram, key: "feedback_groups", icon: "bubble.left.and.bubble.right"),
         .init(destination: .storage, key: "Storage", icon: "internaldrive")
     ]
     private var isSearchingSettings: Bool { !settingsQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -220,6 +232,7 @@ struct SettingsView: View {
             case .wallpaper: aliases = ["appearance_home_settings"]
             case .platforms: aliases = ["settings_platforms", "show_platform_bar", "auto_hide_platform_bar", "home_quick_search"]
             case .adBlock: aliases = ["ad_block_management", "settings_privacy"]
+            case .privacy: aliases = ["clipboard_detected", "paste_from_clipboard"]
             case .storage: aliases = ["privacy_section_data", "privacy_clear_cache", "privacy_clear_history", "privacy_clear_bookmarks", "privacy_clear_browsing_on_exit"]
             case .gestures: aliases = ["gesture_title"]
             case .interaction: aliases = ["gestures_feedback_settings"]
@@ -229,12 +242,13 @@ struct SettingsView: View {
             case .browsingDisplay: aliases = ["browsing_display_settings_legacy", "screen_keep_awake", "browsing_startup_tabs", "browsing_interface", "browsing_web_display", "restore_last_page_on_launch", "keep_fullscreen_browsing", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll", "keep_page_above_toolbar"]
             case .backups: aliases = ["settings_backups", "icloud_settings_sync", "icloud_bookmark_sync", "manual_settings_backups"]
             case .quickActions: aliases = ["quick_actions_title", "quick_actions_explanation"]
+            case .telegram: aliases = ["feedback_telegram", "feedback_qq_group"]
             case .version: aliases = ["settings_section_about_support", "settings_section_support", "settings_version", "settings_rate", "settings_feedback", "URL Scheme"]
             default: aliases = []
             }
             let group: String
             switch entry.destination {
-            case .appearance, .language, .wallpaper, .homeDisplay, .toolbar, .homeToolbar:
+            case .appearance, .language, .wallpaper, .appIcon, .homeDisplay, .toolbar, .homeToolbar, .customization:
                 group = "settings_personalization"
             case .backups, .storage:
                 group = "settings_data"
@@ -247,6 +261,9 @@ struct SettingsView: View {
         }
     }
     private func settingsTitle(_ key: String) -> String {
+        if key == "customization_title" { return CustomizationText.text("title") }
+        if key == "customization_icon" { return CustomizationText.text("icon") }
+        if key == "feedback_groups" || key == "feedback_qq_group" { return CustomizationText.text(key) }
         let primary = LanguageManager.shared.localizedString(key)
         if primary != key { return primary }
         let tool = ToolText.text(key)
@@ -256,7 +273,9 @@ struct SettingsView: View {
     private func matchesSettings(_ keys: [String]) -> Bool {
         let query = settingsQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         return query.isEmpty || keys.contains { key in
-            LanguageManager.shared.localizedString(key).localizedCaseInsensitiveContains(query)
+            if key == "customization_title" { return CustomizationText.text("title").localizedCaseInsensitiveContains(query) }
+            if key == "customization_icon" { return CustomizationText.text("icon").localizedCaseInsensitiveContains(query) }
+            return LanguageManager.shared.localizedString(key).localizedCaseInsensitiveContains(query)
                 || ToolText.text(key).localizedCaseInsensitiveContains(query)
                 || FeatureText.text(key).localizedCaseInsensitiveContains(query)
         }
@@ -265,8 +284,9 @@ struct SettingsView: View {
     // Value-based links defer service/archive initialization until a subpage
     // is actually opened, instead of constructing every destination at once.
     fileprivate enum Destination: Hashable {
-        case appearance, defaultBrowser, platforms, language, wallpaper, webAppearance, video, shake, toolbar, homeToolbar
+        case appearance, defaultBrowser, platforms, language, wallpaper, appIcon, webAppearance, video, shake, toolbar, homeToolbar
         case gestures, websiteZoom, feedbackPreferences, homeDisplay, browsingDisplay, interaction
+        case customization
         case adBlock, privacy, extensions, backups, quickActions, version, storage, telegram
     }
 
@@ -291,6 +311,7 @@ private struct SettingsDestinationView: View {
         case .platforms: PlatformManagementView()
         case .language: LanguageSettingsView()
         case .wallpaper: WallpaperSettingsView()
+        case .appIcon: AppIconSettingsView()
         case .webAppearance: WebAppearanceSettingsView()
         case .video: VideoSettingsView()
         case .interaction: GesturesFeedbackSettingsView()
@@ -299,6 +320,12 @@ private struct SettingsDestinationView: View {
         case .feedbackPreferences: AppFeedbackSettingsView()
         case .websiteZoom: WebsiteZoomSettingsView()
         case .toolbar: BrowserToolbarSettingsView(initialSection: searchVM.isSearching ? .browsing : .home)
+        case .customization:
+            CustomizationView(onOpenInBrowser: { url in
+                tabManager.openURLFromBrowserControls(url, searchID: searchVM.searchID, inNewTab: true)
+                searchVM.isSearching = true
+                dismiss()
+            })
         case .homeToolbar: HomeToolbarSettingsView()
         case .homeDisplay: HomeToolbarSettingsView(startsAtVisibility: true)
         case .browsingDisplay: BrowsingDisplaySettingsView()

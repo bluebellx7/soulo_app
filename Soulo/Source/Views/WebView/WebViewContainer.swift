@@ -199,6 +199,7 @@ struct WebViewContainer: View {
     @ObservedObject var webViewModel: WebViewModel
     @ObservedObject var bookmarkViewModel: BookmarkViewModel
     @Binding var isFullscreen: Bool
+    var showsBrowserControls = true
     var extendsPageUnderBottomSafeArea = false
     var tabManager: TabManager? = nil
     var toolbarManuallyHiddenBinding: Binding<Bool>? = nil
@@ -206,9 +207,10 @@ struct WebViewContainer: View {
     var addressEditorText: String? = nil
     var addressEditorInput: SearchInputState? = nil
     var onGoHome: (() -> Void)? = nil
-    var onAddressSearch: ((String) -> Void)? = nil
+    var onAddressSearch: ((String, SearchPlatform?) -> Void)? = nil
     var onRequestVoiceSearch: (() -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
+    var onCustomLandingAction: ((HomeToolbarAction) -> Void)? = nil
     var onAccessibilityPlatformPage: ((AccessibilityPlatformPagingDirection) -> Bool)? = nil
     var onPageStarted: (() -> Void)? = nil
     var onPageLoaded: (() -> Void)? = nil
@@ -247,6 +249,8 @@ struct WebViewContainer: View {
     @State private var librarySection: LibrarySection?
     @State private var showExtensionCenter = false
     @State private var remoteExtensionInstallPresentation: WebExtensionInstallPresentation?
+    @State private var marketWorkPresentation: MarketWorkPresentation?
+    @State private var marketLoginPresentation: MarketWebLoginRequest?
     @State private var extensionInstallCandidate: BrowserExtensionInstallCandidate?
     @State private var showExternalOpenFailed = false
     @State private var showDownloadFailed = false
@@ -356,9 +360,18 @@ struct WebViewContainer: View {
 
                     // New Tab Page overlay
                     if isShowingNewTabPage {
-                        NewTabPageView(tabManager: tabManager, onSearch: newTabSearchAction) { url in
+                        NewTabPageView(tabManager: tabManager, onSearch: newTabSearchAction,
+                                       onVoiceSearch: onRequestVoiceSearch,
+                                       onCustomAction: onCustomLandingAction.map { actionHandler in
+                                           { action in
+                                               if action == .search { presentAddressEditor() }
+                                               else if action == .tabs { tabManager?.showTabOverview = true }
+                                               else { actionHandler(action) }
+                                           }
+                                       }) { url in
                             openURLFromBrowserControls(url)
                         }
+                        .padding(.bottom, showsBottomToolbar ? max(0, pageBottomClearance - pageViewportBottomInset) : 0)
                         .transition(.opacity)
                     }
 
@@ -823,7 +836,7 @@ struct WebViewContainer: View {
                 initialURL: webViewModel.currentURL?.absoluteString ?? "",
                 onOpen: { value in
                     showAddressEditor = false
-                    onAddressSearch?(value)
+                    onAddressSearch?(value, nil)
                 },
                 onOpenURL: { url in
                     showAddressEditor = false
@@ -912,6 +925,12 @@ struct WebViewContainer: View {
                 .presentationDetents([.height(390), .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $marketWorkPresentation) { presentation in
+            CustomMarketWorkSheet(workID: presentation.workID)
+        }
+        .sheet(item: $marketLoginPresentation) { request in
+            MarketWebLoginSheet(ticket: request.ticket)
+        }
         .sheet(item: $extensionInstallCandidate) { candidate in
             BrowserPackageInstallView(candidate: candidate)
                 .presentationDetents([.height(580), .large])
@@ -982,7 +1001,7 @@ struct WebViewContainer: View {
             isActiveTab: isActiveTab,
             result: $imageTextResult,
             errorMessage: $imageTextError,
-            onSearch: { onAddressSearch?($0) }
+            onSearch: { onAddressSearch?($0, nil) }
         ))
         .modifier(
             WebToolsPresentationModifier(
@@ -1017,6 +1036,16 @@ struct WebViewContainer: View {
             remoteExtensionInstallPresentation = WebExtensionInstallPresentation(
                 link: value
             )
+            HapticsManager.medium()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .customMarketWorkRequested)) { notification in
+            guard isActiveTab,
+                  notification.object as AnyObject? === webViewModel else { return }
+            if let ticket = notification.userInfo?["loginTicket"] as? String {
+                marketLoginPresentation = MarketWebLoginRequest(ticket: ticket)
+            } else if let workID = notification.userInfo?["workID"] as? String {
+                marketWorkPresentation = MarketWorkPresentation(workID: workID)
+            } else { return }
             HapticsManager.medium()
         }
         .onReceive(NotificationCenter.default.publisher(for: .browserExtensionsChanged)) { _ in
@@ -1108,17 +1137,17 @@ struct WebViewContainer: View {
         )
     }
 
-    private var newTabSearchAction: ((String, PlatformRegion, UUID?) -> Void)? {
+    private var newTabSearchAction: ((String, PlatformRegion, UUID?, SearchPlatform?) -> Void)? {
         guard let onAddressSearch else { return nil }
-        return { value, region, groupID in
+        return { value, region, groupID, platform in
             let group = PlatformDataStore.shared.customGroups.first { $0.id == groupID }
             searchVM.prepareForHomeSearch(preferredRegion: region, customGroup: group)
-            onAddressSearch(value)
+            onAddressSearch(value, platform)
         }
     }
 
     private var isShowingNewTabPage: Bool {
-        showNewTabPage && webViewModel.currentURL == nil && !webViewModel.isLoading
+        showsBrowserControls && showNewTabPage && webViewModel.currentURL == nil && !webViewModel.isLoading
     }
 
     private func openURLFromBrowserControls(_ url: URL) {
@@ -2447,4 +2476,9 @@ struct RestoringPageSnapshot: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
+
+private struct MarketWorkPresentation: Identifiable {
+    let id = UUID()
+    let workID: String
 }

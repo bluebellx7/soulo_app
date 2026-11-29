@@ -16,6 +16,7 @@ enum PersistentFullscreenBehavior {
 struct SearchResultsView: View {
     var speechService: SpeechRecognitionService
     var onOpenSettings: (() -> Void)? = nil
+    var onCustomLandingAction: ((HomeToolbarAction) -> Void)? = nil
 
     @EnvironmentObject var searchVM: SearchViewModel
     @EnvironmentObject var languageManager: LanguageManager
@@ -343,15 +344,16 @@ struct SearchResultsView: View {
                                     searchVM.clearSearch()
                                 }
                             },
-                            onAddressSearch: { value in
+                            onAddressSearch: { value, platform in
                                 searchVM.searchText = value
-                                searchVM.performSearch(context: modelContext)
+                                searchVM.performSearch(context: modelContext, platform: platform)
                                 loadCurrentPlatformURL()
                             },
                             onRequestVoiceSearch: {
                                 showVoiceInput = true
                             },
                             onOpenSettings: onOpenSettings,
+                            onCustomLandingAction: onCustomLandingAction,
                             onAccessibilityPlatformPage: { direction in
                                 switchPlatformForAccessibility(direction)
                             },

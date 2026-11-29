@@ -1012,7 +1012,7 @@ struct PlatformImportDocument: Sendable {
     }
     let groups: [Group]
     var rejectedPlatforms = 0
-    static func parse(_ source: String) throws -> Self {
+    static func parse(_ source: String, acceptsSinglePlatform: Bool = false) throws -> Self {
         guard let data = source.data(using: .utf8), data.count <= 4 * 1_024 * 1_024 else { throw CocoaError(.fileReadTooLarge) }
         let decoder = JSONDecoder()
         struct Envelope: Decodable { let groups: [Group] }
@@ -1020,6 +1020,9 @@ struct PlatformImportDocument: Sendable {
         if let legacy = try? decoder.decode([Item].self, from: data) { groups = [.init(name: nil, platforms: legacy)] }
         else if let envelope = try? decoder.decode(Envelope.self, from: data) { groups = envelope.groups }
         else if let multiple = try? decoder.decode([Group].self, from: data) { groups = multiple }
+        else if acceptsSinglePlatform, let item = try? decoder.decode(Item.self, from: data) {
+            groups = [.init(name: nil, platforms: [item])]
+        }
         else { groups = [try decoder.decode(Group.self, from: data)] }
         guard groups.count <= 100, groups.reduce(0, { $0 + $1.platforms.count }) <= 2_000 else { throw CocoaError(.fileReadTooLarge) }
         var rejected = 0
@@ -1033,6 +1036,7 @@ struct PlatformImportDocument: Sendable {
             groups[index].platforms = groups[index].platforms.compactMap { item in
                 let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 let template = item.url.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: #"(?<=[=/])(?:%s|s%)(?=$|[&#/])"#, with: "%@", options: .regularExpression)
                 let placeholders = template.components(separatedBy: "%@").count - 1
                 guard !name.isEmpty, name.utf8.count <= 512, template.utf8.count <= 8_192,
                       item.interactionType == .aiChat ? placeholders <= 1 : placeholders == 1,

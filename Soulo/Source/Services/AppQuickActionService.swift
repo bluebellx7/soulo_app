@@ -11,6 +11,7 @@ enum AppQuickAction: String {
     case downloads = "com.dkluge.Soulo.quick-action.downloads"
     case history = "com.dkluge.Soulo.quick-action.history"
     case shareApp = "com.dkluge.Soulo.quick-action.share-app"
+    case restoreHome = "com.dkluge.Soulo.quick-action.restore-home"
 
     static let defaultOrder: [Self] = [.scan, .clearCache, .newPrivateTab, .search]
     static let availableActions: [Self] = [.scan, .search, .newPrivateTab, .clearCache, .files, .bookmarks, .downloads, .history]
@@ -47,6 +48,7 @@ enum AppQuickAction: String {
         case .downloads: LanguageManager.shared.localizedString("downloads")
         case .history: LanguageManager.shared.localizedString("search_history")
         case .shareApp: LanguageManager.shared.localizedString("share")
+        case .restoreHome: CustomizationText.text("restore_home")
         }
     }
 
@@ -61,6 +63,7 @@ enum AppQuickAction: String {
         case .downloads: "arrow.down.circle"
         case .history: "clock.arrow.circlepath"
         case .shareApp: "square.and.arrow.up"
+        case .restoreHome: "arrow.counterclockwise"
         }
     }
 
@@ -78,7 +81,10 @@ final class AppQuickActionService {
     private init() {}
 
     func configureShortcuts() {
-        let order = AppQuickAction.resolvedOrder(UserDefaults.standard.stringArray(forKey: AppQuickAction.orderKey))
+        var order = AppQuickAction.resolvedOrder(UserDefaults.standard.stringArray(forKey: AppQuickAction.orderKey))
+        if CustomizationLibrary.shared.layouts[.home] != nil {
+            order = [.restoreHome] + Array(order.prefix(AppQuickAction.maximumCount - 1))
+        }
         UIApplication.shared.shortcutItems = order.map {
             UIApplicationShortcutItem(type: $0.rawValue, localizedTitle: $0.title,
                 localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: $0.symbol), userInfo: nil)

@@ -1,8 +1,68 @@
+import Combine
 import Foundation
 
 enum PlatformBarPreferences {
     static let visibilityKey = "show_platform_bar"
     static let homeQuickSearchKey = "home_quick_search"
+    /// Normalized hosts where the platform bar is never auto-hidden. Synced with iCloud settings.
+    static let neverHideHostsKey = "platform_bar_never_hide_hosts"
+    /// Search engines that keep the platform bar until the user edits the list.
+    struct SearchEngine {
+        let nameKey: String?, name: String, iconName: String?, hosts: [String]
+    }
+    static let defaultSearchEngines: [SearchEngine] = [
+        .init(nameKey: "platform_baidu", name: "Baidu", iconName: "icon_baidu", hosts: ["baidu.com"]),
+        .init(nameKey: "platform_bing", name: "Bing", iconName: "icon_bing", hosts: ["bing.com"]),
+        .init(nameKey: "platform_sogou", name: "Sogou", iconName: "icon_sogou", hosts: ["sogou.com"]),
+        .init(nameKey: "platform_360", name: "360", iconName: "icon_360", hosts: ["so.com"]),
+        .init(nameKey: "platform_google", name: "Google", iconName: "icon_google", hosts: ["google.com"]),
+        .init(nameKey: "platform_yandex", name: "Yandex", iconName: "icon_yandex", hosts: ["yandex.com", "yandex.ru"]),
+        .init(nameKey: nil, name: "Yahoo", iconName: "icon_yahoo_jp", hosts: ["yahoo.com", "yahoo.co.jp"]),
+        .init(nameKey: nil, name: "Brave", iconName: nil, hosts: ["brave.com"])
+    ]
+    static var defaultNeverHideHosts: [String] {
+        normalizedNeverHideHosts(defaultSearchEngines.flatMap(\.hosts))
+    }
+    /// One removable row of the never-hide list. Default engines whose hosts are all present
+    /// collapse into one row; every other host is its own row, named after a matching platform if any.
+    struct NeverHideEntry: Identifiable {
+        let id: String
+        let title: String
+        let detail: String?
+        let iconName: String?
+        let platform: SearchPlatform?
+        let hosts: [String]
+    }
+    static func neverHideEntries(hosts: [String], platforms: [SearchPlatform],
+                                 engineName: (SearchEngine) -> String,
+                                 platformName: (SearchPlatform) -> String) -> [NeverHideEntry] {
+        var remaining = Set(hosts)
+        var entries: [NeverHideEntry] = []
+        for engine in defaultSearchEngines where Set(engine.hosts).isSubset(of: remaining) {
+            entries.append(.init(id: "engine." + engine.name, title: engineName(engine),
+                                 detail: engine.hosts.joined(separator: ", "), iconName: engine.iconName,
+                                 platform: nil, hosts: engine.hosts))
+            remaining.subtract(engine.hosts)
+        }
+        for host in remaining.sorted() {
+            let platform = platforms.first { PlatformBarDomainPolicy.hosts(for: [$0]).contains(host) }
+            entries.append(.init(id: "host." + host, title: platform.map(platformName) ?? host,
+                                 detail: platform == nil ? nil : host, iconName: nil, platform: platform, hosts: [host]))
+        }
+        return entries
+    }
+    /// An unset key means the defaults. An empty saved list is the user's choice to exempt nothing.
+    static func neverHideHosts(in defaults: UserDefaults = .standard) -> [String] {
+        guard let saved = defaults.stringArray(forKey: neverHideHostsKey) else { return defaultNeverHideHosts }
+        return normalizedNeverHideHosts(saved)
+    }
+    static func setNeverHideHosts(_ hosts: [String], in defaults: UserDefaults = .standard) {
+        defaults.set(normalizedNeverHideHosts(hosts), forKey: neverHideHostsKey)
+    }
+    /// Synced or restored values are untrusted: drop anything that is not a plain host, then sort for stable sync.
+    static func normalizedNeverHideHosts(_ hosts: [String]) -> [String] {
+        Array(Set(hosts.compactMap(PlatformBarDomainPolicy.normalizedHost(from:)))).sorted()
+    }
     static func isVisible(in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: visibilityKey) == nil || defaults.bool(forKey: visibilityKey)
     }
@@ -71,6 +131,28 @@ enum PlatformBarDomainPolicy {
         return !hosts.contains { matches(current, candidate: $0) }
     }
 
+    static func isCovered(host: String, by hosts: Set<String>) -> Bool {
+        hosts.contains { matches(host, candidate: $0) }
+    }
+
+    /// Drops hosts that a shorter host in the same set already covers (search.example.com next to example.com).
+    static func minimalHosts(_ hosts: Set<String>) -> [String] {
+        hosts.filter { host in !hosts.contains { $0 != host && matches(host, candidate: $0) } }.sorted()
+    }
+
+    /// Accepts "example.com", "www.example.com/path" or a full http(s) URL. Returns nil for
+    /// anything that is not a usable host, so typos are rejected instead of silently saved.
+    static func normalizedHost(from input: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
+        // A platform on an IPv6 literal stores its host without brackets; put them back to parse it.
+        let bareIPv6 = !text.contains("://") && !text.contains("[") && !text.contains("/") && text.filter { $0 == ":" }.count > 1
+        let candidate = bareIPv6 ? "https://[" + text + "]" : text.contains("://") ? text : "https://" + text
+        guard let url = URL(string: candidate), let value = host(url),
+              value == "localhost" || value.contains(".") || value.contains(":") else { return nil }
+        return value
+    }
+
     /// A display-only match must never change the selected search engine or load a URL.
     /// Prefer the most specific host, then the user's selection, then bar order.
     static func highlightedPlatformID(for url: URL?, entries: [Entry], preferredID: UUID?) -> UUID? {
@@ -91,6 +173,54 @@ enum PlatformBarDomainPolicy {
         current == candidate || (!candidate.contains(":")
             && !candidate.allSatisfy { $0.isNumber || $0 == "." }
             && current.hasSuffix("." + candidate))
+    }
+}
+
+/// Observable view of the synced never-hide list. Remote sync and restores write UserDefaults
+/// directly, so the store reloads on every defaults change instead of caching writes.
+@MainActor final class PlatformBarNeverHideStore: ObservableObject {
+    static let shared = PlatformBarNeverHideStore()
+    @Published private(set) var hosts: [String]
+    private let defaults: UserDefaults
+    private var observer: AnyCancellable?
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        hosts = PlatformBarPreferences.neverHideHosts(in: defaults)
+        observer = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .sink { [weak self] _ in Task { @MainActor in self?.reload() } }
+    }
+
+    func reload() {
+        let latest = PlatformBarPreferences.neverHideHosts(in: defaults)
+        if latest != hosts { hosts = latest }
+    }
+
+    /// Returns false when the text is not a valid domain. Adding an existing domain is a no-op success.
+    @discardableResult func add(_ input: String) -> Bool {
+        guard let host = PlatformBarDomainPolicy.normalizedHost(from: input) else { return false }
+        write(hosts + [host])
+        return true
+    }
+
+    func remove(_ removed: [String]) { write(hosts.filter { !removed.contains($0) }) }
+
+    /// Adds a platform's or engine's hosts, skipping ones the list already covers.
+    func add(hosts added: Set<String>) {
+        let current = Set(hosts)
+        write(hosts + PlatformBarDomainPolicy.minimalHosts(added)
+            .filter { !PlatformBarDomainPolicy.isCovered(host: $0, by: current) })
+    }
+
+    /// True when every host is already matched by the list, so adding it again would change nothing.
+    func covers(_ platformHosts: Set<String>) -> Bool {
+        let current = Set(hosts)
+        return !platformHosts.isEmpty && platformHosts.allSatisfy { PlatformBarDomainPolicy.isCovered(host: $0, by: current) }
+    }
+
+    private func write(_ values: [String]) {
+        PlatformBarPreferences.setNeverHideHosts(values, in: defaults)
+        reload()
     }
 }
 

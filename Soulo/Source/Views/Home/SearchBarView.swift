@@ -7,6 +7,7 @@ struct SearchBarView: View {
     var isRecording: Bool = false
     var respondsToHomeFocus: Bool = true
     var searchActionsArrowEdge: Edge = .top
+    var usesWallpaperGlass: Bool = false
     var onSubmit: () -> Void
     var onMicTap: (() -> Void)? = nil
     var onClear: (() -> Void)?
@@ -34,15 +35,24 @@ struct SearchBarView: View {
     @AppStorage(PlatformBarPreferences.visibilityKey) private var showPlatformBar = true
 
     private var isLight: Bool {
-        wallpaperManager.prefersDarkForeground(for: WallpaperAppearance(colorScheme))
+        if usesWallpaperGlass { return colorScheme == .light }
+        return wallpaperManager.prefersDarkForeground(for: WallpaperAppearance(colorScheme))
     }
 
     // Adaptive colors based on mode
     private var iconColor: Color {
-        isLight ? Color(hex: "2E2A47").opacity(0.8) : .white.opacity(0.85)
+        if isIncognito { return privateIconColor }
+        return isLight ? Color(hex: "2E2A47").opacity(0.8) : .white.opacity(0.85)
     }
     private var iconActiveColor: Color {
-        isLight ? Color(hex: "2E2A47").opacity(0.85) : .white.opacity(0.9)
+        if isIncognito { return privateIconColor }
+        return isLight ? Color(hex: "2E2A47").opacity(0.85) : .white.opacity(0.9)
+    }
+    private var privateIconColor: Color { isLight ? Color(hex: "087F79") : Color(hex: "6BE6D6") }
+    private var menuBackground: UIColor? {
+        guard usesWallpaperGlass else { return nil }
+        return UIColor.secondarySystemGroupedBackground.resolvedColor(with: UITraitCollection(
+            userInterfaceStyle: colorScheme == .dark ? .dark : .light))
     }
     private var textColor: Color {
         isLight ? Color(hex: "2E2A47") : .white
@@ -81,8 +91,9 @@ struct SearchBarView: View {
                     )
                 )
                 .compatiblePopover(isPresented: $showSearchActions, attachmentAnchor: .rect(.bounds), arrowEdge: searchActionsArrowEdge,
-                    usesAppAppearance: true) {
+                    usesAppAppearance: !usesWallpaperGlass, backgroundColor: menuBackground) {
                     searchActionsPanel(onIncognitoTap: onIncognitoTap, onScanTap: onScanTap)
+                        .environment(\.colorScheme, colorScheme)
                         .compatiblePopoverAdaptation()
                 }
             } else {
@@ -177,22 +188,18 @@ struct SearchBarView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background {
-            ZStack {
-                if isLight {
-                    Capsule().fill(.white.opacity(0.75))
-                    Capsule().stroke(Color(hex: "2E2A47").opacity(isFocused ? 0.35 : 0.15), lineWidth: 0.5)
-                } else {
-                    Capsule().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
-                    Capsule().fill(.white.opacity(0.08))
-                    Capsule().stroke(.white.opacity(isFocused ? 0.3 : 0.12), lineWidth: 0.5)
+            Capsule()
+                .fill(.white.opacity(isLight ? 0.68 : 0.22))
+                .overlay {
+                    Capsule().strokeBorder(
+                        isLight ? Color(hex: "2E2A47").opacity(0.14) : .white.opacity(0.16), lineWidth: 0.5)
                 }
-            }
         }
+        .modifier(SearchBarGeometryModifier())
         .compatibleFocusFeedback(trigger: focusFeedback, enabled: !reduceMotion)
         .onCompatibleChange(of: isFocused) { _, focused in
             if focused && !reduceMotion { focusFeedback &+= 1 }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isFocused)
         .alert(ToolText.text("auto_hide_platform_bar"), isPresented: $showAutoHidePlatformHint) {
             Button(ToolText.text("done"), role: .cancel) { }
         } message: { Text(ToolText.text("auto_hide_platform_bar_hint")) }
@@ -214,7 +221,8 @@ struct SearchBarView: View {
                     Label(LanguageManager.shared.localizedString(isIncognito ? "privacy_exit_incognito" : "privacy_enter_incognito"), systemImage: isIncognito ? "eye" : "eye.slash")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
-                        .frame(height: 46)
+                        .frame(height: menuRowHeight)
+                        .foregroundStyle(isIncognito ? privateIconColor : .primary)
                 }
                 .buttonStyle(HomePressButtonStyle())
             }
@@ -229,14 +237,14 @@ struct SearchBarView: View {
                     Label(ToolText.text("scan_qr"), systemImage: "qrcode.viewfinder")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
-                        .frame(height: 46)
+                        .frame(height: menuRowHeight)
                 }
                 .buttonStyle(HomePressButtonStyle())
                 .accessibilityIdentifier("search.scan")
             }
 
             if let onRegionSelect {
-                Divider()
+                menuDivider
 
                 ScrollView {
                     VStack(spacing: 0) {
@@ -263,10 +271,10 @@ struct SearchBarView: View {
                         }
                     }
                 }
-                .frame(maxHeight: 190)
+                .frame(maxHeight: usesWallpaperGlass ? 124 : 190)
 
                 if showPlatformBar {
-                Divider()
+                menuDivider
                 Toggle(ToolText.text("auto_hide_platform_bar"), isOn: Binding(
                     get: { autoHidePlatformBar },
                     set: { enabled in
@@ -287,7 +295,7 @@ struct SearchBarView: View {
                 }
 
                 if let onPlatformManagementTap {
-                    Divider()
+                    menuDivider
                     Button {
                         showSearchActions = false
                         DispatchQueue.main.async { onPlatformManagementTap() }
@@ -295,16 +303,24 @@ struct SearchBarView: View {
                         Label(LanguageManager.shared.localizedString("platform_management"), systemImage: "slider.horizontal.3")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 16)
-                            .frame(height: 46)
+                            .frame(height: menuRowHeight)
                     }
                     .buttonStyle(HomePressButtonStyle())
                 }
             }
         }
-        .frame(width: 280)
-        .padding(.vertical, 6)
+        .font(usesWallpaperGlass ? .subheadline : .body)
+        .padding(.horizontal, usesWallpaperGlass ? 6 : 0)
+        .frame(width: usesWallpaperGlass ? 236 : 280)
+        .padding(.vertical, usesWallpaperGlass ? 8 : 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.actions.panel")
+    }
+
+    private var menuRowHeight: CGFloat { usesWallpaperGlass ? 40 : 46 }
+
+    private var menuDivider: some View {
+        Divider().padding(.horizontal, usesWallpaperGlass ? 10 : 0)
     }
 
     private func searchActionRow(title: String, systemImage: String?, action: @escaping () -> Void) -> some View {
@@ -318,9 +334,22 @@ struct SearchBarView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
-            .frame(height: 46)
+            .frame(height: menuRowHeight)
+            .foregroundStyle(usesWallpaperGlass && systemImage != nil ? Color.themePrimary : .primary)
+            .background {
+                if usesWallpaperGlass && systemImage != nil {
+                    RoundedRectangle(cornerRadius: 10).fill(Color.themePrimary.opacity(0.13))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(HomePressButtonStyle())
+    }
+}
+
+private struct SearchBarGeometryModifier: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 17, *) { content.geometryGroup() }
+        else { content }
     }
 }

@@ -19,6 +19,7 @@ struct BrowserToolbarSettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @ObservedObject private var homeService = HomeToolbarConfigurationService.shared
+    @ObservedObject private var customizations = CustomizationLibrary.shared
     @State private var draftHomeActions = Array(repeating: HomeToolbarAction.none, count: HomeToolbarConfigurationService.slotCount)
     @State private var draftHomeLayout = HomeToolbarLayout()
     @State private var draftSharedHomeVisibility: [HomePageElement: Bool] = [:]
@@ -43,6 +44,9 @@ struct BrowserToolbarSettingsView: View {
     @State private var selectedMoreSlot = 0
     @State private var saveFeedback: SaveFeedback?
     @State private var showRestoreConfirmation = false
+    @State private var showsCustomHomeEditor = false
+    @State private var restoreHomeError: String?
+    private var homeControlsCovered: Bool { selection == .home && customizations.layouts[.home] != nil }
     private var showsSaveFeedback: Bool { saveFeedback?.section == selection }
     private var saveMessage: String { LanguageManager.shared.localizedString("toolbar_saved") }
 
@@ -55,29 +59,39 @@ struct BrowserToolbarSettingsView: View {
             .padding(.horizontal, 20).padding(.vertical, 12)
             .accessibilityIdentifier("browser-toolbar.section")
 
-            // Only editing controls live inside the pager. Navigation destinations
-            // remain with the owning settings stack, above this lazy boundary.
-            TabView(selection: $selection) {
-                HomeToolbarEditor(draft: $draftHomeActions, layout: $draftHomeLayout,
-                                  sharedVisibility: $draftSharedHomeVisibility, displayDraft: $draftHomeDisplay,
-                                  startsAtVisibility: startsAtHomeVisibility)
-                    .tag(Section.home)
-                editorPage(isMore: false).tag(Section.browsing)
-                editorPage(isMore: true).tag(Section.more)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .overlay(alignment: .bottom) {
-                if showsSaveFeedback { saveFeedbackNotice }
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showsSaveFeedback)
+            ZStack {
+                VStack(spacing: 0) {
+                    TabView(selection: $selection) {
+                        HomeToolbarEditor(draft: $draftHomeActions, layout: $draftHomeLayout,
+                                          sharedVisibility: $draftSharedHomeVisibility, displayDraft: $draftHomeDisplay,
+                                          startsAtVisibility: startsAtHomeVisibility)
+                            .tag(Section.home)
+                        editorPage(isMore: false).tag(Section.browsing)
+                        editorPage(isMore: true).tag(Section.more)
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .overlay(alignment: .bottom) {
+                        if showsSaveFeedback { saveFeedbackNotice }
+                    }
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showsSaveFeedback)
 
-            bottomActionBar
+                    bottomActionBar
+                }
+                .disabled(homeControlsCovered)
+                .allowsHitTesting(!homeControlsCovered)
+                .accessibilityElement(children: .contain)
+                .accessibilityHidden(homeControlsCovered)
+                if homeControlsCovered { customHomeNotice }
+            }
         }
         .background(Color(uiColor: .systemGroupedBackground))
         // Anchor the shared footer to the sheet edge across all three tabs.
         .ignoresSafeArea(.container, edges: .bottom)
         .navigationTitle(ToolText.text("toolbar_settings"))
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showsCustomHomeEditor) {
+            CustomizationEditorView(module: .home)
+        }
         .onAppear {
             guard !hasLoadedDrafts else { return }
             hasLoadedDrafts = true
@@ -109,6 +123,67 @@ struct BrowserToolbarSettingsView: View {
         } message: {
             if !editsMore { Text(LanguageManager.shared.localizedString("toolbar_restore_confirm_message")) }
         }
+        .alert(AppLocalization.string("error"), isPresented: Binding(
+            get: { restoreHomeError != nil }, set: { if !$0 { restoreHomeError = nil } }
+        )) {
+            Button(AppLocalization.string("done"), role: .cancel) { restoreHomeError = nil }
+        } message: { Text(restoreHomeError ?? "") }
+    }
+
+    private var customHomeNotice: some View {
+        ViewThatFits(in: .vertical) {
+            customHomeNoticeContent
+            ScrollView { customHomeNoticeContent }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home-toolbar.custom-home-notice")
+    }
+
+    private var customHomeNoticeContent: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "house")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Color.themePrimary)
+                .frame(width: 54, height: 54)
+                .background(Color.themePrimary.opacity(0.12), in: RoundedRectangle(cornerRadius: 17))
+                .accessibilityHidden(true)
+            Text(CustomizationText.text("active_home_notice"))
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text(CustomizationText.text("active_home_explanation"))
+                .font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 10) {
+                Button {
+                    showsCustomHomeEditor = true
+                } label: {
+                    Label(CustomizationText.text("edit_custom_home"), systemImage: "slider.horizontal.3")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("home-toolbar.edit-custom-home")
+                Button {
+                    do {
+                        try customizations.restore(.home, preservingDraft: true)
+                        HapticsManager.success()
+                        AppAccessibility.announce(CustomizationText.text("restored"))
+                    } catch { restoreHomeError = error.localizedDescription }
+                } label: {
+                    Label(CustomizationText.text("restore_home"), systemImage: "arrow.counterclockwise")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("home-toolbar.restore-system-home")
+            }
+            .controlSize(.large)
+            .padding(.top, 4)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 320)
+        .frame(maxWidth: .infinity)
     }
 
     private func editorPage(isMore: Bool) -> some View {

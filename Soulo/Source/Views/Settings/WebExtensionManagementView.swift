@@ -51,14 +51,19 @@ struct LocalWebExtensionInstallView: View {
 struct WebExtensionReviewView: View {
     let preview: WebExtensionInstallPreview
     var actionKey: String? = nil
+    var pinsInstallAction = false
     var onInstalled: (WebExtensionRecord) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var access: WebExtensionAccess
     @State private var isInstalling = false
     @State private var errorMessage: String?
 
-    init(preview: WebExtensionInstallPreview, actionKey: String? = nil, onInstalled: @escaping (WebExtensionRecord) -> Void) {
-        self.preview = preview; self.actionKey = actionKey; self.onInstalled = onInstalled
+    init(preview: WebExtensionInstallPreview, actionKey: String? = nil,
+         pinsInstallAction: Bool = false, onInstalled: @escaping (WebExtensionRecord) -> Void) {
+        self.preview = preview
+        self.actionKey = actionKey
+        self.pinsInstallAction = pinsInstallAction
+        self.onInstalled = onInstalled
         _access = State(initialValue: preview.access)
     }
 
@@ -92,20 +97,27 @@ struct WebExtensionReviewView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(AppLocalization.string("cancel")) { dismiss() }.disabled(isInstalling)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLocalization.string(actionKey ?? (preview.replacingID == nil ? "install" : "extension_update"))) {
-                        isInstalling = true
-                        Task { @MainActor in
-                            defer { isInstalling = false }
-                            do {
-                                let record = try await BrowserExtensionService.shared.installWebExtension(preview, access: access)
-                                dismiss()
-                                onInstalled(record)
-                            } catch { errorMessage = error.localizedDescription }
-                        }
+                if !pinsInstallAction {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(installTitle, action: install)
+                            .accessibilityIdentifier("extensions.review-install")
                     }
-                    .disabled(isInstalling)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if pinsInstallAction {
+                    Button(action: install) {
+                        Text(installTitle).font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                    }
+                    .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("extensions.review-install")
+                    .frame(maxWidth: 620)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(.regularMaterial)
+                    .overlay(alignment: .top) { Divider() }
                 }
             }
             .disabled(isInstalling)
@@ -116,6 +128,22 @@ struct WebExtensionReviewView: View {
         .alert(AppLocalization.string("extension_install_failed"), isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) { Button(AppLocalization.string("done"), role: .cancel) {} } message: { Text(errorMessage ?? "") }
+    }
+
+    private var installTitle: String {
+        AppLocalization.string(actionKey ?? (preview.replacingID == nil ? "install" : "extension_update"))
+    }
+
+    private func install() {
+        isInstalling = true
+        Task { @MainActor in
+            defer { isInstalling = false }
+            do {
+                let record = try await BrowserExtensionService.shared.installWebExtension(preview, access: access)
+                onInstalled(record)
+                dismiss()
+            } catch { errorMessage = error.localizedDescription }
+        }
     }
 }
 

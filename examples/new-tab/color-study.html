@@ -1,127 +1,330 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="zh-Hans" data-soulo-new-tab="standard">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="soulo-zoom" content="disabled">
+<meta name="soulo-layout" content="color-study">
 <title>配色主题</title>
 <style>
-
-:root { color-scheme: light; color: var(--ink); background: var(--paper); font: 16px/1.45 system-ui,sans-serif; }
+:root {
+  color-scheme: light;
+  --paper: #f3e6e0;
+  --glow: rgba(182, 99, 115, 0.16);
+  --surface: rgba(255, 250, 247, 0.88);
+  --ink: #3c202a;
+  --muted: #76535f;
+  --accent: #9c4356;
+  --edge: rgba(60, 32, 42, 0.13);
+  --icon-filter: none;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.44 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+}
+:root[data-color="grove"] {
+  color-scheme: light;
+  --paper: #e5ecdf;
+  --glow: rgba(88, 146, 98, 0.18);
+  --surface: rgba(250, 253, 247, 0.90);
+  --ink: #1e3227;
+  --muted: #4b6955;
+  --accent: #2f6845;
+  --edge: rgba(30, 50, 39, 0.14);
+  --icon-filter: none;
+}
+:root[data-color="ink"] {
+  color-scheme: dark;
+  --paper: #161b3a;
+  --glow: rgba(236, 201, 112, 0.18);
+  --surface: rgba(30, 36, 76, 0.86);
+  --ink: #fff2cc;
+  --muted: #cabf9c;
+  --accent: #f0c970;
+  --edge: rgba(255, 242, 204, 0.18);
+  --icon-filter: invert(1);
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100dvh; padding: var(--top) 18px max(22px,env(safe-area-inset-bottom)); color: var(--ink); }
-main { width: min(100%,var(--measure,660px)); margin-inline: auto; }
-button,input,textarea { font:inherit; color:inherit; min-width:0; }
-button { cursor:pointer; }
-a { color:inherit; }
-h1,h2,p,ul { margin:0; }
-h2 { font-size:1rem; }
-ul { list-style:none; padding:0; }
-.search { display:flex; align-items:center; min-height:50px; gap:8px; min-width:0; }
-.search input { appearance:none; flex:1; width:100%; border:0; padding:10px 0; background:none; outline:none; box-shadow:none; }
-.search input::placeholder { color:var(--muted); }
-.search button { flex:none; min-width:44px; min-height:44px; border:0; background:none; color:var(--accent); }
-.list li { min-width:0; }
-.list a,.list button { display:flex; text-align:start; gap:9px; align-items:center; min-height:44px; width:100%; text-decoration:none; overflow:hidden; }
-.list button { border:0; background:none; padding:0; }
-.list .label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.list .initial { display:grid; place-items:center; width:30px; height:30px; flex:none; }
-.sr { position:absolute; width:1px; height:1px; clip:rect(0,0,0,0); overflow:hidden; white-space:nowrap; }
-.empty { color:var(--muted); font-size:.86rem; }
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input:not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"] {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+a, img { -webkit-user-drag: none; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  padding: max(22px, env(safe-area-inset-top)) 18px max(26px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse 85% 48% at 78% 8%, var(--glow), transparent 64%),
+    var(--paper);
+  color: var(--ink);
+  transition: background-color 0.35s ease, color 0.3s ease;
+}
+main {
+  width: min(100%, 520px);
+  min-height: calc(100dvh - 50px);
+  margin-inline: auto;
+  display: grid;
+  align-content: center;
+}
+button, input { font: inherit; color: inherit; min-width: 0; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+h1, p { margin: 0; }
+.sr { position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden; white-space: nowrap; }
 
-:root { --top: max(17px,env(safe-area-inset-top)); }
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.kicker {
+  font: 600 0.68rem/1 ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+h1 {
+  font: 650 clamp(2.1rem, 9.2vw, 3.8rem)/1 "Songti SC", "STSong", Georgia, serif;
+  letter-spacing: -0.04em;
+}
+.clock {
+  font: 600 0.8rem/1 ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 
-:root { --paper:#eee2dc; --ink:#4d303c; --muted:#72545e; --accent:#8f4c5b; --measure:520px; }
-:root[data-color=grove] { --paper:#e2e8d5; --ink:#25372e; --muted:#4b6951; --accent:#3d6b48; }
-:root[data-color=ink] { color-scheme:dark; --paper:#242750; --ink:#fff0bf; --muted:#e5d8ae; --accent:#ecc970; }
-main { min-height:calc(100dvh - 65px); display:grid; align-content:center; }
-h1 { font:650 clamp(2.05rem,10vw,5rem)/1 "Songti SC", Georgia,serif; margin-bottom:14px; letter-spacing:-.06em; }
-.swatches { align-items:start; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:18px; }
-.swatches button { display:grid; justify-items:start; padding:0; border:0; background:none; gap:6px; font-size:.84rem; }
-.swatches .swatch { display:block; width:100%; aspect-ratio:1.4; border:1px solid #0004; }
-.swatches [aria-pressed=true] { font-weight:730; text-decoration:underline; text-underline-offset:4px; }
-.swatches [aria-pressed=true] .swatch { outline:2px solid var(--accent); outline-offset:2px; }
-.rose { background:#b66373; }.grove { background:#71996c; }.ink { background:#38396d; }
-.search { border-block:1px solid var(--muted); }
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.swatches button {
+  display: grid;
+  justify-items: stretch;
+  padding: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--surface);
+  gap: 7px;
+  text-align: start;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.swatches button:active { transform: scale(0.95); }
+.swatches .swatch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.35;
+  border-radius: 11px;
+  position: relative;
+}
+.swatches [aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 10px 24px rgba(0, 0, 0, 0.10);
+}
+.sw-name { font-size: 0.82rem; font-weight: 700; padding: 0 2px; }
+.sw-code {
+  display: block;
+  font: 500 0.66rem/1 ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--muted);
+  padding: 0 2px 2px;
+}
+.rose { background: linear-gradient(145deg, #c77183, #964457); }
+.grove { background: linear-gradient(145deg, #74a46d, #3b6f47); }
+.ink { background: linear-gradient(145deg, #3c4382, #1b2050); }
 
-  :is(button, a, input, textarea, select):focus { outline: none; }
-  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+.search-wrap { position: relative; }
+.search {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  gap: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.07);
+  transition: border-color 0.18s ease;
+}
+.search:focus-within { border-color: var(--accent); }
+.search input {
+  appearance: none;
+  flex: 1;
+  width: 100%;
+  border: 0;
+  padding: 11px 4px;
+  background: none;
+  outline: none;
+  font-size: 16px;
+}
+.search input::placeholder { color: var(--muted); }
+.search button {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.search button img { width: 17px; height: 17px; filter: var(--icon-filter); opacity: 0.72; }
+
+.scopes {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 10;
+  border-radius: 16px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+}
+.scopes button {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.86rem;
+  text-align: start;
+}
+.scopes button + button { border-top: 1px solid var(--edge); }
+.scopes .mark { color: var(--accent); font-weight: 700; }
+
+:is(button, a, input, textarea, select):focus { outline: none; }
+:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
 </style>
-  <meta name="soulo-zoom" content="disabled">
-  <style>
-    html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-    input:not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"] {
-      -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
-    }
-    a, img { -webkit-user-drag: none; }
-  </style>
 </head>
 <body>
-<main><h1>配色主题</h1>
-<div class="swatches" aria-label="页面配色">
-<button type="button" data-color="rose" aria-pressed="true"><span class="swatch rose"></span>干玫瑰</button>
-<button type="button" data-color="grove" aria-pressed="false"><span class="swatch grove"></span>橄榄绿</button>
-<button type="button" data-color="ink" aria-pressed="false"><span class="swatch ink"></span>夜蓝</button></div>
-<form class="search" role="search"><label class="sr" for="query">搜索或输入网址</label>
-<input id="query" type="search" placeholder="搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
-<button aria-label="搜索">→</button></form>
+<main>
+  <header class="head">
+    <div>
+      <div class="kicker">COLOR STUDY</div>
+      <h1 id="title">配色主题</h1>
+    </div>
+    <span class="clock" id="clock"></span>
+  </header>
+
+  <div class="swatches" aria-label="页面配色">
+    <button type="button" data-color="rose" aria-pressed="true">
+      <span class="swatch rose"></span>
+      <span class="sw-name" id="n-rose">干玫瑰</span>
+      <span class="sw-code">#B66373</span>
+    </button>
+    <button type="button" data-color="grove" aria-pressed="false">
+      <span class="swatch grove"></span>
+      <span class="sw-name" id="n-grove">橄榄绿</span>
+      <span class="sw-code">#4F8456</span>
+    </button>
+    <button type="button" data-color="ink" aria-pressed="false">
+      <span class="swatch ink"></span>
+      <span class="sw-name" id="n-ink">夜蓝</span>
+      <span class="sw-code">#242A62</span>
+    </button>
+  </div>
+
+  <div class="search-wrap">
+    <form class="search" role="search" data-soulo-search-controls>
+      <button id="open-scopes" data-soulo-search-menu type="button" aria-label="搜索平台"><img src="soulo-asset://symbol/magnifyingglass" alt=""></button>
+      <label class="sr" for="query">搜索或输入网址</label>
+      <input id="query" type="search" placeholder="搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
+      <button id="voice" type="button" aria-label="语音搜索" hidden><img src="soulo-asset://symbol/mic" alt=""></button>
+      <button id="go" type="submit" aria-label="搜索">→</button>
+    </form>
+    <div class="scopes" id="scopes" hidden></div>
+  </div>
+  <nav class="sl-added-toolbar" data-soulo-shortcuts hidden></nav>
 </main>
 <script>
-
 const $ = selector => document.querySelector(selector);
 const bridge = window.Soulo;
+const chinese = (navigator.language || 'zh-Hans').startsWith('zh');
+const haptic = style => bridge?.haptic?.(style || 'light');
+
+if (!chinese) {
+  document.documentElement.lang = 'en';
+  document.title = 'Color Study';
+  $('#title').textContent = 'Color Study';
+  $('#n-rose').textContent = 'Dried Rose';
+  $('#n-grove').textContent = 'Olive Grove';
+  $('#n-ink').textContent = 'Night Ink';
+  $('#query').placeholder = 'Search or enter a URL';
+  $('#open-scopes').setAttribute('aria-label', 'Search engines');
+  $('#voice').setAttribute('aria-label', 'Voice search');
+  $('#go').setAttribute('aria-label', 'Search');
+}
+
+const timeFmt = new Intl.DateTimeFormat(navigator.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function updateClock() { $('#clock').textContent = timeFmt.format(new Date()); }
+let clockTimer;
+function refreshClock() {
+  clearTimeout(clockTimer);
+  if (document.hidden) return;
+  updateClock();
+  clockTimer = setTimeout(refreshClock, 60020 - Date.now() % 60000);
+}
+refreshClock();
+document.addEventListener('visibilitychange', refreshClock);
+
 const mainSearch = $('.search');
 const query = mainSearch?.querySelector('input');
 mainSearch?.addEventListener('submit', event => {
   event.preventDefault();
   const value = query.value.trim();
-  if (value) bridge?.search(value);
+  if (value) { haptic('light'); bridge?.search(value); }
 });
-document.addEventListener('pointerdown', event => {
-  if (mainSearch && !mainSearch.contains(event.target)) query.blur();
-});
-document.querySelectorAll('[data-soulo-action]').forEach(button => {
-  button.addEventListener('click', () => bridge?.perform(button.dataset.souloAction));
-});
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+if (typeof bridge?.voiceSearch === 'function') {
+  $('#voice').hidden = false;
+  $('#voice').addEventListener('click', () => { haptic('light'); bridge.voiceSearch(); });
 }
-function records(kind) {
-  const context = bridge?.getContext() ?? {};
-  const source = kind === 'bookmarks' ? context.bookmarks : context.recentSearches;
-  return Array.isArray(source) ? source : [];
-}
-function fill(selector, kind, options = {}) {
-  const list = $(selector);
-  if (!list) return;
-  const needle = (options.needle ?? '').trim().toLowerCase();
-  const rows = records(kind).flatMap(item => {
-    const bookmark = typeof item !== 'string';
-    if (bookmark && !item) return [];
-    const title = (bookmark ? item.title : item) || (bookmark ? item.url : '');
-    if (typeof title !== 'string' || !title.toLowerCase().includes(needle) && !String(item.url ?? '').toLowerCase().includes(needle)) return [];
-    const action = element(bookmark ? 'a' : 'button');
-    if (bookmark) {
-      let target;
-      try { target = new URL(item.url); } catch { return []; }
-      if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) return [];
-      action.href = target.href;
-    } else {
-      action.type = 'button';
-      action.addEventListener('click', () => bridge?.search(title));
+
+function renderScopes() {
+  const box = $('#scopes');
+  const items = bridge?.getContext?.()?.searchScopes;
+  if (!Array.isArray(items) || !items.length) { box.replaceChildren(); box.hidden = true; return; }
+  box.replaceChildren(...items.map(scope => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const label = document.createElement('span');
+    label.textContent = scope.title;
+    btn.append(label);
+    if (scope.isSelected) {
+      const mark = document.createElement('span');
+      mark.className = 'mark';
+      mark.textContent = '✓';
+      btn.append(mark);
     }
-    if (options.initial) action.append(element('span','initial',Array.from(title)[0]?.toUpperCase() ?? '·'));
-    action.append(element('span','label',title));
-    const li = element('li');
-    li.append(action);
-    return [li];
-  }).slice(0, options.limit ?? 8);
-  if (rows.length) list.replaceChildren(...rows);
-  else list.replaceChildren(element('li','empty',needle ? '没有匹配结果' : kind === 'bookmarks' ? '收藏会出现在这里' : '还没有最近搜索'));
+    btn.addEventListener('click', () => {
+      haptic('selection');
+      box.hidden = true;
+      bridge?.newTabAction?.('scope', scope.id);
+    });
+    return btn;
+  }));
 }
+$('#open-scopes').addEventListener('click', () => {
+  haptic('light');
+  renderScopes();
+  const box = $('#scopes');
+  if (box.children.length) box.hidden = !box.hidden;
+  else bridge?.perform?.('platforms');
+});
+document.addEventListener('soulo:contextchange', renderScopes);
+
 function stored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback; } catch { return fallback; }
 }
@@ -129,24 +332,26 @@ function save(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
 }
 
-
 const colorKey = 'soulo.color-study.palette.v1';
 const buttons = [...document.querySelectorAll('button[data-color]')];
 function select(name) {
-  if (!buttons.some(button=>button.dataset.color===name)) return;
+  if (!buttons.some(button => button.dataset.color === name)) return;
   document.documentElement.dataset.color = name;
-  buttons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.color===name)));
+  buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.color === name)));
 }
-buttons.forEach(button=>button.addEventListener('click',()=>{ select(button.dataset.color); save(colorKey,button.dataset.color); }));
-select(stored(colorKey,'rose'));
+buttons.forEach(button => button.addEventListener('click', () => {
+  haptic('selection');
+  select(button.dataset.color);
+  save(colorKey, button.dataset.color);
+}));
+select(stored(colorKey, 'rose'));
 
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('.search-wrap')) $('#scopes').hidden = true;
+  const field = document.activeElement;
+  const editor = 'input, textarea, [contenteditable="true"]';
+  if (field?.matches(editor) && !event.target.closest(editor + ', label, select')) field.blur();
+}, { passive: true });
 </script>
-  <script>
-    document.addEventListener('pointerdown', event => {
-      const field = document.activeElement;
-      const editor = 'input, textarea, [contenteditable="true"]';
-      if (field?.matches(editor) && !event.target.closest(editor + ', label, select')) field.blur();
-    }, {passive: true});
-  </script>
 </body>
 </html>

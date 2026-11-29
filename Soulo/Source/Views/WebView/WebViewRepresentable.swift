@@ -3677,6 +3677,24 @@ struct WebViewRepresentable: UIViewRepresentable {
                 return
             }
 
+            if (url.scheme?.lowercased() == "soulo" && url.host?.lowercased() == "custom-market")
+                || SouloURLRoute.parseUniversalCustomMarketLink(url) != nil {
+                decide(.cancel)
+                guard navigationAction.navigationType == .linkActivated
+                        || (navigationAction.navigationType == .other && hasRecentInteraction(navigationAction, in: webView)),
+                      let route = SouloURLRoute.parse(url) else { return }
+                switch route {
+                case .customMarket(let workID):
+                    NotificationCenter.default.post(name: .customMarketWorkRequested, object: viewModel,
+                                                    userInfo: ["workID": workID])
+                case .customMarketWebLogin(let ticket):
+                    NotificationCenter.default.post(name: .customMarketWorkRequested, object: viewModel,
+                                                    userInfo: ["loginTicket": ticket])
+                default: break
+                }
+                return
+            }
+
             if handlePeerDownloadNavigation(navigationAction, in: webView) {
                 decide(.cancel)
                 return
@@ -4148,6 +4166,18 @@ struct WebViewRepresentable: UIViewRepresentable {
         // MARK: Download detection — handle non-displayable responses
 
         private func openRequestedNewTab(_ action: WKNavigationAction, in webView: WKWebView) -> Bool {
+            if viewModel.opensTargetedLinksInCurrentPage, action.targetFrame == nil,
+               action.navigationType == .linkActivated, action.sourceFrame.isMainFrame {
+                newTabGesture = nil
+                let request = action.request
+                let sourceURL = webView.url
+                Task { @MainActor [weak self, weak webView] in
+                    guard let self, let webView, self.viewModel.webView === webView,
+                          webView.url == sourceURL else { return }
+                    self.viewModel.loadRequest(request)
+                }
+                return true
+            }
             guard action.targetFrame == nil, action.navigationType == .linkActivated, let gesture = newTabGesture,
                   gesture.webView == ObjectIdentifier(webView), gesture.frameURL == action.sourceFrame.requestURL,
                   ProcessInfo.processInfo.systemUptime - gesture.time <= 3,

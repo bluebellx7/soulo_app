@@ -315,6 +315,7 @@ final class TabManager: ObservableObject {
 
     @discardableResult
     func openNewTab(extensionService: BrowserExtensionService? = nil) -> BrowserTab {
+        if CustomizationLibrary.shared.layouts[.newTab] != nil { return createTab() }
         let service = extensionService ?? BrowserExtensionService.existingShared
         return createTab(url: service?.preferredNewTabURL())
     }

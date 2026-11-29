@@ -1,8 +1,18 @@
 {
   "version": 1,
   "title": "换张壁纸",
-  "subtitle": "随时换一张 Soulo 壁纸",
+  "subtitle": "随时为首页换一片新风景",
   "palette": "wallpaper",
   "destination": "wallpaper",
-  "symbol": "photo"
+  "symbol": "photo.on.rectangle.angled",
+  "shortcuts": [
+    {
+      "title": "壁纸",
+      "destination": "wallpaper"
+    },
+    {
+      "title": "首页",
+      "destination": "home"
+    }
+  ]
 }

@@ -7,16 +7,31 @@ struct HomeToolbarDestinationView: View {
     @EnvironmentObject private var tabManager: TabManager
     @EnvironmentObject private var searchVM: SearchViewModel
     var body: some View {
-        NavigationStack {
-            destination
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { dismiss() } }
-                }
+        if action == .settings {
+            SettingsView()
+        } else {
+            NavigationStack {
+                destination
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { dismiss() } }
+                    }
+            }
         }
     }
     @ViewBuilder private var destination: some View {
         switch action {
         case .wallpaper: WallpaperSettingsView()
+        case .bookmarks: LibraryView(initialSection: .bookmarks, searchVM: searchVM)
+        case .history: LibraryView(initialSection: .history, searchVM: searchVM)
+        case .downloads: LibraryView(initialSection: .downloads, searchVM: searchVM)
+        case .files: LibraryView(initialSection: .files, searchVM: searchVM)
+        case .platforms: PlatformManagementView()
+        case .extensions:
+            ExtensionCenterView(onOpenInBrowser: { url in
+                tabManager.openURLFromBrowserControls(url, searchID: searchVM.searchID, inNewTab: true)
+                searchVM.isSearching = true
+                dismiss()
+            })
         case .language: LanguageSettingsView()
         case .webAppearance: WebAppearanceSettingsView()
         case .appearance:

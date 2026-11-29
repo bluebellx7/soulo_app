@@ -1,157 +1,450 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="zh-Hans" data-soulo-new-tab="standard">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="soulo-wallpaper" content="current">
+  <meta name="soulo-zoom" content="disabled">
+  <meta name="soulo-layout" content="daylight-clock">
   <title>晨昏时钟</title>
   <style>
-    :root { color-scheme: dark; }
-    html:not(.soulo-wallpaper) { background: #28372f; }
-    body {
-      margin: 0; min-height: 100dvh; color: white;
-      font: 16px/1.35 system-ui, sans-serif;
+    :root {
+      color-scheme: dark;
+      --glass: rgba(14, 18, 17, 0.34);
+      --glass-strong: rgba(18, 22, 21, 0.86);
+      --edge: rgba(255, 255, 255, 0.32);
+      --edge-soft: rgba(255, 255, 255, 0.16);
+      --gold: #f4d398;
+      --ink: #ffffff;
+      --muted: rgba(255, 255, 255, 0.78);
     }
+    html:not(.soulo-wallpaper) { background: #1e2a24; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    .stage {
-      min-height: 100dvh; display: grid; place-content: center; justify-items: center;
-      gap: 18px;
-      padding: env(safe-area-inset-top) 20px max(42px,env(safe-area-inset-bottom));
-      background: linear-gradient(180deg,#00000021,#00000036 60%,#00000066);
-    }
-    .clock {
-      display: inline-grid; grid-auto-flow: column; align-items: baseline;
-      border: 1.5px solid #fffffff2; padding: .10em .29em .15em;
-      font-size: clamp(3rem,16vw,7.1rem); font-weight: 580; line-height: 1.04;
-      font-variant-numeric: tabular-nums; letter-spacing: -.05em;
-      text-shadow: 0 2px 14px #00000066;
-      box-shadow: 0 1px 12px #00000018;
-      -webkit-user-select: none; user-select: none;
-    }
-    .colon { margin-inline: .03em; }
-    .tools {
-      display: flex; gap: 8px; justify-content: center;
-    }
-    button, input { font: inherit; color: inherit; }
-    button { cursor: pointer; }
-    .icon {
-      min-width: 44px; min-height: 44px; display: inline-grid; place-items: center;
-      border: 0; border-radius: 10px; background: transparent;
-      font-size: 1.15rem;
-    }
-    .tools button { text-shadow: 0 1px 5px #000; }
-    .icon:active { background: #ffffff23; }
-    .icon img { width: 18px; height: 18px; filter: invert(1); }
-    dialog {
-      border: 1px solid #ffffff34; border-radius: 16px;
-      background: #212523; color: white; width: min(100% - 36px,415px);
-      max-height: 80%; padding: 14px;
-    }
-    dialog::backdrop { background: #0006; }
-    .panel-header { display: flex; align-items: center; justify-content: space-between; padding-inline-start: 4px; }
-    h2 { font-size: 1rem; margin: 0; }
-    .field { display: flex; align-items: center; gap: 6px; padding-inline-start: 13px; border: 1px solid #fff5; border-radius: 12px; }
-    .field input { appearance: none; border: 0; outline: none; width: 100%; min-width: 0; background: transparent; }
-    .field:focus-within { border-color: #ffe3b9; }
-    .field input::placeholder { color: #ffffffbb; }
-    #todo-list { padding: 0; margin: 0; list-style: none; }
-    .item { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #fff3; }
-    .item label { display: flex; gap: 8px; align-items: center; min-height: 44px; min-width: 0; overflow-wrap: anywhere; }
-    .item input[type="checkbox"] { width: 16px; height: 16px; flex: none; accent-color: #efd6a7; }
-    .item input:checked + span { text-decoration: line-through; opacity: .69; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
-    :is(button, a, input, textarea, select):focus { outline: none; }
-  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
-</style>
-  <meta name="soulo-zoom" content="disabled">
-  <style>
     html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     input:not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"] {
       -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
     }
     a, img { -webkit-user-drag: none; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      color: var(--ink);
+      font: 16px/1.38 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+    }
+
+    .stage {
+      min-height: 100dvh;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 18px;
+      padding: calc(env(safe-area-inset-top) + 24px) 20px max(78px, calc(env(safe-area-inset-bottom) + 70px));
+      background:
+        radial-gradient(ellipse 80% 55% at 50% 44%, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.44)),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.24) 0%, rgba(0, 0, 0, 0.12) 48%, rgba(0, 0, 0, 0.56) 100%);
+    }
+
+    .date-line {
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255, 252, 244, 0.88);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .clock-frame {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 16px 28px 18px;
+      border-radius: 26px;
+      border: 1.5px solid rgba(255, 255, 255, 0.62);
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(145%);
+      backdrop-filter: blur(22px) saturate(145%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 18px 44px rgba(0, 0, 0, 0.34);
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.2s ease;
+    }
+    .clock-frame:active { transform: scale(0.97); }
+    .clock {
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+      white-space: nowrap;
+      overflow-wrap: normal;
+      word-break: normal;
+      font-size: clamp(3rem, 13.5vw, 5.6rem);
+      font-weight: 560;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.04em;
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.36);
+    }
+    .clock span { white-space: nowrap; overflow-wrap: normal; flex: none; }
+    .colon { margin-inline: 0.04em; opacity: 0.82; }
+    .seconds {
+      font-size: 0.34em;
+      font-weight: 500;
+      color: var(--gold);
+      margin-left: 0.18em;
+      letter-spacing: 0.02em;
+    }
+    .greeting {
+      font-size: 0.78rem;
+      color: rgba(255, 248, 232, 0.84);
+      letter-spacing: 0.06em;
+    }
+
+    .tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(14, 18, 17, 0.44);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      backdrop-filter: blur(22px) saturate(150%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 10px 26px rgba(0, 0, 0, 0.28);
+    }
+    button, input { font: inherit; color: inherit; min-width: 0; }
+    button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .tool-btn {
+      position: relative;
+      min-width: 46px;
+      min-height: 44px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: #ffffff;
+      font-size: 0.82rem;
+      font-weight: 500;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .tool-btn:active { background: rgba(255, 255, 255, 0.18); transform: scale(0.94); }
+    .tool-btn img { width: 17px; height: 17px; filter: invert(1); opacity: 0.94; }
+    .task-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #1f1910;
+      display: inline-grid;
+      place-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .icon {
+      min-width: 40px;
+      min-height: 40px;
+      display: inline-grid;
+      place-items: center;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      font-size: 1.15rem;
+    }
+    .icon:active { background: rgba(255, 255, 255, 0.14); }
+    .icon img { width: 17px; height: 17px; filter: invert(1); }
+
+    dialog {
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 22px;
+      background: var(--glass-strong);
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
+      backdrop-filter: blur(28px) saturate(160%);
+      color: var(--ink);
+      width: min(100% - 32px, 420px);
+      max-height: 82dvh;
+      padding: 16px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
+    }
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.48);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .panel-actions { display: flex; align-items: center; gap: 6px; }
+    h2 { font-size: 1rem; font-weight: 650; margin: 0; }
+    .clear-done {
+      border: 0;
+      border-radius: 999px;
+      padding: 4px 9px;
+      background: rgba(244, 211, 152, 0.16);
+      color: var(--gold);
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .field {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0 4px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .field:focus-within { border-color: var(--gold); }
+    .field input {
+      appearance: none;
+      border: 0;
+      outline: none;
+      width: 100%;
+      min-width: 0;
+      padding: 11px 6px;
+      background: transparent;
+      font-size: 16px;
+    }
+    .field input::placeholder { color: rgba(255, 255, 255, 0.65); }
+
+    .scopes {
+      margin-top: 8px;
+      border-radius: 14px;
+      border: 1px solid var(--edge-soft);
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+    .scopes button {
+      width: 100%;
+      min-height: 42px;
+      padding: 8px 12px;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: start;
+      font-size: 0.88rem;
+    }
+    .scopes button + button { border-top: 1px solid var(--edge-soft); }
+    .scopes button:active { background: rgba(255, 255, 255, 0.10); }
+    .scopes .mark { color: var(--gold); font-weight: 700; }
+
+    #todo-list { padding: 0; margin: 10px 0 0; list-style: none; }
+    .item { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--edge-soft); gap: 6px; }
+    .item label { display: flex; gap: 10px; align-items: center; min-height: 44px; min-width: 0; flex: 1; overflow-wrap: anywhere; font-size: 0.92rem; }
+    .item input[type="checkbox"] { width: 17px; height: 17px; flex: none; accent-color: var(--gold); }
+    .item input:checked + span { text-decoration: line-through; opacity: 0.6; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+    :is(button, a, input, textarea, select):focus { outline: none; }
+    :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
   </style>
 </head>
 <body>
   <main class="stage">
-    <div id="clock" class="clock" role="img" aria-label="当前时间">
-      <span id="hours" aria-hidden="true">00</span><span class="colon" aria-hidden="true">:</span><span id="minutes" aria-hidden="true">00</span>
-    </div>
+    <div class="date-line" id="date-line"></div>
+    <button type="button" class="clock-frame" id="clock-toggle" aria-label="切换时间显示">
+      <div id="clock" class="clock" role="img" aria-label="当前时间">
+        <span id="hours" aria-hidden="true">00</span><span class="colon" aria-hidden="true">:</span><span id="minutes" aria-hidden="true">00</span><span class="seconds" id="seconds" aria-hidden="true" hidden>00</span>
+      </div>
+      <div class="greeting" id="greeting"></div>
+    </button>
     <nav class="tools" aria-label="新标签页工具">
-      <button class="icon" type="button" id="open-search" aria-label="搜索">
+      <button class="tool-btn" type="button" id="open-search" aria-label="搜索">
         <img src="soulo-asset://symbol/magnifyingglass" alt=""><span hidden aria-hidden="true">⌕</span>
+        <span id="lbl-search">搜索</span>
       </button>
-      <button class="icon" type="button" id="open-tasks" aria-label="待办">
+      <button class="tool-btn" type="button" id="open-tasks" aria-label="待办">
         <img src="soulo-asset://symbol/checklist" alt=""><span hidden aria-hidden="true">✓</span>
+        <span id="lbl-tasks">待办</span>
+        <span class="task-badge" id="task-badge" hidden>0</span>
       </button>
     </nav>
+    <nav class="sl-added-toolbar" data-soulo-shortcuts hidden></nav>
   </main>
+
   <dialog id="search-panel" aria-labelledby="search-title">
-    <header class="panel-header"><h2 id="search-title">搜索</h2><button class="icon close" type="button" aria-label="关闭">×</button></header>
-    <form class="field" id="search" role="search">
+    <header class="panel-header">
+      <h2 id="search-title">搜索</h2>
+      <button class="icon close" type="button" aria-label="关闭">×</button>
+    </header>
+    <form class="field" id="search" role="search" data-soulo-search-controls>
+      <button class="icon" id="open-scopes" data-soulo-search-menu type="button" aria-label="搜索平台">
+        <img src="soulo-asset://symbol/square.grid.2x2" alt="">
+      </button>
       <label class="sr-only" id="search-label" for="query">搜索或输入网址</label>
       <input id="query" type="search" placeholder="搜索或输入网址" enterkeyhint="search" autocomplete="off" required>
+      <button class="icon" id="voice" type="button" aria-label="语音搜索" hidden>
+        <img src="soulo-asset://symbol/mic" alt="">
+      </button>
       <button class="icon" id="search-submit" type="submit" aria-label="搜索">→</button>
     </form>
+    <div class="scopes" id="scopes" hidden></div>
   </dialog>
+
   <dialog id="tasks-panel" aria-labelledby="tasks-heading">
-    <header class="panel-header"><h2 id="tasks-heading">待办</h2><button class="icon close" type="button" aria-label="关闭">×</button></header>
+    <header class="panel-header">
+      <h2 id="tasks-heading">待办</h2>
+      <div class="panel-actions">
+        <button class="clear-done" id="clear-done" type="button" hidden>清已完成</button>
+        <button class="icon close" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
     <form class="field" id="task-form">
       <label class="sr-only" id="task-label" for="task">添加待办</label>
-      <input type="text" id="task" placeholder="添加待办" enterkeyhint="done" maxlength="150" autocomplete="off" required>
-      <button class="icon" id="task-submit" type="submit" aria-label="添加待办">+</button>
+      <input type="text" id="task" placeholder="添加待办…" enterkeyhint="done" maxlength="150" autocomplete="off" required>
+      <button class="icon" id="task-submit" type="submit" aria-label="添加待办">＋</button>
     </form>
     <ul id="todo-list"></ul>
   </dialog>
+
   <script>
     const get = id => document.getElementById(id);
+    const bridge = window.Soulo;
     const chinese = (navigator.language || 'zh-Hans').startsWith('zh');
+    const haptic = style => bridge?.haptic?.(style || 'light');
     const words = chinese ? {
-      clock:'当前时间', search:'搜索', query:'搜索或输入网址', plan:'待办', add:'添加待办', remove:'删除', close:'关闭'
+      clock: '当前时间', search: '搜索', query: '搜索或输入网址', plan: '待办',
+      add: '添加待办…', remove: '删除', close: '关闭', clear: '清已完成',
+      scopes: '搜索平台', voice: '语音搜索'
     } : {
-      clock:'Local time', search:'Search', query:'Search or enter a website', plan:'To-do', add:'Add a task', remove:'Delete', close:'Close'
+      clock: 'Local time', search: 'Search', query: 'Search or enter a website', plan: 'To-do',
+      add: 'Add a task…', remove: 'Delete', close: 'Close', clear: 'Clear done',
+      scopes: 'Search engines', voice: 'Voice search'
     };
     if (!chinese) {
       document.documentElement.lang = 'en';
       document.title = 'Daylight Clock';
     }
+    get('lbl-search').textContent = words.search;
+    get('lbl-tasks').textContent = words.plan;
     get('search-label').textContent = words.query;
     get('search-title').textContent = words.search;
     get('query').placeholder = words.query;
-    get('search-submit').setAttribute('aria-label',words.search);
-    get('open-search').setAttribute('aria-label',words.search);
-    get('open-tasks').setAttribute('aria-label',words.plan);
+    get('search-submit').setAttribute('aria-label', words.search);
+    get('open-search').setAttribute('aria-label', words.search);
+    get('open-tasks').setAttribute('aria-label', words.plan);
+    get('open-scopes').setAttribute('aria-label', words.scopes);
+    get('voice').setAttribute('aria-label', words.voice);
     get('tasks-heading').textContent = words.plan;
     get('task-label').textContent = words.add;
     get('task').placeholder = words.add;
-    get('task-submit').setAttribute('aria-label',words.add);
-    get('open-search').addEventListener('click',() => get('search-panel').showModal());
-    get('open-tasks').addEventListener('click',() => get('tasks-panel').showModal());
+    get('task-submit').setAttribute('aria-label', words.add);
+    get('clear-done').textContent = words.clear;
+
+    get('open-search').addEventListener('click', () => {
+      haptic('light');
+      renderScopes();
+      get('search-panel').showModal();
+    });
+    get('open-tasks').addEventListener('click', () => {
+      haptic('light');
+      get('tasks-panel').showModal();
+    });
+    document.querySelectorAll('dialog').forEach(dlg => {
+      dlg.addEventListener('click', event => { if (event.target === dlg) dlg.close(); });
+    });
     document.querySelectorAll('dialog .close').forEach(button => {
-      button.setAttribute('aria-label',words.close);
-      button.addEventListener('click',() => button.closest('dialog').close());
+      button.setAttribute('aria-label', words.close);
+      button.addEventListener('click', () => button.closest('dialog').close());
     });
     document.querySelectorAll('.tools img').forEach(img => {
       const fallback = () => { img.hidden = true; img.nextElementSibling.hidden = false; };
-      img.addEventListener('error',fallback);
+      img.addEventListener('error', fallback);
       if (img.complete && !img.naturalWidth) fallback();
     });
 
+    function renderScopes() {
+      const box = get('scopes');
+      const items = bridge?.getContext?.()?.searchScopes;
+      if (!Array.isArray(items) || !items.length) { box.replaceChildren(); box.hidden = true; return; }
+      box.replaceChildren(...items.map(scope => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const label = document.createElement('span');
+        label.textContent = scope.title;
+        btn.append(label);
+        if (scope.isSelected) {
+          const mark = document.createElement('span');
+          mark.className = 'mark';
+          mark.textContent = '✓';
+          btn.append(mark);
+        }
+        btn.addEventListener('click', () => {
+          haptic('selection');
+          box.hidden = true;
+          bridge?.newTabAction?.('scope', scope.id);
+        });
+        return btn;
+      }));
+    }
+    get('open-scopes').addEventListener('click', () => {
+      haptic('light');
+      const box = get('scopes');
+      renderScopes();
+      if (box.children.length) box.hidden = !box.hidden;
+      else bridge?.perform?.('platforms');
+    });
+    if (typeof bridge?.voiceSearch === 'function') {
+      get('voice').hidden = false;
+      get('voice').addEventListener('click', () => {
+        haptic('light');
+        get('search-panel').close();
+        bridge.voiceSearch();
+      });
+    }
+    document.addEventListener('soulo:contextchange', renderScopes);
+
+    const secKey = 'daylight-clock.seconds.v1';
+    let showSeconds = false;
+    try { showSeconds = localStorage.getItem(secKey) === '1'; } catch {}
+    get('seconds').hidden = !showSeconds;
+    get('clock-toggle').addEventListener('click', () => {
+      haptic('selection');
+      showSeconds = !showSeconds;
+      get('seconds').hidden = !showSeconds;
+      try { localStorage.setItem(secKey, showSeconds ? '1' : '0'); } catch {}
+      scheduleClock();
+    });
+
+    const dateFmt = new Intl.DateTimeFormat(navigator.language, { month: 'long', day: 'numeric', weekday: 'long' });
+    function greet(hour) {
+      if (hour < 6) return chinese ? '夜静安然' : 'Quiet night';
+      if (hour < 12) return chinese ? '晨光正好' : 'Good morning';
+      if (hour < 18) return chinese ? '午后慢行' : 'Good afternoon';
+      return chinese ? '暮色温柔' : 'Good evening';
+    }
     function updateTime() {
       const now = new Date();
-      const hours = String(now.getHours()).padStart(2,'0');
-      const minutes = String(now.getMinutes()).padStart(2,'0');
-      if (get('hours').textContent === hours && get('minutes').textContent === minutes) return;
+      const hours = String(now.getHours()).padStart(2, '0');
+      const minutes = String(now.getMinutes()).padStart(2, '0');
+      const seconds = String(now.getSeconds()).padStart(2, '0');
       get('hours').textContent = hours;
       get('minutes').textContent = minutes;
+      get('seconds').textContent = seconds;
       get('clock').setAttribute('aria-label', words.clock + ' ' + hours + ':' + minutes);
+      get('date-line').textContent = dateFmt.format(now);
+      get('greeting').textContent = greet(now.getHours());
     }
     let clockTick;
     function scheduleClock() {
       clearTimeout(clockTick);
       updateTime();
-      if (!document.hidden) clockTick = setTimeout(scheduleClock, 60000 - Date.now() % 60000);
+      if (!document.hidden) {
+        const delay = showSeconds ? (1000 - Date.now() % 1000) : (60000 - Date.now() % 60000);
+        clockTick = setTimeout(scheduleClock, Math.max(50, delay));
+      }
     }
     scheduleClock();
     document.addEventListener('visibilitychange', scheduleClock);
@@ -163,12 +456,21 @@
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
       if (Array.isArray(saved)) tasks = saved.filter(task => task && typeof task.text === 'string')
-        .slice(0, 30).map(task => ({text: task.text.slice(0, 150), done: task.done === true}));
+        .slice(0, 30).map(task => ({ text: task.text.slice(0, 150), done: task.done === true }));
     } catch {}
+    function syncBadge() {
+      const open = tasks.filter(t => !t.done).length;
+      const done = tasks.length - open;
+      const badge = get('task-badge');
+      badge.hidden = open === 0;
+      badge.textContent = String(open);
+      get('clear-done').hidden = done === 0;
+    }
     function saveTasks() {
       try { localStorage.setItem(storageKey, JSON.stringify(tasks)); } catch {}
       taskInput.disabled = tasks.length >= 30;
       get('task-submit').disabled = taskInput.disabled;
+      syncBadge();
     }
     function addRow(task) {
       const row = document.createElement('li');
@@ -187,9 +489,11 @@
       remove.textContent = '\u00d7';
       checkbox.addEventListener('change', () => {
         task.done = checkbox.checked;
+        haptic(task.done ? 'success' : 'light');
         saveTasks();
       });
       remove.addEventListener('click', () => {
+        haptic('light');
         tasks = tasks.filter(item => item !== task);
         row.remove();
         saveTasks();
@@ -198,13 +502,23 @@
       row.append(label, remove);
       list.append(row);
     }
-    tasks.forEach(addRow);
-    saveTasks();
+    function renderTasks() {
+      list.replaceChildren();
+      tasks.forEach(addRow);
+      saveTasks();
+    }
+    renderTasks();
+    get('clear-done').addEventListener('click', () => {
+      haptic('light');
+      tasks = tasks.filter(t => !t.done);
+      renderTasks();
+    });
     get('task-form').addEventListener('submit', event => {
       event.preventDefault();
       const text = taskInput.value.trim();
       if (!text || tasks.length >= 30) return;
-      const task = {text, done:false};
+      haptic('light');
+      const task = { text, done: false };
       tasks.push(task);
       addRow(task);
       saveTasks();
@@ -214,17 +528,16 @@
       event.preventDefault();
       const query = get('query').value.trim();
       if (query) {
+        haptic('light');
         get('search-panel').close();
-        window.Soulo?.search(query);
+        bridge?.search(query);
       }
     });
-  </script>
-  <script>
     document.addEventListener('pointerdown', event => {
       const field = document.activeElement;
       const editor = 'input, textarea, [contenteditable="true"]';
       if (field?.matches(editor) && !event.target.closest(editor + ', label, select')) field.blur();
-    }, {passive: true});
+    }, { passive: true });
   </script>
 </body>
 </html>

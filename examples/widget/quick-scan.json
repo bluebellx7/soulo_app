@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "指尖扫码",
-  "subtitle": "立即扫描二维码",
+  "subtitle": "即刻识别二维码与网页链接",
   "palette": "paper",
   "destination": "scan",
   "symbol": "qrcode.viewfinder",
@@ -9,6 +9,10 @@
     {
       "title": "扫码",
       "destination": "scan"
+    },
+    {
+      "title": "历史",
+      "destination": "history"
     },
     {
       "title": "文件",

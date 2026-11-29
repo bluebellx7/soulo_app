@@ -1,10 +1,10 @@
 {
   "version": 1,
   "title": "设备空间",
-  "subtitle": "查看并管理 Soulo 占用",
+  "subtitle": "查看 Soulo 的存储占用",
   "palette": "wallpaper",
   "destination": "storage",
-  "symbol": "internaldrive",
+  "symbol": "internaldrive.fill",
   "shortcuts": [
     {
       "title": "空间",

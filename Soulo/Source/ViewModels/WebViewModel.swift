@@ -158,7 +158,10 @@ final class WebViewModel: ObservableObject {
     private var memorySnapshotData: Data?
     private var pageLanguageDetectionID = UUID()
 
-    init(zoomStore: WebsiteZoomStore? = nil) {
+    let opensTargetedLinksInCurrentPage: Bool
+
+    init(zoomStore: WebsiteZoomStore? = nil, opensTargetedLinksInCurrentPage: Bool = false) {
+        self.opensTargetedLinksInCurrentPage = opensTargetedLinksInCurrentPage
         let zoomStore = zoomStore ?? .shared
         self.zoomStore = zoomStore
         zoomPreferenceObserver = zoomStore.objectWillChange.sink { [weak self] _ in

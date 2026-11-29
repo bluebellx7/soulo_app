@@ -474,12 +474,15 @@ final class BrowserExtensionService: ObservableObject {
     @discardableResult
     func previewUserScript(from fileURL: URL, sourceURL: URL? = nil) throws -> UserScriptInstallPreview {
         let source = try Self.readUserScriptSource(from: fileURL)
-        let metadata = Self.parseMetadata(from: source)
-        try Self.validate(metadata: metadata)
+        return try previewUserScript(source: source, fallbackName: Self.fallbackName(for: fileURL), sourceURL: sourceURL)
+    }
+
+    func previewUserScript(source: String, fallbackName: String = "", sourceURL: URL? = nil) throws -> UserScriptInstallPreview {
+        let metadata = try Self.validateUserScriptSource(source, explicitPatterns: nil)
         return UserScriptInstallPreview(
             name: Self.resolvedUserScriptName(
                 metadata: metadata,
-                fallbackName: Self.fallbackName(for: fileURL)
+                fallbackName: fallbackName
             ),
             source: source,
             sourceURL: sourceURL,
@@ -828,6 +831,15 @@ final class BrowserExtensionService: ObservableObject {
         let runtime = NativeWebExtensionRuntime.shared
         if let tabManager { runtime.attach(tabManager: tabManager) }
         return runtime.performAction(id: id)
+    }
+
+    func openInstalledWebExtensionPopup(_ id: UUID, in tabManager: TabManager, completion: @escaping (Bool) -> Void) {
+        guard #available(iOS 18.4, *),
+              webExtensions.contains(where: { $0.id == id && $0.isEnabled }),
+              !loadingWebExtensions.contains(id) else { completion(false); return }
+        let runtime = NativeWebExtensionRuntime.shared
+        runtime.attach(tabManager: tabManager)
+        runtime.openInstalledPopup(id: id, completion: completion)
     }
 
     func hasWebExtensionOptions(_ id: UUID) -> Bool {
@@ -3522,6 +3534,17 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
             }
         }
         return true
+    }
+
+    func openInstalledPopup(id: UUID, completion: @escaping (Bool) -> Void) {
+        guard !UserDefaults.standard.bool(forKey: "is_incognito"), let context = contexts[id],
+              let action = context.action(for: browserWindow.activeNativeTab), action.isEnabled,
+              action.presentsPopup else { completion(false); return }
+        // Installation review is separate from a toolbar click. Present the
+        // extension-owned popup without granting activeTab on a website.
+        webExtensionController(controller, presentActionPopup: action, for: context) { error in
+            completion(error == nil)
+        }
     }
 
     func unload(id: UUID) {
