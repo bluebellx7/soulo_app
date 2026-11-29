@@ -436,7 +436,10 @@ enum CustomizationHTMLBridge {
                   button.type = 'button';
                   const badge = make('span', reading ? 'initial' : 'sl-library-badge');
                   const icon = make('span', 'sl-symbol');
-                  icon.style.setProperty('--sl-symbol', 'url("soulo-asset://symbol/clock.arrow.circlepath")');
+                  const image = make('img');
+                  image.src = bridge.icon('clock.arrow.circlepath');
+                  image.alt = '';
+                  icon.append(image);
                   icon.setAttribute('aria-hidden', 'true');
                   badge.append(icon);
                   const title = make('span', reading ? 'label' : 'sl-library-name', item);

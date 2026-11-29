@@ -238,9 +238,13 @@
     }
     main .sl-added-toolbar > button:active { background: color-mix(in srgb, currentColor 10%, transparent); }
     .sl-symbol {
-      display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor;
-      -webkit-mask: var(--sl-symbol) center / contain no-repeat;
-      mask: var(--sl-symbol) center / contain no-repeat;
+      --sl-symbol-width: 16px;
+      display: inline-block; flex: none; width: var(--sl-symbol-width); height: 16px; overflow: hidden;
+    }
+    .sl-symbol > img {
+      display: block; width: 100%; height: 100%; object-fit: contain;
+      filter: drop-shadow(var(--sl-symbol-width) 0 0 currentColor);
+      transform: translateX(calc(-1 * var(--sl-symbol-width)));
     }
     .sl-library {
       min-width: 0; margin-block: 14px 0; padding: 12px 14px 6px;
@@ -267,7 +271,7 @@
       background: color-mix(in srgb, var(--sl-library-accent) 13%, var(--sl-library-surface));
       color: var(--sl-library-accent); font-size: .76rem; font-weight: 650;
     }
-    .sl-library-badge img { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
+    .sl-library-badge > img { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
     html[data-catalog-layout="command-line"] .sl-library { font-family: inherit; }
     html[data-catalog-layout="tile-desk"] main:not(:has([data-pane]:not([data-soulo-layout-hidden]))) :is(.switch,#tiles) { display: none; }
     html[data-catalog-layout="today-list"] .sheet { border-left-width: 1px; border-left-color: var(--line); }
@@ -469,7 +473,10 @@
   const shortcutIcon = item => {
     const icon = make('span', 'sl-symbol');
     icon.setAttribute('aria-hidden', 'true');
-    icon.style.setProperty('--sl-symbol', 'url("soulo-asset://symbol/' + encodeURIComponent(item.icon) + '")');
+    const image = make('img');
+    image.src = 'soulo-asset://symbol/' + encodeURIComponent(item.icon);
+    image.alt = '';
+    icon.append(image);
     return icon;
   };
   const applyShortcuts = () => {
@@ -881,7 +888,7 @@
     }
     .sl-settings-group .sl-shortcut-icon { width: 16px; height: 16px; object-fit: contain; }
     .sl-settings-group .sl-shortcut-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .sl-settings-group .sl-shortcut-chevron { width: 10px; height: 8px; object-fit: contain; opacity: .65; }
+    .sl-settings-group .sl-shortcut-chevron { --sl-symbol-width: 10px; height: 8px; opacity: .74; }
     .sl-settings-group button.sl-shortcut-picker[aria-expanded="true"],
     .sl-settings-group button.sl-add-shortcut { color: var(--layout-accent); font-weight: 600; }
     .sl-settings-group .sl-shortcut-picker[aria-expanded="true"] .sl-shortcut-chevron { transform: rotate(180deg); }
@@ -901,7 +908,7 @@
       border: 1px solid transparent; color: var(--layout-ink);
       text-align: center; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere;
     }
-    .sl-shortcut-choice .sl-symbol { width: 19px; height: 19px; }
+    .sl-shortcut-choice .sl-symbol { --sl-symbol-width: 19px; height: 19px; }
     .sl-choice-label { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .soulo-layout-dialog .sl-shortcut-choice[aria-current="true"] {
       background: color-mix(in srgb, var(--layout-accent) 15%, var(--layout-surface));

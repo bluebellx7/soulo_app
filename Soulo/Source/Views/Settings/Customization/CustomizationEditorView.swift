@@ -1153,7 +1153,7 @@ struct CustomizationEditorView: View {
                 payload: module == .home ? .home(html: html) : .newTab(html: html)
             )
         case .widget(let config):
-            let widgetPreview = renderWidgetSnapshot(config)
+            let widgetPreview = renderWidgetSnapshot(config, feedValue: widgetFeedValue)
             publishDraft = CustomMarketPublishDraft(
                 module: .widget,
                 workID: linked?.workID,
@@ -1236,8 +1236,8 @@ struct CustomizationEditorView: View {
         return nil
     }
 
-    private func renderWidgetSnapshot(_ config: SouloCustomWidgetConfiguration) -> UIImage? {
-        let view = SouloCustomWidgetContent(configuration: config, isWide: wideWidget, feedValue: widgetFeedValue)
+    private func renderWidgetSnapshot(_ config: SouloCustomWidgetConfiguration, feedValue: String?) -> UIImage? {
+        let view = SouloCustomWidgetContent(configuration: config, isWide: wideWidget, feedValue: feedValue)
             .padding(18)
             .frame(width: wideWidget ? 360 : 200, height: 200)
             .background {
@@ -1275,7 +1275,7 @@ struct CustomizationEditorView: View {
         case .landing(let layout):
             image = previewCapture.image() ?? capturedSnapshot.map { CustomizationLandingPreview.marketScreenshot($0, layout: layout) }
         case .widget(let widget):
-            image = renderWidgetSnapshot(widget)
+            image = renderWidgetSnapshot(widget, feedValue: widgetFeedValue)
         default:
             image = nil
         }
@@ -1292,7 +1292,7 @@ struct CustomizationEditorView: View {
                 image = await renderer.image(for: layout, module: copy.module)
             } else if copy.module == .widget,
                       let widget = try? CustomizationInput.decode(SouloCustomWidgetConfiguration.self, from: source, module: .widget) {
-                image = renderWidgetSnapshot(widget)
+                image = renderWidgetSnapshot(widget, feedValue: nil)
             } else {
                 continue
             }
