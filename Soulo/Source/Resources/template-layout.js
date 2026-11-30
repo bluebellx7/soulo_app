@@ -239,12 +239,7 @@
     main .sl-added-toolbar > button:active { background: color-mix(in srgb, currentColor 10%, transparent); }
     .sl-symbol {
       --sl-symbol-width: 16px;
-      display: inline-block; flex: none; width: var(--sl-symbol-width); height: 16px; overflow: hidden;
-    }
-    .sl-symbol > img {
-      display: block; width: 100%; height: 100%; object-fit: contain;
-      filter: drop-shadow(var(--sl-symbol-width) 0 0 currentColor);
-      transform: translateX(calc(-1 * var(--sl-symbol-width)));
+      display: inline-block; flex: none; width: var(--sl-symbol-width); height: 16px;
     }
     .sl-library {
       min-width: 0; margin-block: 14px 0; padding: 12px 14px 6px;
@@ -470,13 +465,21 @@
       else root.style.removeProperty('--sl-reading-theme');
     }
   };
+  let shortcutIconCount = 0;
   const shortcutIcon = item => {
-    const icon = make('span', 'sl-symbol');
-    icon.setAttribute('aria-hidden', 'true');
-    const image = make('img');
-    image.src = 'soulo-asset://symbol/' + encodeURIComponent(item.icon);
-    image.alt = '';
-    icon.append(image);
+    const svg = (tag, attributes) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+      return node;
+    };
+    const id = 'soulo-layout-icon-' + ++shortcutIconCount;
+    const icon = svg('svg', { class: 'sl-symbol', viewBox: '0 0 16 16', 'aria-hidden': 'true' });
+    const tint = svg('filter', { id, 'color-interpolation-filters': 'sRGB' });
+    tint.append(svg('feFlood', { 'flood-color': 'currentColor' }), svg('feComposite', { operator: 'in', in2: 'SourceAlpha' }));
+    icon.append(tint, svg('image', {
+      width: 16, height: 16, filter: 'url(#' + id + ')',
+      href: 'soulo-asset://symbol/' + encodeURIComponent(item.icon)
+    }));
     return icon;
   };
   const applyShortcuts = () => {

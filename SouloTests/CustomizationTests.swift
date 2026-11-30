@@ -69,6 +69,10 @@ final class CustomizationTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.setURLSchemeHandler(CustomizationHTMLAssets(), forURLScheme: CustomizationHTMLAssets.scheme)
+        for name in Set(CustomizationHTML.homeActions.map(\.symbol) + ["square.on.square", "plus.circle", "chevron.down"]) {
+            let url = try XCTUnwrap(URL(string: "soulo-asset://symbol/\(name)"))
+            XCTAssertNotNil(CustomizationHTMLAssets.imageData(for: url), name)
+        }
         let fixture = """
         window.qa = {queries:[], actions:[], scopes:[], platformSearches:[], errors:[]};
         const entries = new Map();
@@ -455,7 +459,7 @@ final class CustomizationTests: XCTestCase {
             let reading = layout.id == "reading-room"
             personalized.state.colors = ["accent": "#cbaa80"]
             personalized.state.shownCollections = ["favorites", "recent"]
-            let shortcutIDs = ["history", "tabs", "settings", "platforms", "browserToolbar"]
+            let shortcutIDs = ["extensions", "history", "tabs", "settings", "browserToolbar"]
             personalized.state.shortcutActions = shortcutIDs
             if reading {
                 personalized.state.readingRoomShowsRecents = true
@@ -502,7 +506,35 @@ final class CustomizationTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(30))
             }
             XCTAssertEqual(checks, Array(repeating: true, count: 9), entry.name)
+            if layout.id != "command-line" {
+                try await assertShortcutGlyphDraws(in: view, template: entry.file)
+            }
         }
+    }
+
+    @MainActor
+    private func assertShortcutGlyphDraws(in view: WKWebView, template: String) async throws {
+        let selector = "[data-layout-shortcuts] > button[data-soulo-action=extensions] .sl-symbol"
+        let bounds = try await view.evaluateJavaScript("""
+        (() => {
+          const glyph = document.querySelector('\(selector)');
+          if (!glyph) return null;
+          glyph.scrollIntoView({block: 'center', inline: 'nearest'});
+          const box = glyph.getBoundingClientRect();
+          return [box.x, box.y, box.width, box.height];
+        })()
+        """) as? [Double]
+        let box = try XCTUnwrap(bounds, template)
+        let snapshot = WKSnapshotConfiguration()
+        snapshot.rect = CGRect(x: box[0], y: box[1], width: box[2], height: box[3]).integral
+        try await Task.sleep(for: .milliseconds(90))
+        let visible = try await view.takeSnapshot(configuration: snapshot).pngData()
+        _ = try await view.evaluateJavaScript("document.querySelector('\(selector)').style.visibility = 'hidden'")
+        let hidden = try await view.takeSnapshot(configuration: snapshot).pngData()
+        _ = try await view.evaluateJavaScript("document.querySelector('\(selector)').style.visibility = ''")
+        XCTAssertNotNil(visible, template)
+        XCTAssertNotNil(hidden, template)
+        XCTAssertNotEqual(visible, hidden, "The replacement icon must paint pixels in \(template)")
     }
 
     @MainActor
