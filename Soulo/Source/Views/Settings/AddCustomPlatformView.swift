@@ -281,8 +281,9 @@ struct AddCustomPlatformView: View {
             }
             .onAppear {
                 if let draft, searchURLTemplate.isEmpty {
+                    nameManuallyEdited = draft.name != nil
                     searchURLTemplate = draft.template
-                    name = parseDomainName(from: draft.template)
+                    name = draft.name ?? parseDomainName(from: draft.template)
                 }
                 if let gid = targetGroupID {
                     selectedGroupID = gid

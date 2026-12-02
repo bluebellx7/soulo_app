@@ -910,7 +910,7 @@ final class HomeToolbarUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
         defer { app.terminate() }
-        for (appearance, language, settings) in [("light", "zh-Hans", "设置"), ("dark", "en-US", "Settings")] {
+        for (appearance, language, settings) in [("light", "zh-Hans", "设置"), ("dark", "zh-Hant", "設定"), ("dark", "en-US", "Settings")] {
             app.launchArguments = ["-app_language", language, "-appearance", appearance,
                 "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO"]
             app.launch(); app.open(URL(string: "soulo://")!)
@@ -926,6 +926,15 @@ final class HomeToolbarUITests: XCTestCase {
             let link = app.staticTexts["settings.telegram.link"]
             XCTAssertTrue(link.waitForExistence(timeout: 5), app.debugDescription)
             XCTAssertEqual(link.label, "https://t.me/soulobrowser")
+            let qq = app.staticTexts["settings.qq.group"]
+            let qqOpen = app.buttons["settings.qq.open"]
+            if language.hasPrefix("zh") {
+                XCTAssertEqual(qq.label, "1135682795")
+                XCTAssertTrue(qqOpen.exists)
+            } else {
+                XCTAssertFalse(qq.exists)
+                XCTAssertFalse(qqOpen.exists)
+            }
             let open = app.buttons["settings.telegram.open"]
             XCTAssertTrue(open.isHittable, "The page must offer an explicit external app action")
             let image = XCTAttachment(screenshot: app.screenshot())

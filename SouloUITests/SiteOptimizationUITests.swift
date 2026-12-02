@@ -17,30 +17,32 @@ final class SiteOptimizationUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
         return toggle
     }
-    func testBuiltInPluginDefaultsOffAndChoicePersistsAcrossLaunches() throws {
+    func testBuiltInPluginCanBeEditedAndChoicePersistsAcrossLaunches() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
         app.launchArguments = ["-app_language", "en-US"]
         app.launch(); app.open(URL(string: "soulo://")!)
         let toggle = openPlugin(app)
-        XCTAssertEqual(toggle.value as? String, "0")
+        let initial = toggle.value as? String
         app.buttons["extensions.site-script.details.baidu-search"].firstMatch.tap()
         let source = app.descendants(matching: .any).matching(identifier: "userscripts.source").firstMatch
         for _ in 0..<7 { if source.exists { break }; app.swipeUp() }
         XCTAssertTrue(source.exists, app.debugDescription)
         XCTAssertTrue(app.buttons["Copy JavaScript"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["Save"].exists, "The bundled script is viewable and read-only")
+        XCTAssertTrue(app.buttons["Save"].exists)
+        XCTAssertEqual(source.elementType, .textView)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "baidu-plugin-in-extension-center"; attachment.lifetime = .keepAlways; add(attachment)
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        XCTAssertEqual(toggle.value as? String, "1")
+        let changed = initial == "1" ? "0" : "1"
+        XCTAssertEqual(toggle.value as? String, changed)
         app.terminate(); app.launch(); app.open(URL(string: "soulo://")!)
         let restored = openPlugin(app)
-        XCTAssertEqual(restored.value as? String, "1")
+        XCTAssertEqual(restored.value as? String, changed)
         restored.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        XCTAssertEqual(restored.value as? String, "0")
+        XCTAssertEqual(restored.value as? String, initial)
     }
     func testInlineWebVideoKeepsNativeFullscreenUntilClosed() async throws {
         continueAfterFailure = false

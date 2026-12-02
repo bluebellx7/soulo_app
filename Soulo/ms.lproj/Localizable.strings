@@ -12,6 +12,8 @@
 "no_results" = "Tiada Keputusan";
 "clipboard_detected" = "Kandungan papan klip dikesan";
 "clipboard_tap_to_search" = "Ketik Cari untuk menggunakan papan keratan";
+"clipboard_prompt" = "Cadangan Papan Klip";
+"clipboard_prompt_description" = "Paparkan cadangan carian pada skrin utama apabila kandungan baharu dikesan dalam papan klip.";
 "region_china" = "China";
 "region_international" = "antarabangsa";
 "region_japan" = "Jepun";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Laman disekat";
 "extension_diagnostics" = "Keserasian";
 "extension_review_access" = "Pilih kebenaran dan laman web yang boleh diakses oleh sambungan ini.";
+"extension_run_in_private" = "Jalankan dalam Pelayaran Peribadi";
+"extension_run_in_private_help" = "Apabila dihidupkan, sambungan boleh mengakses tab peribadi mengikut keizinan yang diberikan.";
 "extension_limit_commands" = "Pintasan papan kekunci sambungan tidak tersedia pada iOS.";
 "extension_limit_notifications" = "Pemberitahuan boleh dipaparkan, tetapi peristiwa klik dan tutup tidak disokong.";
 "extension_limit_offscreen" = "Dokumen luar skrin tertakluk pada had iOS; sesetengah ciri mungkin tidak tersedia.";

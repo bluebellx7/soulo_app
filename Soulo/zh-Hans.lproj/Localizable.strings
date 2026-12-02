@@ -12,6 +12,8 @@
 "no_results" = "暂无结果";
 "clipboard_detected" = "检测到剪贴板内容";
 "clipboard_tap_to_search" = "点击搜索后使用剪贴板";
+"clipboard_prompt" = "剪贴板提示";
+"clipboard_prompt_description" = "当检测到可搜索的剪贴板内容时，在首页显示提示。";
 "region_china" = "中国";
 "region_international" = "国际";
 "region_japan" = "日本";
@@ -886,6 +888,8 @@
 "extension_blocked_sites" = "禁用网站";
 "extension_diagnostics" = "兼容性";
 "extension_review_access" = "选择此扩展可使用的权限和可访问的网站。";
+"extension_run_in_private" = "在隐私模式中运行";
+"extension_run_in_private_help" = "开启后，此扩展可按已授予的权限访问隐私标签页。";
 "extension_limit_commands" = "iOS 不支持扩展键盘快捷键。";
 "extension_limit_notifications" = "支持显示通知，暂不支持通知点击和关闭事件。";
 "extension_limit_offscreen" = "离屏文档受 iOS 限制，部分功能可能不可用。";

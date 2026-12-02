@@ -131,6 +131,32 @@ final class DownloadManagerServiceTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: MediaSession.positionKey(url)))
     }
 
+    func testReturningToFilesClearsMissingContinuationAndStopsOnlyTheDeletedPlayback() throws {
+        let recent = RecentLocalPlaybackStore(userDefaults: defaults, rootURL: directory)
+        let service = DownloadManagerService(userDefaults: defaults, storageDirectory: directory, recentPlaybackStore: recent)
+        let (_, playing) = service.beginDownload(suggestedFilename: "playing.mp4", sourceURL: nil)
+        let (_, previous) = service.beginDownload(suggestedFilename: "previous.mp4", sourceURL: nil)
+        try Data("playing media".utf8).write(to: playing)
+        try Data("previous media".utf8).write(to: previous)
+
+        let session = MediaSession.shared
+        session.open(url: playing, persistPosition: false, autoplay: false)
+        defer { session.stop() }
+        recent.record(url: previous, title: "Previous")
+        try FileManager.default.removeItem(at: previous)
+        service.reconcileMissingLocalPlayback()
+        XCTAssertNil(recent.latestURL)
+        XCTAssertEqual(session.url, playing)
+
+        recent.record(url: playing, title: "Playing")
+        defaults.set(42.0, forKey: MediaSession.positionKey(playing))
+        try FileManager.default.removeItem(at: playing)
+        service.reconcileMissingLocalPlayback()
+        XCTAssertNil(recent.latestURL)
+        XCTAssertNil(session.url)
+        XCTAssertNil(defaults.object(forKey: MediaSession.positionKey(playing)))
+    }
+
     func testNestedFinishedDownloadSurvivesRelocatedAppContainer() throws {
         let service = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
         let (item, original) = service.beginDownload(suggestedFilename: "episode.mp4", sourceURL: nil)

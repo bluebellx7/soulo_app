@@ -12,6 +12,8 @@
 "no_results" = "ไม่พบผลลัพธ์";
 "clipboard_detected" = "ตรวจพบเนื้อหาในคลิปบอร์ด";
 "clipboard_tap_to_search" = "แตะค้นหาเพื่อใช้คลิปบอร์ด";
+"clipboard_prompt" = "คำแนะนำจากคลิปบอร์ด";
+"clipboard_prompt_description" = "แสดงคำแนะนำการค้นหาบนหน้าจอหลักเมื่อตรวจพบเนื้อหาใหม่ในคลิปบอร์ด";
 "region_china" = "จีน";
 "region_international" = "สากล";
 "region_japan" = "ญี่ปุ่น";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "เว็บไซต์ที่บล็อก";
 "extension_diagnostics" = "ความเข้ากันได้";
 "extension_review_access" = "เลือกสิทธิ์และเว็บไซต์ที่ส่วนขยายนี้เข้าถึงได้";
+"extension_run_in_private" = "ทำงานในโหมดส่วนตัว";
+"extension_run_in_private_help" = "เมื่อเปิดใช้ ส่วนขยายจะเข้าถึงแท็บส่วนตัวได้ตามสิทธิ์ที่ได้รับ";
 "extension_limit_commands" = "แป้นพิมพ์ลัดของส่วนขยายไม่พร้อมใช้งานบน iOS";
 "extension_limit_notifications" = "แสดงการแจ้งเตือนได้ แต่ไม่รองรับเหตุการณ์คลิกและปิด";
 "extension_limit_offscreen" = "เอกสารนอกหน้าจออยู่ภายใต้ข้อจำกัดของ iOS บางฟีเจอร์อาจไม่พร้อมใช้งาน";

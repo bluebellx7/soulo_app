@@ -12,6 +12,8 @@
 "no_results" = "Ei tuloksia";
 "clipboard_detected" = "Leikepöydän sisältö havaittu";
 "clipboard_tap_to_search" = "Käytä leikepöytää napauttamalla Haku";
+"clipboard_prompt" = "Leikepöytäilmoitus";
+"clipboard_prompt_description" = "Näytä aloitusnäytössä hakuvihje, kun leikepöydältä löytyy uutta sisältöä.";
 "region_china" = "Kiina";
 "region_international" = "Kansainvälinen";
 "region_japan" = "Japani";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Estetyt sivustot";
 "extension_diagnostics" = "Yhteensopivuus";
 "extension_review_access" = "Valitse oikeudet ja sivustot, joita tämä laajennus saa käyttää.";
+"extension_run_in_private" = "Suorita yksityisessä selauksessa";
+"extension_run_in_private_help" = "Kun asetus on käytössä, laajennus voi käyttää yksityisiä välilehtiä käyttöoikeuksiensa mukaisesti.";
 "extension_limit_commands" = "Laajennusten pikanäppäimet eivät ole käytettävissä iOS:ssä.";
 "extension_limit_notifications" = "Ilmoituksia voidaan näyttää, mutta napsautus- ja sulkemistapahtumia ei tueta.";
 "extension_limit_offscreen" = "Näytön ulkopuolisia dokumentteja koskevat iOS:n rajoitukset; osa ominaisuuksista ei ehkä ole käytettävissä.";

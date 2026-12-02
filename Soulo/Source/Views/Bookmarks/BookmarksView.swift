@@ -28,10 +28,8 @@ struct BookmarksContentView: View {
     @ObservedObject var searchVM: SearchViewModel
     var onOpen: ((String) -> Void)? = nil
     var embeddedInLibrary = false
-    var onReadingListOpen: (() -> Void)? = nil
     @State private var path: [UUID] = []
     @State private var importing = false
-    @State private var showReadingList = false
     @State private var exporting = false
     @State private var busy = false
     @State private var document: BookmarkHTMLDocument?
@@ -65,7 +63,7 @@ struct BookmarksContentView: View {
     }
 
     var body: some View {
-        readingListNavigation
+        managedList
         .mediaPlayerNavigation(enabled: !embeddedInLibrary)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.html], allowsMultipleSelection: false) { result in
             switch result {
@@ -214,12 +212,6 @@ struct BookmarksContentView: View {
 
     }
 
-    @ViewBuilder private var readingListNavigation: some View {
-        if onReadingListOpen == nil {
-            managedList.navigationDestination(isPresented: $showReadingList) { ReadingListView() }
-        } else { managedList }
-    }
-
     private var managedList: some View {
         bookmarksList
         .disabled(busy)
@@ -233,9 +225,6 @@ struct BookmarksContentView: View {
             if libraryPageIsActive {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button { if let onReadingListOpen { onReadingListOpen() } else { showReadingList = true } } label: {
-                            Label(FeatureText.text("Reading list"), systemImage: "text.book.closed")
-                        }
                         Button { editingFolder = nil; folderName = ""; folderPrompt = true } label: {
                             Label(ToolText.text("favorites_new_folder"), systemImage: "folder.badge.plus")
                         }

@@ -553,16 +553,17 @@ final class CustomizationLibrary: ObservableObject {
         let url = activeURL(module)
         if fm.fileExists(atPath: url.path) {
             if preservingDraft {
-                if let draft = draft(for: module) {
+                let draftFile = draftURL(module)
+                if fm.fileExists(atPath: draftFile.path) {
                     let active = try CustomizationInput.read(url, limit: module.byteLimit)
-                    if active != draft, !savedCopies.contains(where: {
+                    if draft(for: module) != active, !savedCopies.contains(where: {
                         $0.module == module && (try? content(for: $0)) == active
                     }) {
                         try saveCopy(active, name: CustomizationText.text("recovered_home_copy"), for: module)
                     }
                     try fm.removeItem(at: url)
                 } else {
-                    try fm.moveItem(at: url, to: draftURL(module))
+                    try fm.moveItem(at: url, to: draftFile)
                     drafts.insert(module)
                 }
             } else {

@@ -66,16 +66,6 @@ final class PlatformFeatureTests: XCTestCase {
         XCTAssertTrue(source.tabs.contains { $0.id == tab.id })
     }
 
-    func testUnavailableSummaryModelRetainsDeterministicFallbackAndCancellation() async throws {
-        let text = "Soulo is a browser with independent windows and local bookmarks. It supports webpage search across several platforms. All summary processing in this fixture stays on the device."
-        let result = try await PageSummaryService.summarizeLocally(text: text, locale: Locale(identifier: "zz-ZZ"))
-        XCTAssertEqual(result, PageSummaryService.summarize(text: text))
-        let task = Task { try await PageSummaryService.summarizeLocally(text: text) }
-        task.cancel()
-        do { _ = try await task.value; XCTFail("Canceled summaries must not publish output") }
-        catch is CancellationError {} catch { XCTFail("Unexpected error: \(error)") }
-    }
-
     func testWebPageEntityRejectsPrivateNetworkAndNonWebIdentifiers() async throws {
         let result = try await SouloWebPageQuery().entities(for: [
             "file:///private/example", "webkit-extension://owner/popup.html", "http://127.0.0.1/", "http://printer.local/",
@@ -212,22 +202,20 @@ final class PlatformFeatureTests: XCTestCase {
         #endif
     }
 
-    func testSummaryAndTabGlassAppearances() async throws {
+    func testTabGlassAppearances() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.keyWindow
         let window = UIWindow(windowScene: scene)
         let tabs = manager()
         tabs.activeTab?.webViewModel.pageTitle = "Local article"
         tabs.createTab().webViewModel.pageTitle = "Bookmarks"
-        tabs.createTab().webViewModel.pageTitle = "Summary"
+        tabs.createTab().webViewModel.pageTitle = "Reading"
         defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
         for dark in [false, true] {
             for highContrast in [false, true] {
                 let root = VStack(spacing: 12) {
                     BrowserTabBar(tabManager: tabs, onNewTab: {})
                         .padding(.top, 12)
-                    SummarySheetView(summary: "This page explains how independent browser windows keep each tab’s navigation history.\n\n• Move a tab only when its new window is ready.\n• Preserve the original document and its back history.\n• Keep private pages out of system suggestions.",
-                        pageTitle: "Independent browser windows", isLoading: false, onDismiss: {})
                 }
                 .background(Color.indigo.opacity(dark ? 0.7 : 0.22))
                 .environment(\.colorScheme, dark ? .dark : .light)
@@ -245,7 +233,7 @@ final class PlatformFeatureTests: XCTestCase {
                     window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
                 }
                 let attachment = XCTAttachment(image: screenshot)
-                attachment.name = "summary-glass-\(dark ? "dark" : "light")-\(highContrast ? "high-contrast" : "standard")"
+                attachment.name = "tab-glass-\(dark ? "dark" : "light")-\(highContrast ? "high-contrast" : "standard")"
                 attachment.lifetime = .keepAlways; add(attachment)
             }
         }

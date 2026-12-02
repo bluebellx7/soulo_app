@@ -46,7 +46,6 @@ struct SearchHistoryContentView: View {
     @State private var filterText = ""
     @State private var showClearAlert = false
     @State private var kind: Filter = .all
-    @State private var groupByPlatform = false
 
     private var latestHistory: [SearchHistoryRecord] {
         let now = Date()
@@ -58,14 +57,6 @@ struct SearchHistoryContentView: View {
     }
 
     private func grouped(_ history: [SearchHistoryRecord]) -> [(title: String, items: [SearchHistoryRecord])] {
-        if groupByPlatform {
-            let platforms = Dictionary(uniqueKeysWithValues: platformStore.platforms.map { ($0.id, $0) })
-            return Dictionary(grouping: history, by: { $0.platformID }).map { id, items in
-                let title = id.flatMap { platforms[$0] }.map { $0.isBuiltIn ? LanguageManager.shared.localizedString($0.name) : $0.name }
-                    ?? FeatureText.text("Other")
-                return (title: title, items: items)
-            }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        }
         let calendar = Calendar.current
         let todayStart = calendar.startOfDay(for: Date())
         let yesterdayStart = calendar.date(byAdding: .day, value: -1, to: todayStart)!
@@ -166,7 +157,6 @@ struct SearchHistoryContentView: View {
                             Text(FeatureText.text("Visited pages")).tag(Filter.pages)
                             Text(ToolText.text("video_tools")).tag(Filter.videoTools)
                         }
-                        Toggle(FeatureText.text("Group by platform"), isOn: $groupByPlatform)
                     } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
                     .accessibilityLabel(FeatureText.text("Filter history"))
                 }

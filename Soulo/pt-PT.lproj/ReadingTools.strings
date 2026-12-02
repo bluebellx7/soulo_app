@@ -157,6 +157,7 @@
 "manual_ad_footer" = "As regras são salvas neste dispositivo e seguem o Ad Block e a lista de permissões do site. Restaure um item aqui para remover sua regra.";
 "manual_ad_error" = "A área não pôde ser salva. Pode ter mudado. Tente marcá-lo novamente.";
 "extension_builtin_tools" = "Ferramentas integradas";
+"extensions_reorder" = "Reordenar extensões";
 "reader_builtin_description" = "Ative para acessar o Reader a partir de comandos de script em páginas da web.";
 "show_top_tab_bar" = "Mostrar barra da guia superior";
 "top_tab_bar_hint" = "Aparece apenas quando mais de uma guia está aberta.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Ver imagem";
 "video_tools" = "Ferramentas de vídeo";
 "episodes" = "Episódios";
+"video_next_episode" = "Episódio seguinte";
 "episodes_source" = "Fonte";
 "episodes_ascending" = "Ascendente";
 "episodes_descending" = "Descendente";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Desmarcar tudo";
 "torrent_peers" = "%d pares";
 "torrent_peer_counts" = "Ligados %d/%d · Sementes %d";
+"torrent_speed_hint" = "A transferência BT pode abrandar ou parar durante a procura de pares, quando há poucas fontes ou quando o envio ou a rede têm limites.";
 "torrent_duplicate" = "Este torrent já está em Downloads.";
 "torrent_task_limit" = "Remova alguns registros de download antes de adicionar mais tarefas.";
 "torrent_save_error" = "Não foi possível salvar a tarefa. Verifique o armazenamento disponível e tente novamente.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Intensidade do desfoque";
 
 "home_quick_search_guide" = "Introduza uma palavra-chave no ecrã inicial, escolha uma plataforma e toque em Pesquisar no teclado.";
-"auto_hide_platform_bar_hint" = "Oculta a barra em sites fora do grupo de plataformas atual. A barra volta a aparecer quando regressas a uma plataforma do grupo.";
+"auto_hide_platform_bar_hint" = "Oculta a barra em sites que não estão em “Nunca ocultar em” e volta a mostrá-la nos sites da lista.";
+"platform_bar_never_hide_on" = "Nunca ocultar em";
+"platform_bar_search_engines" = "Motores de pesquisa";
+"platform_bar_add_domain" = "Adicionar domínio";
+"platform_bar_domain_invalid" = "Introduz um domínio válido, como example.com.";
 
 "ad_subscription_add" = "Adicionar lista de filtros";
 "ad_subscription_name" = "Nome";
@@ -639,3 +646,5 @@
 "music_queue" = "Lista de reprodução";
 "music_previous_track" = "Faixa anterior";
 "music_next_track" = "Faixa seguinte";
+"video_skip_hls_ads" = "Filtrar intervalos publicitários M3U8";
+"video_skip_hls_ads_desc" = "Ignora os intervalos publicitários detetados no leitor do Soulo.";

@@ -12,6 +12,8 @@
 "no_results" = "Sem Resultados";
 "clipboard_detected" = "Conteúdo da área de transferência detectado";
 "clipboard_tap_to_search" = "Toque em Pesquisar para usar a área de transferência";
+"clipboard_prompt" = "Sugestão da Área de Transferência";
+"clipboard_prompt_description" = "Mostra uma sugestão de pesquisa na tela inicial ao detectar um novo conteúdo na área de transferência.";
 "region_china" = "China";
 "region_international" = "Internacional";
 "region_japan" = "Japão";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Sites bloqueados";
 "extension_diagnostics" = "Compatibilidade";
 "extension_review_access" = "Escolha as permissões e os sites que esta extensão pode acessar.";
+"extension_run_in_private" = "Executar na navegação privada";
+"extension_run_in_private_help" = "Quando ativada, a extensão pode acessar abas privadas de acordo com as permissões concedidas.";
 "extension_limit_commands" = "Os atalhos de teclado de extensões não estão disponíveis no iOS.";
 "extension_limit_notifications" = "As notificações podem ser exibidas, mas os eventos de clique e fechamento não são compatíveis.";
 "extension_limit_offscreen" = "Os documentos fora da tela estão sujeitos aos limites do iOS; alguns recursos podem não estar disponíveis.";

@@ -3,7 +3,7 @@
 
 Edit docs/design/assets/soulo-ring-vector.svg, not the generated package.
 The reference PNG is preserved; Default removes its neutral gray background
-cast locally, with native 122% scale and a pure-white interior and exterior.
+cast locally and uses the same centered scale on the Home Screen and in Settings.
 Dark and Mono use separate SVG ribbons and details with native glass styling.
 """
 import json
@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "docs/design/assets/soulo-ring-vector.svg"
 ORIGINAL = ROOT / "docs/design/assets/soulo-icon-original.png"
 ICONS = ROOT / "Soulo/Resources/AppIcons"
+DEFAULT_PREVIEW = ROOT / "Soulo/Assets.xcassets/CustomizationAppIcon.imageset/Soulo.jpg"
+DEFAULT_RING_SCALE = 1.30
 
 
 def main():
@@ -38,6 +40,13 @@ def main():
     default = Image.new("RGB", original.size)
     default.putdata(cleaned)
     default.save(assets / "Soulo-Default.png")
+
+    width, height = default.size
+    scaled = default.resize((round(width * DEFAULT_RING_SCALE), round(height * DEFAULT_RING_SCALE)),
+                            Image.Resampling.LANCZOS)
+    left, top = (scaled.width - width) // 2, (scaled.height - height) // 2
+    scaled.crop((left, top, left + width, top + height)).save(DEFAULT_PREVIEW, quality=95, subsampling=0)
+
     # Mono uses the identical vector contours with a brighter luminance range.
     # Override the image, not its fill: a fill override also fills open strokes.
     mono = SOURCE.read_text()
@@ -94,7 +103,7 @@ def main():
         "groups": [{
             "name": "Original contours · White Default",
             "layers": [{"image-name": "Soulo-Default.png", "name": "Original gold on pure white", "glass": False,
-                "position": {"scale": 1.22, "translation-in-points": [0, 0]}}],
+                "position": {"scale": DEFAULT_RING_SCALE, "translation-in-points": [0, 0]}}],
             "hidden-specializations": original_visibility,
             "shadow": {"kind": "none", "opacity": 0}, "specular": False,
             "blur-material": 0, "translucency": {"enabled": False, "value": 0}
@@ -117,7 +126,7 @@ def main():
     }
     (folder / "icon.json").write_text(json.dumps(doc, indent=2) + "\n")
     assert default.getpixel((512, 512)) == default.getpixel((0, 0)) == (255, 255, 255)
-    print("Packaged original gold contours on pure white at 122%; transparent vector strands for Dark/Mono")
+    print(f"Packaged the white icon and preview at {DEFAULT_RING_SCALE:.0%} scale, with vector layers for Dark/Mono")
 
 
 if __name__ == "__main__":

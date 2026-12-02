@@ -12,6 +12,8 @@
 "no_results" = "कोई परिणाम नहीं";
 "clipboard_detected" = "क्लिपबोर्ड सामग्री का पता चला";
 "clipboard_tap_to_search" = "क्लिपबोर्ड का उपयोग करने के लिए खोजें टैप करें";
+"clipboard_prompt" = "क्लिपबोर्ड सुझाव";
+"clipboard_prompt_description" = "क्लिपबोर्ड में नई सामग्री मिलने पर होम स्क्रीन पर खोज का सुझाव दिखाएँ।";
 "region_china" = "चीन";
 "region_international" = "अंतर्राष्ट्रीय";
 "region_japan" = "जापान";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "ब्लॉक की गई वेबसाइटें";
 "extension_diagnostics" = "अनुकूलता";
 "extension_review_access" = "चुनें कि इस एक्सटेंशन को किन अनुमतियों और वेबसाइटों का ऐक्सेस मिले।";
+"extension_run_in_private" = "निजी ब्राउज़िंग में चलाएँ";
+"extension_run_in_private_help" = "चालू होने पर एक्सटेंशन अपनी अनुमतियों के अनुसार निजी टैब ऐक्सेस कर सकता है।";
 "extension_limit_commands" = "iOS पर एक्सटेंशन के कीबोर्ड शॉर्टकट उपलब्ध नहीं हैं।";
 "extension_limit_notifications" = "सूचनाएँ दिखाई जा सकती हैं, लेकिन क्लिक और बंद करने के इवेंट समर्थित नहीं हैं।";
 "extension_limit_offscreen" = "ऑफस्क्रीन दस्तावेज़ iOS की सीमाओं के अधीन हैं; कुछ सुविधाएँ उपलब्ध नहीं हो सकतीं।";

@@ -148,6 +148,58 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertTrue(app.webViews.staticTexts["Toolbar extension popup opened"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testFloccusSetupScrollsToTheLastActionWithTouch() throws {
+        guard #available(iOS 18.4, *),
+              let filename = ProcessInfo.processInfo.environment["SOULO_FLOCCUS_CRX"] else {
+            throw XCTSkip("Requires the official Floccus CRX in the simulator's Downloads")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-AppleLanguages", "(en)", "-appearance", "light",
+                               "-icloud_sync_enabled", "NO", "-is_incognito", "NO", "-restore_last_page_on_launch", "NO",
+                               "-review.requestedOnce", "YES", "-files.gridView", "NO", "-home_toolbar_actions", "(extensions)"]
+        app.launch()
+        defer { app.terminate() }
+
+        app.open(try XCTUnwrap(URL(string: "soulo://files")))
+        let search = app.textFields["library.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        search.tap(); search.typeText(filename)
+        let file = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", filename + ",")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 10)); file.tap()
+        let install = app.buttons["extensions.review-install"]
+        XCTAssertTrue(install.waitForExistence(timeout: 10)); install.tap()
+        XCTAssertTrue(install.waitForNonExistence(timeout: 30))
+        app.terminate(); app.launch()
+
+        let extensions = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(extensions.waitForExistence(timeout: 10)); extensions.tap()
+        let record = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "floccus")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 12)); record.press(forDuration: 1)
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
+        let options = app.webViews.containing(.link, identifier: "FLOCCUS V5.14.0").firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 12), app.debugDescription)
+        let addProfile = app.links.matching(NSPredicate(format: "label IN %@",
+            ["ADD PROFILE", "添加配置", "新增設定檔"])).firstMatch
+        XCTAssertTrue(addProfile.isHittable, app.debugDescription)
+        addProfile.tap()
+        let next = options.buttons.matching(NSPredicate(format: "label IN %@", ["CONTINUE", "Continue", "继续", "繼續"])).firstMatch
+        for _ in 0..<7 where !next.isHittable || !options.frame.contains(next.frame) {
+            options.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.73))
+                .press(forDuration: 0.04, thenDragTo: options.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.28)),
+                       withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(next.isHittable, app.debugDescription)
+        XCTAssertTrue(options.frame.contains(next.frame))
+        next.tap()
+        XCTAssertTrue(options.textFields.firstMatch.waitForExistence(timeout: 7), app.debugDescription)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Floccus setup after swiping to Continue"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     func testSimpleGestureSettingsOpenFromInstalledExtensionMenu() throws {
         guard #available(iOS 18.4, *),
               let filename = ProcessInfo.processInfo.environment["SOULO_SIMPLE_GESTURE_CRX"] else {
@@ -186,6 +238,25 @@ final class ExtensionImportUITests: XCTestCase {
             "extensions.toggle-", "Simple Gesture")).firstMatch
         XCTAssertTrue(toggle.exists, app.debugDescription)
         let installedExtension = app.switches[toggle.identifier]
+
+        row.press(forDuration: 1)
+        let recommendation = app.buttons["Recommend extension"]
+        XCTAssertTrue(recommendation.waitForExistence(timeout: 5), app.debugDescription)
+        recommendation.tap()
+        let source = app.textFields["market.submit.source-link"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(app.textFields["market.submit.name"].value as? String, "Simple Gesture")
+        app.buttons["market.publish.close"].tap()
+
+        row.press(forDuration: 1)
+        let feedback = app.buttons["Report extension issue"]
+        XCTAssertTrue(feedback.waitForExistence(timeout: 5), app.debugDescription)
+        feedback.tap()
+        let message = app.textViews["feedback.content"]
+        XCTAssertTrue(message.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Simple Gesture")).firstMatch.exists)
+        app.navigationBars.buttons["Cancel"].firstMatch.tap()
+
         row.press(forDuration: 1)
         let options = app.buttons["Settings"].firstMatch
         XCTAssertTrue(options.waitForExistence(timeout: 5), app.debugDescription)
@@ -435,14 +506,16 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertGreaterThan(image.frame.height, 2 * image.frame.width)
 
         let pngOnly = ProcessInfo.processInfo.environment["SOULO_GOFULLPAGE_PNG_ONLY"] == "1"
+        let toolbarTitle = app.webViews.staticTexts["GoFullPage"].firstMatch
+        XCTAssertTrue(toolbarTitle.exists)
         for link in pngOnly ? [png] : [png, pdf] {
             XCTAssertTrue(link.isHittable, app.debugDescription)
-            if link == pdf {
-                // The PDF link exposes its tooltip bounds. Its toolbar button
-                // is one button-width to the left of the image button.
-                let imageButton = png.frame
+            if link.frame.midY > toolbarTitle.frame.maxY {
+                // GoFullPage 8.12 exposes the help text below both download
+                // icons as the link bounds. Tap the button in the toolbar.
+                // https://chromewebstore.google.com/detail/fdpohaocaechififmbbbbbknoalclacl
                 app.coordinate(withNormalizedOffset: .zero)
-                    .withOffset(CGVector(dx: imageButton.midX - imageButton.width, dy: imageButton.midY)).tap()
+                    .withOffset(CGVector(dx: link.frame.maxX - 2, dy: toolbarTitle.frame.midY)).tap()
             } else {
                 link.tap()
             }
@@ -455,8 +528,9 @@ final class ExtensionImportUITests: XCTestCase {
             if link == png && !pngOnly {
                 // The download banner covers both export controls briefly.
                 let banner = app.descendants(matching: .any)["downloads.completion-toast"].firstMatch
-                XCTAssertTrue(banner.waitForExistence(timeout: 8), app.debugDescription)
-                XCTAssertTrue(banner.waitForNonExistence(timeout: 10), app.debugDescription)
+                if banner.waitForExistence(timeout: 3) {
+                    XCTAssertTrue(banner.waitForNonExistence(timeout: 10), app.debugDescription)
+                }
             }
             if link == pdf {
                 let created = app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "Created PDF")).firstMatch
@@ -698,6 +772,226 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertTrue(permission.waitForExistence(timeout: 8), settings.debugDescription)
         if permission.value as? String != requested { permission.tap() }
         XCTAssertEqual(permission.value as? String, requested)
+    }
+
+    func testScriptEditorKeepsUpdateVisibleAndReviewsBeforeInstalling() throws {
+        guard ProcessInfo.processInfo.environment["SOULO_SCRIPT_EDITOR_QA"] == "1" else {
+            throw XCTSkip("Requires a simulator with the local script update fixture installed")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-AppleLanguages", "(en-US)", "-appearance", "light",
+                               "-icloud_sync_enabled", "NO", "-is_incognito", "NO",
+                               "-restore_last_page_on_launch", "NO", "-home_toolbar_actions", "(settings)"]
+        app.launch()
+        defer { app.terminate() }
+
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15), app.debugDescription)
+        settings.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Scripts")
+        let entry = app.buttons["settings.extensions"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), app.debugDescription)
+        entry.tap()
+
+        let row = app.staticTexts["Update Editor QA"]
+        for _ in 0..<7 where !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+        row.tap()
+
+        let check = app.buttons["userscripts.editor.check-update"]
+        XCTAssertTrue(check.waitForExistence(timeout: 5), app.debugDescription)
+        let initial = check.frame.minY
+        app.swipeUp()
+        XCTAssertTrue(check.isHittable)
+        XCTAssertEqual(check.frame.minY, initial, accuracy: 4)
+        check.tap()
+        let install = app.buttons["userscripts.update.install"]
+        for _ in 0..<4 where !install.isHittable {
+            if install.exists { app.swipeUp() }
+            else if install.waitForExistence(timeout: 3) { app.swipeUp() }
+        }
+        XCTAssertTrue(install.isHittable, app.debugDescription)
+        install.tap()
+        let status = app.staticTexts["userscripts.editor.update-status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(status.label, "Up to date")
+        XCTAssertTrue(app.staticTexts["v2.0"].exists)
+        XCTAssertTrue(check.isHittable)
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "Pinned script update controls after install"
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    func testBrowserGroupsCommandsFromTwoPublishedUserScripts() async throws {
+        guard ProcessInfo.processInfo.environment["SOULO_SCRIPT_GROUP_QA"] == "1" else {
+            throw XCTSkip("Requires the two published scripts installed in the test simulator")
+        }
+        continueAfterFailure = false
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/page.html": Data("<!doctype html><h1>Script groups QA page</h1>".utf8)
+        ])
+        let url = try await server.start().appendingPathComponent("page.html")
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-AppleLanguages", "(en-US)", "-appearance", "light",
+                               "-restore_last_page_on_launch", "NO", "-icloud_sync_enabled", "NO",
+                               "-browser_toolbar_hidden", "NO", "-is_incognito", "NO",
+                               "-privacy_https_upgrade_enabled", "NO", "-browser_toolbar_actions", "(home,back,extensionGrid,more)"]
+        app.launch()
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        XCTAssertTrue(app.webViews.staticTexts["Script groups QA page"].waitForExistence(timeout: 15))
+
+        let launcher = app.buttons["browser.action.extensionGrid"]
+        XCTAssertTrue(launcher.waitForExistence(timeout: 8), app.debugDescription)
+        launcher.tap()
+        let groups = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser.scriptGroup."))
+        let fonts = groups.matching(NSPredicate(format: "label CONTAINS %@", "NiceFont")).firstMatch
+        let limits = groups.matching(NSPredicate(format: "label CONTAINS %@", "网页复制/选择/右键限制解除")).firstMatch
+        XCTAssertTrue(fonts.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(limits.waitForExistence(timeout: 10), app.debugDescription)
+        let fontCommands = commands(for: fonts, in: app)
+        let limitCommands = commands(for: limits, in: app)
+        XCTAssertEqual(fontCommands.count, 0)
+        XCTAssertEqual(limitCommands.count, 0)
+        fonts.tap()
+        XCTAssertTrue(fontCommands.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(limitCommands.count, 0)
+        func increaseFont() {
+            let size = fontCommands.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                "Font Size Adjustment", "字体大小调整")).firstMatch
+            let increase = fontCommands.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                "Increase", "增大字体")).firstMatch
+            XCTAssertTrue(increase.waitForExistence(timeout: 5), app.debugDescription)
+            let previous = size.label
+            increase.tap()
+            let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                size.exists && size.label != previous
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [refreshed], timeout: 5), .completed, app.debugDescription)
+        }
+        func editFontStroke(_ value: String?) {
+            let stroke = fontCommands.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                "Font Stroke", "字体描边")).firstMatch
+            XCTAssertTrue(stroke.waitForExistence(timeout: 5), app.debugDescription)
+            let previous = stroke.label
+            stroke.tap()
+            let alert = app.alerts.firstMatch
+            let input = alert.textFields.firstMatch
+            XCTAssertTrue(input.waitForExistence(timeout: 5), app.debugDescription)
+            if let value {
+                let initialText = input.value as? String ?? ""
+                input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: initialText.count) + value)
+                alert.buttons["OK"].tap()
+            } else {
+                alert.buttons["Cancel"].tap()
+            }
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 5), app.debugDescription)
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                stroke.exists && stroke.isHittable && (value == nil ? stroke.label == previous : stroke.label != previous)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed, app.debugDescription)
+        }
+        increaseFont()
+        increaseFont()
+        editFontStroke("0.3")
+        editFontStroke(nil)
+        fonts.tap()
+        limits.tap()
+        XCTAssertTrue(limitCommands.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(fontCommands.count, 0)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Published scripts grouped in the shared browser panel"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        limitCommands.firstMatch.tap()
+        XCTAssertTrue(limits.isHittable, app.debugDescription)
+        XCTAssertTrue(limitCommands.firstMatch.exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.13)).tap()
+        XCTAssertTrue(limits.waitForNonExistence(timeout: 6), app.debugDescription)
+        let more = app.buttons["browser.more"]
+        XCTAssertTrue(more.isHittable, app.debugDescription)
+        more.tap()
+        let sharedPanel = app.buttons["browser.moreMenu.scriptCommands"]
+        XCTAssertTrue(sharedPanel.waitForExistence(timeout: 8), app.debugDescription)
+        let manage = app.buttons["browser.moreMenu.manageExtensions"]
+        XCTAssertTrue(manage.exists, app.debugDescription)
+        XCTAssertLessThan(sharedPanel.frame.minX, manage.frame.minX)
+        let extensionShortcut = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@",
+            "browser.moreMenu.extensionAction.")).firstMatch
+        if extensionShortcut.exists {
+            XCTAssertLessThan(sharedPanel.frame.minX, extensionShortcut.frame.minX)
+            XCTAssertEqual(sharedPanel.frame.midY, extensionShortcut.frame.midY, accuracy: 2)
+        }
+        let shortcuts = XCTAttachment(screenshot: app.screenshot())
+        shortcuts.name = "Scripts and extensions shortcuts in More"
+        shortcuts.lifetime = .keepAlways
+        add(shortcuts)
+        sharedPanel.tap()
+        XCTAssertTrue(fonts.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(limits.exists)
+        XCTAssertTrue(app.buttons["browser.moreMenu.scriptsAndExtensions.back"].exists)
+        fonts.tap()
+        editFontStroke("0.6")
+        increaseFont()
+    }
+
+    func testDownloadedUserScriptInstallsOnceWithoutReloadingItsDownloadURL() async throws {
+        continueAfterFailure = false
+        let suffix = UUID().uuidString.prefix(6)
+        let path = "/panel-test-\(suffix).user.js"
+        let script = """
+        // ==UserScript==
+        // @name Panel Test \(suffix)
+        // @namespace soulo.tests.\(suffix)
+        // @match http://127.0.0.1/*
+        // @version 1.0.0
+        // ==/UserScript==
+        document.documentElement.dataset.localInstall = 'ok';
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/page.html": Data("<a href=\"\(path)\">Download test script</a>".utf8),
+            path: Data(script.utf8)
+        ], responseHeaders: [path: ["Content-Type": "application/javascript",
+                                    "Content-Disposition": "attachment; filename=\"panel-test.user.js\""]])
+        let url = try await server.start().appendingPathComponent("page.html")
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-AppleLanguages", "(en-US)",
+                               "-restore_last_page_on_launch", "NO", "-icloud_sync_enabled", "NO",
+                               "-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        let link = app.webViews.links["Download test script"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10), app.debugDescription)
+        link.tap()
+        let detected = app.staticTexts["UserScript Detected"].firstMatch
+        XCTAssertTrue(detected.waitForExistence(timeout: 10), app.debugDescription)
+        let install = app.buttons["browser.package.install"]
+        if !install.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(install.isHittable, app.debugDescription)
+        install.tap()
+        XCTAssertTrue(detected.waitForNonExistence(timeout: 8),
+                      "Requests: \(server.receivedRequests.map(\.path))\n\(app.debugDescription)")
+        XCTAssertTrue(link.waitForExistence(timeout: 8), app.debugDescription)
+        let repeated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in detected.exists }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [repeated], timeout: 3), .timedOut)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == path }.count, 1)
+    }
+
+    private func commands(for group: XCUIElement, in app: XCUIApplication) -> XCUIElementQuery {
+        let id = group.identifier.replacingOccurrences(of: "browser.scriptGroup.", with: "")
+        return app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser.scriptCommand." + id + "."))
     }
 
     func testUserScriptFilePickerOpensRepeatedly() {

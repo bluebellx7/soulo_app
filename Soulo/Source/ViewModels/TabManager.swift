@@ -128,6 +128,7 @@ final class TabManager: ObservableObject {
     private let desktopModeStorageKey: String
     private let overviewGroupPreferencesStorageKey: String
     private var isPrivateSession = UserDefaults.standard.bool(forKey: "is_incognito")
+    var isPrivateBrowsingSession: Bool { isPrivateSession }
 
     // MARK: - Init
 

@@ -167,6 +167,7 @@
 "manual_ad_error" = "無法儲存該區域，頁面可能已變更，請重新標記。";
 
 "extension_builtin_tools" = "內建工具";
+"extensions_reorder" = "排序擴充功能";
 "reader_builtin_description" = "開啟後，可從網頁的「腳本命令」進入閱讀模式。";
 "show_top_tab_bar" = "顯示頂部分頁列";
 "top_tab_bar_hint" = "僅在開啟多個分頁時顯示，單個分頁自動隱藏。";
@@ -364,6 +365,7 @@
 
 // Web episode picker
 "episodes" = "選集";
+"video_next_episode" = "下一集";
 "episodes_source" = "線路";
 "episodes_ascending" = "正序";
 "episodes_descending" = "倒序";
@@ -422,6 +424,7 @@
 "torrent_select_none" = "取消全選";
 "torrent_peers" = "%d 個連線";
 "torrent_peer_counts" = "已連線 %d/%d · 做種 %d";
+"torrent_speed_hint" = "正在尋找節點、線上做種較少、對方上傳限速或網路受限時，BT 下載可能變慢或暫時停住。";
 "torrent_duplicate" = "此種子已在下載列表中。";
 "torrent_task_limit" = "請先清理部分下載記錄，再新增任務。";
 "torrent_save_error" = "無法儲存任務，請檢查剩餘空間後重試。";
@@ -591,7 +594,11 @@
 "wallpaper_blur_amount" = "模糊強度";
 
 "home_quick_search_guide" = "在首頁輸入關鍵字，選擇一個平台，再點一下鍵盤上的「搜尋」。";
-"auto_hide_platform_bar_hint" = "開啟目前群組以外的網站時隱藏平台列，回到群組內的平台時重新顯示。";
+"auto_hide_platform_bar_hint" = "開啟不在「不隱藏的網站」名單內的網站時隱藏平台列，回到名單內的網站時重新顯示。";
+"platform_bar_never_hide_on" = "不隱藏的網站";
+"platform_bar_search_engines" = "搜尋引擎";
+"platform_bar_add_domain" = "加入網域";
+"platform_bar_domain_invalid" = "請輸入有效網域，例如 example.com。";
 
 "ad_subscription_add" = "新增規則";
 "ad_subscription_name" = "名稱";
@@ -705,3 +712,5 @@
 "music_queue" = "播放列表";
 "music_previous_track" = "上一首";
 "music_next_track" = "下一首";
+"video_skip_hls_ads" = "過濾 M3U8 插播廣告";
+"video_skip_hls_ads_desc" = "在 Soulo 播放器中跳過可辨識的隨選影片插播廣告。";

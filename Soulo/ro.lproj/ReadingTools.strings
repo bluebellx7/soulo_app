@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Regulile sunt salvate pe acest dispozitiv și urmează Ad Block și lista de permisiuni ale site-ului. Restaurați un element aici pentru a-i elimina regula.";
 "manual_ad_error" = "Zona nu a putut fi salvată. S-ar putea să se fi schimbat. Încercați să o marcați din nou.";
 "extension_builtin_tools" = "Instrumente încorporate";
+"extensions_reorder" = "Reordonează extensiile";
 "reader_builtin_description" = "Activați pentru a accesa Reader din Comenzile Script de pe paginile web.";
 "show_top_tab_bar" = "Afișați bara de file de sus";
 "top_tab_bar_hint" = "Apare numai când sunt deschise mai multe file.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Vizualizare imagine";
 "video_tools" = "Instrumente video";
 "episodes" = "Episoade";
+"video_next_episode" = "Episodul următor";
 "episodes_source" = "Sursa";
 "episodes_ascending" = "Crescatoare";
 "episodes_descending" = "Descrescătoare";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Deselectați Toate";
 "torrent_peers" = "%d colegi";
 "torrent_peer_counts" = "Conectați %d/%d · Seeders %d";
+"torrent_speed_hint" = "Descărcarea BT poate încetini sau se poate opri în timpul căutării de parteneri, când sunt puține surse sau când încărcarea ori rețeaua este limitată.";
 "torrent_duplicate" = "Acest torrent este deja în Descărcări.";
 "torrent_task_limit" = "Eliminați unele înregistrări de descărcare înainte de a adăuga mai multe sarcini.";
 "torrent_save_error" = "Nu se poate salva sarcina. Verificați spațiul de stocare disponibil și încercați din nou.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Intensitatea estompării";
 
 "home_quick_search_guide" = "Introdu un cuvânt-cheie pe ecranul principal, alege o platformă, apoi atinge Caută pe tastatură.";
-"auto_hide_platform_bar_hint" = "Ascunde bara pe site-urile din afara grupului curent de platforme. Bara reapare când revii la o platformă din grup.";
+"auto_hide_platform_bar_hint" = "Ascunde bara pe site-urile care nu sunt în „Nu ascunde pe” și o afișează din nou pe cele din listă.";
+"platform_bar_never_hide_on" = "Nu ascunde pe";
+"platform_bar_search_engines" = "Motoare de căutare";
+"platform_bar_add_domain" = "Adaugă domeniu";
+"platform_bar_domain_invalid" = "Introdu un domeniu valid, de exemplu example.com.";
 
 "ad_subscription_add" = "Adaugă listă de filtre";
 "ad_subscription_name" = "Nume";
@@ -639,3 +646,5 @@
 "music_queue" = "Listă de redare";
 "music_previous_track" = "Piesa anterioară";
 "music_next_track" = "Piesa următoare";
+"video_skip_hls_ads" = "Filtrează pauzele publicitare M3U8";
+"video_skip_hls_ads_desc" = "Sare peste pauzele publicitare detectate în playerul Soulo.";

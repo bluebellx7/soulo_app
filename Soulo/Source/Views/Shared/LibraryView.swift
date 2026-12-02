@@ -35,7 +35,6 @@ struct LibraryView: View {
     @ObservedObject var searchVM: SearchViewModel
     @State private var selectedSection: LibrarySection
     @State private var pageProgress: CGFloat
-    @State private var showReadingList = false
 
     init(
         initialSection: LibrarySection = .bookmarks,
@@ -56,7 +55,6 @@ struct LibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .mediaPlayerNavigation()
-        .navigationDestination(isPresented: $showReadingList) { ReadingListView() }
         .onReceive(NotificationCenter.default.publisher(for: .openSouloFiles)) { _ in
             selectedSection = .files
         }
@@ -86,7 +84,7 @@ struct LibraryView: View {
     @ViewBuilder
     private func page(_ section: LibrarySection) -> some View {
         switch section {
-        case .bookmarks: BookmarksContentView(searchVM: searchVM, onOpen: openSelection, embeddedInLibrary: true, onReadingListOpen: { showReadingList = true })
+        case .bookmarks: BookmarksContentView(searchVM: searchVM, onOpen: openSelection, embeddedInLibrary: true)
         case .history: SearchHistoryContentView(searchVM: searchVM, onOpen: openSelection, embeddedInLibrary: true)
         case .downloads: DownloadManagerContentView(embeddedInLibrary: true)
         case .files: LibraryFilesView(embeddedInLibrary: true)

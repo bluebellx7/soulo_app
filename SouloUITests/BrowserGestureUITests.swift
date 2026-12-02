@@ -396,11 +396,15 @@ final class BrowserGestureUITests: XCTestCase {
         }
         open(root, app: app, title: fixture.firstTitle); showZoom()
         app.buttons["Reset to 100%"].tap(); app.buttons["Zoom In"].tap()
-        XCTAssertEqual(app.buttons["Reset to 100%"].value as? String, "110%")
+        XCTAssertEqual(app.buttons["Reset to 100%"].value as? String, "105%")
         app.buttons["Done"].firstMatch.tap()
         open(root.appendingPathComponent("revisit"), app: app, title: fixture.firstTitle); showZoom()
-        XCTAssertEqual(app.buttons["Reset to 100%"].value as? String, "110%")
+        XCTAssertEqual(app.buttons["Reset to 100%"].value as? String, "105%")
         capture(app, "website-zoom-restored-next-visit")
+        app.buttons["browser.zoom.settings"].tap()
+        XCTAssertTrue(app.switches["settings.zoom.remember"].waitForExistence(timeout: 5), app.debugDescription)
+        app.navigationBars.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Reset to 100%"].waitForExistence(timeout: 5))
         app.buttons["Reset to 100%"].tap()
     }
 

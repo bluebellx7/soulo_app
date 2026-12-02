@@ -150,6 +150,12 @@ struct NewDownloadTaskView: View {
 }
 
 enum TorrentMetadataFetcher {
+    static func recognizesTorrentResponse(_ response: URLResponse) -> Bool {
+        response.mimeType?.lowercased() == "application/x-bittorrent"
+            || response.url?.pathExtension.lowercased() == "torrent"
+            || (response.suggestedFilename as NSString?)?.pathExtension.lowercased() == "torrent"
+    }
+
     /// Recognizable torrent URLs open immediately. Ambiguous downloads are
     /// inspected after their existing background transfer, avoiding a second
     /// GET or a preflight that could consume a signed/one-use URL.
@@ -173,9 +179,9 @@ enum TorrentMetadataFetcher {
 
     static func looksLikeTorrent(_ data: Data) -> Bool {
         let bytes = Array(data)
-        guard bytes.first == 100, let colon = bytes.firstIndex(of: 58), (2...4).contains(colon),
-              let count = Int(String(decoding: bytes[1..<colon], as: UTF8.self)), count > 0,
-              colon + 1 + count <= bytes.count else { return false }
+        guard bytes.first == 100, let colon = bytes.firstIndex(of: 58), (2...8).contains(colon),
+              bytes[1..<colon].allSatisfy({ (48...57).contains($0) }),
+              let count = Int(String(decoding: bytes[1..<colon], as: UTF8.self)), count > 0 else { return false }
         // Top-level dictionaries can begin with publisher-specific fields.
         // The native parser validates the entire metainfo before importing it.
         return true
@@ -227,6 +233,12 @@ struct TorrentTaskDetailView: View {
                                     Spacer()
                                     Text(String(format: ToolText.text("torrent_peer_counts"), s.peers, s.knownPeers, s.seeders))
                                 }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            if job.state != .finished {
+                                Label(ToolText.text("torrent_speed_hint"), systemImage: "info.circle")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("torrent.speed.hint")
                             }
                             if !job.error.isEmpty { Text(job.error).font(.footnote).foregroundStyle(.red).textSelection(.enabled) }
                         }.padding(.vertical, 6)

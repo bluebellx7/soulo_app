@@ -12,6 +12,8 @@
 "no_results" = "କ No ଣସି ଫଳାଫଳ ନାହିଁ";
 "clipboard_detected" = "କ୍ଲିପବୋର୍ଡ ବିଷୟବସ୍ତୁ ଚିହ୍ନଟ ହେଲା";
 "clipboard_tap_to_search" = "କ୍ଲିପବୋର୍ଡ ବ୍ୟବହାର କରିବାକୁ ସନ୍ଧାନ ଟ୍ୟାପ୍ କରନ୍ତୁ";
+"clipboard_prompt" = "କ୍ଲିପବୋର୍ଡ ସୂଚନା";
+"clipboard_prompt_description" = "କ୍ଲିପବୋର୍ଡରେ ନୂଆ ବିଷୟ ମିଳିଲେ ହୋମ୍ ସ୍କ୍ରିନ୍‌ରେ ଖୋଜିବାକୁ ଏକ ସୂଚନା ଦେଖାନ୍ତୁ।";
 "region_china" = "ଚୀନ୍";
 "region_international" = "ଆନ୍ତର୍ଜାତୀୟ";
 "region_japan" = "ଜାପାନ";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "ଅବରୋଧିତ ୱେବସାଇଟ୍";
 "extension_diagnostics" = "ସୁସଙ୍ଗତତା";
 "extension_review_access" = "ଏହି ଏକ୍ସଟେନ୍ସନ୍ କେଉଁ ଅନୁମତି ଓ ୱେବସାଇଟ୍ ବ୍ୟବହାର କରିପାରିବ ଚୟନ କରନ୍ତୁ।";
+"extension_run_in_private" = "ବ୍ୟକ୍ତିଗତ ବ୍ରାଉଜିଂରେ ଚଲାନ୍ତୁ";
+"extension_run_in_private_help" = "ଚାଲୁ ଥିଲେ, ଏକ୍ସଟେନ୍ସନ୍ ତାହାର ଅନୁମତି ଅନୁଯାୟୀ ବ୍ୟକ୍ତିଗତ ଟ୍ୟାବକୁ ଆକ୍ସେସ୍ କରିପାରିବ।";
 "extension_limit_commands" = "iOS ରେ ଏକ୍ସଟେନ୍ସନ୍‌ର କୀବୋର୍ଡ୍ ସର୍ଟକଟ୍ ଉପଲବ୍ଧ ନାହିଁ।";
 "extension_limit_notifications" = "ବିଜ୍ଞପ୍ତି ଦେଖାଯାଇପାରେ, କିନ୍ତୁ କ୍ଲିକ୍ ଓ ବନ୍ଦ କରିବା ଇଭେଣ୍ଟ୍ ସମର୍ଥିତ ନୁହେଁ।";
 "extension_limit_offscreen" = "ଅଫସ୍କ୍ରିନ୍ ଦଲିଲଗୁଡ଼ିକ iOS ସୀମାବଦ୍ଧତା ଅଧୀନରେ ରହିଥାଏ; କିଛି ସୁବିଧା ଉପଲବ୍ଧ ନ ହୋଇପାରେ।";

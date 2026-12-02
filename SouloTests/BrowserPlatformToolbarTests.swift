@@ -88,6 +88,118 @@ final class BrowserPlatformToolbarTests: XCTestCase {
         XCTAssertFalse(PlatformBarDomainPolicy.shouldAutoHide(for: model.committedPageURL, hosts: ["zd.souf.com.cn"]))
     }
 
+    func testNeverHideListDecidesAutoHideAndEmptyListHidesEverywhere() throws {
+        let defaults = Set(PlatformBarPreferences.defaultNeverHideHosts)
+        func hidden(_ raw: String?, _ list: Set<String>) -> Bool {
+            PlatformBarDomainPolicy.shouldAutoHide(for: raw.flatMap(URL.init(string:)), hosts: list)
+        }
+        for raw in ["https://www.baidu.com/s?wd=a", "https://cn.bing.com/search?q=a", "https://www.sogou.com/web",
+                    "https://www.so.com/s", "https://www.google.com/search?q=a", "https://yandex.ru/search",
+                    "https://search.yahoo.com/search", "https://search.yahoo.co.jp/search", "https://search.brave.com/search"] {
+            XCTAssertFalse(hidden(raw, defaults), raw)
+        }
+        XCTAssertTrue(hidden("https://other.test/", defaults))
+        XCTAssertTrue(hidden("https://www.baidu.com/", []))
+        XCTAssertFalse(hidden("webkit-extension://test/page.html", []))
+        XCTAssertFalse(hidden(nil, []))
+    }
+
+    func testNeverHideHostInputAcceptsDomainsAndRejectsGarbage() {
+        XCTAssertEqual(PlatformBarDomainPolicy.normalizedHost(from: " WWW.Example.com/path?q=1 "), "example.com")
+        XCTAssertEqual(PlatformBarDomainPolicy.normalizedHost(from: "https://m.example.com"), "example.com")
+        XCTAssertEqual(PlatformBarDomainPolicy.normalizedHost(from: "localhost"), "localhost")
+        XCTAssertEqual(PlatformBarDomainPolicy.normalizedHost(from: "127.0.0.1:8080"), "127.0.0.1")
+        XCTAssertEqual(PlatformBarDomainPolicy.normalizedHost(from: "::1"), "::1")
+        for raw in ["", "   ", "nodots", "two words.com", "ftp://example.com", "https://"] {
+            XCTAssertNil(PlatformBarDomainPolicy.normalizedHost(from: raw), raw)
+        }
+    }
+
+    func testNeverHideStoreStartsWithSearchEnginesAndKeepsAnEmptyChoice() throws {
+        let d = try defaults()
+        let store = PlatformBarNeverHideStore(defaults: d)
+        XCTAssertNil(d.object(forKey: PlatformBarPreferences.neverHideHostsKey))
+        XCTAssertEqual(store.hosts, PlatformBarPreferences.defaultNeverHideHosts)
+        for host in ["baidu.com", "bing.com", "sogou.com", "so.com", "google.com", "yandex.com", "yahoo.com", "brave.com"] {
+            XCTAssertTrue(store.hosts.contains(host), host)
+        }
+        let entries = PlatformBarPreferences.neverHideEntries(hosts: store.hosts, platforms: [],
+            engineName: { $0.name }, platformName: { $0.name })
+        XCTAssertEqual(entries.map(\.title), ["Baidu", "Bing", "Sogou", "360", "Google", "Yandex", "Yahoo", "Brave"])
+        for entry in entries { store.remove(entry.hosts) }
+        XCTAssertEqual(store.hosts, [])
+        XCTAssertEqual(d.stringArray(forKey: PlatformBarPreferences.neverHideHostsKey), [])
+        XCTAssertEqual(PlatformBarPreferences.neverHideHosts(in: d), [], "A saved empty list must not fall back to the defaults")
+    }
+
+    func testNeverHideStoreNormalizesPersistsAndFollowsExternalChanges() throws {
+        let d = try defaults()
+        PlatformBarPreferences.setNeverHideHosts([], in: d)
+        let store = PlatformBarNeverHideStore(defaults: d)
+        XCTAssertEqual(store.hosts, [])
+        XCTAssertTrue(store.add("https://www.Zeta.com/a"))
+        XCTAssertTrue(store.add("alpha.org"))
+        XCTAssertTrue(store.add("zeta.com"))
+        XCTAssertFalse(store.add("not a domain"))
+        XCTAssertEqual(store.hosts, ["alpha.org", "zeta.com"])
+        XCTAssertEqual(d.stringArray(forKey: PlatformBarPreferences.neverHideHostsKey), ["alpha.org", "zeta.com"])
+
+        let platformHosts: Set<String> = ["alpha.org", "www.beta.org", "search.beta.org", "zeta.com"]
+        XCTAssertFalse(store.covers(platformHosts))
+        XCTAssertFalse(store.covers([]))
+        store.add(hosts: ["beta.org", "search.beta.org", "sub.zeta.com"])
+        XCTAssertEqual(store.hosts, ["alpha.org", "beta.org", "zeta.com"], "Covered and redundant hosts are not added")
+        XCTAssertTrue(store.covers(["alpha.org", "sub.beta.org"]))
+        store.remove(["alpha.org", "beta.org"])
+        XCTAssertEqual(store.hosts, ["zeta.com"])
+        store.remove(["zeta.com"])
+        XCTAssertEqual(store.hosts, [])
+
+        // iCloud sync and restores write defaults directly, and may carry invalid entries.
+        d.set(["B.example", "bad entry", "a.example", "a.example"], forKey: PlatformBarPreferences.neverHideHostsKey)
+        store.reload()
+        XCTAssertEqual(store.hosts, ["a.example", "b.example"])
+    }
+
+    func testNeverHideEditsUseTheLatestRestoredListBeforeObserverRuns() throws {
+        let d = try defaults()
+        PlatformBarPreferences.setNeverHideHosts(["old.example"], in: d)
+        let store = PlatformBarNeverHideStore(defaults: d)
+
+        PlatformBarPreferences.setNeverHideHosts(["restored.example"], in: d)
+        XCTAssertEqual(store.hosts, ["old.example"])
+        XCTAssertTrue(store.add("local.example"))
+        XCTAssertEqual(store.hosts, ["local.example", "restored.example"])
+
+        PlatformBarPreferences.setNeverHideHosts(["restored.example", "new.example", "local.example"], in: d)
+        store.remove(["local.example"])
+        XCTAssertEqual(store.hosts, ["new.example", "restored.example"])
+
+        PlatformBarPreferences.setNeverHideHosts(["example.com", "restored.example"], in: d)
+        store.add(hosts: ["sub.example.com", "added.example"])
+        XCTAssertEqual(store.hosts, ["added.example", "example.com", "restored.example"])
+    }
+
+    func testNeverHideEntriesNameHostsAfterEnginesAndPlatforms() {
+        let bilibili = platform("https://www.bilibili.com/", search: "https://search.bilibili.com/all?keyword=%@")
+        let entries = PlatformBarPreferences.neverHideEntries(
+            hosts: ["baidu.com", "yandex.com", "bilibili.com", "example.org"], platforms: [bilibili],
+            engineName: { $0.name }, platformName: { _ in "Bili" })
+        XCTAssertEqual(entries.map(\.title), ["Baidu", "Bili", "example.org", "yandex.com"],
+                       "A partly present engine falls back to plain host rows")
+        XCTAssertEqual(entries.first { $0.title == "Bili" }?.detail, "bilibili.com")
+        XCTAssertNil(entries.first { $0.title == "example.org" }?.detail)
+        XCTAssertEqual(PlatformBarDomainPolicy.minimalHosts(["a.com", "x.a.com", "b.org"]), ["a.com", "b.org"])
+    }
+
+    func testNeverHideListSyncsWithICloudSettings() throws {
+        XCTAssertTrue(CloudSyncService.syncedKeys.contains(PlatformBarPreferences.neverHideHostsKey))
+        let d = try defaults()
+        PlatformBarPreferences.setNeverHideHosts(["b.example", "a.example"], in: d)
+        let values = CloudSettingsSyncEngine.snapshot(d)
+        XCTAssertEqual(values[PlatformBarPreferences.neverHideHostsKey] as? [String], ["a.example", "b.example"])
+    }
+
     func testInitialAndNonWebDocumentsKeepPlatformBar() throws {
         for url in [nil, URL(string: "about:blank"), URL(string: "webkit-extension://test/downloader.html")] {
             XCTAssertFalse(PlatformBarDomainPolicy.shouldAutoHide(for: url, hosts: ["baidu.com"]))

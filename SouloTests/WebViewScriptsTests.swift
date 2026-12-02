@@ -2546,6 +2546,27 @@ final class WebViewScriptsTests: XCTestCase {
         )
     }
 
+    func testUserScriptLegacyHostnameGlobsStayInsideTheHostBoundary() throws {
+        let cases: [(String, String, Bool)] = [
+            ("*://encrypted.google.*/search*", "https://encrypted.google.co.uk/search?q=test", true),
+            ("https://search.*.cf/search*", "https://search.site.cf/search?q=test", true),
+            ("https://search.*.cf/search*", "https://search.site.cf/path/search", false),
+            ("https://search.*.cf/search*", "https://search.site.cf@unrelated.example/search", false),
+            ("*://*.google*/search*", "https://www.google.co.uk/search?q=test", true),
+            ("*://*duckduckgo.com/*", "https://start.duckduckgo.com/?q=test", true),
+            ("https://lemonlive*/*", "https://lemonlive2.example/video", true),
+            ("https://*.cf:*/*", "https://search.site.cf:8443/page", true),
+            ("https://*.cf:*/*", "https://search.site.cf@unrelated.example/page", false),
+            ("http*://www.pixiv.net*", "https://www.pixiv.net/artworks/42", true),
+            ("http*://www.pixiv.net*", "https://www.pixiv.net.unrelated.example/artworks/42", false),
+            ("http*://www.pixiv.net*", "https://www.pixiv.net@unrelated.example/artworks/42", false)
+        ]
+        for (rule, address, expected) in cases {
+            XCTAssertTrue(UserScriptURLMatcher.isValid(pattern: rule), rule)
+            XCTAssertEqual(UserScriptURLMatcher.matches(url: try XCTUnwrap(URL(string: address)), patterns: [rule]), expected, address)
+        }
+    }
+
     func testUserScriptCompatibilityBridgeAndDocumentEndSchedulingAreValidJavaScript() {
         let script = UserScriptRecord(
             name: "Load Timing",
@@ -2572,6 +2593,24 @@ final class WebViewScriptsTests: XCTestCase {
         XCTAssertFalse(bootstrap.contains("window.GM_xmlhttpRequest"))
         assertJavaScriptParses(wrapped)
         assertJavaScriptParses(bootstrap)
+    }
+
+    @MainActor
+    func testDocumentEndRequirementCanExportToThePageWindow() async throws {
+        let dependency = "https://fixture.example/bundle.js"
+        let script = UserScriptRecord(name: "UMD Export",
+            source: "window.libraryExportVisible = typeof souloFixtureLibrary === 'object';",
+            requiredURLs: [dependency],
+            requiredSources: [dependency: "(function(){this.souloFixtureLibrary = {};}).call(this);"],
+            injectionTime: .documentEnd)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.addUserScript(WKUserScript(source: UserScriptRuntime.wrappedSource(for: script),
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        try await loadUserScriptTestPage(web)
+        let visible = try await evaluate("libraryExportVisible", in: web)
+        XCTAssertEqual(visible as? Bool, true)
     }
 
     func testUserScriptExplicitGrantsLimitRuntimeAPIsAndRestoreStoredValues() {
@@ -2969,51 +3008,27 @@ final class WebViewScriptsTests: XCTestCase {
     }
 
     @MainActor
-    func testBuiltInReadingProgressSampleIsDisabledAndRunsInWKWebView() async throws {
-        let service = BrowserExtensionService.shared
-        XCTAssertNil(BuiltInUserScripts.definition(namespace: "com.dkluge.soulo.examples.page-marker"))
-        XCTAssertFalse(service.userScripts.contains { $0.isBuiltIn == true && $0.namespace == "com.dkluge.soulo.examples.page-marker" })
-        let definition = try XCTUnwrap(BuiltInUserScripts.definition(
-            namespace: "com.dkluge.soulo.examples.reading-progress"
-        ))
-        let installed = try XCTUnwrap(service.userScripts.first {
-            $0.namespace == definition.namespace
-        })
-        XCTAssertTrue(installed.isBuiltIn == true)
-        // Installed examples may already be enabled by the user. Only a fresh
-        // record is required to default to disabled; upgrades preserve that choice.
-        XCTAssertFalse(definition.makeRecord().isEnabled)
-        XCTAssertEqual(installed.matchPatterns, ["*://*/*"])
-        XCTAssertEqual(installed.grants, ["GM_addStyle"])
+    func testRetiredReadingProgressLeavesMarketInstalledCopy() throws {
+        let namespace = "com.dkluge.soulo.examples.reading-progress"
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundled = UserScriptRecord(name: "Reading Progress", source: "// bundled", namespace: namespace, isBuiltIn: true)
+        let installed = UserScriptRecord(name: "Reading Progress", source: "// market", namespace: namespace)
+        let scripts = try JSONSerialization.jsonObject(with: JSONEncoder().encode([bundled, installed]))
+        try JSONSerialization.data(withJSONObject: ["userScripts": scripts, "webExtensions": []])
+            .write(to: root.appendingPathComponent("extensions.json"))
 
-        let webView = WKWebView(frame: .zero)
-        try await loadUserScriptTestPage(webView)
-        let script = UserScriptRecord(
-            name: installed.name,
-            source: definition.source,
-            matchPatterns: ["*"],
-            grants: ["GM_addStyle"],
-            injectionTime: .documentStart
-        )
-        let result: Result<Any?, Error> = await withCheckedContinuation { continuation in
-            UserScriptRuntime.execute(script, on: webView) { result in
-                continuation.resume(returning: result)
-            }
-        }
-        if case let .failure(error) = result { throw error }
-
-        let exists = try await evaluate(
-            "document.getElementById('soulo-reading-progress') !== null",
-            in: webView
-        )
-        XCTAssertEqual(exists as? Bool, true)
+        let service = BrowserExtensionService(extensionRoot: root)
+        XCTAssertNil(BuiltInUserScripts.definition(namespace: namespace))
+        XCTAssertNil(service.userScript(id: bundled.id))
+        XCTAssertEqual(service.userScript(id: installed.id), installed)
+        XCTAssertNotNil(BuiltInUserScripts.definition(namespace: BuiltInUserScripts.readerNamespace))
     }
 
     @MainActor
     func testBuiltInScriptRefreshPreservesUserState() throws {
-        let definition = try XCTUnwrap(BuiltInUserScripts.definition(
-            namespace: "com.dkluge.soulo.examples.reading-progress"
-        ))
+        let definition = try XCTUnwrap(BuiltInUserScripts.definition(namespace: BuiltInUserScripts.readerNamespace))
         var existing = definition.makeRecord()
         existing.isEnabled = true
         existing.storedValues = ["theme": #"{"value":"dark"}"#]
@@ -3024,6 +3039,51 @@ final class WebViewScriptsTests: XCTestCase {
         XCTAssertEqual(refreshed.storedValues, existing.storedValues)
         XCTAssertEqual(refreshed.source, definition.source)
         XCTAssertEqual(refreshed.version, definition.metadata.version)
+    }
+
+    @MainActor
+    func testBundledScriptsCanBeEditedAndDeletedWithoutReseeding() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = BrowserExtensionService(extensionRoot: root)
+        let reader = try XCTUnwrap(service.userScripts.first { $0.namespace == BuiltInUserScripts.readerNamespace })
+        let edited = try service.saveUserScript(id: reader.id, fallbackName: reader.name,
+            source: reader.source + "\n// Local edit", explicitPatterns: nil, injectionTime: nil)
+        XCTAssertEqual(edited.id, reader.id)
+        let reopened = BrowserExtensionService(extensionRoot: root)
+        XCTAssertEqual(reopened.userScript(id: reader.id)?.source, edited.source)
+        reopened.deleteUserScript(reader.id)
+        XCTAssertFalse(BrowserExtensionService(extensionRoot: root).userScripts.contains {
+            $0.namespace == BuiltInUserScripts.readerNamespace
+        })
+    }
+
+    @MainActor
+    func testDisabledExtensionsUsePackagedIconsAndPreserveTheirOrder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let records = ["First", "Second"].map { name in
+            WebExtensionRecord(id: UUID(), name: name, version: "1", storedResourceName: "package",
+                requestedPermissionCount: 0, requestedSiteCount: 0, compatibilityWarningCount: nil,
+                isEnabled: false, installedAt: Date())
+        }
+        for record in records {
+            let folder = root.appendingPathComponent("WebExtensions/\(record.id.uuidString)/package")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let png = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).pngData { context in
+                UIColor.systemBlue.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+            }
+            try png.write(to: folder.appendingPathComponent("icon.png"))
+            try Data(#"{"icons":{"48":"icon.png"}}"#.utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        }
+        let encoded = try JSONEncoder().encode(records)
+        let store = ["userScripts": [], "webExtensions": try JSONSerialization.jsonObject(with: encoded)] as [String: Any]
+        try JSONSerialization.data(withJSONObject: store).write(to: root.appendingPathComponent("extensions.json"))
+        let service = BrowserExtensionService(extensionRoot: root)
+        XCTAssertNotNil(service.installedWebExtensionIcon(records[0]))
+        try service.moveWebExtensions(from: IndexSet(integer: 1), to: 0)
+        XCTAssertEqual(BrowserExtensionService(extensionRoot: root).webExtensions.map(\.id), [records[1].id, records[0].id])
     }
 
     @MainActor
@@ -3193,6 +3253,18 @@ final class WebViewScriptsTests: XCTestCase {
         ))
     }
 
+    func testUserScriptConnectUsesTheExactIDNAHost() throws {
+        let declaration = "api.baichuan‑ai.com"
+        XCTAssertTrue(UserScriptConnectPolicy.isValid(declaration: declaration))
+        XCTAssertFalse(UserScriptConnectPolicy.isValid(declaration: "example.com@unrelated.test"))
+        XCTAssertFalse(UserScriptConnectPolicy.isValid(declaration: "api%2eexample.com"))
+        let script = UserScriptRecord(name: "Test", source: "true", connectDomains: [declaration])
+        let unicode = try XCTUnwrap(URL(string: "https://api.xn--baichuanai-xt6e.com/path"))
+        let lookalike = try XCTUnwrap(URL(string: "https://api.baichuan-ai.com/path"))
+        XCTAssertTrue(UserScriptConnectPolicy.allows(url: unicode, script: script, pageURL: nil))
+        XCTAssertFalse(UserScriptConnectPolicy.allows(url: lookalike, script: script, pageURL: nil))
+    }
+
     func testUserScriptWithoutConnectIsRestrictedToCurrentHost() {
         let script = UserScriptRecord(name: "Same Site", source: "")
         let pageURL = URL(string: "https://www.example.org/article")!
@@ -3318,4 +3390,127 @@ private final class PortableHLSFixtureProtocol: URLProtocol, @unchecked Sendable
     }
 
     override func stopLoading() {}
+}
+
+extension WebViewScriptsTests {
+    @MainActor
+    func testGreasyForkCompatibilitySnapshot() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SOULO_GREASY_FORK_AUDIT"] else {
+            throw XCTSkip("Requires an explicitly downloaded Greasy Fork snapshot")
+        }
+        struct Entry: Decodable {
+            var id: Int
+            var rank: Int
+        }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: folder.appendingPathComponent("manifest.json")))
+        XCTAssertEqual(entries.count, 20)
+        let dependencies = try JSONDecoder().decode([String: String?].self, from: Data(contentsOf: folder.appendingPathComponent("dependencies.json")))
+        let targets: [Int:String] = [
+            14178:"https://www.baidu.com/s?wd=soulo", 469522:"https://mooc1.chaoxing.com/mycourse/stu",
+            28497:"https://example.com/", 381682:"https://www.youtube.com/watch?v=test",
+            30545:"https://v.qq.com/x/cover/sample.html", 372673:"https://example.com/",
+            14146:"https://example.com/", 23840:"https://greasyfork.org/en/scripts",
+            412245:"https://github.com/example/example", 374794:"https://discord.com/login",
+            419081:"https://www.zhihu.com/question/1", 406540:"https://discord.com/channels/@me",
+            419215:"https://example.com/", 459997:"https://www.bing.com/search?q=soulo",
+            431691:"https://example.com/", 438684:"https://example.com/",
+            34613:"https://www.youtube.com/watch?v=test", 24192:"https://www.baidu.com/s?wd=soulo",
+            34153:"https://www.pixiv.net/", 459541:"https://www.youtube.com/watch?v=test"
+        ]
+        let offlineRule = try await WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "GreasyFork-offline-" + UUID().uuidString,
+            encodedContentRuleList: #"[{"trigger":{"url-filter":"^https?://","resource-type":["image","style-sheet","script","font","raw","media","popup","ping","svg-document"]},"action":{"type":"block"}}]"#
+        )
+        let storage = FileManager.default.temporaryDirectory.appendingPathComponent("GreasyForkAudit-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: storage) }
+        let service = BrowserExtensionService(extensionRoot: storage)
+        for entry in entries {
+            var report: [String: Any] = ["rank": entry.rank, "id": entry.id]
+            do {
+                let file = folder.appendingPathComponent("\(entry.id).user.js")
+                let preview = try service.previewUserScript(from: file)
+                report["metadata"] = true
+                let requiredSources = try Dictionary(uniqueKeysWithValues: preview.metadata.requiredURLs.map { url in
+                    guard let fileName = dependencies[url] ?? nil else { throw CocoaError(.fileNoSuchFile) }
+                    return (url, try String(contentsOf: folder.appendingPathComponent(fileName), encoding: .utf8))
+                })
+                let installed = try service.saveUserScript(id: nil, fallbackName: preview.name, source: preview.source,
+                    explicitPatterns: nil, injectionTime: nil, requiredSources: requiredSources)
+                let target = try XCTUnwrap(URL(string: try XCTUnwrap(targets[entry.id])))
+                report["install"] = true
+                report["missingGrants"] = installed.unsupportedGrants
+                report["matches"] = !service.scripts(for: target, at: installed.injectionTime).filter { $0.id == installed.id }.isEmpty
+                let runtime = UserScriptRuntime.wrappedSource(for: installed)
+                let scriptStart = try XCTUnwrap(runtime.range(of: installed.source))
+                let instrumented = String(runtime[..<scriptStart.lowerBound])
+                    + "window.auditEntered = true;\n" + installed.source
+                    + "\n;window.auditCompleted = true;\n" + String(runtime[scriptStart.upperBound...])
+                let config = WKWebViewConfiguration()
+                config.websiteDataStore = .nonPersistent()
+                config.userContentController.add(try XCTUnwrap(offlineRule))
+                let bridge = OfflineGreasyForkBridge()
+                config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "souloUserScriptAPI")
+                config.userContentController.addUserScript(WKUserScript(source: instrumented, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+                let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
+                web.navigationDelegate = bridge
+                let html = """
+                <!doctype html><meta name="viewport" content="width=device-width">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; script-src 'unsafe-inline' blob:; form-action 'none'; base-uri 'none'">
+                <main id="greasy-fork-audit"><h1>Compatibility fixture</h1><p>Sample content for an offline runtime check.</p>
+                <video controls></video><div id="app-mount"><div class="audit-toolbar"></div></div></main>
+                """
+                web.loadHTMLString(html, baseURL: target)
+                for _ in 0..<45 {
+                    if (try? await web.evaluateJavaScript("document.readyState === 'complete' && !!document.getElementById('greasy-fork-audit')")) as? Bool == true { break }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                try await Task.sleep(for: .milliseconds(200))
+                let flags = try await web.evaluateJavaScript("[!!window.auditEntered, !!window.auditCompleted]") as? [Bool] ?? []
+                report["entered"] = flags.first == true
+                report["completed"] = flags.last == true
+                report["menuCommands"] = bridge.commands.count
+                report["errors"] = bridge.errors.map { String($0.prefix(180)) }
+                web.stopLoading()
+            } catch {
+                report["error"] = error.localizedDescription
+            }
+            let data = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
+            print("GREASY_FORK_AUDIT", String(decoding: data, as: UTF8.self))
+        }
+    }
+}
+
+@MainActor
+private final class OfflineGreasyForkBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
+    private var didStart = false
+    private(set) var commands: [String: String] = [:]
+    private(set) var errors: [String] = []
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard !didStart else { return .cancel }
+        didStart = true
+        return .allow
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let body = message.body as? [String: Any] ?? [:]
+        switch body["action"] as? String {
+        case "getStorageSnapshot": replyHandler([:], nil)
+        case "registerMenuCommand":
+            if let id = body["id"] as? String, let title = body["title"] as? String { commands[id] = title }
+            replyHandler(true, nil)
+        case "unregisterMenuCommand":
+            if let id = body["id"] as? String { commands[id] = nil }
+            replyHandler(true, nil)
+        case "reportError":
+            if let error = body["message"] as? String { errors.append(error) }
+            replyHandler(true, nil)
+        case "setValues", "setValue", "deleteValue", "deleteValues":
+            replyHandler(true, nil)
+        default:
+            replyHandler(nil, "Unavailable in offline compatibility fixture")
+        }
+    }
 }

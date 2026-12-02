@@ -12,6 +12,8 @@
 "no_results" = "Geen resultaten";
 "clipboard_detected" = "Klembordinhoud gedetecteerd";
 "clipboard_tap_to_search" = "Tik op Zoeken om het klembord te gebruiken";
+"clipboard_prompt" = "Klembordmelding";
+"clipboard_prompt_description" = "Toon op het beginscherm een zoektip als er nieuwe inhoud op het klembord staat.";
 "region_china" = "China";
 "region_international" = "Internationaal";
 "region_japan" = "Japan";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Geblokkeerde websites";
 "extension_diagnostics" = "Compatibiliteit";
 "extension_review_access" = "Kies de machtigingen en websites waartoe deze extensie toegang heeft.";
+"extension_run_in_private" = "Uitvoeren in privémodus";
+"extension_run_in_private_help" = "Als dit aanstaat, heeft de extensie toegang tot privétabbladen volgens de verleende machtigingen.";
 "extension_limit_commands" = "Sneltoetsen voor extensies zijn niet beschikbaar op iOS.";
 "extension_limit_notifications" = "Meldingen kunnen worden weergegeven, maar klik- en sluitgebeurtenissen worden niet ondersteund.";
 "extension_limit_offscreen" = "Offscreen-documenten vallen onder de beperkingen van iOS; sommige functies zijn mogelijk niet beschikbaar.";

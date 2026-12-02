@@ -104,6 +104,7 @@ final class BrowserWebViewPoolTests: XCTestCase {
         pool.activate(isIncognito: false)
         try await waitUntil { pool.isPreparedWebViewReady }
         weak var normalSpare = pool.preparedWebView
+        let normalContentController = try XCTUnwrap(normalSpare?.configuration.userContentController)
         // Acquisition also checks mode, before SwiftUI's onChange can run.
         let privateWeb = pool.makeWebView(isIncognito: true, for: nil)
         XCTAssertFalse(privateWeb.configuration.websiteDataStore.isPersistent)
@@ -111,7 +112,10 @@ final class BrowserWebViewPoolTests: XCTestCase {
         try await waitUntil { normalSpare == nil }
         let anotherPrivateWeb = pool.makeWebView(isIncognito: true, for: nil)
         XCTAssertFalse(privateWeb.configuration.websiteDataStore === anotherPrivateWeb.configuration.websiteDataStore)
-        if #available(iOS 18.4, *) { XCTAssertNil(privateWeb.configuration.webExtensionController) }
+        if #available(iOS 18.4, *) {
+            XCTAssertTrue(privateWeb.configuration.webExtensionController === NativeWebExtensionRuntime.shared.controller)
+            XCTAssertFalse(privateWeb.configuration.userContentController === normalContentController)
+        }
         pool.suspend()
         pool.activate(isIncognito: true)
         try await waitUntil { pool.isPreparedWebViewReady }
@@ -262,13 +266,15 @@ final class BrowserWebViewPoolTests: XCTestCase {
         defer { pool.suspend() }
         pool.activate(isIncognito: false)
         XCTAssertFalse(BrowserWebViewPool.supportsSpeculativeWarmup(isIncognito: false))
-        XCTAssertTrue(BrowserWebViewPool.supportsSpeculativeWarmup(isIncognito: true))
+        XCTAssertFalse(BrowserWebViewPool.supportsSpeculativeWarmup(isIncognito: true))
         let browser = pool.makeWebView(isIncognito: false, for: nil)
         XCTAssertNotNil(browser.configuration.webExtensionController)
         XCTAssertNil(pool.preparedWebView)
     }
 
     func testRestoredPrivateTabUsesWarmViewWithoutBlankBackItem() async throws {
+        try XCTSkipUnless(BrowserWebViewPool.supportsSpeculativeWarmup(isIncognito: true),
+                          "This system uses a fresh WebView for private tabs")
         try await verifyProductionHandoff(isIncognito: true, restoring: true)
     }
 

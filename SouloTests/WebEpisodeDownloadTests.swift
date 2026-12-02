@@ -63,14 +63,18 @@ import UIKit
             layer.removeFromSuperlayer()
             let playback=MatroskaPlayback();playback.attach(host.view)
             let context=await VideoPlaybackRequestContext.load(url:resource.url,pageURL:resource.sourcePageURL,webView:source)
-            playback.open(asset.url,requestContext:context,title:resource.title)
+            let native = DownloadPlaybackSource(asset: asset, pageURL: resource.sourcePageURL, webView: source)
+            native.webMediaContext = WebMediaPlaybackContext(resource: resource, pageURL: resource.sourcePageURL, sourceWebView: source, episodeList: nil)
+            let prepared = try await SouloMediaPlaybackSource.prepare(native: native, originalURL: resource.url)
+            playback.open(prepared.url, resourceLease: prepared, requestContext: context, title: resource.title, originalURL: resource.url)
             defer{playback.stop()}
             for _ in 0..<400 {
-                if playback.error != nil || playback.elapsed > 0.3 {break}
+                if playback.error != nil || playback.elapsed > 0.3 && (playback.player?.decodedFrameCount ?? 0) > 0 {break}
                 try await Task.sleep(for:.milliseconds(50))
             }
             XCTAssertNil(playback.error)
             XCTAssertGreaterThan(playback.elapsed,0.3,"The default Soulo decoder must play the selected episode")
+            XCTAssertGreaterThan(playback.player?.decodedFrameCount ?? 0, 0, "The default Soulo decoder must render the selected episode")
             playback.stop()
         }
     }
@@ -158,6 +162,22 @@ import UIKit
         let snapshot = try await WebResourceInspectionService.inspect(webView: resolver.webView)
         XCTAssertEqual(Set(snapshot.videos.map(\.url)), Set(["current.mp4", "next.mp4"].map(root.appendingPathComponent)))
         XCTAssertEqual(snapshot.configuredVideos.map(\.url), [resource.url])
+    }
+
+    func testEpisodeResolverFindsVideoDeclaredInThePlayerPage() async throws {
+        let html = #"<video src="/second.mp4" controls preload="none"></video>"#
+        let server = try DownloadPlaybackHTTPFixture(files: ["/player/2.html": Data(html.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let source = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 720), configuration: config)
+        let episode = WebEpisode(title: "Episode 2", url: root.appendingPathComponent("player/2.html"))
+        let resolver = WebEpisodeMediaResolver(episode: episode, sourceView: source)
+        defer { resolver.invalidate() }
+        let resource = try await resolver.resolve(timeout: 8)
+        XCTAssertEqual(resource.url, root.appendingPathComponent("second.mp4"))
+        XCTAssertEqual(resource.sourcePageURL, episode.url)
     }
 
     func testBatchDownloadsEpisodes10Through14WithoutSelectingTheirPreloads() async throws {

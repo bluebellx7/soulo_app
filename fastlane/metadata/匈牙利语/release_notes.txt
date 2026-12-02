@@ -1,2 +1,3 @@
-Javítottuk a csoportváltást a kezdőképernyő gyorskeresőjében, és ritkábban jelennek meg váratlan beillesztési kérések a weboldalakon.
-Koppints egy keresőplatformra a kezdőképernyőn az azonnali kereséshez. Javítottuk a videók letöltését, a teljes képernyőre váltást és a címsor reakcióját.
+A letöltések állapota a zárolási képernyőn és a Dynamic Islanden is követhető. Javítottuk azt a hibát, amely miatt az app összeomolhatott a nagy HLS-videók MP4-be exportálásakor.
+
+Epizódváltáskor az aktuális epizód azonnal szünetel, a lejátszó pedig jelzi az új epizód betöltését.

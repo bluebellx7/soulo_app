@@ -1443,6 +1443,7 @@ struct WebResourceMediaPlayerView: View {
     @State private var useYouTubeWebPlayback = false
     @State private var playbackRequestID = UUID()
     @State private var directSouloSource: DownloadPlaybackSource?
+    @State private var startsInAdFilteringPlayer = false
     @State private var selectedResource: WebMediaResource?
     @State private var selectedEpisodeID: String?
     @State private var originalPlayingEpisodeID: String?
@@ -1533,11 +1534,11 @@ struct WebResourceMediaPlayerView: View {
                                              initialFullscreen: currentResource.kind == .video,
                                              initialFullscreenLandscape: fullscreenLandscapeHint,
                                              fullscreenOnly: currentResource.kind == .video,
-                                             initialSystemPlayer: restoringPlayback && directSouloSource == nil
-                                                 && MediaSession.shared.soulo == nil,
+                                             initialSystemPlayer: startsInAdFilteringPlayer || (restoringPlayback && directSouloSource == nil
+                                                 && MediaSession.shared.soulo == nil),
                                              initialEpisodes: showsEpisodes,
                                              initialTitle: currentResource.title, audioOnly: currentResource.kind == .audio,
-                                             ownsExplicitSource: true, externalPlaylist: videoPlaylist,
+                                             ownsExplicitSource: !startsInAdFilteringPlayer, externalPlaylist: videoPlaylist,
                                              onFullscreenClose: { closeVideo() },
                                              downloadAction: { downloadCurrentMedia() },
                                              downloadIsVideo: currentResource.kind == .video)
@@ -1793,6 +1794,7 @@ struct WebResourceMediaPlayerView: View {
 
     private func selectEpisode(_ episode: WebEpisode, currentID: String? = nil) {
         guard resolvingEpisodeID != episode.id else { return }
+        MediaSession.shared.pause()
         if selectedEpisodeID == nil, originalPlayingEpisodeID == nil, let currentID, !currentID.isEmpty {
             // SPA controls can update the webpage's selection before the native
             // player has switched. Keep the marker on the actual player source.
@@ -1888,7 +1890,19 @@ struct WebResourceMediaPlayerView: View {
             guard !Task.isCancelled, playbackRequestID == requestID, MediaSession.shared.ownsPreparation(reservation) else { return }
             resolvedFullscreenLandscape = size.flatMap(MediaSession.fullscreenLandscape(for:))
         }
-        directSouloSource = sourceForPlayback(asset: asset, pageURL: pageURL)
+        let source = sourceForPlayback(asset: asset, pageURL: pageURL)
+        startsInAdFilteringPlayer = currentResource.kind == .video && VideoPlaybackPreferences.skipsHLSAds()
+            && HLSPlaybackBridge.adTimeline(for: asset) != nil
+        if startsInAdFilteringPlayer {
+            // Web playback normally starts in the compatibility decoder, which
+            // does not receive AVPlayer's ad boundary callbacks.
+            directSouloSource = nil
+            MediaSession.shared.open(url: currentResource.url, title: currentResource.title,
+                pageURL: pageURL, asset: asset, webView: sourceWebView, reservation: reservation,
+                downloadSource: source, startAt: souloStartAt, autoplay: souloPlaying, initialRate: initialRate)
+        } else {
+            directSouloSource = source
+        }
         hasPreparedPlayer = true
         isPreparing = false
     }

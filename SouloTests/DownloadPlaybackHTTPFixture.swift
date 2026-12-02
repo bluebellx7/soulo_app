@@ -18,6 +18,8 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
     private let heldPaths: Set<String>
     private let holdAfterRequestCount: [String: Int]
     private let holdRequest: @Sendable (ReceivedRequest) -> Bool
+    private let rejectsRange: @Sendable (String) -> Bool
+    private let slowsRange: @Sendable (String) -> Bool
     private let initialServiceFailures: [String: Int]
     private let initialRateLimits: [String: Int]
     private let responseHeaders: [String: [String: String]]
@@ -45,6 +47,8 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
          initialRateLimits: [String: Int] = [:],
          maximumRangeLength: Int? = nil,
          rangeResponseHeaders: @escaping @Sendable (Int) -> [String: String] = { _ in [:] },
+         rejectsRange: @escaping @Sendable (String) -> Bool = { _ in false },
+         slowsRange: @escaping @Sendable (String) -> Bool = { _ in false },
          holdRequest: @escaping @Sendable (ReceivedRequest) -> Bool = { _ in false }) throws {
         precondition(slowChunkSize > 0)
         precondition(maximumRangeLength.map { $0 > 0 } ?? true)
@@ -55,6 +59,8 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
         self.initialRateLimits = initialRateLimits
         self.responseHeaders = responseHeaders
         self.rangeResponseHeaders = rangeResponseHeaders
+        self.rejectsRange = rejectsRange
+        self.slowsRange = slowsRange
         self.redirects = redirects
         self.slowChunkSize = slowChunkSize
         self.maximumRangeLength = maximumRangeLength
@@ -118,6 +124,9 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
             self.requests.append(request)
             if let cookie = self.requiredCookie, headers["cookie"]?.contains(cookie) != true {
                 self.sendError(connection, code: 403); return
+            }
+            if let range = headers["range"], self.rejectsRange(range) {
+                self.sendError(connection, code: 416); return
             }
             if let delay = self.initialRateLimits[path], self.requests.lazy.filter({ $0.path == path }).count == 1 {
                 self.sendError(connection, code: 429, retryAfter: delay); return
@@ -183,7 +192,7 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
             completion: .contentProcessed { [weak self] error in
             guard let self, error == nil else { connection.cancel(); return }
             guard !isHead else { return }
-            self.sendBody(connection, path: path, body: body, offset: 0, slow: ext == "mp4" && range == nil)
+            self.sendBody(connection, path: path, body: body, offset: 0, slow: range.map(self.slowsRange) ?? (ext == "mp4"))
         })
     }
 

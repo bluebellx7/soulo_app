@@ -35,7 +35,7 @@ final class BrowserGestureAndZoomTests: XCTestCase {
 
     func testZoomPersistsAndOneHundredPercentRemovesOverride() {
         store.set(1.34, for: url())
-        XCTAssertEqual(WebsiteZoomStore(defaults: defaults).zoom(for: url()), 1.3)
+        XCTAssertEqual(WebsiteZoomStore(defaults: defaults).zoom(for: url()), 1.35)
         store.set(1, for: url())
         XCTAssertTrue(WebsiteZoomStore(defaults: defaults).sites.isEmpty)
         store.set(.nan, for: url())
@@ -59,7 +59,7 @@ final class BrowserGestureAndZoomTests: XCTestCase {
     func testMalformedImportedSettingsAreSanitized() {
         defaults.set(["good.invalid": 1.23, "bad.invalid": 4, "normal.invalid": 1,
                       "other.invalid/path": 1.5, "UPPER.invalid": 1.3], forKey: WebsiteZoomStore.sitesKey)
-        XCTAssertEqual(WebsiteZoomStore(defaults: defaults).sites, ["good.invalid": 1.2])
+        XCTAssertEqual(WebsiteZoomStore(defaults: defaults).sites, ["good.invalid": 1.25])
     }
 
     func testModelsRestoreZoomOnNewTabsCrossDomainRedirectsAndHistory() {

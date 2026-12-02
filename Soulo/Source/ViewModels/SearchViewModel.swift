@@ -34,6 +34,7 @@ class SearchViewModel: ObservableObject {
     }
     @Published private(set) var isReadingClipboard = false
     private var clipboardSearchID = UUID()
+    private var clipboardDetectionTask: Task<Void, Never>?
     @Published var recentSearches: [String] = []
 
     // Live autocomplete suggestions
@@ -324,10 +325,13 @@ class SearchViewModel: ObservableObject {
     // MARK: - Clipboard (F7 Enhanced)
 
     func detectClipboard() {
+        guard ClipboardPromptPreference.isEnabled else { return }
         let changeCount = clipboardReader.changeCount
         guard changeCount != lastClipboardChangeCount else { return }
-        Task { @MainActor [weak self, clipboardReader] in
-            guard await clipboardReader.hasSearchableContent(), let self,
+        clipboardDetectionTask?.cancel()
+        clipboardDetectionTask = Task { @MainActor [weak self, clipboardReader] in
+            guard !Task.isCancelled, ClipboardPromptPreference.isEnabled,
+                  await clipboardReader.hasSearchableContent(), !Task.isCancelled, ClipboardPromptPreference.isEnabled, let self,
                   clipboardReader.changeCount == changeCount,
                   self.lastClipboardChangeCount != changeCount else { return }
             self.lastClipboardChangeCount = changeCount
@@ -341,8 +345,14 @@ class SearchViewModel: ObservableObject {
         }
     }
 
-    func dismissClipboard() {
+    func cancelClipboardPrompt() {
+        clipboardDetectionTask?.cancel()
+        clipboardDetectionTask = nil
         showClipboardPrompt = false
+    }
+
+    func dismissClipboard() {
+        cancelClipboardPrompt()
         lastClipboardChangeCount = clipboardReader.changeCount
         if let content = clipboardContent {
             lastClipboardHash = Self.stableHash(for: content)

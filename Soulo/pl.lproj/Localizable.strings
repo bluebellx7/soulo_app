@@ -12,6 +12,8 @@
 "no_results" = "Brak wyników";
 "clipboard_detected" = "Wykryto zawartość schowka";
 "clipboard_tap_to_search" = "Kliknij Szukaj, aby skorzystać ze schowka";
+"clipboard_prompt" = "Podpowiedź ze schowka";
+"clipboard_prompt_description" = "Pokazuje podpowiedź wyszukiwania na ekranie początkowym po wykryciu nowej zawartości schowka.";
 "region_china" = "Chiny";
 "region_international" = "Międzynarodowy";
 "region_japan" = "Japonia";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Zablokowane witryny";
 "extension_diagnostics" = "Zgodność";
 "extension_review_access" = "Wybierz uprawnienia i witryny dostępne dla tego rozszerzenia.";
+"extension_run_in_private" = "Uruchamiaj w trybie prywatnym";
+"extension_run_in_private_help" = "Po włączeniu rozszerzenie może uzyskać dostęp do prywatnych kart zgodnie ze swoimi uprawnieniami.";
 "extension_limit_commands" = "Skróty klawiszowe rozszerzeń są niedostępne w iOS.";
 "extension_limit_notifications" = "Powiadomienia mogą być wyświetlane, ale zdarzenia kliknięcia i zamknięcia nie są obsługiwane.";
 "extension_limit_offscreen" = "Dokumenty poza ekranem podlegają ograniczeniom iOS; niektóre funkcje mogą być niedostępne.";

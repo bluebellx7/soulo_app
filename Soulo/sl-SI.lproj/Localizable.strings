@@ -12,6 +12,8 @@
 "no_results" = "Ni rezultatov";
 "clipboard_detected" = "Zaznana vsebina odložišča";
 "clipboard_tap_to_search" = "Tapnite Iskanje za uporabo odložišča";
+"clipboard_prompt" = "Namig odložišča";
+"clipboard_prompt_description" = "Na začetnem zaslonu prikaže namig za iskanje, ko zazna novo vsebino odložišča.";
 "region_china" = "Kitajska";
 "region_international" = "Mednarodni";
 "region_japan" = "Japonska";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Blokirana spletna mesta";
 "extension_diagnostics" = "Združljivost";
 "extension_review_access" = "Izberite dovoljenja in spletna mesta, do katerih lahko dostopa ta razširitev.";
+"extension_run_in_private" = "Zaženi v zasebnem brskanju";
+"extension_run_in_private_help" = "Ko je možnost vklopljena, lahko razširitev dostopa do zasebnih zavihkov v skladu s svojimi dovoljenji.";
 "extension_limit_commands" = "Bližnjice na tipkovnici za razširitve v sistemu iOS niso na voljo.";
 "extension_limit_notifications" = "Obvestila je mogoče prikazati, dogodki klika in zapiranja pa niso podprti.";
 "extension_limit_offscreen" = "Za dokumente zunaj zaslona veljajo omejitve sistema iOS; nekatere funkcije morda niso na voljo.";

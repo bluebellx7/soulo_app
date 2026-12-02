@@ -157,6 +157,7 @@
 "manual_ad_footer" = "ルールはこのデバイスに保存され、広告ブロックとサイトの許可リストに従います。ルールを削除するには、ここで項目を復元します。";
 "manual_ad_error" = "エリアを保存できませんでした。変わってしまったかもしれません。もう一度マークしてみてください。";
 "extension_builtin_tools" = "内蔵ツール";
+"extensions_reorder" = "拡張機能を並べ替え";
 "reader_builtin_description" = "Web ページのスクリプト コマンドから Reader にアクセスするにはオンにします。";
 "show_top_tab_bar" = "トップタブバーを表示";
 "top_tab_bar_hint" = "複数のタブが開いている場合にのみ表示されます。";
@@ -321,6 +322,7 @@
 "image_view_full" = "画像を見る";
 "video_tools" = "ビデオツール";
 "episodes" = "エピソード";
+"video_next_episode" = "次の話";
 "episodes_source" = "ソース";
 "episodes_ascending" = "昇順";
 "episodes_descending" = "降順";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "すべての選択を解除";
 "torrent_peers" = "%d ピア";
 "torrent_peer_counts" = "接続済み %d/%d · シード %d";
+"torrent_speed_hint" = "ピアの検索中、シードが少ない場合、またはアップロード速度やネットワークに制限がある場合、BTのダウンロードが遅くなったり止まったりすることがあります。";
 "torrent_duplicate" = "この torrent はすでにダウンロードにあります。";
 "torrent_task_limit" = "タスクを追加する前に、いくつかのダウンロード レコードを削除してください。";
 "torrent_save_error" = "タスクを保存できません。利用可能なストレージを確認して、再試行してください。";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "ぼかしの強さ";
 
 "home_quick_search_guide" = "ホーム画面でキーワードを入力し、プラットフォームを選んでから、キーボードの「検索」をタップします。";
-"auto_hide_platform_bar_hint" = "現在のプラットフォームグループに含まれないサイトではバーを非表示にします。グループ内のプラットフォームに戻ると再表示します。";
+"auto_hide_platform_bar_hint" = "「非表示にしないサイト」に含まれないサイトではバーを非表示にし、リスト内のサイトでは再表示します。";
+"platform_bar_never_hide_on" = "非表示にしないサイト";
+"platform_bar_search_engines" = "検索エンジン";
+"platform_bar_add_domain" = "ドメインを追加";
+"platform_bar_domain_invalid" = "example.com のような有効なドメインを入力してください。";
 
 "ad_subscription_add" = "フィルタを追加";
 "ad_subscription_name" = "名前";
@@ -638,3 +645,5 @@
 "music_queue" = "プレイリスト";
 "music_previous_track" = "前の曲";
 "music_next_track" = "次の曲";
+"video_skip_hls_ads" = "M3U8の挿入広告をフィルタ";
+"video_skip_hls_ads_desc" = "Souloプレーヤーで検出された挿入広告をスキップします。";

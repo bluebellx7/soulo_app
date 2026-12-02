@@ -516,7 +516,7 @@ final class WebResourceDownloadService {
         }
     }
 
-    static func referrerHeader(pageURL: URL, resourceURL: URL) -> String? {
+    static func referrerHeader(pageURL: URL, resourceURL: URL, sameOriginOnly: Bool = false) -> String? {
         guard let pageScheme = pageURL.scheme?.lowercased(),
               ["http", "https"].contains(pageScheme),
               let pageHost = pageURL.host?.lowercased(),
@@ -532,10 +532,12 @@ final class WebResourceDownloadService {
 
         let isSameOrigin = pageScheme == resourceScheme
             && pageHost == resourceHost
-            && pageURL.port == resourceURL.port
+            && (pageURL.port ?? (pageScheme == "https" ? 443 : 80))
+                == (resourceURL.port ?? (resourceScheme == "https" ? 443 : 80))
         if isSameOrigin {
             return pageURL.absoluteString
         }
+        guard !sameOriginOnly else { return nil }
 
         var components = URLComponents()
         components.scheme = pageScheme

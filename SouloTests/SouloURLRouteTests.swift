@@ -92,6 +92,18 @@ final class SouloURLRouteTests: XCTestCase {
         }
     }
 
+    func testDirectHLSAdFilteringRequiresAKnownHostAndAPlaylistResponse() throws {
+        let url = try XCTUnwrap(URL(string: "https://v.fengbao14.com/video/baxian/index.m3u8"))
+        let other = try XCTUnwrap(URL(string: "https://example.org/index.m3u8"))
+        func response(_ url: URL, _ status: Int, _ mime: String) throws -> HTTPURLResponse {
+            try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": mime]))
+        }
+        XCTAssertEqual(BrowserDirectMediaPolicy.hlsAdResource(for: try response(url, 200, "application/vnd.apple.mpegurl"))?.delivery, .hls)
+        XCTAssertNil(BrowserDirectMediaPolicy.hlsAdResource(for: try response(url, 200, "text/html")))
+        XCTAssertNil(BrowserDirectMediaPolicy.hlsAdResource(for: try response(url, 403, "application/vnd.apple.mpegurl")))
+        XCTAssertNil(BrowserDirectMediaPolicy.hlsAdResource(for: try response(other, 200, "application/vnd.apple.mpegurl")))
+    }
+
     func testInvalidAndReservedRoutesDoNotNavigateOrDownload() throws {
         for source in ["file:///etc/hosts", "javascript:alert(1)", "soulo://action", "soulo://open", "soulo://download", "soulo://download?url=file%3A%2F%2F%2Fetc%2Fhosts", "soulo://open?url=javascript%3Aalert(1)", "soulo://open?url=https%3A%2F%2F", "soulo://download?url=not-a-url", "soulo://file:///example"] {
             XCTAssertNil(SouloURLRoute.parse(try XCTUnwrap(URL(string: source))), source)

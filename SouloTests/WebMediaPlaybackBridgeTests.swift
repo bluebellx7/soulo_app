@@ -281,6 +281,7 @@ import UIKit
         let model = WebViewModel()
         let coordinator = WebViewRepresentable.Coordinator(viewModel:model)
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
         let controller = config.userContentController
         controller.add(coordinator,contentWorld:WebVideoOrientationRuntime.world,name:WebVideoOrientationRuntime.handler)
         controller.addUserScript(WKUserScript(source:WebVideoOrientationRuntime.script(),injectionTime:.atDocumentEnd,
@@ -300,21 +301,38 @@ import UIKit
             controller.removeScriptMessageHandler(forName:WebVideoOrientationRuntime.handler,contentWorld:WebVideoOrientationRuntime.world)
             model.releaseWebViewRuntime();window.isHidden=true;window.rootViewController=nil;previous?.makeKeyAndVisible()
         }
-        web.loadHTMLString("<body style='margin:0'><iframe style='width:100%;height:600px;border:0' srcdoc=\"<video style='width:100%;height:300px'></video>\"></iframe></body>",baseURL:URL(string:"https://media.test/"))
-        for _ in 0..<120 where model.mediaFrameInfos.isEmpty { try await Task.sleep(for:.milliseconds(25)) }
+        web.loadHTMLString("""
+        <body style='margin:0'><iframe style='width:min(100%,350px);height:420px;border:0'
+          srcdoc="<body style='margin:0'><video style='width:100%;height:250px'></video>"></iframe></body>
+        """, baseURL: URL(string: "https://embedded-zoom-fixture.test/"))
+        for _ in 0..<120 where model.mediaFrameInfos.isEmpty { try await Task.sleep(for: .milliseconds(25)) }
         let frame = try XCTUnwrap(model.mediaFrameInfos.first)
-        for (factor,zoom) in [(1.0,1.0),(1.5,1.0),(1.0,1.5),(1.0,0.5)] {
+        let childGeometry = """
+        (() => {
+          const scale = window.__souloOverlayControls.metrics().scale;
+          const toggle = document.querySelector('[data-video-toggle]');
+          return {scale, width:(toggle?.getBoundingClientRect().width ?? 0)*scale};
+        })()
+        """
+        for (factor, zoom) in [(1.0, 1.0), (1.5, 1.0), (1.0, 1.5), (1.0, 0.5)] {
             model.setPageZoom(zoom)
-            if factor != 1 { web.scrollView.setZoomScale(web.scrollView.zoomScale*factor,animated:false) }
+            if factor != 1 { web.scrollView.setZoomScale(web.scrollView.zoomScale * factor, animated: false) }
             coordinator.scrollViewDidZoom(web.scrollView)
-            try await Task.sleep(for:.milliseconds(350))
-            let values = try await web.evaluateCompatibleJavaScript("""
-            (()=>{const m=window.__souloOverlayControls.metrics(),r=document.querySelector('[data-video-toggle]').getBoundingClientRect();return {scale:m.scale,width:r.width*m.scale}})()
-            """,in:frame,contentWorld:WebVideoOrientationRuntime.world) as? [String:Double]
-            let parentValue = try await web.evaluateJavaScript("visualViewport.scale")
-            let parentScale = try XCTUnwrap(parentValue as? Double)*zoom
-            XCTAssertEqual(try XCTUnwrap(values?["scale"]),parentScale,accuracy:0.01)
-            XCTAssertEqual(try XCTUnwrap(values?["width"]),40,accuracy:0.8)
+            var parentScale = 0.0, childScale = 0.0, width = 0.0
+            // The scale message and the child frame's animation frame can land on different ticks.
+            for _ in 0..<60 {
+                let parentValue = try await web.evaluateJavaScript("visualViewport.scale")
+                parentScale = try XCTUnwrap(parentValue as? Double) * zoom
+                let values = try await web.evaluateCompatibleJavaScript(childGeometry, in: frame,
+                    contentWorld: WebVideoOrientationRuntime.world) as? [String: Double]
+                childScale = try XCTUnwrap(values?["scale"])
+                width = try XCTUnwrap(values?["width"])
+                if abs(childScale - parentScale) <= 0.01, abs(width - 40) <= 0.8 { break }
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            let step = "Pinch factor \(factor), page zoom \(zoom)"
+            XCTAssertEqual(childScale, parentScale, accuracy: 0.01, step)
+            XCTAssertEqual(width, 40, accuracy: 0.8, step)
         }
     }
 

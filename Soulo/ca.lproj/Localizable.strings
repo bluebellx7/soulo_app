@@ -12,6 +12,8 @@
 "no_results" = "Sense resultats";
 "clipboard_detected" = "S'ha detectat contingut del porta-retalls";
 "clipboard_tap_to_search" = "Toqueu Cerca per utilitzar el porta-retalls";
+"clipboard_prompt" = "Avís del porta-retalls";
+"clipboard_prompt_description" = "Mostra un suggeriment de cerca a la pantalla d’inici quan es detecta contingut nou al porta-retalls.";
 "region_china" = "Xina";
 "region_international" = "Internacional";
 "region_japan" = "Japó";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Llocs bloquejats";
 "extension_diagnostics" = "Compatibilitat";
 "extension_review_access" = "Tria els permisos i els llocs web als quals pot accedir aquesta extensió.";
+"extension_run_in_private" = "Executa en navegació privada";
+"extension_run_in_private_help" = "Si ho actives, l’extensió pot accedir a les pestanyes privades segons els seus permisos.";
 "extension_limit_commands" = "Les dreceres de teclat de les extensions no estan disponibles a iOS.";
 "extension_limit_notifications" = "Es poden mostrar notificacions, però no s’admeten els esdeveniments de clic i tancament.";
 "extension_limit_offscreen" = "Els documents fora de pantalla estan subjectes als límits d’iOS; algunes funcions poden no estar disponibles.";

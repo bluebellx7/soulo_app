@@ -8,6 +8,14 @@ struct WebExtensionAccess: Codable, Equatable {
     var deniedPermissions: [String: Date] = [:]
     var deniedSites: [String: Date] = [:]
     var blockedHosts: Set<String> = []
+    // Older records have no private browsing grant.
+    var privateBrowsingAllowed: Bool? = nil
+
+    var allowsPrivateBrowsing: Bool { privateBrowsingAllowed == true }
+
+    static func supportsPrivateBrowsing(manifest: [String: Any]) -> Bool {
+        (manifest["incognito"] as? String) != "not_allowed"
+    }
 
     static func requested(permissions: [String], sites: [String]) -> Self {
         Self(permissions: Dictionary(permissions.map { ($0, .distantFuture) }, uniquingKeysWith: { a, _ in a }),
@@ -98,6 +106,7 @@ struct WebExtensionInstallPreview: Identifiable {
     let replacingResourceName: String?
     var verifiedStoreIdentifier: String? = nil
     var access: WebExtensionAccess
+    var supportsPrivateBrowsing = true
 }
 
 enum WebExtensionPackageIdentity {

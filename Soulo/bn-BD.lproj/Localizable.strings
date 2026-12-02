@@ -12,6 +12,8 @@
 "no_results" = "কোন ফলাফল নেই";
 "clipboard_detected" = "ক্লিপবোর্ড সামগ্রী সনাক্ত করা হয়েছে৷";
 "clipboard_tap_to_search" = "ক্লিপবোর্ড ব্যবহার করতে অনুসন্ধানে আলতো চাপুন";
+"clipboard_prompt" = "ক্লিপবোর্ডের ইঙ্গিত";
+"clipboard_prompt_description" = "ক্লিপবোর্ডে নতুন বিষয়বস্তু পাওয়া গেলে হোম স্ক্রিনে অনুসন্ধানের ইঙ্গিত দেখান।";
 "region_china" = "চীন";
 "region_international" = "আন্তর্জাতিক";
 "region_japan" = "জাপান";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "ব্লক করা ওয়েবসাইট";
 "extension_diagnostics" = "সামঞ্জস্য";
 "extension_review_access" = "এই এক্সটেনশন কোন অনুমতি ও ওয়েবসাইট ব্যবহার করতে পারবে তা বেছে নিন।";
+"extension_run_in_private" = "ব্যক্তিগত ব্রাউজিংয়ে চালান";
+"extension_run_in_private_help" = "চালু থাকলে এক্সটেনশনটি তার অনুমতি অনুযায়ী ব্যক্তিগত ট্যাব অ্যাক্সেস করতে পারবে।";
 "extension_limit_commands" = "iOS-এ এক্সটেনশনের কীবোর্ড শর্টকাট উপলব্ধ নয়।";
 "extension_limit_notifications" = "বিজ্ঞপ্তি দেখানো যায়, তবে ক্লিক ও বন্ধ করার ইভেন্ট সমর্থিত নয়।";
 "extension_limit_offscreen" = "অফস্ক্রিন ডকুমেন্ট iOS-এর সীমাবদ্ধতার অধীন; কিছু বৈশিষ্ট্য অনুপলব্ধ হতে পারে।";

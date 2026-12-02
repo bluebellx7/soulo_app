@@ -12,6 +12,8 @@
 "no_results" = "결과 없음";
 "clipboard_detected" = "클립보드 내용이 감지되었습니다";
 "clipboard_tap_to_search" = "클립보드를 사용하려면 검색을 탭하세요.";
+"clipboard_prompt" = "클립보드 알림";
+"clipboard_prompt_description" = "새 클립보드 내용이 감지되면 홈 화면에 검색 안내를 표시합니다.";
 "region_china" = "중국";
 "region_international" = "인터내셔널";
 "region_japan" = "일본";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "차단된 웹사이트";
 "extension_diagnostics" = "호환성";
 "extension_review_access" = "이 확장 프로그램에 허용할 권한과 웹사이트를 선택하세요.";
+"extension_run_in_private" = "개인 정보 보호 모드에서 실행";
+"extension_run_in_private_help" = "켜면 확장 프로그램이 부여된 권한에 따라 비공개 탭에 접근할 수 있습니다.";
 "extension_limit_commands" = "iOS에서는 확장 프로그램의 키보드 단축키를 사용할 수 없습니다.";
 "extension_limit_notifications" = "알림은 표시할 수 있지만 클릭 및 닫기 이벤트는 지원하지 않습니다.";
 "extension_limit_offscreen" = "오프스크린 문서는 iOS 제한을 따르며 일부 기능을 사용하지 못할 수 있습니다.";

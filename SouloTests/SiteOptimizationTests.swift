@@ -104,6 +104,31 @@ final class SiteOptimizationTests: XCTestCase {
         XCTAssertEqual(styled as? Bool, false)
     }
 
+    func testSavedBaiduSourceRunsAtSelectedTimeInsideItsOriginalSiteScope() async throws {
+        let rule = try rule(), (defaults, name) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = SiteOptimizationSettings(defaults: defaults)
+        let source = rule.scriptRecord.source + "\ndocument.body.dataset.souloEdited = 'ready';"
+        try settings.saveScript(for: rule, name: "Edited Baidu", source: source,
+                                patterns: ["*://m.baidu.com/*"], injectionTime: .documentEnd)
+        let reopened = SiteOptimizationSettings(defaults: defaults)
+        XCTAssertEqual(reopened.script(for: rule).name, "Edited Baidu")
+        XCTAssertEqual(reopened.script(for: rule).source, source)
+        XCTAssertEqual(reopened.script(for: rule).matchPatterns, ["*://m.baidu.com/*"])
+        XCTAssertTrue(reopened.isEnabled(rule))
+        let web = WKWebView()
+        let controller = SiteOptimizationController(settings: reopened)
+        controller.synchronize(on: web, navigationEnabled: true) { _ in false }
+        defer { controller.detach() }
+        XCTAssertEqual(web.configuration.userContentController.userScripts.first?.injectionTime, .atDocumentEnd)
+        web.loadHTMLString(html, baseURL: URL(string: "https://m.baidu.com/s?word=edited"))
+        try await wait(web, "document.body.dataset.souloEdited === 'ready' && !!document.getElementById('soulo-baidu-search-style')")
+        web.loadHTMLString(html, baseURL: URL(string: "https://www.baidu.com/s?wd=other"))
+        try await wait(web, "location.hostname === 'www.baidu.com' && !!document.getElementById('draft')")
+        let ranOnExcludedSite = try await web.evaluateJavaScript("document.body.hasAttribute('data-soulo-edited')")
+        XCTAssertEqual(ranOnExcludedSite as? Bool, false)
+    }
+
     func testRuleStylesWithoutRewritingLinksAndCanRestoreWithoutReload() async throws {
         let rule = try rule(), (defaults, name) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: name) }

@@ -12,6 +12,8 @@
 "no_results" = "結果なし";
 "clipboard_detected" = "クリップボードの内容を検出しました";
 "clipboard_tap_to_search" = "クリップボードを使用するには「検索」をタップします";
+"clipboard_prompt" = "クリップボードの通知";
+"clipboard_prompt_description" = "クリップボードに新しい内容が見つかったときに、ホーム画面で検索を提案します。";
 "region_china" = "中国";
 "region_international" = "インターナショナル";
 "region_japan" = "日本";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "ブロックしたサイト";
 "extension_diagnostics" = "互換性";
 "extension_review_access" = "この拡張機能に許可する権限とウェブサイトを選択してください。";
+"extension_run_in_private" = "シークレットモードで実行";
+"extension_run_in_private_help" = "オンにすると、拡張機能は付与された権限に従ってシークレットタブにアクセスできます。";
 "extension_limit_commands" = "iOS では拡張機能のキーボードショートカットを利用できません。";
 "extension_limit_notifications" = "通知の表示は可能ですが、クリックと終了のイベントには対応していません。";
 "extension_limit_offscreen" = "オフスクリーンドキュメントにはiOSの制限が適用され、一部の機能が利用できない場合があります。";

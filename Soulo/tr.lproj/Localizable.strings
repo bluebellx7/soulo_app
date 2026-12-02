@@ -12,6 +12,8 @@
 "no_results" = "Sonuç Yok";
 "clipboard_detected" = "Pano içeriği algılandı";
 "clipboard_tap_to_search" = "Panoyu kullanmak için Ara'ya dokunun";
+"clipboard_prompt" = "Pano Önerisi";
+"clipboard_prompt_description" = "Panoda yeni içerik algılandığında ana ekranda bir arama önerisi gösterir.";
 "region_china" = "Çin";
 "region_international" = "Uluslararası";
 "region_japan" = "Japonya";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Engellenen siteler";
 "extension_diagnostics" = "Uyumluluk";
 "extension_review_access" = "Bu uzantının erişebileceği izinleri ve web sitelerini seçin.";
+"extension_run_in_private" = "Gizli gezinmede çalıştır";
+"extension_run_in_private_help" = "Etkinleştirildiğinde uzantı, verilen izinleri kapsamında gizli sekmelere erişebilir.";
 "extension_limit_commands" = "Uzantı klavye kısayolları iOS’te kullanılamaz.";
 "extension_limit_notifications" = "Bildirimler gösterilebilir, ancak tıklama ve kapatma olayları desteklenmez.";
 "extension_limit_offscreen" = "Ekran dışı belgeler iOS sınırlamalarına tabidir; bazı özellikler kullanılamayabilir.";

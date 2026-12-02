@@ -1,2 +1,3 @@
-Ispravili smo prebacivanje između grupa u brzom pretraživanju na početnom zaslonu i smanjili broj neočekivanih upita za lijepljenje na web-stranicama.
-Dodirnite platformu za pretraživanje na početnom zaslonu za trenutačnu pretragu. Poboljšani su preuzimanje videozapisa, prijelaz na cijeli zaslon i odziv adresne trake.
+Pratite napredak preuzimanja na zaključanom zaslonu i u Dynamic Islandu. Ispravljena je pogreška zbog koje se aplikacija mogla zatvoriti pri izvozu velikih HLS videozapisa u MP4.
+
+Pri prelasku na drugu epizodu reprodukcija trenutne epizode odmah se zaustavlja, a reproduktor prikazuje da se nova epizoda učitava.

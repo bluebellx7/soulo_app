@@ -30,12 +30,14 @@ struct PlatformManagementView: View {
     @State private var showPlatformRequestFeedback = false
     @State private var platformGuide: PlatformManagementGuide?
     @State private var showPlatformBarGuide = false
+    @State private var showNeverHideSites = false
+    @ObservedObject private var neverHideStore = PlatformBarNeverHideStore.shared
     @AppStorage(PlatformBarPreferences.visibilityKey) private var showPlatformBar = true
     @AppStorage("auto_hide_platform_bar") private var autoHidePlatformBar = false
-    @AppStorage("platform_management_layout") private var layoutRawValue = PlatformManagementLayout.list.rawValue
+    @AppStorage("platform_management_layout") private var layoutRawValue = PlatformManagementLayout.grid.rawValue
 
     private var layout: PlatformManagementLayout {
-        PlatformManagementLayout(rawValue: layoutRawValue) ?? .list
+        PlatformManagementLayout(rawValue: layoutRawValue) ?? .grid
     }
 
     // All sections: built-in regions + custom groups
@@ -93,6 +95,9 @@ struct PlatformManagementView: View {
         }
         .sheet(item: $platformGuide) { guide in
             PlatformManagementGuideSheet(guide: guide)
+        }
+        .sheet(isPresented: $showNeverHideSites) {
+            PlatformBarNeverHideSheet(sections: sections)
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -209,6 +214,7 @@ struct PlatformManagementView: View {
             sections: sections,
             autoHideControl: AnyView(autoHidePlatformToggle),
             autoHideEnabled: autoHidePlatformBar && showPlatformBar,
+            neverHideHosts: neverHideStore.hosts,
             hint: showPlatformBar ? ToolText.text("auto_hide_platform_bar_hint") : "",
             requestControl: AnyView(platformRequestButton),
             headerNames: sections.map { defaultSearch.engine(for: $0.scope).name },
@@ -246,6 +252,22 @@ struct PlatformManagementView: View {
                 ))
                 .frame(minHeight: 34)
                 .accessibilityIdentifier("platform.auto-hide-platforms")
+                if autoHidePlatformBar {
+                    Divider()
+                    Button { showNeverHideSites = true } label: {
+                        HStack(spacing: 8) {
+                            Text(ToolText.text("platform_bar_never_hide_on")).foregroundStyle(.primary)
+                            Spacer(minLength: 8)
+                            Text("\(neverHideStore.hosts.count)")
+                                .foregroundStyle(.secondary).lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 34).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("platform.never-hide-sites")
+                }
             }
             Divider()
             HomeQuickSearchToggle { platformGuide = .quickSearch }
@@ -514,6 +536,181 @@ private enum PlatformManagementGuide: String, Identifiable {
     }
 }
 
+/// Sites where the platform bar is never auto-hidden. Every row is exempt; swipe to remove it.
+/// Rows come from the default search engines, existing platforms, or a typed domain.
+private struct PlatformBarNeverHideSheet: View {
+    let sections: [GroupSection]
+    @ObservedObject private var store = PlatformBarNeverHideStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @State private var showInvalid = false
+
+    private var entries: [PlatformBarPreferences.NeverHideEntry] {
+        PlatformBarPreferences.neverHideEntries(
+            hosts: store.hosts, platforms: sections.flatMap(\.platforms),
+            engineName: { Self.name(of: $0) },
+            platformName: { LanguageManager.shared.localizedString($0.name) })
+    }
+
+    static func name(of engine: PlatformBarPreferences.SearchEngine) -> String {
+        engine.nameKey.map { LanguageManager.shared.localizedString($0) } ?? engine.name
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(ToolText.text("auto_hide_platform_bar_hint"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("platform.never-hide.hint")
+                }
+                .listRowBackground(Color.clear)
+                if !entries.isEmpty {
+                    Section {
+                        ForEach(entries) { entry in
+                            entryRow(entry)
+                                .swipeActions {
+                                    Button(role: .destructive) { store.remove(entry.hosts) } label: {
+                                        Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+                                    }
+                                }
+                        }
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        PlatformBarNeverHidePicker(sections: sections)
+                    } label: {
+                        Label(LanguageManager.shared.localizedString("add_existing"), systemImage: "arrow.right.circle.fill")
+                    }
+                    .accessibilityIdentifier("platform.never-hide.add-existing")
+                    domainField
+                    if showInvalid {
+                        Text(ToolText.text("platform_bar_domain_invalid"))
+                            .font(.footnote).foregroundStyle(.red)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(ToolText.text("platform_bar_never_hide_on"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(ToolText.text("done")) { dismiss() }
+                        .accessibilityIdentifier("platform.never-hide.done")
+                }
+            }
+        }
+        .accessibilityIdentifier("platform.never-hide.sheet")
+    }
+
+    private var domainField: some View {
+        HStack(spacing: 8) {
+            TextField("example.com", text: $draft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .submitLabel(.done)
+                .onSubmit(addDraft)
+                .onCompatibleChange(of: draft) { showInvalid = false }
+                .accessibilityIdentifier("platform.never-hide.domain-field")
+            Button(ToolText.text("platform_bar_add_domain"), action: addDraft)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("platform.never-hide.add")
+        }
+    }
+
+    private func entryRow(_ entry: PlatformBarPreferences.NeverHideEntry) -> some View {
+        HStack(spacing: 10) {
+            if let platform = entry.platform {
+                PlatformIconView(platform: platform, size: 20)
+            } else {
+                PlatformBarSiteIcon(name: entry.iconName)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title).lineLimit(1)
+                if let detail = entry.detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 34)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("platform.never-hide.entry." + entry.id)
+    }
+
+    private func addDraft() {
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if store.add(draft) { draft = ""; showInvalid = false } else { showInvalid = true }
+    }
+}
+
+private struct PlatformBarSiteIcon: View {
+    let name: String?
+    var body: some View {
+        if let name, UIImage(named: name) != nil {
+            Image(name).resizable().aspectRatio(contentMode: .fit)
+                .frame(width: 20, height: 20)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        } else {
+            Image(systemName: "globe").frame(width: 20, height: 20).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Adds search engines or any existing platform to the never-hide list. Rows already covered are dimmed.
+private struct PlatformBarNeverHidePicker: View {
+    let sections: [GroupSection]
+    @ObservedObject private var store = PlatformBarNeverHideStore.shared
+
+    var body: some View {
+        List {
+            Section(ToolText.text("platform_bar_search_engines")) {
+                ForEach(PlatformBarPreferences.defaultSearchEngines, id: \.name) { engine in
+                    row(title: PlatformBarNeverHideSheet.name(of: engine), hosts: Set(engine.hosts),
+                        id: "engine." + engine.name) { PlatformBarSiteIcon(name: engine.iconName) }
+                }
+            }
+            ForEach(sections) { section in
+                let rows = section.platforms.filter { !PlatformBarDomainPolicy.hosts(for: [$0]).isEmpty }
+                if !rows.isEmpty {
+                    Section(section.name) {
+                        ForEach(rows) { platform in
+                            row(title: LanguageManager.shared.localizedString(platform.name),
+                                hosts: PlatformBarDomainPolicy.hosts(for: [platform]),
+                                id: "platform." + platform.id.uuidString) { PlatformIconView(platform: platform, size: 20) }
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(LanguageManager.shared.localizedString("add_existing"))
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("platform.never-hide.picker")
+    }
+
+    private func row<Icon: View>(title: String, hosts: Set<String>, id: String,
+                                 @ViewBuilder icon: () -> Icon) -> some View {
+        let added = store.covers(hosts)
+        return Button { store.add(hosts: hosts) } label: {
+            HStack(spacing: 10) {
+                icon()
+                Text(title).foregroundStyle(added ? .secondary : .primary).lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: added ? "checkmark" : "plus.circle")
+                    .foregroundStyle(added ? Color.secondary : Color.themePrimary)
+            }
+            .frame(minHeight: 34).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(added)
+        .accessibilityIdentifier("platform.never-hide.pick." + id)
+    }
+}
+
 private struct PlatformManagementGuideSheet: View {
     let guide: PlatformManagementGuide
     @Environment(\.dismiss) private var dismiss
@@ -558,6 +755,7 @@ private struct PlatformNativeList: UIViewControllerRepresentable {
     let sections: [GroupSection]
     let autoHideControl: AnyView
     let autoHideEnabled: Bool
+    let neverHideHosts: [String]
     let hint: String
     let requestControl: AnyView
     let headerNames: [String]
@@ -573,7 +771,7 @@ private struct PlatformNativeList: UIViewControllerRepresentable {
 
     private var signature: Int {
         var hash = Hasher()
-        hash.combine(autoHideEnabled); hash.combine(hint); hash.combine(headerNames)
+        hash.combine(autoHideEnabled); hash.combine(neverHideHosts); hash.combine(hint); hash.combine(headerNames)
         for section in sections {
             hash.combine(section.id); hash.combine(section.name)
             for item in section.platforms {

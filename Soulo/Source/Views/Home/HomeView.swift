@@ -293,7 +293,10 @@ struct HomeView: View {
 
                 // Clipboard prompt
                 if searchVM.showClipboardPrompt {
-                    ClipboardPromptView(onSearch: { performSearch() })
+                    ClipboardPromptView(onSearch: { performSearch() }, onOpenSettings: {
+                        searchVM.dismissClipboard()
+                        homeToolbarDestination = .privacy
+                    })
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .zIndex(100)
                 }

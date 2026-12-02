@@ -6,6 +6,10 @@ enum VideoPlaybackPreferences {
     static func takesOverWebPlayers(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: takesOverWebPlayersKey)
     }
+    static let skipsHLSAdsKey = "video.skipsHLSAds"
+    static func skipsHLSAds(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: skipsHLSAdsKey)
+    }
     static let showsToolsKey = "video.showsWebTools"
     static let holdSpeedKey = "video.holdSpeed"
     static let showsEpisodeDockKey = "video.showsEpisodeDock"

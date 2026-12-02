@@ -2,6 +2,7 @@ import SwiftUI
 
 struct VideoSettingsView: View {
     @AppStorage(VideoPlaybackPreferences.takesOverWebPlayersKey) private var takesOverWebPlayers = false
+    @AppStorage(VideoPlaybackPreferences.skipsHLSAdsKey) private var skipsHLSAds = false
     @AppStorage(VideoPlaybackPreferences.showsToolsKey) private var showsTools = true
     @AppStorage(VideoPlaybackPreferences.holdSpeedKey) private var holdSpeed = 2.0
     @AppStorage(VideoPlaybackPreferences.showsEpisodeDockKey) private var showsEpisodeDock = true
@@ -13,6 +14,12 @@ struct VideoSettingsView: View {
                     .accessibilityIdentifier("video-settings.takeover")
             } footer: {
                 Text(FeatureText.text("Only takes over website fullscreen. Extension players stay independent."))
+            }
+            Section {
+                Toggle(ToolText.text("video_skip_hls_ads"), isOn: $skipsHLSAds)
+                    .accessibilityIdentifier("video-settings.skip-hls-ads")
+            } footer: {
+                Text(ToolText.text("video_skip_hls_ads_desc"))
             }
             Section {
                 Toggle(ToolText.text("video_show_tools"), isOn: $showsTools)

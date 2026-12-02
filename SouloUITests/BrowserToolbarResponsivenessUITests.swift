@@ -14,11 +14,43 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         UIPasteboard.general.string = "https://example.com/clipboard-performance-qa"
         app.activate()
-        let preview = app.staticTexts["clipboard.preview"]
-        XCTAssertTrue(preview.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertFalse(preview.label.contains("clipboard-performance-qa"), "Automatic detection must not read the copied text")
+        let notice = app.staticTexts["clipboard.notice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(notice.label.contains("clipboard-performance-qa"), "The automatic hint must not expose clipboard text")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCTAssertFalse(springboard.alerts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS[c] %@", "粘贴", "paste")).firstMatch.exists)
+
+        let settings = app.buttons["clipboard.settings"]
+        let search = app.buttons["clipboard.search"]
+        XCTAssertEqual(settings.label, "Settings")
+        XCTAssertTrue(settings.isHittable)
+        XCTAssertTrue(search.isHittable)
+        XCTAssertFalse(settings.frame.intersects(search.frame))
+        tap(app.buttons["clipboard.dismiss"])
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 3))
+    }
+
+    func testClipboardPromptShortcutOpensPrivacyAndDisablesFurtherPrompts() throws {
+        XCUIDevice.shared.press(.home)
+        UIPasteboard.general.string = "https://example.com/clipboard-preference-before"
+        app.activate()
+        tap(app.buttons["clipboard.settings"])
+        let toggle = app.switches["privacy.clipboardPrompt"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        tap(app.navigationBars.buttons["Done"].firstMatch)
+
+        app.terminate()
+        UIPasteboard.general.string = "https://example.com/clipboard-preference-after"
+        app.launch()
+        XCTAssertTrue(app.otherElements["home.search.field"].waitForExistence(timeout: 5))
+        let clipboardHint = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.app.staticTexts["clipboard.notice"].exists
+        }, object: nil)
+        clipboardHint.isInverted = true
+        XCTAssertEqual(XCTWaiter.wait(for: [clipboardHint], timeout: 2), .completed)
     }
 
     override func setUpWithError() throws {
@@ -138,6 +170,46 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCTAssertTrue(web.staticTexts["Still responsive"].firstMatch.waitForExistence(timeout: 3))
         tap(web.links["Open another result"].firstMatch)
         XCTAssertTrue(web.staticTexts["Second page"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func testToolbarCompactsWhileFixedPageControlsStayAboveIt() throws {
+        try checkToolbarWithFixedPageControl(path: "fixed-bottom-control")
+    }
+
+    func testToolbarCompactsWhenThePageScrollsInsideAViewportHeightContainer() throws {
+        try checkToolbarWithFixedPageControl(path: "nested-scroll-control")
+    }
+
+    func testDefaultToolbarKeepsFixedBannerAboveExpandedAndCompactChrome() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Requires native obscured content insets") }
+        try checkToolbarWithFixedPageControl(path: "fixed-banner", keepPageAboveToolbar: false)
+    }
+
+    private func checkToolbarWithFixedPageControl(path: String, keepPageAboveToolbar: Bool = true) throws {
+        app.terminate()
+        app.launchArguments += ["-keep_page_above_toolbar", keepPageAboveToolbar ? "YES" : "NO"]
+        app.launch()
+        try open(path)
+
+        let web = app.webViews.firstMatch
+        let pageControl = web.buttons["Bottom page control"].firstMatch
+        let fullToolbar = app.buttons["browser.tabs"].firstMatch
+        let compactToolbar = app.buttons["browser.toolbar.compact"].firstMatch
+        XCTAssertTrue(pageControl.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(fullToolbar.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(pageControl.frame.maxY, fullToolbar.frame.minY)
+
+        web.swipeUp(velocity: .slow)
+        XCTAssertTrue(compactToolbar.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(fullToolbar.waitForNonExistence(timeout: 3))
+        XCTAssertLessThanOrEqual(pageControl.frame.maxY, compactToolbar.frame.minY)
+        tap(pageControl)
+        XCTAssertTrue(web.buttons["Page control tapped"].firstMatch.waitForExistence(timeout: 3))
+
+        web.swipeDown(velocity: .slow)
+        XCTAssertTrue(fullToolbar.waitForExistence(timeout: 5))
+        XCTAssertTrue(compactToolbar.waitForNonExistence(timeout: 3))
+        XCTAssertLessThanOrEqual(web.buttons["Page control tapped"].firstMatch.frame.maxY, fullToolbar.frame.minY)
     }
 
     func testOneBackLeavesPlayerAfterTwoTrustedFrameNavigations() throws {
@@ -889,6 +961,19 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
                     <p id='status'>Ready</p></body>
                     """ }
                 else if path == "/second" { body = "<html><body><p>Second page</p></body></html>" }
+                else if ["/fixed-bottom-control", "/nested-scroll-control", "/fixed-banner"].contains(path) { body = """
+                    <!doctype html><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>
+                    <style>
+                      body{margin:0;font:20px system-ui;background:#10181e;color:white}
+                      main h1{min-height:4000px;margin:0}
+                      \(path == "/nested-scroll-control" ? "html,body{overflow:hidden;height:100%} main{height:100dvh;overflow-y:auto}" : "")
+                      aside{position:fixed;top:0;left:0;width:100%;height:100vh;pointer-events:none}
+                      \(path == "/fixed-banner" ? "aside{top:auto;bottom:0;height:44px}" : "")
+                      button{position:absolute;bottom:0;left:0;width:100%;height:44px;pointer-events:auto}
+                    </style>
+                    <main><h1>Scrollable page</h1></main>
+                    <aside><button type='button' onclick="this.textContent='Page control tapped'">Bottom page control</button></aside>
+                    """ }
                 else if path == "/interactive-source" { body = """
                     <meta name='viewport' content='width=device-width,initial-scale=1'>
                     <h1>Search results</h1><a href='/never-commits' style='font:24px system-ui'>Open slow result</a>

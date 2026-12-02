@@ -62,8 +62,13 @@ final class BrowserUIPreferencesTests: XCTestCase {
             .safariCompatibility, .openDefaultBrowser, .history, .restoreTab, .privateBrowsing, .editAddress] {
             service.save(actions: [action, .back, .tabs, .more], addressAction: action)
             let restored = BrowserToolbarConfigurationService(defaults: defaults)
-            XCTAssertEqual(restored.actions.first, action == .books ? .files : action)
-            XCTAssertEqual(restored.addressAction, action == .books ? .files : action)
+            let expected: BrowserToolbarAction = switch action {
+            case .books: .files
+            case .summarize: .none
+            default: action
+            }
+            XCTAssertEqual(restored.actions.first, expected)
+            XCTAssertEqual(restored.addressAction, expected)
             XCTAssertFalse(action.localizedTitle.isEmpty)
             XCTAssertNotEqual(action.localizedTitle, action.titleKey)
         }

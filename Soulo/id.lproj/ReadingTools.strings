@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Aturan disimpan di perangkat ini dan mengikuti Blok Iklan dan daftar situs yang diizinkan. Pulihkan item di sini untuk menghapus aturannya.";
 "manual_ad_error" = "Daerah tersebut tidak dapat diselamatkan. Ini mungkin telah berubah. Coba tandai lagi.";
 "extension_builtin_tools" = "Alat Bawaan";
+"extensions_reorder" = "Atur ulang urutan ekstensi";
 "reader_builtin_description" = "Aktifkan untuk mengakses Pembaca dari Perintah Skrip di halaman web.";
 "show_top_tab_bar" = "Tampilkan Bilah Tab Atas";
 "top_tab_bar_hint" = "Hanya muncul bila lebih dari satu tab terbuka.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Lihat Gambar";
 "video_tools" = "Alat video";
 "episodes" = "Episode";
+"video_next_episode" = "Episode berikutnya";
 "episodes_source" = "Sumber";
 "episodes_ascending" = "Naik";
 "episodes_descending" = "Menurun";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Batalkan pilihan Semua";
 "torrent_peers" = "%d rekan";
 "torrent_peer_counts" = "Terhubung %d/%d · Seeder %d";
+"torrent_speed_hint" = "Unduhan BT bisa melambat atau terhenti saat mencari peer, ketika seeder sedikit, atau jika unggahan atau jaringan dibatasi.";
 "torrent_duplicate" = "Torrent ini sudah ada di Unduhan.";
 "torrent_task_limit" = "Hapus beberapa catatan unduhan sebelum menambahkan lebih banyak tugas.";
 "torrent_save_error" = "Tidak dapat menyimpan tugas. Periksa penyimpanan yang tersedia dan coba lagi.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Kekuatan Buram";
 
 "home_quick_search_guide" = "Masukkan kata kunci di beranda, pilih platform, lalu ketuk Cari di papan ketik.";
-"auto_hide_platform_bar_hint" = "Bilah disembunyikan di situs di luar grup platform saat ini. Bilah muncul kembali saat Anda kembali ke platform dalam grup.";
+"auto_hide_platform_bar_hint" = "Bilah disembunyikan di situs yang tidak ada di “Jangan Sembunyikan di” dan muncul lagi di situs dalam daftar.";
+"platform_bar_never_hide_on" = "Jangan Sembunyikan di";
+"platform_bar_search_engines" = "Mesin Pencari";
+"platform_bar_add_domain" = "Tambah Domain";
+"platform_bar_domain_invalid" = "Masukkan domain yang valid, misalnya example.com.";
 
 "ad_subscription_add" = "Tambah daftar filter";
 "ad_subscription_name" = "Nama";
@@ -639,3 +646,5 @@
 "music_queue" = "Daftar putar";
 "music_previous_track" = "Lagu sebelumnya";
 "music_next_track" = "Lagu berikutnya";
+"video_skip_hls_ads" = "Filter jeda iklan M3U8";
+"video_skip_hls_ads_desc" = "Lewati jeda iklan yang terdeteksi di pemutar Soulo.";

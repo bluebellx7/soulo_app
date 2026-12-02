@@ -12,6 +12,8 @@
 "no_results" = "Niciun rezultat";
 "clipboard_detected" = "Conținut din clipboard detectat";
 "clipboard_tap_to_search" = "Atingeți Căutare pentru a utiliza clipboard";
+"clipboard_prompt" = "Sugestie din clipboard";
+"clipboard_prompt_description" = "Afișează o sugestie de căutare pe ecranul principal când este detectat conținut nou în clipboard.";
 "region_china" = "China";
 "region_international" = "Internațional";
 "region_japan" = "Japonia";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Site-uri blocate";
 "extension_diagnostics" = "Compatibilitate";
 "extension_review_access" = "Alege permisiunile și site-urile pe care le poate accesa această extensie.";
+"extension_run_in_private" = "Rulează în navigarea privată";
+"extension_run_in_private_help" = "Când opțiunea este activată, extensia poate accesa filele private conform permisiunilor sale.";
 "extension_limit_commands" = "Scurtăturile de tastatură ale extensiilor nu sunt disponibile pe iOS.";
 "extension_limit_notifications" = "Notificările pot fi afișate, dar evenimentele de clic și închidere nu sunt acceptate.";
 "extension_limit_offscreen" = "Documentele din afara ecranului sunt supuse limitelor iOS; unele funcții pot fi indisponibile.";

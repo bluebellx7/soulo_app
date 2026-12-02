@@ -611,8 +611,9 @@ private final class HLSMP4Transmuxer {
 
 /// Read PAT/PMT sections before accepting a segment. Unknown audio/video codecs
 /// must fail instead of quietly exporting a silent or incomplete movie.
-private struct MPEGTSExportFormats {
-    private var remainder = Data(), sections: [Int: Data] = [:], pids = Set<Int>()
+struct MPEGTSExportFormats {
+    private(set) var remainder = Data()
+    private var sections: [Int: Data] = [:], pids = Set<Int>()
     private(set) var hasVideo = false, hasAudio = false
 
     mutating func append(_ data: Data) throws {
@@ -646,7 +647,9 @@ private struct MPEGTSExportFormats {
                 try consume(pid)
             }
         }
-        remainder.removeFirst(count * 188)
+        // Rebase the partial packet. Data.removeFirst can retain the consumed offset
+        // and backing storage, causing long exports to fail on a later append.
+        remainder = Data(buffer.suffix(buffer.count % 188))
     }
 
     private mutating func consume(_ pid: Int) throws {

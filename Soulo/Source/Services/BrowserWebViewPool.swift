@@ -8,11 +8,11 @@ import WebKit
 final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
     static let shared = BrowserWebViewPool(allowsWarmupInMode: supportsSpeculativeWarmup)
 
-    static func supportsSpeculativeWarmup(isIncognito: Bool) -> Bool {
+    static func supportsSpeculativeWarmup(isIncognito _: Bool) -> Bool {
         // On iOS 18, an already prewarmed, detached WebView sharing the
         // extension controller can stall background startup even after release.
         guard #available(iOS 18.4, *), ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 18 else { return true }
-        return isIncognito || !BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled
+        return !BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled
     }
 
     private(set) var preparedWebView: AccessibleWebView?
@@ -181,8 +181,7 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
         } else {
             configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = isIncognito ? .nonPersistent() : .default()
-            if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
-               !isIncognito, #available(iOS 18.4, *) {
+            if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled, #available(iOS 18.4, *) {
                 NativeWebExtensionRuntime.shared.apply(to: configuration)
             }
         }

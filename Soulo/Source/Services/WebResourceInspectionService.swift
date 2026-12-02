@@ -143,12 +143,13 @@ enum WebResourceInspectionService {
         guard let raw = result["url"],
               let url = URL(string: raw),
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return .init(target: nil, hasInlineVideo: false) }
-        WebMediaManifestCache.rememberPolicy(result["referrerPolicy"], urls: [url], webView: webView)
         let delivery = WebMediaResource.Delivery(rawValue: result["delivery"] ?? "") ?? .direct
         let declaredReferrer = result["referrer"].flatMap(URL.init(string:))
         let frameURL = ["http", "https"].contains(declaredReferrer?.scheme?.lowercased() ?? "") ? declaredReferrer : frame?.requestURL
         let sourcePageURL = ["http", "https"].contains(frameURL?.scheme?.lowercased() ?? "")
             ? frameURL : webView.url
+        WebMediaManifestCache.rememberPolicy(result["referrerPolicy"], urls: [url], webView: webView,
+                                            sourcePageURL: sourcePageURL)
         return .init(target: (WebMediaResource(
             kind: .video, url: url, title: webView.title ?? "", posterURL: nil,
             delivery: delivery, sourcePageURL: sourcePageURL
@@ -370,7 +371,9 @@ enum WebResourceInspectionService {
         }
         WebMediaManifestCache.remember(dictionary["hlsManifests"] as? [String: String] ?? [:], webView: webView)
         var snapshot = WebResourceSnapshot(dictionary: dictionary)
-        WebMediaManifestCache.rememberPolicy(dictionary["referrerPolicy"] as? String, urls: snapshot.videos.map(\.url), webView: webView)
+        WebMediaManifestCache.rememberPolicy(dictionary["referrerPolicy"] as? String,
+                                            urls: (snapshot.videos + snapshot.audio).map(\.url),
+                                            webView: webView, sourcePageURL: snapshot.pageURL)
         for frame in frames.prefix(16) {
             guard let value = try? await webView.evaluateCompatibleJavaScript(
                 extractionScript,
@@ -379,7 +382,9 @@ enum WebResourceInspectionService {
             ), let dictionary = value as? [String: Any] else { continue }
             WebMediaManifestCache.remember(dictionary["hlsManifests"] as? [String: String] ?? [:], webView: webView)
             let frameSnapshot = WebResourceSnapshot(dictionary: dictionary)
-            WebMediaManifestCache.rememberPolicy(dictionary["referrerPolicy"] as? String, urls: frameSnapshot.videos.map(\.url), webView: webView)
+            WebMediaManifestCache.rememberPolicy(dictionary["referrerPolicy"] as? String,
+                                                urls: (frameSnapshot.videos + frameSnapshot.audio).map(\.url),
+                                                webView: webView, sourcePageURL: frameSnapshot.pageURL)
             snapshot = snapshot.mergingMedia(from: frameSnapshot)
         }
         if snapshot.videos.isEmpty, let program = await cctvProgram(in: webView) {
@@ -1151,7 +1156,9 @@ enum WebResourceMediaService {
         }
         let usePlaybackCache = cacheForPlayback && resource.kind == .video && VideoLoadingStatus.isOnline(resource.url)
             && !(webView.map { !$0.configuration.websiteDataStore.isPersistent } ?? UserDefaults.standard.bool(forKey: "is_incognito"))
-        if let normalized = await HLSPlaybackBridge.assetIfNeeded(resource: resource, webView: webView, cacheForPlayback: usePlaybackCache) { return normalized }
+        let detectsAdRanges = cacheForPlayback && resource.kind == .video && VideoPlaybackPreferences.skipsHLSAds()
+        if let normalized = await HLSPlaybackBridge.assetIfNeeded(resource: resource, webView: webView,
+            cacheForPlayback: usePlaybackCache, detectsAdRanges: detectsAdRanges) { return normalized }
         if usePlaybackCache, resource.delivery == .direct {
             let context = await VideoPlaybackRequestContext.load(url: resource.url,
                 pageURL: resource.sourcePageURL ?? webView?.url, webView: webView)

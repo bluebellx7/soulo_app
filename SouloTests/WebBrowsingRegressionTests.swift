@@ -18,6 +18,12 @@ import Combine
         }
     }
 
+    private let cssZoomCoordinateFactor = """
+    const rootStyle = getComputedStyle(document.documentElement);
+    const rootWidth = document.documentElement.getBoundingClientRect().width;
+    const scale = parseFloat(rootStyle.width) / rootWidth * (parseFloat(rootStyle.zoom) || 1);
+    """
+
     func testWebContentTerminationReloadsOnceAndAllowsAnotherPage() async throws {
         let server = try DownloadPlaybackHTTPFixture(files: [
             "/first": Data("<title>First page</title><p id='ready'>First</p>".utf8),
@@ -47,6 +53,90 @@ import Combine
         try await wait(model, for: "!!document.getElementById('next') && document.readyState === 'complete'")
         XCTAssertNil(model.errorMessage)
     }
+
+    func testLiveSitesReserveSpaceForFixedBottomElements() async throws {
+        guard #available(iOS 26.0, *), let addresses = ProcessInfo.processInfo.environment["SOULO_TOOLBAR_AUDIT_URLS"] else {
+            throw XCTSkip("Opt-in live toolbar audit on iOS 26 or later")
+        }
+        let urls = try addresses.split(separator: "|").map { try XCTUnwrap(URL(string: String($0))) }
+        XCTAssertFalse(urls.isEmpty)
+        let key = AppConstants.StorageKeys.keepPageAboveToolbar
+        let saved = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.set(false, forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.keyWindow
+        let library = try LibraryStore(inMemory: true)
+        let suite = "Soulo.ToolbarAudit." + UUID().uuidString
+        let zoomDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { zoomDefaults.removePersistentDomain(forName: suite) }
+        let model = WebViewModel(zoomStore: WebsiteZoomStore(defaults: zoomDefaults))
+        let chrome = ZoomChromeState(), window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: NavigationStack {
+            ZoomPage(chrome: chrome, model: model)
+                .environment(\.managedObjectContext, library.mainContext)
+        })
+        window.makeKeyAndVisible()
+        defer { close(model, window, previous) }
+
+        let probe = """
+            (() => {
+                const viewport = window.visualViewport;
+                if (!viewport || (document.body?.innerText.trim().length ?? 0) < 25
+                    || /just a moment|access denied|verification required|安全验证|访问受限/i.test(document.title)) return null;
+                const marker = document.createElement('div');
+                marker.style.cssText = 'position:fixed!important;left:0!important;bottom:0!important;' +
+                    'width:4px!important;height:4px!important;opacity:0!important;pointer-events:none!important';
+                document.documentElement.append(marker);
+                const bottom = (marker.getBoundingClientRect().bottom - viewport.offsetTop) * viewport.scale;
+                marker.remove();
+                return bottom;
+            })();
+        """
+        var renderedCount = 0
+        for url in urls {
+            let host = url.host ?? "unknown"
+            model.loadURL(url)
+            let deadline = ContinuousClock.now + .seconds(18)
+            var bottom: Double?
+            while model.errorMessage == nil && ContinuousClock.now < deadline {
+                if model.hasVisibleContent, let web = model.webView,
+                   let result = await toolbarAuditProbe(probe, in: web) {
+                    bottom = result
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            guard let bottom, let web = model.webView else {
+                print("TOOLBAR_AUDIT|\(host)|unavailable")
+                continue
+            }
+            renderedCount += 1
+            let nativeInset = web.obscuredContentInsets.bottom
+            let available = Double(web.bounds.height - nativeInset)
+            let delta = bottom * Double(web.pageZoom) - available
+            XCTAssertGreaterThan(nativeInset, 0, host)
+            XCTAssertLessThanOrEqual(delta, 2, "Fixed elements at \(host) overlap the browser toolbar")
+            print("TOOLBAR_AUDIT|\(host)|\(nativeInset > 0 && delta <= 2 ? "pass" : "fail")|\(nativeInset)|\(delta)")
+        }
+        XCTAssertGreaterThan(renderedCount, 0, "The audit must render at least one requested website")
+    }
+
+    private func toolbarAuditProbe(_ script: String, in web: WKWebView) async -> Double? {
+        await withCheckedContinuation { continuation in
+            var pending: CheckedContinuation<Double?, Never>? = continuation
+            func finish(_ result: Double?) {
+                let reply = pending
+                pending = nil
+                reply?.resume(returning: result)
+            }
+            web.evaluateJavaScript(script) { result, _ in finish(result as? Double) }
+            // A hung content process must not keep the rest of the matrix waiting.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(nil) }
+        }
+    }
+
     func testLiveNestedPlayerResolvesItsActualMediaSource() async throws {
         guard let raw = ProcessInfo.processInfo.environment["SOULO_LIVE_PLAYER_QA_URL"], let page = URL(string: raw) else { throw XCTSkip("Opt-in page handoff audit") }
         let model = WebViewModel(), (window, previous) = try host(model)
@@ -157,7 +247,7 @@ import Combine
         model.loadURL(root.appendingPathComponent("reader"))
         try await wait(model, for: "!!document.getElementById('reader')")
         let web = try XCTUnwrap(model.webView)
-        for zoom in [0.9, 0.5, 1.2, 2.0, 1.0] {
+        for zoom in [0.9, 0.7, 0.5, 1.2, 2.0, 1.0] {
             model.setPageZoom(zoom)
             try await Task.sleep(for: .milliseconds(250))
             XCTAssertEqual(web.pageZoom, 1, "Fixed text readers use reflow zoom instead of scaling a stale viewport")
@@ -177,6 +267,295 @@ import Combine
         }
         let restored = try await web.evaluateJavaScript("document.documentElement.style.zoom === '' && typeof window.__souloPageZoomWidthState === 'undefined'")
         XCTAssertEqual(restored as? Bool, true)
+    }
+
+    func testPersistedZoomFillsAViewportShellAfterAnAsynchronousReload() async throws {
+        let html = """
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>body{margin:0}.route{height:100dvh;min-height:100dvh;overflow:hidden;background:#173d23}
+        .scroll{height:100%;overflow:auto}p{padding:12px}</style>
+        <script>
+        addEventListener('load', () => setTimeout(() => {
+          document.body.innerHTML = '<main id="route" class="route"><section class="scroll">'
+            + '<p>Viewport content</p>'.repeat(100) + '</section></main>';
+        }, 180));
+        </script>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/shell": Data(html.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let address = root.appendingPathComponent("shell")
+        let suite = "Soulo.ViewportShellTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let zooms = WebsiteZoomStore(defaults: defaults)
+        zooms.set(0.7, for: address)
+        let model = WebViewModel(zoomStore: zooms), (window, previous) = try host(model)
+        defer { close(model, window, previous) }
+        model.loadURL(address)
+        let geometry = """
+        (() => {
+            const route = document.getElementById('route');
+            if (!route || !window.__souloPageZoomWidthState?.reflowZoom) return false;
+            const rect = route.getBoundingClientRect();
+            \(cssZoomCoordinateFactor)
+            return Math.abs(rect.bottom * scale - visualViewport.height) <= 2
+                && Math.abs(rect.right * scale - visualViewport.width) <= 2;
+        })();
+        """
+        try await wait(model, for: geometry, zoomElement: "#route")
+        let web = try XCTUnwrap(model.webView)
+        XCTAssertEqual(web.pageZoom, 1)
+        for zoom in [0.7, 1.25] {
+            model.setPageZoom(zoom)
+            _ = try await web.evaluateJavaScript("window.__beforeReload = true")
+            model.reload()
+            try await wait(model, for: "window.__beforeReload === undefined")
+            try await wait(model, for: geometry, zoomElement: "#route")
+            XCTAssertEqual(model.pageZoom, zoom)
+            XCTAssertEqual(web.pageZoom, 1)
+        }
+    }
+
+    func testPersistedZoomRefitsWhenTheInitialViewportIsReplaced() async throws {
+        let html = """
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        html,body{margin:0}.shell{width:100vw;height:100dvh;overflow:hidden}
+        header{height:48px}section{height:calc(100% - 48px);overflow:auto}
+        p{margin:0;padding:12px}
+        </style>
+        <main id="placeholder" class="shell"><p>Loading</p></main>
+        <script>
+        addEventListener('load', () => {
+          const mountAfterZoom = () => {
+            if (!window.__souloPageZoomWidthState?.reflowZoom) {
+              requestAnimationFrame(mountAfterZoom);
+              return;
+            }
+            const placeholder = document.getElementById('placeholder');
+            placeholder.outerHTML = '<main id="route" class="shell"><header>Search</header><section>'
+              + '<p>Viewport content</p>'.repeat(100) + '</section></main>';
+          };
+          requestAnimationFrame(mountAfterZoom);
+        });
+        </script>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/shell": Data(html.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let address = root.appendingPathComponent("shell")
+        let suite = "Soulo.ReplacedViewportTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let zooms = WebsiteZoomStore(defaults: defaults)
+        zooms.set(0.7, for: address)
+        let model = WebViewModel(zoomStore: zooms), (window, previous) = try host(model)
+        defer { close(model, window, previous) }
+        let geometry = """
+        (() => {
+            const route = document.getElementById('route');
+            if (!route) return false;
+            const rect = route.getBoundingClientRect();
+            \(cssZoomCoordinateFactor)
+            return Math.abs(rect.right * scale - visualViewport.width) <= 2
+                && Math.abs(rect.bottom * scale - visualViewport.height) <= 2
+                && route.querySelector('section').scrollHeight > route.querySelector('section').clientHeight;
+        })()
+        """
+        model.loadURL(address)
+        try await wait(model, for: geometry, zoomElement: "#route")
+        let web = try XCTUnwrap(model.webView)
+        _ = try await web.evaluateJavaScript("window.__beforeReload = true")
+        model.reload()
+        try await wait(model, for: "window.__beforeReload === undefined && " + geometry, zoomElement: "#route")
+        XCTAssertEqual(model.pageZoom, 0.7)
+        XCTAssertEqual(web.pageZoom, 1)
+        model.resetPageZoom()
+        try await wait(model, for: "document.getElementById('route')?.style.cssText === '' && !window.__souloPageZoomWidthState")
+    }
+
+    func testLiveBPZheRefreshAtSeventyPercent() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_BPZHE_ZOOM_QA"] == "1", "Opt-in browser QA")
+        let address = try XCTUnwrap(URL(string: "https://bpzhe5.com/"))
+        let suite = "Soulo.LiveBPZheZoom." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = WebViewModel(zoomStore: WebsiteZoomStore(defaults: defaults))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.windows.first(where: \.isKeyWindow), window = UIWindow(windowScene: scene)
+        let library = try LibraryStore(inMemory: true)
+        window.rootViewController = UIHostingController(rootView: ZoomPage(chrome: ZoomChromeState(), model: model)
+            .environment(\.managedObjectContext, library.mainContext))
+        window.makeKeyAndVisible()
+        defer { close(model, window, previous) }
+        let loaded = "!!document.querySelector('.keepalive-route-node')"
+        model.loadURL(address)
+        var available = false
+        for _ in 0..<120 {
+            if let web = model.webView, (try? await web.evaluateJavaScript(loaded)) as? Bool == true {
+                available = true; break
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try XCTSkipUnless(available, "The live site did not mount its route")
+        let web = try XCTUnwrap(model.webView)
+        model.setPageZoom(0.7)
+        _ = try await web.evaluateJavaScript("window.__beforeReload = true")
+        model.reload()
+        try await wait(model, for: "window.__beforeReload === undefined && " + loaded)
+        if ProcessInfo.processInfo.environment["SOULO_LIVE_BPZHE_FIRST_SCREEN_QA"] == "1" {
+            try await Task.sleep(for: .seconds(3))
+            let firstScreen = try await web.evaluateJavaScript("""
+            (() => {
+                const size = node => {
+                    const r = node.getBoundingClientRect(), css = getComputedStyle(node);
+                    return [node.tagName, String(node.className).slice(0, 120), r.x, r.y, r.width, r.height,
+                            css.width, css.maxWidth, css.zoom, css.position, css.paddingLeft, css.paddingRight];
+                };
+                const selectors = ['html', 'body', '.keepalive-route-container', '.keepalive-route-node.active',
+                    '.movie-home-page-shell', '[data-home-scroll-root]', 'textarea'];
+                let node = document.querySelector('textarea');
+                const chain = [];
+                while (node && chain.length < 10) { chain.push(size(node)); node = node.parentElement; }
+                return JSON.stringify({viewport: [innerWidth, innerHeight, visualViewport.width, visualViewport.height],
+                    boxes: selectors.map(s => document.querySelector(s)).filter(Boolean).map(size), chain});
+            })()
+            """) as? String
+            print("BPZhe first screen native \(web.pageZoom), bounds \(web.bounds): \(firstScreen ?? "")")
+        }
+        try await wait(model, for: """
+        (() => {
+            const route = document.querySelector('.keepalive-route-node.active');
+            const composer = document.querySelector('.movie-composer-root');
+            if (!route || !composer) return false;
+            const rect = route.getBoundingClientRect();
+            \(cssZoomCoordinateFactor)
+            return window.__souloPageZoomWidthState?.reflowZoom === true
+                && Math.abs(rect.bottom * scale - visualViewport.height) <= 2
+                && Math.abs(rect.right * scale - visualViewport.width) <= 2
+                && composer.getBoundingClientRect().width * scale >= visualViewport.width * 0.9;
+        })()
+        """)
+        XCTAssertEqual(model.pageZoom, 0.7)
+        XCTAssertEqual(web.pageZoom, 1)
+        try await wait(model, for: "!!document.querySelector('.home-feed-rail-track') && !!document.querySelector('.movie-page-body')")
+        for zoom in [0.7, 0.65, 1.25] {
+            model.setPageZoom(zoom)
+            if zoom > 1 {
+                _ = try await web.evaluateJavaScript("window.__beforeReload = true")
+                model.reload()
+                try await wait(model, for: "window.__beforeReload === undefined && " + loaded)
+            }
+            try await wait(model, for: """
+            !!document.querySelector('.home-feed-rail-track') &&
+                Math.abs(parseFloat(getComputedStyle(document.documentElement).zoom) - \(zoom)) < 0.001
+            """, zoomElement: ".keepalive-route-node")
+            let scrollToFeed = """
+            (() => {
+                const body = document.querySelector('.movie-page-body');
+                const rail = document.querySelector('.home-feed-rail-track');
+                const notice = [...document.querySelectorAll('button')].find(
+                    button => button.textContent.trim() === '我知道了' && button.getBoundingClientRect().width > 0);
+                if (notice) notice.click();
+                body.scrollTo({top: body.scrollTop + rail.getBoundingClientRect().top - body.getBoundingClientRect().top - 24,
+                    behavior: 'instant'});
+                return body.scrollTop;
+            })();
+            """
+            _ = try await web.evaluateJavaScript(scrollToFeed)
+            let measurements = """
+            (() => {
+                const body = document.querySelector('.movie-page-body');
+                \(cssZoomCoordinateFactor)
+                const size = body.getBoundingClientRect();
+                const rails = [...document.querySelectorAll('.home-feed-rail-track')];
+                const visible = rails.filter(rail => {
+                    const rect = rail.getBoundingClientRect();
+                    return rect.bottom * scale > size.top * scale + 24
+                        && rect.top * scale < visualViewport.height - 36;
+                });
+                const images = visible.flatMap(rail => [...rail.querySelectorAll('img')]);
+                return [body.scrollTop, body.scrollHeight, body.clientHeight, size.width * scale, size.bottom * scale,
+                    visualViewport.width, visualViewport.height,
+                    Math.min(...visible.map(rail => rail.getBoundingClientRect().width * scale), visualViewport.width),
+                    visible.length, images.length, images.filter(image => image.complete && image.naturalWidth > 48).length];
+            })();
+            """
+            var measured: [Double] = []
+            for attempt in 0..<80 {
+                measured = try await web.evaluateJavaScript(measurements) as? [Double] ?? []
+                if measured.count == 11, measured[0] > 100, measured[8] > 0, measured[10] > 0 { break }
+                if attempt.isMultiple(of: 4), measured.count == 11, measured[8] == 0 {
+                    _ = try await web.evaluateJavaScript(scrollToFeed)
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            guard measured.count == 11 else { return XCTFail("Missing nested scroll geometry") }
+            let details = "Zoom \(zoom) nested viewport and loaded posters: \(measured)"
+            XCTAssertGreaterThan(measured[0], 100, details)
+            XCTAssertGreaterThan(measured[1], measured[2], details)
+            XCTAssertGreaterThan(measured[3], measured[5] * 0.9, details)
+            XCTAssertGreaterThanOrEqual(measured[4], measured[6] - 2, details)
+            XCTAssertGreaterThan(measured[7], measured[5] * 0.9, details)
+            XCTAssertGreaterThan(measured[8], 0, details)
+            XCTAssertGreaterThan(measured[10], 0, details)
+            XCTAssertEqual(web.pageZoom, 1)
+            let shot = XCTAttachment(image: try await web.takeSnapshot(configuration: nil))
+            shot.name = "BPZhe movie rails at \(Int(zoom * 100)) percent"
+            shot.lifetime = .keepAlways
+            add(shot)
+            let browser = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            })
+            browser.name = "BPZhe in browser at \(Int(zoom * 100)) percent"
+            browser.lifetime = .keepAlways
+            add(browser)
+        }
+    }
+
+    func testLiveZoomAcrossSearchAndArticlePages() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_BPZHE_ZOOM_QA"] == "1", "Opt-in browser QA")
+        let sites = [
+            ("Baidu", "https://www.baidu.com/s?wd=Soulo"),
+            ("WebKit", "https://webkit.org/blog/"),
+            ("IANA", "https://www.iana.org/help/example-domains")
+        ]
+        let suite = "Soulo.LiveZoomSites." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = WebViewModel(zoomStore: WebsiteZoomStore(defaults: defaults))
+        let (window, previous) = try host(model)
+        defer { close(model, window, previous) }
+        for (name, link) in sites {
+            let address = try XCTUnwrap(URL(string: link))
+            model.loadURL(address)
+            let hostname = try XCTUnwrap(address.host)
+            try await wait(model, for: "location.hostname === '\(hostname)' && document.readyState !== 'loading' && document.body?.innerText.length > 100")
+            let web = try XCTUnwrap(model.webView)
+            for zoom in [0.7, 0.85, 1.15, 1] {
+                model.setPageZoom(zoom)
+                let expected = zoom == 1 ? "window.__souloPageZoomWidthState === undefined"
+                    : "window.__souloPageZoomWidthState !== undefined"
+                try await wait(model, for: expected)
+                try await Task.sleep(for: .milliseconds(190))
+                let renderedWidth = try await web.evaluateJavaScript("""
+                (() => {
+                    const root = document.documentElement.getBoundingClientRect();
+                    return root.width * (parseFloat(getComputedStyle(document.documentElement).zoom) || 1);
+                })();
+                """)
+                let width = try XCTUnwrap(renderedWidth as? Double) * web.pageZoom
+                XCTAssertGreaterThanOrEqual(width, web.bounds.width - 2, "\(name) \(zoom)")
+                XCTAssertEqual(model.pageZoom, zoom, accuracy: 0.001)
+                if zoom == 0.7 {
+                    let shot = XCTAttachment(image: try await web.takeSnapshot(configuration: nil))
+                    shot.name = name + " at 70 percent"
+                    shot.lifetime = .keepAlways
+                    add(shot)
+                }
+            }
+        }
     }
 
     func testZoomedPageKeepsItsBottomViewportAndHiddenToolbarClearance() async throws {
@@ -381,6 +760,8 @@ import Combine
         try await wait(model, for: "!!document.getElementById('history-source') && document.readyState === 'complete'")
         try await Task.sleep(for: .milliseconds(400))
         let resultsSize = web.bounds.size
+        let resultsBottomInset = web.obscuredContentInsets.bottom
+        XCTAssertGreaterThan(resultsBottomInset, 0, "Ordinary pages must also clear the visible toolbar")
         var destination = URLComponents(url: root.appendingPathComponent("destination"), resolvingAgainstBaseURL: false)!
         destination.host = "localhost"
         model.loadURL(try XCTUnwrap(destination.url))
@@ -427,7 +808,7 @@ import Combine
         try await wait(model, for: "!!document.getElementById('history-source')")
         XCTAssertEqual(server.requests.filter { $0.path == "/history-without-video" }.count, 1)
         XCTAssertEqual(web.bounds.size, resultsSize)
-        XCTAssertEqual(web.obscuredContentInsets.bottom, 0)
+        XCTAssertEqual(web.obscuredContentInsets.bottom, resultsBottomInset)
     }
 
     func testRepeatedWebKitStateDoesNotRepublishIdenticalValues() {
@@ -446,8 +827,11 @@ import Combine
         XCTAssertEqual(events,0,"Unchanged WebKit notifications must not invalidate the entire browser UI")
         model.updateLoading(true);model.updateProgress(0.4)
         model.updateCanGoBack(true);model.updateTitle("Changed")
-        model.updateCurrentURL(URL(string:"https://fixture.example/next"))
-        XCTAssertEqual(events,5,"Real state changes must still be published")
+        let next = URL(string:"https://fixture.example/next")!
+        model.updateCurrentURL(next)
+        XCTAssertEqual(model.currentURL, next)
+        XCTAssertEqual(model.committedPageURL, next)
+        XCTAssertEqual(events,6,"Current and committed addresses both publish their changes")
         let revision=model.pageRevision
         model.pageDidFinishLoading();model.pageDidFinishLoading()
         XCTAssertEqual(model.pageRevision,revision+2,"Same-URL reloads still have distinct navigation revisions")
@@ -1057,11 +1441,24 @@ import Combine
         previous?.makeKeyAndVisible()
     }
 
-    private func wait(_ model: WebViewModel, for script: String) async throws {
+    private func wait(_ model: WebViewModel, for script: String, zoomElement: String? = nil) async throws {
         for _ in 0..<160 {
             if let web = model.webView,
                (try? await web.evaluateJavaScript(script)) as? Bool == true { return }
             try await Task.sleep(for: .milliseconds(50))
+        }
+        if let selector = zoomElement, let web = model.webView {
+            let geometry = try? await web.evaluateJavaScript("""
+                (() => {
+                    const node = document.querySelector('\(selector)');
+                    const r = node?.getBoundingClientRect();
+                    const style = node && getComputedStyle(node);
+                    return {width: innerWidth, height: innerHeight, viewport: [visualViewport.width, visualViewport.height],
+                        zoom: getComputedStyle(document.documentElement).zoom, shell: r && [r.left,r.top,r.width,r.height],
+                        overflow: style?.overflowY, video: !!node?.querySelector('video')};
+                })()
+                """)
+            XCTFail("Zoom \(model.pageZoom), native \(web.pageZoom): \(String(describing: geometry))")
         }
         XCTFail("Page condition timed out: \(script), URL: \(String(describing: model.currentURL)), error: \(String(describing: model.errorMessage))")
         throw ReadingToolError.invalid
@@ -2432,6 +2829,59 @@ import Combine
         XCTAssertEqual(server.requests.count, requestCount, "Returning to an existing tab must not reload its page")
         web.goBack()
         try await wait(model, for: "!!document.getElementById('destination')")
+    }
+
+    func testChangingBuiltInAdProtectionPreservesOtherContentRules() async throws {
+        let server = try BrowsingHTTPFixture()
+        let root = try await server.start()
+        defer { server.stop() }
+        let key = "ad_block_enabled"
+        let previous = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.set(true, forKey: key)
+        defer { UserDefaults.standard.set(previous, forKey: key) }
+
+        let store = try XCTUnwrap(WKContentRuleListStore.default())
+        let ownID = UUID().uuidString
+        let otherID = UUID().uuidString
+        defer {
+            store.removeContentRuleList(forIdentifier: ownID) { _ in }
+            store.removeContentRuleList(forIdentifier: otherID) { _ in }
+        }
+        let own = try await store.compileContentRuleList(forIdentifier: ownID, encodedContentRuleList:
+            #"[{"trigger":{"url-filter":"/qa-browser-rule"},"action":{"type":"block"}}]"#)
+        let other = try await store.compileContentRuleList(forIdentifier: otherID, encodedContentRuleList:
+            #"[{"trigger":{"url-filter":"/qa-extension-rule"},"action":{"type":"block"}}]"#)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.add(try XCTUnwrap(other))
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        let model = WebViewModel()
+        model.webView = web
+        defer { model.releaseWebViewRuntime() }
+
+        func check(browserRuleBlocks: Bool) async throws {
+            let marker = UUID().uuidString
+            let address = try XCTUnwrap(URL(string: root.appendingPathComponent("destination").absoluteString + "?test=" + marker))
+            web.load(URLRequest(url: address))
+            try await wait(model, for: "location.search === '?test=\(marker)' && !!document.getElementById('destination')")
+            let received = try await web.callAsyncJavaScript("""
+                const allowed = async path => { try { await fetch(path, {cache:'no-store'}); return true; } catch (_) { return false; } };
+                return Promise.all(['/qa-browser-rule', '/qa-extension-rule', '/qa-control'].map(allowed));
+                """, arguments: [:], in: nil, contentWorld: .page) as? [Bool]
+            XCTAssertEqual(received, [!browserRuleBlocks, false, true])
+        }
+
+        try await check(browserRuleBlocks: false)
+        WebViewRepresentable.applyContentRules(try XCTUnwrap(own), on: web, allowlist: [])
+        try await check(browserRuleBlocks: true)
+        WebViewRepresentable.synchronizeAdProtection(on: web, model: model, enabled: false, allowlist: [])
+        try await check(browserRuleBlocks: false)
+
+        WebViewRepresentable.applyContentRules(try XCTUnwrap(own), on: web, allowlist: [])
+        try await check(browserRuleBlocks: true)
+        let host = try XCTUnwrap(root.host)
+        WebViewRepresentable.synchronizeAdProtection(on: web, model: model, enabled: true, allowlist: [host])
+        try await check(browserRuleBlocks: false)
     }
 
     func testSubscriptionRulesBlockAndAllowRealRequestsAcrossBatches() async throws {

@@ -12,6 +12,8 @@
 "no_results" = "ਕੋਈ ਨਤੀਜਾ ਨਹੀਂ";
 "clipboard_detected" = "ਕਲਿੱਪਬੋਰਡ ਸਮੱਗਰੀ ਖੋਜੀ ਗਈ";
 "clipboard_tap_to_search" = "ਕਲਿੱਪਬੋਰਡ ਦੀ ਵਰਤੋਂ ਕਰਨ ਲਈ ਖੋਜ 'ਤੇ ਟੈਪ ਕਰੋ";
+"clipboard_prompt" = "ਕਲਿੱਪਬੋਰਡ ਸੁਝਾਅ";
+"clipboard_prompt_description" = "ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਨਵੀਂ ਸਮੱਗਰੀ ਮਿਲਣ ’ਤੇ ਹੋਮ ਸਕ੍ਰੀਨ ’ਤੇ ਖੋਜ ਦਾ ਸੁਝਾਅ ਦਿਖਾਓ।";
 "region_china" = "ਚੀਨ";
 "region_international" = "ਅੰਤਰਰਾਸ਼ਟਰੀ";
 "region_japan" = "ਜਪਾਨ";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "ਬਲੌਕ ਕੀਤੀਆਂ ਵੈੱਬਸਾਈਟਾਂ";
 "extension_diagnostics" = "ਅਨੁਕੂਲਤਾ";
 "extension_review_access" = "ਚੁਣੋ ਕਿ ਇਹ ਐਕਸਟੈਂਸ਼ਨ ਕਿਹੜੀਆਂ ਇਜਾਜ਼ਤਾਂ ਅਤੇ ਵੈੱਬਸਾਈਟਾਂ ਵਰਤ ਸਕਦੀ ਹੈ।";
+"extension_run_in_private" = "ਨਿੱਜੀ ਬ੍ਰਾਊਜ਼ਿੰਗ ਵਿੱਚ ਚਲਾਓ";
+"extension_run_in_private_help" = "ਚਾਲੂ ਹੋਣ ’ਤੇ ਐਕਸਟੈਂਸ਼ਨ ਆਪਣੀਆਂ ਇਜਾਜ਼ਤਾਂ ਮੁਤਾਬਕ ਨਿੱਜੀ ਟੈਬਾਂ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਦੀ ਹੈ।";
 "extension_limit_commands" = "iOS ਉੱਤੇ ਐਕਸਟੈਂਸ਼ਨਾਂ ਦੇ ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਉਪਲਬਧ ਨਹੀਂ ਹਨ।";
 "extension_limit_notifications" = "ਸੂਚਨਾਵਾਂ ਦਿਖਾਈਆਂ ਜਾ ਸਕਦੀਆਂ ਹਨ, ਪਰ ਕਲਿੱਕ ਅਤੇ ਬੰਦ ਕਰਨ ਦੇ ਇਵੈਂਟ ਸਮਰਥਿਤ ਨਹੀਂ ਹਨ।";
 "extension_limit_offscreen" = "ਆਫ਼ਸਕ੍ਰੀਨ ਦਸਤਾਵੇਜ਼ iOS ਦੀਆਂ ਸੀਮਾਵਾਂ ਅਧੀਨ ਹਨ; ਕੁਝ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ ਉਪਲਬਧ ਨਹੀਂ ਹੋ ਸਕਦੀਆਂ।";

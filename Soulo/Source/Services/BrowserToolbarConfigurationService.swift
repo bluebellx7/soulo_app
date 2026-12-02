@@ -139,6 +139,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
 
     @MainActor var localizedTitle: String {
         switch self {
+        case .openDefaultBrowser: ExternalBrowserService.shared.openTitle
         case .readerMode, .files, .books, .wifiTransfer, .platforms, .mediaSpeed, .episodes: ToolText.text(titleKey)
         default: LanguageManager.shared.localizedString(titleKey)
         }
@@ -172,7 +173,7 @@ final class BrowserToolbarConfigurationService: ObservableObject {
     static let unsupportedAddressActions: Set<BrowserToolbarAction> = [.tabs, .more]
     /// Keep this hook for actions that must temporarily disappear without
     /// invalidating a saved toolbar layout.
-    static let temporarilyUnavailableActions: Set<BrowserToolbarAction> = [.books]
+    static let temporarilyUnavailableActions: Set<BrowserToolbarAction> = [.books, .summarize]
 
     @Published private(set) var actions: [BrowserToolbarAction]
     @Published private(set) var leadingAction: BrowserToolbarAction

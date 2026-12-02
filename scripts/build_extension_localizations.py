@@ -32,6 +32,8 @@ def main():
         "Localizable.strings": load(base / "en.lproj/Localizable.strings"),
         "ReadingTools.strings": load(base / "en-US.lproj/ReadingTools.strings"),
     }
+    if args.target == "SouloWidget":
+        tables["Customization.strings"] = load(base / "en-US.lproj/Customization.strings")
     total = 0
     for locale in sorted(base.glob("*.lproj")):
         destination = output / locale.name

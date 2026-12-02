@@ -335,6 +335,28 @@ final class CustomMarketInstallerTests: XCTestCase {
         XCTAssertEqual(installer.state(for: work), .revoked(version: 1, reason: "Policy violation"))
     }
 
+    func testRevokingHomeRestoresDefaultEvenWhenExistingDraftCannotBeRead() throws {
+        let html = "<!doctype html><html><body><h1>Market home</h1></body></html>"
+        let package = MarketPackage(module: .home, minSouloVersion: "1.2.23", html: html)
+        let work = MarketWorkDetail(id: workID, module: .home, name: "Market home", summary: "", authorName: "Ada",
+            version: 1, minSouloVersion: "1.2.23", host: "", packageSha256: try package.canonicalSHA256(), package: package)
+        try installer.install(work, into: .region(.international))
+        try library.saveDraft(Data("<h1>Draft</h1>".utf8), for: .home)
+        let draftURL = tempDir.appendingPathComponent(CustomizationModule.home.rawValue + ".draft")
+        let oversizedDraft = Data(repeating: 65, count: CustomizationModule.home.byteLimit + 1)
+        try oversizedDraft.write(to: draftURL)
+        XCTAssertNil(library.draft(for: .home))
+
+        installer.applyRevocation(workID: workID, version: 1, reason: "Withdrawn")
+
+        XCTAssertNil(library.layouts[.home])
+        XCTAssertNil(CustomizationLibrary(root: tempDir).layouts[.home])
+        XCTAssertEqual(try Data(contentsOf: draftURL), oversizedDraft)
+        let saved = try XCTUnwrap(library.savedCopies.first)
+        XCTAssertEqual(try library.content(for: saved), Data(html.utf8))
+        XCTAssertEqual(installer.state(for: work), .revoked(version: 1, reason: "Withdrawn"))
+    }
+
     func testRemovingActiveMarketHomeKeepsTheUsersDraftAndCopies() async throws {
         let html = "<h1>Installed home</h1>"
         let package = MarketPackage(module: .home, minSouloVersion: "1.2.23", html: html)

@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct UserScriptUpdatesView: View {
-    var onlyID: UUID? = nil
-    var onUpdated: ((UserScriptRecord) -> Void)? = nil
     @ObservedObject private var service = BrowserExtensionService.shared
     @State private var updates: [UUID: UserScriptUpdatePreview] = [:]
     @State private var messages: [UUID: String] = [:]
@@ -12,11 +10,10 @@ struct UserScriptUpdatesView: View {
     @State private var extensionReview: WebExtensionInstallPreview?
     @State private var extensionVersions: [UUID: String] = [:]
     private var scripts: [UserScriptRecord] {
-        service.userScripts.filter { $0.isBuiltIn != true && (onlyID == nil || $0.id == onlyID) }
+        service.userScripts.filter { $0.isBuiltIn != true }
     }
     private var officialExtensions: [WebExtensionRecord] {
-        guard onlyID == nil else { return [] }
-        return service.webExtensions.filter { WebExtensionStoreInstallService.officialUpdateSource(for: $0.sourceURL) != nil }
+        service.webExtensions.filter { WebExtensionStoreInstallService.officialUpdateSource(for: $0.sourceURL) != nil }
     }
     private var checkableScripts: [UserScriptRecord] {
         scripts.filter { UserScriptUpdateLoader.checkURL(for: $0) != nil }
@@ -95,7 +92,6 @@ struct UserScriptUpdatesView: View {
             UserScriptUpdateReviewView(preview: preview) { record in
                 updates[record.id] = nil
                 messages[record.id] = ToolText.text("userscript_update_latest")
-                onUpdated?(record)
             }
         }
         .sheet(item: $extensionReview) { preview in

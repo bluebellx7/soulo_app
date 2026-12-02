@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Peraturan disimpan pada peranti ini dan ikuti Blok Iklan dan senarai yang dibenarkan tapak. Pulihkan item di sini untuk mengalih keluar peraturannya.";
 "manual_ad_error" = "Kawasan itu tidak dapat diselamatkan. Ia mungkin telah berubah. Cuba tandakan sekali lagi.";
 "extension_builtin_tools" = "Alat Terbina dalam";
+"extensions_reorder" = "Susun semula sambungan";
 "reader_builtin_description" = "Hidupkan untuk mengakses Pembaca daripada Perintah Skrip pada halaman web.";
 "show_top_tab_bar" = "Tunjukkan Bar Tab Atas";
 "top_tab_bar_hint" = "Muncul hanya apabila lebih daripada satu tab dibuka.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Lihat Imej";
 "video_tools" = "Alat video";
 "episodes" = "Episod";
+"video_next_episode" = "Episod seterusnya";
 "episodes_source" = "Sumber";
 "episodes_ascending" = "Menaik";
 "episodes_descending" = "Menurun";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Nyahpilih Semua";
 "torrent_peers" = "%d rakan sebaya";
 "torrent_peer_counts" = "Disambung %d/%d · Seeder %d";
+"torrent_speed_hint" = "Muat turun BT boleh menjadi perlahan atau terhenti ketika mencari rakan, jika sumber sedikit atau jika muat naik atau rangkaian dihadkan.";
 "torrent_duplicate" = "Torrent ini sudah pun dalam Muat Turun.";
 "torrent_task_limit" = "Alih keluar beberapa rekod muat turun sebelum menambah lebih banyak tugas.";
 "torrent_save_error" = "Tidak dapat menyimpan tugas. Semak storan yang tersedia dan cuba lagi.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Kekuatan Kabur";
 
 "home_quick_search_guide" = "Masukkan kata kunci pada skrin utama, pilih platform, kemudian ketik Cari pada papan kekunci.";
-"auto_hide_platform_bar_hint" = "Bar disembunyikan pada laman di luar kumpulan platform semasa. Bar muncul semula apabila anda kembali ke platform dalam kumpulan.";
+"auto_hide_platform_bar_hint" = "Bar disembunyikan pada laman yang tiada dalam “Jangan Sembunyi di” dan dipaparkan semula pada laman dalam senarai.";
+"platform_bar_never_hide_on" = "Jangan Sembunyi di";
+"platform_bar_search_engines" = "Enjin Carian";
+"platform_bar_add_domain" = "Tambah Domain";
+"platform_bar_domain_invalid" = "Masukkan domain yang sah, seperti example.com.";
 
 "ad_subscription_add" = "Tambah senarai penapis";
 "ad_subscription_name" = "Nama";
@@ -638,3 +645,5 @@
 "music_queue" = "Senarai main";
 "music_previous_track" = "Lagu sebelumnya";
 "music_next_track" = "Lagu seterusnya";
+"video_skip_hls_ads" = "Tapis selingan iklan M3U8";
+"video_skip_hls_ads_desc" = "Langkau selingan iklan yang dikenal pasti dalam pemain Soulo.";

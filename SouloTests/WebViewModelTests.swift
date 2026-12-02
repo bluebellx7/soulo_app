@@ -992,14 +992,14 @@ final class WebViewModelTests: XCTestCase {
         XCTAssertFalse(service.isStarted)
     }
 
-    func testPageZoomUsesTenPercentStepsAndSafeBounds() {
+    func testPageZoomUsesFivePercentStepsAndSafeBounds() {
         let model = WebViewModel()
 
         model.setPageZoom(0.01)
         XCTAssertEqual(model.pageZoom, 0.5)
 
         model.increasePageZoom()
-        XCTAssertEqual(model.pageZoom, 0.6)
+        XCTAssertEqual(model.pageZoom, 0.55)
 
         model.setPageZoom(4)
         XCTAssertEqual(model.pageZoom, 2)
@@ -1636,7 +1636,7 @@ final class WebViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func testUserScriptMenuCommandsRegisterUpdateAndClearPerScript() {
+    func testUserScriptMenuCommandsRegisterUpdateAndClearPerScript() async throws {
         let viewModel = WebViewModel()
         let scriptID = UUID()
 
@@ -1653,9 +1653,11 @@ final class WebViewModelTests: XCTestCase {
             title: "Disable Reader"
         )
 
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(viewModel.userScriptMenuCommands.count, 1)
         XCTAssertEqual(viewModel.userScriptMenuCommands.first?.title, "Disable Reader")
         viewModel.unregisterUserScriptMenuCommand(id: "reader-toggle", scriptID: scriptID)
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(viewModel.userScriptMenuCommands.isEmpty)
 
         viewModel.registerUserScriptMenuCommand(
@@ -1665,6 +1667,7 @@ final class WebViewModelTests: XCTestCase {
             title: "Again"
         )
         viewModel.clearUserScriptMenuCommands()
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(viewModel.userScriptMenuCommands.isEmpty)
     }
 }

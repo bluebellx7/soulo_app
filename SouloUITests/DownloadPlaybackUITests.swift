@@ -2,6 +2,117 @@ import XCTest
 import AVKit
 
 final class DownloadPlaybackUITests: XCTestCase {
+    private let liveAdSample = "https://v.fengbao14.com/video/baxian/051adb922c24/index.m3u8"
+
+    @MainActor
+    func testDownloadActivityContinuesOnHomeScreenAndReopensDownloads() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_DOWNLOAD_ACTIVITY_VISUAL_QA"] == "1",
+                          "Requires an iPhone simulator with Dynamic Island")
+        continueAfterFailure = false
+        let sample = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4"))
+        let name = "Activity-QA-\(UUID().uuidString).mp4"
+        let server = try DownloadPlaybackHTTPFixture(files: ["/" + name: Data(contentsOf: sample)])
+        let origin = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "en-US", "-restore_last_page_on_launch", "NO",
+                               "-review.requestedOnce", "YES", "-icloud_sync_enabled", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        var download = URLComponents(string: "soulo://download")
+        download?.queryItems = [URLQueryItem(name: "url", value: origin.appendingPathComponent(name).absoluteString)]
+        app.open(try XCTUnwrap(download?.url))
+        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10))
+        try await Task.sleep(for: .seconds(1))
+        XCUIDevice.shared.press(.home)
+        try await Task.sleep(for: .seconds(1))
+
+        let island = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        island.name = "Download Live Activity on the Home Screen"
+        island.lifetime = .keepAlways
+        add(island)
+        XCTAssertFalse(server.completedResponsePaths.contains("/" + name))
+        server.releaseDownloads()
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !server.completedResponsePaths.contains("/" + name), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        XCTAssertTrue(server.completedResponsePaths.contains("/" + name))
+        XCTAssertTrue([.runningBackground, .runningBackgroundSuspended].contains(app.state))
+
+        app.open(try XCTUnwrap(URL(string: "soulo://downloads")))
+        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Finished"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testLiveDirectHLSLinkSkipsTheFirstAd() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_M3U8_AD_QA"] == "1",
+                          "Opt-in playback of the reported online HLS example")
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "en-US", "-restore_last_page_on_launch", "NO",
+                               "-video.skipsHLSAds", "YES", "-review.requestedOnce", "YES", "-icloud_sync_enabled", "NO"]
+        app.launchEnvironment["SOULO_BROWSER_TRACE"] = "1"
+        app.launchEnvironment["SOULO_BENCHMARK_URL"] = liveAdSample
+        app.launchEnvironment["SOULO_BENCHMARK_DELAY"] = "1.0"
+        app.launch()
+        defer { app.terminate() }
+        verifyFirstHLSAdSkipped(in: app)
+    }
+
+    @MainActor
+    func testLiveWebVideoToolsSkipTheFirstHLSAd() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_M3U8_AD_QA"] == "1",
+                          "Opt-in playback of the reported online HLS example")
+        continueAfterFailure = false
+        let html = "<meta name='viewport' content='width=device-width'><video src='\(liveAdSample)' controls playsinline preload='metadata' style='width:100%'></video>"
+        let fixture = try DownloadPlaybackHTTPFixture(files: ["/video.html": Data(html.utf8)])
+        let root = try await fixture.start()
+        defer { fixture.stop() }
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "en-US", "-restore_last_page_on_launch", "NO", "-video.skipsHLSAds", "YES",
+                               "-video.showsWebTools", "YES", "-video.takeOverWebPlayers", "NO", "-privacy_https_upgrade_enabled", "NO",
+                               "-review.requestedOnce", "YES", "-icloud_sync_enabled", "NO", "-is_incognito", "YES"]
+        app.launchEnvironment["SOULO_BROWSER_TRACE"] = "1"
+        app.launchEnvironment["SOULO_BENCHMARK_URL"] = root.appendingPathComponent("video.html").absoluteString
+        app.launchEnvironment["SOULO_BENCHMARK_DELAY"] = "1.0"
+        app.launch()
+        defer { app.terminate() }
+        let tools = app.webViews.buttons["Video tools"].firstMatch
+        XCTAssertTrue(tools.waitForExistence(timeout: 15), app.debugDescription)
+        tools.tap()
+        let fullscreen = app.webViews.buttons["Fullscreen"].firstMatch
+        XCTAssertTrue(fullscreen.waitForExistence(timeout: 5), app.debugDescription)
+        fullscreen.tap()
+        verifyFirstHLSAdSkipped(in: app)
+    }
+
+    @MainActor
+    private func verifyFirstHLSAdSkipped(in app: XCUIApplication) {
+        let timeline = app.sliders["media.native.timeline"]
+        let elapsed = app.staticTexts["media.native.timeline.elapsed"]
+        let revealControls = app.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.32))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            if !timeline.exists, app.otherElements["media.fullscreen.canvas"].exists { revealControls.tap() }
+            return timeline.exists && timeline.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, app.debugDescription)
+        // Play into the 05:00.92–05:26.68 insertion from just before it starts.
+        timeline.adjust(toNormalizedSliderPosition: 0.0343)
+        let play = app.buttons["media.native.play"]
+        if play.exists && play.label == "Play" { play.tap() }
+        // The UI shows the seek target immediately. Require the decoder clock to advance beyond it.
+        let pastAd = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label MATCHES %@",
+            "media.native.timeline.elapsed", "5:(2[89]|[34][0-9])")).firstMatch
+        let afterAd = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            if pastAd.exists { return true }
+            if !elapsed.exists { revealControls.tap() }
+            return false
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [afterAd], timeout: 14), .completed, app.debugDescription)
+    }
+
     @MainActor
     func testMiniAndVideoMenuStartFloatingWindowWithAutomaticPlayer() async throws {
         try XCTSkipUnless(AVPictureInPictureController.isPictureInPictureSupported(), "Picture in Picture requires a supported device")
@@ -521,13 +632,15 @@ final class DownloadPlaybackUITests: XCTestCase {
             }, object: nil)], timeout: 10)
         }
         await verifyOrientation()
-        let pause = app.buttons["media.mkv.play"].firstMatch
-        if !pause.exists || pause.label == "Pause" {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.38)).doubleTap()
+        let paused = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+            "media.mkv.play", "Play")).firstMatch
+        func pauseWithVisibleControls() {
+            if !paused.exists {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.38)).doubleTap()
+            }
+            XCTAssertTrue(paused.waitForExistence(timeout: 5), app.debugDescription)
         }
-        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            pause.exists && pause.label == "Play"
-        }, object: nil)], timeout: 5)
+        pauseWithVisibleControls()
         app.buttons["media.mkv.fullscreen.close"].tap()
         let files = app.buttons["library.section.files"]
         XCTAssertTrue(files.waitForExistence(timeout: 6), app.debugDescription)
@@ -553,6 +666,19 @@ final class DownloadPlaybackUITests: XCTestCase {
         app.open(try XCTUnwrap(URL(string: "soulo://files")))
         let file = app.descendants(matching: .any)["files.item.\(filename)"].firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription); file.tap()
+        XCTAssertTrue(player.waitForExistence(timeout: 12), app.debugDescription)
+        await verifyOrientation()
+
+        // Pause after verifying rotation so auto-hide cannot remove the close button during the tap.
+        pauseWithVisibleControls()
+        app.buttons["media.mkv.fullscreen.close"].tap()
+        XCTAssertTrue(player.waitForNonExistence(timeout: 8))
+        let resume = app.buttons["files.continue-playing"]
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            resume.isHittable && resume.label.contains(filename) && app.frame.height > app.frame.width
+        }, object: nil)], timeout: 10)
+        // The blank right side of the label should play without hitting its separate dismiss button.
+        resume.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.25)).tap()
         XCTAssertTrue(player.waitForExistence(timeout: 12), app.debugDescription)
         await verifyOrientation()
     }

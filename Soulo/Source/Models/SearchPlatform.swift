@@ -33,6 +33,7 @@ enum SearchPlatformURLInput {
 struct SearchPlatformDraft: Identifiable {
     let id = UUID()
     let template: String
+    let name: String?
     static let command = "add-search-platform"
 
     init?(link: URL) {
@@ -40,7 +41,9 @@ struct SearchPlatformDraft: Identifiable {
               link.user == nil, link.password == nil, link.port == nil, ["", "/"].contains(link.path),
               link.fragment == nil, link.absoluteString.utf8.count <= 12_288,
               let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
-              items.count == 1, items.first?.name == "template", let value = items.first?.value,
+              items.count == 1 || items.count == 2,
+              Set(items.map(\.name)).count == items.count, items.allSatisfy({ ["name", "template"].contains($0.name) }),
+              let value = items.first(where: { $0.name == "template" })?.value,
               value.utf8.count <= 4096,
               let template = SearchPlatformURLInput.searchTemplate(value),
               template.components(separatedBy: "%@").count == 2 else { return nil }
@@ -50,6 +53,8 @@ struct SearchPlatformDraft: Identifiable {
               parts.user == nil, parts.password == nil, parts.fragment == nil,
               parts.percentEncodedPath.split(separator: "/").contains(where: { $0 == marker })
                 || parts.queryItems?.contains(where: { $0.value == marker }) == true else { return nil }
+        let displayName = items.first(where: { $0.name == "name" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.name = displayName.flatMap { (1...80).contains($0.count) ? $0 : nil }
         self.template = template
     }
 }

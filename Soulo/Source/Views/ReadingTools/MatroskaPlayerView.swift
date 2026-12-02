@@ -365,9 +365,15 @@ import UniformTypeIdentifiers
                  title: logicalURL.lastPathComponent, originalURL: logicalURL)
         }
     }
+    var canBeginTemporaryRate: Bool {
+        guard let player else { return false }
+        return gestureFeedback?.kind != .seek && hasVideo && player.isPlaying
+            && player.rate < Float(VideoPlaybackPreferences.holdSpeed()) && rateBeforeHold == nil
+    }
+
     func beginTemporaryRate() {
         let target = Float(VideoPlaybackPreferences.holdSpeed())
-        guard gestureFeedback?.kind != .seek, let player, player.isPlaying, player.rate < target, rateBeforeHold == nil else { return }
+        guard canBeginTemporaryRate, let player else { return }
         feedbackDismissal?.cancel()
         rateBeforeHold = player.rate
         player.rate = target
@@ -475,16 +481,18 @@ final class MatroskaVideoSurface: UIView, UIGestureRecognizerDelegate {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        verticalGesture = VideoVerticalGestureHandler(in: self, enabled: { [weak self] in self?.playback?.hasVideo == true },
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+        hold.minimumPressDuration = 0.4
+        addGestureRecognizer(hold)
+        verticalGesture = VideoVerticalGestureHandler(in: self, after: hold,
+            canHold: { [weak self] in self?.playback?.canBeginTemporaryRate == true },
+            enabled: { [weak self] in self?.playback?.hasVideo == true },
             brightness: { [weak self] value, screen in self?.playback?.adjustBrightness(value, screen: screen) },
             feedback: { [weak self] kind, value in self?.playback?.showAdjustment(kind, value: value) },
             position: { [weak self] in (self?.playback?.elapsed ?? 0, self?.playback?.duration ?? 0) },
             previewSeek: { [weak self] in self?.playback?.showSeekPreview($0, start: $1) },
             seek: { [weak self] in self?.playback?.seek($0) },
             ended: { [weak self] in self?.playback?.finishAdjustment() })
-        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
-        hold.minimumPressDuration = 0.35
-        addGestureRecognizer(hold)
         let tap = UITapGestureRecognizer(target: self, action: #selector(tappedVideo))
         tap.isEnabled = false; tapRecognizer = tap
         tap.require(toFail: hold)
@@ -556,6 +564,17 @@ struct FileVideoPlaylist {
     var failure: String?
     var retry: (() -> Void)? = nil
     var select: (String) -> Void
+
+    var nextEpisode: FileVideoEpisode? {
+        guard !selectedID.isEmpty, let current = episodes.firstIndex(where: { $0.id == selectedID }),
+              current + 1 < episodes.endIndex else { return nil }
+        return episodes[current + 1]
+    }
+
+    var resolvingEpisode: FileVideoEpisode? {
+        guard let resolvingID else { return nil }
+        return episodes.first { $0.id == resolvingID }
+    }
 }
 
 struct FileVideoOptions: Equatable {
@@ -627,6 +646,24 @@ struct FileVideoMenus: View {
             }
         }.padding(.vertical, 6)
     }
+
+    private func episodeButton(_ title: String, symbol: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            interaction?()
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                Label(title, systemImage: symbol)
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                Image(systemName: symbol).frame(width: 44)
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(identifier)
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             Button { speedPresented.toggle() } label: {
@@ -653,15 +690,18 @@ struct FileVideoMenus: View {
             }
             Spacer(minLength: 0)
             if let playlist = options?.playlist, playlist.episodes.count > 1 || playlist.sources.count > 1 {
-                Button { showEpisodes?(); interaction?() } label: {
-                    ViewThatFits(in: .horizontal) {
-                        Label(ToolText.text("episodes"), systemImage: "list.bullet")
-                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                        Image(systemName: "list.bullet").frame(width: 44)
-                    }.frame(minHeight: 44)
+                HStack(spacing: 14) {
+                    episodeButton(ToolText.text("episodes"), symbol: "list.bullet", identifier: "media.file.episodes") {
+                        showEpisodes?()
+                    }
+                    if let next = playlist.nextEpisode {
+                        episodeButton(ToolText.text("video_next_episode"), symbol: "forward.end.fill", identifier: "media.file.next-episode") {
+                            playlist.select(next.id)
+                        }
+                        .disabled(playlist.resolvingID != nil)
+                        .accessibilityValue(playlist.resolvingID == next.id ? ToolText.text("loading") : "")
+                    }
                 }
-                .accessibilityLabel(ToolText.text("episodes"))
-                .accessibilityIdentifier("media.file.episodes")
             }
             if let options {
                 if !options.usesSystem {
@@ -1162,7 +1202,9 @@ struct FileMediaPlaybackView: View {
         return FileVideoPlaylist(episodes: siblings.map { FileVideoEpisode(id: $0.absoluteString, title: $0.lastPathComponent) },
                                  selectedID: currentURL.absoluteString, asynchronous: true,
                                  resolvingID: resolvingURL?.absoluteString, failure: episodeFailure) { id in
-            guard let next = siblings.first(where: { $0.absoluteString == id }), next != currentURL else { return }
+            guard let next = siblings.first(where: { $0.absoluteString == id }),
+                  next != currentURL, next != resolvingURL else { return }
+            native.pause()
             episodeTask?.cancel(); resolvingURL = next; episodeFailure = nil
             episodeTask = Task { @MainActor in
                 defer { if resolvingURL == next { resolvingURL = nil; episodeTask = nil } }
@@ -1387,7 +1429,9 @@ struct TorrentFilePlaybackView: View {
         return FileVideoPlaylist(episodes: files.map { FileVideoEpisode(id: String($0.index), title: ($0.path as NSString).lastPathComponent) },
                                  selectedID: String(currentFile.index), asynchronous: true,
                                  resolvingID: requestedFile.map { String($0.index) }, failure: error) { index in
-            guard let next = files.first(where: { String($0.index) == index }), next.index != currentFile.index else { return }
+            guard let next = files.first(where: { String($0.index) == index }),
+                  next.index != currentFile.index, next.index != requestedFile?.index else { return }
+            MediaSession.shared.pause()
             error = nil; requestedFile = next; streamRequestID = UUID()
         }
     }

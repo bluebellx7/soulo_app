@@ -210,7 +210,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Soulo/SouloBrowser.entitlements
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.22"
+        MARKETING_VERSION: "1.2.25"
         CURRENT_PROJECT_VERSION: 71
         ASSETCATALOG_COMPILER_APPICON_NAME: SouloGlass
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES:
@@ -293,6 +293,7 @@ targets:
       - path: Soulo/Source/Shared/SouloSharedAction.swift
       - path: Soulo/Source/Shared/SouloWidgetWallpaper.swift
       - path: Soulo/Source/Shared/SouloCustomWidget.swift
+      - path: Soulo/Source/Shared/SouloDownloadActivityAttributes.swift
       - path: Soulo/Source/Shared/SouloSystemIntents.swift
     postBuildScripts:
       - name: Package extension localizations
@@ -305,7 +306,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: SouloWidget/SouloWidget.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.22"
+        MARKETING_VERSION: "1.2.25"
         CURRENT_PROJECT_VERSION: 71
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_KEY_NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -345,7 +346,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: SouloShareExtension/SouloShareExtension.entitlements
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.22"
+        MARKETING_VERSION: "1.2.25"
         CURRENT_PROJECT_VERSION: 71
         SWIFT_OBJC_BRIDGING_HEADER: SouloShareExtension/ShareExtension-Bridging-Header.h
         SKIP_INSTALL: "YES"

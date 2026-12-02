@@ -9,11 +9,16 @@ private enum ExtensionCenterTab: String, CaseIterable, Identifiable {
     var titleKey: String { self == .installed ? "userscripts_installed" : "userscripts_install" }
 }
 
+private struct ExtensionIssue: Identifiable {
+    let id: UUID
+    let subject: String
+    let isScript: Bool
+}
+
 private enum ExtensionImportKind { case webExtension, userScript }
 
 struct ExtensionCenterView: View {
     @EnvironmentObject private var tabManager: TabManager
-    @AppStorage("builtin_reader_enabled") private var readerEnabled = false
     @AppStorage(VideoPlaybackPreferences.showsWebDownloadControlsKey) private var showsVideoDownloadControls = true
 
     var onOpenInBrowser: ((URL) -> Void)? = nil
@@ -35,6 +40,10 @@ struct ExtensionCenterView: View {
     @State private var nativePreview: WebExtensionInstallPreview?
     @State private var showScriptUpdates = false
     @State private var managedExtensionID: UUID?
+    @State private var managedScriptID: UUID?
+    @State private var recommendation: CustomMarketPublishDraft?
+    @State private var issue: ExtensionIssue?
+    @State private var showsRecommendations = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -65,7 +74,9 @@ struct ExtensionCenterView: View {
             ToolbarItem(placement: .primaryAction) {
                 if selectedTab == .installed {
                     Button { showScriptUpdates = true } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
+                        Text(ToolText.text("userscript_check_updates"))
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
                             .overlay(alignment: .topTrailing) {
                                 if !service.availableUserScriptUpdateVersions.isEmpty {
                                     Circle().fill(Color.themePrimary).frame(width: 7, height: 7).offset(x: 4, y: -3)
@@ -82,6 +93,9 @@ struct ExtensionCenterView: View {
         .compatibleNavigationDestination(item: $managedExtensionID) { id in
             WebExtensionManagementView(id: id)
         }
+        .compatibleNavigationDestination(item: $managedScriptID) { id in
+            if let script = service.userScript(id: id) { UserScriptEditorView(script: script) }
+        }
         // SwiftUI gives fileImporter a shared presentation slot. Two modifiers
         // on this view made only the final (userscript) picker respond.
         .fileImporter(
@@ -94,6 +108,16 @@ struct ExtensionCenterView: View {
             WebExtensionStoreInstallView()
                 .presentationDetents([.height(390), .large])
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $recommendation) { draft in
+            CustomMarketPublishSheet(draft: draft)
+        }
+        .sheet(item: $issue) { item in
+            FeedbackView(initialType: "bug", subject: item.subject,
+                         title: CustomizationText.text(item.isScript ? "market_feedback_script" : "market_feedback_extension"))
+        }
+        .navigationDestination(isPresented: $showsRecommendations) {
+            CustomMarketMySubmissionsView()
         }
         .sheet(item: $nativePreview) { preview in
             WebExtensionReviewView(preview: preview) { _ in selectedTab = .installed }
@@ -162,25 +186,6 @@ struct ExtensionCenterView: View {
         } message: { item in Text(AppAccessibility.formatted("userscript_delete_message", item.name)) }
     }
 
-    private var readerTool: some View {
-        Section(ToolText.text("extension_builtin_tools")) {
-            Toggle(isOn: $readerEnabled) {
-                HStack(spacing: 12) {
-                    extensionIcon(systemName: "doc.text", tint: .primary)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(ToolText.text("reader_mode"))
-                            .font(.body.weight(.medium)).foregroundStyle(.primary)
-                        Text(ToolText.text("reader_builtin_description"))
-                            .font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            .accessibilityIdentifier("extensions.reader-toggle")
-        }
-    }
-
     private var installedContent: some View {
         List {
             Section {
@@ -209,9 +214,9 @@ struct ExtensionCenterView: View {
                 ForEach(SiteOptimizationRules.all) { rule in
                     HStack(spacing: 12) {
                         NavigationLink {
-                            UserScriptEditorView(script: rule.scriptRecord, builtInNotice: "")
+                            UserScriptEditorView(script: siteOptimizations.script(for: rule), siteRule: rule)
                         } label: {
-                            userScriptRow(rule.scriptRecord, showBuiltInBadge: false)
+                            userScriptRow(siteOptimizations.script(for: rule), showBuiltInBadge: false)
                         }
                         .accessibilityIdentifier("extensions.site-script.details." + rule.id)
                         Toggle("", isOn: Binding(get: { siteOptimizations.isEnabled(rule) },
@@ -239,19 +244,23 @@ struct ExtensionCenterView: View {
                         .labelsHidden()
                     }
                     .swipeActions {
-                        if script.isBuiltIn != true {
-                            Button(role: .destructive) {
-                                scriptPendingDeletion = script
-                            } label: {
-                                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
-                            }.tint(.red)
-                        }
+                        Button(role: .destructive) {
+                            scriptPendingDeletion = script
+                        } label: {
+                            Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+                        }.tint(.red)
                     }
                     .contextMenu {
-                        if script.isBuiltIn != true {
-                            Button(role: .destructive) { scriptPendingDeletion = script } label: {
-                                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
-                            }
+                        Button { recommend(script) } label: {
+                            Label(CustomizationText.text("market_recommend_script"), systemImage: "paperplane")
+                        }
+                        Button { managedScriptID = script.id } label: {
+                            Label(AppLocalization.string("extension_manage"), systemImage: "slider.horizontal.3")
+                        }
+                        issueButton(id: script.id, name: script.name, version: script.version, isScript: true)
+                        Divider()
+                        Button(role: .destructive) { scriptPendingDeletion = script } label: {
+                            Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
                         }
                     }
                 }
@@ -260,11 +269,13 @@ struct ExtensionCenterView: View {
             }
 
             Section {
+                Button { showsRecommendations = true } label: {
+                    Label(CustomizationText.text("market_my_submissions"), systemImage: "paperplane")
+                }
                 Text(LanguageManager.shared.localizedString("userscripts_reload_note"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            readerTool
         }
         .listStyle(.insetGrouped)
     }
@@ -314,7 +325,12 @@ struct ExtensionCenterView: View {
                 }
                 .accessibilityIdentifier("extensions.options-" + item.id.uuidString)
             }
+            Button { recommend(item) } label: {
+                Label(CustomizationText.text("market_recommend_extension"), systemImage: "paperplane")
+            }
             manageExtensionButton(item)
+            issueButton(id: item.id, name: item.name, version: item.version)
+            Divider()
             Button(role: .destructive) { extensionPendingDeletion = item } label: {
                 Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
             }
@@ -326,7 +342,38 @@ struct ExtensionCenterView: View {
                 }
             }
             Button(AppLocalization.string("extension_manage")) { managedExtensionID = item.id }
+            Button(CustomizationText.text("market_recommend_extension")) { recommend(item) }
+            Button(CustomizationText.text("market_feedback_extension")) {
+                reportIssue(id: item.id, name: item.name, version: item.version, isScript: false)
+            }
         }
+    }
+
+    private func recommend(_ item: WebExtensionRecord) {
+        recommendation = .init(module: .webExtension, workID: nil, suggestedName: item.name,
+                               suggestedSummary: "", suggestedAuthor: "", suggestedRating: .everyone,
+                               previewImage: nil, payload: .extensionLink(item.sourceURL ?? ""))
+    }
+
+    private func recommend(_ script: UserScriptRecord) {
+        let sources = [script.sourceURL, script.downloadURL, script.homepageURL, script.updateURL]
+        let source = sources.compactMap { $0 }.first { URL(string: $0)?.scheme?.lowercased() == "https" }
+        recommendation = .init(module: .script, workID: nil, suggestedName: script.name,
+                               suggestedSummary: script.scriptDescription ?? "", suggestedAuthor: "",
+                               suggestedRating: .everyone, previewImage: nil,
+                               payload: .recommendedScript(source: script.source, sourceURL: source ?? ""))
+    }
+
+    private func issueButton(id: UUID, name: String, version: String?, isScript: Bool = false) -> some View {
+        Button { reportIssue(id: id, name: name, version: version, isScript: isScript) } label: {
+            Label(CustomizationText.text(isScript ? "market_feedback_script" : "market_feedback_extension"),
+                  systemImage: "exclamationmark.bubble")
+        }
+    }
+
+    private func reportIssue(id: UUID, name: String, version: String?, isScript: Bool) {
+        let subject = [name, version.map { "v" + $0 }].compactMap { $0 }.joined(separator: " · ")
+        issue = ExtensionIssue(id: id, subject: subject, isScript: isScript)
     }
 
     private func manageExtensionButton(_ item: WebExtensionRecord) -> some View {
@@ -341,12 +388,13 @@ struct ExtensionCenterView: View {
         action: WebExtensionActionPresentation?
     ) -> some View {
         HStack(spacing: 12) {
-            if let image = action?.icon {
+            if let image = action?.icon ?? service.installedWebExtensionIcon(item) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 34, height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityIdentifier("extensions.packaged-icon." + item.id.uuidString)
             } else {
                 extensionIcon(systemName: "puzzlepiece.extension", tint: Color.themePrimary)
             }
@@ -427,6 +475,12 @@ struct ExtensionCenterView: View {
                 ))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+                if let available = service.availableUserScriptUpdateVersions[script.id] {
+                    Label("v\(available)", systemImage: "arrow.up.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.themePrimary)
+                        .accessibilityLabel("\(LanguageManager.shared.localizedString("extension_update")) v\(available)")
+                }
                 if let error = service.userScriptErrors[script.id] {
                     Text(error)
                         .font(.caption)
@@ -651,6 +705,7 @@ struct WebExtensionStoreInstallView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var linkText: String
+    @State private var allowPrivateBrowsing = true
     @State private var isInstalling = false
     @State private var installNotice: String?
     @State private var errorMessage: String?
@@ -700,6 +755,15 @@ struct WebExtensionStoreInstallView: View {
                         }
                         .buttonStyle(.bordered)
                     }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle(AppLocalization.string("extension_run_in_private"), isOn: $allowPrivateBrowsing)
+                            .accessibilityIdentifier("extensions.store-private-browsing")
+                        Text(AppLocalization.string("extension_run_in_private_help"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .disabled(isInstalling)
 
                     Button(action: install) {
                         HStack(spacing: 9) {
@@ -759,7 +823,7 @@ struct WebExtensionStoreInstallView: View {
         installationTask = Task { @MainActor in
             defer { isInstalling = false; installationTask = nil }
             do {
-                let record = try await WebExtensionStoreInstallService.shared.install(from: source)
+                let record = try await WebExtensionStoreInstallService.shared.install(from: source, allowPrivateBrowsing: allowPrivateBrowsing)
                 installNotice = AppAccessibility.formatted("extension_installed_success_desc", record.name)
                 HapticsManager.success()
             } catch {
@@ -774,12 +838,60 @@ struct WebExtensionStoreInstallView: View {
     }
 }
 
+struct WebExtensionOrderView: View {
+    @ObservedObject private var service = BrowserExtensionService.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(service.webExtensions) { record in
+                    HStack(spacing: 12) {
+                        Group {
+                            if let icon = service.installedWebExtensionIcon(record) {
+                                Image(uiImage: icon).resizable().scaledToFit()
+                            } else {
+                                Image(systemName: "puzzlepiece.extension").foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(width: 32, height: 32)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .accessibilityHidden(true)
+                        Text(record.name).lineLimit(2)
+                    }
+                    .padding(.vertical, 3)
+                }
+                .onMove { offsets, destination in
+                    do { try service.moveWebExtensions(from: offsets, to: destination) }
+                    catch { errorMessage = error.localizedDescription }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle(ToolText.text("extensions_reorder"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLocalization.string("done")) { dismiss() }
+                }
+            }
+            .alert(AppLocalization.string("save_failed"), isPresented: Binding(
+                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button(AppLocalization.string("ok"), role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+}
+
 struct BrowserPackageInstallView: View {
     let candidate: BrowserExtensionInstallCandidate
+    let onScriptInstalled: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var isInstalling = false
-    @State private var installNotice: String?
     @State private var errorMessage: String?
     @State private var scriptPreview: UserScriptInstallPreview?
     @State private var nativePreview: WebExtensionInstallPreview?
@@ -887,8 +999,9 @@ struct BrowserPackageInstallView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(CompactActionButtonStyle(prominent: true))
-                .disabled(isInstalling || installNotice != nil || (candidate.kind == .userScript && scriptPreview == nil))
+                .disabled(isInstalling || (candidate.kind == .userScript && scriptPreview == nil))
                 .padding(.horizontal, 20)
+                .accessibilityIdentifier("browser.package.install")
 
                 Spacer(minLength: 8)
               }
@@ -920,7 +1033,6 @@ struct BrowserPackageInstallView: View {
             WebExtensionReviewView(preview: preview) { _ in dismiss() }
         }
         .interactiveDismissDisabled(isInstalling)
-        .statusNotice($installNotice) { dismiss() }
         .alert(
             LanguageManager.shared.localizedString(
                 candidate.kind == .userScript ? "userscript_install_failed" : "extension_install_failed"
@@ -984,14 +1096,16 @@ struct BrowserPackageInstallView: View {
                         from: candidate.fileURL,
                         sourceURL: candidate.sourceURL
                     )
-                    installNotice = AppAccessibility.formatted("extension_installed_success_desc", script.name)
+                    isInstalling = false
+                    HapticsManager.success()
+                    onScriptInstalled(AppAccessibility.formatted("extension_installed_success_desc", script.name))
+                    return
                 case .webExtension:
                     nativePreview = try await BrowserExtensionService.shared.previewWebExtension(
                         from: candidate.fileURL, sourceURL: candidate.sourceURL)
                     isInstalling = false
                     return
                 }
-                HapticsManager.success()
             } catch {
                 errorMessage = error.localizedDescription
                 HapticsManager.error()
@@ -1003,9 +1117,8 @@ struct BrowserPackageInstallView: View {
 
 struct UserScriptEditorView: View {
     private let scriptID: UUID?
-    private let isBuiltIn: Bool
+    private let siteRule: SiteOptimizationRule?
     private let builtInDescription: String?
-    private let builtInNotice: String?
     @State private var name: String
     @State private var patternsText: String
     @State private var source: String
@@ -1013,14 +1126,17 @@ struct UserScriptEditorView: View {
     @State private var errorMessage: String?
     @State private var sourceCopied = false
     @State private var isSaving = false
+    @State private var updateTask: Task<Void, Never>?
+    @State private var updatePreview: UserScriptUpdatePreview?
+    @State private var updateMessage: String?
+    @ObservedObject private var service = BrowserExtensionService.shared
     @Environment(\.dismiss) private var dismiss
 
-    init(script: UserScriptRecord?, builtInNotice: String? = nil) {
-        self.builtInNotice = builtInNotice
+    init(script: UserScriptRecord?, siteRule: SiteOptimizationRule? = nil) {
+        self.siteRule = siteRule
         scriptID = script?.id
-        isBuiltIn = script?.isBuiltIn == true
         builtInDescription = script.flatMap { record in
-            record.isBuiltIn == true ? BuiltInUserScripts.displayDescription(for: record) : nil
+            record.namespace == BuiltInUserScripts.readerNamespace ? BuiltInUserScripts.displayDescription(for: record) : nil
         }
         _name = State(initialValue: script.map(BuiltInUserScripts.displayName)
             ?? LanguageManager.shared.localizedString("userscript_untitled"))
@@ -1031,47 +1147,15 @@ struct UserScriptEditorView: View {
 
     var body: some View {
         let metadata = BrowserExtensionService.parseMetadata(from: source)
-        let description = (isBuiltIn ? builtInDescription : metadata.description)?
+        let description = (builtInDescription ?? metadata.description)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         Form {
-            if let scriptID, !isBuiltIn {
-                Section {
-                    NavigationLink(ToolText.text("userscript_check_updates")) {
-                        UserScriptUpdatesView(onlyID: scriptID) { record in
-                            name = record.name; source = record.source
-                            patternsText = record.matchPatterns.joined(separator: "\n")
-                            injectionTime = record.injectionTime
-                        }
-                    }
-                    .disabled(hasUnsavedChanges)
-                }
-            }
-            if isBuiltIn {
-                Section {
-                    LabeledContent(LanguageManager.shared.localizedString("userscript_name"), value: name)
-                    LabeledContent(
-                        LanguageManager.shared.localizedString("userscript_run_at"),
-                        value: LanguageManager.shared.localizedString(
-                            injectionTime == .documentStart
-                                ? "userscript_document_start"
-                                : "userscript_document_end"
-                        )
-                    )
-                } footer: {
-                    if let builtInNotice {
-                        if !builtInNotice.isEmpty { Text(builtInNotice) }
-                    } else {
-                        Text(LanguageManager.shared.localizedString("userscript_builtin_readonly_desc"))
-                    }
-                }
-            } else {
-                Section {
-                    TextField(LanguageManager.shared.localizedString("userscript_name"), text: $name)
-                    Picker(LanguageManager.shared.localizedString("userscript_run_at"), selection: $injectionTime) {
-                        Text(LanguageManager.shared.localizedString("userscript_document_start")).tag(UserScriptInjectionTime.documentStart)
-                        Text(LanguageManager.shared.localizedString("userscript_document_end")).tag(UserScriptInjectionTime.documentEnd)
-                    }
+            Section {
+                TextField(LanguageManager.shared.localizedString("userscript_name"), text: $name)
+                Picker(LanguageManager.shared.localizedString("userscript_run_at"), selection: $injectionTime) {
+                    Text(LanguageManager.shared.localizedString("userscript_document_start")).tag(UserScriptInjectionTime.documentStart)
+                    Text(LanguageManager.shared.localizedString("userscript_document_end")).tag(UserScriptInjectionTime.documentEnd)
                 }
             }
 
@@ -1121,35 +1205,20 @@ struct UserScriptEditorView: View {
             }
 
             Section(LanguageManager.shared.localizedString("userscript_matches")) {
-                if isBuiltIn {
-                    Text(patternsText)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textSelection(.enabled)
-                } else {
-                    TextEditor(text: $patternsText)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: 80)
-                }
+                TextEditor(text: $patternsText)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .frame(minHeight: 80)
             }
 
             Section {
-                if isBuiltIn {
-                    ScrollView(.horizontal) {
-                        Text(source)
-                            .font(.system(.footnote, design: .monospaced))
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("userscripts.source")
-                    }
-                    .frame(minHeight: 280, alignment: .topLeading)
-                } else {
-                    TextEditor(text: $source)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: 280)
-                }
+                TextEditor(text: $source)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .frame(minHeight: 280)
+                    .accessibilityIdentifier("userscripts.source")
             } header: {
                 HStack {
                     Text(LanguageManager.shared.localizedString("userscript_code"))
@@ -1170,22 +1239,35 @@ struct UserScriptEditorView: View {
                 }
             }
         }
-        .disabled(isSaving)
+        .disabled(isSaving || updateTask != nil)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let siteRule {
+                updateControls(for: SiteOptimizationSettings.shared.script(for: siteRule))
+            } else if let scriptID, let script = service.userScript(id: scriptID) {
+                updateControls(for: script)
+            }
+        }
         .overlay { if isSaving { ProgressView() } }
         .interactiveDismissDisabled(isSaving)
         .dismissKeyboardOnBackgroundTap()
-        .navigationTitle(isBuiltIn
-            ? LanguageManager.shared.localizedString("userscript_metadata_title")
-            : LanguageManager.shared.localizedString(scriptID == nil ? "userscript_new" : "userscript_edit"))
+        .sheet(item: $updatePreview) { preview in
+            UserScriptUpdateReviewView(preview: preview) { record in
+                name = record.name
+                source = record.source
+                patternsText = record.matchPatterns.joined(separator: "\n")
+                injectionTime = record.injectionTime
+                updateMessage = ToolText.text("userscript_update_latest")
+            }
+        }
+        .onDisappear { updateTask?.cancel() }
+        .navigationTitle(LanguageManager.shared.localizedString(scriptID == nil ? "userscript_new" : "userscript_edit"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if !isBuiltIn {
-                    Button(LanguageManager.shared.localizedString("save")) { save() }
-                        .fontWeight(.semibold)
-                        .disabled(isSaving || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            || patternsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
+                Button(LanguageManager.shared.localizedString("save")) { save() }
+                    .fontWeight(.semibold)
+                    .disabled(isSaving || updateTask != nil || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || patternsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .alert(
@@ -1201,6 +1283,35 @@ struct UserScriptEditorView: View {
         }
     }
 
+    private func updateControls(for script: UserScriptRecord) -> some View {
+        let url = UserScriptUpdateLoader.checkURL(for: script)
+        let changes = hasUnsavedChanges
+        let message = url != nil
+            ? (changes ? CustomizationText.text("script_update_save_first") : updateMessage)
+            : (script.isBuiltIn == true ? nil : ToolText.text("userscript_update_no_url"))
+        return AddOnUpdateHeader(symbol: "chevron.left.forwardslash.chevron.right", version: script.version,
+            nextVersion: service.availableUserScriptUpdateVersions[script.id], sourceHost: url?.host,
+            status: message, actionID: "userscripts.editor.check-update", statusID: "userscripts.editor.update-status",
+            checking: updateTask != nil, actionDisabled: changes || isSaving,
+            onCheck: url.map { _ in { checkForUpdate(script.id) } })
+    }
+
+    private func checkForUpdate(_ id: UUID) {
+        guard updateTask == nil, !isSaving, !hasUnsavedChanges else { return }
+        updateMessage = nil
+        updateTask = Task { @MainActor in
+            defer { updateTask = nil }
+            do {
+                updatePreview = try await service.previewUserScriptUpdate(id)
+                if updatePreview == nil { updateMessage = ToolText.text("userscript_update_latest") }
+            } catch is CancellationError {
+                if !Task.isCancelled { updateMessage = ToolText.text("userscript_update_changed") }
+            } catch {
+                updateMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func copySource() {
         UIPasteboard.general.string = source
         sourceCopied = true
@@ -1212,7 +1323,7 @@ struct UserScriptEditorView: View {
     }
 
     private var hasUnsavedChanges: Bool {
-        guard let scriptID, let record = BrowserExtensionService.shared.userScript(id: scriptID) else { return true }
+        guard let scriptID, let record = service.userScript(id: scriptID) else { return true }
         return source != record.source || name != record.name
             || patternsText != record.matchPatterns.joined(separator: "\n") || injectionTime != record.injectionTime
     }
@@ -1223,11 +1334,18 @@ struct UserScriptEditorView: View {
         Task { @MainActor in
             defer { isSaving = false }
             do {
-                _ = try await BrowserExtensionService.shared.saveUserScriptResolvingRequirements(
+                let patterns = patternsText.components(separatedBy: .newlines)
+                if let siteRule {
+                    try SiteOptimizationSettings.shared.saveScript(for: siteRule, name: name, source: source,
+                        patterns: patterns, injectionTime: injectionTime)
+                    dismiss()
+                    return
+                }
+                _ = try await service.saveUserScriptResolvingRequirements(
                     id: scriptID,
                     fallbackName: name,
                     source: source,
-                    explicitPatterns: patternsText.components(separatedBy: .newlines),
+                    explicitPatterns: patterns,
                     injectionTime: injectionTime,
                     explicitName: name
                 )

@@ -7,6 +7,35 @@ import SwiftUI
 
 @MainActor
 final class ExtensionAuditTests: XCTestCase {
+    func testOfficialMarketExtensionsInstallFromTheirStoreSources() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Native WebExtensions") }
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_MARKET_EXTENSIONS_QA"] == "1",
+                          "Requires an isolated simulator and live store access")
+        let client = CustomMarketClient()
+        let catalog = try await client.works(module: .webExtension, sort: nil, query: nil, cursor: nil)
+        let official = catalog.items.filter { $0.authorName == "DKluge Studio" }
+        XCTAssertGreaterThanOrEqual(official.count, 10)
+        let service = BrowserExtensionService.shared
+        for item in official {
+            do {
+                let work = try await client.work(id: item.id)
+                let url = try XCTUnwrap(work.package.webExtension?.installURL)
+                let preview = try await WebExtensionStoreInstallService.shared.preview(from: url)
+                defer { service.discardWebExtensionPreview(preview) }
+                XCTAssertNil(preview.replacingID, item.name)
+                guard preview.replacingID == nil else { continue }
+                let installed = try await service.installWebExtension(preview, access: preview.access)
+                defer { service.deleteWebExtension(installed.id) }
+                XCTAssertTrue(NativeWebExtensionRuntime.shared.controller.extensionContexts.contains {
+                    $0.uniqueIdentifier == installed.id.uuidString
+                }, item.name)
+                XCTContext.runActivity(named: "Installed " + item.name) { _ in }
+            } catch {
+                XCTFail("Official market install failed for \(item.name): \(error.localizedDescription)")
+            }
+        }
+    }
+
     @MainActor
     func testStockTampermonkeyStartsWithoutDiagnosticPublisherEdits() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Native WebExtensions") }
@@ -260,6 +289,58 @@ final class ExtensionAuditTests: XCTestCase {
         XCTAssertEqual(context.evaluateScript("missing")?.toString(), "")
         context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
         XCTAssertTrue(context.evaluateScript("api.getMessage===first")!.toBool(), "Re-preparing an installed extension must not nest wrappers")
+    }
+
+    func testManagementGetSelfReportsOnlyTheCallingExtension() async throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("""
+        var location={protocol:'webkit-extension:'};
+        const runtime={
+          id:'fixture-extension',
+          getManifest(){return {name:'__MSG_title__',description:'Description',version:'1.2',version_name:'Preview',
+            permissions:['tabs','history'],host_permissions:['https://*/*'],options_ui:{page:'options.html'},
+            icons:{48:'icon.png'},homepage_url:'https://example.test/'};},
+          getURL:path=>'webkit-extension://fixture-extension/'+path
+        };
+        const i18n={getMessage:key=>key==='title'?'Local Name':''};
+        const permissions={getAll:async()=>({permissions:['tabs'],origins:['https://allowed.test/*']})};
+        const nativeGetSelf=()=>Promise.resolve({name:'Native'});
+        var chrome={runtime,i18n,permissions};
+        var browser={runtime,management:{getSelf:nativeGetSelf}};
+        """)
+        let source = WebExtensionPackagePreparer.nativeBindingsSourceForTesting
+        context.evaluateScript(source)
+        XCTAssertNil(context.exception)
+        context.evaluateScript("""
+        var getSelf=chrome.management.getSelf, result, callbackResult, failure;
+        (async()=>{
+          result=await getSelf();
+          callbackResult=await new Promise(resolve=>chrome.management.getSelf(resolve));
+        })().catch(error=>failure=String(error));
+        """)
+        context.evaluateScript(source)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertNil(context.exception)
+        XCTAssertTrue(context.evaluateScript("failure")!.isUndefined)
+        XCTAssertTrue(context.evaluateScript("""
+        result.name==='Local Name' && result.shortName===result.name && result.id===runtime.id &&
+        result.version==='1.2' && result.versionName==='Preview' && result.installType==='other' &&
+        result.optionsUrl==='webkit-extension://fixture-extension/options.html' &&
+        result.icons[0].size===48 && result.icons[0].url==='webkit-extension://fixture-extension/icon.png' &&
+        result.permissions.join(',')==='tabs' && result.hostPermissions.join(',')==='https://allowed.test/*' &&
+        JSON.stringify(result)===JSON.stringify(callbackResult) &&
+        chrome.management.getSelf===getSelf && browser.management.getSelf===nativeGetSelf &&
+        typeof chrome.management.getAll==='undefined'
+        """)!.toBool())
+
+        let webpage = try XCTUnwrap(JSContext())
+        webpage.evaluateScript("""
+        var location={protocol:'https:'};
+        var chrome={runtime:{getManifest:()=>({}),getURL:path=>path}};
+        """)
+        webpage.evaluateScript(source)
+        XCTAssertNil(webpage.exception)
+        XCTAssertTrue(webpage.evaluateScript("typeof chrome.management==='undefined'")!.toBool())
     }
 
     func testLegacyExtensionURLUsesNativeRuntimeAndKeepsExistingImplementations() throws {
@@ -1342,6 +1423,84 @@ final class ExtensionAuditTests: XCTestCase {
         manager.activeWebViewModel?.loadURL(URL(string: "https://private.example/secret")!)
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertTrue(window.tabs?(for: context).isEmpty ?? true)
+        XCTAssertTrue(runtime.webExtensionController(runtime.controller, openWindowsFor: context).isEmpty)
+    }
+
+    func testPrivateExtensionSettingControlsContentAndKeepsWebsiteStorageSeparate() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: "is_incognito")
+        let key = "extension-private-setting-\(UUID())"
+        defaults.set(false, forKey: "is_incognito")
+        let manager = TabManager(storageKey: key)
+        let runtime = NativeWebExtensionRuntime.shared
+        runtime.attach(tabManager: manager)
+        defer {
+            defaults.set(previous, forKey: "is_incognito")
+            manager.synchronizePrivacyMode()
+            defaults.removeObject(forKey: key)
+        }
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let package = root.appendingPathComponent("Extension")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = #"{"manifest_version":3,"name":"Private fixture","version":"1.0","action":{"default_title":"Private fixture"},"permissions":["tabs"],"host_permissions":["http://127.0.0.1/*"],"content_scripts":[{"matches":["http://127.0.0.1/*"],"js":["script.js"],"run_at":"document_start"}]}"#
+        try Data(manifest.utf8).write(to: package.appendingPathComponent("manifest.json"))
+        try Data("document.documentElement.dataset.privateFixture='ran';".utf8).write(to: package.appendingPathComponent("script.js"))
+        let service = BrowserExtensionService(extensionRoot: root.appendingPathComponent("Store"))
+        let preview = try await service.previewWebExtension(from: package)
+        XCTAssertTrue(preview.access.allowsPrivateBrowsing)
+        let record = try await service.installWebExtension(preview, access: preview.access)
+        defer { service.deleteWebExtension(record.id) }
+        let context = try XCTUnwrap(runtime.controller.extensionContexts.first { $0.uniqueIdentifier == record.id.uuidString })
+        let server = try DownloadPlaybackHTTPFixture(files: ["/page.html": Data("<html><body>Private fixture</body></html>".utf8)])
+        let address = try await server.start().appendingPathComponent("page.html")
+        server.releaseDownloads()
+        defer { server.stop() }
+
+        func loadPrivateFixture(inPrivateMode: Bool) async throws -> WKWebView {
+            defaults.set(inPrivateMode, forKey: "is_incognito")
+            manager.synchronizePrivacyMode()
+            let browser = BrowserWebViewPool.shared.makeWebView(isIncognito: inPrivateMode, for: address)
+            manager.activeWebViewModel?.webView = browser
+            runtime.attach(tabManager: manager)
+            runtime.register(browser)
+            browser.load(URLRequest(url: address))
+            try await waitForAuditPage(browser, at: address, mainDocumentOnly: true)
+            return browser
+        }
+
+        let normal = try await loadPrivateFixture(inPrivateMode: false)
+        _ = try await normal.evaluateJavaScript("localStorage.setItem('normal-only','yes')")
+        let allowed = try await loadPrivateFixture(inPrivateMode: true)
+        XCTAssertFalse(allowed.configuration.websiteDataStore.isPersistent)
+        let privateWindow = try XCTUnwrap(runtime.webExtensionController(runtime.controller, focusedWindowFor: context))
+        XCTAssertEqual(privateWindow.isPrivate?(for: context), true)
+        XCTAssertTrue(privateWindow.activeTab?(for: context)?.webView?(for: context) === allowed)
+        XCTAssertEqual(runtime.actionPresentation(id: record.id)?.isEnabled, true)
+        let allowedState = try await allowed.evaluateJavaScript("document.documentElement.dataset.privateFixture === 'ran' && localStorage.getItem('normal-only') === null") as? Bool
+        XCTAssertEqual(allowedState, true)
+
+        var access = service.webExtensionAccess(record.id)
+        access.privateBrowsingAllowed = false
+        try service.setWebExtensionAccess(access, id: record.id)
+        XCTAssertFalse(context.hasAccessToPrivateData)
+        XCTAssertTrue(privateWindow.tabs?(for: context).isEmpty == true)
+        XCTAssertNil(runtime.actionPresentation(id: record.id))
+        let denied = try await loadPrivateFixture(inPrivateMode: true)
+        let ranWhileDenied = try await denied.evaluateJavaScript("document.documentElement.dataset.privateFixture === 'ran'") as? Bool
+        XCTAssertEqual(ranWhileDenied, false)
+        let resumed = try await loadPrivateFixture(inPrivateMode: false)
+        let normalState = try await resumed.evaluateJavaScript("document.documentElement.dataset.privateFixture === 'ran' && localStorage.getItem('normal-only') === 'yes'") as? Bool
+        XCTAssertEqual(normalState, true)
+        _ = try await resumed.evaluateJavaScript("localStorage.removeItem('normal-only')")
+
+        access.privateBrowsingAllowed = true
+        try service.setWebExtensionAccess(access, id: record.id)
+        let reenabled = try await loadPrivateFixture(inPrivateMode: true)
+        let ranAfterReenabling = try await reenabled.evaluateJavaScript("document.documentElement.dataset.privateFixture === 'ran'") as? Bool
+        XCTAssertEqual(ranAfterReenabling, true)
     }
 
     func testConcurrentNativeLoadsUseOneContextAndUnloadCancelsPendingLoads() async throws {
@@ -1377,7 +1536,7 @@ final class ExtensionAuditTests: XCTestCase {
         let object = try await WKWebExtension(resourceBaseURL: root)
         let context = WKWebExtensionContext(for: object)
         let host = WebExtensionCompatibilityHost()
-        for api in ["notifications", "audio", "downloads"] {
+        for api in ["notifications", "audio", "downloads", "fontSettings"] {
             var failure: Error?
             var replied = false
             XCTAssertTrue(host.handle(message: ["souloCompatibility":1,"api":api,"operation":"stop"], applicationIdentifier: WebExtensionCompatibilityHost.applicationIdentifier, context: context, resourceURL: root) { _, error in replied=true; failure=error })
@@ -1385,6 +1544,37 @@ final class ExtensionAuditTests: XCTestCase {
             XCTAssertNotNil(failure)
             XCTAssertTrue(failure?.localizedDescription.contains("permission") == true)
         }
+    }
+
+    func testExtensionFontListRequiresReviewedAccess() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = #"{"manifest_version":3,"name":"Font fixture","version":"1.0","permissions":["fontSettings"]}"#
+        try Data(manifest.utf8).write(to: root.appendingPathComponent("manifest.json"))
+        let context = WKWebExtensionContext(for: try await WKWebExtension(resourceBaseURL: root))
+        let host = WebExtensionCompatibilityHost()
+        var access = WebExtensionAccess.requested(permissions: ["fontSettings"], sites: [])
+        let message: [String: Any] = ["souloCompatibility": 1, "api": "fontSettings", "operation": "getFontList"]
+        var reply: [[String: String]]?
+        var failure: Error?
+        func fetch() {
+            XCTAssertTrue(host.handle(message: message, applicationIdentifier: WebExtensionCompatibilityHost.applicationIdentifier,
+                                      context: context, resourceURL: root, access: access) { value, error in
+                reply = value as? [[String: String]]
+                failure = error
+            })
+        }
+        fetch()
+        XCTAssertNil(failure)
+        XCTAssertEqual(reply?.compactMap { $0["fontId"] }, UIFont.familyNames.sorted())
+        XCTAssertTrue(reply?.allSatisfy { $0["fontId"] == $0["displayName"] } == true)
+
+        access.setPermission("fontSettings", allowed: false)
+        fetch()
+        XCTAssertNil(reply)
+        XCTAssertNotNil(failure)
     }
 
     func testCaptureHandoffCanOnlyOpenItsOwnExtensionBlobs() async throws {
@@ -1865,6 +2055,49 @@ extension ExtensionAuditTests {
         try await WebExtensionPackagePreparer.installCompatibilityLayer(in: prepared)
         XCTAssertEqual(try Data(contentsOf: preparedManifest), first)
         XCTAssertEqual(try Data(contentsOf: sourceManifest), sourceData)
+    }
+
+    func testWebAccessibleResourcePreparationKeepsPublisherScopes() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let source = root.appendingPathComponent("package")
+        let staging = root.appendingPathComponent("staging")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let shared: [String: Any] = ["resources": ["player.html"], "matches": ["<all_urls>", "file:///*"],
+                                      "use_dynamic_url": true]
+        let limited: [String: Any] = ["resources": ["page.html"], "matches": ["https://example.com/*"]]
+        let fileOnly: [String: Any] = ["resources": ["local.html"], "matches": ["file:///*"]]
+        let manifest: [String: Any] = ["manifest_version": 3, "name": "Web resources fixture", "version": "1.0",
+                                       "description": "Checks public resource scopes during extension installation.",
+                                       "web_accessible_resources": [shared, limited, fileOnly]]
+        let original = try JSONSerialization.data(withJSONObject: manifest)
+        let sourceManifest = source.appendingPathComponent("manifest.json")
+        try original.write(to: sourceManifest)
+        for name in ["player.html", "page.html", "local.html"] {
+            try Data("<!doctype html><title>Fixture</title>".utf8).write(to: source.appendingPathComponent(name))
+        }
+        let prepared = try await WebExtensionPackagePreparer.prepare(sourceURL: source, in: staging)
+        let url = prepared.appendingPathComponent("manifest.json")
+        let data = try Data(contentsOf: url)
+        var result = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let resources = try XCTUnwrap(result["web_accessible_resources"] as? [[String: Any]])
+        XCTAssertEqual(resources[0]["matches"] as? [String], ["<all_urls>"])
+        XCTAssertEqual(resources[0]["resources"] as? [String], ["player.html"])
+        XCTAssertEqual(resources[0]["use_dynamic_url"] as? Bool, true)
+        XCTAssertEqual(resources[1] as NSDictionary, limited as NSDictionary)
+        XCTAssertEqual(resources[2] as NSDictionary, fileOnly as NSDictionary)
+        XCTAssertEqual(try Data(contentsOf: sourceManifest), original)
+        try await WebExtensionPackagePreparer.installCompatibilityLayer(in: prepared)
+        XCTAssertEqual(try Data(contentsOf: url), data)
+
+        // WebKit can now parse the two entries used by ordinary websites.
+        result["web_accessible_resources"] = Array(resources.prefix(2))
+        try JSONSerialization.data(withJSONObject: result).write(to: url)
+        let native = try await WKWebExtension(resourceBaseURL: prepared)
+        XCTAssertTrue(native.errors.isEmpty, native.errors.map(\.localizedDescription).joined(separator: "\n"))
     }
 
     func testNormalizedWildcardPortAllowsNativeExternalMessaging() async throws {
@@ -2494,11 +2727,18 @@ extension ExtensionAuditTests {
         for (name, mime) in [("sample.m3u8", "application/vnd.apple.mpegurl"), ("sample-segment-0.ts", "video/mp2t")] {
             if let data = try? Data(contentsOf: fixtures.appendingPathComponent(name)) {
                 fixtureFiles["/" + name] = data
-                fixtureHeaders["/" + name] = ["Content-Type": mime]
+                fixtureHeaders["/" + name] = ["Content-Type": mime, "Access-Control-Allow-Origin": "*",
+                                               "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range"]
             }
         }
+        for (index, entry) in entries.enumerated() {
+            guard let html = entry.fixtureHTML else { continue }
+            let path = "/audit-\(index).html"
+            fixtureFiles[path] = Data(html.utf8)
+            fixtureHeaders[path] = ["Content-Type": "text/html"]
+        }
         let server = try DownloadPlaybackHTTPFixture(files: fixtureFiles, responseHeaders: fixtureHeaders)
-        let pageURL = try await server.start().appendingPathComponent("audit.html")
+        let baseURL = try await server.start()
         server.releaseDownloads()
         defer { server.stop() }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -2507,8 +2747,9 @@ extension ExtensionAuditTests {
         window.makeKeyAndVisible()
         defer { window.rootViewController = nil; window.isHidden = true; previousWindow?.makeKeyAndVisible() }
 
-        for entry in entries {
+        for (index, entry) in entries.enumerated() {
             try Task.checkCancellation()
+            let pageURL = baseURL.appendingPathComponent(entry.fixtureHTML == nil ? "audit.html" : "audit-\(index).html")
             let requestOffset = server.receivedRequests.count
             var report = await auditStorePackage(entry, fixtureDirectory: fixtures, pageURL: pageURL, window: window)
             report["fixtureRequests"] = server.receivedRequests.dropFirst(requestOffset).map {
@@ -2519,18 +2760,30 @@ extension ExtensionAuditTests {
             try resultsFile.write(contentsOf: line)
             try resultsFile.synchronize()
             print("Store matrix \(entry.expected): installed=\(report["installed"] ?? false) feature=\(report["featurePassed"] ?? "unverified") \(report["error"] ?? "")")
+            if entry.verifyEnableCycle == true {
+                XCTAssertTrue(report["enableCyclePassed"] as? Bool == true, "\(entry.expected) must run after re-enabling and stay inactive while disabled")
+            }
         }
     }
 
     @available(iOS 18.4, *)
     private func auditStorePackage(_ entry: StorePackageAuditEntry, fixtureDirectory: URL,
                                    pageURL: URL, window: UIWindow) async -> [String: Any] {
+        let playbackPreference = VideoPlaybackPreferences.takesOverWebPlayersKey
+        let previousPlaybackPreference = UserDefaults.standard.object(forKey: playbackPreference)
+        if entry.playsMediaInPage == true {
+            UserDefaults.standard.set(false, forKey: playbackPreference)
+        }
+        defer {
+            if entry.playsMediaInPage == true {
+                UserDefaults.standard.set(previousPlaybackPreference, forKey: playbackPreference)
+            }
+        }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("extension-audit-" + UUID().uuidString)
         let managerKey = root.lastPathComponent
         let manager = TabManager(storageKey: managerKey)
         let runtime = NativeWebExtensionRuntime.shared
         runtime.attach(tabManager: manager)
-        let tab = manager.createTab()
         window.rootViewController = UIHostingController(rootView: StorePackageAuditBrowser(manager: manager))
         defer {
             window.rootViewController = nil
@@ -2557,7 +2810,13 @@ extension ExtensionAuditTests {
             defer { defaults.removePersistentDomain(forName: managerKey) }
             let service = BrowserExtensionService(extensionRoot: root, updateDefaults: defaults)
             let package = fixtureDirectory.appendingPathComponent(entry.filename)
-            let preview = try await service.previewWebExtension(from: package)
+            let storePackage = try entry.storeURL.map { try WebExtensionStoreLinkResolver.resolve($0.absoluteString) }
+            if let storePackage {
+                XCTAssertEqual(storePackage.identifier, entry.id)
+            }
+            let preview = try await service.previewWebExtension(
+                from: package, sourceURL: entry.storeURL, verifiedStoreIdentifier: storePackage?.identifier
+            )
             defer { service.discardWebExtensionPreview(preview) }
             report["warnings"] = preview.warnings
             report["version"] = preview.version
@@ -2566,6 +2825,9 @@ extension ExtensionAuditTests {
             var access = preview.access
             for permission in entry.grantedOptionalPermissions ?? [] {
                 access.setPermission(permission, allowed: true)
+            }
+            for site in entry.grantedOptionalSites ?? [] {
+                access.setSite(site, allowed: true)
             }
             for permission in entry.deniedPermissions ?? [] {
                 access.setPermission(permission, allowed: false)
@@ -2579,18 +2841,35 @@ extension ExtensionAuditTests {
             defer { report["runtimeErrors"] = context.errors.map(\.localizedDescription) }
             report["backgroundDeclared"] = context.webExtension.hasBackgroundContent
             report["preparedBackground"] = context.webExtension.manifest["background"]
+            if let setup = entry.extensionSetup {
+                stage = "extensionSetup"
+                let options = try XCTUnwrap(context.optionsPageURL)
+                let configuration = try XCTUnwrap(context.webViewConfiguration)
+                let setupPage = WKWebView(frame: window.bounds, configuration: configuration)
+                window.rootViewController?.view.addSubview(setupPage)
+                defer { setupPage.stopLoading(); setupPage.removeFromSuperview() }
+                setupPage.load(URLRequest(url: options))
+                try await waitForAuditPage(setupPage, at: options, mainDocumentOnly: true)
+                report["extensionSetup"] = try await runAuditJavaScript(setup, on: setupPage, timeout: 15)
+            }
             let browser: WKWebView?
             if entry.useNewTabAction == true, entry.browserSetup == nil, entry.assertInBrowser != true {
                 browser = nil
             } else {
                 stage = "loadFixture"
-                manager.switchToTab(id: tab.id)
-                tab.webViewModel.loadURL(pageURL)
+                // Installation can open a welcome tab. Start the fixture
+                // after the extension's background has initialized.
+                let tab = manager.createTab(url: pageURL)
                 for _ in 0..<80 where tab.webViewModel.webView == nil {
+                    if manager.activeTab?.id != tab.id { manager.switchToTab(id: tab.id) }
                     try await Task.sleep(for: .milliseconds(35))
                 }
-                let page = try XCTUnwrap(tab.webViewModel.webView)
-                try await waitForAuditPage(page, at: pageURL)
+                guard let page = tab.webViewModel.webView else { throw URLError(.resourceUnavailable) }
+                try await waitForAuditPage(page, at: pageURL, mainDocumentOnly: entry.mainDocumentOnly == true)
+                if let address = entry.simulatedPage, let html = entry.simulatedHTML {
+                    page.loadSimulatedRequest(URLRequest(url: address), responseHTML: html)
+                    try await waitForAuditPage(page, at: address, mainDocumentOnly: entry.mainDocumentOnly == true)
+                }
                 runtime.activate(page)
                 if let setup = entry.browserSetup {
                     stage = "browserSetup"
@@ -2690,6 +2969,7 @@ extension ExtensionAuditTests {
                     }
                     return state;
                     """, on: page)
+                report["pageErrors"] = try? await runAuditJavaScript("return globalThis.auditErrors || [];", on: page)
             }
             var actionPopup: WKWebView?
             if entry.invokeAction == true && entry.useToolbarPopup != true && entry.dispatchBeforeLoadingExtensionPage != true {
@@ -2712,6 +2992,11 @@ extension ExtensionAuditTests {
                 let handled = try await runAuditJavaScript(javascript, on: extensionPage) as? Bool == true
                 report["interactionHandled"] = handled
                 if !handled { report["featurePassed"] = false }
+                if handled, entry.reloadAfterInteraction == true, let browser, let address = browser.url {
+                    stage = "reloadFixture"
+                    browser.reload()
+                    try await waitForAuditPage(browser, at: address)
+                }
             }
             if let javascript = entry.assertion {
                 stage = "feature"
@@ -2729,6 +3014,41 @@ extension ExtensionAuditTests {
                     report["assertionResult"] = result
                     report["featurePassed"] = (result as? [String: Any])?["passed"] as? Bool == true || result as? Bool == true
                 }
+            }
+            if entry.verifyEnableCycle == true, report["featurePassed"] as? Bool == true,
+               entry.assertInBrowser == true, let assertion = entry.assertion {
+                extensionPage?.stopLoading()
+                extensionPage?.removeFromSuperview()
+                func checkFreshTab() async throws -> Bool {
+                    let newTab = manager.createTab()
+                    manager.switchToTab(id: newTab.id)
+                    newTab.webViewModel.loadURL(pageURL)
+                    var loadedAt: ContinuousClock.Instant?
+                    for _ in 0..<120 {
+                        if let view = newTab.webViewModel.webView, view.url == pageURL, !view.isLoading,
+                           (try? await runAuditJavaScript("return !!document.body;", on: view)) as? Bool == true {
+                            if (try? await runAuditJavaScript(assertion, on: view)) as? Bool == true { return true }
+                            if let loadedAt, loadedAt.duration(to: .now) >= .seconds(2) { return false }
+                            if loadedAt == nil { loadedAt = .now }
+                        }
+                        try await Task.sleep(for: .milliseconds(60))
+                    }
+                    throw URLError(.timedOut)
+                }
+                stage = "disabledExtensionPage"
+                service.setWebExtensionEnabled(record.id, enabled: false)
+                let ranWhileDisabled = try await checkFreshTab()
+                report["ranWhileDisabled"] = ranWhileDisabled
+                stage = "reenabledExtensionPage"
+                service.setWebExtensionEnabled(record.id, enabled: true)
+                for _ in 0..<160 where service.loadingWebExtensions.contains(record.id) {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                let restored = runtime.controller.extensionContexts.contains {
+                    $0.uniqueIdentifier == record.id.uuidString && $0 !== context
+                }
+                let ranAfterEnable = try await checkFreshTab()
+                report["enableCyclePassed"] = !ranWhileDisabled && restored && ranAfterEnable
             }
             if let embeddedAssertion = entry.embeddedAssertion, let embeddedProbe, let browser {
                 stage = "embeddedExtension"
@@ -2774,7 +3094,7 @@ extension ExtensionAuditTests {
                         report["actionAndResultShareDataStore"] =
                             actionPopup.configuration.websiteDataStore === openedView.configuration.websiteDataStore
                     }
-                    try await waitForAuditPage(openedView, at: url)
+                    try await waitForAuditPage(openedView, at: url, mainDocumentOnly: entry.mainDocumentOnly == true)
                     let value = try await runAuditJavaScript(script, on: openedView,
                                                               timeout: min(max(entry.openedAssertionTimeout ?? 4, 4), 45))
                     report["openedResult"] = value
@@ -2939,8 +3259,14 @@ private struct StorePackageAuditEntry: Decodable {
     let id: String
     let filename: String
     let expected: String
+    let storeURL: URL?
+    let fixtureHTML: String?
+    let playsMediaInPage: Bool?
+    let simulatedPage: URL?
+    let simulatedHTML: String?
     let browserSetup: String?
     let browserSetupTimeout: Double?
+    let extensionSetup: String?
     let surface: String?
     let path: String?
     let assertion: String?
@@ -2955,13 +3281,16 @@ private struct StorePackageAuditEntry: Decodable {
     let dispatchBeforeLoadingExtensionPage: Bool?
     let pollAssertion: Bool?
     let interaction: String?
+    let reloadAfterInteraction: Bool?
     let assertInBrowser: Bool?
+    let verifyEnableCycle: Bool?
     let openedPath: String?
     let openedHTTPSHost: String?
     let openedAssertion: String?
     let openedAssertionTimeout: Double?
     let inspectPreferences: Bool?
     let grantedOptionalPermissions: [String]?
+    let grantedOptionalSites: [String]?
     let deniedPermissions: [String]?
     let expectedFileSignature: String?
     let downloadWaitAttempts: Int?

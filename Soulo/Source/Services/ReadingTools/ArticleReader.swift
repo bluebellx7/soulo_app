@@ -192,7 +192,10 @@ struct ReaderArticle: Identifiable {
         const chapter = candidates[0];
         const useChapter = chapter && (!result || result.textContent.trim().length < 120 || (chapter.explicit && chapter.text.length >= result.textContent.trim().length * .75));
         if (!result && !useChapter) return null;
-        const root = document.createElement('div');
+        // Parse the extracted markup in a document without a browsing context.
+        // Detached elements owned by the live page can still start image loads.
+        const scratch = document.implementation.createHTMLDocument('');
+        const root = scratch.createElement('div');
         root.innerHTML = useChapter ? chapter.node.innerHTML : result.content;
         root.querySelectorAll('script,style,iframe,object,embed,form,input,button,textarea,select,link,meta,svg,annotation,annotation-xml,video,audio,source,canvas,nav,footer,aside').forEach(e => e.remove());
         const tags = new Set(['DIV','P','BR','HR','SPAN','A','IMG','H1','H2','H3','H4','H5','H6','B','STRONG','I','EM','U','S','DEL','SMALL','SUP','SUB','BLOCKQUOTE','PRE','CODE','UL','OL','LI','DL','DT','DD','TABLE','THEAD','TBODY','TFOOT','TR','TD','TH','CAPTION','FIGURE','FIGCAPTION','SECTION','ARTICLE','MATH','MI','MN','MO','MROW','MSUP','MSUB','MSUBSUP','MFRAC','MSQRT','MROOT','MFENCED','MOVER','MUNDER','MUNDEROVER','MTABLE','MTR','MTD','MTEXT','MSPACE','SEMANTICS']);
@@ -209,9 +212,9 @@ struct ReaderArticle: Identifiable {
         const novel = !!((chapter?.explicit && useChapter) || /第.{1,18}[章回卷]|chapter\s+\d/i.test(document.querySelector('h1')?.textContent || document.title));
         // Turn BR-separated prose into real paragraphs while preserving inline markup.
         if (novel) root.querySelectorAll('pre:not(:has(code))').forEach(pre => {
-            const prose = document.createElement('div');
+            const prose = scratch.createElement('div');
             pre.textContent.split(/\n+/).map(line => line.trim()).filter(Boolean).forEach(line => {
-                const p = document.createElement('p'); p.textContent = line; prose.appendChild(p);
+                const p = scratch.createElement('p'); p.textContent = line; prose.appendChild(p);
             });
             pre.replaceWith(prose);
         });
@@ -220,16 +223,16 @@ struct ReaderArticle: Identifiable {
             const paragraphs = container => {
                 for (const child of [...container.children]) if (['DIV','SECTION'].includes(child.tagName)) paragraphs(child);
                 if (![...container.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() || n.nodeName === 'BR')) return;
-                const fragment = document.createDocumentFragment(); let run = document.createElement('p');
+                const fragment = scratch.createDocumentFragment(); let run = scratch.createElement('p');
                 const flush = () => {
                     if (run.textContent.trim() || run.querySelector('img')) { run.innerHTML = run.innerHTML.trim(); fragment.appendChild(run); }
-                    run = document.createElement('p');
+                    run = scratch.createElement('p');
                 };
                 for (const node of [...container.childNodes]) {
                     if (node.nodeName === 'BR') { flush(); continue; }
                     if (blocks.has(node.nodeName)) { flush(); fragment.appendChild(node); }
                     else if (node.nodeType === 3 && /\n\s*\n/.test(node.textContent)) {
-                        node.textContent.split(/\n\s*\n/).forEach((part,i) => { if (i) flush(); run.appendChild(document.createTextNode(part)); });
+                        node.textContent.split(/\n\s*\n/).forEach((part,i) => { if (i) flush(); run.appendChild(scratch.createTextNode(part)); });
                     } else run.appendChild(node);
                 }
                 flush(); container.replaceChildren(fragment);
@@ -238,7 +241,7 @@ struct ReaderArticle: Identifiable {
         }
         // Pagination notices are site chrome, not part of the chapter text.
         if (useChapter) {
-            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            const walker = scratch.createTreeWalker(root, NodeFilter.SHOW_TEXT);
             while (walker.nextNode()) {
                 walker.currentNode.textContent = walker.currentNode.textContent
                     .replace(/^\s*第\s*[（(]\d+\s*[/／]\s*\d+[）)]\s*页\s*$/, '')

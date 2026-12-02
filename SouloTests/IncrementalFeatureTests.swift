@@ -16,6 +16,20 @@ final class IncrementalFeatureTests: XCTestCase {
         XCTAssertEqual(EpisodeGridSizing.minimumWidth(titles: [String(repeating: "Long episode title ", count: 20)], font: font), 140)
     }
 
+    func testNextEpisodeFollowsTheCurrentPlaylist() {
+        let episodes = [FileVideoEpisode(id: "a", title: "Episode 1"),
+                        FileVideoEpisode(id: "b", title: "Special"),
+                        FileVideoEpisode(id: "c", title: "Episode 2")]
+        func playlist(selectedID: String) -> FileVideoPlaylist {
+            FileVideoPlaylist(episodes: episodes, selectedID: selectedID, select: { _ in })
+        }
+        XCTAssertEqual(playlist(selectedID: "a").nextEpisode, episodes[1])
+        XCTAssertEqual(playlist(selectedID: "b").nextEpisode, episodes[2])
+        XCTAssertNil(playlist(selectedID: "c").nextEpisode)
+        XCTAssertNil(playlist(selectedID: "").nextEpisode)
+        XCTAssertNil(playlist(selectedID: "different-source").nextEpisode)
+    }
+
     func testHoldSpeedDefaultsAndRejectsInvalidSavedValues() throws {
         let suite = "HoldSpeed-\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }

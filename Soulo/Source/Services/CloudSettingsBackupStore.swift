@@ -66,6 +66,12 @@ final class CloudSettingsBackupStore {
         }.sorted { $0.id > $1.id }
     }
 
+    static func exportDays(from newestFirst: [CloudSettingsBackup],
+                           calendar: Calendar = .autoupdatingCurrent) -> [CloudSettingsBackup] {
+        var seen = Set<Date>()
+        return newestFirst.filter { seen.insert(calendar.startOfDay(for: $0.createdAt)).inserted }
+    }
+
     @discardableResult
     func save(_ values: CloudSettingsSyncEngine.Values, initial: Bool = false, manual: Bool = false,
               date: Date = Date()) throws -> CloudSettingsBackup {

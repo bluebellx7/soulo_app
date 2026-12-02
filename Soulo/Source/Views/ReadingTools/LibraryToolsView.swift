@@ -17,6 +17,7 @@ struct LocalFile: Identifiable, Hashable {
 }
 struct LibraryFilesView: View {
     @Environment(\.libraryPageIsActive) private var libraryPageIsActive
+    @Environment(\.scenePhase) private var scenePhase
     var directory: URL = BookLibrary.directory
     var embeddedInLibrary = false
     @AppStorage("files.gridView") private var showsGrid = false
@@ -77,9 +78,11 @@ struct LibraryFilesView: View {
     }
     @ViewBuilder private var continueActions: some View {
         if directory.standardizedFileURL == BookLibrary.directory.standardizedFileURL && search.isEmpty && !isSelecting {
-            if let recentMedia {
+            if let recentMedia, recentPlayback.latestURL == recentMedia.url {
                 HStack(spacing: 12) {
-                    Button { open(recentMedia) } label: {
+                    Button {
+                        if !DownloadManagerService.shared.didDeleteLocalFile(at: recentMedia.url) { open(recentMedia) }
+                    } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "play.circle")
                                 .font(.system(size: 22))
@@ -91,6 +94,7 @@ struct LibraryFilesView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain).frame(minHeight: 44)
                         .accessibilityIdentifier("files.continue-playing")
                     Button {
@@ -202,6 +206,9 @@ struct LibraryFilesView: View {
         .onAppear { if libraryPageIsActive { reload() } }
         .onCompatibleChange(of: libraryPageIsActive) { _, active in
             if active { reload() } else { reloadTask?.cancel() }
+        }
+        .onCompatibleChange(of: scenePhase) { _, phase in
+            if phase == .active && libraryPageIsActive { reload() }
         }
         .onDisappear { reloadTask?.cancel() }
         .alert(ToolText.text("rename_file"), isPresented: Binding(
@@ -728,12 +735,10 @@ struct LibraryFilesView: View {
             error = ToolText.text("delete_files_busy"); return
         }
         let bookIDs = BookLibrary.shared.books.filter { LibraryFileActions.contains($0.url, in: targets) }.map(\.id)
-        let playingTarget = MediaSession.shared.url.map { LibraryFileActions.contains($0, in: targets) } ?? false
         busy = true
         Task {
             do {
                 try await Task.detached { try LibraryFileActions.delete(targets, in: directory) }.value
-                if playingTarget { MediaSession.shared.stop() }
                 targets.forEach { manager.didDeleteLocalFile(at: $0) }
                 relatedDownloads.forEach { manager.delete($0) }
                 manager.removeMissingFiles()
@@ -744,6 +749,7 @@ struct LibraryFilesView: View {
     }
 
     private func reload() {
+        DownloadManagerService.shared.reconcileMissingLocalPlayback()
         reloadTask?.cancel()
         let directory = directory
         let covers = Dictionary(BookLibrary.shared.books.filter { $0.hasCover == true }.map { ($0.url.standardizedFileURL, $0.coverURL) }, uniquingKeysWith: { first, _ in first })

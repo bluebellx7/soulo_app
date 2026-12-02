@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Regels worden op dit apparaat opgeslagen en volgen Ad Block en de toelatingslijst van de site. Herstel hier een item om de regel ervan te verwijderen.";
 "manual_ad_error" = "Het gebied kon niet worden gered. Het kan veranderd zijn. Probeer het opnieuw te markeren.";
 "extension_builtin_tools" = "Ingebouwde hulpmiddelen";
+"extensions_reorder" = "Extensies herschikken";
 "reader_builtin_description" = "Schakel dit in om Reader te openen via scriptopdrachten op webpagina's.";
 "show_top_tab_bar" = "Toon bovenste tabbladbalk";
 "top_tab_bar_hint" = "Verschijnt alleen als er meer dan één tabblad geopend is.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Bekijk afbeelding";
 "video_tools" = "Videohulpmiddelen";
 "episodes" = "Afleveringen";
+"video_next_episode" = "Volgende aflevering";
 "episodes_source" = "Bron";
 "episodes_ascending" = "Oplopend";
 "episodes_descending" = "Aflopend";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Deselecteer Alles";
 "torrent_peers" = "%d collega's";
 "torrent_peer_counts" = "Verbonden %d/%d · Seeders %d";
+"torrent_speed_hint" = "BT-downloads kunnen vertragen of stilvallen bij het zoeken naar peers, bij weinig seeders of door upload- of netwerkbeperkingen.";
 "torrent_duplicate" = "Deze torrent staat al in Downloads.";
 "torrent_task_limit" = "Verwijder enkele downloadrecords voordat u meer taken toevoegt.";
 "torrent_save_error" = "Kan de taak niet opslaan. Controleer de beschikbare opslagruimte en probeer het opnieuw.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Vervagingssterkte";
 
 "home_quick_search_guide" = "Typ een zoekterm op het beginscherm, kies een platform en tik op Zoek op het toetsenbord.";
-"auto_hide_platform_bar_hint" = "Verbergt de balk op websites buiten de huidige platformgroep. De balk verschijnt weer wanneer je terugkeert naar een platform in de groep.";
+"auto_hide_platform_bar_hint" = "Verbergt de balk op websites die niet in “Nooit verbergen op” staan en toont hem weer op websites uit de lijst.";
+"platform_bar_never_hide_on" = "Nooit verbergen op";
+"platform_bar_search_engines" = "Zoekmachines";
+"platform_bar_add_domain" = "Domein toevoegen";
+"platform_bar_domain_invalid" = "Voer een geldig domein in, zoals example.com.";
 
 "ad_subscription_add" = "Filterlijst toevoegen";
 "ad_subscription_name" = "Naam";
@@ -638,3 +645,5 @@
 "music_queue" = "Afspeellijst";
 "music_previous_track" = "Vorig nummer";
 "music_next_track" = "Volgend nummer";
+"video_skip_hls_ads" = "M3U8-reclameblokken filteren";
+"video_skip_hls_ads_desc" = "Sla herkende reclameblokken over in de Soulo-speler.";

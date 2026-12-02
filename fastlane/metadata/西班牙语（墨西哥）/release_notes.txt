@@ -1,2 +1,3 @@
-Corregimos el cambio de grupo en la búsqueda rápida de la pantalla de inicio y redujimos las solicitudes inesperadas para pegar contenido en páginas web.
-Toca una plataforma de búsqueda en la pantalla de inicio para buscar de inmediato. Mejoramos las descargas de video, la transición a pantalla completa y la respuesta de la barra de direcciones al tocarla.
+Consulta el progreso de las descargas en la pantalla bloqueada y en Dynamic Island. Corregimos un error que podía cerrar la app al exportar videos HLS grandes a MP4.
+
+Al cambiar de episodio, se pausa de inmediato el episodio actual y el reproductor muestra que el nuevo se está cargando.

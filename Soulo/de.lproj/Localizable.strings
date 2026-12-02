@@ -9,6 +9,8 @@
 "clear_all" = "Alles löschen";
 "no_results" = "Keine Ergebnisse";
 "clipboard_detected" = "Zwischenablageinhalt erkannt";
+"clipboard_prompt" = "Zwischenablage-Hinweis";
+"clipboard_prompt_description" = "Zeigt auf dem Startbildschirm einen Suchhinweis an, wenn neuer Inhalt in der Zwischenablage erkannt wird.";
 "region_china" = "China";
 "region_international" = "International";
 "region_japan" = "Japan";
@@ -623,6 +625,8 @@ Erzahlen Sie uns:
 "extension_blocked_sites" = "Gesperrte Websites";
 "extension_diagnostics" = "Kompatibilität";
 "extension_review_access" = "Wähle die Berechtigungen und Websites, auf die diese Erweiterung zugreifen darf.";
+"extension_run_in_private" = "Im privaten Modus ausführen";
+"extension_run_in_private_help" = "Ist dies aktiviert, kann die Erweiterung entsprechend ihren Berechtigungen auf private Tabs zugreifen.";
 "extension_limit_commands" = "Tastaturkurzbefehle für Erweiterungen sind unter iOS nicht verfügbar.";
 "extension_limit_notifications" = "Benachrichtigungen können angezeigt werden; Klick- und Schließereignisse werden nicht unterstützt.";
 "extension_limit_offscreen" = "Offscreen-Dokumente unterliegen den Einschränkungen von iOS; einige Funktionen sind möglicherweise nicht verfügbar.";

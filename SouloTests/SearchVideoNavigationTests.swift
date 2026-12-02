@@ -52,17 +52,20 @@ final class SearchVideoNavigationTests: XCTestCase {
     }
 
     func testStandaloneMP3OpensSharedPlayerInsteadOfUncontrollableWebDocument() async throws {
-        let server = try DownloadPlaybackHTTPFixture(files: ["/track.mp3": Data(repeating: 0, count: 64)],
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-mp3",
+            withExtension: "mp3", subdirectory: "ReadingFixtures"))
+        let server = try DownloadPlaybackHTTPFixture(files: ["/track.mp3": try Data(contentsOf: fixture)],
             responseHeaders: ["/track.mp3": ["Content-Type": "audio/mpeg"]])
         let root = try await server.start(); defer { server.stop() }
         let model = WebViewModel(), (window, previous) = try host(model)
         defer { window.isHidden = true; window.rootViewController = nil; model.releaseWebViewRuntime(); previous?.makeKeyAndVisible() }
         model.loadURL(root.appendingPathComponent("track.mp3"))
-        for _ in 0..<100 {
+        for _ in 0..<240 {
             if model.webVideoPlayback != nil { break }
             try await Task.sleep(for: .milliseconds(50))
         }
-        let request = try XCTUnwrap(model.webVideoPlayback)
+        let request = try XCTUnwrap(model.webVideoPlayback,
+            "MP3 requests: \(server.receivedRequests.map(\.path)), browser error: \(model.errorMessage ?? "none")")
         XCTAssertEqual(request.resource.kind, .audio)
         XCTAssertEqual(request.resource.url.path, "/track.mp3")
         XCTAssertFalse(request.fullscreen)

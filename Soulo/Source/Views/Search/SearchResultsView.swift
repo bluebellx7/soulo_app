@@ -42,7 +42,6 @@ struct SearchResultsView: View {
     @State private var topTabRecoveryTask: Task<Void, Never>?
     @State private var showGroupPicker = false
     @State private var platformBarPageURL: URL?
-    @State private var platformBarMatchingHosts: Set<String> = []
     @State private var platformBarMatchingSources: [PlatformBarDomainPolicy.Source] = []
     @State private var platformBarMatchingEntries: [PlatformBarDomainPolicy.Entry] = []
     @State private var highlightedPlatformID: UUID?
@@ -72,6 +71,7 @@ struct SearchResultsView: View {
     @AppStorage("last_selected_region") private var lastRegion: String = ""
     @AppStorage("last_selected_group_id") private var lastGroupID: String = ""
     @AppStorage("auto_hide_platform_bar") private var autoHidePlatformBar = false
+    @ObservedObject private var neverHideStore = PlatformBarNeverHideStore.shared
     @AppStorage(PlatformBarPreferences.visibilityKey) private var showPlatformBar = true
     @AppStorage("show_top_tab_bar") private var showTopTabBar = true
     @AppStorage(AppConstants.StorageKeys.keepFullscreenBrowsing) private var keepFullscreenBrowsing = false
@@ -108,7 +108,7 @@ struct SearchResultsView: View {
     }
 
     private var platformBarAutoHidden: Bool {
-        autoHidePlatformBar && PlatformBarDomainPolicy.shouldAutoHide(for: platformBarPageURL, hosts: platformBarMatchingHosts)
+        autoHidePlatformBar && PlatformBarDomainPolicy.shouldAutoHide(for: platformBarPageURL, hosts: Set(neverHideStore.hosts))
     }
 
     private var currentPlatformBarSources: [PlatformBarDomainPolicy.Source] {
@@ -120,7 +120,6 @@ struct SearchResultsView: View {
         if sources != platformBarMatchingSources {
             let entries = PlatformBarDomainPolicy.entries(for: sources)
             platformBarMatchingSources = sources
-            platformBarMatchingHosts = Set(entries.flatMap(\.hosts))
             platformBarMatchingEntries = entries
         }
         updatePlatformBarPage(tabManager.activeWebViewModel?.committedPageURL)

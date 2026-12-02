@@ -12,6 +12,8 @@
 "no_results" = "אין תוצאות";
 "clipboard_detected" = "זוהה תוכן הלוח";
 "clipboard_tap_to_search" = "הקש על חיפוש כדי להשתמש בלוח";
+"clipboard_prompt" = "הצעה מהלוח";
+"clipboard_prompt_description" = "הצגת הצעה לחיפוש במסך הבית כשמזוהה תוכן חדש בלוח.";
 "region_china" = "סין";
 "region_international" = "בינלאומי";
 "region_japan" = "יפן";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "אתרים חסומים";
 "extension_diagnostics" = "תאימות";
 "extension_review_access" = "בחרו את ההרשאות ואת האתרים שאליהם תוסף זה יכול לגשת.";
+"extension_run_in_private" = "הפעלה בגלישה פרטית";
+"extension_run_in_private_help" = "כשהאפשרות מופעלת, התוסף יכול לגשת לכרטיסיות פרטיות בהתאם להרשאות שלו.";
 "extension_limit_commands" = "קיצורי מקשים של תוספים אינם זמינים ב-iOS.";
 "extension_limit_notifications" = "ניתן להציג התראות, אך אירועי לחיצה וסגירה אינם נתמכים.";
 "extension_limit_offscreen" = "מסמכים מחוץ למסך כפופים למגבלות iOS; ייתכן שחלק מהתכונות לא יהיו זמינות.";

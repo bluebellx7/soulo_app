@@ -1,2 +1,3 @@
-Kami memperbaiki perpindahan grup pada Pencarian Cepat di beranda dan mengurangi permintaan untuk menempel yang muncul tanpa diduga di halaman web.
-Ketuk platform pencarian di layar utama untuk langsung mencari. Kami meningkatkan pengunduhan video, peralihan ke layar penuh, dan respons bilah alamat saat diketuk.
+Pantau progres unduhan di Layar Terkunci dan Dynamic Island. Kami memperbaiki masalah yang dapat membuat aplikasi tertutup saat mengekspor video HLS berukuran besar ke MP4.
+
+Saat beralih ke episode lain, episode yang sedang diputar langsung dijeda dan pemutar menunjukkan bahwa episode baru sedang dimuat.

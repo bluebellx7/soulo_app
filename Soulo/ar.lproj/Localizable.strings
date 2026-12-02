@@ -13,6 +13,8 @@
 
 /* Clipboard */
 "clipboard_detected" = "تم اكتشاف محتوى الحافظة";
+"clipboard_prompt" = "تنبيه الحافظة";
+"clipboard_prompt_description" = "اعرض تلميحًا للبحث على الشاشة الرئيسية عند اكتشاف محتوى جديد في الحافظة.";
 
 /* Regions */
 "region_china" = "الصين";
@@ -635,6 +637,8 @@
 "extension_blocked_sites" = "المواقع المحظورة";
 "extension_diagnostics" = "التوافق";
 "extension_review_access" = "اختر الأذونات والمواقع التي يمكن لهذه الإضافة الوصول إليها.";
+"extension_run_in_private" = "التشغيل في وضع التصفح الخفي";
+"extension_run_in_private_help" = "عند التفعيل، يمكن للإضافة الوصول إلى علامات التبويب الخفية وفقًا للأذونات الممنوحة لها.";
 "extension_limit_commands" = "اختصارات لوحة المفاتيح للإضافات غير متاحة على iOS.";
 "extension_limit_notifications" = "يمكن عرض الإشعارات، لكن أحداث النقر والإغلاق غير مدعومة.";
 "extension_limit_offscreen" = "تخضع المستندات خارج الشاشة لقيود iOS؛ وقد لا تتوفر بعض الميزات.";

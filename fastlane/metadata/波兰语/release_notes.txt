@@ -1,2 +1,3 @@
-Naprawiliśmy przełączanie grup w szybkim wyszukiwaniu na ekranie głównym i ograniczyliśmy liczbę nieoczekiwanych monitów o wklejenie na stronach internetowych.
-Stuknij platformę na ekranie głównym, aby od razu wyszukać. Usprawniliśmy pobieranie filmów, przechodzenie do trybu pełnoekranowego i reakcję paska adresu na dotyk.
+Śledź postęp pobierania na ekranie blokady i w Dynamic Island. Naprawiliśmy błąd, który mógł powodować zamknięcie aplikacji przy eksportowaniu dużych filmów HLS do MP4.
+
+Po zmianie odcinka odtwarzanie bieżącego odcinka jest od razu wstrzymywane, a odtwarzacz pokazuje, że nowy odcinek się wczytuje.

@@ -12,6 +12,8 @@
 "no_results" = "No Results";
 "clipboard_detected" = "Clipboard content detected";
 "clipboard_tap_to_search" = "Tap Search to use clipboard";
+"clipboard_prompt" = "Clipboard Prompt";
+"clipboard_prompt_description" = "Show a search hint on the Home screen when new clipboard content is detected.";
 "region_china" = "China";
 "region_international" = "International";
 "region_japan" = "Japan";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Blocked websites";
 "extension_diagnostics" = "Compatibility";
 "extension_review_access" = "Choose which permissions and websites this extension can access.";
+"extension_run_in_private" = "Run in Private Browsing";
+"extension_run_in_private_help" = "When enabled, this extension can access private tabs according to its permissions.";
 "extension_limit_commands" = "Keyboard shortcuts are unavailable on iOS.";
 "extension_limit_notifications" = "Notifications can be shown, but click and close events are unavailable.";
 "extension_limit_offscreen" = "Offscreen documents follow iOS limits; some features may be unavailable.";

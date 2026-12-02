@@ -1,2 +1,3 @@
-Korjasimme ryhmän vaihtamisen aloitussivun pikahaussa ja vähensimme verkkosivujen odottamattomia liittämispyyntöjä.
-Napauta hakualustaa aloitusnäytössä, niin haku käynnistyy heti. Videoiden lataamista, siirtymistä koko näytön tilaan ja osoitepalkin reagointia on parannettu.
+Seuraa latausten edistymistä lukitusnäytöllä ja Dynamic Islandissa. Korjasimme virheen, joka saattoi kaataa sovelluksen vietäessä suuria HLS-videoita MP4-muotoon.
+
+Kun vaihdat jaksoa, nykyinen jakso pysähtyy heti ja soitin näyttää, että uutta jaksoa ladataan.

@@ -129,6 +129,7 @@ final class SouloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             }
             AppQuickActionService.shared.configureShortcuts()
             _ = SeparatedMediaDownloadService.shared
+            if #available(iOS 16.2, *) { DownloadLiveActivityService.shared.startObserving() }
             RetiredStorageCleanup.schedule()
         }
         return true
@@ -155,6 +156,13 @@ final class SouloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         Task { @MainActor in RetiredStorageCleanup.schedule() }
     }
 
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let request = response.notification.request
+        guard #available(iOS 18.4, *), response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              request.content.userInfo[Self.webExtensionNotificationKey] as? Bool == true else { return }
+        NativeWebExtensionRuntime.shared.extensionNotificationClicked(request.identifier)
+    }
+
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         if let window {
             if let supported = SharedVideoFullscreenHost.supportedOrientationMask(in: window) { return supported }
@@ -170,19 +178,28 @@ final class SouloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
+        let finish: () -> Void = {
+            Task { @MainActor in
+                if #available(iOS 16.2, *) {
+                    DownloadLiveActivityService.shared.flushBeforeBackgroundCompletion(completionHandler)
+                } else {
+                    completionHandler()
+                }
+            }
+        }
         if identifier == SeparatedMediaDownloadService.sessionIdentifier {
-            SeparatedMediaDownloadService.shared.backgroundEventsCompletionHandler = completionHandler
+            SeparatedMediaDownloadService.shared.backgroundEventsCompletionHandler = finish
             return
         }
         if identifier == StreamingMediaDownloadService.hlsSessionIdentifier {
-            StreamingMediaDownloadService.shared.backgroundEventsCompletionHandler = completionHandler
+            StreamingMediaDownloadService.shared.backgroundEventsCompletionHandler = finish
             return
         }
         guard identifier == BackgroundDownloadService.sessionIdentifier else {
             completionHandler()
             return
         }
-        BackgroundDownloadService.shared.backgroundEventsCompletionHandler = completionHandler
+        BackgroundDownloadService.shared.backgroundEventsCompletionHandler = finish
     }
 
     func application(

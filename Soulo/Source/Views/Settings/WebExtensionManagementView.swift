@@ -76,6 +76,14 @@ struct WebExtensionReviewView: View {
                         Label(host, systemImage: "globe").font(.caption).foregroundStyle(.secondary)
                     }
                 } footer: { Text(AppLocalization.string("extension_review_access")) }
+                if preview.supportsPrivateBrowsing {
+                    Section {
+                        Toggle(AppLocalization.string("extension_run_in_private"), isOn: Binding(
+                            get: { access.allowsPrivateBrowsing }, set: { access.privateBrowsingAllowed = $0 }
+                        ))
+                        .accessibilityIdentifier("extensions.review-private-browsing")
+                    } footer: { Text(AppLocalization.string("extension_run_in_private_help")) }
+                }
                 Section(AppLocalization.string("userscript_permissions_title")) {
                     if preview.permissions.isEmpty { Text(AppLocalization.string("userscript_no_extra_permissions")) }
                     ForEach(preview.permissions, id: \.self) { name in
@@ -153,7 +161,9 @@ struct WebExtensionManagementView: View {
     @ObservedObject private var service = BrowserExtensionService.shared
     @State private var hostText = ""
     @State private var choosingFile = false
-    @State private var preparing = false
+    @State private var preparation: Task<Void, Never>?
+    @State private var checkingOnline = false
+    @State private var updateMessage: String?
     @State private var preview: WebExtensionInstallPreview?
     @State private var reviewAction: String?
     @State private var errorMessage: String?
@@ -168,6 +178,39 @@ struct WebExtensionManagementView: View {
                 let details = service.webExtensionDetails(id)
                 let permissions = Array(Set(details.permissions + Array(access.permissions.keys) + Array(access.deniedPermissions.keys))).sorted()
                 let sites = Array(Set(details.sites + Array(access.sites.keys) + Array(access.deniedSites.keys))).sorted()
+                Section {
+                    Button { choosingFile = true } label: {
+                        updateOption(AppLocalization.string("extension_choose_file"), icon: "folder.badge.plus")
+                    }
+                    .accessibilityIdentifier("extensions.management-update-file")
+                    if let previous = record.previousVersion {
+                        Button {
+                            prepare(actionKey: "extension_rollback") { try await service.previewPreviousWebExtension(id) }
+                        } label: {
+                            updateOption(AppLocalization.string("extension_rollback"), icon: "arrow.uturn.backward",
+                                         detail: previous.version.map { "v" + $0 } ?? previous.name)
+                        }
+                        .accessibilityIdentifier("extensions.management-rollback")
+                    }
+                }
+                if service.webExtensionNewTabURL(for: id) != nil || service.newTabExtensionID == id {
+                    Section {
+                        Toggle(isOn: Binding(get: { service.newTabExtensionID == id }, set: { enabled in
+                            service.setNewTabExtension(id, enabled: enabled)
+                        })) {
+                            Label(AppLocalization.string("tab_new_tab"), systemImage: "plus.square")
+                        }
+                        .accessibilityIdentifier("extensions.management-new-tab")
+                    }
+                }
+                if details.supportsPrivateBrowsing {
+                    Section {
+                        Toggle(AppLocalization.string("extension_run_in_private"), isOn: Binding(
+                            get: { access.allowsPrivateBrowsing }, set: { allowed in update { $0.privateBrowsingAllowed = allowed } }
+                        ))
+                        .accessibilityIdentifier("extensions.management-private-browsing")
+                    } footer: { Text(AppLocalization.string("extension_run_in_private_help")) }
+                }
                 Section(AppLocalization.string("userscript_permissions_title")) {
                     ForEach(permissions, id: \.self) { name in
                         Toggle(name, isOn: Binding(get: { access.allowsPermission(name) }, set: { allowed in
@@ -205,30 +248,6 @@ struct WebExtensionManagementView: View {
                         .accessibilityLabel(AppLocalization.string("confirm"))
                     }
                 }
-                Section {
-                    if service.webExtensionNewTabURL(for: id) != nil || service.newTabExtensionID == id {
-                        Toggle(isOn: Binding(get: { service.newTabExtensionID == id }, set: { enabled in
-                            service.setNewTabExtension(id, enabled: enabled)
-                        })) {
-                            Label(AppLocalization.string("tab_new_tab"), systemImage: "plus.square")
-                        }
-                        .accessibilityIdentifier("extensions.management-new-tab")
-                    }
-                    if let source = record.sourceURL {
-                        Button(AppLocalization.string("extension_update")) {
-                            prepare { try await WebExtensionStoreInstallService.shared.preview(from: source, replacing: id) }
-                        }
-                    }
-                    Button(AppLocalization.string("extension_choose_file")) { choosingFile = true }
-                    if let previous = record.previousVersion {
-                        Button {
-                            reviewAction = "restore"
-                            prepare { try await service.previewPreviousWebExtension(id) }
-                        } label: {
-                            LabeledContent(AppLocalization.string("extension_rollback"), value: previous.version.map { "v" + $0 } ?? previous.name)
-                        }
-                    }
-                }
                 ExtensionDiagnosticsSection(messages: service.webExtensionDiagnostics(id))
                 Section {
                     Button(AppLocalization.string("delete"), role: .destructive) { confirmingDelete = true }
@@ -238,13 +257,18 @@ struct WebExtensionManagementView: View {
         }
         .navigationTitle(record?.name ?? AppLocalization.string("extension_manage"))
         .navigationBarTitleDisplayMode(.inline)
-        .disabled(preparing || service.loadingWebExtensions.contains(id))
-        .overlay { if preparing { ProgressView() } }
+        .disabled(preparation != nil || service.loadingWebExtensions.contains(id))
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let record { updateHeader(record) }
+        }
+        .overlay { if preparation != nil && !checkingOnline { ProgressView() } }
+        .onDisappear { preparation?.cancel() }
         .fileImporter(isPresented: $choosingFile,
             allowedContentTypes: [.folder, .zip, UTType(filenameExtension: "xpi") ?? .data, UTType(filenameExtension: "crx") ?? .data]) { result in
             switch result {
             case .success(let url): prepare { try await service.previewWebExtension(from: url, replacing: id) }
-            case .failure(let error): errorMessage = error.localizedDescription
+            case .failure(let error):
+                if (error as? CocoaError)?.code != .userCancelled { errorMessage = error.localizedDescription }
             }
         }
         .sheet(item: $preview, onDismiss: { reviewAction = nil }) { item in
@@ -263,17 +287,147 @@ struct WebExtensionManagementView: View {
         } message: { Text(AppAccessibility.formatted("userscript_delete_message", record?.name ?? "")) }
     }
 
+    private func updateHeader(_ record: WebExtensionRecord) -> some View {
+        let package = record.sourceURL.flatMap { try? WebExtensionStoreLinkResolver.resolve($0) }
+        let sourceHost = record.sourceURL.flatMap(URL.init(string:))?.host ?? package?.downloadURL.host
+        return AddOnUpdateHeader(symbol: "puzzlepiece.extension", version: record.version, sourceHost: sourceHost,
+            status: updateMessage, actionID: "extensions.management-check-update", statusID: "extensions.management-update-status",
+            checking: checkingOnline, actionDisabled: preparation != nil || service.loadingWebExtensions.contains(id),
+            onCheck: package.map { _ in
+                { prepare(online: true) { try await WebExtensionStoreInstallService.shared.previewUpdate(for: record) } }
+            })
+    }
+
+    private func updateOption(_ title: String, icon: String, detail: String? = nil) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Color.themePrimary)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).foregroundStyle(.primary)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 34)
+        .contentShape(Rectangle())
+    }
+
     private func update(_ change: (inout WebExtensionAccess) -> Void) {
         var next = access; change(&next)
         do { try service.setWebExtensionAccess(next, id: id) } catch { errorMessage = error.localizedDescription }
     }
 
-    private func prepare(_ operation: @escaping () async throws -> WebExtensionInstallPreview) {
-        guard !preparing else { return }
-        preparing = true
-        Task { @MainActor in
-            defer { preparing = false }
-            do { preview = try await operation() } catch { errorMessage = error.localizedDescription }
+    private func prepare(online: Bool = false, actionKey: String? = nil,
+                         _ operation: @escaping () async throws -> WebExtensionInstallPreview?) {
+        guard preparation == nil else { return }
+        checkingOnline = online
+        updateMessage = nil
+        preparation = Task { @MainActor in
+            defer { preparation = nil; checkingOnline = false }
+            do {
+                let item = try await operation()
+                if Task.isCancelled {
+                    if let item { service.discardWebExtensionPreview(item) }
+                } else if let item {
+                    reviewAction = actionKey
+                    preview = item
+                } else if online {
+                    updateMessage = ToolText.text("userscript_update_latest")
+                }
+            } catch is CancellationError {
+                if !Task.isCancelled { updateMessage = ToolText.text("userscript_update_changed") }
+            } catch {
+                if online { updateMessage = error.localizedDescription }
+                else { errorMessage = error.localizedDescription }
+            }
+        }
+    }
+}
+
+struct AddOnUpdateHeader: View {
+    let symbol: String
+    let version: String?
+    var nextVersion: String? = nil
+    var sourceHost: String? = nil
+    var status: String? = nil
+    let actionID: String
+    let statusID: String
+    var checking = false
+    var actionDisabled = false
+    let onCheck: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    identity
+                    Spacer(minLength: 0)
+                    checkButton
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    identity
+                    checkButton
+                }
+            }
+            if let status {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(statusID)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var identity: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.themePrimary)
+                .frame(width: 34, height: 34)
+                .background(Color.themePrimary.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(version.map { "v" + $0 } ?? AppLocalization.string("version"))
+                    if let nextVersion {
+                        Image(systemName: "arrow.right").imageScale(.small).accessibilityHidden(true)
+                        Text("v" + nextVersion).foregroundStyle(Color.themePrimary)
+                    }
+                }
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                if let sourceHost {
+                    Text(sourceHost).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var checkButton: some View {
+        if let onCheck {
+            Button(action: onCheck) {
+                HStack(spacing: 6) {
+                    if checking { ProgressView().controlSize(.small) }
+                    else { Image(systemName: nextVersion == nil ? "arrow.clockwise" : "arrow.down.circle") }
+                    Text(nextVersion == nil ? ToolText.text("userscript_check_updates") : AppLocalization.string("extension_update"))
+                }
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .tint(Color.themePrimary)
+            .disabled(actionDisabled || checking)
+            .accessibilityIdentifier(actionID)
         }
     }
 }

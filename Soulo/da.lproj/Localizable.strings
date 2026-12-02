@@ -12,6 +12,8 @@
 "no_results" = "Ingen resultater";
 "clipboard_detected" = "Udklipsholderindhold fundet";
 "clipboard_tap_to_search" = "Tryk på Søg for at bruge udklipsholder";
+"clipboard_prompt" = "Tip om udklipsholder";
+"clipboard_prompt_description" = "Vis et søgetip på hjemmeskærmen, når der registreres nyt indhold i udklipsholderen.";
 "region_china" = "Kina";
 "region_international" = "International";
 "region_japan" = "Japan";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Blokerede websteder";
 "extension_diagnostics" = "Kompatibilitet";
 "extension_review_access" = "Vælg de tilladelser og websteder, som denne udvidelse må få adgang til.";
+"extension_run_in_private" = "Kør i privat browsing";
+"extension_run_in_private_help" = "Når indstillingen er slået til, kan udvidelsen få adgang til private faner i henhold til sine tilladelser.";
 "extension_limit_commands" = "Tastaturgenveje til udvidelser er ikke tilgængelige på iOS.";
 "extension_limit_notifications" = "Notifikationer kan vises, men klik- og lukkehændelser understøttes ikke.";
 "extension_limit_offscreen" = "Dokumenter uden for skærmen er underlagt iOS-begrænsninger; nogle funktioner er muligvis ikke tilgængelige.";

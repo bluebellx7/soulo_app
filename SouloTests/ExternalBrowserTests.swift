@@ -15,6 +15,11 @@ import XCTest
         XCTAssertFalse(service.consumeReturnedURL(url), "A handoff must be consumed only once")
         await settle { opened.count == 2 }
         XCTAssertEqual(opened[1].absoluteString, "x-safari-https://example.com/path?q=a%2Bb&value=100%25#part")
+        XCTAssertEqual(service.openTitle, CustomizationText.text("open_in_safari"))
+        let later = URL(string: "https://example.com/later")!
+        service.open(later, safariFallback: { fallback = true }, onFailure: { XCTFail("Unexpected failure") })
+        await settle { opened.count == 3 }
+        XCTAssertEqual(opened[2], ExternalBrowserService.safariURL(for: later))
         XCTAssertFalse(fallback)
     }
 

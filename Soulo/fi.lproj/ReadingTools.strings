@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Säännöt on tallennettu tälle laitteelle, ja ne noudattavat Ad Blockia ja sivuston sallittuja luetteloa. Palauta kohde täällä poistaaksesi sen säännön.";
 "manual_ad_error" = "Aluetta ei voitu pelastaa. Se on saattanut muuttua. Yritä merkitä se uudelleen.";
 "extension_builtin_tools" = "Sisäänrakennetut työkalut";
+"extensions_reorder" = "Järjestä laajennukset uudelleen";
 "reader_builtin_description" = "Ota käyttöön, jotta voit käyttää Readeriä verkkosivujen komentosarjakomennoista.";
 "show_top_tab_bar" = "Näytä ylävälilehtipalkki";
 "top_tab_bar_hint" = "Näkyy vain, kun useampi kuin yksi välilehti on auki.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Näytä kuva";
 "video_tools" = "Videotyökalut";
 "episodes" = "Jaksot";
+"video_next_episode" = "Seuraava jakso";
 "episodes_source" = "lähde";
 "episodes_ascending" = "Nouseva";
 "episodes_descending" = "Laskeva";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Poista kaikki valinta";
 "torrent_peers" = "%d vertaista";
 "torrent_peer_counts" = "Yhdistetty %d/%d · Jakajat %d";
+"torrent_speed_hint" = "BT-lataus voi hidastua tai pysähtyä, kun vertaisia etsitään, jakajia on vähän tai lähetysnopeutta tai verkkoa rajoitetaan.";
 "torrent_duplicate" = "Tämä torrent on jo Lataukset-kohdassa.";
 "torrent_task_limit" = "Poista joitakin lataustietueita ennen kuin lisäät tehtäviä.";
 "torrent_save_error" = "Tehtävää ei voi tallentaa. Tarkista käytettävissä oleva tallennustila ja yritä uudelleen.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Sumennuksen voimakkuus";
 
 "home_quick_search_guide" = "Kirjoita aloitussivulla hakusana, valitse alusta ja napauta näppäimistön Hae-painiketta.";
-"auto_hide_platform_bar_hint" = "Palkki piilotetaan nykyisen alustaryhmän ulkopuolisilla sivustoilla. Se tulee näkyviin, kun palaat ryhmän alustalle.";
+"auto_hide_platform_bar_hint" = "Palkki piilotetaan sivustoilla, jotka eivät ole luettelossa ”Älä piilota sivustoilla”, ja se näkyy taas luettelon sivustoilla.";
+"platform_bar_never_hide_on" = "Älä piilota sivustoilla";
+"platform_bar_search_engines" = "Hakukoneet";
+"platform_bar_add_domain" = "Lisää verkkotunnus";
+"platform_bar_domain_invalid" = "Anna kelvollinen verkkotunnus, esimerkiksi example.com.";
 
 "ad_subscription_add" = "Lisää suodatinlista";
 "ad_subscription_name" = "Nimi";
@@ -639,3 +646,5 @@
 "music_queue" = "Soittolista";
 "music_previous_track" = "Edellinen kappale";
 "music_next_track" = "Seuraava kappale";
+"video_skip_hls_ads" = "Suodata M3U8-mainoskatkot";
+"video_skip_hls_ads_desc" = "Ohittaa tunnistetut mainoskatkot Soulon soittimessa.";

@@ -53,7 +53,9 @@ final class CustomizationUITests: XCTestCase {
         XCTAssertTrue(activity.waitForExistence(timeout: 10), app.debugDescription)
         let file = activity.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "soulo-home")).firstMatch
-        XCTAssertTrue(file.waitForExistence(timeout: 5), app.debugDescription)
+        let showsFile = file.waitForExistence(timeout: 5)
+        capture("Source file share sheet")
+        XCTAssertTrue(showsFile, app.debugDescription)
         let close = app.descendants(matching: .any)["header.closeButton"].firstMatch
         if close.exists && close.isHittable {
             close.tap()
@@ -111,9 +113,12 @@ final class CustomizationUITests: XCTestCase {
         closePreview.tap()
         app.buttons["customization.editor.menu"].tap()
         app.buttons["customization.save-draft"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["customization.success"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["customization.editor.menu"].tap()
+        let savedDraft = app.buttons["customization.open-draft"]
+        XCTAssertTrue(savedDraft.waitForExistence(timeout: 5), app.debugDescription)
+        savedDraft.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Search anytime, anywhere."].firstMatch.waitForExistence(timeout: 8))
         app.buttons["customization.apply"].tap()
-        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 5), app.debugDescription)
         back()
         back()
         app.navigationBars.buttons["Done"].firstMatch.tap()
@@ -221,7 +226,11 @@ final class CustomizationUITests: XCTestCase {
         app.buttons["Medium"].firstMatch.tap()
         capture("Medium custom widget preview")
         app.buttons["customization.apply"].tap()
-        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 6), app.debugDescription)
+        back()
+        openModule("widget")
+        XCTAssertTrue(preview.waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["customization.editor.menu"].tap()
+        XCTAssertTrue(app.buttons["customization.restore"].waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testWidgetSettingsUpdateEditorPreview() {

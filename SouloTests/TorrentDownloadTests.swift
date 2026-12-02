@@ -1,5 +1,6 @@
 import CryptoKit
 import AVFoundation
+import Combine
 import Foundation
 import SouloTorrent
 import UIKit
@@ -15,7 +16,7 @@ final class TorrentDownloadTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let worker = TorrentEngineWorker()
+        let worker = TorrentEngineWorker(dhtStateURL: root.appendingPathComponent("dht.dat"))
         struct Sample {
             let label: String
             let started: ContinuousClock.Instant
@@ -30,7 +31,7 @@ final class TorrentDownloadTests: XCTestCase {
         }
         var samples: [UUID: Sample] = [:]
         let timeout = max(10, min(900, Int(environment["SOULO_QA_MAGNET_SECONDS"] ?? "") ?? 180))
-        let maxBytes = Int64(8 * 1024 * 1024 * 1024)
+        let maxBytes = Int64(environment["SOULO_QA_MAGNET_MAX_BYTES"] ?? "") ?? 8 * 1024 * 1024 * 1024
         for raw in String(decoding: input, as: UTF8.self).split(whereSeparator: \.isNewline) {
             guard case .magnet(let url) = try PeerDownloadLink.parse(String(raw)) else {
                 XCTFail("Expected a magnet link")
@@ -77,6 +78,13 @@ final class TorrentDownloadTests: XCTestCase {
                 }
                 if sample.total > 0, snapshot.finished, snapshot.completed >= sample.total {
                     print("MAGNET_QA_COMPLETE \(sample.label) elapsed=\(sample.started.duration(to: .now)) bytes=\(snapshot.completed)")
+                    if let metadata = snapshot.metadata, metadata.files.filter({ !$0.pad }).count == 1,
+                       let file = metadata.files.first(where: { !$0.pad }), file.size <= maxBytes {
+                        let output = root.appendingPathComponent(snapshot.id.uuidString).appendingPathComponent(file.path)
+                        let contents = try Data(contentsOf: output, options: .mappedIfSafe)
+                        let digest = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+                        print("MAGNET_QA_SHA256 \(sample.label) \(digest)")
+                    }
                     sample.finished = true
                 }
                 samples[snapshot.id] = sample
@@ -86,6 +94,40 @@ final class TorrentDownloadTests: XCTestCase {
         for (id, sample) in samples {
             print("MAGNET_QA_RESULT \(sample.label) metadata=\(sample.metadataAt != nil) verified=\(sample.bytes) total=\(sample.total) peers=\(sample.peers) knownPeers=\(sample.knownPeers) seeders=\(sample.seeders)")
             _ = await worker.remove(id: id, deleteFiles: false)
+        }
+    }
+
+    @MainActor
+    func testLivePublishedTorrentDownloadsVerifiedSubtitleFiles() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_TORRENT_QA"] == "1",
+                          "Opt-in download from the WebTorrent open movie collection")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = DownloadManagerService(storageKey: "torrent-live-\(UUID())", storageDirectory: root.appendingPathComponent("downloads"))
+        let service = TorrentDownloadService(manager: manager, root: root.appendingPathComponent("jobs"),
+                                             workChanged: {}, userStartedWork: {})
+        let samples = [
+            ("sintel", "Sintel.en.srt", "4ed7e1f1bc5ff69fe33606960e4c048ba6766237bf33b132fef76e1a92cb64b2"),
+            ("big-buck-bunny", "Big Buck Bunny.en.srt", "18e9b7280644d12f4e52c2c1ae12161713ec15760b9962e6e2c2eebaabd09f71")
+        ]
+        var transfers: [(UUID, TorrentFileEntry, String)] = []
+        for (name, filename, digest) in samples {
+            let url = try XCTUnwrap(URL(string: "https://webtorrent.io/torrents/\(name).torrent"))
+            let data = try await TorrentMetadataFetcher.fetch(url)
+            let id = try await service.create(data: data, magnet: nil)
+            let file = try XCTUnwrap(service.job(id)?.files.first { !$0.pad && $0.path.hasSuffix("/" + filename) })
+            service.select(id, indices: [file.index])
+            service.start(id)
+            transfers.append((id, file, digest))
+        }
+        for (id, file, digest) in transfers {
+            try await wait(90) { manager.downloads.contains { $0.id == id && $0.status == .finished } }
+            let url = try XCTUnwrap(service.completedFileURL(id, file: file))
+            let contents = try Data(contentsOf: url)
+            XCTAssertEqual(Int64(contents.count), file.size)
+            XCTAssertEqual(SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined(), digest)
+            XCTAssertEqual(manager.downloads.first { $0.id == id }?.receivedBytes, file.size)
+            print("TORRENT_QA_COMPLETE \(file.path) bytes=\(contents.count) sha256=\(digest)")
         }
     }
 
@@ -149,7 +191,7 @@ final class TorrentDownloadTests: XCTestCase {
     func testPastedHTMLMagnetPreservesTrackersAndOtherDownloadURLs() throws {
         let hash = "0123456789abcdef0123456789abcdef01234567"
         let tracker = "https://tracker.example/announce?token=a%26amp%3Bb"
-        let raw = "MAGNET:?xt=urn:btih:\(hash)&amp;dn=Study%20notes&amp;tr=\(tracker)&amp;tr=udp://tracker.example:1337/announce"
+        let raw = "MAGNET:?xt=urn:btih:\(hash)&amp;amp;dn=Study%20notes&amp;tr=\(tracker)&AMP;amp;tr=udp://tracker.example:1337/announce"
         guard case .magnet(let url) = try PeerDownloadLink.parse(raw) else { return XCTFail("Expected a magnet") }
         XCTAssertTrue(url.absoluteString.hasPrefix("magnet:"))
         XCTAssertTrue(url.absoluteString.contains(tracker))
@@ -429,14 +471,20 @@ final class TorrentDownloadTests: XCTestCase {
         defer { server.stop() }
         let source = fixture(tracker: tracker)
 
-        for entry in ["torrent", "magnet", "restored-magnet"] {
+        for entry in ["torrent", "magnet", "restored-magnet", "magnet-with-torrent"] {
             let useMagnet = entry != "torrent"
             let directory = root.appendingPathComponent(entry)
             let jobs = directory.appendingPathComponent("jobs")
             let manager = DownloadManagerService(storageKey: "torrent-audit-\(UUID())", storageDirectory: directory.appendingPathComponent("downloads"))
             var service = TorrentDownloadService(manager: manager, root: jobs,
                 worker: TorrentEngineWorker(discoveryEnabled: false), workChanged: {}, userStartedWork: {})
-            let id = try await service.create(data: useMagnet ? nil : source.data, magnet: useMagnet ? source.magnet : nil)
+            let magnet = entry == "magnet-with-torrent" ? initial.magnet : source.magnet
+            let id = try await service.create(data: useMagnet ? nil : source.data, magnet: useMagnet ? magnet : nil)
+            if entry == "magnet-with-torrent" {
+                try await wait { service.job(id)?.state == .metadata }
+                let upgraded = try await service.create(data: source.data, magnet: nil, openExisting: true)
+                XCTAssertEqual(upgraded, id)
+            }
             try await wait { service.job(id)?.state == .selection }
             let destination = URL(fileURLWithPath: try XCTUnwrap(service.job(id)?.directory))
             let selected = destination.appendingPathComponent("BTFixture/selected.bin")
@@ -623,6 +671,52 @@ final class TorrentDownloadTests: XCTestCase {
         await worker.setChecking(false, completed: 750)
         try await wait { manager.downloads.first?.receivedBytes == 750 }
         await service.suspendAll()
+    }
+
+    @MainActor
+    func testUnchangedTorrentPollsDoNotRepublishProgressOrCheckpointOnStartup() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+        let tasks = root.appendingPathComponent("Tasks")
+        let manager = DownloadManagerService(userDefaults: defaults, storageDirectory: root.appendingPathComponent("Downloads"))
+        let worker = ControlledTorrentEngine()
+        let service = TorrentDownloadService(manager: manager, root: tasks, worker: worker, workChanged: {}, userStartedWork: {})
+        let transfer = try await service.create(data: Data([1]), magnet: nil)
+        service.start(transfer)
+        let lookup = try await service.create(data: nil, magnet: "magnet:?xt=urn:btih:" + String(repeating: "a", count: 40))
+        defer { service.pause(transfer); service.pause(lookup) }
+        try await wait {
+            service.job(transfer)?.verifiedFileBytes == [500]
+                && service.job(lookup)?.state == .metadata && service.snapshots[lookup] != nil
+        }
+
+        var jobUpdates = 0
+        var snapshotUpdates = 0
+        let jobsObserver = service.$jobs.dropFirst().sink { _ in jobUpdates += 1 }
+        let snapshotsObserver = service.$snapshots.dropFirst().sink { _ in snapshotUpdates += 1 }
+        defer { jobsObserver.cancel(); snapshotsObserver.cancel() }
+        let firstPoll = await worker.snapshotCount
+        try await waitAsync { await worker.snapshotCount >= firstPoll + 2 }
+        XCTAssertEqual(jobUpdates, 0)
+        XCTAssertEqual(snapshotUpdates, 0)
+        let transferResume = tasks.appendingPathComponent(transfer.uuidString + ".resume")
+        let lookupResume = tasks.appendingPathComponent(lookup.uuidString + ".resume")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: transferResume.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lookupResume.path))
+
+        await worker.setChecking(false, completed: 750)
+        try await wait { service.job(transfer)?.verifiedFileBytes == [750] }
+        XCTAssertGreaterThan(jobUpdates, 0)
+        XCTAssertGreaterThan(snapshotUpdates, 0)
+        XCTAssertEqual(manager.downloads.first(where: { $0.id == transfer })?.receivedBytes, 750)
+
+        try await wait(25) { FileManager.default.fileExists(atPath: transferResume.path) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lookupResume.path))
+        await service.suspendAll()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: transferResume.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: lookupResume.path))
     }
 
     @MainActor
@@ -827,6 +921,7 @@ private actor ControlledTorrentEngine: TorrentEngine {
     private var completed: Int64 = 500
     private var holding = false
     private var pending: [CheckedContinuation<Void, Never>] = []
+    private(set) var snapshotCount = 0
     var hasHeldPause: Bool { !pending.isEmpty }
     func holdPauses() { holding = true }
     func releasePauses() { holding = false; let values = pending; pending.removeAll(); values.forEach { $0.resume() } }
@@ -837,10 +932,15 @@ private actor ControlledTorrentEngine: TorrentEngine {
         TorrentMetadata(["name": UUID().uuidString, "hash": UUID().uuidString,
             "files": [["index": 0, "path": "file.bin", "size": Int64(1000), "pad": false]]])
     }
-    func inspect(magnet: String) async throws -> TorrentMetadata { try await inspect(data: Data()) }
+    func inspect(magnet: String) async throws -> TorrentMetadata {
+        TorrentMetadata(try SLTorrentEngine.inspectMagnet(magnet))
+    }
     func add(id: UUID, data: Data?, magnet: String?, directory: URL, resume: Data?, priorities: [Bool], metadataOnly: Bool) async throws { ids.insert(id) }
     func snapshots() async -> [TorrentSnapshot] {
-        ids.compactMap { TorrentSnapshot(["id": $0.uuidString, "done": checking ? Int64(0) : completed, "total": Int64(1000), "checking": checking]) }
+        snapshotCount += 1
+        let progress = checking ? 0 : completed
+        return ids.compactMap { TorrentSnapshot(["id": $0.uuidString, "done": progress, "total": Int64(1000),
+            "checking": checking, "fileProgress": [progress]]) }
     }
     func save(id: UUID, pause: Bool) async throws -> Data? {
         if pause {

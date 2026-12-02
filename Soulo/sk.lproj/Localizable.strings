@@ -12,6 +12,8 @@
 "no_results" = "Žiadne výsledky";
 "clipboard_detected" = "Zistil sa obsah schránky";
 "clipboard_tap_to_search" = "Klepnutím na Hľadať použite schránku";
+"clipboard_prompt" = "Upozornenie na schránku";
+"clipboard_prompt_description" = "Pri zistení nového obsahu schránky zobrazí na úvodnej obrazovke návrh na vyhľadávanie.";
 "region_china" = "Čína";
 "region_international" = "International";
 "region_japan" = "Japonsko";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Blokované weby";
 "extension_diagnostics" = "Kompatibilita";
 "extension_review_access" = "Vyberte oprávnenia a weby, ku ktorým má toto rozšírenie prístup.";
+"extension_run_in_private" = "Spustiť v režime súkromia";
+"extension_run_in_private_help" = "Po zapnutí má rozšírenie prístup k súkromným kartám v rozsahu svojich oprávnení.";
 "extension_limit_commands" = "Klávesové skratky rozšírení nie sú v iOS dostupné.";
 "extension_limit_notifications" = "Upozornenia možno zobraziť, ale udalosti kliknutia a zatvorenia nie sú podporované.";
 "extension_limit_offscreen" = "Dokumenty mimo obrazovky podliehajú obmedzeniam iOS; niektoré funkcie nemusia byť dostupné.";

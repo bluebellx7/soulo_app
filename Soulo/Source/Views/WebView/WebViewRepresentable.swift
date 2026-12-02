@@ -148,6 +148,15 @@ enum BrowserDirectMediaPolicy {
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
         return WebMediaResource(kind: .audio, url: url, title: url.lastPathComponent, posterURL: nil)
     }
+
+    static func hlsAdResource(for response: URLResponse) -> WebMediaResource? {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let url = response.url, HLSAdTimeline.canInspect(url),
+              let mime = response.mimeType?.lowercased(),
+              ["application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl"].contains(mime)
+        else { return nil }
+        return WebMediaResource(kind: .video, url: url, title: url.lastPathComponent, posterURL: nil, delivery: .hls)
+    }
 }
 
 enum WebMediaCapturePermissionPolicy {
@@ -488,6 +497,7 @@ struct AdBlockPreparedWebView: View {
     @ObservedObject var viewModel: WebViewModel
     var onAccessibilityPlatformPage: ((AccessibilityPlatformPagingDirection) -> Bool)?
     var obscuredBottomInset: CGFloat = 0
+    var laysOutAboveBottomToolbar = false
     var onFullscreenHandleSwipe: ((CGFloat, CGFloat, CGSize) -> Void)?
     var onVideoToolsUsed: ((URL, String?) -> Void)?
     @AppStorage("ad_block_enabled") private var adBlockEnabled = true
@@ -509,7 +519,8 @@ struct AdBlockPreparedWebView: View {
                 Color.clear.accessibilityHidden(true)
             } else {
                 WebViewRepresentable(viewModel: viewModel, onAccessibilityPlatformPage: onAccessibilityPlatformPage,
-                    obscuredBottomInset: obscuredBottomInset, preparedAdScript: preparedScript,
+                    obscuredBottomInset: obscuredBottomInset, laysOutAboveBottomToolbar: laysOutAboveBottomToolbar,
+                    preparedAdScript: preparedScript,
                     onFullscreenHandleSwipe: onFullscreenHandleSwipe, onVideoToolsUsed: onVideoToolsUsed)
             }
         }
@@ -536,6 +547,7 @@ struct WebViewRepresentable: UIViewRepresentable {
     @ObservedObject var viewModel: WebViewModel
     var onAccessibilityPlatformPage: ((AccessibilityPlatformPagingDirection) -> Bool)?
     var obscuredBottomInset: CGFloat = 0
+    var laysOutAboveBottomToolbar = false
     var preparedAdScript: PreparedAdBlockScript?
     var onFullscreenHandleSwipe: ((CGFloat, CGFloat, CGSize) -> Void)?
     var onVideoToolsUsed: ((URL, String?) -> Void)?
@@ -561,6 +573,7 @@ struct WebViewRepresentable: UIViewRepresentable {
     private static var cachedAdBlockAllowlistSignature: String?
     private static var compilingAdBlockAllowlistSignature: String?
     private static var installedContentRuleSignatures: [ObjectIdentifier: String] = [:]
+    private static let browserContentRules = NSMapTable<WKUserContentController, NSArray>.weakToStrongObjects()
     @MainActor private static var preparingAdScripts: [AdBlockScriptConfiguration: Task<String, Never>] = [:]
 
     @MainActor fileprivate static func prepareAdHidingScript(allowlist: [String], nativeCosmeticFiltering: Bool = false,
@@ -636,8 +649,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             configureWebView(existingWebView, coordinator: context.coordinator)
             context.coordinator.resyncVideoAwake(on: existingWebView)
-            if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
-               !isIncognito, #available(iOS 18.4, *) {
+            if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled, #available(iOS 18.4, *) {
                 NativeWebExtensionRuntime.shared.register(existingWebView)
             }
             return existingWebView
@@ -649,8 +661,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         // extension controller creates an unmanaged duplicate with no browser
         // tab ID, breaking tabs.update and sender.tab for standalone pages.
         viewModel.webView = webView
-        if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
-           !isIncognito, #available(iOS 18.4, *) {
+        if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled, #available(iOS 18.4, *) {
             NativeWebExtensionRuntime.shared.register(webView)
         }
 
@@ -707,6 +718,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         contentController.add(coordinator, name: "souloPrivacy")
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloContextResource")
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloPageReady")
+        contentController.add(coordinator, contentWorld: .defaultClient, name: "souloNestedPageScroll")
         contentController.add(coordinator, contentWorld: WebPageEdgeRuntime.world, name: WebPageEdgeRuntime.handler)
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloMediaFrame")
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloVideoAwake")
@@ -732,10 +744,17 @@ struct WebViewRepresentable: UIViewRepresentable {
            let script = NativeWebExtensionRuntime.shared.externalMessagingCompatibilityScript {
             contentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
+        contentController.addUserScript(WKUserScript(source: """
+            if (location.origin === 'https://soulo.dkluge.com' && location.pathname === '/custom-market.html') {
+                window.souloCanAddSearchPlatform = true;
+            }
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         viewModel.mediaSession.install(on: contentController)
         contentController.addUserScript(WKUserScript(source: WebViewScripts.clipboardProtection,
             injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
         contentController.addUserScript(WKUserScript(source: WebViewScripts.pageContentReady,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        contentController.addUserScript(WKUserScript(source: WebViewScripts.nestedPageScroll,
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         contentController.addUserScript(WKUserScript(source: WebViewScripts.bingAppPromptSuppression,
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
@@ -886,7 +905,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         // Apply pre-compiled content rules before the first navigation whenever possible.
         if nativeFiltering, let nativeRules {
-            nativeRules.forEach { contentController.add($0) }
+            Self.setBrowserContentRules(nativeRules, in: contentController)
             return ruleSignature
         }
         return nil
@@ -982,8 +1001,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         context.coordinator.synchronizeManualAdRules(on: uiView)
         context.coordinator.applyPrivacyProtectionIfNeeded(on: uiView)
         // URL loading is driven imperatively via viewModel.loadURL(_:)
-        if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
-           !isIncognito, #available(iOS 18.4, *) {
+        if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled, #available(iOS 18.4, *) {
             NativeWebExtensionRuntime.shared.activate(uiView)
         }
         if let accessibleWebView = uiView as? AccessibleWebView {
@@ -1021,12 +1039,12 @@ struct WebViewRepresentable: UIViewRepresentable {
             // compiling. Remove the previous blocking list for that document
             // immediately; asynchronous installation still validates the list.
             if AdBlockSettingsService.isHostAllowlisted(model.currentURL?.host ?? webView.url?.host, allowlistedHosts: allowlist) {
-                webView.configuration.userContentController.removeAllContentRuleLists()
+                setBrowserContentRules([], in: webView.configuration.userContentController)
                 installedContentRuleSignatures.removeValue(forKey: ObjectIdentifier(webView))
             }
             ensureCurrentContentRules(on: webView, allowlist: allowlist, model: model)
         } else {
-            webView.configuration.userContentController.removeAllContentRuleLists()
+            setBrowserContentRules([], in: webView.configuration.userContentController)
             installedContentRuleSignatures.removeValue(forKey: ObjectIdentifier(webView))
         }
         (webView.navigationDelegate as? Coordinator)?.applyAdHidingIfNeeded(
@@ -1040,7 +1058,9 @@ struct WebViewRepresentable: UIViewRepresentable {
             if webView.obscuredContentInsets != insets {
                 webView.obscuredContentInsets = insets
             }
-            let hidesEdgeEffect = obscuredBottomInset > 0
+            // The system edge effect is unnecessary when the WebView ends above the toolbar.
+            // https://developer.apple.com/documentation/uikit/uiscrollview/bottomedgeeffect
+            let hidesEdgeEffect = obscuredBottomInset > 0 || laysOutAboveBottomToolbar
             if webView.scrollView.bottomEdgeEffect.isHidden != hidesEdgeEffect {
                 webView.scrollView.bottomEdgeEffect.isHidden = hidesEdgeEffect
             }
@@ -1082,6 +1102,19 @@ struct WebViewRepresentable: UIViewRepresentable {
         return cachedAdBlockRules
     }
 
+    private static func setBrowserContentRules(_ rules: [WKContentRuleList], in controller: WKUserContentController) {
+        // Extensions install declarativeNetRequest rules on the same controller.
+        // https://developer.apple.com/documentation/safariservices/blocking-content-with-your-safari-web-extension
+        if let previous = browserContentRules.object(forKey: controller) as? [WKContentRuleList] {
+            previous.forEach { controller.remove($0) }
+            browserContentRules.removeObject(forKey: controller)
+        }
+        if !rules.isEmpty {
+            rules.forEach { controller.add($0) }
+            browserContentRules.setObject(rules as NSArray, forKey: controller)
+        }
+    }
+
     /// Recheck current preferences when asynchronous compilation completes.
     static func applyContentRules(_ rules: WKContentRuleList?, on webView: WKWebView, allowlist: [String]) {
         applyContentRules(rules.map { [$0] }, on: webView, allowlist: allowlist)
@@ -1093,13 +1126,12 @@ struct WebViewRepresentable: UIViewRepresentable {
         // Preserve working rules on update failure, but always honor disabling.
         if enabled && rules == nil { return }
         let id = ObjectIdentifier(webView)
-        webView.configuration.userContentController.removeAllContentRuleLists()
+        setBrowserContentRules(enabled ? rules ?? [] : [], in: webView.configuration.userContentController)
         installedContentRuleSignatures.removeValue(forKey: id)
         if let coordinator = webView.navigationDelegate as? Coordinator {
             coordinator.nativeCosmeticRulesChanged(on: webView)
         }
-        if enabled, let rules {
-            rules.forEach { webView.configuration.userContentController.add($0) }
+        if enabled, rules != nil {
             installedContentRuleSignatures[id] = allowlistSignature(for: allowlist)
         }
         (webView.navigationDelegate as? Coordinator)?.applyCurrentAdHidingIfNeeded(on: webView)
@@ -1209,6 +1241,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     private static func removeRuntimeMessageHandlers(from controller: WKUserContentController) {
         controller.removeScriptMessageHandler(forName: "souloPageReady", contentWorld: .defaultClient)
+        controller.removeScriptMessageHandler(forName: "souloNestedPageScroll", contentWorld: .defaultClient)
         controller.removeScriptMessageHandler(forName: WebPageEdgeRuntime.handler, contentWorld: WebPageEdgeRuntime.world)
         controller.removeScriptMessageHandler(forName: "souloMediaFrame", contentWorld: .defaultClient)
         controller.removeScriptMessageHandler(forName: "souloVideoAwake", contentWorld: .defaultClient)
@@ -1788,6 +1821,15 @@ struct WebViewRepresentable: UIViewRepresentable {
                    !WebEpisodeList.matches(source, preview.url) { return }
                 viewModel.markPageContentVisible()
                 if let web = message.webView { pageEdgeSampler.schedule(on: web, model: viewModel) }
+                return
+            }
+
+            if message.name == "souloNestedPageScroll" {
+                guard message.webView === viewModel.webView, message.frameInfo.isMainFrame,
+                      message.world == .defaultClient, provisionalNavigation == nil,
+                      !UIAccessibility.isVoiceOverRunning, !isUserZooming,
+                      let compact = body["compact"] as? Bool else { return }
+                setScrollingUpIfNeeded(compact)
                 return
             }
 
@@ -3055,14 +3097,29 @@ struct WebViewRepresentable: UIViewRepresentable {
                 toolsEnabled: VideoPlaybackPreferences.showsTools(), on: webView, force: true)
             viewModel.errorMessage = nil
             BrowserStartupTrace.mark("navigation_finish")
+            if #available(iOS 18.4, *), webView.configuration.websiteDataStore.isPersistent {
+                NativeWebExtensionRuntime.shared.pageVisited(in: webView)
+            }
             webView.scrollView.refreshControl?.endRefreshing()
             webView.evaluateCompatibleJavaScript("window.__souloEpisodes?.refresh();", in: nil,
                 in: WebEpisodeRuntime.world, completionHandler: nil)
             refreshSiteEpisodeData(on: webView)
             let episodeGeneration = navigationGeneration
+            if viewModel.pageZoom != 1 {
+                // The page can replace its loading shell after CSS reflow
+                // zoom is already active. Fit the newly mounted shell too.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { [weak self, weak webView] in
+                    guard let self, let webView, self.navigationGeneration == episodeGeneration,
+                          self.viewModel.webView === webView, self.viewModel.pageZoom != 1 else { return }
+                    self.viewModel.applyPageZoom(to: webView)
+                }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak webView] in
                 guard let self, let webView, self.navigationGeneration == episodeGeneration else { return }
                 self.refreshSiteEpisodeData(on: webView)
+                if self.viewModel.webView === webView, self.viewModel.pageZoom != 1 {
+                    self.viewModel.applyPageZoom(to: webView)
+                }
             }
             Task { @MainActor [weak self] in
                 guard let self, self.navigationGeneration == episodeGeneration,
@@ -4203,7 +4260,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             let contentDisposition = (response as? HTTPURLResponse)?
                 .value(forHTTPHeaderField: "Content-Disposition")
-            if BrowserDownloadPolicy.shouldDownload(
+            if (response.mimeType == "text/plain" && TorrentMetadataFetcher.recognizesTorrentResponse(response))
+                || BrowserDownloadPolicy.shouldDownload(
                 canShowMIMEType: navigationResponse.canShowMIMEType,
                 mimeType: response.mimeType,
                 contentDisposition: contentDisposition,
@@ -4223,7 +4281,42 @@ struct WebViewRepresentable: UIViewRepresentable {
                     self?.viewModel.webVideoPlayback = WebVideoPlaybackRequest(resource: audio, time: 0,
                         fullscreen: false)
                 }
+            } else if webView === viewModel.webView, navigationResponse.isForMainFrame, userInitiatedNavigationChain,
+                      viewModel.mediaSession.isActive, VideoPlaybackPreferences.skipsHLSAds(),
+                      let resource = BrowserDirectMediaPolicy.hlsAdResource(for: response) {
+                decideDirectHLSAdPlayback(resource, on: webView, decisionHandler: decisionHandler)
             } else {
+                decisionHandler(.allow)
+            }
+        }
+
+        private func decideDirectHLSAdPlayback(_ resource: WebMediaResource, on webView: WKWebView,
+                                               decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            let generation = navigationGeneration
+            var decided = false
+            let prepare = Task { @MainActor [weak self, weak webView] in
+                let asset = await HLSPlaybackBridge.directAssetWithAdRanges(for: resource, webView: webView)
+                guard !decided else { return }
+                decided = true
+                guard let self, let webView, let asset, self.viewModel.webView === webView,
+                      self.navigationGeneration == generation, self.viewModel.mediaSession.isActive,
+                      VideoPlaybackPreferences.skipsHLSAds(), self.viewModel.webVideoPlayback == nil else {
+                    decisionHandler(.allow)
+                    return
+                }
+                decisionHandler(.cancel)
+                self.viewModel.mediaSession.finishNavigation()
+                self.viewModel.updateLoading(false)
+                self.viewModel.markDocumentCommitted()
+                if let previous = webView.url { self.viewModel.updateCurrentURL(previous) }
+                BrowserStartupTrace.mark("hls_ad_direct_player")
+                self.viewModel.webVideoPlayback = WebVideoPlaybackRequest(resource: resource, time: 0, preparedAsset: asset)
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                guard !decided else { return }
+                decided = true
+                prepare.cancel()
                 decisionHandler(.allow)
             }
         }
@@ -4234,6 +4327,9 @@ struct WebViewRepresentable: UIViewRepresentable {
             if webView === viewModel.webView, navigationAction.targetFrame?.isMainFrame == true {
                 viewModel.finishHistoryPreview()
                 viewModel.mediaSession.finishNavigation(restoreInterruptedMedia: true)
+                viewModel.finishMainFrameDownload(responseURL: navigationAction.request.url,
+                                                  originalURL: download.originalRequest?.url,
+                                                  previousPageURL: webView.backForwardList.currentItem?.url)
             }
             webView.scrollView.refreshControl?.endRefreshing()
             download.delegate = self
@@ -4243,6 +4339,9 @@ struct WebViewRepresentable: UIViewRepresentable {
             if webView === viewModel.webView, navigationResponse.isForMainFrame {
                 viewModel.finishHistoryPreview()
                 viewModel.mediaSession.finishNavigation(restoreInterruptedMedia: true)
+                viewModel.finishMainFrameDownload(responseURL: navigationResponse.response.url,
+                                                  originalURL: download.originalRequest?.url,
+                                                  previousPageURL: webView.backForwardList.currentItem?.url)
             }
             webView.scrollView.refreshControl?.endRefreshing()
             download.delegate = self
@@ -4428,17 +4527,18 @@ struct WebViewRepresentable: UIViewRepresentable {
         private func presentJavaScriptDialog<Value>(_ alert: UIAlertController, from webView: WKWebView,
                                                     cancelValue: Value, reply: @escaping (Value) -> Void,
                                                     configure: (_ resolve: @escaping (Value) -> Void) -> Void) {
-            guard dismissJavaScriptDialog == nil, let window = webView.window, !window.isHidden,
+            guard !viewModel.isPresentingJavaScriptDialog, let window = webView.window, !window.isHidden,
                   let presenter = topViewController(for: webView), presenter.viewIfLoaded?.window === window,
                   !presenter.isBeingDismissed, !presenter.isBeingPresented, !(presenter is UIAlertController) else {
                 reply(cancelValue)
                 return
             }
             var pending: ((Value) -> Void)? = reply
-            let resolve: (Value) -> Void = { [weak self] value in
+            let resolve: (Value) -> Void = { [weak self, weak viewModel] value in
                 guard let reply = pending else { return }
                 pending = nil
                 self?.dismissJavaScriptDialog = nil
+                viewModel?.isPresentingJavaScriptDialog = false
                 reply(value)
             }
             dismissJavaScriptDialog = { [weak alert] in
@@ -4446,6 +4546,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 resolve(cancelValue)
             }
             configure(resolve)
+            viewModel.isPresentingJavaScriptDialog = true
             presenter.present(alert, animated: true)
             if alert.presentingViewController == nil { cancelJavaScriptDialog() }
         }
@@ -4845,9 +4946,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                 completionHandler(existing.localURL)
                 return
             }
-            // Small script installs keep WebKit's existing response, cookies
-            // and redirect context instead of fetching a relay/token twice.
-            if !BrowserExtensionInstallCandidate.isUserScriptURL(response.url),
+            // Small script and torrent downloads keep WebKit's existing response,
+            // cookies and redirect context when a site uses a one-use link.
+            if !TorrentMetadataFetcher.recognizesTorrentResponse(response),
+               !BrowserExtensionInstallCandidate.isUserScriptURL(response.url),
                !BrowserExtensionInstallCandidate.isUserScriptURL(download.originalRequest?.url),
                WebResourceDownloadService.canDownloadInBackground(download.originalRequest),
                let originalRequest = download.originalRequest {
@@ -4955,8 +5057,13 @@ struct WebViewRepresentable: UIViewRepresentable {
                 )
                 return
             }
-            // Completed files remain available in Library > Downloads. Sharing
-            // is explicit there, so completion never interrupts navigation or reading.
+            guard viewModel.webView?.window != nil, UIApplication.shared.applicationState == .active else { return }
+            Task { @MainActor [weak self] in
+                guard await TorrentMetadataFetcher.validTorrentData(at: fileURL) != nil,
+                      self?.viewModel.webView?.window != nil,
+                      UIApplication.shared.applicationState == .active else { return }
+                NotificationCenter.default.post(name: .createSouloDownload, object: fileURL)
+            }
         }
 
         func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

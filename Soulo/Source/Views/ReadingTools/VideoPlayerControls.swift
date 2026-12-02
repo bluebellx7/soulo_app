@@ -44,6 +44,7 @@ struct VideoGestureFeedbackView: View {
 /// restoration; moving an output surface between inline/fullscreen keeps it intact.
 final class VideoVerticalGestureHandler: NSObject, UIGestureRecognizerDelegate {
     private weak var view: UIView?
+    private let canHold: () -> Bool
     private let volumeControl = MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 120, height: 40))
     private let enabled: () -> Bool
     private let brightness: (CGFloat, UIScreen) -> Void
@@ -59,11 +60,13 @@ final class VideoVerticalGestureHandler: NSObject, UIGestureRecognizerDelegate {
     private var startingValue: CGFloat = 0
     private var volumeSlider: UISlider? { volumeControl.subviews.compactMap { $0 as? UISlider }.first }
 
-    init(in view: UIView, enabled: @escaping () -> Bool, brightness: @escaping (CGFloat, UIScreen) -> Void,
+    init(in view: UIView, after hold: UILongPressGestureRecognizer, canHold: @escaping () -> Bool,
+         enabled: @escaping () -> Bool, brightness: @escaping (CGFloat, UIScreen) -> Void,
          feedback: @escaping (VideoGestureFeedback.Kind, Double) -> Void,
          position: @escaping () -> (elapsed: Double, duration: Double), previewSeek: @escaping (Double, Double) -> Void,
          seek: @escaping (Double) -> Void, ended: @escaping () -> Void) {
-        self.view = view; self.enabled = enabled; self.brightness = brightness; self.feedback = feedback; self.ended = ended
+        self.view = view; self.canHold = canHold; self.enabled = enabled
+        self.brightness = brightness; self.feedback = feedback; self.ended = ended
         self.position = position; self.previewSeek = previewSeek; self.seek = seek
         super.init()
         volumeControl.showsRouteButton = false
@@ -72,9 +75,18 @@ final class VideoVerticalGestureHandler: NSObject, UIGestureRecognizerDelegate {
         view.addSubview(volumeControl)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(adjusted(_:)))
         pan.maximumNumberOfTouches = 1; pan.delegate = self
+        // Allow small finger movement while the hold is deciding. Once a
+        // hold wins, the same touch cannot also seek or change volume.
+        hold.allowableMovement = 20
+        hold.delegate = self
+        pan.require(toFail: hold)
         view.addGestureRecognizer(pan)
     }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !(gestureRecognizer is UILongPressGestureRecognizer) || canHold()
+    }
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer is UILongPressGestureRecognizer { return canHold() }
         guard enabled(), let view, view.bounds.width >= 100, view.bounds.height >= 80,
               let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
         let velocity = pan.velocity(in: view)
@@ -83,9 +95,6 @@ final class VideoVerticalGestureHandler: NSObject, UIGestureRecognizerDelegate {
             return VideoSeekGesture.target(start: state.elapsed, duration: state.duration, translation: 0, width: view.bounds.width) != nil
         }
         return abs(velocity.y) > abs(velocity.x) * 1.2
-    }
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        otherGestureRecognizer is UILongPressGestureRecognizer
     }
     @objc private func adjusted(_ gesture: UIPanGestureRecognizer) {
         guard let view, let screen = view.window?.windowScene?.screen else { return }
@@ -772,17 +781,27 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
     @State private var playbackWindow = VideoPlaybackWindow()
 
     private var awaitingEpisode: Bool { options?.playlist?.resolvingID != nil }
+    private var displayedTitle: String { options?.playlist?.resolvingEpisode?.title ?? title }
 
     func body(content: Content) -> some View {
         GeometryReader { geometry in
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(VideoTransportOverlay(visibility: visibility, playing: playing, buffering: buffering,
+                .modifier(VideoTransportOverlay(visibility: visibility, enabled: !awaitingEpisode,
+                    playing: playing, buffering: buffering,
                     identifier: identifier + ".play", toggle: toggle, seek: { seek(elapsed + $0) }))
+                .overlay {
+                    if awaitingEpisode && !episodesVisible {
+                        VideoBufferingIndicator(identifier: "media.file.episode-loading")
+                            .frame(width: 80, height: 80)
+                            .background(.black.opacity(0.55), in: Circle())
+                            .allowsHitTesting(false)
+                    }
+                }
                 .overlay(alignment: .top) {
                     if visibility.visible && !episodesVisible {
                         HStack(spacing: 12) {
-                            VideoFullscreenBackTitle(title: title, identifier: closeIdentifier, action: close)
+                            VideoFullscreenBackTitle(title: displayedTitle, identifier: closeIdentifier, action: close)
                             Spacer(minLength: 0)
                             if geometry.size.width > geometry.size.height {
                                 VideoFullscreenClock()
@@ -871,11 +890,15 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                 .overlay(alignment: .bottom) {
                     if visibility.visible && !episodesVisible {
                         VStack(spacing: 0) {
-                            VideoPlaybackTimeline(elapsed: elapsed, duration: duration, identifier: identifier + ".timeline", cacheProgress: cacheProgress,
+                            VideoPlaybackTimeline(elapsed: awaitingEpisode ? 0 : elapsed, duration: awaitingEpisode ? 0 : duration,
+                                identifier: identifier + ".timeline", cacheProgress: awaitingEpisode ? VideoCacheProgress() : cacheProgress,
                                 seek: seek, interactionChanged: visibility.interaction, compact: true)
+                                .allowsHitTesting(!awaitingEpisode)
+                                .accessibilityHidden(awaitingEpisode)
                             HStack(spacing: 8) {
                                 FileVideoMenus(rate: rate, playbackState: { (elapsed, playing) }, setRate: setRate,
-                                    options: options, videoLoading: videoLoading, showEpisodes: { episodesVisible = true },
+                                    options: options, videoLoading: awaitingEpisode ? nil : videoLoading,
+                                    showEpisodes: { episodesVisible = true },
                                     menuInteraction: visibility.interaction,
                                     interaction: visibility.show)
                                 if options?.usesSystem == true {
@@ -925,12 +948,16 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
         .ignoresSafeArea().foregroundStyle(.white.opacity(0.9)).tint(.white).background(.black)
         .preferredColorScheme(.dark)
         .background(VideoFullscreenTapReader(controlsVisible: visibility.visible, action: visibility.toggle,
-            doubleTap: { toggle(); visibility.show() }, holdBegan: holdBegan, holdEnded: holdEnded))
+            doubleTap: {
+                guard !awaitingEpisode else { return }
+                toggle(); visibility.show()
+            }, holdBegan: playing && !awaitingEpisode ? holdBegan : nil, holdEnded: holdEnded))
         .background(VideoPlaybackWindowReader(context: playbackWindow))
         #if DEBUG
         .overlay(alignment: .topLeading) { VideoVolumeDiagnostics() }
         #endif
         .onAppear { if options?.showsEpisodesOnAppear == true { episodesVisible = true } }
+        .onCompatibleChange(of: awaitingEpisode) { _, _ in visibility.show() }
         .onCompatibleChange(of: error) { _, message in visibility.interaction(message != nil) }
         .onCompatibleChange(of: rotationError) { _, message in visibility.interaction(message != nil) }
         .onCompatibleChange(of: episodesVisible) { _, shown in visibility.interaction(shown) }
@@ -1062,6 +1089,8 @@ private struct VideoFullscreenTapReader: UIViewRepresentable {
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard let controller, controller.presentedViewController == nil else { return false }
+            // A paused video still accepts a drag after the finger rests on it.
+            if gestureRecognizer === hold, holdBegan == nil { return false }
             let view = controller.view!, point = touch.location(in: view)
             #if DEBUG
             if controlsVisible, gestureRecognizer === tap,
@@ -1128,6 +1157,32 @@ struct VideoPlayerIconButton: UIViewRepresentable {
     }
 }
 
+private struct VideoBufferingIndicator: View {
+    let identifier: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rotating = false
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(.white.opacity(0.24), lineWidth: 2)
+                .accessibilityHidden(true)
+            Circle()
+                .trim(from: 0, to: 0.28)
+                .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .padding(1)
+                .rotationEffect(.degrees(rotating && !reduceMotion ? 270 : -90))
+                .animation(reduceMotion ? nil : .linear(duration: 1.5).repeatForever(autoreverses: false),
+                           value: rotating)
+                .accessibilityHidden(true)
+            ProgressView().tint(.white).controlSize(.small)
+                .accessibilityLabel(ToolText.text("loading"))
+                .accessibilityIdentifier(identifier)
+        }
+        .frame(width: 54, height: 54)
+        .onAppear { rotating = true }
+    }
+}
+
 struct VideoTransportButtons: View {
     let playing: Bool
     var buffering = false
@@ -1145,8 +1200,7 @@ struct VideoTransportButtons: View {
             Button { toggle(); interaction?() } label: {
                 ZStack {
                     if buffering {
-                        ProgressView().tint(.white).controlSize(.large)
-                            .accessibilityIdentifier(identifier + ".buffering")
+                        VideoBufferingIndicator(identifier: identifier + ".buffering")
                     } else {
                         Image(systemName: playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 40, weight: .semibold))

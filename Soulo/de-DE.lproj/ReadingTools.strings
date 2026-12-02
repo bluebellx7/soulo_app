@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Die Regeln werden auf diesem Gerät gespeichert und folgen dem Werbeblocker und der Website-Zulassungsliste. Stellen Sie hier ein Element wieder her, um seine Regel zu entfernen.";
 "manual_ad_error" = "Der Bereich konnte nicht gespeichert werden. Möglicherweise hat es sich geändert. Versuchen Sie es erneut zu markieren.";
 "extension_builtin_tools" = "Integrierte Tools";
+"extensions_reorder" = "Erweiterungen neu anordnen";
 "reader_builtin_description" = "Aktivieren Sie diese Option, um über Skriptbefehle auf Webseiten auf den Reader zuzugreifen.";
 "show_top_tab_bar" = "Obere Tab-Leiste anzeigen";
 "top_tab_bar_hint" = "Wird nur angezeigt, wenn mehr als eine Registerkarte geöffnet ist.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Bild ansehen";
 "video_tools" = "Video-Tools";
 "episodes" = "Episoden";
+"video_next_episode" = "Nächste Folge";
 "episodes_source" = "Quelle";
 "episodes_ascending" = "Aufsteigend";
 "episodes_descending" = "Absteigend";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Alle abwählen";
 "torrent_peers" = "%d Peers";
 "torrent_peer_counts" = "Verbunden %d/%d · Seeder %d";
+"torrent_speed_hint" = "BT-Downloads können bei der Suche nach Peers, wenigen Seedern oder bei Upload- und Netzwerkbeschränkungen langsam sein oder stehen bleiben.";
 "torrent_duplicate" = "Dieser Torrent ist bereits in den Downloads verfügbar.";
 "torrent_task_limit" = "Entfernen Sie einige Download-Datensätze, bevor Sie weitere Aufgaben hinzufügen.";
 "torrent_save_error" = "Die Aufgabe kann nicht gespeichert werden. Überprüfen Sie den verfügbaren Speicherplatz und versuchen Sie es erneut.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Unschärfestärke";
 
 "home_quick_search_guide" = "Gib auf der Startseite einen Suchbegriff ein, wähle eine Plattform und tippe auf der Tastatur auf Suchen.";
-"auto_hide_platform_bar_hint" = "Blendet die Leiste auf Websites außerhalb der aktuellen Plattformgruppe aus. Sobald du zu einer Plattform der Gruppe zurückkehrst, erscheint sie wieder.";
+"auto_hide_platform_bar_hint" = "Blendet die Leiste auf Websites aus, die nicht unter „Nie ausblenden auf“ stehen, und zeigt sie auf Websites der Liste wieder an.";
+"platform_bar_never_hide_on" = "Nie ausblenden auf";
+"platform_bar_search_engines" = "Suchmaschinen";
+"platform_bar_add_domain" = "Domain hinzufügen";
+"platform_bar_domain_invalid" = "Gib eine gültige Domain ein, z. B. example.com.";
 
 "ad_subscription_add" = "Filterliste hinzufügen";
 "ad_subscription_name" = "Name";
@@ -638,3 +645,5 @@
 "music_queue" = "Wiedergabeliste";
 "music_previous_track" = "Vorheriger Titel";
 "music_next_track" = "Nächster Titel";
+"video_skip_hls_ads" = "M3U8-Werbeunterbrechungen filtern";
+"video_skip_hls_ads_desc" = "Überspringt erkannte Werbeunterbrechungen im Soulo-Player.";

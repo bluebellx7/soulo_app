@@ -887,6 +887,7 @@ enum WebExtensionTouchInput {
         const result=Reflect.apply(remove,this,[type,listener,options]);track(this,type,listener,false);return result;
       };
       function eligible(event){
+        if(document.documentElement.hasAttribute('data-soulo-native-scroll'))return null;
         for(const node of event.composedPath()){
           if(!(node instanceof Element))continue;
           if(node.matches('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return null;

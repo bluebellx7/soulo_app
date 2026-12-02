@@ -14,12 +14,14 @@ private final class CountingDefaults: UserDefaults {
 @MainActor
 private final class PerformanceClipboard: ClipboardReading {
     var changeCount = 77
+    var detectionCount = 0
     var readCount = 0
     var pendingDetection: CheckedContinuation<Bool, Never>?
     var holdsDetection = false
     var holdsRead = false
     var pendingRead: CheckedContinuation<String?, Never>?
     func hasSearchableContent() async -> Bool {
+        detectionCount += 1
         if !holdsDetection { return true }
         return await withCheckedContinuation { pendingDetection = $0 }
     }
@@ -32,11 +34,12 @@ private final class PerformanceClipboard: ClipboardReading {
 
 @MainActor final class PerformanceRegressionTests: XCTestCase {
     private var savedClipboardDefaults: [String: Any] = [:]
-    private let clipboardKeys = ["last_clipboard_change_count", "last_clipboard_hash"]
+    private let clipboardKeys = ["last_clipboard_change_count", "last_clipboard_hash", ClipboardPromptPreference.enabledKey]
 
     override func setUp() {
         super.setUp()
         for key in clipboardKeys { savedClipboardDefaults[key] = UserDefaults.standard.object(forKey: key) }
+        UserDefaults.standard.removeObject(forKey: ClipboardPromptPreference.enabledKey)
     }
 
     override func tearDown() {
@@ -134,6 +137,51 @@ private final class PerformanceClipboard: ClipboardReading {
         await Task.yield()
         XCTAssertFalse(model.showClipboardPrompt)
         XCTAssertEqual(clipboard.readCount, 0)
+    }
+
+    func testDisablingClipboardPromptCancelsDetectionAndKeepsManualSearch() async throws {
+        let defaults = UserDefaults.standard
+        defaults.set(0, forKey: "last_clipboard_change_count")
+        let clipboard = PerformanceClipboard()
+        clipboard.holdsDetection = true
+        let model = SearchViewModel(clipboardReader: clipboard)
+        model.detectClipboard()
+        for _ in 0..<100 {
+            if clipboard.pendingDetection != nil { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let detection = try XCTUnwrap(clipboard.pendingDetection)
+        defaults.set(false, forKey: ClipboardPromptPreference.enabledKey)
+        model.cancelClipboardPrompt()
+        clipboard.pendingDetection = nil
+        detection.resume(returning: true)
+        model.detectClipboard()
+        await Task.yield()
+        XCTAssertFalse(model.showClipboardPrompt)
+        XCTAssertEqual(clipboard.detectionCount, 1)
+        XCTAssertEqual(clipboard.readCount, 0)
+
+        var searches = 0
+        model.searchFromClipboard { searches += 1 }
+        for _ in 0..<100 {
+            if searches == 1 { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(searches, 1)
+        XCTAssertEqual(clipboard.readCount, 1)
+
+        clipboard.changeCount += 1
+        clipboard.holdsDetection = false
+        defaults.set(true, forKey: ClipboardPromptPreference.enabledKey)
+        model.detectClipboard()
+        for _ in 0..<100 {
+            if model.showClipboardPrompt { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(model.showClipboardPrompt)
+        XCTAssertEqual(clipboard.detectionCount, 2)
+        model.dismissClipboard()
+        model.clearSuggestions()
     }
 
     func testWebHistoryRecordingWithLargeLibrary() throws {

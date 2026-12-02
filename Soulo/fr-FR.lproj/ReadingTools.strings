@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Les règles sont enregistrées sur cet appareil et suivent Ad Block et la liste verte du site. Restaurez un élément ici pour supprimer sa règle.";
 "manual_ad_error" = "La zone n'a pas pu être sauvée. Cela a peut-être changé. Essayez de le marquer à nouveau.";
 "extension_builtin_tools" = "Outils intégrés";
+"extensions_reorder" = "Réorganiser les extensions";
 "reader_builtin_description" = "Activez-le pour accéder à Reader à partir des commandes de script sur les pages Web.";
 "show_top_tab_bar" = "Afficher la barre d'onglets supérieure";
 "top_tab_bar_hint" = "Apparaît uniquement lorsque plusieurs onglets sont ouverts.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Voir l'image";
 "video_tools" = "Outils vidéo";
 "episodes" = "Épisodes";
+"video_next_episode" = "Épisode suivant";
 "episodes_source" = "Origine";
 "episodes_ascending" = "Ascendant";
 "episodes_descending" = "Décroissant";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Désélectionner tout";
 "torrent_peers" = "%d pairs";
 "torrent_peer_counts" = "Connectés %d/%d · Sources complètes %d";
+"torrent_speed_hint" = "Le téléchargement BT peut ralentir ou se bloquer pendant la recherche de pairs, si les sources sont rares ou si le débit d’envoi ou le réseau est limité.";
 "torrent_duplicate" = "Ce torrent est déjà en téléchargements.";
 "torrent_task_limit" = "Supprimez certains enregistrements de téléchargement avant d'ajouter d'autres tâches.";
 "torrent_save_error" = "Impossible d'enregistrer la tâche. Vérifiez l'espace de stockage disponible et réessayez.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Intensité du flou";
 
 "home_quick_search_guide" = "Saisissez un mot-clé sur l’écran d’accueil, choisissez une plateforme, puis touchez Rechercher sur le clavier.";
-"auto_hide_platform_bar_hint" = "Masque la barre sur les sites extérieurs au groupe de plateformes actuel. Elle réapparaît lorsque vous revenez sur une plateforme du groupe.";
+"auto_hide_platform_bar_hint" = "Masque la barre sur les sites absents de « Ne jamais masquer sur » et la réaffiche sur ceux de la liste.";
+"platform_bar_never_hide_on" = "Ne jamais masquer sur";
+"platform_bar_search_engines" = "Moteurs de recherche";
+"platform_bar_add_domain" = "Ajouter un domaine";
+"platform_bar_domain_invalid" = "Saisissez un domaine valide, par exemple example.com.";
 
 "ad_subscription_add" = "Ajouter une liste";
 "ad_subscription_name" = "Nom";
@@ -638,3 +645,5 @@
 "music_queue" = "Liste de lecture";
 "music_previous_track" = "Piste précédente";
 "music_next_track" = "Piste suivante";
+"video_skip_hls_ads" = "Filtrer les coupures publicitaires M3U8";
+"video_skip_hls_ads_desc" = "Ignore les coupures publicitaires détectées dans le lecteur Soulo.";

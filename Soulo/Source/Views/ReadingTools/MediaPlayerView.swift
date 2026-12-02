@@ -760,7 +760,7 @@ private struct NativeFullscreenContent: View {
     @State private var retryTask: Task<Void, Never>?
     @State private var automaticRetryURL: URL?
     private var waitingForPlayback: Bool {
-        retryTask != nil || (session.isPlaybackRequested && session.error == nil && (buffering
+        retryTask != nil || (session.isPlaybackRequested && session.error == nil && !session.defersAdSeekSpinner && (buffering
             || session.playbackStalled
             || session.webMediaContext?.resource.kind == .video && session.pictureInPicture.surface?.playerLayer.isReadyForDisplay != true))
     }
@@ -801,7 +801,7 @@ private struct NativeFullscreenContent: View {
             .overlay { NativeVideoHoldSpeedFeedback() }
             .modifier(VideoFullscreenChrome(visibility: controls, title: session.title,
                 elapsed: session.seekPreview ?? session.elapsed, duration: session.duration, rate: session.rate,
-                playing: session.playing, buffering: waitingForPlayback,
+                playing: session.playing || (session.defersAdSeekSpinner && session.isPlaybackRequested), buffering: waitingForPlayback,
                 error: retryTask == nil ? (session.error ?? session.startupWarning ?? (session.playbackStalled ? ToolText.text("media_playback_stalled") : nil)) : nil,
                 identifier: "media.native", closeIdentifier: "media.fullscreen.close", options: options, videoLoading: session.videoLoading,
                 cacheProgress: session.videoCacheProgress, retry: { retryPlayback() }, subtitlePlayer: session.player,
@@ -1423,7 +1423,11 @@ struct InlineVideoSurface: UIViewRepresentable {
         if let surface { host.addSubview(surface) }
         host.backgroundColor = .black
         if countsAsPlayerSurface {
-            host.verticalGesture = VideoVerticalGestureHandler(in: host,
+            let hold = UILongPressGestureRecognizer(target: host, action: #selector(Host.handleHold(_:)))
+            hold.minimumPressDuration = 0.4
+            host.addGestureRecognizer(hold)
+            host.verticalGesture = VideoVerticalGestureHandler(in: host, after: hold,
+                canHold: { MediaSession.shared.canBeginTemporaryRate },
                 enabled: { MediaSession.shared.hasVideo },
                 brightness: { MediaSession.shared.adjustBrightness($0, screen: $1) },
                 feedback: { MediaSession.shared.showAdjustment($0, value: $1) },
@@ -1431,9 +1435,6 @@ struct InlineVideoSurface: UIViewRepresentable {
                 previewSeek: { MediaSession.shared.showSeekPreview($0, start: $1) },
                 seek: { MediaSession.shared.seek($0) },
                 ended: { MediaSession.shared.finishAdjustment() })
-            let hold = UILongPressGestureRecognizer(target: host, action: #selector(Host.handleHold(_:)))
-            hold.minimumPressDuration = 0.4
-            host.addGestureRecognizer(hold)
             let tap = UITapGestureRecognizer(target: host, action: #selector(Host.handleTap))
             tap.require(toFail: hold)
             let doubleTap = UITapGestureRecognizer(target: host, action: #selector(Host.handleDoubleTap))
@@ -1630,6 +1631,13 @@ struct MediaPlaybackContent: View {
 
     private func souloOptions(_ transfer: ExtendedMediaTransfer) -> FileVideoOptions {
         var result = FileVideoOptions(usesSystem: false, systemAvailable: true, playlist: externalPlaylist)
+        // Continue showing the requested episode while the new decoder
+        // source is prepared and the previous transfer still owns fullscreen.
+        if result.playlist?.resolvingID == nil, let source = initialSouloSource,
+           source !== transfer.source, let selectedID = externalPlaylist?.selectedID, !selectedID.isEmpty,
+           appliedSource != ObjectIdentifier(source) || pendingSouloPlayback != nil {
+            result.playlist?.resolvingID = selectedID
+        }
         result.requestAirPlay = { time, playing in
             (airPlayRequested ?? $ownAirPlayRequest).wrappedValue = true
             restoreSystem(transfer, time: time, playing: playing)

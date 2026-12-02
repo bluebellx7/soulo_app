@@ -73,15 +73,13 @@ final class LibraryPagingUITests: XCTestCase {
         }
     }
 
-    func testReadingListOpensFromTheLazyBookmarkPage() throws {
+    func testBookmarksMenuOmitsOfflineReading() throws {
         let app = launch(); defer { app.terminate() }
         app.open(try XCTUnwrap(URL(string: "soulo://bookmarks")))
         let manage = app.buttons["favorites.manage"]
         XCTAssertTrue(manage.waitForExistence(timeout: 10)); manage.tap()
-        app.buttons["Reading list"].tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "reading-list.explanation").firstMatch.waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["New Folder"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Reading list"].exists)
     }
 
     func testFolderSwipeActionsTakePriorityOverPagingAndCanDelete() throws {

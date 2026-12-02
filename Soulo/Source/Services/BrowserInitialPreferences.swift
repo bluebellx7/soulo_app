@@ -199,17 +199,21 @@ enum PlatformBarDomainPolicy {
     /// Returns false when the text is not a valid domain. Adding an existing domain is a no-op success.
     @discardableResult func add(_ input: String) -> Bool {
         guard let host = PlatformBarDomainPolicy.normalizedHost(from: input) else { return false }
-        write(hosts + [host])
+        editHosts { $0 + [host] }
         return true
     }
 
-    func remove(_ removed: [String]) { write(hosts.filter { !removed.contains($0) }) }
+    func remove(_ removed: [String]) {
+        editHosts { $0.filter { !removed.contains($0) } }
+    }
 
     /// Adds a platform's or engine's hosts, skipping ones the list already covers.
     func add(hosts added: Set<String>) {
-        let current = Set(hosts)
-        write(hosts + PlatformBarDomainPolicy.minimalHosts(added)
-            .filter { !PlatformBarDomainPolicy.isCovered(host: $0, by: current) })
+        editHosts { saved in
+            let current = Set(saved)
+            return saved + PlatformBarDomainPolicy.minimalHosts(added)
+                .filter { !PlatformBarDomainPolicy.isCovered(host: $0, by: current) }
+        }
     }
 
     /// True when every host is already matched by the list, so adding it again would change nothing.
@@ -218,8 +222,10 @@ enum PlatformBarDomainPolicy {
         return !platformHosts.isEmpty && platformHosts.allSatisfy { PlatformBarDomainPolicy.isCovered(host: $0, by: current) }
     }
 
-    private func write(_ values: [String]) {
-        PlatformBarPreferences.setNeverHideHosts(values, in: defaults)
+    private func editHosts(_ edit: ([String]) -> [String]) {
+        // Sync and restore can update defaults before the observer refreshes the UI.
+        let saved = PlatformBarPreferences.neverHideHosts(in: defaults)
+        PlatformBarPreferences.setNeverHideHosts(edit(saved), in: defaults)
         reload()
     }
 }

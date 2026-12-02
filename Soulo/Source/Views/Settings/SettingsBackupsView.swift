@@ -21,6 +21,9 @@ struct SettingsBackupsView: View {
 
     var body: some View {
         let recoveryDays = CloudSettingsBackupStore.recoveryDays(from: backups)
+        let exportDays = CloudSettingsBackupStore.exportDays(from: backups)
+        let manualExports = exportDays.filter { $0.isManual == true }
+        let recoveryExports = exportDays.filter { $0.isManual != true }
         List {
             Section {
                 HStack(alignment: .top, spacing: 12) {
@@ -84,14 +87,14 @@ struct SettingsBackupsView: View {
                         backupActionFace(ToolText.text("favorites_import"), symbol: "square.and.arrow.down")
                     }.accessibilityIdentifier("settings.backups.import")
                     Menu {
-                        if !manualBackups.isEmpty {
+                        if !manualExports.isEmpty {
                             Section(ToolText.text("manual_settings_backups")) {
-                                ForEach(manualBackups) { backup in exportChoice(backup) }
+                                ForEach(manualExports) { backup in exportChoice(backup) }
                             }
                         }
-                        if !recoveryDays.isEmpty {
+                        if !recoveryExports.isEmpty {
                             Section(ToolText.text("recovery_settings_backups")) {
-                                ForEach(backups.filter { $0.isManual != true }) { backup in exportChoice(backup) }
+                                ForEach(recoveryExports) { backup in exportChoice(backup) }
                             }
                         }
                     } label: {

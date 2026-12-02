@@ -412,7 +412,7 @@ extension View {
     func compatiblePopover<Panel: View>(isPresented: Binding<Bool>,
         attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds), arrowEdge: Edge = .top,
         tracksSourceView: Bool = false, usesAppAppearance: Bool = false,
-        backgroundColor: UIColor? = nil,
+        backgroundColor: UIColor? = nil, usesSystemMaterial: Bool = false,
         @ViewBuilder content: @escaping () -> Panel) -> AnyView {
         func panel() -> AnyView {
             if usesAppAppearance { return AnyView(content().appPresentationAppearance()) }
@@ -431,6 +431,7 @@ extension View {
             // Build the panel only when shown, keeping the anchor mounted.
             return AnyView(background(LegacyContentPopover(isPresented: isPresented, arrowEdge: arrowEdge,
                 usesAppAppearance: usesAppAppearance, backgroundColor: backgroundColor,
+                usesSystemMaterial: usesSystemMaterial,
                 panel: isPresented.wrappedValue ? panel() : AnyView(EmptyView()))))
         }
     }
@@ -441,6 +442,7 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
     let arrowEdge: Edge
     let usesAppAppearance: Bool
     let backgroundColor: UIColor?
+    let usesSystemMaterial: Bool
     let panel: Panel
     func makeCoordinator() -> Coordinator { Coordinator() }
     final class Anchor: UIView {
@@ -474,6 +476,7 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
             $0 == .dark ? UIUserInterfaceStyle.dark : .light
         } ?? .unspecified
         coordinator.backgroundColor = backgroundColor
+        coordinator.usesSystemMaterial = usesSystemMaterial
         coordinator.edge = arrowEdge
         DispatchQueue.main.async { [weak view, weak coordinator] in
             if let view { coordinator?.update(anchor: view) }
@@ -487,6 +490,7 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
         var edge: Edge = .top
         var interfaceStyle: UIUserInterfaceStyle = .unspecified
         var backgroundColor: UIColor?
+        var usesSystemMaterial = false
         var host: UIHostingController<AnyView>?
         func update(anchor: UIView) {
             guard isPresented?.wrappedValue == true else { close(); return }
@@ -527,7 +531,8 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
         }
 
         private func applyBackground(to controller: UIHostingController<AnyView>, anchor: UIView) {
-            guard let backgroundColor, let popover = controller.popoverPresentationController else { return }
+            guard usesSystemMaterial || backgroundColor != nil,
+                  let popover = controller.popoverPresentationController else { return }
             // An opaque hosting view can be rounded separately from the popover on device.
             if controller.view.backgroundColor != .clear {
                 controller.view.backgroundColor = .clear
@@ -535,7 +540,7 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
             controller.view.isOpaque = false
             let traits = interfaceStyle == .unspecified ? anchor.traitCollection : UITraitCollection(
                 traitsFrom: [anchor.traitCollection, UITraitCollection(userInterfaceStyle: interfaceStyle)])
-            let color = backgroundColor.resolvedColor(with: traits)
+            let color = usesSystemMaterial ? nil : backgroundColor?.resolvedColor(with: traits)
             if popover.backgroundColor != color { popover.backgroundColor = color }
         }
 

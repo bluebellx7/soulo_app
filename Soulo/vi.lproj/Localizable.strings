@@ -12,6 +12,8 @@
 "no_results" = "Không có kết quả";
 "clipboard_detected" = "Đã phát hiện nội dung clipboard";
 "clipboard_tap_to_search" = "Nhấn vào Tìm kiếm để sử dụng khay nhớ tạm";
+"clipboard_prompt" = "Gợi ý bảng nhớ tạm";
+"clipboard_prompt_description" = "Hiển thị gợi ý tìm kiếm trên màn hình chính khi phát hiện nội dung mới trong bảng nhớ tạm.";
 "region_china" = "Trung Quốc";
 "region_international" = "Quốc tế";
 "region_japan" = "Nhật Bản";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Trang web bị chặn";
 "extension_diagnostics" = "Khả năng tương thích";
 "extension_review_access" = "Chọn quyền và trang web mà tiện ích này có thể truy cập.";
+"extension_run_in_private" = "Chạy khi duyệt riêng tư";
+"extension_run_in_private_help" = "Khi bật, tiện ích có thể truy cập các tab riêng tư theo quyền đã cấp.";
 "extension_limit_commands" = "Phím tắt của tiện ích không khả dụng trên iOS.";
 "extension_limit_notifications" = "Có thể hiển thị thông báo, nhưng không hỗ trợ sự kiện nhấp và đóng.";
 "extension_limit_offscreen" = "Tài liệu ngoài màn hình chịu các giới hạn của iOS; một số tính năng có thể không khả dụng.";

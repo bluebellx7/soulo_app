@@ -88,7 +88,7 @@ struct SettingsView: View {
 
                         Section {
                             settingsLink(.version, title: ToolText.text("about_feedback_settings"), icon: "info.circle", id: "version")
-                            settingsLink(.telegram, title: ToolText.text("feedback_telegram"), icon: "paperplane", id: "telegram")
+                            settingsLink(.telegram, title: TelegramFeedbackView.title, icon: "bubble.left.and.bubble.right", id: "telegram")
                         } header: {
                             SectionHeader(title: LanguageManager.shared.localizedString("settings_section_support"))
                         } footer: {

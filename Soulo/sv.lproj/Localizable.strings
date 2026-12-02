@@ -12,6 +12,8 @@
 "no_results" = "Inga resultat";
 "clipboard_detected" = "Urklippsinnehåll har upptäckts";
 "clipboard_tap_to_search" = "Tryck på Sök för att använda urklipp";
+"clipboard_prompt" = "Tips från urklipp";
+"clipboard_prompt_description" = "Visar ett söktips på hemskärmen när nytt innehåll upptäcks i urklipp.";
 "region_china" = "Kina";
 "region_international" = "Internationell";
 "region_japan" = "Japan";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Blockerade webbplatser";
 "extension_diagnostics" = "Kompatibilitet";
 "extension_review_access" = "Välj behörigheter och webbplatser som detta tillägg får åtkomst till.";
+"extension_run_in_private" = "Kör vid privat surfning";
+"extension_run_in_private_help" = "När inställningen är på kan tillägget komma åt privata flikar enligt sina behörigheter.";
 "extension_limit_commands" = "Tangentbordsgenvägar för tillägg är inte tillgängliga i iOS.";
 "extension_limit_notifications" = "Notiser kan visas, men klick- och stängningshändelser stöds inte.";
 "extension_limit_offscreen" = "Dokument utanför skärmen omfattas av iOS-begränsningar; vissa funktioner kanske inte är tillgängliga.";

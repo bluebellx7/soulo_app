@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Pravidla jsou uložena na tomto zařízení a řídí se blokováním reklam a seznamem povolených webů. Obnovením položky zde odstraníte její pravidlo.";
 "manual_ad_error" = "Oblast se nepodařilo uložit. Možná se to změnilo. Zkuste to označit znovu.";
 "extension_builtin_tools" = "Vestavěné nástroje";
+"extensions_reorder" = "Změnit pořadí rozšíření";
 "reader_builtin_description" = "Zapněte pro přístup do aplikace Reader z příkazů skriptu na webových stránkách.";
 "show_top_tab_bar" = "Zobrazit horní panel karet";
 "top_tab_bar_hint" = "Zobrazí se pouze v případě, že je otevřena více než jedna karta.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Zobrazit obrázek";
 "video_tools" = "Video nástroje";
 "episodes" = "Epizody";
+"video_next_episode" = "Další díl";
 "episodes_source" = "Zdroj";
 "episodes_ascending" = "Vzestupně";
 "episodes_descending" = "Sestupně";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Zrušte výběr všech";
 "torrent_peers" = "%d kolegové";
 "torrent_peer_counts" = "Připojení %d/%d · Seedy %d";
+"torrent_speed_hint" = "Stahování BT může zpomalit nebo se zastavit při hledání protějšků, nedostatku seedů nebo omezení odesílání či sítě.";
 "torrent_duplicate" = "Tento torrent je již ve Stahování.";
 "torrent_task_limit" = "Před přidáním dalších úkolů odstraňte některé záznamy o stahování.";
 "torrent_save_error" = "Úkol nelze uložit. Zkontrolujte dostupné úložiště a zkuste to znovu.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Intenzita rozostření";
 
 "home_quick_search_guide" = "Na domovské obrazovce zadejte klíčové slovo, vyberte platformu a klepněte na Hledat na klávesnici.";
-"auto_hide_platform_bar_hint" = "Na webech mimo aktuální skupinu platforem se lišta skryje. Po návratu na platformu ve skupině se znovu zobrazí.";
+"auto_hide_platform_bar_hint" = "Na webech, které nejsou v seznamu „Neskrývat na webech“, se lišta skryje. Na webech ze seznamu se znovu zobrazí.";
+"platform_bar_never_hide_on" = "Neskrývat na webech";
+"platform_bar_search_engines" = "Vyhledávače";
+"platform_bar_add_domain" = "Přidat doménu";
+"platform_bar_domain_invalid" = "Zadejte platnou doménu, například example.com.";
 
 "ad_subscription_add" = "Přidat seznam filtrů";
 "ad_subscription_name" = "Název";
@@ -638,3 +645,5 @@
 "music_queue" = "Seznam skladeb";
 "music_previous_track" = "Předchozí skladba";
 "music_next_track" = "Další skladba";
+"video_skip_hls_ads" = "Filtrovat vložené reklamy M3U8";
+"video_skip_hls_ads_desc" = "Přeskočí rozpoznané reklamní přestávky v přehrávači Soulo.";

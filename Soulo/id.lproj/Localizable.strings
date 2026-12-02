@@ -12,6 +12,8 @@
 "no_results" = "Tidak Ada Hasil";
 "clipboard_detected" = "Konten papan klip terdeteksi";
 "clipboard_tap_to_search" = "Ketuk Cari untuk menggunakan papan klip";
+"clipboard_prompt" = "Saran Papan Klip";
+"clipboard_prompt_description" = "Tampilkan saran pencarian di layar beranda saat konten baru terdeteksi di papan klip.";
 "region_china" = "Cina";
 "region_international" = "Internasional";
 "region_japan" = "Jepang";
@@ -888,6 +890,8 @@
 "extension_blocked_sites" = "Situs yang diblokir";
 "extension_diagnostics" = "Kompatibilitas";
 "extension_review_access" = "Pilih izin dan situs yang dapat diakses ekstensi ini.";
+"extension_run_in_private" = "Jalankan dalam Penjelajahan Pribadi";
+"extension_run_in_private_help" = "Saat diaktifkan, ekstensi dapat mengakses tab pribadi sesuai izinnya.";
 "extension_limit_commands" = "Pintasan keyboard ekstensi tidak tersedia di iOS.";
 "extension_limit_notifications" = "Notifikasi dapat ditampilkan, tetapi peristiwa klik dan tutup tidak didukung.";
 "extension_limit_offscreen" = "Dokumen di luar layar mengikuti batasan iOS; beberapa fitur mungkin tidak tersedia.";
