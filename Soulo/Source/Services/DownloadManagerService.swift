@@ -444,8 +444,8 @@ final class DownloadManagerService: ObservableObject {
         save()
     }
 
-    /// Invoke only after confirmed filesystem deletion, including a native
-    /// transport's async completion. Stop affected playback before this call.
+    /// Clear playback for a file confirmed absent from Downloads, including
+    /// after a native transport finishes removing its payload.
     /// Removing a history row while retaining its file is not a deletion event.
     @discardableResult
     func didDeleteLocalFile(at url: URL) -> Bool {
@@ -454,6 +454,15 @@ final class DownloadManagerService: ObservableObject {
         guard url.isFileURL, canonical.path.hasPrefix(root.path + "/"),
               !FileManager.default.fileExists(atPath: url.path) else { return false }
         var deletedURLs = Set([url, canonical])
+        let playback = MediaSession.shared
+        if let playing = playback.url, playing.isFileURL {
+            let file = playing.standardizedFileURL.resolvingSymlinksInPath()
+            if LibraryFileActions.contains(file, in: [canonical]),
+               !FileManager.default.fileExists(atPath: file.path) {
+                playback.stop()
+                deletedURLs.formUnion([playing, file])
+            }
+        }
         if let recent = recentPlaybackStore.latestURL, LibraryFileActions.contains(recent, in: [canonical]) {
             deletedURLs.insert(recent)
             if recent.path != canonical.path {
@@ -463,6 +472,11 @@ final class DownloadManagerService: ObservableObject {
         recentPlaybackStore.clearIfContained(in: [url])
         for deleted in deletedURLs { userDefaults.removeObject(forKey: MediaSession.positionKey(deleted)) }
         return true
+    }
+
+    func reconcileMissingLocalPlayback() {
+        let candidates = [recentPlaybackStore.latestURL, MediaSession.shared.url].compactMap { $0 }
+        for file in Set(candidates) where file.isFileURL { didDeleteLocalFile(at: file) }
     }
 
     func clearFinished() {

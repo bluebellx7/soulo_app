@@ -1,2 +1,7 @@
-Der Gruppenwechsel in der Schnellsuche auf der Startseite funktioniert wieder. Unerwartete Aufforderungen zum Einfügen auf Webseiten wurden reduziert.
-Tippe auf dem Startbildschirm auf eine Plattform, um sofort zu suchen. Videodownloads, der Wechsel in den Vollbildmodus und die Reaktion der Adressleiste auf Tippen wurden verbessert.
+Du kannst jetzt den gesamten Wiedergabeverlauf für Videos mit einem Tippen löschen.
+
+Der Wiedergabeverlauf für Videos ist jetzt verfügbar. Sieh an der letzten Stelle weiter oder öffne die ursprüngliche Seite. Videotitel und Dateinamen bei Downloads wurden verbessert.
+
+Verfolge den Downloadfortschritt auf dem Sperrbildschirm und in der Dynamic Island. Ein Absturz beim Export großer HLS-Videos als MP4 wurde behoben.
+
+Beim Wechsel einer Folge wird die aktuelle Folge sofort angehalten. Der Player zeigt an, dass die neue Folge geladen wird.

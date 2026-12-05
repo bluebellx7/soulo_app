@@ -12,6 +12,8 @@
 "no_results" = "ಯಾವುದೇ ಫಲಿತಾಂಶಗಳಿಲ್ಲ";
 "clipboard_detected" = "ಕ್ಲಿಪ್‌ಬೋರ್ಡ್ ವಿಷಯ ಪತ್ತೆಯಾಗಿದೆ";
 "clipboard_tap_to_search" = "ಕ್ಲಿಪ್‌ಬೋರ್ಡ್ ಬಳಸಲು ಹುಡುಕಾಟವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ";
+"clipboard_prompt" = "ಕ್ಲಿಪ್‌ಬೋರ್ಡ್ ಸೂಚನೆ";
+"clipboard_prompt_description" = "ಕ್ಲಿಪ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಹೊಸ ವಿಷಯ ಪತ್ತೆಯಾದಾಗ ಮುಖಪುಟದಲ್ಲಿ ಹುಡುಕಾಟದ ಸೂಚನೆ ತೋರಿಸಿ.";
 "region_china" = "ಚೀನಾ";
 "region_international" = "ಅಂತಾರಾಷ್ಟ್ರೀಯ";
 "region_japan" = "ಜಪಾನ್";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "ನಕಲಿ ಟ್ಯಾಬ್";
 "tab_open_new" = "ಹೊಸ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ";
 "popup_open_current_tab" = "ಪ್ರಸ್ತುತ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ";
+"browser_link_opening" = "ಲಿಂಕ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ";
+"browser_link_opening_website" = "ವೆಬ್‌ಸೈಟ್ ಪ್ರಕಾರ";
 "find_in_page" = "ಪುಟದಲ್ಲಿ ಹುಡುಕಿ";
 "desktop_mode" = "ಡೆಸ್ಕ್‌ಟಾಪ್ ಮೋಡ್";
 "mobile_mode" = "ಮೊಬೈಲ್ ಮೋಡ್";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "ನಿರ್ಬಂಧಿಸಿದ ವೆಬ್‌ಸೈಟ್‌ಗಳು";
 "extension_diagnostics" = "ಹೊಂದಾಣಿಕೆ";
 "extension_review_access" = "ಈ ವಿಸ್ತರಣೆಯು ಬಳಸಬಹುದಾದ ಅನುಮತಿಗಳು ಮತ್ತು ವೆಬ್‌ಸೈಟ್‌ಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.";
+"extension_run_in_private" = "ಖಾಸಗಿ ಬ್ರೌಸಿಂಗ್‌ನಲ್ಲಿ ಚಲಾಯಿಸಿ";
+"extension_run_in_private_help" = "ಸಕ್ರಿಯಗೊಳಿಸಿದಾಗ, ವಿಸ್ತರಣೆಯು ತನ್ನ ಅನುಮತಿಗಳಿಗೆ ಅನುಗುಣವಾಗಿ ಖಾಸಗಿ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಪ್ರವೇಶಿಸಬಹುದು.";
 "extension_limit_commands" = "iOS ನಲ್ಲಿ ವಿಸ್ತರಣೆಗಳ ಕೀಬೋರ್ಡ್ ಶಾರ್ಟ್‌ಕಟ್‌ಗಳು ಲಭ್ಯವಿಲ್ಲ.";
 "extension_limit_notifications" = "ಅಧಿಸೂಚನೆಗಳನ್ನು ತೋರಿಸಬಹುದು, ಆದರೆ ಕ್ಲಿಕ್ ಮತ್ತು ಮುಚ್ಚುವ ಈವೆಂಟ್‌ಗಳಿಗೆ ಬೆಂಬಲವಿಲ್ಲ.";
 "extension_limit_offscreen" = "ಆಫ್‌ಸ್ಕ್ರೀನ್ ದಾಖಲೆಗಳು iOS ಮಿತಿಗಳಿಗೆ ಒಳಪಟ್ಟಿರುತ್ತವೆ; ಕೆಲವು ವೈಶಿಷ್ಟ್ಯಗಳು ಲಭ್ಯವಿಲ್ಲದಿರಬಹುದು.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "ನಿರ್ಗಮಿಸುವಾಗ ಬ್ರೌಸಿಂಗ್ ಇತಿಹಾಸ ಅಳಿಸಿ";
 "privacy_clear_browsing_on_exit_desc" = "ಹಿನ್ನೆಲೆಗೆ ಹೋದಾಗ ಅಥವಾ ಮರುಪ್ರಾರಂಭಿಸಿದಾಗ ಭೇಟಿ ನೀಡಿದ ಪುಟಗಳ ಇತಿಹಾಸ ಅಳಿಸಿ. ಹುಡುಕಾಟ ಪದಗಳನ್ನು ಉಳಿಸಿ.";
+
+"website_history_title" = "ವೆಬ್ ಇತಿಹಾಸ";
+"web_video_history" = "ಪ್ಲೇಬ್ಯಾಕ್ ಇತಿಹಾಸ";
+"web_video_history_clear_all" = "ಎಲ್ಲಾ ಪ್ಲೇಬ್ಯಾಕ್ ಇತಿಹಾಸವನ್ನು ಅಳಿಸಿ";
+"web_video_history_empty" = "ಯಾವುದೇ ವೀಡಿಯೊ ಪ್ಲೇ ಆಗಿಲ್ಲ";
+"web_video_history_open_original" = "ಮೂಲ ಪುಟ ತೆರೆಯಿರಿ";
+"web_video_history_record_inline" = "ಪೂರ್ಣ ಪರದೆಯ ಹೊರಗಿನ ಪ್ಲೇಬ್ಯಾಕ್ ದಾಖಲಿಸಿ";

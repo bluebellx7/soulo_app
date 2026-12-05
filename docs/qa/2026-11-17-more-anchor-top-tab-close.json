@@ -1,0 +1,67 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": {
+    "result": "passed",
+    "commandLog": "/tmp/soulo-menu-tabs-20261117/build-fixed.log",
+    "configuration": "Debug, isolated com.dkluge.Soulo.Acceptance, arm64 simulator, iOS 16.0 deployment target"
+  },
+  "scope": [
+    "More popover follows the actual toolbar button after layout and keyboard changes",
+    "Top-tab close actions resolve stable tab IDs; scrolling waits until the lazy stack updates and cancels when the strip disappears",
+    "WebKit media cleanup always receives non-nil completion blocks"
+  ],
+  "manualVerification": [
+    {
+      "device": "Soulo Tab Close QA 20261117",
+      "runtime": "iOS 16.4",
+      "result": "passed",
+      "actions": [
+        "Opened three local HTTP pages through Home search",
+        "Invoked the top strip Close Tab action on the background middle tab; the third tab remained active",
+        "Invoked Close Tab on the active third tab; the first page survived and the top strip disappeared at one remaining tab",
+        "Opened the More popover; its arrow stayed next to the toolbar button"
+      ],
+      "screenshots": [
+        "/tmp/soulo-menu-tabs-20261117/ios16-more-anchored.png",
+        "/tmp/soulo-menu-tabs-20261117/ios16-tabs-closed.png"
+      ],
+      "method": "Simulator UI via computer-use accessibility actions, with simctl screenshots"
+    },
+    {
+      "device": "Soulo Tencent QA 20261116",
+      "runtime": "iOS 26.2",
+      "result": "passed",
+      "actions": [
+        "Opened a local HTTP page from Home",
+        "Opened and dismissed More",
+        "Focused the address editor and explicitly showed the software keyboard",
+        "Dismissed the editor and keyboard, then reopened More; the menu remained next to its button"
+      ],
+      "screenshots": [
+        "/tmp/soulo-menu-tabs-20261117/ios26-more-anchored.png",
+        "/tmp/soulo-menu-tabs-20261117/ios26-more-after-keyboard.png"
+      ],
+      "method": "Simulator UI via computer-use accessibility actions, with simctl screenshots"
+    }
+  ],
+  "automatedUITests": {
+    "status": "not completed",
+    "details": "New tests compiled. Xcode UI runner startup stalled before executing test cases; runs were cancelled and replaced by direct Simulator interaction. No automated pass is claimed.",
+    "resultsDirectory": "/tmp/soulo-menu-tabs-20261117"
+  },
+  "limitations": [
+    "iOS 17.4 was not installed and its user crash log was not supplied; the exact crash cause is unconfirmed",
+    "The top-strip manual close verification used its accessibility Close Tab action, which invokes the same onClose closure as the visual X button",
+    "No version bump, App Store upload, or source push performed"
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/Views/WebView/BrowserTabBar.swift": "7bb925ccd4870e72a13b04306e784a5792ac87f232d0eab53655479edc0e7ebe",
+    "Soulo/Source/ViewModels/WebViewModel.swift": "65fb8ce89dd950934b0fdfe71dcac87e2f01296adc9f2b09fbb999b4b19dec45",
+    "Soulo/Source/Views/WebView/WebViewToolbar.swift": "1f1f2f6754769aca18925fa62cfc037b40637393b8dc01514469166201e7d663",
+    "Soulo/Source/Views/Shared/IOSCompatibility.swift": "d1647b7b9756f6be9823151600146f389ed02534a98239236cd28f6c9df17bf6",
+    "SouloUITests/DeviceIntegrationUITests.swift": "f702be6dfb0436a40d912636432d2afa224792ac5ad9bf58f52414f3e7660bb6"
+  },
+  "buildNumber": "61",
+  "followUpReport": "2026-11-17-ios174-top-tab-close.json"
+}

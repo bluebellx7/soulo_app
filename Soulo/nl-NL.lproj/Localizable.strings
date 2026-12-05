@@ -12,6 +12,8 @@
 "no_results" = "Geen resultaten";
 "clipboard_detected" = "Klembordinhoud gedetecteerd";
 "clipboard_tap_to_search" = "Tik op Zoeken om het klembord te gebruiken";
+"clipboard_prompt" = "Klembordmelding";
+"clipboard_prompt_description" = "Toon op het beginscherm een zoektip als er nieuwe inhoud op het klembord staat.";
 "region_china" = "China";
 "region_international" = "Internationaal";
 "region_japan" = "Japan";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Dubbel tabblad";
 "tab_open_new" = "Openen op nieuw tabblad";
 "popup_open_current_tab" = "Openen op huidig tabblad";
+"browser_link_opening" = "Links openen";
+"browser_link_opening_website" = "Volgens de website";
 "find_in_page" = "Zoek in pagina";
 "desktop_mode" = "Desktop-modus";
 "mobile_mode" = "Mobiele modus";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Geblokkeerde websites";
 "extension_diagnostics" = "Compatibiliteit";
 "extension_review_access" = "Kies de machtigingen en websites waartoe deze extensie toegang heeft.";
+"extension_run_in_private" = "Uitvoeren in privémodus";
+"extension_run_in_private_help" = "Als dit aanstaat, heeft de extensie toegang tot privétabbladen volgens de verleende machtigingen.";
 "extension_limit_commands" = "Sneltoetsen voor extensies zijn niet beschikbaar op iOS.";
 "extension_limit_notifications" = "Meldingen kunnen worden weergegeven, maar klik- en sluitgebeurtenissen worden niet ondersteund.";
 "extension_limit_offscreen" = "Offscreen-documenten vallen onder de beperkingen van iOS; sommige functies zijn mogelijk niet beschikbaar.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Geschiedenis wissen bij afsluiten";
 "privacy_clear_browsing_on_exit_desc" = "Wis bezochte pagina’s bij overschakelen naar de achtergrond of opnieuw starten. Bewaar zoektermen.";
+
+"website_history_title" = "Webgeschiedenis";
+"web_video_history" = "Afspeelgeschiedenis";
+"web_video_history_clear_all" = "Alle afspeelgeschiedenis wissen";
+"web_video_history_empty" = "Geen video’s afgespeeld";
+"web_video_history_open_original" = "Oorspronkelijke pagina openen";
+"web_video_history_record_inline" = "Afspelen buiten volledig scherm registreren";

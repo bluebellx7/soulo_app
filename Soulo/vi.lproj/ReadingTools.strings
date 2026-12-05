@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Các quy tắc được lưu trên thiết bị này và tuân theo Khối quảng cáo cũng như danh sách cho phép của trang web. Khôi phục một mục ở đây để xóa quy tắc của nó.";
 "manual_ad_error" = "Không thể cứu được khu vực này. Nó có thể đã thay đổi. Hãy thử đánh dấu lại.";
 "extension_builtin_tools" = "Công cụ tích hợp";
+"extensions_reorder" = "Sắp xếp lại tiện ích mở rộng";
 "reader_builtin_description" = "Bật để truy cập Trình đọc từ Lệnh tập lệnh trên trang web.";
 "show_top_tab_bar" = "Hiển thị thanh tab trên cùng";
 "top_tab_bar_hint" = "Chỉ xuất hiện khi có nhiều tab được mở.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Xem hình ảnh";
 "video_tools" = "Công cụ video";
 "episodes" = "tập phim";
+"video_next_episode" = "Tập tiếp theo";
 "episodes_source" = "Nguồn";
 "episodes_ascending" = "Tăng dần";
 "episodes_descending" = "Giảm dần";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Bỏ chọn tất cả";
 "torrent_peers" = "%d ngang hàng";
 "torrent_peer_counts" = "Đã kết nối %d/%d · Seed %d";
+"torrent_speed_hint" = "Tải xuống BT có thể chậm hoặc tạm dừng khi đang tìm thiết bị ngang hàng, có ít nguồn chia sẻ hoặc tốc độ tải lên hay mạng bị giới hạn.";
 "torrent_duplicate" = "Torrent này đã có trong phần Tải xuống.";
 "torrent_task_limit" = "Xóa một số bản ghi tải xuống trước khi thêm nhiều tác vụ hơn.";
 "torrent_save_error" = "Không thể lưu nhiệm vụ. Hãy kiểm tra bộ nhớ còn trống và thử lại.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Mức độ làm mờ";
 
 "home_quick_search_guide" = "Nhập từ khóa trên màn hình chính, chọn một nền tảng, rồi chạm Tìm kiếm trên bàn phím.";
-"auto_hide_platform_bar_hint" = "Ẩn thanh trên các trang web ngoài nhóm nền tảng hiện tại. Thanh sẽ xuất hiện lại khi bạn quay về một nền tảng trong nhóm.";
+"auto_hide_platform_bar_hint" = "Ẩn thanh trên các trang web không có trong “Không ẩn trên” và hiện lại trên các trang trong danh sách.";
+"platform_bar_never_hide_on" = "Không ẩn trên";
+"platform_bar_search_engines" = "Công cụ tìm kiếm";
+"platform_bar_add_domain" = "Thêm miền";
+"platform_bar_domain_invalid" = "Nhập miền hợp lệ, ví dụ example.com.";
 
 "ad_subscription_add" = "Thêm danh sách lọc";
 "ad_subscription_name" = "Tên";
@@ -638,3 +645,5 @@
 "music_queue" = "Danh sách phát";
 "music_previous_track" = "Bài trước";
 "music_next_track" = "Bài tiếp theo";
+"video_skip_hls_ads" = "Lọc quảng cáo xen giữa M3U8";
+"video_skip_hls_ads_desc" = "Bỏ qua các đoạn quảng cáo được nhận diện trong trình phát Soulo.";

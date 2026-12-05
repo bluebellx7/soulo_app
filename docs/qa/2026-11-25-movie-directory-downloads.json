@@ -1,0 +1,3732 @@
+{
+  "directory": "https://soulo.dkluge.com/movies.html",
+  "date": "2026-11-25",
+  "method": [
+    "通过 Soulo 的 WebKit 在模拟器逐项访问。对于具有正片播放入口的站点，选取独立播放页，优先选短动画或短节目。部分站点使用备选线路复跑。",
+    "下载使用 Soulo 的网页资源下载服务。测试检查下载记录、输出文件和首中尾三个位置的画面。声轨记录为检测到的声轨数量。",
+    "有可用源时将成品时长与网页或清单声明的时长比对。expected 为 0 表示没有取得独立的时长基准。",
+    "目录中的资讯、字幕、磁力、搜索和网盘索引按站内正片入口检查。登录、地区限制、源站错误和超时按当次观察记录。",
+    "并发批次验证峰值和文件完整性。哔哩哔哩同站测试在另一个下载继续时暂停并恢复了一个任务。"
+  ],
+  "webContentCrash": {
+    "runtime": "iOS 26.2 Simulator",
+    "crashReportTime": "2026-11-25T22:04:46+08:00",
+    "process": "com.apple.WebKit.WebContent",
+    "exception": "SIGBUS / KERN_PROTECTION_FAILURE",
+    "frames": [
+      "JSC::JSRopeString::resolveToBuffer",
+      "JSC::JSRopeString::resolveRope",
+      "JSC::regExpCreate"
+    ],
+    "appProcessContinued": true,
+    "recoveryTest": "通过，前台自动重载一次，同时间窗重复中断后可手动导航其他页面"
+  },
+  "entryCount": 71,
+  "simulatorEntryChecks": 71,
+  "summary": {
+    "完整 HLS 已保存，MP4 导出待验证": 2,
+    "保存并解码通过": 11,
+    "样本下载超时": 4,
+    "下载或成品校验未通过": 5,
+    "播放页要求登录": 1,
+    "源站拒绝访问": 1,
+    "访问受限，会员正片未验证": 1,
+    "地区限制": 1,
+    "首页仅发现公开宣传片，会员正片未验证": 1,
+    "目录工具或索引，未发现站内正片": 34,
+    "样本页未识别到可下载正片": 3,
+    "完整 HLS 已保存并解码，MP4 导出待验证": 2,
+    "目录工具或索引，访问受限或超时": 5
+  },
+  "cohortResults": {
+    "movie-download-alt-players": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-cross-anime": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-cross-official-cdn": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-cross-official-pause": [
+      {
+        "peak=1": true
+      }
+    ],
+    "movie-download-cross-official-secondary-pause": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-cross-series": [
+      {
+        "peak=4": true
+      }
+    ],
+    "movie-download-cross-small-confirmed": [
+      {
+        "peak=3": true
+      }
+    ],
+    "movie-download-cross-streaming": [
+      {
+        "peak=4": true
+      }
+    ],
+    "movie-download-more-video-pages": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-pbkan-retest": [
+      {
+        "peak=1": true
+      }
+    ],
+    "movie-download-portable-check": [
+      {
+        "peak=3": true
+      }
+    ],
+    "movie-download-remaining-active": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-remaining-short": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-same-bilibili-pause": [
+      {
+        "pause-resume=background": true
+      },
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-same-pbkan": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-secondary-alt": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-short-public": [
+      {
+        "peak=1": true
+      }
+    ],
+    "movie-download-short-regional": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-download-short-streaming-a": [
+      {
+        "peak=3": true
+      }
+    ],
+    "movie-download-short-streaming-b": [
+      {
+        "peak=2": true
+      }
+    ],
+    "movie-scan-entry-links-1": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-entry-links-2": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-entry-links-3": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-entry-links-4": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-entry-links-5": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-entry-links-7": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-entry-links-8": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-entry-links-9": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-find-a": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-find-b": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-find-c": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-missing-1": [
+      {
+        "peak=0": true
+      }
+    ],
+    "movie-scan-missing-2-final": [
+      {
+        "peak=0": true
+      }
+    ]
+  },
+  "entries": [
+    {
+      "id": "01",
+      "site": "片吧影视",
+      "category": "streaming",
+      "url": "https://www.pbkan.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.pbkan.com",
+          "title": "2026最新电影电视剧排行榜 - 片吧影视",
+          "error": "",
+          "run": "movie-scan-entry-links-1"
+        }
+      ],
+      "status": "完整 HLS 已保存，MP4 导出待验证",
+      "samplePages": [
+        "https://www.pbkan.com/yun/241110-3-14.html",
+        "https://www.pbkan.com/yun/241110-3-13.html"
+      ],
+      "tests": [
+        {
+          "sample": "01.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "play.dyttzyv.com",
+          "duration": "0.0",
+          "run": "movie-download-pbkan-retest",
+          "page": "https://www.pbkan.com/yun/241110-3-14.html"
+        },
+        {
+          "sample": "01.1",
+          "result": "timeout",
+          "run": "movie-download-pbkan-retest",
+          "page": "https://www.pbkan.com/yun/241110-3-14.html"
+        },
+        {
+          "sample": "01.1",
+          "result": "failed",
+          "domain": "Swift.CancellationError",
+          "code": "1",
+          "message": "未能完成操作。（Swift.CancellationError错误1。）",
+          "run": "movie-download-pbkan-retest",
+          "page": "https://www.pbkan.com/yun/241110-3-14.html"
+        },
+        {
+          "sample": "01.4",
+          "result": "source",
+          "delivery": "hls",
+          "host": "play.dyttzyv.com",
+          "duration": "0.0",
+          "run": "movie-download-portable-check",
+          "page": "https://www.pbkan.com/yun/241110-3-14.html"
+        },
+        {
+          "sample": "01.4",
+          "result": "timeout",
+          "run": "movie-download-portable-check",
+          "page": "https://www.pbkan.com/yun/241110-3-14.html"
+        },
+        {
+          "sample": "01.4",
+          "result": "failed",
+          "domain": "Swift.CancellationError",
+          "code": "1",
+          "message": "未能完成操作。（Swift.CancellationError错误1。）",
+          "run": "movie-download-portable-check",
+          "page": "https://www.pbkan.com/yun/241110-3-14.html"
+        },
+        {
+          "sample": "01.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "play.dyttzyv.com",
+          "duration": "0.0",
+          "run": "movie-download-same-pbkan",
+          "page": "https://www.pbkan.com/yun/241110-3-13.html"
+        },
+        {
+          "sample": "01.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "play.dyttzyv.com",
+          "duration": "0.0",
+          "run": "movie-download-same-pbkan",
+          "page": "https://www.pbkan.com/yun/241110-3-14.html"
+        },
+        {
+          "sample": "01.1",
+          "result": "failed",
+          "domain": "Soulo.OfflineVideoConversionError",
+          "code": "0",
+          "message": "无法将此视频导出为 MP4。原文件已保留。",
+          "run": "movie-download-same-pbkan",
+          "page": "https://www.pbkan.com/yun/241110-3-14.html"
+        },
+        {
+          "sample": "01.2",
+          "result": "failed",
+          "domain": "Soulo.OfflineVideoConversionError",
+          "code": "0",
+          "message": "无法将此视频导出为 MP4。原文件已保留。",
+          "run": "movie-download-same-pbkan",
+          "page": "https://www.pbkan.com/yun/241110-3-13.html"
+        }
+      ],
+      "offlinePackage": {
+        "sample": "01.1",
+        "segments": 326,
+        "playlistSeconds": 1303.827,
+        "returned": "soulohls",
+        "localVideoHeaderSamples": 3,
+        "audioCodec": "aac"
+      }
+    },
+    {
+      "id": "02",
+      "site": "4K 在线",
+      "category": "streaming",
+      "url": "https://www.bbibb.top/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.bbibb.top",
+          "title": "4K在线",
+          "error": "",
+          "run": "movie-scan-entry-links-1"
+        }
+      ],
+      "status": "完整 HLS 已保存，MP4 导出待验证",
+      "samplePages": [
+        "https://www.bbibb.top/video/?217629-1-0.html",
+        "https://www.bbibb.top/video/?217629-1-1.html",
+        "https://www.bbibb.top/video/?114939-0-0.html"
+      ],
+      "tests": [
+        {
+          "sample": "02.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "v.lzcdn27.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-streaming",
+          "page": "https://www.bbibb.top/video/?217629-1-0.html"
+        },
+        {
+          "sample": "02.1",
+          "result": "timeout",
+          "run": "movie-download-cross-streaming",
+          "page": "https://www.bbibb.top/video/?217629-1-0.html"
+        },
+        {
+          "sample": "02.3",
+          "result": "source",
+          "delivery": "hls",
+          "host": "v.lfthirtytwo.com",
+          "duration": "0.0",
+          "run": "movie-download-secondary-alt",
+          "page": "https://www.bbibb.top/video/?217629-1-1.html"
+        },
+        {
+          "sample": "02.3",
+          "result": "finished-transfer",
+          "format": "soulohls",
+          "bytes": "856236420",
+          "run": "movie-download-secondary-alt",
+          "page": "https://www.bbibb.top/video/?217629-1-1.html"
+        },
+        {
+          "sample": "02.3",
+          "result": "failed",
+          "domain": "Soulo.StreamingMediaDownloadError",
+          "code": "3",
+          "message": "已识别这个流媒体，但暂时无法保存这种清单格式。",
+          "run": "movie-download-secondary-alt",
+          "page": "https://www.bbibb.top/video/?217629-1-1.html"
+        },
+        {
+          "sample": "02.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "svip.ryplay16.com",
+          "duration": "0.0",
+          "run": "movie-download-short-streaming-a",
+          "page": "https://www.bbibb.top/video/?114939-0-0.html"
+        },
+        {
+          "sample": "02.2",
+          "result": "failed",
+          "domain": "Soulo.StreamingMediaDownloadError",
+          "code": "3",
+          "message": "已识别这个流媒体，但暂时无法保存这种清单格式。",
+          "run": "movie-download-short-streaming-a",
+          "page": "https://www.bbibb.top/video/?114939-0-0.html"
+        }
+      ],
+      "offlinePackage": {
+        "sample": "02.3",
+        "returned": "soulohls",
+        "bytes": 856236420,
+        "nativeOfflineFrameValidation": "完成"
+      }
+    },
+    {
+      "id": "03",
+      "site": "麦田影院",
+      "category": "streaming",
+      "url": "https://www.mtyy5.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.mtyy5.com",
+          "title": "麦田影院-好看的电影电视剧,海量高清影视免费在线观看",
+          "error": "",
+          "run": "movie-scan-entry-links-1"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://www.mtyy5.com/vodplay/230035-5-1.html",
+        "https://www.mtyy5.com/vodplay/215576-3-1.html"
+      ],
+      "tests": [
+        {
+          "sample": "03.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "bdwapvideo.5g.wasu.tv",
+          "duration": "0.0",
+          "run": "movie-download-cross-streaming",
+          "page": "https://www.mtyy5.com/vodplay/230035-5-1.html"
+        },
+        {
+          "sample": "03.1",
+          "result": "timeout",
+          "run": "movie-download-cross-streaming",
+          "page": "https://www.mtyy5.com/vodplay/230035-5-1.html"
+        },
+        {
+          "sample": "03.2",
+          "result": "source",
+          "delivery": "direct",
+          "host": "ltshwy.gtimg.com",
+          "duration": "3310.06",
+          "run": "movie-download-short-streaming-b",
+          "page": "https://www.mtyy5.com/vodplay/215576-3-1.html"
+        },
+        {
+          "sample": "03.2",
+          "result": "finished-transfer",
+          "format": "mp4",
+          "bytes": "313636963",
+          "run": "movie-download-short-streaming-b",
+          "page": "https://www.mtyy5.com/vodplay/215576-3-1.html"
+        },
+        {
+          "sample": "03.2",
+          "result": "saved",
+          "duration": "3310.06",
+          "expected": "3310.06",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "313636963",
+          "run": "movie-download-short-streaming-b",
+          "page": "https://www.mtyy5.com/vodplay/215576-3-1.html"
+        }
+      ]
+    },
+    {
+      "id": "04",
+      "site": "大米星球",
+      "category": "streaming",
+      "url": "https://www.dm154.top/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.dm154.top",
+          "title": "大米星球_最新Netflix新剧_韩国电影免费在线观看",
+          "error": "",
+          "run": "movie-scan-entry-links-1"
+        }
+      ],
+      "status": "样本下载超时",
+      "samplePages": [
+        "https://www.dm154.top/vodplay/418822-1-1.html",
+        "https://www.dm154.top/vodplay/5083-5-1.html"
+      ],
+      "tests": [
+        {
+          "sample": "04.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "v.fengbao14.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-streaming",
+          "page": "https://www.dm154.top/vodplay/418822-1-1.html"
+        },
+        {
+          "sample": "04.1",
+          "result": "timeout",
+          "run": "movie-download-cross-streaming",
+          "page": "https://www.dm154.top/vodplay/418822-1-1.html"
+        },
+        {
+          "sample": "04.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "c1.rrcdnbf6.com",
+          "duration": "0.0",
+          "run": "movie-download-short-streaming-b",
+          "page": "https://www.dm154.top/vodplay/5083-5-1.html"
+        },
+        {
+          "sample": "04.2",
+          "result": "timeout",
+          "run": "movie-download-short-streaming-b",
+          "page": "https://www.dm154.top/vodplay/5083-5-1.html"
+        }
+      ]
+    },
+    {
+      "id": "05",
+      "site": "秒看电影",
+      "category": "streaming",
+      "url": "https://miaokan.cc/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "miaokan.cc",
+          "title": "秒看电影_最新高清影视在线观看_免费电影资源网",
+          "error": "",
+          "run": "movie-scan-entry-links-1"
+        }
+      ],
+      "status": "样本下载超时",
+      "samplePages": [
+        "https://miaokan.cc/mkvod/893-1-1/",
+        "https://miaokan.cc/"
+      ],
+      "tests": [
+        {
+          "sample": "05.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "bfikuncdn.com",
+          "duration": "0.0",
+          "run": "movie-download-short-streaming-a",
+          "page": "https://miaokan.cc/mkvod/893-1-1/"
+        },
+        {
+          "sample": "05.2",
+          "result": "timeout",
+          "run": "movie-download-short-streaming-a",
+          "page": "https://miaokan.cc/mkvod/893-1-1/"
+        },
+        {
+          "sample": "05.2",
+          "result": "failed",
+          "domain": "Swift.CancellationError",
+          "code": "1",
+          "message": "未能完成操作。（Swift.CancellationError错误1。）on' for process with PID=57308, error: (null)",
+          "run": "movie-download-short-streaming-a",
+          "page": "https://miaokan.cc/mkvod/893-1-1/"
+        },
+        {
+          "sample": "05.1",
+          "result": "no-source",
+          "httpHost": "miaokan.cc",
+          "title": "秒看电影_最新高清影视在线观看_免费电影资源网",
+          "error": "",
+          "run": "movie-scan-find-a",
+          "page": "https://miaokan.cc/"
+        }
+      ]
+    },
+    {
+      "id": "06",
+      "site": "光速影视",
+      "category": "streaming",
+      "url": "https://4kzaixian.top/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "4kzaixian.top",
+          "title": "光速影视",
+          "error": "",
+          "run": "movie-scan-entry-links-1"
+        }
+      ],
+      "status": "下载或成品校验未通过",
+      "samplePages": [
+        "https://4kzaixian.top/video/?215656-0-0.html",
+        "https://4kzaixian.top/video/?215656-1-0.html",
+        "https://4kzaixian.top/video/?234197-0-0.html"
+      ],
+      "tests": [
+        {
+          "sample": "06.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "svip.ryplay14.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-streaming",
+          "page": "https://4kzaixian.top/video/?215656-0-0.html"
+        },
+        {
+          "sample": "06.1",
+          "result": "timeout",
+          "run": "movie-download-cross-streaming",
+          "page": "https://4kzaixian.top/video/?215656-0-0.html"
+        },
+        {
+          "sample": "06.3",
+          "result": "no-source",
+          "httpHost": "4kzaixian.top",
+          "title": "另一个妈妈HD免费观看 - 光速影视",
+          "error": "",
+          "run": "movie-download-secondary-alt",
+          "page": "https://4kzaixian.top/video/?215656-1-0.html"
+        },
+        {
+          "sample": "06.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "svip.ryplay16.com",
+          "duration": "0.0",
+          "run": "movie-download-short-streaming-a",
+          "page": "https://4kzaixian.top/video/?234197-0-0.html"
+        },
+        {
+          "sample": "06.2",
+          "result": "failed",
+          "domain": "Soulo.StreamingMediaDownloadError",
+          "code": "3",
+          "message": "已识别这个流媒体，但暂时无法保存这种清单格式。",
+          "run": "movie-download-short-streaming-a",
+          "page": "https://4kzaixian.top/video/?234197-0-0.html"
+        }
+      ]
+    },
+    {
+      "id": "07",
+      "site": "CINEFOX",
+      "category": "streaming",
+      "url": "https://www.cinefox.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.cinefox.com",
+          "title": "",
+          "error": "",
+          "run": "movie-scan-entry-links-1"
+        }
+      ],
+      "status": "播放页要求登录",
+      "samplePages": [
+        "https://www.cinefox.com/vod/movie/list"
+      ],
+      "tests": [
+        {
+          "sample": "07.1",
+          "result": "no-source",
+          "httpHost": "www.cinefox.com",
+          "title": "씨네폭스 영화",
+          "error": "",
+          "run": "movie-scan-find-c",
+          "page": "https://www.cinefox.com/vod/movie/list"
+        }
+      ]
+    },
+    {
+      "id": "08",
+      "site": "金牌影院",
+      "category": "streaming",
+      "url": "https://www.x8kb9k8.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "crs84e.com",
+          "title": "",
+          "error": "",
+          "run": "movie-scan-entry-links-1"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://www.x8kb9k8.com/vod/play/147747/1/1326358",
+        "https://www.x8kb9k8.com/vod/play/147747/sid/1326359"
+      ],
+      "tests": [
+        {
+          "sample": "08.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "ppvod011.blbtgg.com",
+          "duration": "0.0",
+          "run": "movie-download-alt-players",
+          "page": "https://www.x8kb9k8.com/vod/play/147747/1/1326358"
+        },
+        {
+          "sample": "08.2",
+          "result": "saved",
+          "duration": "2753.52",
+          "expected": "2753.439",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "281441627",
+          "run": "movie-download-alt-players",
+          "page": "https://www.x8kb9k8.com/vod/play/147747/1/1326358"
+        },
+        {
+          "sample": "08.1",
+          "result": "no-source",
+          "httpHost": "m.crs84e.com",
+          "title": "尚公主_国产剧_第2集_共40集_金牌影院_免费在线播放_高清全集_电影网站_在线视频",
+          "error": "",
+          "run": "movie-scan-find-b",
+          "page": "https://www.x8kb9k8.com/vod/play/147747/sid/1326359"
+        }
+      ]
+    },
+    {
+      "id": "09",
+      "site": "厂长资源",
+      "category": "streaming",
+      "url": "https://www.4kcz.com/",
+      "directHTTP": "403",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.4kcz.com",
+          "title": "厂长资源 – 厂长影视官网 ",
+          "error": "",
+          "run": "movie-scan-entry-links-2"
+        }
+      ],
+      "status": "源站拒绝访问",
+      "samplePages": [
+        "https://www.4kcz.com/movie/2584.html"
+      ],
+      "tests": [
+        {
+          "sample": "09.1",
+          "result": "no-source",
+          "httpHost": "www.4kcz.com",
+          "title": "《美国恐怖故事第十三季》在线播放 ",
+          "error": "",
+          "run": "movie-scan-find-b",
+          "page": "https://www.4kcz.com/movie/2584.html"
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "site": "Netflix",
+      "category": "official",
+      "url": "https://www.netflix.com/hk/",
+      "directHTTP": "403",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.netflix.com",
+          "title": "Netflix (ネットフリックス) 日本 - 大好きな映画やドラマを楽しもう!",
+          "error": "",
+          "run": "movie-scan-entry-links-2"
+        }
+      ],
+      "status": "访问受限，会员正片未验证",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "11",
+      "site": "Disney+",
+      "category": "official",
+      "url": "https://www.disneyplus.com/zh-hk",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.disneyplus.com",
+          "title": "迪士尼、Marvel、彼思、星球大戰、國家地理和 Hulu ",
+          "error": "",
+          "run": "movie-scan-entry-links-2"
+        }
+      ],
+      "status": "地区限制",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "12",
+      "site": "哔哩哔哩",
+      "category": "official",
+      "url": "https://www.bilibili.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "timeout",
+          "run": "movie-scan-entry-links-2"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://m.bilibili.com/video/BV1bFyzzQEWp",
+        "https://m.bilibili.com/video/BV1cf4y1h7Q6"
+      ],
+      "tests": [
+        {
+          "sample": "12.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "cn-gddg-ct-01-11.bilivideo.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-official-cdn",
+          "page": "https://m.bilibili.com/video/BV1bFyzzQEWp"
+        },
+        {
+          "sample": "12.1",
+          "result": "saved",
+          "duration": "628.25",
+          "expected": "628.25",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "46609927",
+          "run": "movie-download-cross-official-cdn",
+          "page": "https://m.bilibili.com/video/BV1bFyzzQEWp"
+        },
+        {
+          "sample": "12.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "cn-sccd-ct-02-11.bilivideo.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-official-pause",
+          "page": "https://m.bilibili.com/video/BV1bFyzzQEWp"
+        },
+        {
+          "sample": "12.1",
+          "result": "saved",
+          "duration": "628.25",
+          "expected": "628.25",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "46609927",
+          "run": "movie-download-cross-official-pause",
+          "page": "https://m.bilibili.com/video/BV1bFyzzQEWp"
+        },
+        {
+          "sample": "12.2",
+          "result": "source",
+          "delivery": "direct",
+          "host": "upos-sz-estgcos.bilivideo.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-small-confirmed",
+          "page": "https://m.bilibili.com/video/BV1cf4y1h7Q6"
+        },
+        {
+          "sample": "12.2",
+          "result": "saved",
+          "duration": "42.644",
+          "expected": "42.644",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "2175078",
+          "run": "movie-download-cross-small-confirmed",
+          "page": "https://m.bilibili.com/video/BV1cf4y1h7Q6"
+        },
+        {
+          "sample": "12.2",
+          "result": "source",
+          "delivery": "direct",
+          "host": "upos-sz-mirrorcos.bilivideo.com",
+          "duration": "0.0",
+          "run": "movie-download-same-bilibili-pause",
+          "page": "https://m.bilibili.com/video/BV1cf4y1h7Q6"
+        },
+        {
+          "sample": "12.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "cn-jsnt-ct-01-02.bilivideo.com",
+          "duration": "0.0",
+          "run": "movie-download-same-bilibili-pause",
+          "page": "https://m.bilibili.com/video/BV1bFyzzQEWp"
+        },
+        {
+          "sample": "12.2",
+          "result": "saved",
+          "duration": "42.644",
+          "expected": "42.644",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "2175078",
+          "run": "movie-download-same-bilibili-pause",
+          "page": "https://m.bilibili.com/video/BV1cf4y1h7Q6"
+        },
+        {
+          "sample": "12.1",
+          "result": "saved",
+          "duration": "628.25",
+          "expected": "628.25",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "46609927",
+          "run": "movie-download-same-bilibili-pause",
+          "page": "https://m.bilibili.com/video/BV1bFyzzQEWp"
+        }
+      ]
+    },
+    {
+      "id": "13",
+      "site": "CCTV 在线",
+      "category": "official",
+      "url": "https://tv.cctv.com/live/cctv1/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "timeout",
+          "run": "movie-scan-entry-links-2"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://tv.cctv.com/2025/02/23/VIDEf455H2PPYdxvc3Iy8tPC250223.shtml"
+      ],
+      "tests": [
+        {
+          "sample": "13.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "hls.cntv.lxdns.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-official-cdn",
+          "page": "https://tv.cctv.com/2025/02/23/VIDEf455H2PPYdxvc3Iy8tPC250223.shtml"
+        },
+        {
+          "sample": "13.1",
+          "result": "saved",
+          "duration": "1619.2",
+          "expected": "1619.16",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "91495395",
+          "run": "movie-download-cross-official-cdn",
+          "page": "https://tv.cctv.com/2025/02/23/VIDEf455H2PPYdxvc3Iy8tPC250223.shtml"
+        },
+        {
+          "sample": "13.1",
+          "result": "no-source",
+          "httpHost": "tv.cctv.com",
+          "title": "《人与自然》 20250223 缟獴家庭故事（下）",
+          "error": "",
+          "run": "movie-download-cross-official-pause",
+          "page": "https://tv.cctv.com/2025/02/23/VIDEf455H2PPYdxvc3Iy8tPC250223.shtml"
+        }
+      ]
+    },
+    {
+      "id": "14",
+      "site": "腾讯视频",
+      "category": "official",
+      "url": "https://v.qq.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "m.v.qq.com",
+          "title": "腾讯视频-中国领先的在线视频媒体平台",
+          "error": "",
+          "run": "movie-scan-entry-links-2"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://v.qq.com/x/page/r0033a9ff42.html",
+        "https://v.qq.com/x/cover/mzc002001bk7moh/o41028027ng.html"
+      ],
+      "tests": [
+        {
+          "sample": "14.1",
+          "result": "no-source",
+          "httpHost": "m.v.qq.com",
+          "title": "【腾讯视频】 乐事新年微电影《风在吹》｜ 越分享越有乐事 乐事新年微电影《风在吹》｜ 越分享越有乐事",
+          "error": "",
+          "run": "movie-download-cross-official-secondary-pause",
+          "page": "https://v.qq.com/x/page/r0033a9ff42.html"
+        },
+        {
+          "sample": "14.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "ltstysj.gtimg.com",
+          "duration": "0.0",
+          "run": "movie-download-secondary-alt",
+          "page": "https://v.qq.com/x/cover/mzc002001bk7moh/o41028027ng.html"
+        },
+        {
+          "sample": "14.2",
+          "result": "finished-transfer",
+          "format": "mp4",
+          "bytes": "20337969",
+          "run": "movie-download-secondary-alt",
+          "page": "https://v.qq.com/x/cover/mzc002001bk7moh/o41028027ng.html"
+        },
+        {
+          "sample": "14.2",
+          "result": "saved",
+          "duration": "212.5200111111111",
+          "expected": "212.4",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "20337969",
+          "run": "movie-download-secondary-alt",
+          "page": "https://v.qq.com/x/cover/mzc002001bk7moh/o41028027ng.html"
+        }
+      ]
+    },
+    {
+      "id": "15",
+      "site": "爱奇艺",
+      "category": "official",
+      "url": "https://www.iqiyi.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "m.iqiyi.com",
+          "title": "爱奇艺",
+          "error": "",
+          "run": "movie-scan-entry-links-2"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://www.iqiyi.com/v_19rrbfgak0.html",
+        "https://www.iqiyi.com/v_12fkxce8uvw.html",
+        "https://www.iqiyi.com/v_231caungpiw.html"
+      ],
+      "tests": [
+        {
+          "sample": "15.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "mus.video.iqiyi.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-official-secondary-pause",
+          "page": "https://www.iqiyi.com/v_19rrbfgak0.html"
+        },
+        {
+          "sample": "15.1",
+          "result": "failed",
+          "domain": "com.apple.XCTestErrorDomain",
+          "code": "105",
+          "message": "未能完成操作。（com.apple.XCTestErrorDomain错误105。）",
+          "run": "movie-download-cross-official-secondary-pause",
+          "page": "https://www.iqiyi.com/v_19rrbfgak0.html"
+        },
+        {
+          "sample": "15.3",
+          "result": "source",
+          "delivery": "hls",
+          "host": "mus.video.iqiyi.com",
+          "duration": "361.0",
+          "run": "movie-download-portable-check",
+          "page": "https://www.iqiyi.com/v_12fkxce8uvw.html"
+        },
+        {
+          "sample": "15.3",
+          "result": "finished-transfer",
+          "format": "hls",
+          "bytes": "32323378",
+          "run": "movie-download-portable-check",
+          "page": "https://www.iqiyi.com/v_12fkxce8uvw.html"
+        },
+        {
+          "sample": "15.3",
+          "result": "failed",
+          "domain": "Soulo.OfflineVideoConversionError",
+          "code": "0",
+          "message": "无法将此视频导出为 MP4。原文件已保留。",
+          "run": "movie-download-portable-check",
+          "page": "https://www.iqiyi.com/v_12fkxce8uvw.html"
+        },
+        {
+          "sample": "15.3",
+          "result": "source",
+          "delivery": "hls",
+          "host": "mus.video.iqiyi.com",
+          "duration": "0.0",
+          "run": "movie-download-remaining-active",
+          "page": "https://www.iqiyi.com/v_12fkxce8uvw.html"
+        },
+        {
+          "sample": "15.3",
+          "result": "failed",
+          "domain": "com.apple.XCTestErrorDomain",
+          "code": "105",
+          "message": "未能完成操作。（com.apple.XCTestErrorDomain错误105。）",
+          "run": "movie-download-remaining-active",
+          "page": "https://www.iqiyi.com/v_12fkxce8uvw.html"
+        },
+        {
+          "sample": "15.2",
+          "result": "no-source",
+          "httpHost": "m.iqiyi.com",
+          "title": "海底小纵队 第一季 第2集-儿童-动画片大全儿童教育-爱奇艺",
+          "error": "",
+          "run": "movie-download-short-public",
+          "page": "https://www.iqiyi.com/v_231caungpiw.html"
+        },
+        {
+          "sample": "15.3",
+          "result": "saved",
+          "duration": "361.56",
+          "expected": "361.0",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "run": "movie-iqiyi-offline-export",
+          "page": "https://www.iqiyi.com/v_12fkxce8uvw.html"
+        }
+      ]
+    },
+    {
+      "id": "16",
+      "site": "Apple TV",
+      "category": "official",
+      "url": "https://www.apple.com/apple-tv-plus",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "source",
+          "delivery": "direct",
+          "host": "www.apple.com",
+          "duration": "0.0",
+          "run": "movie-scan-entry-links-2"
+        }
+      ],
+      "status": "首页仅发现公开宣传片，会员正片未验证",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "17",
+      "site": "芒果 TV",
+      "category": "official",
+      "url": "https://www.mgtv.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "timeout",
+          "run": "movie-scan-entry-links-3"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://www.mgtv.com/b/292435/3285788.html",
+        "https://www.mgtv.com/b/557893/19278102.html"
+      ],
+      "tests": [
+        {
+          "sample": "17.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "pcvideomigu.titan.mgtv.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-official-secondary-pause",
+          "page": "https://www.mgtv.com/b/292435/3285788.html"
+        },
+        {
+          "sample": "17.1",
+          "result": "saved",
+          "duration": "289.24",
+          "expected": "289.24",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "15390597",
+          "run": "movie-download-cross-official-secondary-pause",
+          "page": "https://www.mgtv.com/b/292435/3285788.html"
+        },
+        {
+          "sample": "17.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "pcvideoaliyun-v6.titan.mgtv.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-small-confirmed",
+          "page": "https://www.mgtv.com/b/557893/19278102.html"
+        },
+        {
+          "sample": "17.2",
+          "result": "saved",
+          "duration": "300.08",
+          "expected": "300.08",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "23258669",
+          "run": "movie-download-cross-small-confirmed",
+          "page": "https://www.mgtv.com/b/557893/19278102.html"
+        },
+        {
+          "sample": "17.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "pcvideohwyun-v6.titan.mgtv.com",
+          "duration": "0.0",
+          "run": "movie-download-short-public",
+          "page": "https://www.mgtv.com/b/557893/19278102.html"
+        },
+        {
+          "sample": "17.2",
+          "result": "saved",
+          "duration": "300.08",
+          "expected": "300.08",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "23258669",
+          "run": "movie-download-short-public",
+          "page": "https://www.mgtv.com/b/557893/19278102.html"
+        }
+      ]
+    },
+    {
+      "id": "18",
+      "site": "央视纪实",
+      "category": "official",
+      "url": "https://jishi.cctv.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "tv.cctv.com",
+          "title": "央视片库_CCTV节目官网_央视网",
+          "error": "",
+          "run": "movie-scan-entry-links-3"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://tv.cctv.com/2017/01/02/VIDExRcknoQut7D7Qsxtunds170102.shtml",
+        "https://tv.cctv.com/2018/02/15/VIDE3Al7NaY4n6lp33BlmUT4180215.shtml",
+        "https://tv.cctv.com/2024/02/05/VIDE7JasotxcxymP6R9fHvrE240205.shtml"
+      ],
+      "tests": [
+        {
+          "sample": "18.1",
+          "result": "no-source",
+          "httpHost": "tv.cctv.com",
+          "title": "《特别呈现》 20170101 自然的力量 第二集 山峙",
+          "error": "",
+          "run": "movie-download-cross-official-cdn",
+          "page": "https://tv.cctv.com/2017/01/02/VIDExRcknoQut7D7Qsxtunds170102.shtml"
+        },
+        {
+          "sample": "18.1",
+          "result": "no-source",
+          "httpHost": "tv.cctv.com",
+          "title": "《特别呈现》 20170101 自然的力量 第二集 山峙",
+          "error": "",
+          "run": "movie-download-cross-official-pause",
+          "page": "https://tv.cctv.com/2017/01/02/VIDExRcknoQut7D7Qsxtunds170102.shtml"
+        },
+        {
+          "sample": "18.2",
+          "result": "no-source",
+          "httpHost": "tv.cctv.com",
+          "title": "《如果国宝会说话》 贾湖骨笛：穿越九千年的笛声",
+          "error": "",
+          "run": "movie-download-remaining-active",
+          "page": "https://tv.cctv.com/2018/02/15/VIDE3Al7NaY4n6lp33BlmUT4180215.shtml"
+        },
+        {
+          "sample": "18.3",
+          "result": "source",
+          "delivery": "hls",
+          "host": "hls.cntv.lxdns.com",
+          "duration": "0.0",
+          "run": "movie-download-remaining-short",
+          "page": "https://tv.cctv.com/2024/02/05/VIDE7JasotxcxymP6R9fHvrE240205.shtml"
+        },
+        {
+          "sample": "18.3",
+          "result": "finished-transfer",
+          "format": "mp4",
+          "bytes": "18343169",
+          "run": "movie-download-remaining-short",
+          "page": "https://tv.cctv.com/2024/02/05/VIDE7JasotxcxymP6R9fHvrE240205.shtml"
+        },
+        {
+          "sample": "18.3",
+          "result": "saved",
+          "duration": "324.24",
+          "expected": "324.2",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "18343169",
+          "run": "movie-download-remaining-short",
+          "page": "https://tv.cctv.com/2024/02/05/VIDE7JasotxcxymP6R9fHvrE240205.shtml"
+        },
+        {
+          "sample": "18.2",
+          "result": "no-source",
+          "httpHost": "tv.cctv.com",
+          "title": "《如果国宝会说话》 贾湖骨笛：穿越九千年的笛声",
+          "error": "",
+          "run": "movie-download-short-public",
+          "page": "https://tv.cctv.com/2018/02/15/VIDE3Al7NaY4n6lp33BlmUT4180215.shtml"
+        }
+      ]
+    },
+    {
+      "id": "19",
+      "site": "可可影视",
+      "category": "overseas",
+      "url": "https://www.kkys02.com/",
+      "directHTTP": "850",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.kkys02.com",
+          "title": "可可影视_最新Netflix新剧_韩国电影免费在线观看",
+          "error": "",
+          "run": "movie-scan-entry-links-3"
+        }
+      ],
+      "status": "样本下载超时",
+      "samplePages": [
+        "https://www.kkys02.com/play/283146-41-2001144.html",
+        "https://www.kkys02.com/"
+      ],
+      "tests": [
+        {
+          "sample": "19.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "64.112.77.112",
+          "duration": "0.0",
+          "run": "movie-download-more-video-pages",
+          "page": "https://www.kkys02.com/play/283146-41-2001144.html"
+        },
+        {
+          "sample": "19.2",
+          "result": "timeout",
+          "run": "movie-download-more-video-pages",
+          "page": "https://www.kkys02.com/play/283146-41-2001144.html"
+        },
+        {
+          "sample": "19.1",
+          "result": "no-source",
+          "httpHost": "www.kkys02.com",
+          "title": "可可影视_最新Netflix新剧_韩国电影免费在线观看",
+          "error": "",
+          "run": "movie-scan-find-c",
+          "page": "https://www.kkys02.com/"
+        }
+      ]
+    },
+    {
+      "id": "20",
+      "site": "茶杯狐影视",
+      "category": "overseas",
+      "url": "https://www.cupfox.lol/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.cupfox.lol",
+          "title": "茶杯狐 Cupfox - 努力让找电影变得简单",
+          "error": "",
+          "run": "movie-scan-entry-links-3"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [
+        "https://www.cupfox.lol/movie/123769.html"
+      ],
+      "tests": [
+        {
+          "sample": "20.1",
+          "result": "no-source",
+          "httpHost": "www.cupfox.lol",
+          "title": "伟大的长征-在线观看-中国大陆2026剧情,历史,战争,国产片-茶杯狐",
+          "error": "",
+          "run": "movie-scan-find-a",
+          "page": "https://www.cupfox.lol/movie/123769.html"
+        }
+      ]
+    },
+    {
+      "id": "21",
+      "site": "柯南影视",
+      "category": "overseas",
+      "url": "https://www.knvod.com/",
+      "directHTTP": "403",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.knvod.com",
+          "title": "柯南影视-追热播电视剧-看最新电影",
+          "error": "",
+          "run": "movie-scan-entry-links-3"
+        }
+      ],
+      "status": "下载或成品校验未通过",
+      "samplePages": [
+        "https://www.knvod.com/vplay/140114-5-1.html",
+        "https://www.knvod.com/index.php/vod/show/id/1.html"
+      ],
+      "tests": [
+        {
+          "sample": "21.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "onvideo-safety.ssscdn.com",
+          "duration": "0.0",
+          "run": "movie-download-more-video-pages",
+          "page": "https://www.knvod.com/vplay/140114-5-1.html"
+        },
+        {
+          "sample": "21.2",
+          "result": "failed",
+          "domain": "Soulo.StreamingMediaDownloadError",
+          "code": "3",
+          "message": "已识别这个流媒体，但暂时无法保存这种清单格式。",
+          "run": "movie-download-more-video-pages",
+          "page": "https://www.knvod.com/vplay/140114-5-1.html"
+        },
+        {
+          "sample": "21.1",
+          "result": "no-source",
+          "httpHost": "www.knvod.com",
+          "title": "对不起，您要找的页面被弄丢了，(＞人＜；)",
+          "error": "",
+          "run": "movie-scan-find-c",
+          "page": "https://www.knvod.com/index.php/vod/show/id/1.html"
+        }
+      ]
+    },
+    {
+      "id": "22",
+      "site": "FreeOK",
+      "category": "overseas",
+      "url": "https://www.freeokk.pro/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.freeokk.pro",
+          "title": "FreeOK - 追剧也很卷 - 在线观看最新影视",
+          "error": "",
+          "run": "movie-scan-entry-links-3"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://www.freeokk.pro/play/84204-4-1.html"
+      ],
+      "tests": [
+        {
+          "sample": "22.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "cdn.yzzy31-play.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-series",
+          "page": "https://www.freeokk.pro/play/84204-4-1.html"
+        },
+        {
+          "sample": "22.1",
+          "result": "saved",
+          "duration": "3213.544",
+          "expected": "3213.468",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "642660333",
+          "run": "movie-download-cross-series",
+          "page": "https://www.freeokk.pro/play/84204-4-1.html"
+        }
+      ]
+    },
+    {
+      "id": "23",
+      "site": "看片狂人",
+      "category": "overseas",
+      "url": "https://www.kpkuang.fun/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.kpkuang.fun",
+          "title": "",
+          "error": "",
+          "run": "movie-scan-entry-links-3"
+        }
+      ],
+      "status": "样本页未识别到可下载正片",
+      "samplePages": [
+        "https://www.kpkuang.fun/vodplay/1150450-3-1.html",
+        "https://www.kpkuang.fun/vodplay/1191144-9-1.html",
+        "https://www.kpkuang.fun/voddetail/1150450/"
+      ],
+      "tests": [
+        {
+          "sample": "23.2",
+          "result": "no-source",
+          "httpHost": "www.kpkuang.fun",
+          "title": "《黄金时段 Primetime》(2026) - 在线播放页面 - 当前播放:1080p_原声_无中文字幕 - 线路:超清BY线 - 看片狂人",
+          "error": "",
+          "run": "movie-download-alt-players",
+          "page": "https://www.kpkuang.fun/vodplay/1150450-3-1.html"
+        },
+        {
+          "sample": "23.3",
+          "result": "no-source",
+          "httpHost": "www.kpkuang.fun",
+          "title": "请稍候…",
+          "error": "",
+          "run": "movie-download-remaining-short",
+          "page": "https://www.kpkuang.fun/vodplay/1191144-9-1.html"
+        },
+        {
+          "sample": "23.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "videothumbs.me",
+          "duration": "0.0",
+          "run": "movie-scan-find-a",
+          "page": "https://www.kpkuang.fun/voddetail/1150450/"
+        }
+      ]
+    },
+    {
+      "id": "24",
+      "site": "影猫の仓库",
+      "category": "overseas",
+      "url": "https://ymck.pro/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.ymck.pro",
+          "title": "影猫の仓库 - 免费观影第一站 !",
+          "error": "",
+          "run": "movie-scan-entry-links-3"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [
+        "https://www.ymck.pro/movie/123481.html"
+      ],
+      "tests": [
+        {
+          "sample": "24.1",
+          "result": "no-source",
+          "httpHost": "www.ymck.pro",
+          "title": "《生化危机：爆发夜》影片详情介绍 - 影猫の仓库",
+          "error": "",
+          "run": "movie-scan-find-a",
+          "page": "https://www.ymck.pro/movie/123481.html"
+        }
+      ]
+    },
+    {
+      "id": "25",
+      "site": "威视 TV",
+      "category": "overseas",
+      "url": "https://weishitv.xyz/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "weishitv.xyz",
+          "title": "",
+          "error": "",
+          "run": "movie-scan-entry-links-4"
+        }
+      ],
+      "status": "下载或成品校验未通过",
+      "samplePages": [
+        "https://weishitv.xyz/index.php/vod/play/id/120809/sid/1/nid/1.html",
+        "https://weishitv.xyz/index.php/vod/play/id/201226/sid/1/nid/1.html"
+      ],
+      "tests": [
+        {
+          "sample": "25.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "svip.high20-playback.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-series",
+          "page": "https://weishitv.xyz/index.php/vod/play/id/120809/sid/1/nid/1.html"
+        },
+        {
+          "sample": "25.1",
+          "result": "failed",
+          "domain": "Soulo.OfflineVideoConversionError",
+          "code": "0",
+          "message": "无法将此视频导出为 MP4。原文件已保留。",
+          "run": "movie-download-cross-series",
+          "page": "https://weishitv.xyz/index.php/vod/play/id/120809/sid/1/nid/1.html"
+        },
+        {
+          "sample": "25.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "vodcnd16.ajupf.com",
+          "duration": "0.0",
+          "run": "movie-download-short-streaming-b",
+          "page": "https://weishitv.xyz/index.php/vod/play/id/201226/sid/1/nid/1.html"
+        },
+        {
+          "sample": "25.2",
+          "result": "failed",
+          "domain": "NSURLErrorDomain",
+          "code": "-1003",
+          "message": "未能找到使用指定主机名的服务器。",
+          "run": "movie-download-short-streaming-b",
+          "page": "https://weishitv.xyz/index.php/vod/play/id/201226/sid/1/nid/1.html"
+        }
+      ]
+    },
+    {
+      "id": "26",
+      "site": "6V 电影",
+      "category": "movies",
+      "url": "https://www.6vdyy.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.66dyy.net",
+          "title": "66影视-最新电影下载",
+          "error": "",
+          "run": "movie-scan-entry-links-4"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "27",
+      "site": "磁力熊",
+      "category": "movies",
+      "url": "https://www.cilixiong.org/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.cilixiong.org",
+          "title": "磁力熊 - 豆瓣高分电影1080P磁力下载",
+          "error": "",
+          "run": "movie-scan-entry-links-4"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "28",
+      "site": "CHAOSPACE",
+      "category": "movies",
+      "url": "https://www.chaospace.xyz/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.chaospace.xyz",
+          "title": "CHAOSPACE – 蓝光影视 热门美剧 字幕分享 最好用的影视资源站",
+          "error": "",
+          "run": "movie-scan-entry-links-4"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "29",
+      "site": "人人电影网",
+      "category": "movies",
+      "url": "https://www.rrdynb.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.rrdynb.com",
+          "title": "人人电影网,百度云盘,阿里网盘夸克下载",
+          "error": "",
+          "run": "movie-scan-entry-links-4"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "30",
+      "site": "比特大雄",
+      "category": "movies",
+      "url": "https://www.btdx8.net/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.btdx8.net",
+          "title": "比特大雄_BT电影天堂_最新720P、1080P高清电影BT种子免注册下载网站",
+          "error": "",
+          "run": "movie-scan-entry-links-4"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "31",
+      "site": "追新番",
+      "category": "series",
+      "url": "https://www.fanxinzhui.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.fanxinzhui.com",
+          "title": "追新番",
+          "error": "",
+          "run": "movie-scan-entry-links-4"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "32",
+      "site": "韩娱网",
+      "category": "series",
+      "url": "https://koreayule.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "koreayule.com",
+          "title": "",
+          "error": "",
+          "run": "movie-scan-entry-links-4"
+        }
+      ],
+      "status": "完整 HLS 已保存并解码，MP4 导出待验证",
+      "samplePages": [
+        "https://koreayule.com/movie/yu-wang-de-xian-jing-2026"
+      ],
+      "tests": [
+        {
+          "sample": "32.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "vod.ffzy-bofang.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-series",
+          "page": "https://koreayule.com/movie/yu-wang-de-xian-jing-2026"
+        },
+        {
+          "sample": "32.1",
+          "result": "failed",
+          "domain": "Soulo.OfflineVideoConversionError",
+          "code": "0",
+          "message": "无法将此视频导出为 MP4。原文件已保留。",
+          "run": "movie-download-cross-series",
+          "page": "https://koreayule.com/movie/yu-wang-de-xian-jing-2026"
+        }
+      ],
+      "offlinePackage": {
+        "sample": "32.1",
+        "segments": 955,
+        "playlistSeconds": 3813.967,
+        "returned": "soulohls",
+        "localVideoSamplesDecoded": 3,
+        "audioCodec": "aac"
+      }
+    },
+    {
+      "id": "33",
+      "site": "日娱观察所",
+      "category": "series",
+      "url": "https://ribenyule.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "ribenyule.com",
+          "title": "日娱观察所_日本娱乐新闻、日剧电影动漫综艺资讯",
+          "error": "",
+          "run": "movie-scan-entry-links-5"
+        }
+      ],
+      "status": "完整 HLS 已保存并解码，MP4 导出待验证",
+      "samplePages": [
+        "https://ribenyule.com/vod/movie/hou-hui-you-qi"
+      ],
+      "tests": [
+        {
+          "sample": "33.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "v2.yzzy5-play.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-series",
+          "page": "https://ribenyule.com/vod/movie/hou-hui-you-qi"
+        },
+        {
+          "sample": "33.1",
+          "result": "failed",
+          "domain": "Soulo.OfflineVideoConversionError",
+          "code": "0",
+          "message": "无法将此视频导出为 MP4。原文件已保留。",
+          "run": "movie-download-cross-series",
+          "page": "https://ribenyule.com/vod/movie/hou-hui-you-qi"
+        }
+      ],
+      "offlinePackage": {
+        "sample": "33.1",
+        "segments": 1621,
+        "playlistSeconds": 6493.468,
+        "returned": "soulohls",
+        "localVideoSamplesDecoded": 3,
+        "audioCodec": "aac"
+      }
+    },
+    {
+      "id": "34",
+      "site": "在线之家",
+      "category": "series",
+      "url": "https://www.zxzjhd.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.zxzj.run",
+          "title": "在线之家 - 在线观看最新美剧",
+          "error": "",
+          "run": "movie-scan-entry-links-5"
+        }
+      ],
+      "status": "样本页未识别到可下载正片",
+      "samplePages": [
+        "https://www.zxzjhd.com/vodplay/4628-1-1.html",
+        "https://www.zxzj.run/vodplay/4628-1-1.html"
+      ],
+      "tests": [
+        {
+          "sample": "34.2",
+          "result": "no-source",
+          "httpHost": "www.zxzj.run",
+          "title": "《努力克服自卑的我们》第1集在线观看- 在线之家",
+          "error": "",
+          "run": "movie-download-alt-players",
+          "page": "https://www.zxzjhd.com/vodplay/4628-1-1.html"
+        },
+        {
+          "sample": "34.1",
+          "result": "no-source",
+          "httpHost": "www.zxzj.run",
+          "title": "《努力克服自卑的我们》第1集在线观看- 在线之家",
+          "error": "",
+          "run": "movie-scan-find-b",
+          "page": "https://www.zxzj.run/vodplay/4628-1-1.html"
+        }
+      ]
+    },
+    {
+      "id": "35",
+      "site": "稀饭动漫",
+      "category": "anime",
+      "url": "https://dick.xfani.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "xifan.moe",
+          "title": "稀饭ACG - 连接动漫、漫画、游戏与二次元世界",
+          "error": "",
+          "run": "movie-scan-entry-links-5"
+        }
+      ],
+      "status": "样本下载超时",
+      "samplePages": [
+        "https://next.xifanacg.com/anime/3441/play/203869?source=xfxf1"
+      ],
+      "tests": [
+        {
+          "sample": "35.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "apn.moedot.net",
+          "duration": "0.0",
+          "run": "movie-download-cross-anime",
+          "page": "https://next.xifanacg.com/anime/3441/play/203869?source=xfxf1"
+        },
+        {
+          "sample": "35.1",
+          "result": "timeout",
+          "run": "movie-download-cross-anime",
+          "page": "https://next.xifanacg.com/anime/3441/play/203869?source=xfxf1"
+        },
+        {
+          "sample": "35.1",
+          "result": "failed",
+          "domain": "Swift.CancellationError",
+          "code": "1",
+          "message": "未能完成操作。（Swift.CancellationError错误1。）",
+          "run": "movie-download-cross-anime",
+          "page": "https://next.xifanacg.com/anime/3441/play/203869?source=xfxf1"
+        },
+        {
+          "sample": "35.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "apn.moedot.net",
+          "duration": "0.0",
+          "run": "movie-download-short-regional",
+          "page": "https://next.xifanacg.com/anime/3441/play/203869?source=xfxf1"
+        },
+        {
+          "sample": "35.1",
+          "result": "timeout",
+          "run": "movie-download-short-regional",
+          "page": "https://next.xifanacg.com/anime/3441/play/203869?source=xfxf1"
+        },
+        {
+          "sample": "35.1",
+          "result": "failed",
+          "domain": "Swift.CancellationError",
+          "code": "1",
+          "message": "未能完成操作。（Swift.CancellationError错误1。）",
+          "run": "movie-download-short-regional",
+          "page": "https://next.xifanacg.com/anime/3441/play/203869?source=xfxf1"
+        }
+      ]
+    },
+    {
+      "id": "36",
+      "site": "Anime1",
+      "category": "anime",
+      "url": "https://anime1.in/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "anime1.in",
+          "title": "Anime1.in 動畫線上看 – 上千部動漫免費線上看！",
+          "error": "",
+          "run": "movie-scan-entry-links-5"
+        }
+      ],
+      "status": "下载或成品校验未通过",
+      "samplePages": [
+        "https://anime1.in/2026-xue-wang-lai-le-10028000"
+      ],
+      "tests": [
+        {
+          "sample": "36.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "svip.feifei-play.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-anime",
+          "page": "https://anime1.in/2026-xue-wang-lai-le-10028000"
+        },
+        {
+          "sample": "36.1",
+          "result": "timeout",
+          "run": "movie-download-cross-anime",
+          "page": "https://anime1.in/2026-xue-wang-lai-le-10028000"
+        },
+        {
+          "sample": "36.1",
+          "result": "failed",
+          "domain": "Swift.CancellationError",
+          "code": "1",
+          "message": "未能完成操作。（Swift.CancellationError错误1。）",
+          "run": "movie-download-cross-anime",
+          "page": "https://anime1.in/2026-xue-wang-lai-le-10028000"
+        },
+        {
+          "sample": "36.3",
+          "result": "source",
+          "delivery": "hls",
+          "host": "svip.feifei-play.com",
+          "duration": "0.0",
+          "run": "movie-download-remaining-short",
+          "page": "https://anime1.in/2026-xue-wang-lai-le-10028000"
+        },
+        {
+          "sample": "36.3",
+          "result": "timeout",
+          "run": "movie-download-remaining-short",
+          "page": "https://anime1.in/2026-xue-wang-lai-le-10028000"
+        },
+        {
+          "sample": "36.3",
+          "result": "failed",
+          "domain": "Swift.CancellationError",
+          "code": "1",
+          "message": "未能完成操作。（Swift.CancellationError错误1。）",
+          "run": "movie-download-remaining-short",
+          "page": "https://anime1.in/2026-xue-wang-lai-le-10028000"
+        },
+        {
+          "sample": "36.1",
+          "result": "source",
+          "delivery": "hls",
+          "host": "svip.feifei-play.com",
+          "duration": "0.0",
+          "run": "movie-download-short-regional",
+          "page": "https://anime1.in/2026-xue-wang-lai-le-10028000"
+        },
+        {
+          "sample": "36.1",
+          "result": "failed",
+          "domain": "Soulo.OfflineVideoConversionError",
+          "code": "0",
+          "message": "无法将此视频导出为 MP4。原文件已保留。",
+          "run": "movie-download-short-regional",
+          "page": "https://anime1.in/2026-xue-wang-lai-le-10028000"
+        }
+      ]
+    },
+    {
+      "id": "37",
+      "site": "次元城动画",
+      "category": "anime",
+      "url": "https://www.cycani.org/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.cycani.org",
+          "title": "次元城动画 - 在这里，探索全新追番体验",
+          "error": "",
+          "run": "movie-scan-entry-links-5"
+        }
+      ],
+      "status": "样本页未识别到可下载正片",
+      "samplePages": [
+        "https://www.cycani.org/anime/3925/play/1?from=cychub",
+        "https://www.cycani.org/"
+      ],
+      "tests": [
+        {
+          "sample": "37.2",
+          "result": "no-source",
+          "httpHost": "www.cycani.org",
+          "title": "次元城动画 - 在这里，探索全新追番体验",
+          "error": "",
+          "run": "movie-download-more-video-pages",
+          "page": "https://www.cycani.org/anime/3925/play/1?from=cychub"
+        },
+        {
+          "sample": "37.1",
+          "result": "no-source",
+          "httpHost": "www.cycani.org",
+          "title": "次元城动画 - 在这里，探索全新追番体验",
+          "error": "",
+          "run": "movie-scan-find-b",
+          "page": "https://www.cycani.org/"
+        }
+      ]
+    },
+    {
+      "id": "38",
+      "site": "trace.moe",
+      "category": "anime",
+      "url": "https://trace.moe/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "trace.moe",
+          "title": "Anime Scene Search Engine - trace.moe",
+          "error": "",
+          "run": "movie-scan-entry-links-5"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "39",
+      "site": "ACG.RIP",
+      "category": "anime",
+      "url": "https://acg.rip/",
+      "directHTTP": "000",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "acg.rip",
+          "title": "ACG.RIP",
+          "error": "",
+          "run": "movie-scan-entry-links-5"
+        }
+      ],
+      "status": "目录工具或索引，访问受限或超时",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "40",
+      "site": "蜜柑计划",
+      "category": "anime",
+      "url": "https://mikanani.me/",
+      "directHTTP": "000",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "mikanani.me",
+          "title": "蜜柑计划 - Mikan Project",
+          "error": "",
+          "run": "movie-scan-entry-links-5"
+        }
+      ],
+      "status": "目录工具或索引，访问受限或超时",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "41",
+      "site": "番组放送",
+      "category": "anime",
+      "url": "https://bgmlist.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "bgmlist.com",
+          "title": "每日放送 ",
+          "error": "",
+          "run": "movie-scan-missing-1"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "42",
+      "site": "Animex 动漫社",
+      "category": "anime",
+      "url": "https://www.animetox.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.animetox.com",
+          "title": "Animex动漫社 - 二次元及日本文化最速报",
+          "error": "",
+          "run": "movie-scan-missing-1"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "43",
+      "site": "西瓜卡通",
+      "category": "anime",
+      "url": "https://cn1.xgcartoon.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "cn1.xgcartoon.com",
+          "title": "西瓜卡通 - 免费高清动漫在线观看_日本新番与国产动画大全",
+          "error": "",
+          "run": "movie-scan-missing-1"
+        }
+      ],
+      "status": "下载或成品校验未通过",
+      "samplePages": [
+        "https://www.cnxgct.com/video/doupocangqiongnianfanguoyu-tiancantudou/hJAQn8npav.html",
+        "https://cn1.xgcartoon.com/detail/doupocangqiongnianfanguoyu-tiancantudou"
+      ],
+      "tests": [
+        {
+          "sample": "43.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "xgct-video.bzcdn.net",
+          "duration": "0.0",
+          "run": "movie-download-portable-check",
+          "page": "https://www.cnxgct.com/video/doupocangqiongnianfanguoyu-tiancantudou/hJAQn8npav.html"
+        },
+        {
+          "sample": "43.2",
+          "result": "failed",
+          "domain": "Soulo.WebResourceDownloadError",
+          "code": "0",
+          "message": "无法下载这个网页资源。",
+          "run": "movie-download-portable-check",
+          "page": "https://www.cnxgct.com/video/doupocangqiongnianfanguoyu-tiancantudou/hJAQn8npav.html"
+        },
+        {
+          "sample": "43.2",
+          "result": "source",
+          "delivery": "hls",
+          "host": "xgct-video.bzcdn.net",
+          "duration": "0.0",
+          "run": "movie-download-remaining-active",
+          "page": "https://www.cnxgct.com/video/doupocangqiongnianfanguoyu-tiancantudou/hJAQn8npav.html"
+        },
+        {
+          "sample": "43.2",
+          "result": "failed",
+          "domain": "Soulo.WebResourceDownloadError",
+          "code": "0",
+          "message": "无法下载这个网页资源。",
+          "run": "movie-download-remaining-active",
+          "page": "https://www.cnxgct.com/video/doupocangqiongnianfanguoyu-tiancantudou/hJAQn8npav.html"
+        },
+        {
+          "sample": "43.1",
+          "result": "no-source",
+          "httpHost": "cn1.xgcartoon.com",
+          "title": "《斗破苍穹年番（斗破苍穹年番·迦南学院）【国语】》全集免费在线观看_全221集_热血动漫 - 西瓜卡通",
+          "error": "",
+          "run": "movie-scan-find-b",
+          "page": "https://cn1.xgcartoon.com/detail/doupocangqiongnianfanguoyu-tiancantudou"
+        }
+      ]
+    },
+    {
+      "id": "44",
+      "site": "80s 电影",
+      "category": "search",
+      "url": "https://www.80sgod.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.80sgod.com",
+          "title": "80s电影网 - 高清手机电影迅雷下载_最新MP4电视剧磁力下载",
+          "error": "",
+          "run": "movie-scan-missing-1"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "45",
+      "site": "茶杯狐",
+      "category": "search",
+      "url": "https://cupfox.app/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "cupfox.app",
+          "title": "茶杯狐 - 片荒剧荒就来茶杯狐",
+          "error": "",
+          "run": "movie-scan-missing-2-final"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "46",
+      "site": "看剧 AI",
+      "category": "search",
+      "url": "https://kanju1.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "kanju1.com",
+          "title": "看剧AI - KANJU.AI",
+          "error": "",
+          "run": "movie-scan-missing-2-final"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "47",
+      "site": "影视搜",
+      "category": "search",
+      "url": "https://yingshi.xyz/",
+      "directHTTP": "000",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "",
+          "title": "",
+          "error": "未能找到使用指定主机名的服务器。",
+          "run": "movie-scan-missing-2-final"
+        }
+      ],
+      "status": "目录工具或索引，访问受限或超时",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "48",
+      "site": "搜剧 AI",
+      "category": "search",
+      "url": "https://souju.ai/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "souju.ai",
+          "title": "搜剧AI · 访问线路",
+          "error": "",
+          "run": "movie-scan-missing-2-final"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://bpzhe5.com/player/av_jJSFjzHkDwChWe-VglgZLd6jitxLwTWWpttts3iH43OMlaJZoCpotcVBqrW_mdhPRHzRWV7gWq6ayGg?from=%2F",
+        "https://souju.ai/"
+      ],
+      "tests": [
+        {
+          "sample": "48.2",
+          "result": "source",
+          "delivery": "direct",
+          "host": "p9-heycan-sign.byteimg.com",
+          "duration": "0.0",
+          "run": "movie-download-alt-players",
+          "page": "https://bpzhe5.com/player/av_jJSFjzHkDwChWe-VglgZLd6jitxLwTWWpttts3iH43OMlaJZoCpotcVBqrW_mdhPRHzRWV7gWq6ayGg?from=%2F"
+        },
+        {
+          "sample": "48.2",
+          "result": "saved",
+          "duration": "1414.04",
+          "expected": "0.0",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "485453347",
+          "run": "movie-download-alt-players",
+          "page": "https://bpzhe5.com/player/av_jJSFjzHkDwChWe-VglgZLd6jitxLwTWWpttts3iH43OMlaJZoCpotcVBqrW_mdhPRHzRWV7gWq6ayGg?from=%2F"
+        },
+        {
+          "sample": "48.1",
+          "result": "no-source",
+          "httpHost": "baipiaozhe4.com",
+          "title": "搜剧AI - souju.ai - AI影视搜索与内容发现",
+          "error": "",
+          "run": "movie-scan-find-c",
+          "page": "https://souju.ai/"
+        }
+      ]
+    },
+    {
+      "id": "49",
+      "site": "阿里小站",
+      "category": "cloud",
+      "url": "https://pan666.net/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "pan666.net",
+          "title": "登录 Panwiki - （原我的小站论坛）",
+          "error": "",
+          "run": "movie-scan-entry-links-7"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "50",
+      "site": "UP 云搜",
+      "category": "cloud",
+      "url": "https://www.upyunso.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.upyunso.com",
+          "title": "UP云搜 - 网盘资源搜索引擎 ",
+          "error": "",
+          "run": "movie-scan-entry-links-7"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "51",
+      "site": "小马盘",
+      "category": "cloud",
+      "url": "https://www.xiaomapan.com/#/main/search?restype=1",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.xiaomapan.com",
+          "title": "小马盘 - 网盘搜索引擎",
+          "error": "",
+          "run": "movie-scan-entry-links-7"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "52",
+      "site": "团长资源",
+      "category": "cloud",
+      "url": "https://t-rex.tzfile.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "t-rex.tzfile.com",
+          "title": "团长资源 - 影视聚集地",
+          "error": "",
+          "run": "movie-scan-entry-links-7"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "53",
+      "site": "深影译站",
+      "category": "subtitles",
+      "url": "https://sysub.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "sysub.com",
+          "title": "深影译站 – 与您共享全球影视经典",
+          "error": "",
+          "run": "movie-scan-entry-links-7"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "54",
+      "site": "找台词",
+      "category": "subtitles",
+      "url": "https://zhaotaici.cn/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "source",
+          "delivery": "direct",
+          "host": "zhaotaici.cn",
+          "duration": "0.0",
+          "run": "movie-scan-entry-links-7"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "55",
+      "site": "33 台词",
+      "category": "subtitles",
+      "url": "https://33.agilestudio.cn/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "33tc.net",
+          "title": "台词搜索与字幕语料库 ",
+          "error": "",
+          "run": "movie-scan-entry-links-7"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "56",
+      "site": "QuoDB",
+      "category": "subtitles",
+      "url": "https://www.quodb.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.quodb.com",
+          "title": "QuoDB ",
+          "error": "",
+          "run": "movie-scan-entry-links-7"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "57",
+      "site": "树屋经典影视",
+      "category": "subtitles",
+      "url": "https://treehousesub.com/forum.php",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "treehousesub.com",
+          "title": "树屋经典影视论坛-留住经典,不忘怀旧 - 手机版 - Powered by Discuz!",
+          "error": "",
+          "run": "movie-scan-entry-links-8"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "58",
+      "site": "射手网（伪）",
+      "category": "subtitles",
+      "url": "https://assrt.net/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "assrt.net",
+          "title": "首页 - 射手网(伪) - assrt.net - 字幕下载，字幕组，中文字幕，美剧字幕，英剧字幕，双语字幕，新番字幕",
+          "error": "",
+          "run": "movie-scan-entry-links-8"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "59",
+      "site": "影猫 MVCAT",
+      "category": "discovery",
+      "url": "https://www.mvcat.com/movie/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "",
+          "title": "",
+          "error": "无法访问",
+          "run": "movie-scan-entry-links-8"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "60",
+      "site": "巅峰剧单",
+      "category": "discovery",
+      "url": "https://best.i8k.tv/",
+      "directHTTP": "402",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "best.i8k.tv",
+          "title": "Deployment Paused",
+          "error": "",
+          "run": "movie-scan-entry-links-8"
+        }
+      ],
+      "status": "目录工具或索引，访问受限或超时",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "61",
+      "site": "烂番茄",
+      "category": "discovery",
+      "url": "https://www.rottentomatoes.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.rottentomatoes.com",
+          "title": "Rotten Tomatoes: Movies ",
+          "error": "",
+          "run": "movie-scan-entry-links-8"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "62",
+      "site": "Box Office Mojo",
+      "category": "discovery",
+      "url": "https://www.boxofficemojo.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.boxofficemojo.com",
+          "title": "Home - Box Office Mojo",
+          "error": "",
+          "run": "movie-scan-entry-links-8"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "63",
+      "site": "类似电影",
+      "category": "discovery",
+      "url": "https://leisidianying.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "timeout",
+          "run": "movie-scan-entry-links-8"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "64",
+      "site": "豆瓣电影",
+      "category": "discovery",
+      "url": "https://movie.douban.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "m.douban.com",
+          "title": "豆瓣电影",
+          "error": "",
+          "run": "movie-scan-entry-links-8"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "65",
+      "site": "时光电影榜",
+      "category": "discovery",
+      "url": "https://list.mtime.com/listIndex",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "list.mtime.com",
+          "title": "Mtime时光网 —— 榜单/片单",
+          "error": "",
+          "run": "movie-scan-entry-links-9"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "66",
+      "site": "预告片世界",
+      "category": "discovery",
+      "url": "https://www.6huo.com/",
+      "directHTTP": "000",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "",
+          "title": "",
+          "error": "安全连接失败，该网站可能不安全",
+          "run": "movie-scan-entry-links-9"
+        }
+      ],
+      "status": "目录工具或索引，访问受限或超时",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "67",
+      "site": "IMP Awards",
+      "category": "discovery",
+      "url": "https://www.impawards.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.impawards.com",
+          "title": "IMP Awards - All the Latest Movie Posters",
+          "error": "",
+          "run": "movie-scan-entry-links-9"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "68",
+      "site": "盗火线",
+      "category": "documentary",
+      "url": "https://dao-fire.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "timeout",
+          "run": "movie-scan-entry-links-9"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [
+        "https://docu-lib.com/movie/10943"
+      ],
+      "tests": [
+        {
+          "sample": "68.1",
+          "result": "no-source",
+          "httpHost": "docu-lib.com",
+          "title": "[其他]我们向上而行 2024 - 纪录片下载 - 纪录片数据库",
+          "error": "",
+          "run": "movie-scan-find-c",
+          "page": "https://docu-lib.com/movie/10943"
+        }
+      ]
+    },
+    {
+      "id": "69",
+      "site": "直播吧",
+      "category": "documentary",
+      "url": "https://www.zhibo8.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "timeout",
+          "run": "movie-scan-entry-links-9"
+        }
+      ],
+      "status": "保存并解码通过",
+      "samplePages": [
+        "https://www.zhibo8.com/zuqiu/2026/1112-090652b-svideo.htm"
+      ],
+      "tests": [
+        {
+          "sample": "69.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "vodapphs.duoduocdn.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-anime",
+          "page": "https://www.zhibo8.com/zuqiu/2026/1112-090652b-svideo.htm"
+        },
+        {
+          "sample": "69.1",
+          "result": "saved",
+          "duration": "40.79554875283447",
+          "expected": "40.79554875283447",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "946943",
+          "run": "movie-download-cross-anime",
+          "page": "https://www.zhibo8.com/zuqiu/2026/1112-090652b-svideo.htm"
+        },
+        {
+          "sample": "69.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "vodapphs.duoduocdn.com",
+          "duration": "0.0",
+          "run": "movie-download-cross-small-confirmed",
+          "page": "https://www.zhibo8.com/zuqiu/2026/1112-090652b-svideo.htm"
+        },
+        {
+          "sample": "69.1",
+          "result": "saved",
+          "duration": "40.79554875283447",
+          "expected": "40.79554875283447",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "946943",
+          "run": "movie-download-cross-small-confirmed",
+          "page": "https://www.zhibo8.com/zuqiu/2026/1112-090652b-svideo.htm"
+        },
+        {
+          "sample": "69.1",
+          "result": "source",
+          "delivery": "direct",
+          "host": "vodapphs.duoduocdn.com",
+          "duration": "0.0",
+          "run": "movie-download-short-regional",
+          "page": "https://www.zhibo8.com/zuqiu/2026/1112-090652b-svideo.htm"
+        },
+        {
+          "sample": "69.1",
+          "result": "saved",
+          "duration": "40.79554875283447",
+          "expected": "40.79554875283447",
+          "video": "1",
+          "audio": "1",
+          "format": "mp4",
+          "bytes": "946943",
+          "run": "movie-download-short-regional",
+          "page": "https://www.zhibo8.com/zuqiu/2026/1112-090652b-svideo.htm"
+        }
+      ]
+    },
+    {
+      "id": "70",
+      "site": "纪录片之家论坛",
+      "category": "documentary",
+      "url": "https://www.jlpzj.net/forum.php",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.jlpzj.net",
+          "title": "纪录片之家 - 手机版 - Powered by Discuz!",
+          "error": "",
+          "run": "movie-scan-entry-links-9"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    },
+    {
+      "id": "71",
+      "site": "纪录片之家",
+      "category": "documentary",
+      "url": "https://www.05jl.com/",
+      "directHTTP": "200",
+      "simulatorEntryChecks": [
+        {
+          "result": "no-source",
+          "httpHost": "www.05jl.com",
+          "title": "BBC纪录片大全_最新美剧下载 ",
+          "error": "",
+          "run": "movie-scan-entry-links-9"
+        }
+      ],
+      "status": "目录工具或索引，未发现站内正片",
+      "samplePages": [],
+      "tests": []
+    }
+  ],
+  "offlinePlaybackFollowUp": {
+    "date": "2026-11-25",
+    "runtime": "iOS 18.6 Simulator",
+    "method": "走普通页面和下载服务，确认下载记录完成，关闭网页后通过 Soulo 本地播放器验证画面、时钟和拖动。允许完整的 HLS 原文件。YouTube 使用已登录的模拟器。",
+    "samples": [
+      {
+        "site": "YouTube",
+        "videoID": "jNQXAC9IVRw",
+        "tests": [
+          {
+            "savedDurationSeconds": 19.063346354166665,
+            "expectedDurationSeconds": 19.0,
+            "decodedFrames": 12,
+            "format": "mp4",
+            "run": "youtube-offline-single"
+          },
+          {
+            "savedDurationSeconds": 19.063346354166665,
+            "expectedDurationSeconds": 19.0,
+            "decodedFrames": 11,
+            "format": "mp4",
+            "run": "youtube-offline-concurrent"
+          },
+          {
+            "savedDurationSeconds": 19.063346354166665,
+            "expectedDurationSeconds": null,
+            "decodedFrames": 11,
+            "format": "mp4",
+            "run": "youtube-search"
+          }
+        ],
+        "query": "Me at the zoo"
+      },
+      {
+        "site": "YouTube",
+        "videoID": "dQw4w9WgXcQ",
+        "tests": [
+          {
+            "savedDurationSeconds": 213.0,
+            "expectedDurationSeconds": 213.0,
+            "decodedFrames": 16,
+            "format": "mp4",
+            "run": "youtube-offline-concurrent"
+          }
+        ]
+      },
+      {
+        "site": "YouTube",
+        "videoID": "YYmac0mBM3w",
+        "tests": [
+          {
+            "savedDurationSeconds": 64.38834635416667,
+            "expectedDurationSeconds": 64.0,
+            "decodedFrames": 18,
+            "format": "mp4",
+            "run": "youtube-original"
+          }
+        ],
+        "query": "女人心里有鬼",
+        "selection": "点击标题含「有鬼」的公开搜索结果。未确认与早先用户截图中的视频为同一条。"
+      },
+      {
+        "id": "12",
+        "site": "哔哩哔哩",
+        "videoID": "BV1cf4y1h7Q6",
+        "tests": [
+          {
+            "savedDurationSeconds": 42.687666666666665,
+            "expectedDurationSeconds": 42.644,
+            "decodedFrames": 18,
+            "format": "mp4",
+            "run": "search-offline"
+          }
+        ]
+      },
+      {
+        "id": "12",
+        "site": "哔哩哔哩",
+        "videoID": "BV1bFyzzQEWp",
+        "tests": [
+          {
+            "savedDurationSeconds": 628.288,
+            "expectedDurationSeconds": 628.25,
+            "decodedFrames": 17,
+            "format": "mp4",
+            "run": "replay-bili"
+          }
+        ]
+      },
+      {
+        "id": "13",
+        "site": "CCTV 在线",
+        "page": "https://tv.cctv.com/2025/02/23/VIDEf455H2PPYdxvc3Iy8tPC250223.shtml",
+        "tests": [
+          {
+            "savedDurationSeconds": 1619.2,
+            "expectedDurationSeconds": 1619.2,
+            "decodedFrames": 17,
+            "format": "mp4",
+            "run": "replay-cctv"
+          }
+        ]
+      }
+    ],
+    "youtubeConcurrency": {
+      "run": "youtube-offline-concurrent",
+      "simultaneous": 2,
+      "pausedAndResumed": true,
+      "removedOriginViews": true,
+      "unavailableExample": {
+        "id": "BaW_jenozKc",
+        "sitePlayerStatus": "ERROR",
+        "mediaOffered": false
+      }
+    },
+    "crossSite": {
+      "run": "search-play",
+      "peakActive": 4,
+      "pausedAndResumedTransport": "background",
+      "cohortTimedOut": true,
+      "cctvAndBilibiliRetestedIndependently": true
+    },
+    "searchEntries": [
+      {
+        "id": "44",
+        "query": "80s测试短片",
+        "result": "搜到并打开短片页。站点提供迅雷链接，链接内的 dl74.80s.im 在直连测试中无法解析。"
+      },
+      {
+        "id": "45",
+        "query": "科幻",
+        "result": "打开「经典科幻电影推荐」片单，页面没有视频播放器或下载链接。"
+      },
+      {
+        "id": "46",
+        "query": "海底小纵队",
+        "result": "进入搜索结果并点击播放。默认线路在观测窗内停在约 82%，备用线路走分片下载时在 99% 仍未完成。",
+        "hosts": [
+          "play.modujx12.com",
+          "cdn.yzzy32-play.com"
+        ],
+        "defaultManifestDurationSeconds": 754.96
+      },
+      {
+        "id": "47",
+        "result": "访问源站时 DNS 未能解析，搜索未运行。"
+      },
+      {
+        "id": "48",
+        "query": "猫和老鼠 第1集",
+        "result": "进入搜索结果并点击播放。jisuzy 一线完整保存 141054990 字节的 soulohls，独立重开未起播。另一线路下载完成前的保存校验报错，搜索入口未通过完整验收。",
+        "firstManifestDurationSeconds": 1252.167,
+        "hosts": [
+          "vv.jisuzyv.com",
+          "v6.wsyzym3u8.com"
+        ]
+      },
+      {
+        "id": "20",
+        "query": "海底小纵队",
+        "result": "搜索有第三方聚合结果，点击所选第一季后未获得可下载的播放地址。"
+      },
+      {
+        "id": "50",
+        "query": "Big Buck Bunny",
+        "result": "提交搜索，观察到搜索历史更新，未取得可直接下载的播放结果。"
+      },
+      {
+        "id": "51",
+        "query": "Big Buck Bunny",
+        "result": "返回网盘索引。未取得匿名可直接下载并播放的文件。"
+      }
+    ],
+    "regression": [
+      {
+        "test": "iOS 18.6 本地回归",
+        "run": "offline-regression-18",
+        "cases": {
+          "testClosingWebViewResolvesPageConfirm": "passed",
+          "testEncryptedHLSExportsOfflineMP4WithEveryVideoFrameAndOriginalPreserved": "passed",
+          "testPrivateAuthenticatedEncryptedHLSDownloadFinishesAndPlaysOffline": "passed"
+        }
+      },
+      {
+        "test": "iOS 27.2 本地回归",
+        "run": "offline-regression-27",
+        "cases": {
+          "testAuthenticatedFMP4ByteRangesAndSeparateAudioExportOffline": "passed",
+          "testEncryptedHLSExportsOfflineMP4WithEveryVideoFrameAndOriginalPreserved": "passed",
+          "testLocalHLSBundlePlaysThroughSouloPlayer": "failed",
+          "testPrivateAuthenticatedEncryptedHLSDownloadFinishesAndPlaysOffline": "passed"
+        }
+      }
+    ],
+    "observedFailures": [
+      "一轮混合测试在报告下载超时后退出，日志显示 freed pointer was not the last allocation。该轮保存的 CCTV 和哔哩哔哩文件已另起模拟器测试通过离线播放。",
+      "另一次搜索退出时，WebKit 报告 JavaScript confirm 的完成回调没有调用。加入页面切换或销毁时的取消回调。",
+      "搜索站点的播放源会随线路变化。出现源站问题或缺少完整播放证据的条目仍待验收。"
+    ],
+    "finalBuild": {
+      "buildForTesting": "passed",
+      "iOS18.6": {
+        "run": "verified-regression-18",
+        "passed": [
+          "关闭带确认框的网页时回传取消",
+          "哔哩哔哩 43 秒视频完整下载及离线播放",
+          "带加密 HLS 分片保存及离线播放",
+          "加密 HLS 导出 MP4，保留原文件"
+        ],
+        "youtubeSearchRetest": "verified-youtube-18"
+      },
+      "iOS27.2": {
+        "run": "verified-local-27",
+        "result": "本地 HLS 能起播，第二次拖动后未继续解码。"
+      },
+      "productionChange": "修复网页 JavaScript 对话框随页面关闭时遗漏完成回调的问题。未能稳定验证的 HLS 试改已撤回。"
+    }
+  },
+  "hlsRepairFollowUp": {
+    "date": "2026-11-26",
+    "baseline": {
+      "kanjuAt99Percent": "现场复现。189 个分片均已到齐，自动转 MP4 进入四段重编码，验收超时后仍未产出。",
+      "kanjuAt82Percent": "从上轮下载记录找回同一公开播放地址。源清单为 212 段的完整点播，含三处 EXT-X-DISCONTINUITY。",
+      "soujuOfflinePlayback": "复用上轮保存完成后无法起播所用的 CDN，通过实际搜索重新下载同一条视频。"
+    },
+    "changes": [
+      "检测到有片段切换标记的点播时，使用现有的分片下载流程保留完整的播放清单。",
+      "下载收尾只自动封装可直接转换的内容。需要重编码时保留完整 HLS，手动 MP4 导出功能照常支持重编码。",
+      "Soulo 播放器直接通过本地资源服务解码下载好的 HLS，系统播放器选项仍可使用。"
+    ],
+    "liveIOS18_6Samples": [
+      {
+        "site": "看剧 AI",
+        "case": "46-normal-followup",
+        "origin": "cdn.yzzy32-play.com",
+        "format": "hls",
+        "downloadedBytes": 72256615,
+        "durationSeconds": 753.853332,
+        "expectedDurationSeconds": 753.853,
+        "playbackDecoder": "ExtendedPlaybackDecoder",
+        "result": "完整下载、离线起播、中段和接近末尾拖动验证通过",
+        "method": "搜索「海底小纵队」，点击播放，走普通下载入口"
+      },
+      {
+        "site": "看剧 AI",
+        "case": "46-original-cdn",
+        "origin": "play.modujx12.com",
+        "format": "hls",
+        "downloadedBytes": 89629450,
+        "durationSeconds": 754.96,
+        "expectedDurationSeconds": 754.96,
+        "playbackDecoder": "ExtendedPlaybackDecoder",
+        "result": "完整下载、离线起播、中段和接近末尾拖动验证通过",
+        "method": "固定上轮卡在约 82% 的原播放源，离线回放通过"
+      },
+      {
+        "site": "搜剧 AI",
+        "case": "48-normal-followup",
+        "origin": "vv.jisuzyv.com",
+        "format": "soulohls",
+        "downloadedBytes": 141054990,
+        "durationSeconds": 1252.169828,
+        "expectedDurationSeconds": 1252.166,
+        "playbackDecoder": "ExtendedPlaybackDecoder",
+        "result": "完整下载、离线起播、中段和接近末尾拖动验证通过",
+        "method": "搜索「猫和老鼠 第1集」，点击播放，走普通下载入口"
+      }
+    ],
+    "regressionIOS18_6": {
+      "testCachedHLSFallbackSavesMP4FromLocalSegments": "passed",
+      "testClosingWebViewResolvesPageConfirm": "passed",
+      "testEncryptedHLSFirstOpenReopenAndSeekWorkAfterOriginStops": "passed",
+      "testHLSOfflineExportPreservesSectionsAcrossVideoFormatChanges": "passed",
+      "testLocalHLSBundlePlaysThroughSouloPlayer": "passed",
+      "testPrivateAuthenticatedEncryptedHLSDownloadFinishesAndPlaysOffline": "passed"
+    },
+    "regressionIOS27_2": {
+      "testCachedHLSFallbackSavesMP4FromLocalSegments": "passed",
+      "testEncryptedHLSFirstOpenReopenAndSeekWorkAfterOriginStops": "passed",
+      "testHLSOfflineExportPreservesSectionsAcrossVideoFormatChanges": "passed",
+      "testLocalHLSBundlePlaysThroughSouloPlayer": "passed"
+    },
+    "controlSamples": [
+      {
+        "site": "哔哩哔哩",
+        "case": "12-bili",
+        "origin": "cn-sccd-ct-02-07.bilivideo.com",
+        "format": "mp4",
+        "downloadedBytes": 17061508,
+        "durationSeconds": 628.288,
+        "expectedDurationSeconds": 628.25,
+        "playbackDecoder": "ExtendedPlaybackDecoder",
+        "result": "完整下载、离线起播、中段和接近末尾拖动验证通过"
+      },
+      {
+        "site": "CCTV 在线",
+        "case": "13-cctv",
+        "origin": "hls.cntv.lxdns.com",
+        "format": "mp4",
+        "downloadedBytes": 91495395,
+        "durationSeconds": 1619.2,
+        "expectedDurationSeconds": 1619.2,
+        "playbackDecoder": "ExtendedPlaybackDecoder",
+        "result": "完整下载、离线起播、中段和接近末尾拖动验证通过"
+      }
+    ],
+    "site80s": {
+      "source": "https://www.80sgod.com/video/list",
+      "checked": 9,
+      "downloadHostResolutionFailures": 9,
+      "observedHosts": [
+        "dl159.80s.im",
+        "dl38.80s.im",
+        "dl12.80s.im",
+        "dl08.80s.im",
+        "dl74.80s.im",
+        "dl76.80s.la"
+      ],
+      "alternateDownloadLinksFoundOnThreeCheckedPages": 0,
+      "result": "短片页面可打开，当前网络无法解析这批短片公布的下载主机，没有可验收的成品。"
+    }
+  },
+  "videoVerificationRecount": {
+    "date": "2026-11-26",
+    "scope": "目录中的 71 个入口，以每个入口至少一条完整样本计算",
+    "fullDownloadAndSouloOfflinePlayback": [
+      {
+        "id": "12",
+        "site": "哔哩哔哩"
+      },
+      {
+        "id": "13",
+        "site": "CCTV 在线"
+      },
+      {
+        "id": "17",
+        "site": "芒果 TV"
+      },
+      {
+        "id": "18",
+        "site": "央视纪实"
+      },
+      {
+        "id": "46",
+        "site": "看剧 AI"
+      },
+      {
+        "id": "48",
+        "site": "搜剧 AI"
+      },
+      {
+        "id": "69",
+        "site": "直播吧"
+      }
+    ],
+    "fullDownloadAndLocalVideoDecoding": [
+      {
+        "id": "02",
+        "site": "4K 在线"
+      },
+      {
+        "id": "03",
+        "site": "麦田影院"
+      },
+      {
+        "id": "08",
+        "site": "金牌影院"
+      },
+      {
+        "id": "12",
+        "site": "哔哩哔哩"
+      },
+      {
+        "id": "13",
+        "site": "CCTV 在线"
+      },
+      {
+        "id": "14",
+        "site": "腾讯视频"
+      },
+      {
+        "id": "15",
+        "site": "爱奇艺"
+      },
+      {
+        "id": "17",
+        "site": "芒果 TV"
+      },
+      {
+        "id": "18",
+        "site": "央视纪实"
+      },
+      {
+        "id": "22",
+        "site": "FreeOK"
+      },
+      {
+        "id": "32",
+        "site": "韩娱网"
+      },
+      {
+        "id": "33",
+        "site": "日娱观察所"
+      },
+      {
+        "id": "46",
+        "site": "看剧 AI"
+      },
+      {
+        "id": "48",
+        "site": "搜剧 AI"
+      },
+      {
+        "id": "69",
+        "site": "直播吧"
+      }
+    ],
+    "savedWithoutPlaybackOrFrameDecodeVerification": [
+      {
+        "id": "01",
+        "site": "片吧影视"
+      }
+    ],
+    "counts": {
+      "souloPlaybackEntries": 7,
+      "souloPlaybackSitesAfterMergingCCTV": 6,
+      "decodedEntries": 15,
+      "decodedSitesAfterMergingCCTV": 14,
+      "fullySavedEntries": 16
+    },
+    "latestSampleObservations": {
+      "腾讯视频": [
+        {
+          "run": "video-samples",
+          "result": "no-source"
+        },
+        {
+          "run": "tencent-retry",
+          "result": "no-source"
+        }
+      ],
+      "芒果 TV": [
+        {
+          "run": "video-samples",
+          "result": "离线播放和拖动通过",
+          "format": "mp4",
+          "durationSeconds": 300.08000000000004
+        }
+      ],
+      "央视纪实": [
+        {
+          "run": "video-samples",
+          "result": "离线播放和拖动通过",
+          "format": "mp4",
+          "durationSeconds": 324.24
+        }
+      ],
+      "直播吧": [
+        {
+          "run": "video-samples",
+          "result": "离线播放和拖动通过",
+          "format": "mp4",
+          "durationSeconds": 40.79700680272109
+        }
+      ],
+      "爱奇艺": [
+        {
+          "run": "iqiyi-recheck",
+          "result": "本轮所选成品比源节目短，未计为全片通过",
+          "durationSeconds": 33.32,
+          "expectedDurationSeconds": 361.56
+        }
+      ]
+    },
+    "youtube": {
+      "outsideDirectory": true,
+      "passedVideoCount": 3
+    },
+    "appBuild": "扩展设置菜单改动后的模拟器构建"
+  },
+  "downloadRepairFollowUp": {
+    "date": "2026-11-26",
+    "runtime": "iOS 18.6 模拟器",
+    "sourceFindings": {
+      "大米星球": "此前超时的两个原片源是 HLS 点播，约 26 分钟和 168 分钟，分别含 780 和 3357 个分片。代表性样本可持续写入。此前的超时只反映验收观察窗口内未完成。",
+      "西瓜卡通": "分片曾返回 HTTP 429 和 Retry-After。默认到 720p 的线路约 1415.76 秒，1080p 及以上均约 6739.983 秒。已停止错误线路测试。原播放页及备用网址一度未捕获清单。复用同一页面先前捕获的片源验证了完整下载和离线播放；最后一次原网页扫描重新识别到片源。"
+    },
+    "changes": [
+      "分片下载遵守源站 Retry-After，限流后同一来源错开请求，并限制自动重试次数。",
+      "带多个清晰度的 HLS 跳过与默认线路时长不符的清晰度，选用时长匹配的较高清线路。",
+      "长 HLS 清单下载的界面进度按最多每 200 毫秒批量更新，全部分片写入后发布结尾进度。"
+    ],
+    "liveOfflinePlayback": [
+      {
+        "site": "大米星球",
+        "run": "trace",
+        "case": "dami-old",
+        "page": "https://www.dm154.top/vodplay/5083-5-1.html",
+        "format": "hls",
+        "bytes": 307963617,
+        "durationSeconds": 1567.943,
+        "expectedDurationSeconds": 1567.94,
+        "decoder": "ExtendedPlaybackDecoder",
+        "result": "完整保存后，用 Soulo 离线起播，并在中段和接近末尾各拖动一次"
+      },
+      {
+        "site": "大米星球",
+        "run": "trace",
+        "case": "dami-short",
+        "page": "https://www.dm154.top/vodplay/150579-5-1.html",
+        "format": "mp4",
+        "bytes": 31386118,
+        "durationSeconds": 336.84000000000003,
+        "expectedDurationSeconds": 336.76,
+        "decoder": "ExtendedPlaybackDecoder",
+        "result": "完整保存后，用 Soulo 离线起播，并在中段和接近末尾各拖动一次"
+      },
+      {
+        "site": "西瓜卡通",
+        "run": "xigua-resumed",
+        "case": "xigua",
+        "page": "https://www.cnxgct.com/video/doupocangqiongnianfanguoyu-tiancantudou/hJAQn8npav.html",
+        "format": "mp4",
+        "bytes": 221915528,
+        "durationSeconds": 1415.8706666666667,
+        "expectedDurationSeconds": 1415.76,
+        "decoder": "ExtendedPlaybackDecoder",
+        "result": "完整保存后，用 Soulo 离线起播，并在中段和接近末尾各拖动一次"
+      },
+      {
+        "site": "大米星球",
+        "run": "fixed / regression-final",
+        "case": "dami-main",
+        "page": "https://www.dm154.top/vodplay/418822-1-1.html",
+        "format": "hls",
+        "bytes": 1978641631,
+        "durationSeconds": 10067.6,
+        "expectedDurationSeconds": 10067.6,
+        "result": "保存完整长片后重开同一份本地文件，离线起播、中段和末尾拖动通过"
+      }
+    ],
+    "xiguaResume": {
+      "interruption": "切换网络时暂停模拟器。原验收观察窗口在暂停期间到期。",
+      "offlineBundleCheckpointSegments": 131,
+      "verifiedAgainstSelectedVariant": true,
+      "selectedBandwidth": 1000000,
+      "totalSegments": 354,
+      "note": "复用归档分片属于验收操作，正式下载代码没有添加跨进程断点恢复。"
+    },
+    "finalPageScan": "原网页 WebKit 复测识别到 xgct-video.bzcdn.net 的 HLS 播放源",
+    "confirmedFullDownloadsInDirectory": 18,
+    "userConfirmedDownloads": [
+      {
+        "id": "36",
+        "site": "Anime1",
+        "result": "用户实测可下载，具体样本与离线播放待独立验证"
+      },
+      {
+        "id": "25",
+        "site": "威视 TV",
+        "result": "用户实测可下载，具体样本与离线播放待独立验证"
+      },
+      {
+        "id": "06",
+        "site": "光速影视",
+        "result": "用户实测可下载，具体样本与离线播放待独立验证"
+      },
+      {
+        "id": "21",
+        "site": "柯南影视",
+        "result": "用户实测可下载，具体样本与离线播放待独立验证"
+      }
+    ],
+    "remaining45": {
+      "noOnSiteDownloadableFeatureSample": [
+        {
+          "id": "20",
+          "site": "茶杯狐影视",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "24",
+          "site": "影猫の仓库",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "26",
+          "site": "6V 电影",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "27",
+          "site": "磁力熊",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "28",
+          "site": "CHAOSPACE",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "29",
+          "site": "人人电影网",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "30",
+          "site": "比特大雄",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "31",
+          "site": "追新番",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "38",
+          "site": "trace.moe",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "41",
+          "site": "番组放送",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "42",
+          "site": "Animex 动漫社",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "45",
+          "site": "茶杯狐",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "49",
+          "site": "阿里小站",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "50",
+          "site": "UP 云搜",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "51",
+          "site": "小马盘",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "52",
+          "site": "团长资源",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "53",
+          "site": "深影译站",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "54",
+          "site": "找台词",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "55",
+          "site": "33 台词",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "56",
+          "site": "QuoDB",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "57",
+          "site": "树屋经典影视",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "58",
+          "site": "射手网（伪）",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "59",
+          "site": "影猫 MVCAT",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "61",
+          "site": "烂番茄",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "62",
+          "site": "Box Office Mojo",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "63",
+          "site": "类似电影",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "64",
+          "site": "豆瓣电影",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "65",
+          "site": "时光电影榜",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "67",
+          "site": "IMP Awards",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "68",
+          "site": "盗火线",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "70",
+          "site": "纪录片之家论坛",
+          "status": "目录工具或索引，未发现站内正片"
+        },
+        {
+          "id": "71",
+          "site": "纪录片之家",
+          "status": "目录工具或索引，未发现站内正片"
+        }
+      ],
+      "indexEntryUnreachableOrTimedOut": [
+        {
+          "id": "39",
+          "site": "ACG.RIP",
+          "status": "目录工具或索引，访问受限或超时"
+        },
+        {
+          "id": "40",
+          "site": "蜜柑计划",
+          "status": "目录工具或索引，访问受限或超时"
+        },
+        {
+          "id": "47",
+          "site": "影视搜",
+          "status": "目录工具或索引，访问受限或超时"
+        },
+        {
+          "id": "60",
+          "site": "巅峰剧单",
+          "status": "目录工具或索引，访问受限或超时"
+        },
+        {
+          "id": "66",
+          "site": "预告片世界",
+          "status": "目录工具或索引，访问受限或超时"
+        }
+      ],
+      "playbackEntryRestrictedOrNoDownloadableSourceFound": [
+        {
+          "id": "07",
+          "site": "CINEFOX",
+          "status": "播放页要求登录"
+        },
+        {
+          "id": "09",
+          "site": "厂长资源",
+          "status": "源站拒绝访问"
+        },
+        {
+          "id": "10",
+          "site": "Netflix",
+          "status": "访问受限，会员正片未验证"
+        },
+        {
+          "id": "11",
+          "site": "Disney+",
+          "status": "地区限制"
+        },
+        {
+          "id": "16",
+          "site": "Apple TV",
+          "status": "首页仅发现公开宣传片，会员正片未验证"
+        },
+        {
+          "id": "23",
+          "site": "看片狂人",
+          "status": "样本页未识别到可下载正片"
+        },
+        {
+          "id": "34",
+          "site": "在线之家",
+          "status": "样本页未识别到可下载正片"
+        },
+        {
+          "id": "37",
+          "site": "次元城动画",
+          "status": "样本页未识别到可下载正片"
+        }
+      ]
+    },
+    "regression": {
+      "passedCases": [
+        "testAuthenticatedHLSCancelRemovesPartialFilesAndRejectsErrorPages",
+        "testAuthenticatedHLSHonorsOriginRetryAfterForManifestAndSegments",
+        "testHLSDownloadChoosesBestVariantWithMatchingProgramLength",
+        "testImplicitAESIVAndHLSDiscontinuityExportWithoutLosingFrames",
+        "testLocalHLSBundlePlaysThroughSouloPlayer",
+        "testMP4WithInconsistentRangeValidatorsRetriesAsOneBackgroundDownload",
+        "testNativeBackgroundHLSPlaysFromDownloadedSegmentsAndCompletes",
+        "testPreviouslySavedMoviePlaysOffline",
+        "testPrivateAuthenticatedEncryptedHLSDownloadFinishesAndPlaysOffline",
+        "testPrivateAuthenticatedHLSPlaysAcrossPauseResumeAndCompletes",
+        "testAuthenticatedFMP4ByteRangesAndSeparateAudioExportOffline",
+        "testEncryptedHLSFirstOpenReopenAndSeekWorkAfterOriginStops"
+      ],
+      "beforeAndAfterBaselineIssues": [
+        "iOS 18.6 上默认样本的边下边播两项在修改前后均失败。使用项目原有的视频分片样本，两项均通过。",
+        "iOS 18.6 的分离音轨 fMP4 离线播放样本在修改前后均失败。iOS 27.2 的分离音轨导出与离线打开相关回归通过。"
+      ],
+      "failedCases": []
+    }
+  }
+}

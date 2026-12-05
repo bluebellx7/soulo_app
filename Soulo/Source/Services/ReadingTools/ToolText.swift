@@ -7,7 +7,7 @@ enum ToolText {
         "files": "library_files_tab", "bookshelf": "library_books_tab",
         "done": "done", "cancel": "cancel", "retry": "retry", "search": "search",
         "share": "share", "delete_files": "delete", "pause": "pause",
-        "loading": "loading", "copied": "copied"
+        "loading": "loading", "copied": "copied", "web_video_history": "web_video_history"
     ]
 
     static func text(_ key: String) -> String {

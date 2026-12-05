@@ -12,6 +12,8 @@
 "no_results" = "Немає результатів";
 "clipboard_detected" = "Виявлено вміст буфера обміну";
 "clipboard_tap_to_search" = "Натисніть Пошук, щоб використовувати буфер обміну";
+"clipboard_prompt" = "Підказка буфера обміну";
+"clipboard_prompt_description" = "Показує підказку для пошуку на початковому екрані, коли в буфері обміну з’являється новий вміст.";
 "region_china" = "Китай";
 "region_international" = "Міжнародний";
 "region_japan" = "Японія";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Дублювати вкладку";
 "tab_open_new" = "Відкрити в новій вкладці";
 "popup_open_current_tab" = "Відкрити в поточній вкладці";
+"browser_link_opening" = "Відкривання посилань";
+"browser_link_opening_website" = "За правилами сайту";
 "find_in_page" = "Знайти на сторінці";
 "desktop_mode" = "Режим робочого столу";
 "mobile_mode" = "Мобільний режим";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Заблоковані сайти";
 "extension_diagnostics" = "Сумісність";
 "extension_review_access" = "Виберіть дозволи та сайти, доступні цьому розширенню.";
+"extension_run_in_private" = "Запускати у приватному режимі";
+"extension_run_in_private_help" = "Якщо ввімкнено, розширення може отримувати доступ до приватних вкладок відповідно до своїх дозволів.";
 "extension_limit_commands" = "Клавіатурні скорочення розширень недоступні в iOS.";
 "extension_limit_notifications" = "Сповіщення відображаються, але події натискання й закриття не підтримуються.";
 "extension_limit_offscreen" = "На позаекранні документи поширюються обмеження iOS; деякі функції можуть бути недоступні.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Очищати історію при виході";
 "privacy_clear_browsing_on_exit_desc" = "Видаляти відвідані сторінки при переході у фон або повторному запуску. Пошукові запити зберігаються.";
+
+"website_history_title" = "Історія браузера";
+"web_video_history" = "Історія відтворення";
+"web_video_history_clear_all" = "Очистити всю історію відтворення";
+"web_video_history_empty" = "Немає переглянутих відео";
+"web_video_history_open_original" = "Відкрити вихідну сторінку";
+"web_video_history_record_inline" = "Записувати відтворення поза повноекранним режимом";

@@ -22,6 +22,7 @@ Soulo 是一款 iOS 多平台搜索浏览器。输入一次关键词，即可在
 
 - SwiftUI、WKWebView、Core Data；最低 iOS 16.0，旧版 SwiftData 数据自动迁移。
 - `project.yml` 是工程配置源文件。使用 XcodeGen 重新生成 `Soulo.xcodeproj`，不要只改生成的工程设置。
+- 自定义市场（搜索平台）的接口约定见 [docs/CUSTOM_MARKET_CONTRACT.md](docs/CUSTOM_MARKET_CONTRACT.md)，本地验收步骤见 [docs/qa/2026-11-27-custom-market-acceptance.md](docs/qa/2026-11-27-custom-market-acceptance.md)。
 - 第三方播放和下载依赖位于 `ThirdParty/`；使用和构建说明见各目录 README，许可证见 App 内与资源声明。
 
 ```sh

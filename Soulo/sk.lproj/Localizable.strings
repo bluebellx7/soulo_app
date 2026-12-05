@@ -12,6 +12,8 @@
 "no_results" = "Žiadne výsledky";
 "clipboard_detected" = "Zistil sa obsah schránky";
 "clipboard_tap_to_search" = "Klepnutím na Hľadať použite schránku";
+"clipboard_prompt" = "Upozornenie na schránku";
+"clipboard_prompt_description" = "Pri zistení nového obsahu schránky zobrazí na úvodnej obrazovke návrh na vyhľadávanie.";
 "region_china" = "Čína";
 "region_international" = "International";
 "region_japan" = "Japonsko";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Duplikovať kartu";
 "tab_open_new" = "Otvoriť na novej karte";
 "popup_open_current_tab" = "Otvoriť na aktuálnej karte";
+"browser_link_opening" = "Otváranie odkazov";
+"browser_link_opening_website" = "Podľa webu";
 "find_in_page" = "Nájsť na stránke";
 "desktop_mode" = "Režim pracovnej plochy";
 "mobile_mode" = "Mobilný režim";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Blokované weby";
 "extension_diagnostics" = "Kompatibilita";
 "extension_review_access" = "Vyberte oprávnenia a weby, ku ktorým má toto rozšírenie prístup.";
+"extension_run_in_private" = "Spustiť v režime súkromia";
+"extension_run_in_private_help" = "Po zapnutí má rozšírenie prístup k súkromným kartám v rozsahu svojich oprávnení.";
 "extension_limit_commands" = "Klávesové skratky rozšírení nie sú v iOS dostupné.";
 "extension_limit_notifications" = "Upozornenia možno zobraziť, ale udalosti kliknutia a zatvorenia nie sú podporované.";
 "extension_limit_offscreen" = "Dokumenty mimo obrazovky podliehajú obmedzeniam iOS; niektoré funkcie nemusia byť dostupné.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Pri ukončení vymazať históriu";
 "privacy_clear_browsing_on_exit_desc" = "Pri prechode na pozadie alebo novom spustení vymaže navštívené stránky. Hľadané výrazy zostanú.";
+
+"website_history_title" = "História prehliadania";
+"web_video_history" = "História prehrávania";
+"web_video_history_clear_all" = "Vymazať celú históriu prehrávania";
+"web_video_history_empty" = "Žiadne prehrané videá";
+"web_video_history_open_original" = "Otvoriť pôvodnú stránku";
+"web_video_history_record_inline" = "Zaznamenávať prehrávanie mimo celej obrazovky";

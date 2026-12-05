@@ -1,2 +1,7 @@
-Corrigimos a mudança de grupo na pesquisa rápida do ecrã inicial e reduzimos os pedidos inesperados para colar conteúdo em páginas Web.
-Toque numa plataforma de pesquisa no ecrã inicial para começar a pesquisar de imediato. Melhorámos as transferências de vídeo, a transição para ecrã inteiro e a resposta da barra de endereço ao toque.
+Agora pode limpar todo o histórico de reprodução de vídeos com um toque.
+
+Adicionámos o histórico de reprodução de vídeos. Continue a ver a partir do ponto onde parou ou abra a página original. Melhorámos os títulos dos vídeos e os nomes dos ficheiros descarregados.
+
+Acompanhe os descarregamentos no ecrã bloqueado e na Dynamic Island. Corrigimos um erro que podia fechar a aplicação ao exportar vídeos HLS de grandes dimensões para MP4.
+
+Ao mudar de episódio, a reprodução do episódio atual é imediatamente colocada em pausa e o leitor indica que o novo episódio está a carregar.

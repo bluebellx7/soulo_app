@@ -1,2 +1,7 @@
-Vi har rettet gruppeskift i hurtigsøgning på startsiden og reduceret antallet af uventede spørgsmål om at indsætte indhold på websider.
-Tryk på en søgeplatform på startskærmen for at søge med det samme. Videodownloads, overgangen til fuld skærm og adresselinjens reaktion på tryk er forbedret.
+Du kan nu rydde hele afspilningshistorikken for videoer med ét tryk.
+
+Vi har tilføjet en afspilningshistorik for videoer. Fortsæt, hvor du slap, eller åbn den oprindelige side. Vi har forbedret videotitler og navne på downloadede filer.
+
+Følg dine downloads på låseskærmen og i Dynamic Island. Vi har rettet en fejl, der kunne få appen til at lukke ved eksport af store HLS-videoer til MP4.
+
+Når du skifter afsnit, sættes det aktuelle afsnit straks på pause, og afspilleren viser, at det nye indlæses.

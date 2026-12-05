@@ -157,6 +157,7 @@
 "manual_ad_footer" = "يتم حفظ القواعد على هذا الجهاز وتتبع Ad Block والقائمة المسموح بها للموقع. قم باستعادة عنصر هنا لإزالة القاعدة الخاصة به.";
 "manual_ad_error" = "لا يمكن حفظ المنطقة. ربما تغيرت. حاول وضع علامة عليه مرة أخرى.";
 "extension_builtin_tools" = "أدوات مدمجة";
+"extensions_reorder" = "إعادة ترتيب الإضافات";
 "reader_builtin_description" = "قم بالتشغيل للوصول إلى Reader من أوامر البرنامج النصي على صفحات الويب.";
 "show_top_tab_bar" = "إظهار شريط علامات التبويب العلوي";
 "top_tab_bar_hint" = "يظهر فقط عند فتح أكثر من علامة تبويب واحدة.";
@@ -321,6 +322,7 @@
 "image_view_full" = "عرض الصورة";
 "video_tools" = "أدوات الفيديو";
 "episodes" = "الحلقات";
+"video_next_episode" = "الحلقة التالية";
 "episodes_source" = "المصدر";
 "episodes_ascending" = "تصاعدي";
 "episodes_descending" = "تنازلي";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "قم بإلغاء تحديد الكل";
 "torrent_peers" = "%d أقرانهم";
 "torrent_peer_counts" = "متصلون %d/%d · موزّعون %d";
+"torrent_speed_hint" = "قد يكون تنزيل BT بطيئًا أو يتوقف مؤقتًا أثناء البحث عن أقران أو عند قلة المصادر أو وجود قيود على الرفع أو الشبكة.";
 "torrent_duplicate" = "هذا السيل موجود بالفعل في التنزيلات.";
 "torrent_task_limit" = "قم بإزالة بعض سجلات التنزيل قبل إضافة المزيد من المهام.";
 "torrent_save_error" = "غير قادر على حفظ المهمة. تحقق من مساحة التخزين المتاحة وحاول مرة أخرى.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "قوة التمويه";
 
 "home_quick_search_guide" = "أدخل كلمة مفتاحية على الشاشة الرئيسية، واختر منصة، ثم اضغط على زر البحث في لوحة المفاتيح.";
-"auto_hide_platform_bar_hint" = "يُخفى الشريط عند فتح موقع خارج مجموعة المنصات الحالية، ويظهر مجددًا عند العودة إلى منصة في المجموعة.";
+"auto_hide_platform_bar_hint" = "يُخفى الشريط عند فتح موقع غير مدرج في «مواقع لا يُخفى فيها الشريط»، ويظهر مجددًا عند العودة إلى موقع في القائمة.";
+"platform_bar_never_hide_on" = "مواقع لا يُخفى فيها الشريط";
+"platform_bar_search_engines" = "محركات البحث";
+"platform_bar_add_domain" = "إضافة نطاق";
+"platform_bar_domain_invalid" = "أدخل نطاقًا صالحًا، مثل example.com.";
 
 "ad_subscription_add" = "إضافة قائمة تصفية";
 "ad_subscription_name" = "الاسم";
@@ -638,3 +645,5 @@
 "music_queue" = "قائمة التشغيل";
 "music_previous_track" = "المقطع السابق";
 "music_next_track" = "المقطع التالي";
+"video_skip_hls_ads" = "تصفية إعلانات M3U8 أثناء الفيديو";
+"video_skip_hls_ads_desc" = "تخطَّ الفواصل الإعلانية التي يتعرّف عليها مشغّل Soulo.";

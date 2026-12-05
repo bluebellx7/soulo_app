@@ -56,6 +56,11 @@ import WebKit
         return parts.url
     }
 
+    func dataURL(for value: String) async -> String? {
+        guard let image = await image(for: value), let data = image.pngData() else { return nil }
+        return "data:image/png;base64," + data.base64EncodedString()
+    }
+
     func image(for value: String) async -> UIImage? {
         guard let key = Self.iconURL(for: value) else { return nil }
         if let entry = images.object(forKey: key as NSURL), entry.expires > now() { return entry.image }

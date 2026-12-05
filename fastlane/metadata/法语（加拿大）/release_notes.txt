@@ -1,2 +1,7 @@
-Nous avons corrigé le changement de groupe dans la recherche rapide de l’accueil et réduit les demandes de collage inattendues sur les pages Web.
-Touchez une plateforme sur l’écran d’accueil pour lancer la recherche immédiatement. Nous avons amélioré le téléchargement des vidéos, le passage en plein écran et la réponse de la barre d’adresse au toucher.
+Effacez tout l’historique de lecture des vidéos d’un seul geste.
+
+L’historique de lecture des vidéos est maintenant disponible. Reprenez le visionnement là où vous l’avez laissé ou ouvrez la page d’origine. Nous avons amélioré les titres des vidéos et les noms des fichiers téléchargés.
+
+Suivez vos téléchargements sur l’écran verrouillé et dans la Dynamic Island. Correction d’un plantage qui pouvait survenir lors de l’exportation de vidéos HLS volumineuses en MP4.
+
+Lorsque vous changez d’épisode, la lecture de l’épisode en cours se met aussitôt en pause et le lecteur indique que le nouvel épisode est en cours de chargement.

@@ -292,7 +292,9 @@ struct WebEpisodePickerView: View {
         }
         if let media = episode.directMediaResource {
             selectedEpisodeURL = episode.url
-            selectedMedia = media
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { selectedMedia = media }
             return
         }
         var request = URLRequest(url: episode.url)

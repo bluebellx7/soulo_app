@@ -120,7 +120,7 @@ final class RefinementUITests: XCTestCase {
         screenshot(app, "iPad-after-opening-independent-window")
     }
 
-    func testReadingListFromBookmarksKeepsTheFileToolbarTitleVisible() throws {
+    func testFilesShowLibraryTitleAndBookmarksKeepManagementMenu() throws {
         let app = launch(); defer { app.terminate() }
         app.open(try XCTUnwrap(URL(string: "soulo://files")))
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
@@ -128,9 +128,8 @@ final class RefinementUITests: XCTestCase {
         screenshot(app, "file-toolbar-with-library-title")
         app.buttons["library.section.bookmarks"].tap()
         app.buttons["favorites.manage"].tap()
-        let readingList = app.buttons["Reading list"].firstMatch
-        XCTAssertTrue(readingList.waitForExistence(timeout: 5)); readingList.tap()
-        XCTAssertTrue(app.navigationBars["Reading list"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["New Folder"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Reading list"].exists)
     }
 
     func testTabSearchAndSiteGroupRenameAndPinKeepTheOverviewOpen() async throws {

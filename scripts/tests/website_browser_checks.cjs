@@ -18,6 +18,7 @@ async function main() {
     const context = await browser.newContext({viewport: {width: 1440, height: 1000}, locale: 'zh-CN', colorScheme: 'light', permissions: ['clipboard-read','clipboard-write']});
     // Local QA must not send production analytics pageviews.
     await context.route('https://hm.baidu.com/**', route => route.abort());
+    await context.route('https://api2.dkluge.com/api/soulo/custom-market/v1/works?**', route => route.fulfill({json:{items:[]}}));
     context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
     const page = await context.newPage();
     await page.goto(base+'/movies.html');
@@ -166,9 +167,11 @@ async function main() {
       assert.equal(await visible(), data.sites.length);
       assert.match(await page.locator('#results-meta').innerText(), kind === 'reading' ? /阅读网站/ : /音乐网站/);
       await page.evaluate(async () => {
-        const images = [...document.querySelectorAll('.site-mark img')];
-        images.forEach(image => { image.loading = 'eager'; });
-        await Promise.all(images.map(image => image.decode()));
+        await Promise.all([...document.querySelectorAll('.site-mark img')].map(image => {
+          const icon = new Image();
+          icon.src = image.src;
+          return icon.decode();
+        }));
       });
       await page.locator('#movie-search').fill(domain);
       assert.equal(await visible(), 1);
@@ -182,7 +185,7 @@ async function main() {
       assert.equal(await visible(), 1);
       await page.locator('#language-toggle').click();
       assert.equal(await page.locator('.movie-card:visible h3').innerText(), data.sites.find(site => site.id === first).name_en);
-      assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 7);
+      assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 6);
       await page.locator('[data-favorite="'+first+'"]').click();
       assert.equal(await visible(), 0);
       assert.match(await page.locator('#empty-description').innerText(), kind === 'reading' ? /reading list/ : /listening list/);
@@ -208,6 +211,7 @@ async function main() {
     await page.locator('[data-favorite="gequbao"]').click();
     await page.goto(base+'/');
     assert.equal(await page.locator('.nav-links a[href="#features"]').count(), 0);
+    assert.equal(await page.locator('.nav-links a[href="custom-market.html"]').innerText(), '自定义市场');
     assert.equal(await page.locator('.nav-links a[href="movies.html"]').count(), 1);
     assert.equal(await page.locator('.nav-links a[href="resources.html"]').count(), 1);
     assert.equal(await page.locator('.nav-links a[href="stocks.html"]').count(), 1);
@@ -255,10 +259,20 @@ async function main() {
     const archive = await page.request.get(base+'/'+download);
     assert.ok(archive.ok());
     assert.equal((await archive.body()).subarray(0, 4).toString('hex'), '504b0304');
+    await page.goto(base+'/');
+    await page.locator('.nav-links a[href="custom-market.html"]').click();
+    await page.waitForURL('**/custom-market.html');
+    assert.equal(await page.locator('.nav-links a[aria-current="page"]').getAttribute('href'), 'custom-market.html');
+    await page.goto(base+'/');
+    await page.locator('.sources-link a').click();
+    await page.waitForURL('**/custom-market.html?module=platform');
+    await page.locator('.market-source-card').first().waitFor();
+    assert.equal(await page.locator('.market-source-card').count(), sourceCount);
+
     for (const width of [320, 360, 390, 768, 1024, 1081, 1280]) {
       await page.setViewportSize({width, height: 900});
       let homeNavigation;
-      for (const file of ['', 'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html', 'sources.html', 'privacy.html', 'extensions.html']) {
+      for (const file of ['', 'custom-market.html', 'market-publish.html', 'market-submissions.html', 'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html', 'sources.html', 'privacy.html', 'extensions.html']) {
         await page.goto(base+'/'+file);
         const dimensions = await page.evaluate(() => ({viewport:innerWidth, content:document.documentElement.scrollWidth}));
         assert.ok(dimensions.content <= dimensions.viewport, `${file || 'index.html'} overflows at ${width}px: ${dimensions.content}`);
@@ -273,28 +287,31 @@ async function main() {
         });
         if (!file) homeNavigation = navigation;
         else assert.deepEqual(navigation, homeNavigation, `Navigation differs on ${file} at ${width}px`);
-        assert.deepEqual((await page.locator('[data-shared-nav] .nav-links a').allTextContents()).map(s => s.trim()), ['Sources','Movies','Resources','Reading','Music','Stocks','Soulo Extensions']);
+        assert.deepEqual((await page.locator('[data-shared-nav] .nav-links a').allTextContents()).map(s => s.trim()), ['Custom Market','Movies','Resources','Reading','Music','Stocks']);
         assert.equal(await page.locator('#language-toggle').innerText(), '中文');
-        assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 7);
-        const tools = page.locator('.footer-links a[href="https://www.dkluge.com/zh/bag"]');
-        assert.equal(await tools.getAttribute('target'), '_blank');
-        assert.match(await tools.getAttribute('rel'), /noopener/);
-        const extensions = page.locator('.nav-links a[href="extensions.html"]');
+        assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 6);
+        if (await page.locator('.site-footer').count()) {
+          assert.equal(await page.locator('.footer-links a[href="custom-market.html"]').count(), 1);
+          const tools = page.locator('.footer-links a[href="https://www.dkluge.com/zh/bag"]');
+          assert.equal(await tools.getAttribute('target'), '_blank');
+          assert.match(await tools.getAttribute('rel'), /noopener/);
+        }
+        const market = page.locator('.nav-links a[href="custom-market.html"]');
         const toggle = page.locator('.nav-menu-toggle');
         if (width <= 1080) {
           assert.equal(await page.locator('.nav-links').isVisible(), false);
           await toggle.click();
           assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-          assert.ok(await extensions.isVisible());
+          assert.ok(await market.isVisible());
           await page.keyboard.press('Escape');
           assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
           assert.equal(await toggle.evaluate(e => e === document.activeElement), true);
           await toggle.click();
-          await page.locator('main h1').click();
+          await page.locator('main h1').first().click();
           assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
         } else {
           assert.equal(await toggle.isVisible(), false);
-          assert.ok(await extensions.isVisible());
+          assert.ok(await market.isVisible());
         }
       }
     }
@@ -319,7 +336,7 @@ async function main() {
       await plain.setViewportSize({width: 390, height: 844});
       await plain.goto(base+'/'+kind+'.html');
       assert.equal(await plain.locator('.movie-card:visible').count(), data.sites.length);
-      assert.equal(await plain.locator('.nav-links a:visible').count(), 7);
+      assert.equal(await plain.locator('.nav-links a:visible').count(), 6);
       assert.equal(await plain.locator('.nav-menu-toggle').isVisible(), false);
     }
     const unavailableClipboard = await browser.newContext();

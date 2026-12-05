@@ -5,7 +5,9 @@ import SwiftUI
 struct SouloWidgetBundle: WidgetBundle {
     var body: some Widget {
         SouloFilesWidget()
+        SouloCustomWidget()
         if #available(iOSApplicationExtension 16.1, *) { SouloLiveActivity() }
+        if #available(iOSApplicationExtension 16.2, *) { SouloDownloadLiveActivity() }
         if #available(iOSApplicationExtension 18.0, *) {
             SouloSearchControl()
             SouloPrivateSearchControl()

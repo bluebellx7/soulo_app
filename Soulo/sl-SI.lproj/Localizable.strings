@@ -12,6 +12,8 @@
 "no_results" = "Ni rezultatov";
 "clipboard_detected" = "Zaznana vsebina odložišča";
 "clipboard_tap_to_search" = "Tapnite Iskanje za uporabo odložišča";
+"clipboard_prompt" = "Namig odložišča";
+"clipboard_prompt_description" = "Na začetnem zaslonu prikaže namig za iskanje, ko zazna novo vsebino odložišča.";
 "region_china" = "Kitajska";
 "region_international" = "Mednarodni";
 "region_japan" = "Japonska";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Podvojeni zavihek";
 "tab_open_new" = "Odpri v novem zavihku";
 "popup_open_current_tab" = "Odpri v trenutnem zavihku";
+"browser_link_opening" = "Odpiranje povezav";
+"browser_link_opening_website" = "Po nastavitvah spletnega mesta";
 "find_in_page" = "Najdi na strani";
 "desktop_mode" = "Namizni način";
 "mobile_mode" = "Mobilni način";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Blokirana spletna mesta";
 "extension_diagnostics" = "Združljivost";
 "extension_review_access" = "Izberite dovoljenja in spletna mesta, do katerih lahko dostopa ta razširitev.";
+"extension_run_in_private" = "Zaženi v zasebnem brskanju";
+"extension_run_in_private_help" = "Ko je možnost vklopljena, lahko razširitev dostopa do zasebnih zavihkov v skladu s svojimi dovoljenji.";
 "extension_limit_commands" = "Bližnjice na tipkovnici za razširitve v sistemu iOS niso na voljo.";
 "extension_limit_notifications" = "Obvestila je mogoče prikazati, dogodki klika in zapiranja pa niso podprti.";
 "extension_limit_offscreen" = "Za dokumente zunaj zaslona veljajo omejitve sistema iOS; nekatere funkcije morda niso na voljo.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Počisti zgodovino ob izhodu";
 "privacy_clear_browsing_on_exit_desc" = "Počisti obiskane strani ob prehodu v ozadje ali ponovnem zagonu. Ohrani iskalne izraze.";
+
+"website_history_title" = "Zgodovina brskanja";
+"web_video_history" = "Zgodovina predvajanja";
+"web_video_history_clear_all" = "Počisti celotno zgodovino predvajanja";
+"web_video_history_empty" = "Ni predvajanih videoposnetkov";
+"web_video_history_open_original" = "Odpri izvirno stran";
+"web_video_history_record_inline" = "Beleži predvajanje zunaj celozaslonskega načina";

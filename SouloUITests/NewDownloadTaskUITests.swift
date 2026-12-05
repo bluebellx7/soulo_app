@@ -73,6 +73,41 @@ extension NewDownloadTaskUITests {
     }
 
     @MainActor
+    func testTorrentLinkUsesTheOriginalResponseAndOpensFileSelection() async throws {
+        continueAfterFailure = false
+        let filename = "bt-" + UUID().uuidString + ".txt"
+        let checksum = Data(Insecure.SHA1.hash(data: Data("hello".utf8)))
+        let metadata = Data("d4:infod6:lengthi5e4:name\(filename.utf8.count):\(filename)12:piece lengthi16384e6:pieces20:".utf8)
+            + checksum + Data("ee".utf8)
+        let page = Data("""
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <a href="/download?id=sample">Get torrent</a>
+        """.utf8)
+        let server = try DownloadPlaybackHTTPFixture(
+            files: ["/index.html": page, "/download": metadata],
+            responseHeaders: ["/download": ["Content-Type": "text/plain", "Content-Disposition": "inline; filename=sample.torrent"]]
+        )
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "en-US", "-privacy_https_upgrade_enabled", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        var route = URLComponents()
+        route.scheme = "soulo"
+        route.host = "open"
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("index.html").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        let link = app.webViews.links["Get torrent"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 12), app.debugDescription)
+        link.tap()
+        XCTAssertTrue(app.buttons["torrent.file.0"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Choose files to download"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["torrent.speed.hint"].firstMatch.exists)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/download" }.count, 1)
+    }
+
+    @MainActor
     func testTorrentURLShowsFilesWithoutStartingPayloadAndCanBeRemoved() async throws {
         continueAfterFailure = false
         func bencode(_ value: Any) -> Data {
@@ -113,8 +148,12 @@ extension NewDownloadTaskUITests {
         XCTAssertTrue(start.isHittable)
         XCTAssertEqual(start.frame.minY, originalFrame.minY, accuracy: 2, "Download stays fixed while the list scrolls")
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "torrent-file-selection"; shot.lifetime = .keepAlways; add(shot)
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Cancel"].firstMatch.tap()
+        let detailBar = app.navigationBars["Torrent Download"]
+        XCTAssertTrue(detailBar.exists, app.debugDescription)
+        detailBar.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.5)).tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), app.debugDescription)
+        cancel.tap()
         let row = app.cells.containing(.staticText, identifier: String(name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
         row.swipeLeft(); app.buttons["Delete"].firstMatch.tap()

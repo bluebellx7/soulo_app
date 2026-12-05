@@ -157,6 +157,7 @@
 "manual_ad_footer" = "या डिव्हाइसवर नियम सेव्ह केले आहेत आणि जाहिरात ब्लॉक आणि साइट अनुमत सूचीचे अनुसरण करा. नियम काढून टाकण्यासाठी आयटम येथे पुनर्संचयित करा.";
 "manual_ad_error" = "क्षेत्र वाचवता आले नाही. त्यात बदल झाला असेल. पुन्हा चिन्हांकित करण्याचा प्रयत्न करा.";
 "extension_builtin_tools" = "अंगभूत साधने";
+"extensions_reorder" = "एक्स्टेंशनचा क्रम बदला";
 "reader_builtin_description" = "वेबपृष्ठांवर स्क्रिप्ट कमांड्समधून रीडरमध्ये प्रवेश करण्यासाठी चालू करा.";
 "show_top_tab_bar" = "शीर्ष टॅब बार दर्शवा";
 "top_tab_bar_hint" = "एकापेक्षा जास्त टॅब उघडे असतानाच दिसतात.";
@@ -321,6 +322,7 @@
 "image_view_full" = "प्रतिमा पहा";
 "video_tools" = "व्हिडिओ साधने";
 "episodes" = "भाग";
+"video_next_episode" = "पुढचा भाग";
 "episodes_source" = "स्त्रोत";
 "episodes_ascending" = "चढत्या";
 "episodes_descending" = "उतरत्या";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "सर्वांची निवड रद्द करा";
 "torrent_peers" = "%d समवयस्क";
 "torrent_peer_counts" = "जोडलेले %d/%d · सीड %d";
+"torrent_speed_hint" = "पीअर शोधताना, सीड कमी असताना किंवा अपलोड अथवा नेटवर्कवर मर्यादा असल्यास BT डाउनलोड हळू होऊ शकते किंवा थांबू शकते.";
 "torrent_duplicate" = "हा जोराचा प्रवाह आधीपासून डाउनलोडमध्ये आहे.";
 "torrent_task_limit" = "अधिक कार्ये जोडण्यापूर्वी काही डाउनलोड रेकॉर्ड काढा.";
 "torrent_save_error" = "कार्य जतन करण्यात अक्षम. उपलब्ध स्टोरेज तपासा आणि पुन्हा प्रयत्न करा.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "धूसरपणाची तीव्रता";
 
 "home_quick_search_guide" = "मुख्य स्क्रीनवर शोधशब्द लिहा, प्लॅटफॉर्म निवडा आणि कीबोर्डवरील शोधा बटण दाबा.";
-"auto_hide_platform_bar_hint" = "सध्याच्या प्लॅटफॉर्म गटाबाहेरील साइटवर बार लपतो. गटातील एखाद्या प्लॅटफॉर्मवर परतल्यावर बार पुन्हा दिसतो.";
+"auto_hide_platform_bar_hint" = "“जिथे लपवू नये अशा साइट” मध्ये नसलेल्या साइटवर बार लपतो आणि यादीतील साइटवर पुन्हा दिसतो.";
+"platform_bar_never_hide_on" = "जिथे लपवू नये अशा साइट";
+"platform_bar_search_engines" = "सर्च इंजिन";
+"platform_bar_add_domain" = "डोमेन जोडा";
+"platform_bar_domain_invalid" = "example.com सारखे वैध डोमेन प्रविष्ट करा.";
 
 "ad_subscription_add" = "फिल्टर यादी जोडा";
 "ad_subscription_name" = "नाव";
@@ -638,3 +645,5 @@
 "music_queue" = "प्लेलिस्ट";
 "music_previous_track" = "मागील गाणे";
 "music_next_track" = "पुढील गाणे";
+"video_skip_hls_ads" = "M3U8 मधल्या जाहिराती फिल्टर करा";
+"video_skip_hls_ads_desc" = "Soulo प्लेअरने ओळखलेले जाहिरात ब्रेक वगळा.";

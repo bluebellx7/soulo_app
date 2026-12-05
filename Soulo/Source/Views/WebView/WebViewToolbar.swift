@@ -143,7 +143,7 @@ enum BrowserAddressDisplay {
 }
 
 struct WebViewToolbar: View {
-    private enum MoreMenuPage { case main, siteInformation, pageTools }
+    private enum MoreMenuPage { case main, siteInformation, pageTools, scriptsAndExtensions }
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -152,17 +152,19 @@ struct WebViewToolbar: View {
     @ObservedObject private var webAppearance = WebAppearanceService.shared
     @ObservedObject private var toolbarConfiguration = BrowserToolbarConfigurationService.shared
     @ObservedObject private var extensionService = BrowserExtensionService.shared
+    @ObservedObject private var externalBrowser = ExternalBrowserService.shared
     @AppStorage(AppConstants.StorageKeys.isIncognito) private var isIncognito = false
     @AppStorage(AppConstants.StorageKeys.selectedLanguage) private var appLanguage = AppConstants.preferredLanguageCode()
-    @AppStorage("builtin_reader_enabled") private var readerEnabled = false
     @State private var showSiteInformation = false
     @State private var pendingSiteAction: (() -> Void)?
     @State private var showZoomControls = false
+    @State private var showWebsiteZoomSettings = false
     @State private var showMediaRateControls = false
     @State private var isChangingMediaRate = false
     @State private var showMoreMenu = false
     @State private var showPlatformMenu = false
     @State private var showExtensionGrid = false
+    @State private var expandedScriptGroups: Set<UUID> = []
     @State private var pendingAuxiliaryAction: (() -> Void)?
     @State private var presentPlatformsAfterKeyboard = false
     @State private var presentSiteInformationAfterKeyboard = false
@@ -182,9 +184,10 @@ struct WebViewToolbar: View {
     var onSetPrivateMode: ((Bool) -> Void)?
     var onManageAdBlock: (() -> Void)?
     var onShowLibrary: (() -> Void)?
-    var onOpenLibrarySection: ((LibrarySection) -> Void)?
+    var onOpenLibrary: ((LibraryDestination) -> Void)?
     var onWiFiTransfer: (() -> Void)?
     var onShowExtensions: (() -> Void)?
+    var onReorderExtensions: (() -> Void)?
     var onGoHome: (() -> Void)?
     var onNewTab: (() -> Void)?
     var onEditAddress: (() -> Void)?
@@ -203,7 +206,6 @@ struct WebViewToolbar: View {
     @State private var pageAvailability = WebPageToolsAvailability()
     @State private var webMediaRate = 1.0
     var onTranslatePage: (() -> Void)?
-    var onSummarizePage: (() -> Void)?
     var onMoreMenuPresentationChange: ((Bool) -> Void)?
     var showsOnlyMore: Bool = false
     var onRestoreToolbar: (() -> Void)?
@@ -216,6 +218,17 @@ struct WebViewToolbar: View {
             // must keep working after the More button is removed from its slots.
             .sheet(isPresented: $showZoomControls) {
                 persistentZoomPanel
+                    .sheet(isPresented: $showWebsiteZoomSettings) {
+                        NavigationStack {
+                            WebsiteZoomSettingsView()
+                                .toolbar {
+                                    ToolbarItem(placement: .confirmationAction) {
+                                        Button(ToolText.text("done")) { showWebsiteZoomSettings = false }
+                                    }
+                                }
+                        }
+                        .appPresentationAppearance()
+                    }
                     .appPresentationAppearance()
                     .presentationDetents([.height(190)])
                     .presentationDragIndicator(.visible)
@@ -229,6 +242,7 @@ struct WebViewToolbar: View {
                     .compatiblePresentationBackground(.ultraThinMaterial)
             }
             .task(id: showMoreMenu || showMediaRateControls) { await updateVisiblePageTools() }
+            .task(id: showMoreMenu) { externalBrowser.refreshDefaultStatus() }
             .onCompatibleChange(of: viewModel.currentURL) { _, _ in
                 pageAvailability = .init(); webMediaRate = 1; showMediaRateControls = false
             }
@@ -248,13 +262,14 @@ struct WebViewToolbar: View {
                 auxiliaryPopoverContent
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                menuKeyboardVisible = true; showMoreMenu = false; showPlatformMenu = false
+                menuKeyboardVisible = true
+                // A script prompt can be presented from the panel itself.
+                guard !viewModel.isPresentingJavaScriptDialog else { return }
+                showMoreMenu = false; showPlatformMenu = false
                 showSiteInformation = false; showExtensionGrid = false
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-                guard menuKeyboardVisible || presentMenuAfterKeyboard || presentPlatformsAfterKeyboard
-                        || presentSiteInformationAfterKeyboard || presentExtensionsAfterKeyboard else { return }
-                menuKeyboardVisible = false; showMoreMenu = false; showPlatformMenu = false
+                menuKeyboardVisible = false
                 if presentExtensionsAfterKeyboard {
                     presentExtensionsAfterKeyboard = false
                     DispatchQueue.main.async { showExtensionGrid = true }
@@ -284,10 +299,10 @@ struct WebViewToolbar: View {
 
     private var auxiliaryPopoverContent: AnyView {
         if showExtensionGrid {
-            return AnyView(extensionGridPanel
+            return AnyView(scriptsAndExtensionsPanel(showsBack: false)
                 .background(MoreMenuDismissalObserver(onDismiss: completeAuxiliaryAction))
                 .compatiblePopoverAdaptation()
-                .compatiblePresentationBackground(.ultraThinMaterial)
+                .compatiblePresentationBackground(.regularMaterial)
                 .compatiblePresentationCornerRadius(26))
         }
         if showSiteInformation { return AnyView(siteInformationPanel) }
@@ -335,6 +350,7 @@ struct WebViewToolbar: View {
     }
 
     private func presentExtensions() {
+        expandedScriptGroups.removeAll()
         presentSiteInformationAfterKeyboard = false; presentPlatformsAfterKeyboard = false; presentMenuAfterKeyboard = false
         if menuKeyboardVisible {
             presentExtensionsAfterKeyboard = true
@@ -608,7 +624,7 @@ struct WebViewToolbar: View {
         activeColor: UIColor = AppTheme.uiAccent
     ) -> some View {
         Label {
-            Text(LanguageManager.shared.localizedString(key))
+            Text(key == "open_in_default_browser" ? externalBrowser.openTitle : LanguageManager.shared.localizedString(key))
                 .foregroundStyle(.primary)
         } icon: {
             menuIcon(systemImage, isActive: isActive, activeColor: activeColor)
@@ -699,7 +715,7 @@ struct WebViewToolbar: View {
         AnyView(moreMenuLauncher
             .compatiblePopover(isPresented: $showMoreMenu, attachmentAnchor: .rect(.bounds),
                 arrowEdge: .bottom,
-                tracksSourceView: true, usesAppAppearance: true, backgroundColor: .systemBackground) {
+                tracksSourceView: true, usesAppAppearance: true, usesSystemMaterial: true) {
                 moreMenuPopoverContent
             }
             .accessibilityIdentifier(isFullscreen ? "fullscreen.handle" : "browser.more")
@@ -710,6 +726,8 @@ struct WebViewToolbar: View {
         let panel: AnyView
         if moreMenuPage == .siteInformation {
             panel = AnyView(siteInformationPanel)
+        } else if moreMenuPage == .scriptsAndExtensions {
+            panel = AnyView(scriptsAndExtensionsPanel(showsBack: true))
         } else {
             let content = moreMenuPage == .pageTools ? AnyView(pageToolsPanel) : AnyView(moreMenuPanel)
             panel = AnyView(ViewThatFits(in: .vertical) {
@@ -782,14 +800,7 @@ struct WebViewToolbar: View {
 
             pageToolsMenu
 
-            if !webExtensionActionItems.isEmpty {
-                moreMenuDivider
-                webExtensionActionStrip
-            }
-
-            if readerCommandAvailable || !viewModel.userScriptMenuCommands.isEmpty {
-                userScriptCommandsMenu
-            }
+            addOnShortcuts
 
             moreMenuDivider
             moreMenuShortcutGrid
@@ -894,9 +905,6 @@ struct WebViewToolbar: View {
             }
             moreMenuActionRow("resource_inspector_title", systemImage: "dot.radiowaves.left.and.right", isEnabled: onInspectResources != nil) { onInspectResources?() }
             moreMenuActionRow("web_capture", systemImage: "camera.viewfinder", isEnabled: onCapturePage != nil) { onCapturePage?() }
-            moreMenuActionRow("summarize", systemImage: "text.alignleft",
-                              isEnabled: onSummarizePage != nil && ["http", "https"].contains(viewModel.currentURL?.scheme?.lowercased() ?? "")) { onSummarizePage?() }
-                .accessibilityIdentifier("browser.page-summary")
 
             moreMenuDivider
             moreMenuActionRow("userscripts", systemImage: "puzzlepiece.extension", isEnabled: onShowExtensions != nil) { onShowExtensions?() }
@@ -909,109 +917,239 @@ struct WebViewToolbar: View {
     }
 
     private var readerCommandAvailable: Bool {
-        readerEnabled && onReadArticle != nil && viewModel.webView != nil
-            && ["http", "https"].contains(viewModel.currentURL?.scheme?.lowercased() ?? "")
+        onReadArticle != nil && viewModel.webView != nil
+            && siteUserScripts.contains { $0.namespace == BuiltInUserScripts.readerNamespace }
     }
 
-    private var userScriptCommandsMenu: some View {
-        Menu {
-            if readerCommandAvailable {
-                Button { performMoreMenuAction { onReadArticle?() } } label: {
-                    Label {
-                        Text(ToolText.text("reader_mode"))
-                    } icon: {
-                        menuIcon("doc.text", isActive: nil, activeColor: .label)
-                    }
-                }
-                .accessibilityIdentifier("browser.reader-command")
-            }
-            ForEach(viewModel.userScriptMenuCommands) { command in
-                Button {
-                    performMoreMenuAction {
-                        viewModel.executeUserScriptMenuCommand(command)
-                    }
-                } label: {
-                    Label {
-                        VStack(alignment: .leading) {
-                            Text(command.title)
-                            Text(command.scriptName)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        menuIcon(
-                            "chevron.left.forwardslash.chevron.right",
-                            isActive: nil,
-                            activeColor: AppTheme.uiAccent
-                        )
-                    }
-                }
-            }
-        } label: {
-            moreMenuRowLabel(
-                "userscript_commands",
-                systemImage: "play.square.stack",
-                showsDisclosure: true
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("browser.moreMenu.scriptCommands")
-    }
-
-    private var webExtensionActionItems: [(record: WebExtensionRecord, action: WebExtensionActionPresentation)] {
+    private var activeWebExtensions: [WebExtensionRecord] {
         _ = extensionActionRevision
-        return extensionService.webExtensions.compactMap { record in
-            guard record.isEnabled,
-                  let action = extensionService.webExtensionAction(for: record.id) else { return nil }
-            return (record, action)
+        return extensionService.webExtensions.filter { record in
+            record.isEnabled && (!isIncognito || extensionService.webExtensionAllowsPrivateBrowsing(record))
         }
     }
 
-    private var extensionGridPanel: some View {
-        let enabled = isIncognito ? [] : extensionService.webExtensions.filter(\.isEnabled)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(LanguageManager.shared.localizedString("extensions"))
-                    .font(.headline)
-                Spacer()
+    private var webExtensionActionItems: [(record: WebExtensionRecord, action: WebExtensionActionPresentation?, fallback: (() -> Void)?)] {
+        activeWebExtensions.compactMap { record in
+            let action = extensionService.webExtensionAction(for: record.id)
+            let fallback: (() -> Void)?
+            if let tabManager, extensionService.hasWebExtensionOptions(record.id) {
+                fallback = { extensionService.openWebExtensionOptions(record.id, in: tabManager) }
+            } else if isIncognito, let onShowExtensions, extensionService.webExtensionDeclaresOptions(record.id) {
+                // In private tabs, options-only extensions such as Simple Gesture open the installed list.
+                // https://microsoftedge.microsoft.com/addons/detail/simple-gesture/hfhdokhgdkcaebhjdblfgafnimchimkd
+                fallback = onShowExtensions
+            } else {
+                fallback = nil
+            }
+            guard action != nil || fallback != nil else { return nil }
+            return (record, action, fallback)
+        }
+    }
+
+    private var siteUserScripts: [UserScriptRecord] {
+        guard !isIncognito else { return [] }
+        let running = Set(viewModel.userScriptMenuCommands.map(\.scriptID))
+        return extensionService.userScripts.filter { script in
+            guard script.isEnabled, script.allowsNormalTabs, script.hasResolvedRequirements else { return false }
+            if running.contains(script.id) { return true }
+            guard let url = viewModel.committedPageURL else { return false }
+            return UserScriptURLMatcher.matches(url: url, patterns: script.matchPatterns)
+                && !UserScriptURLMatcher.matches(url: url, patterns: script.excludePatterns ?? [])
+        }
+    }
+
+    private func scriptsAndExtensionsPanel(showsBack: Bool) -> some View {
+        let enabled = activeWebExtensions
+        let scripts = siteUserScripts
+        let grouped = Dictionary(grouping: viewModel.userScriptMenuCommands, by: \.scriptID)
+        let availableWidth = viewModel.webView?.window?.bounds.width ?? 390
+        let panelWidth = min(360, availableWidth - 22)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                if showsBack {
+                    Button { moreMenuPage = .main } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(width: 32, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ToolText.text("browser_back"))
+                    .accessibilityIdentifier("browser.moreMenu.scriptsAndExtensions.back")
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(LanguageManager.shared.localizedString("userscripts")).font(.headline)
+                    if let host = viewModel.committedPageURL?.host {
+                        Text(host).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
                 if let onShowExtensions {
-                    Button(AppLocalization.string("extension_manage")) { dismissExtensionGrid(perform: onShowExtensions) }
+                    Button(AppLocalization.string("extension_manage")) { performAddonPanelAction(onShowExtensions) }
                         .font(.subheadline.weight(.semibold))
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("browser.extensionGrid.manage")
                 }
             }
-            if enabled.isEmpty {
+            .padding(.horizontal, 14)
+            .padding(.bottom, 4)
+
+            Divider()
+            if enabled.isEmpty && scripts.isEmpty {
                 Text(LanguageManager.shared.localizedString(isIncognito ? "privacy_incognito" : "extensions_empty"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 56)
+                    .padding(.horizontal, 14)
             } else {
-                ViewThatFits(in: .vertical) {
-                    extensionGrid(enabled).fixedSize(horizontal: false, vertical: true)
-                    ScrollView { extensionGrid(enabled) }.frame(maxHeight: 248)
+                let contents = VStack(alignment: .leading, spacing: 11) {
+                    if !enabled.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(LanguageManager.shared.localizedString("web_extensions"))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            extensionGrid(enabled, width: panelWidth - 28)
+                                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                    if !scripts.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(LanguageManager.shared.localizedString("userscript_commands"))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            VStack(spacing: 0) {
+                                ForEach(scripts) { script in
+                                    if script.id != scripts.first?.id { Divider().padding(.leading, 34) }
+                                    scriptCommandGroup(script, commands: grouped[script.id] ?? [])
+                                }
+                            }
+                            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
                 }
-                .padding(.vertical, 5)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                if !enabled.isEmpty || !scripts.isEmpty {
+                    ViewThatFits(in: .vertical) {
+                        contents.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { contents }
+                    }
+                    .frame(maxHeight: 455)
+                }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 8)
-        .padding(.bottom, 14)
-        .frame(width: 304)
+        .padding(.vertical, 6)
+        .frame(width: panelWidth)
         .onReceive(NotificationCenter.default.publisher(for: .browserExtensionActionsChanged)) { _ in
             DispatchQueue.main.async { extensionActionRevision &+= 1 }
         }
     }
 
-    private func extensionGrid(_ records: [WebExtensionRecord]) -> some View {
+    private func scriptCommandGroup(_ script: UserScriptRecord, commands: [UserScriptMenuCommand]) -> some View {
+        let expanded = expandedScriptGroups.contains(script.id)
+        let nativeReader = script.namespace == BuiltInUserScripts.readerNamespace && readerCommandAvailable
+        let commandCount = commands.count + (nativeReader ? 1 : 0)
+        let name = BuiltInUserScripts.displayName(for: script)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                if expanded { expandedScriptGroups.remove(script.id) }
+                else { expandedScriptGroups.insert(script.id) }
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.themePrimary)
+                        .frame(width: 20)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        if let version = script.version {
+                            Text("v" + version)
+                                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if commandCount > 0 {
+                        Text(commandCount.formatted())
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 16)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(commandCount == 0)
+            .accessibilityLabel(name)
+            .accessibilityValue(commandCount.formatted())
+            .accessibilityAddTraits(expanded ? .isSelected : [])
+            .accessibilityIdentifier("browser.scriptGroup." + script.id.uuidString)
+            if expanded && commandCount > 0 {
+                Divider().padding(.leading, 34)
+                VStack(spacing: 0) {
+                    if nativeReader {
+                        Button { performAddonPanelAction { onReadArticle?() } } label: {
+                            Label(ToolText.text("reader_mode"), systemImage: "doc.text")
+                                .font(.subheadline)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("browser.reader-command")
+                    }
+                    ForEach(commands) { command in
+                        Button {
+                            viewModel.executeUserScriptMenuCommand(command)
+                        } label: {
+                            Text(command.title)
+                                .font(.subheadline)
+                                .multilineTextAlignment(.leading)
+                                .padding(.vertical, 5)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("browser.scriptCommand." + script.id.uuidString + "." + command.id)
+                    }
+                }
+                .padding(.leading, 4)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(.primary.opacity(0.12)).frame(width: 1).accessibilityHidden(true)
+                }
+                .padding(.leading, 25)
+            }
+        }
+    }
+
+    private func performAddonPanelAction(_ action: @escaping () -> Void) {
+        if moreMenuPage == .scriptsAndExtensions && showMoreMenu {
+            performMoreMenuAction(action)
+        } else {
+            dismissExtensionGrid(perform: action)
+        }
+    }
+
+    private func extensionGrid(_ records: [WebExtensionRecord], width: CGFloat) -> some View {
         _ = extensionActionRevision
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 4)
-        return LazyVGrid(columns: columns, spacing: 8) {
+        let hitSize = AppControlMetrics.minimumHitSize
+        let spacing: CGFloat = 6
+        let inset: CGFloat = 8
+        let count = max(1, Int((width - 2 * inset + spacing) / (hitSize + spacing)))
+        let columns = Array(repeating: GridItem(.fixed(hitSize), spacing: spacing), count: min(count, records.count))
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
             ForEach(records) { record in
                 let action = extensionService.webExtensionAction(for: record.id)
+                let hasOptions = tabManager != nil && extensionService.hasWebExtensionOptions(record.id)
                 Button {
-                    dismissExtensionGrid {
+                    performAddonPanelAction {
                         if let action, action.isEnabled {
                             extensionService.performWebExtensionAction(record.id, in: tabManager)
                         } else if let tabManager, extensionService.hasWebExtensionOptions(record.id) {
@@ -1021,18 +1159,25 @@ struct WebViewToolbar: View {
                         }
                     }
                 } label: {
-                    extensionActionIcon(action, size: 30, showsPlaceholderBackground: false)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    extensionActionIcon(action, packagedIcon: extensionService.installedWebExtensionIcon(record),
+                                        size: 30, showsPlaceholderBackground: false)
+                        .frame(width: hitSize, height: hitSize)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(action?.isEnabled == false)
-                .opacity(action?.isEnabled == false ? 0.38 : 1)
+                .disabled(action?.isEnabled == false && !hasOptions)
+                .opacity(action?.isEnabled == false && !hasOptions ? 0.38 : 1)
                 .accessibilityLabel(action?.label ?? record.name)
                 .accessibilityValue(action?.badgeText ?? "")
                 .accessibilityIdentifier("browser.extensionGrid.item." + record.id.uuidString)
+                .contextMenu {
+                    extensionContextMenu(id: record.id, perform: performAddonPanelAction)
+                }
             }
         }
+        .padding(.horizontal, inset)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func dismissExtensionGrid(perform action: @escaping () -> Void) {
@@ -1040,10 +1185,10 @@ struct WebViewToolbar: View {
         showExtensionGrid = false
     }
 
-    private func extensionActionIcon(_ action: WebExtensionActionPresentation?, size: CGFloat,
+    private func extensionActionIcon(_ action: WebExtensionActionPresentation?, packagedIcon: UIImage? = nil, size: CGFloat,
                                      showsPlaceholderBackground: Bool = true) -> some View {
         ZStack(alignment: .topTrailing) {
-            if let icon = action?.icon {
+            if let icon = action?.icon ?? packagedIcon {
                 Image(uiImage: icon).resizable().scaledToFit()
                     .frame(width: size, height: size)
                     .clipShape(RoundedRectangle(cornerRadius: size / 4.5))
@@ -1073,59 +1218,114 @@ struct WebViewToolbar: View {
         .accessibilityHidden(true)
     }
 
-    private var webExtensionActionStrip: some View {
-        HStack(spacing: 4) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 4) {
-                    ForEach(webExtensionActionItems, id: \.record.id) { item in
-                        Button {
-                            performWebExtensionAction(item.record.id)
-                        } label: {
-                            extensionActionIcon(item.action, size: 18)
-                                .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!item.action.isEnabled)
-                        .opacity(item.action.isEnabled ? 1 : 0.38)
-                        .accessibilityLabel(item.action.label)
-                        .accessibilityIdentifier("browser.moreMenu.extensionAction." + item.record.id.uuidString)
-                        .accessibilityValue(item.action.badgeText)
-                        .help(item.action.label)
-                        .contextMenu {
-                            ForEach(extensionService.webExtensionCommands(for: item.record.id)) { command in
-                                Button(command.title) {
-                                    performMoreMenuAction {
-                                        extensionService.performWebExtensionCommand(command.id, id: item.record.id)
-                                    }
+    @ViewBuilder
+    private var addOnShortcuts: some View {
+        let scriptCount = siteUserScripts.count
+        let extensionActions = webExtensionActionItems
+        let canManageEnabledExtensions = onShowExtensions != nil && !activeWebExtensions.isEmpty
+        if scriptCount > 0 || !extensionActions.isEmpty || canManageEnabledExtensions {
+            moreMenuDivider
+            HStack(spacing: 4) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 4) {
+                        if scriptCount > 0 { scriptShortcut(count: scriptCount) }
+                        ForEach(extensionActions, id: \.record.id) { item in
+                            let isEnabled = item.action?.isEnabled == true || item.fallback != nil
+                            Button {
+                                if item.action?.isEnabled == true {
+                                    performWebExtensionAction(item.record.id)
+                                } else if let fallback = item.fallback {
+                                    performMoreMenuAction(fallback)
                                 }
+                            } label: {
+                                extensionActionIcon(item.action, packagedIcon: extensionService.installedWebExtensionIcon(item.record), size: 18)
+                                    .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!isEnabled)
+                            .opacity(isEnabled ? 1 : 0.38)
+                            .accessibilityLabel(item.action?.label ?? item.record.name)
+                            .accessibilityIdentifier("browser.moreMenu.extensionAction." + item.record.id.uuidString)
+                            .accessibilityValue(item.action?.badgeText ?? "")
+                            .help(item.action?.label ?? item.record.name)
+                            .contextMenu {
+                                extensionContextMenu(id: item.record.id, perform: performMoreMenuAction)
                             }
                         }
                     }
+                    .padding(.leading, 4)
                 }
-                .padding(.leading, 4)
-            }
-            .scrollIndicators(.hidden)
+                .scrollIndicators(.hidden)
 
-            Divider()
-                .frame(height: 24)
-
-            Button {
-                performMoreMenuAction {
-                    onShowExtensions?()
+                if let onShowExtensions {
+                    if scriptCount > 0 || !extensionActions.isEmpty { Divider().frame(height: 24) }
+                    Button { performMoreMenuAction(onShowExtensions) } label: {
+                        Image(systemName: "puzzlepiece.extension")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AppLocalization.string("extension_manage"))
+                    .accessibilityIdentifier("browser.moreMenu.manageExtensions")
                 }
-            } label: {
-                Image(systemName: "puzzlepiece.extension")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .disabled(onShowExtensions == nil)
-            .accessibilityLabel(LanguageManager.shared.localizedString("userscripts"))
+            .frame(width: 288, height: 48)
         }
-        .frame(width: 288, height: 48)
+    }
+
+    private func scriptShortcut(count: Int) -> some View {
+        Button {
+            expandedScriptGroups.removeAll()
+            moreMenuPage = .scriptsAndExtensions
+        } label: {
+            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.themePrimary)
+                .frame(width: 18, height: 18)
+                .background(Color.themePrimary.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+                .overlay(alignment: .topTrailing) {
+                    Text(count.formatted())
+                        .font(.system(size: 8, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 3)
+                        .frame(minWidth: 12, minHeight: 12)
+                        .background(Color.themePrimary, in: Capsule())
+                        .offset(x: 7, y: -6)
+                }
+                .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(LanguageManager.shared.localizedString("userscripts"))
+        .accessibilityValue(count.formatted())
+        .accessibilityIdentifier("browser.moreMenu.scriptCommands")
+    }
+
+    @ViewBuilder
+    private func extensionContextMenu(id: UUID, perform: @escaping (@escaping () -> Void) -> Void) -> some View {
+        if let tabManager, extensionService.hasWebExtensionOptions(id) {
+            Button {
+                perform { extensionService.openWebExtensionOptions(id, in: tabManager) }
+            } label: {
+                Label(AppLocalization.string("settings"), systemImage: "gearshape")
+            }
+        }
+        ForEach(extensionService.webExtensionCommands(for: id)) { command in
+            Button(command.title) {
+                perform { extensionService.performWebExtensionCommand(command.id, id: id) }
+            }
+        }
+        if let onReorderExtensions, extensionService.webExtensions.count > 1 {
+            Button {
+                perform(onReorderExtensions)
+            } label: {
+                Label(ToolText.text("extensions_reorder"), systemImage: "line.3.horizontal")
+            }
+            .accessibilityIdentifier("browser.extensions.reorder")
+        }
     }
 
     private var openPageMenu: some View {
@@ -1416,9 +1616,15 @@ struct WebViewToolbar: View {
                 )
                 .font(.headline)
                 Spacer()
-                Text("50%–200%")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                Button {
+                    showWebsiteZoomSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(LanguageManager.shared.localizedString("web_zoom"))
+                .accessibilityIdentifier("browser.zoom.settings")
 
                 Button {
                     showZoomControls = false
@@ -1566,18 +1772,17 @@ struct WebViewToolbar: View {
         case .translate: onTranslatePage != nil
         case .readerMode: readerCommandAvailable
         case .resources: onInspectResources != nil
-        case .files, .books, .downloads: onOpenLibrarySection != nil
+        case .files, .books, .downloads, .history, .playbackHistory: onOpenLibrary != nil
         case .wifiTransfer: onWiFiTransfer != nil
         case .adBlock: onManageAdBlock != nil
         case .extensionGrid: BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled
         case .findInPage: tabManager != nil && viewModel.webView != nil
         case .pageZoom, .mediaSpeed: viewModel.webView != nil
         case .episodes: viewModel.episodeList != nil
-        case .summarize: onSummarizePage != nil && ["http", "https"].contains(viewModel.currentURL?.scheme?.lowercased() ?? "")
+        case .summarize: false
         case .safariCompatibility:
             onOpenSafariCompatibility != nil && WebNavigationPolicyService.shared.canUseSafariCompatibilityMode(for: viewModel.currentURL)
         case .openDefaultBrowser: onOpenDefaultBrowser != nil
-        case .history: onOpenLibrarySection != nil
         case .restoreTab: tabManager?.recentlyClosed.isEmpty == false
         case .privateBrowsing: onSetPrivateMode != nil
         case .editAddress: onEditAddress != nil
@@ -1643,11 +1848,11 @@ struct WebViewToolbar: View {
         case .resources:
             onInspectResources?()
         case .files:
-            onOpenLibrarySection?(.files)
+            onOpenLibrary?(.files)
         case .books:
-            onOpenLibrarySection?(.files)
+            onOpenLibrary?(.files)
         case .downloads:
-            onOpenLibrarySection?(.downloads)
+            onOpenLibrary?(.downloads)
         case .wifiTransfer:
             onWiFiTransfer?()
         case .adBlock:
@@ -1663,13 +1868,15 @@ struct WebViewToolbar: View {
         case .episodes:
             viewModel.showEpisodes = true
         case .summarize:
-            onSummarizePage?()
+            break
         case .safariCompatibility:
             onOpenSafariCompatibility?()
         case .openDefaultBrowser:
             onOpenDefaultBrowser?()
         case .history:
-            onOpenLibrarySection?(.history)
+            onOpenLibrary?(.history)
+        case .playbackHistory:
+            onOpenLibrary?(.playbackHistory)
         case .restoreTab:
             tabManager?.restoreLastClosedTab()
         case .privateBrowsing:

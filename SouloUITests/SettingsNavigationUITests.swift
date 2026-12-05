@@ -815,9 +815,11 @@ final class SettingsNavigationUITests: XCTestCase {
             "settings.backups.export.", #".*\d{1,2}:\d{2}:\d{2}.*"#)).firstMatch
         XCTAssertTrue(exportChoice.waitForExistence(timeout: 5), app.debugDescription)
         exportChoice.tap()
-        let cancelExport = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
-        XCTAssertTrue(cancelExport.waitForExistence(timeout: 8), app.debugDescription)
-        cancelExport.tap()
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        let saveExport = picker.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "保存"])).firstMatch
+        XCTAssertTrue(saveExport.waitForExistence(timeout: 8), app.debugDescription)
+        saveExport.tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 10), app.debugDescription)
         let manage = app.buttons["settings.backups.manage"]
         scrollStorageRow(manage, in: app)
         XCTAssertTrue(manage.isEnabled)
@@ -1185,6 +1187,14 @@ final class SettingsNavigationUITests: XCTestCase {
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "video-takeover-setting"; screenshot.lifetime = .keepAlways; add(screenshot)
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertEqual(toggle.value as? String, "0")
+
+        let adFilter = app.switches["video-settings.skip-hls-ads"]
+        XCTAssertTrue(adFilter.waitForExistence(timeout: 5)); XCTAssertEqual(adFilter.value as? String, "0")
+        adFilter.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(adFilter.value as? String, "1")
+        XCTAssertEqual(toggle.value as? String, "0")
+        adFilter.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(adFilter.value as? String, "0")
     }
 
     func testPlatformAIExportAndConfirmedReplacement() throws {
@@ -1285,6 +1295,52 @@ final class SettingsNavigationUITests: XCTestCase {
         entry.tap()
         XCTAssertTrue(toggle.waitForExistence(timeout: 5)); XCTAssertEqual(toggle.value as? String, "1")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    func testPlatformManagementNeverHideListAddsDomainsAndPlatforms() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        configure(app, enabled: false, fromSettings: true)
+        let position = app.launchArguments.firstIndex(of: "-home_toolbar_actions")!
+        app.launchArguments[position + 1] = "(platforms)"
+        app.launchArguments += ["-auto_hide_platform_bar", "YES"]
+        app.launchEnvironment["SOULO_ACCEPTANCE_PROBE"] = "1"
+        app.launchEnvironment["SOULO_ACCEPTANCE_PLATFORM_RESET"] = "1"
+        app.launch(); defer { app.terminate() }
+        let entry = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10)); entry.tap()
+        let row = app.buttons["platform.never-hide-sites"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        let before = XCTAttachment(screenshot: app.screenshot()); before.name = "never-hide-row"; before.lifetime = .keepAlways; add(before)
+        row.tap()
+        let field = app.textFields["platform.never-hide.domain-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText("not a domain")
+        app.buttons["platform.never-hide.add"].tap()
+        XCTAssertTrue(app.staticTexts["Enter a valid domain, such as example.com."].waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "not a domain".count))
+        field.typeText("https://www.Example.com/page")
+        app.buttons["platform.never-hide.add"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["platform.never-hide.entry.host.example.com"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["Enter a valid domain, such as example.com."].exists)
+        // Removing a default engine, then adding it back from the existing list.
+        let brave = app.descendants(matching: .any)["platform.never-hide.entry.engine.Brave"]
+        if brave.waitForExistence(timeout: 3) {
+            brave.swipeLeft()
+            app.buttons["Delete"].firstMatch.tap()
+            XCTAssertTrue(brave.waitForNonExistence(timeout: 3))
+        }
+        app.buttons["platform.never-hide.add-existing"].tap()
+        let pick = app.buttons["platform.never-hide.pick.engine.Brave"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 5)); XCTAssertTrue(pick.isEnabled)
+        pick.tap()
+        XCTAssertFalse(pick.isEnabled, "An added item cannot be added twice")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(brave.waitForExistence(timeout: 3))
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "never-hide-sheet"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["platform.never-hide.done"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
     }
 
     func testWebsiteDataUsesChineseInStorageAndDetails() {
@@ -1696,8 +1752,15 @@ final class SettingsNavigationUITests: XCTestCase {
         XCTAssertTrue(pages.buttons.element(boundBy: 1).isSelected)
         app.swipeUp(); app.swipeUp()
         XCTAssertFalse(app.buttons["privacy.storage"].exists)
+        let footer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "These defaults apply to all sites.")).firstMatch
+        XCTAssertTrue(footer.isHittable)
+        XCTAssertLessThanOrEqual(footer.frame.maxY, app.frame.maxY - 14)
+        let privacy = XCTAttachment(screenshot: app.screenshot())
+        privacy.name = "Privacy at bottom"; privacy.lifetime = .keepAlways; add(privacy)
         pages.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(pages.buttons.element(boundBy: 0).isSelected)
+        let ads = XCTAttachment(screenshot: app.screenshot())
+        ads.name = "Ad blocking initial position"; ads.lifetime = .keepAlways; add(ads)
         checkRuleRoutes(app, populated: false, passes: 1)
         XCTAssertTrue(pages.exists, "Returning from every rule page must restore the combined settings page")
     }

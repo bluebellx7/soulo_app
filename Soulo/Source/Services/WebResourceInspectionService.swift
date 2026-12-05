@@ -3,6 +3,35 @@ import Foundation
 import UIKit
 import WebKit
 
+enum WebVideoTitle {
+    // The SPA keeps its site name in document.title and og:title. Its playback
+    // header and selected episode control identify the actual show instead.
+    // https://bpzhe5.com/
+    static let script = #"""
+    const player = document.querySelector('[data-player-mode="page"]');
+    const heading = player?.querySelector('.movie-player-page-header h1');
+    const selected = player?.querySelector('.movie-episode-quick-tab.movie-button-primary[title]');
+    const meta = key => document.querySelector(`meta[property="${key}"]`)?.content;
+    const videoName = document.querySelector('[itemtype$="/VideoObject"] [itemprop="name"]');
+    const ogTitle = /^video(?:\.|$)/i.test(meta('og:type') || '') ? meta('og:title') : '';
+    const title = heading?.textContent || meta('og:video:title') || videoName?.content || videoName?.textContent || ogTitle;
+    return { title: String(title || '').trim().slice(0, 320), episode: String(selected?.title || '').trim().slice(0, 100) };
+    """#
+
+    @MainActor static func resolve(in webView: WKWebView?, page: URL?, episode: String? = nil) async -> String? {
+        guard let webView, let page, let current = webView.url, WebEpisodeList.matches(current, page),
+              let values = try? await webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .defaultClient) as? [String: String],
+              webView.url == current, let title = values["title"], !title.isEmpty else { return nil }
+        return display(title: title, episode: episode ?? values["episode"])
+    }
+
+    static func display(title: String, episode: String?) -> String {
+        guard let episode = episode?.trimmingCharacters(in: .whitespacesAndNewlines), !episode.isEmpty,
+              !title.localizedCaseInsensitiveContains(episode) else { return title }
+        return title + " · " + episode
+    }
+}
+
 enum WebResourceInspectionError: LocalizedError {
     case pageUnavailable
     case invalidResult
@@ -133,9 +162,10 @@ enum WebResourceInspectionService {
 
     @MainActor
     private static func inspectVideoTarget(webView: WKWebView, frame: WKFrameInfo?, token: String) async -> VideoFallbackInspection {
+        let document = webView.url
         guard let result = try? await webView.callAsyncJavaScript(
             currentVideoScript, arguments: ["token": token], in: frame, contentWorld: .page
-        ) as? [String: String] else { return .init(target: nil, hasInlineVideo: false) }
+        ) as? [String: String], webView.url == document else { return .init(target: nil, hasInlineVideo: false) }
         if let data = result["manifests"]?.data(using: .utf8), let values = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             WebMediaManifestCache.remember(values, webView: webView)
         }
@@ -143,15 +173,18 @@ enum WebResourceInspectionService {
         guard let raw = result["url"],
               let url = URL(string: raw),
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return .init(target: nil, hasInlineVideo: false) }
-        WebMediaManifestCache.rememberPolicy(result["referrerPolicy"], urls: [url], webView: webView)
         let delivery = WebMediaResource.Delivery(rawValue: result["delivery"] ?? "") ?? .direct
         let declaredReferrer = result["referrer"].flatMap(URL.init(string:))
         let frameURL = ["http", "https"].contains(declaredReferrer?.scheme?.lowercased() ?? "") ? declaredReferrer : frame?.requestURL
         let sourcePageURL = ["http", "https"].contains(frameURL?.scheme?.lowercased() ?? "")
             ? frameURL : webView.url
+        WebMediaManifestCache.rememberPolicy(result["referrerPolicy"], urls: [url], webView: webView,
+                                            sourcePageURL: sourcePageURL)
+        let title = await WebVideoTitle.resolve(in: webView, page: document)
+        guard webView.url == document else { return .init(target: nil, hasInlineVideo: false) }
         return .init(target: (WebMediaResource(
-            kind: .video, url: url, title: webView.title ?? "", posterURL: nil,
-            delivery: delivery, sourcePageURL: sourcePageURL
+            kind: .video, url: url, title: title ?? webView.title ?? "", posterURL: nil,
+            delivery: delivery, sourcePageURL: sourcePageURL, titleIsVerified: title != nil
         ), result["token"] ?? token), hasInlineVideo: false)
     }
 
@@ -370,7 +403,9 @@ enum WebResourceInspectionService {
         }
         WebMediaManifestCache.remember(dictionary["hlsManifests"] as? [String: String] ?? [:], webView: webView)
         var snapshot = WebResourceSnapshot(dictionary: dictionary)
-        WebMediaManifestCache.rememberPolicy(dictionary["referrerPolicy"] as? String, urls: snapshot.videos.map(\.url), webView: webView)
+        WebMediaManifestCache.rememberPolicy(dictionary["referrerPolicy"] as? String,
+                                            urls: (snapshot.videos + snapshot.audio).map(\.url),
+                                            webView: webView, sourcePageURL: snapshot.pageURL)
         for frame in frames.prefix(16) {
             guard let value = try? await webView.evaluateCompatibleJavaScript(
                 extractionScript,
@@ -379,7 +414,9 @@ enum WebResourceInspectionService {
             ), let dictionary = value as? [String: Any] else { continue }
             WebMediaManifestCache.remember(dictionary["hlsManifests"] as? [String: String] ?? [:], webView: webView)
             let frameSnapshot = WebResourceSnapshot(dictionary: dictionary)
-            WebMediaManifestCache.rememberPolicy(dictionary["referrerPolicy"] as? String, urls: frameSnapshot.videos.map(\.url), webView: webView)
+            WebMediaManifestCache.rememberPolicy(dictionary["referrerPolicy"] as? String,
+                                                urls: (frameSnapshot.videos + frameSnapshot.audio).map(\.url),
+                                                webView: webView, sourcePageURL: frameSnapshot.pageURL)
             snapshot = snapshot.mergingMedia(from: frameSnapshot)
         }
         if snapshot.videos.isEmpty, let program = await cctvProgram(in: webView) {
@@ -1151,7 +1188,9 @@ enum WebResourceMediaService {
         }
         let usePlaybackCache = cacheForPlayback && resource.kind == .video && VideoLoadingStatus.isOnline(resource.url)
             && !(webView.map { !$0.configuration.websiteDataStore.isPersistent } ?? UserDefaults.standard.bool(forKey: "is_incognito"))
-        if let normalized = await HLSPlaybackBridge.assetIfNeeded(resource: resource, webView: webView, cacheForPlayback: usePlaybackCache) { return normalized }
+        let detectsAdRanges = cacheForPlayback && resource.kind == .video && VideoPlaybackPreferences.skipsHLSAds()
+        if let normalized = await HLSPlaybackBridge.assetIfNeeded(resource: resource, webView: webView,
+            cacheForPlayback: usePlaybackCache, detectsAdRanges: detectsAdRanges) { return normalized }
         if usePlaybackCache, resource.delivery == .direct {
             let context = await VideoPlaybackRequestContext.load(url: resource.url,
                 pageURL: resource.sourcePageURL ?? webView?.url, webView: webView)

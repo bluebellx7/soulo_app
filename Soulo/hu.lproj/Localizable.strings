@@ -12,6 +12,8 @@
 "no_results" = "Nincs eredmény";
 "clipboard_detected" = "A vágólap tartalma észlelve";
 "clipboard_tap_to_search" = "Érintse meg a Keresés gombot a vágólap használatához";
+"clipboard_prompt" = "Vágólapjelzés";
+"clipboard_prompt_description" = "Keresési javaslat jelenik meg a kezdőképernyőn, ha új tartalom kerül a vágólapra.";
 "region_china" = "Kína";
 "region_international" = "Nemzetközi";
 "region_japan" = "Japán";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Lap duplikálása";
 "tab_open_new" = "Megnyitás új lapon";
 "popup_open_current_tab" = "Megnyitás az Aktuális lapon";
+"browser_link_opening" = "Hivatkozások megnyitása";
+"browser_link_opening_website" = "A webhely szerint";
 "find_in_page" = "Keresse meg az oldalon";
 "desktop_mode" = "Asztali mód";
 "mobile_mode" = "Mobil mód";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Letiltott webhelyek";
 "extension_diagnostics" = "Kompatibilitás";
 "extension_review_access" = "Válassza ki a bővítmény által használható engedélyeket és webhelyeket.";
+"extension_run_in_private" = "Futtatás privát böngészésben";
+"extension_run_in_private_help" = "Bekapcsolva a bővítmény az engedélyeinek megfelelően hozzáférhet a privát lapokhoz.";
 "extension_limit_commands" = "A bővítmények billentyűparancsai nem érhetők el iOS-en.";
 "extension_limit_notifications" = "Az értesítések megjeleníthetők, de a kattintási és bezárási események nem támogatottak.";
 "extension_limit_offscreen" = "A képernyőn kívüli dokumentumokra az iOS korlátozásai vonatkoznak; egyes funkciók nem feltétlenül érhetők el.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Előzmények törlése kilépéskor";
 "privacy_clear_browsing_on_exit_desc" = "Törli a meglátogatott oldalakat háttérbe lépéskor vagy újraindításkor. A keresőkifejezések megmaradnak.";
+
+"website_history_title" = "Böngészési előzmények";
+"web_video_history" = "Lejátszási előzmények";
+"web_video_history_clear_all" = "Összes lejátszási előzmény törlése";
+"web_video_history_empty" = "Nincsenek lejátszott videók";
+"web_video_history_open_original" = "Eredeti oldal megnyitása";
+"web_video_history_record_inline" = "Nem teljes képernyős lejátszás rögzítése";

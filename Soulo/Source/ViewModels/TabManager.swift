@@ -128,6 +128,7 @@ final class TabManager: ObservableObject {
     private let desktopModeStorageKey: String
     private let overviewGroupPreferencesStorageKey: String
     private var isPrivateSession = UserDefaults.standard.bool(forKey: "is_incognito")
+    var isPrivateBrowsingSession: Bool { isPrivateSession }
 
     // MARK: - Init
 
@@ -315,6 +316,7 @@ final class TabManager: ObservableObject {
 
     @discardableResult
     func openNewTab(extensionService: BrowserExtensionService? = nil) -> BrowserTab {
+        if CustomizationLibrary.shared.layouts[.newTab] != nil { return createTab() }
         let service = extensionService ?? BrowserExtensionService.existingShared
         return createTab(url: service?.preferredNewTabURL())
     }
@@ -376,7 +378,8 @@ final class TabManager: ObservableObject {
     /// in browser settings must open in an ordinary tab, leaving any extension
     /// download or merge document mounted in its original tab.
     @discardableResult
-    func openURLFromBrowserControls(_ url: URL, searchID: UUID? = nil, inNewTab: Bool = false) -> BrowserTab? {
+    func openURLFromBrowserControls(_ url: URL, searchID: UUID? = nil, inNewTab: Bool = false,
+                                    cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy) -> BrowserTab? {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
         let tab: BrowserTab
         if !inNewTab, let active = activeTab, !Self.ownsExtensionDocument(active.webViewModel) {
@@ -389,7 +392,7 @@ final class TabManager: ObservableObject {
             tabs[index].platform = nil
             tabs[index].browserControlSearchID = searchID
         }
-        tab.webViewModel.loadURL(url)
+        tab.webViewModel.loadURL(url, cachePolicy: cachePolicy)
         scheduleSaveToDisk()
         return tab
     }

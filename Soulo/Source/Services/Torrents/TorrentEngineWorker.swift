@@ -8,7 +8,7 @@ struct TorrentFileEntry: Codable, Identifiable, Equatable, Sendable {
     let pad: Bool
     var id: Int { index }
 }
-struct TorrentMetadata: Sendable {
+struct TorrentMetadata: Equatable, Sendable {
     let name: String
     let hash: String
     let files: [TorrentFileEntry]
@@ -22,7 +22,7 @@ struct TorrentMetadata: Sendable {
         }
     }
 }
-struct TorrentSnapshot: Sendable {
+struct TorrentSnapshot: Equatable, Sendable {
     let id: UUID
     let completed: Int64
     let total: Int64

@@ -1,2 +1,7 @@
-Đã sửa lỗi chuyển nhóm trong tìm kiếm nhanh trên màn hình chính và giảm số lần hiện yêu cầu dán ngoài ý muốn trên trang web.
-Chạm vào một nền tảng tìm kiếm trên màn hình chính để tìm ngay. Đã cải thiện tải video, chuyển sang chế độ toàn màn hình và độ nhạy khi chạm vào thanh địa chỉ.
+Giờ đây, bạn có thể xóa toàn bộ lịch sử phát video chỉ bằng một lần chạm.
+
+Đã thêm lịch sử phát video. Bạn có thể xem tiếp từ chỗ đã dừng hoặc mở trang gốc. Tên video và tên tệp tải xuống cũng đã được cải thiện.
+
+Theo dõi tiến độ tải xuống trên Màn hình khóa và Dynamic Island. Đã khắc phục lỗi có thể khiến ứng dụng thoát khi xuất video HLS dung lượng lớn sang MP4.
+
+Khi chuyển tập, tập đang phát sẽ tạm dừng ngay và trình phát hiển thị trạng thái tải tập mới.

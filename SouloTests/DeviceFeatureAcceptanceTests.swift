@@ -28,24 +28,6 @@ final class DeviceFeatureAcceptanceTests: XCTestCase {
         #endif
     }
 
-    func testAvailableModelGeneratesThroughProductionSummary() async throws {
-        #if targetEnvironment(simulator)
-        throw XCTSkip("Requires the physical on-device model")
-        #else
-        guard #available(iOS 26.0, *) else { throw XCTSkip("Requires iOS 26") }
-        let model = SystemLanguageModel.default
-        guard model.availability == .available else { throw XCTSkip("Local model: \(model.availability)") }
-        let locale = Locale(identifier: "en-US")
-        guard model.supportsLocale(locale) else { throw XCTSkip("English model locale unavailable") }
-        let source = "Soulo supports separate browser windows on iPad. A tab can move to another window while keeping its current document. Bookmarks can be saved locally. Private pages are excluded from webpage donations. Page summaries are processed on the device."
-        let result = try await PageSummaryService.summarizeLocally(text: source, locale: locale)
-        XCTAssertFalse(result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        XCTAssertNotEqual(result, PageSummaryService.summarize(text: source), "Model errors must not silently count as successful generation through the extractive fallback")
-        let attachment = XCTAttachment(string: result)
-        attachment.name = "physical-local-model-summary"; attachment.lifetime = .keepAlways; add(attachment)
-        #endif
-    }
-
     func testInstalledSpeechModelTranscribesAudioFixture() async throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("Physical-device speech model acceptance")

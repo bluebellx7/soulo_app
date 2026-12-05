@@ -16,7 +16,8 @@ enum WebDownloadFilename {
            requested != resource.suggestedFilename {
             return requested
         }
-        guard let title = usableTitle(pageTitle) ?? usableTitle(resource.title) else {
+        let verifiedTitle = resource.titleIsVerified ? usableTitle(resource.title) : nil
+        guard let title = verifiedTitle ?? usableTitle(pageTitle) ?? usableTitle(resource.title) else {
             return requested ?? resource.suggestedFilename
         }
         let fileExtension: String
@@ -195,10 +196,12 @@ final class WebResourceDownloadService {
         pageURL: URL? = nil,
         webView: WKWebView?
     ) async throws -> URL {
+        let videoTitle = resource.kind == .video && !resource.titleIsVerified
+            ? await WebVideoTitle.resolve(in: webView, page: pageURL ?? webView?.url) : nil
         let filename = WebDownloadFilename.media(
             resource,
             requested: preferredFilename,
-            pageTitle: webView?.title
+            pageTitle: videoTitle ?? webView?.title
         )
         switch resource.delivery {
         case .youtubeSABR:
@@ -516,7 +519,7 @@ final class WebResourceDownloadService {
         }
     }
 
-    static func referrerHeader(pageURL: URL, resourceURL: URL) -> String? {
+    static func referrerHeader(pageURL: URL, resourceURL: URL, sameOriginOnly: Bool = false) -> String? {
         guard let pageScheme = pageURL.scheme?.lowercased(),
               ["http", "https"].contains(pageScheme),
               let pageHost = pageURL.host?.lowercased(),
@@ -532,10 +535,12 @@ final class WebResourceDownloadService {
 
         let isSameOrigin = pageScheme == resourceScheme
             && pageHost == resourceHost
-            && pageURL.port == resourceURL.port
+            && (pageURL.port ?? (pageScheme == "https" ? 443 : 80))
+                == (resourceURL.port ?? (resourceScheme == "https" ? 443 : 80))
         if isSameOrigin {
             return pageURL.absoluteString
         }
+        guard !sameOriginOnly else { return nil }
 
         var components = URLComponents()
         components.scheme = pageScheme

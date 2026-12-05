@@ -10,8 +10,12 @@ struct NewTabPageView: View {
     @State private var bookmarkName = ""
     @State private var deletingBookmark: BookmarkRecord?
     @State private var notice: String?
+    @State private var customDestination: HomeToolbarAction?
     var tabManager: TabManager?
-    var onSearch: ((String, PlatformRegion, UUID?) -> Void)? = nil
+    var onSearch: ((String, PlatformRegion, UUID?, SearchPlatform?) -> Void)? = nil
+    var onVoiceSearch: (() -> Void)? = nil
+    var onCustomAction: ((HomeToolbarAction) -> Void)? = nil
+    var previewLayout: CustomizationLanding? = nil
     var onNavigate: (URL) -> Void
 
     // Keep ownership without subscribing the entire quick-link page to typing.
@@ -21,10 +25,14 @@ struct NewTabPageView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var wallpaperManager = WallpaperManager.shared
     @ObservedObject private var platformStore = PlatformDataStore.shared
+    @ObservedObject private var customization = CustomizationLibrary.shared
+    private var customLanding: CustomizationLanding? { previewLayout ?? customization.layouts[.newTab] }
+    private var usesStandardLayout: Bool { customLanding == nil || customLanding?.standardNewTab == true }
     @FetchRequest(sortDescriptors: BookmarkService.sortDescriptors) private var bookmarks: FetchedResults<BookmarkRecord>
 
     private var primaryTextColor: Color {
-        wallpaperManager.isCurrentWallpaperLight ? Color(hex: "2E2A47") : .white
+        if !usesStandardLayout, let customLanding { return customLanding.palette.foreground }
+        return wallpaperManager.isCurrentWallpaperLight ? Color(hex: "2E2A47") : .white
     }
 
     private var secondaryTextColor: Color {
@@ -63,32 +71,34 @@ struct NewTabPageView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                SearchLandingLayout(viewportHeight: max(0, geometry.size.height - 32), headingGap: 24, detailsGap: 20, searchOffsetRatio: -0.65) {
-                    VStack(spacing: 10) {
-                        Image(systemName: "globe.desk")
-                            .font(.system(size: 36, weight: .light))
-                            .foregroundStyle(LinearGradient(colors: [Color(hex: "6366F1"), Color(hex: "A855F7")], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .accessibilityHidden(true)
-                        Text(LanguageManager.shared.localizedString("tab_new_tab"))
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
-                            .foregroundStyle(primaryTextColor)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    searchBar.accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("new-tab.search.field")
-                        .padding(.horizontal, 28)
-                    VStack(spacing: 24) {
-                        quickLinksSection
-                        if let tm = tabManager, !tm.recentlyClosed.isEmpty { recentlyClosedSection(tm) }
-                    }
-                    .padding(.horizontal, 24).padding(.bottom, 32)
-                }
-                .frame(maxWidth: 656).frame(maxWidth: .infinity).padding(.vertical, 16)
+        Group {
+            if let html = customLanding?.html {
+                CustomizationHTMLView(html: html, module: .newTab, fillsViewport: true, drawsWallpaper: false,
+                    artwork: customization.artwork[.newTab],
+                    htmlData: htmlData(for: html),
+                    persistsStorage: previewLayout == nil && !UserDefaults.standard.bool(forKey: "is_incognito"),
+                    onAction: performCustomAction, onNavigate: onNavigate, onSearch: { query in
+                        input.text = query
+                        navigateToInput()
+                    }, onSearchScope: selectSearchScope, onSearchPlatform: { query, platform in
+                        input.text = query
+                        navigateToInput(platform: platform)
+                    }, onVoiceSearch: onVoiceSearch,
+                    onNewTabAction: previewLayout == nil ? handleHTMLNewTabAction : nil)
+                    .environment(\.colorScheme, html.usesWallpaper
+                        ? (wallpaperManager.isCurrentWallpaperLight ? .light : .dark) : colorScheme)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                nativeLanding
             }
-            .scrollDismissesKeyboard(.interactively)
-            .accessibilityIdentifier("new-tab.search.area")
+        }
+        .background {
+            if customLanding?.html == nil, !usesStandardLayout {
+                customLanding?.palette.background.ignoresSafeArea()
+            }
+        }
+        .sheet(item: $customDestination) { action in
+            HomeToolbarDestinationView(action: action)
         }
         .onAppear {
             wallpaperManager.ensureLoaded()
@@ -120,9 +130,150 @@ struct NewTabPageView: View {
         } message: { Text(notice ?? "") }
     }
 
+    private var nativeLanding: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                SearchLandingLayout(viewportHeight: max(0, geometry.size.height - 32), headingGap: 24, detailsGap: 20, searchOffsetRatio: -0.65) {
+                    if !usesStandardLayout, let customLanding {
+                        CustomizationLandingHeading(layout: customLanding).padding(.horizontal, 24)
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "globe.desk")
+                                .font(.system(size: 36, weight: .light))
+                                .foregroundStyle(LinearGradient(colors: [Color(hex: "6366F1"), Color(hex: "A855F7")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .accessibilityHidden(true)
+                            Text(customLanding?.title ?? LanguageManager.shared.localizedString("tab_new_tab"))
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                .foregroundStyle(primaryTextColor)
+                                .accessibilityAddTraits(.isHeader)
+                            if let subtitle = customLanding?.subtitle, !subtitle.isEmpty {
+                                Text(subtitle).font(.subheadline).foregroundStyle(secondaryTextColor)
+                            }
+                        }
+                    }
+                    searchBar.accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("new-tab.search.field")
+                        .disabled(previewLayout != nil)
+                        .padding(.horizontal, 28)
+                    VStack(spacing: 24) {
+                        if usesStandardLayout {
+                            quickLinksSection
+                            if let tm = tabManager, !tm.recentlyClosed.isEmpty { recentlyClosedSection(tm) }
+                        }
+                        if let customLanding {
+                            CustomizationLandingShortcuts(layout: customLanding, onAction: performCustomAction,
+                                                         onNavigate: onNavigate)
+                        }
+                    }
+                    .padding(.horizontal, 24).padding(.bottom, 32)
+                }
+                .frame(maxWidth: 656).frame(maxWidth: .infinity).padding(.vertical, 16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .accessibilityIdentifier("new-tab.search.area")
+        }
+    }
+
     private func saveBookmarkChanges() {
         do { try modelContext.save() }
         catch { modelContext.rollback(); notice = error.localizedDescription }
+    }
+
+    private func htmlData(for html: CustomizationHTML) -> CustomizationHTMLData {
+        let privateMode = UserDefaults.standard.bool(forKey: "is_incognito")
+        var data = html.usesStandardNewTab ? standardHTMLData
+            : previewLayout == nil && !privateMode ? CustomizationHTMLData.current(context: modelContext) : .init()
+        if html.usesInlineSearchControls, previewLayout == nil {
+            let scope = selectedSearchGroupID.map(SearchGroupScope.custom) ?? .region(selectedSearchRegion ?? detectedRegion)
+            data.searchControls = CustomizationHTMLSearch.controls(for: scope, isPrivate: privateMode)
+        }
+        return data
+    }
+
+    private var standardHTMLData: CustomizationHTMLData {
+        guard previewLayout == nil else { return .init() }
+        let privateMode = UserDefaults.standard.bool(forKey: "is_incognito")
+        let region = selectedSearchRegion ?? detectedRegion
+        let options: [CustomizationHTMLData.SearchScope] = PlatformRegion.sortedCases(preferring: region).map { item in
+            .init(id: item.rawValue, title: "\(platformStore.regionDisplayName(for: item)) (\(platformStore.visiblePlatforms(for: item).count))",
+                  isSelected: selectedSearchGroupID == nil && region == item)
+        }
+        let groups: [CustomizationHTMLData.SearchScope] = platformStore.customGroups.map { group in
+            .init(id: group.id.uuidString, title: "\(group.name) (\(platformStore.visiblePlatforms(forGroup: group).count))",
+                  isSelected: selectedSearchGroupID == group.id)
+        }
+        return .init(
+            bookmarks: privateMode ? [] : quickLinkBookmarks.compactMap {
+                guard let url = $0.url else { return nil }
+                return .init(title: $0.title, url: url.absoluteString,
+                             id: $0.id, isFavorite: $0.isFavorite)
+            },
+            recentSearches: privateMode ? [] : Array(SearchHistoryService.recentSearchKeywords(context: modelContext).prefix(10)),
+            recentlyClosed: privateMode ? [] : (tabManager?.recentlyClosed.prefix(5).map {
+                .init(id: $0.id, title: $0.title, host: $0.url?.host)
+            } ?? []),
+            searchScopes: options + groups
+        )
+    }
+
+    private func performCustomAction(_ action: HomeToolbarAction) {
+        if let onCustomAction { onCustomAction(action) }
+        else if previewLayout == nil { customDestination = action }
+    }
+
+    private func handleHTMLNewTabAction(_ action: String, _ value: String) {
+        if action == "scope" {
+            if let region = PlatformRegion(rawValue: value) { selectRegion(region) }
+            else if let group = platformStore.customGroups.first(where: { $0.id.uuidString == value }) { selectGroup(group) }
+            return
+        }
+        guard !UserDefaults.standard.bool(forKey: "is_incognito") else { return }
+        if action == "reorder" {
+            let ids = value.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+            guard ids.count == quickLinkBookmarks.count, Set(ids) == Set(quickLinkBookmarks.map(\.id)) else { return }
+            reorderBookmarks(ids)
+            return
+        }
+        guard let id = UUID(uuidString: value) else { return }
+        if action == "restore" {
+            if let tab = tabManager?.recentlyClosed.prefix(5).first(where: { $0.id == id }) { tabManager?.restoreClosedTab(tab) }
+            return
+        }
+        guard let bookmark = quickLinkBookmarks.first(where: { $0.id == id }) else { return }
+        switch action {
+        case "newTab": if let url = bookmark.url { tabManager?.createTab(url: url) }
+        case "rename": renamingBookmark = bookmark; bookmarkName = bookmark.title
+        case "favorite": bookmark.isFavorite.toggle(); saveBookmarkChanges()
+        case "share": sharingBookmark = bookmark
+        case "delete": deletingBookmark = bookmark
+        default: break
+        }
+    }
+
+    private func reorderBookmarks(_ ids: [UUID]) {
+        do { try BookmarkService.reorder(ids, context: modelContext) }
+        catch { modelContext.rollback(); notice = error.localizedDescription }
+    }
+
+    private func selectRegion(_ region: PlatformRegion) {
+        selectedSearchRegion = region
+        selectedSearchGroupID = nil
+        UserDefaults.standard.set(region.rawValue, forKey: "last_selected_region")
+        UserDefaults.standard.set("", forKey: "last_selected_group_id")
+    }
+
+    private func selectGroup(_ group: CustomGroup) {
+        selectedSearchGroupID = group.id
+        UserDefaults.standard.set(group.id.uuidString, forKey: "last_selected_group_id")
+        UserDefaults.standard.set("", forKey: "last_selected_region")
+    }
+
+    private func selectSearchScope(_ scope: SearchGroupScope) {
+        switch scope {
+        case .region(let region): selectRegion(region)
+        case .custom(let id):
+            if let group = platformStore.customGroups.first(where: { $0.id == id }) { selectGroup(group) }
+        }
     }
 
     // MARK: - Search Bar
@@ -131,20 +282,10 @@ struct NewTabPageView: View {
         SearchBarView(
             input: input,
             respondsToHomeFocus: false,
-            onSubmit: navigateToInput,
+            onSubmit: { navigateToInput() },
             selectedRegion: selectedSearchRegion ?? detectedRegion,
             selectedGroupID: selectedSearchGroupID,
-            onRegionSelect: { region in
-                selectedSearchRegion = region
-                selectedSearchGroupID = nil
-                UserDefaults.standard.set(region.rawValue, forKey: "last_selected_region")
-                UserDefaults.standard.set("", forKey: "last_selected_group_id")
-            },
-            onGroupSelect: { group in
-                selectedSearchGroupID = group.id
-                UserDefaults.standard.set(group.id.uuidString, forKey: "last_selected_group_id")
-                UserDefaults.standard.set("", forKey: "last_selected_region")
-            }
+            onRegionSelect: selectRegion, onGroupSelect: selectGroup
         )
     }
 
@@ -167,10 +308,8 @@ struct NewTabPageView: View {
                 onRename: { renamingBookmark = $0; bookmarkName = $0.title },
                 onFavorite: { $0.isFavorite.toggle(); saveBookmarkChanges() },
                 onShare: { sharingBookmark = $0 }, onDelete: { deletingBookmark = $0 },
-                onReorder: { ids in
-                    do { try BookmarkService.reorder(ids, context: modelContext) }
-                    catch { modelContext.rollback(); notice = error.localizedDescription }
-                })
+                onReorder: reorderBookmarks)
+                .allowsHitTesting(previewLayout == nil)
                 .frame(height: CGFloat((quickLinkBookmarks.count + 3) / 4) * 64 + (quickLinkBookmarks.count > 4 ? 16 : 0))
 
         }
@@ -246,17 +385,17 @@ struct NewTabPageView: View {
 
     // MARK: - Navigation
 
-    private func navigateToInput() {
+    private func navigateToInput(platform: SearchPlatform? = nil) {
         guard !input.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let region = selectedSearchRegion ?? detectedRegion
         if let onSearch {
-            onSearch(input.text, region, selectedSearchGroupID)
+            onSearch(input.text, region, selectedSearchGroupID, platform)
             return
         }
         let scope = selectedSearchGroupID.map(SearchGroupScope.custom) ?? .region(region)
         guard let url = BrowserNavigationResolver.resolve(
             input.text,
-            preferredSearchPlatform: searchPlatforms.first ?? GroupDefaultSearchService.shared.platform(for: scope, region: region)
+            preferredSearchPlatform: platform ?? searchPlatforms.first ?? GroupDefaultSearchService.shared.platform(for: scope, region: region)
         ) else { return }
         onNavigate(url)
     }

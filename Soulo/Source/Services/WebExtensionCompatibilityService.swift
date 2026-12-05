@@ -13,10 +13,22 @@ import CryptoKit
 enum WebExtensionPackagePreparer {
     static let preparedResourceName = "Extension"
     private static let requiredWebRequestKey = "__soulo_required_web_request"
-    private static let managedPermissionNames = ["downloads", "offscreen", "userScripts", "proxy"]
+    static let managedPermissionNames = ["downloads", "offscreen", "userScripts", "proxy", "bookmarks", "identity", "history", "notifications", "fontSettings"]
     static var compatibilitySourceForTesting: String { nativeBindingsJavaScript() + compatibilityBridgeJavaScript }
     static var nativeBindingsSourceForTesting: String { nativeBindingsJavaScript() }
     static var mediaLayoutSourceForTesting: String { ExtensionMediaLayoutScript.javaScript }
+
+    @MainActor
+    static func refreshInstalledExtensionIdentity(in root: URL, id: UUID, storeIdentifier: String?) throws {
+        let file = root.appendingPathComponent("manifest.json")
+        guard let data = try? Data(contentsOf: file),
+              let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              ((manifest["permissions"] as? [String] ?? []) + (manifest["optional_permissions"] as? [String] ?? [])).contains("identity") else { return }
+        if #available(iOS 18.4, *) {
+            try WebExtensionIdentity.install(in: root, id: id, storeIdentifier: storeIdentifier)
+        }
+        try WebExtensionFloccusLayout.prepare(in: root, manifest: manifest)
+    }
 
     static func prepare(sourceURL: URL, in installDirectory: URL, reusingInstalledResources: Bool = false) async throws -> URL {
         let destination = installDirectory.appendingPathComponent(
@@ -104,6 +116,20 @@ enum WebExtensionPackagePreparer {
             }
         }
 
+        // Chrome's <all_urls> already covers permitted file URLs. WebKit can
+        // reject a resource entry that also lists the explicit file pattern.
+        // Keep file-only entries and all other resource scopes intact.
+        // https://developer.chrome.com/docs/extensions/develop/concepts/match-patterns#special-cases
+        if let resources = manifest["web_accessible_resources"] as? [[String: Any]] {
+            manifest["web_accessible_resources"] = resources.map { entry in
+                guard let matches = entry["matches"] as? [String],
+                      matches.contains("<all_urls>"), matches.contains("file:///*") else { return entry }
+                var entry = entry
+                entry["matches"] = matches.filter { $0 != "file:///*" }
+                return entry
+            }
+        }
+
         // Chrome uses its host grants for redirects and header rewrites.
         // WebKit additionally requires this permission, which is reviewed
         // with the same manifest and still subject to the user's site grants.
@@ -118,7 +144,11 @@ enum WebExtensionPackagePreparer {
         try protectLocalExtensionResources(in: resourceDirectory, manifest: &manifest)
 
         try WebExtensionSimpleGestureAdapter.prepare(in: resourceDirectory, manifest: manifest)
+        try WebExtensionViolentmonkeyAdapter.prepare(in: resourceDirectory, manifest: manifest, generatedScripts: [
+            nativeBindingsFilename, ExtensionFrameMessagingScript.documentFilename, "__soulo_webextension_compatibility.js"
+        ])
         _ = try WebExtensionTYTYAdapter.prepare(in: resourceDirectory, manifest: &manifest)
+        var needsUTF8EventPage = false
         if let background = manifest["background"] as? [String: Any],
            let worker = background["service_worker"] as? String,
            (background["type"] as? String)?.lowercased() != "module" {
@@ -126,11 +156,26 @@ enum WebExtensionPackagePreparer {
             try repairImageyePopupSelection(worker: original, manifest: manifest)
             if let scripts = verifiedEventPageScripts(in: resourceDirectory, worker: original, manifest: manifest)
                 ?? WebExtensionQuickSnipAdapter.eventPageScripts(worker: original, manifest: manifest) {
+                if scripts.last == "abp-background.js" { try prepareAdBlockBackground(in: original) }
+                let isAdblockPlus = manifest["version"] as? String == "4.54.0" && scripts == ["polyfill.js", "background.js"]
+                if isAdblockPlus { try prepareAdblockPlusBackground(in: original) }
                 manifest["background"] = ["scripts": scripts, "persistent": false]
+                // Declare the publisher's UTF-8 encoding in the event page.
+                // https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-charset
+                needsUTF8EventPage = scripts.last == "dist/js/background-script.js"
+                    || scripts.last == "src/service_worker.js" || scripts.last == "abp-background.js" || isAdblockPlus
             } else if try !WebExtensionTampermonkeyAdapter.prepare(worker: original, root: resourceDirectory, manifest: &manifest) {
                 try await installClassicBackground(in: resourceDirectory, worker: original, manifest: &manifest)
             }
+        } else if let background = manifest["background"] as? [String: Any],
+                  (background["scripts"] as? [String])?.last == "src/service_worker.js",
+                  let worker = try? resourceURL("src/service_worker.js", in: resourceDirectory),
+                  verifiedEventPageScripts(in: resourceDirectory, worker: worker, manifest: manifest) != nil {
+            // Migrate the implicit event page from an earlier Soulo build.
+            needsUTF8EventPage = true
         }
+        try WebExtensionScriptCatAdapter.prepare(in: resourceDirectory, manifest: manifest)
+        try prepareKeepaCookieChanges(in: resourceDirectory, manifest: manifest)
         try WebExtensionGoFullPageAdapter.prepare(in: resourceDirectory, manifest: &manifest)
         try installNativeBindings(nativeBindings, in: resourceDirectory, manifest: &manifest)
         if externalMessaging {
@@ -151,7 +196,9 @@ enum WebExtensionPackagePreparer {
             || permissions.contains { $0 == "<all_urls>" || $0.contains("://") }
         let needsTabMetadata = declaredPermissions.contains("tabs") && !hasRequiredHosts
         let needsNativeBridge = needsNotifications || needsOffscreen || needsDownloads || needsUserScripts
-            || needsProxy || needsTabMetadata || manifest["commands"] != nil
+            || needsProxy || needsTabMetadata || declaredPermissions.contains("bookmarks")
+            || declaredPermissions.contains("identity") || declaredPermissions.contains("history")
+            || declaredPermissions.contains("fontSettings") || manifest["commands"] != nil
         let needsBadgeColors = !needsNativeBridge && (manifest["action"] != nil || manifest["browser_action"] != nil)
             && publisherUsesAPI(["setBadgeTextColor", "getBadgeTextColor"], in: resourceDirectory)
         if needsDownloads || needsUserScripts || manifest["commands"] != nil || needsNotifications || needsOffscreen {
@@ -159,7 +206,7 @@ enum WebExtensionPackagePreparer {
                 .write(to: resourceDirectory.appendingPathComponent(WebExtensionDownloadsScript.helperFilename), options: .atomic)
         }
         guard needsNativeBridge || needsBadgeColors else {
-            try prepareUTF8BackgroundPage(in: resourceDirectory, manifest: &manifest)
+            try prepareUTF8BackgroundPage(in: resourceDirectory, manifest: &manifest, force: needsUTF8EventPage)
             // Plain packages need no manifest rewrite. Preserve their original
             // bytes while still persisting actual worker/port migrations.
             if !(manifest as NSDictionary).isEqual(originalManifest as NSDictionary) {
@@ -242,7 +289,7 @@ enum WebExtensionPackagePreparer {
         }
 
         if needsDownloads { try installBlobBackground(nativeBindings, in: resourceDirectory, manifest: &manifest) }
-        try prepareUTF8BackgroundPage(in: resourceDirectory, manifest: &manifest)
+        try prepareUTF8BackgroundPage(in: resourceDirectory, manifest: &manifest, force: needsUTF8EventPage)
         let updatedManifest = try JSONSerialization.data(
             withJSONObject: manifest,
             options: [.prettyPrinted, .sortedKeys]
@@ -268,20 +315,24 @@ enum WebExtensionPackagePreparer {
         let backup = try Data(contentsOf: manifestURL)
         guard var manifest = try JSONSerialization.jsonObject(with: backup) as? [String: Any],
               let background = manifest["background"] as? [String: Any],
-              let worker = background["service_worker"] as? String,
-              (background["type"] as? String)?.lowercased() != "module" else { return nil }
-        let original = try originalWorkerURL(worker, isModule: false, in: root)
-        let source = try String(contentsOf: original, encoding: .utf8)
-        guard source.utf8.count <= 8_000_000 else { return nil }
-        let parser = try await WebExtensionSourceAnalyzer(function: WebExtensionClassicImports.javaScript)
-        if let imports = try await parser.analyze(source, as: [String].self), imports.isEmpty {
-            let base = root.resolvingSymlinksInPath().standardizedFileURL.path + "/"
-            guard original.path.hasPrefix(base) else { return nil }
-            let entry = String(original.path.dropFirst(base.count))
-            manifest["background"] = ["scripts": [entry], "persistent": false]
+              let worker = background["service_worker"] as? String else { return nil }
+        let isModule = (background["type"] as? String)?.lowercased() == "module"
+        let original = try originalWorkerURL(worker, isModule: isModule, in: root)
+        let base = root.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        guard original.path.hasPrefix(base) else { return nil }
+        let entry = String(original.path.dropFirst(base.count))
+        if isModule {
+            manifest["background"] = ["scripts": [entry], "type": "module", "persistent": false]
         } else {
-            try await installClassicBackground(in: root, worker: original, manifest: &manifest, allowsGuardedRetry: true)
-            guard (manifest["background"] as? [String: Any])?["scripts"] != nil else { return nil }
+            let source = try String(contentsOf: original, encoding: .utf8)
+            guard source.utf8.count <= 8_000_000 else { return nil }
+            let parser = try await WebExtensionSourceAnalyzer(function: WebExtensionClassicImports.javaScript)
+            if let imports = try await parser.analyze(source, as: [String].self), imports.isEmpty {
+                manifest["background"] = ["scripts": [entry], "persistent": false]
+            } else {
+                try await installClassicBackground(in: root, worker: original, manifest: &manifest, allowsGuardedRetry: true)
+                guard (manifest["background"] as? [String: Any])?["scripts"] != nil else { return nil }
+            }
         }
         try Task.checkCancellation()
         try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
@@ -354,13 +405,13 @@ enum WebExtensionPackagePreparer {
             .write(to: root.appendingPathComponent(filename), options: .atomic)
     }
 
-    private static func prepareUTF8BackgroundPage(in root: URL, manifest: inout [String: Any]) throws {
+    private static func prepareUTF8BackgroundPage(in root: URL, manifest: inout [String: Any], force: Bool = false) throws {
         guard var background = manifest["background"] as? [String: Any],
-              background["page"] == nil, background["service_worker"] != nil,
+              background["page"] == nil, force || background["service_worker"] != nil,
               background["type"] as? String != "module", background["preferred_environment"] == nil,
               let scripts = background["scripts"] as? [String], !scripts.isEmpty else { return }
-        // Dual-environment Chromium/Firefox manifests give WebKit a classic
-        // script list. Declare UTF-8 explicitly for that existing environment.
+        // Declare UTF-8 for dual-environment manifests and verified publisher
+        // scripts whose Unicode regular expressions require it.
         let html = try scripts.map { reference -> String in
             _ = try resourceURL(reference, in: root)
             guard let encoded = URLComponents(string: reference)?.percentEncodedPath else { throw BrowserExtensionError.invalidExtension }
@@ -413,23 +464,115 @@ enum WebExtensionPackagePreparer {
     }
 
     private static func verifiedEventPageScripts(in root: URL, worker: URL, manifest: [String: Any]) -> [String]? {
-        let entry = root.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("background.js")
-        guard worker.path == entry.path, let permissions = manifest["permissions"] as? [String] else { return nil }
+        guard let permissions = manifest["permissions"] as? [String] else { return nil }
+        let scripts: [String]
         let expectedHash: String
         switch manifest["version"] as? String {
+        case "6.56.0" where permissions.contains("declarativeNetRequestWithHostAccess"):
+            // AdBlock loads these classic dependencies before its bundled
+            // background. The guarded importScripts block skips them in an
+            // event page, where WebKit loads the same files in order.
+            // https://chromewebstore.google.com/detail/gighmmpiobklfepjocnamgkkbiglidom
+            scripts = ["polyfill.js", "ext/common.js", "ext/background.js", "abp-background.js"]
+            expectedHash = "3943d2335b67d1e1ec9e0634cf7c17a49c11a8a5326d45dab96bf8ed009de108"
         case "4.52.0" where permissions.contains("declarativeNetRequestWithHostAccess"):
             // Adblock Plus loses popup messages after its worker idles on iOS 18.
+            scripts = ["background.js"]
             expectedHash = "313fab898ae9977d770b2fbad9b682d3ae80067ca72c047089433cc044308dc7"
+        case "4.54.0" where permissions.contains("declarativeNetRequestWithHostAccess"):
+            // The bundle already guards its classic import. Load that same
+            // dependency first when WebKit hosts the background as a page.
+            // https://chromewebstore.google.com/detail/cfhdojbkjhnklbpkdaibdccddilifddb
+            scripts = ["polyfill.js", "background.js"]
+            expectedHash = "cc19b46d6b2eb5cc3e91f77ea948c194ebcce701eec28f145078e044084db159"
         case "4.0.4" where permissions.contains("offscreen") && permissions.contains("downloads"):
             // FetchV's worker misses native video requests in a browser tab.
             // Its original listeners handle the same requests in an event page.
+            scripts = ["background.js"]
             expectedHash = "09b0602ddbc3881a5abcb749f3357c44a36713b7bf87f5c4f5fe90a3e74b24ff"
+        case "5.14.0" where permissions.contains("bookmarks"):
+            // Floccus already supports runtime messaging from an event page.
+            // Its four webpack chunks are loaded in publisher order.
+            scripts = ["8161.js", "7633.js", "3252.js", "5610.js", "background-script.js"].map { "dist/js/" + $0 }
+            expectedHash = "f4657695de0d2c5ea2662980036d3047397684a3f41aabe48955f3ae426e70be"
+        case "1.5.2" where permissions.contains("userScripts") && permissions.contains("offscreen"):
+            // The Edge build's bundled entry can initialize from an event page
+            // when WebKit cannot start its worker registration.
+            // https://microsoftedge.microsoft.com/addons/detail/scriptcat/liilgpjgabokdklappibcjfablkpcekh
+            scripts = ["src/service_worker.js"]
+            expectedHash = WebExtensionScriptCatAdapter.workerHash
         default:
             return nil
         }
-        guard let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
+        guard let entry = scripts.last, worker.path == root.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent(entry).path,
+              let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
               SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == expectedHash else { return nil }
-        return ["background.js"]
+        return scripts
+    }
+
+    private static func prepareAdBlockBackground(in worker: URL) throws {
+        // This is called only for the matching publisher digest above.
+        // Keep filtering initialization independent of desktop-only reminder
+        // prompts and supplementary rule-count diagnostics.
+        // https://developer.chrome.com/docs/extensions/reference/api/idle
+        // https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#method-getAvailableStaticRuleCount
+        let source = try String(contentsOf: worker, encoding: .utf8)
+        let updated = source
+            .replacingOccurrences(of: "browser.idle.onStateChanged.", with: "browser.idle?.onStateChanged?.")
+            .replacingOccurrences(of: "const state = await browser.idle.queryState(30);",
+                                  with: "const state = await browser.idle?.queryState?.(30); if (state === undefined) return;")
+            .replacingOccurrences(of: "const extensionInfo = await browser.management.getSelf();",
+                                  with: "const extensionInfo = await browser.management?.getSelf?.();")
+            .replacingOccurrences(of: #"if (extensionInfo.installType !== "admin")"#,
+                                  with: #"if (extensionInfo && extensionInfo.installType !== "admin")"#)
+            .replacingOccurrences(of: ".getAvailableStaticRuleCount()", with: ".getAvailableStaticRuleCount?.()")
+        if updated != source { try Data(updated.utf8).write(to: worker, options: .atomic) }
+    }
+
+    private static func prepareAdblockPlusBackground(in worker: URL) throws {
+        // Rule capacity is used for diagnostics. Rule updates and errors
+        // still go through WebKit when it cannot report the capacity.
+        // https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#method-getAvailableStaticRuleCount
+        let source = try String(contentsOf: worker, encoding: .utf8)
+        let updated = source.replacingOccurrences(of: ".getAvailableStaticRuleCount()", with: ".getAvailableStaticRuleCount?.()")
+        if updated != source { try Data(updated.utf8).write(to: worker, options: .atomic) }
+    }
+
+    private static func prepareKeepaCookieChanges(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["version"] as? String == "5.80",
+              manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx" else { return }
+        let worker = root.appendingPathComponent("keepa.js")
+        guard let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
+              var source = String(data: bytes, encoding: .utf8) else { return }
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        guard digest == "6c2e6d1b0792b41d5d6f058dc78bf4ff96800bd881511300aedfbfbe6e83f825",
+              let opener = source.range(of: "  chrome.cookies.onChanged.addListener(b => {\n"),
+              let closer = source.range(of: "\n  });", range: opener.upperBound..<source.endIndex) else { return }
+
+        // WebKit signals cookie changes without changeInfo. Re-read only the
+        // publisher's own setting cookies and apply its existing validation.
+        // https://bugs.webkit.org/show_bug.cgi?id=267514
+        let callback = source[opener.upperBound..<closer.lowerBound]
+        source.replaceSubrange(opener.lowerBound..<closer.upperBound, with: #"""
+          const applyCookieChange = b => {
+        \#(callback)
+          };
+          let queuedRefresh = false, refresh = Promise.resolve();
+          chrome.cookies.onChanged.addListener(change => {
+            if (change) { applyCookieChange(change); return; }
+            if (queuedRefresh) return;
+            queuedRefresh = true;
+            refresh = refresh.then(() => new Promise(resolve => setTimeout(resolve, 120))).then(async () => {
+              queuedRefresh = false;
+              const settings = await Promise.all(["token", ...settingKeys$$module$keepa].map(name =>
+                chrome.cookies.get({url:"https://keepa.com/extension",name}).catch(() => null)));
+              for (const cookie of settings) {
+                if (cookie) applyCookieChange({removed:false,cookie});
+              }
+            }).catch(() => {});
+          });
+        """#)
+        try Data(source.utf8).write(to: worker, options: .atomic)
     }
 
     /// Move classic backgrounds with a static import list to an event page.
@@ -516,7 +659,8 @@ enum WebExtensionPackagePreparer {
       // Some Chromium extensions read the brand list without checking for
       // Client Hints. WebKit has no Chromium brand to report.
       const navigator=globalThis.navigator;
-      if(globalThis.location?.protocol==='webkit-extension:'&&navigator&&!navigator.userAgentData){
+      const inExtension=globalThis.location?.protocol==='webkit-extension:';
+      if(inExtension&&navigator&&!navigator.userAgentData){
         const ua=navigator.userAgent||'';
         const mobile=/\b(iPhone|iPad|iPod)\b/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
         const brands=Object.freeze([]),platform=mobile?'iOS':(/Macintosh/.test(ua)?'macOS':'');
@@ -598,8 +742,48 @@ enum WebExtensionPackagePreparer {
       let sessionRuleWrite=Promise.resolve();
       for(const namespace of [globalThis.chrome,globalThis.browser]){
         if(!namespace)continue;
-        for(const object of [namespace,...['i18n','tabs','windows','action','browserAction','pageAction','runtime','extension','permissions','webRequest','declarativeNetRequest','webNavigation','scripting','storage'].map(key=>namespace[key])]){
+        for(const object of [namespace,...['i18n','tabs','windows','action','browserAction','pageAction','runtime','extension','permissions','management','webRequest','declarativeNetRequest','webNavigation','scripting','storage'].map(key=>namespace[key])]){
           if(object&&!retained.includes(object))retained.push(object);
+        }
+        // AdGuard and Zotero ask for their own metadata without a management grant.
+        // https://developer.chrome.com/docs/extensions/reference/api/management#method-getSelf
+        const runtime=namespace.runtime;
+        if(inExtension&&typeof runtime?.getManifest==='function'&&typeof runtime?.getURL==='function'&&typeof namespace.management?.getSelf!=='function'){
+          const localize=value=>{
+            const message=/^__MSG_(.+)__$/.exec(value??'');
+            return message&&typeof namespace.i18n?.getMessage==='function'?
+              namespace.i18n.getMessage(message[1])||value:value??'';
+          };
+          const getInfo=async()=>{
+            const manifest=runtime.getManifest();
+            const access=await namespace.permissions?.getAll?.();
+            const name=localize(manifest.name);
+            const options=manifest.options_ui?.page??manifest.options_page;
+            const info={
+              id:runtime.id,name,shortName:localize(manifest.short_name)||name,
+              description:localize(manifest.description),version:manifest.version,
+              enabled:true,isApp:false,type:'extension',installType:'other',mayDisable:true,
+              offlineEnabled:manifest.offline_enabled===true,
+              optionsUrl:options?runtime.getURL(options):'',
+              permissions:access?.permissions??[],hostPermissions:access?.origins??[]
+            };
+            if(manifest.homepage_url)info.homepageUrl=manifest.homepage_url;
+            if(manifest.update_url)info.updateUrl=manifest.update_url;
+            if(manifest.version_name)info.versionName=manifest.version_name;
+            if(manifest.icons)info.icons=Object.entries(manifest.icons).map(([size,path])=>({size:Number(size),url:runtime.getURL(path)}));
+            return info;
+          };
+          const getSelf=function(callback){
+            if(arguments.length>1||(callback!==undefined&&typeof callback!=='function'))throw new TypeError('Invalid management.getSelf arguments.');
+            const result=getInfo();
+            if(typeof callback!=='function')return result;
+            result.then(callback,()=>callback(undefined));
+          };
+          try{
+            const management=namespace.management;
+            const property={configurable:true,writable:true,value:management?getSelf:{getSelf}};
+            Object.defineProperty(management??namespace,management?'getSelf':'management',property);
+          }catch(_){}
         }
         if(!globalThis.chrome?.tabGroups&&!globalThis.browser?.tabGroups){
           // Chrome includes the ungrouped sentinel on every local tab. Older
@@ -679,7 +863,6 @@ enum WebExtensionPackagePreparer {
         installEnum(namespace.runtime,'OnInstalledReason',{
           INSTALL:'install',UPDATE:'update',CHROME_UPDATE:'chrome_update',SHARED_MODULE_UPDATE:'shared_module_update'
         });
-        const runtime = namespace.runtime;
         // Existing Chrome packages still call the deprecated getURL alias.
         // Native runtime.getURL keeps URL resolution within the current context.
         if (typeof runtime?.getURL === 'function') {
@@ -1438,8 +1621,26 @@ enum WebExtensionPackagePreparer {
         return typeof callback === 'function' ? undefined : promise;
       };
       const manifest = chrome.runtime.getManifest?.() || {};
+      (\#(WebExtensionBookmarksScript.javaScript))(chrome,root,manifest,native,setIfMissing,host);
       \#(WebExtensionActionColorCompatibility.javaScript)(root,chrome,manifest,native,setIfMissing);
       const declaredPermissions = [...(manifest.permissions || []), ...(manifest.optional_permissions || [])];
+      if (root.location?.protocol === 'webkit-extension:' && declaredPermissions.includes('fontSettings')) {
+        // Dark Reader uses the device's actual font families in its theme picker.
+        // https://developer.chrome.com/docs/extensions/reference/api/fontSettings#method-getFontList
+        function getFontList(callback) {
+          if (arguments.length > 1 || (callback !== undefined && typeof callback !== 'function'))
+            throw new TypeError('Invalid fontSettings.getFontList arguments.');
+          // Keep pickers renderable when a user revokes access. A Promise
+          // caller still receives the native permission error.
+          const receive = callback && (fonts => callback(fonts ?? []));
+          return native({souloCompatibility:1, api:'fontSettings', operation:'getFontList'}, receive);
+        }
+        for (const api of new Set([chrome, root.browser])) {
+          if (!api) continue;
+          if (api.fontSettings) setIfMissing(api.fontSettings, 'getFontList', getFontList);
+          else setIfMissing(api, 'fontSettings', {getFontList});
+        }
+      }
       const managedPermissions = [\#(managedPermissionNames.map { "'\($0)'" }.joined(separator: ","))];
       for(const permissions of new Set([chrome.permissions,root.browser?.permissions])){
         for(const method of ['contains','request']){
@@ -1452,9 +1653,9 @@ enum WebExtensionPackagePreparer {
             if(arguments.length>2||(callback!==undefined&&typeof callback!=='function')||!managedPermissions.includes(name)||!declaredPermissions.includes(name)){
               return Reflect.apply(original,permissions,arguments);
             }
-            // These grants are managed by Soulo's extension permission UI.
-            // A publisher request can confirm an approved grant.
-            return native({souloCompatibility:1,api:'permissionStatus',name},callback);
+            const requestAccess = method === 'request' && ['history','notifications'].includes(name)
+              && root.location?.protocol === 'webkit-extension:' && root.navigator?.userActivation?.isActive === true;
+            return native({souloCompatibility:1,api:'permissionStatus',name,requestAccess},callback);
           };
           try{Object.defineProperty(permissions,method,{configurable:true,writable:true,value:wrapped});}catch(_){}
         }
@@ -1590,8 +1791,51 @@ enum WebExtensionPackagePreparer {
         }
       }
 
+      const nativeEvent = (permission, name) => {
+        const listeners = new Set();
+        let connection;
+        const connect = () => {
+          if (connection || !listeners.size || !declaredPermissions.includes(permission)) return;
+          try {
+            const port = chrome.runtime.connectNative(host + '.' + permission);
+            connection = port;
+            port.onMessage.addListener(message => {
+              if (message?.event !== name || !Array.isArray(message.args)) return;
+              for (const listener of [...listeners]) {
+                try { listener(...message.args); } catch (_) {}
+              }
+            });
+            port.onDisconnect.addListener(() => {
+              if (connection === port) connection = undefined;
+            });
+          } catch (_) {}
+        };
+        return {
+          addListener(listener) { if (typeof listener === 'function') { listeners.add(listener); connect(); } },
+          removeListener(listener) {
+            listeners.delete(listener);
+            if (!listeners.size && connection) {
+              const port = connection;
+              connection = undefined;
+              port.disconnect();
+            }
+          },
+          hasListener(listener) { return listeners.has(listener); },
+          hasListeners() { return listeners.size > 0; }
+        };
+      };
+      if (declaredPermissions.includes('history')) {
+        const history = chrome.history || {};
+        setIfMissing(history, 'onVisited', nativeEvent('history', 'onVisited'));
+        setIfMissing(chrome, 'history', history);
+        if (root.browser && root.browser !== chrome) {
+          const browserHistory = root.browser.history || {};
+          setIfMissing(browserHistory, 'onVisited', history.onVisited);
+          setIfMissing(root.browser, 'history', browserHistory);
+        }
+      }
       const notifications = chrome.notifications || {};
-      setIfMissing(notifications, 'onClicked', event());
+      setIfMissing(notifications, 'onClicked', nativeEvent('notifications', 'onClicked'));
       setIfMissing(notifications, 'onButtonClicked', event());
       setIfMissing(notifications, 'onClosed', event());
       setIfMissing(notifications, 'onPermissionLevelChanged', event());
@@ -2799,6 +3043,16 @@ final class WebExtensionCompatibilityHost {
     private var audioPlayers: [ObjectIdentifier: AVAudioPlayer] = [:]
     private var offscreenDocuments: [ObjectIdentifier: WebExtensionOffscreenDocument] = [:]
     private let downloads = WebExtensionDownloads()
+    private let bookmarks = WebExtensionBookmarks()
+    private let identity = WebExtensionIdentity()
+    private var identityStoreIdentifiers: [ObjectIdentifier: String] = [:]
+    private struct EventSubscription {
+        let owner: String
+        let permission: String
+        let port: WKWebExtension.MessagePort
+    }
+    private var eventSubscriptions: [ObjectIdentifier: EventSubscription] = [:]
+    private var pendingNotificationClicks: [(owner: String, identifier: String)] = []
     private let blobs = WebExtensionBlobBridge()
     private let externalMessaging = WebExtensionExternalMessaging()
     let userScripts = WebExtensionUserScripts()
@@ -2816,6 +3070,7 @@ final class WebExtensionCompatibilityHost {
 
     func setStoreIdentifier(_ identifier: String?, context: WKWebExtensionContext) {
         externalMessaging.setStoreIdentifier(identifier, for: context)
+        identityStoreIdentifiers[ObjectIdentifier(context)] = identifier
     }
 
     func prepareInstallation(context: WKWebExtensionContext) {
@@ -2830,6 +3085,10 @@ final class WebExtensionCompatibilityHost {
     func refreshAccess(_ access: WebExtensionAccess, context: WKWebExtensionContext) {
         userScripts.refresh(context: context, access: access)
         let key = ObjectIdentifier(context)
+        if !hasPermission("identity", context: context, access: access) {
+            identity.cancel(owner: context)
+        }
+        disconnectEvents(owner: context.uniqueIdentifier) { !hasPermission($0, context: context, access: access) }
         offscreenDocuments[key]?.access = access
         if !hasPermission("offscreen", context: context, access: access) {
             offscreenDocuments.removeValue(forKey: key)?.close()
@@ -2839,10 +3098,42 @@ final class WebExtensionCompatibilityHost {
             downloads.disconnect(owner: context.uniqueIdentifier)
             blobs.remove(owner: context.uniqueIdentifier)
         }
+        if !hasPermission("bookmarks", context: context, access: access) {
+            bookmarks.disconnect(owner: context.uniqueIdentifier)
+        }
     }
 
     func connect(_ port: WKWebExtension.MessagePort, context: WKWebExtensionContext,
                  access: WebExtensionAccess?, completion: @escaping (Error?) -> Void) -> Bool {
+        for permission in ["history", "notifications"] where port.applicationIdentifier == Self.applicationIdentifier + "." + permission {
+            guard hasPermission(permission, context: context, access: access) else {
+                let error = NativeWebExtensionCompatibilityError.missingPermission(permission)
+                completion(error)
+                port.disconnect(throwing: error)
+                return true
+            }
+            let key = ObjectIdentifier(port)
+            let owner = context.uniqueIdentifier
+            eventSubscriptions[key] = EventSubscription(owner: owner, permission: permission, port: port)
+            port.disconnectHandler = { [weak self] _ in self?.eventSubscriptions.removeValue(forKey: key) }
+            completion(nil)
+            if permission == "notifications" {
+                let pending = pendingNotificationClicks.filter { $0.owner == owner }
+                pendingNotificationClicks.removeAll { $0.owner == owner }
+                for click in pending { emitNotificationClick(owner: owner, identifier: click.identifier) }
+            }
+            return true
+        }
+        if port.applicationIdentifier == WebExtensionBookmarks.portIdentifier {
+            guard hasPermission("bookmarks", context: context, access: access) else {
+                let error = NativeWebExtensionCompatibilityError.missingPermission("bookmarks")
+                completion(error)
+                port.disconnect(throwing: error)
+                return true
+            }
+            bookmarks.connect(port, owner: context.uniqueIdentifier, completion: completion)
+            return true
+        }
         if port.applicationIdentifier == WebExtensionExternalMessaging.portIdentifier {
             externalMessaging.connect(port, context: context, completion: completion)
             return true
@@ -2863,6 +3154,35 @@ final class WebExtensionCompatibilityHost {
         return true
     }
 
+    func emitNotificationClick(owner: String, identifier: String) {
+        let listeners = eventSubscriptions.values.filter { $0.owner == owner && $0.permission == "notifications" }
+        if listeners.isEmpty {
+            pendingNotificationClicks.append((owner, identifier))
+            if pendingNotificationClicks.count > 12 { pendingNotificationClicks.removeFirst() }
+            return
+        }
+        for listener in listeners {
+            listener.port.sendMessage(["event": "onClicked", "args": [identifier]], completionHandler: nil)
+        }
+    }
+
+    func emitPageVisit(url: URL, title: String, permitted: (String) -> Bool) {
+        let time = Date().timeIntervalSince1970 * 1000
+        let visit: [String: Any] = ["id": url.absoluteString, "url": url.absoluteString, "title": title,
+                                    "lastVisitTime": time, "visitCount": 1, "typedCount": 0]
+        for listener in eventSubscriptions.values where listener.permission == "history" && permitted(listener.owner) {
+            listener.port.sendMessage(["event": "onVisited", "args": [visit]], completionHandler: nil)
+        }
+    }
+
+    private func disconnectEvents(owner: String, matching: (String) -> Bool) {
+        for (key, listener) in eventSubscriptions where listener.owner == owner && matching(listener.permission) {
+            eventSubscriptions.removeValue(forKey: key)
+            listener.port.disconnect(throwing: nil)
+        }
+        if matching("notifications") { pendingNotificationClicks.removeAll { $0.owner == owner } }
+    }
+
     func handle(
         message: Any,
         applicationIdentifier: String?,
@@ -2873,6 +3193,7 @@ final class WebExtensionCompatibilityHost {
         blobSources: [WKWebView] = [],
         tabMetadata: ([Int]) -> [[String: Any]] = { _ in [] },
         badgeTab: (Int) -> AnyObject? = { _ in nil },
+        requestManagedPermission: (String, @escaping (Bool) -> Void) -> Void = { _, complete in complete(false) },
         replyHandler: @escaping (Any?, Error?) -> Void
     ) -> Bool {
         guard applicationIdentifier == Self.applicationIdentifier,
@@ -2880,6 +3201,25 @@ final class WebExtensionCompatibilityHost {
               (values["souloCompatibility"] as? Int) == 1,
               let api = values["api"] as? String else { return false }
         switch api {
+        case "identity":
+            guard hasPermission("identity", context: context, access: access),
+                  let id = UUID(uuidString: context.uniqueIdentifier) else {
+                replyHandler(["error": NativeWebExtensionCompatibilityError.missingPermission("identity").localizedDescription], nil)
+                return true
+            }
+            let origin = WebExtensionIdentity.redirectOrigin(id: id, storeIdentifier: identityStoreIdentifiers[ObjectIdentifier(context)])
+            identity.authorize(values, owner: context, origin: origin, reply: replyHandler)
+        case "bookmarks":
+            guard hasPermission("bookmarks", context: context, access: access) else {
+                replyHandler(["error": NativeWebExtensionCompatibilityError.missingPermission("bookmarks").localizedDescription], nil)
+                return true
+            }
+            do {
+                let value = try bookmarks.handle(values)
+                replyHandler(value.map { ["value": $0] } ?? [:], nil)
+            } catch {
+                replyHandler(["error": error.localizedDescription], nil)
+            }
         case "extensionMessage":
             if values["nativeCallback"] as? Bool == true {
                 externalMessaging.send(values, from: context, reply: replyHandler)
@@ -2919,10 +3259,17 @@ final class WebExtensionCompatibilityHost {
             }
         case "permissionStatus":
             guard let permission = values["name"] as? String,
-                  ["downloads", "offscreen", "userScripts", "proxy"].contains(permission) else {
+                  WebExtensionPackagePreparer.managedPermissionNames.contains(permission) else {
                 replyHandler(nil, NativeWebExtensionCompatibilityError.unsupportedAPI); return true
             }
-            replyHandler(hasPermission(permission, context: context, access: access), nil)
+            let granted = hasPermission(permission, context: context, access: access)
+            let optional = context.webExtension.manifest["optional_permissions"] as? [String] ?? []
+            if !granted, values["requestAccess"] as? Bool == true,
+               ["history", "notifications"].contains(permission), optional.contains(permission) {
+                requestManagedPermission(permission) { replyHandler($0, nil) }
+            } else {
+                replyHandler(granted, nil)
+            }
         case "tabMetadata":
             guard hasPermission("tabs", context: context, access: access),
                   let indexes = values["indexes"] as? [Int] else {
@@ -3006,6 +3353,17 @@ final class WebExtensionCompatibilityHost {
                 return true
             }
             handleNotification(values, context: context, replyHandler: replyHandler)
+        case "fontSettings":
+            guard hasPermission("fontSettings", context: context, access: access) else {
+                replyHandler(nil, NativeWebExtensionCompatibilityError.missingPermission("fontSettings"))
+                return true
+            }
+            guard values["operation"] as? String == "getFontList" else {
+                replyHandler(nil, NativeWebExtensionCompatibilityError.unsupportedAPI)
+                return true
+            }
+            let fonts = UIFont.familyNames.sorted().map { ["fontId": $0, "displayName": $0] }
+            replyHandler(fonts, nil)
         case "audio":
             guard hasPermission("offscreen", context: context, access: access) else {
                 replyHandler(nil, NativeWebExtensionCompatibilityError.missingPermission("offscreen"))
@@ -3083,12 +3441,16 @@ final class WebExtensionCompatibilityHost {
         externalMessaging.remove(context)
         userScripts.remove(context: context)
         let key = ObjectIdentifier(context)
+        identity.cancel(owner: context)
+        identityStoreIdentifiers.removeValue(forKey: key)
+        disconnectEvents(owner: context.uniqueIdentifier) { _ in true }
         badgeTextColors.removeValue(forKey: key)
         audioPlayers[key]?.stop()
         audioPlayers.removeValue(forKey: key)
         offscreenDocuments.removeValue(forKey: key)?.close()
         installationEvents.removeValue(forKey: key)
         downloads.disconnect(owner: context.uniqueIdentifier)
+        bookmarks.disconnect(owner: context.uniqueIdentifier)
         blobs.remove(owner: context.uniqueIdentifier)
     }
 
@@ -4533,6 +4895,112 @@ private enum WebExtensionUserScriptParser {
     }
 }
 
+private enum WebExtensionScriptCatAdapter {
+    static let workerHash = "648bc2205430fa192ee24f9e599806e632d7d5011aab7f44a78dd08dd58c1e0d"
+
+    static func prepare(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["version"] as? String == "1.5.2",
+              manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx" else { return }
+        let worker = root.appendingPathComponent("src/service_worker.js")
+        guard let data = try? Data(contentsOf: worker, options: .mappedIfSafe),
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == workerHash,
+              let source = String(data: data, encoding: .utf8) else { return }
+
+        // Rule validation can throw synchronously before ScriptCat registers
+        // its manager commands. Keep the publisher's rule options intact and
+        // report failures through its existing error logging path.
+        // https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#method-updateSessionRules
+        // https://microsoftedge.microsoft.com/addons/detail/scriptcat/liilgpjgabokdklappibcjfablkpcekh
+        let options = "{removeRuleIds:[...i.map(e=>e.id),...s.map(e=>e.id)],addRules:[...i,...s]}"
+        let original = #"chrome.declarativeNetRequest.updateSessionRules(\#(options),()=>{chrome.runtime.lastError&&console.error("chrome.runtime.lastError in chrome.declarativeNetRequest.updateSessionRules:",chrome.runtime.lastError)})"#
+        guard let range = source.range(of: original) else { return }
+        let updated = source.replacingCharacters(in: range, with: #"Promise.resolve().then(()=>chrome.declarativeNetRequest.updateSessionRules(\#(options))).catch(e=>console.error("chrome.declarativeNetRequest.updateSessionRules:",e))"#)
+            // The event page has no service-worker clients. Use the publisher's
+            // in-page sandbox and request queue, which sends no marker header.
+            // https://developer.chrome.com/docs/extensions/reference/api/offscreen
+            // https://github.com/scriptscat/scriptcat/releases
+            .replacingOccurrences(of: #"if("function"==typeof chrome.offscreen?.createDocument){let n=new OQ"#,
+                                  with: #"if(globalThis.clients&&"function"==typeof chrome.offscreen?.createDocument){let n=new OQ"#)
+            .replacingOccurrences(of: "let _Z=_K?new _J:", with: "let _Z=(_K||!globalThis.clients)?new _J:")
+        try Data(updated.utf8).write(to: worker, options: .atomic)
+    }
+}
+
+private enum WebExtensionViolentmonkeyAdapter {
+    static func prepare(in root: URL, manifest: [String: Any], generatedScripts: [String]) throws {
+        guard manifest["version"] as? String == "2.50.0",
+              manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx",
+              !FileManager.default.fileExists(atPath: root.appendingPathComponent("get-data.js").path)
+        else { return }
+
+        let worker = root.appendingPathComponent("sw.js")
+        if let data = try? Data(contentsOf: worker, options: .mappedIfSafe),
+           SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
+             == "1ad1b29f46fd6a71e8b3fdff1826f550db1290535ec6872d9f7268181f0ce93a",
+           let source = String(data: data, encoding: .utf8) {
+            // WebKit's document policy still governs CSS. Configure the user
+            // script world's supported directives and messaging before using
+            // the injector, including a registration saved by an older build.
+            // https://developer.chrome.com/docs/extensions/reference/api/userScripts#method-configureWorld
+            // https://github.com/violentmonkey/violentmonkey/blob/v2.50.0/src/background/sw.js
+            let configure = #"t=O.userScripts;const w={csp:"script-src 'self' 'unsafe-inline' 'unsafe-eval'",messaging:!0};if(!(await t.getWorldConfigurations()).some(e=>!e.worldId&&e.csp===w.csp&&e.messaging===!0))await t.configureWorld(w);!e&&"#
+            let oldPolicy = #"t.configureWorld({csp:"script-src 'self' 'unsafe-inline' 'unsafe-eval';style-src * 'unsafe-inline' data: blob:",messaging:!0}),"#
+            let updated = source.replacingOccurrences(of: "t=O.userScripts,!e&&", with: configure)
+                .replacingOccurrences(of: oldPolicy, with: "")
+            try Data(updated.utf8).write(to: worker, options: .atomic)
+        }
+
+        let injector = root.appendingPathComponent("injected.js")
+        if let data = try? Data(contentsOf: injector, options: .mappedIfSafe),
+           SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
+             == "427b95e3f309b915a1ea0ce17dd55bd586aa48d047e5a42a92c9a4eb3680292e",
+           let source = String(data: data, encoding: .utf8) {
+            // The user-script world can initiate messages to its owner. Guard
+            // the optional reverse event and reuse the existing browser alias.
+            // https://developer.chrome.com/docs/extensions/reference/api/userScripts#messaging
+            // https://github.com/violentmonkey/violentmonkey/releases/tag/v2.50.0
+            let updated = source.replacingOccurrences(of: "e=i.onMessage,e[ue]=p(e,e[ue])", with: "e=i.onMessage,e&&(e[ue]=p(e,e[ue]))")
+                .replacingOccurrences(of: "ve.runtime.onMessage.addListener", with: "ve.runtime.onMessage?.addListener")
+                .replacingOccurrences(of: "e.browser=E}const ve=E", with: "e.browser!==E&&(e.browser=E)}const ve=E")
+            try Data(updated.utf8).write(to: injector, options: .atomic)
+        }
+
+        let commonUI = root.appendingPathComponent("common-ui.js")
+        if let data = try? Data(contentsOf: commonUI),
+           SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
+             == "ec635e5f529003d2f073d7a464ca80bce1b7ce6960c7c37af069a3ffeceeafec",
+           let source = String(data: data, encoding: .utf8) {
+            // Extension pages on iOS have no navigator.serviceWorker. Send the
+            // same command to the publisher's runtime listener with WebKit's
+            // own sender identity.
+            // https://developer.chrome.com/docs/extensions/reference/api/runtime#method-sendMessage
+            let updated = source.replacingOccurrences(of: "s=navigator.serviceWorker,i=", with: "s=navigator.serviceWorker||{},i=")
+                .replacingOccurrences(of: "async function u(e,t,n){return d(e,t,a||await i(),n)}",
+                                      with: "async function u(e,t,n){return s.ready?d(e,t,a||await i(),n):chrome.runtime.sendMessage({cmd:e,data:t})}")
+            try Data(updated.utf8).write(to: commonUI, options: .atomic)
+        }
+
+        // The Edge 2.50.0 worker serves get-data.js virtually. On WebKit the
+        // publisher's popup and options use their existing message fallback.
+        // https://github.com/violentmonkey/violentmonkey/blob/v2.50.0/src/background/sw.js
+        let pages = [
+            ("popup", "66b5d4bc2fc6e10ea8f1e78f8c81191bb9d0cae6a062fe0c3f2fa2233b116520"),
+            ("options", "c46b93f0f434a6c8cede1252aded31fe48a06deeb04a9650392ed9392fa80793")
+        ]
+        for (name, digest) in pages {
+            let page = root.appendingPathComponent(name).appendingPathComponent("index.html")
+            guard let source = try? String(contentsOf: page, encoding: .utf8) else { continue }
+            // Match the publisher's HTML even when reloading an installed copy.
+            let original = generatedScripts.reduce(source) {
+                $0.replacingOccurrences(of: "<script src=\"/\($1)\"></script>", with: "")
+            }
+            guard SHA256.hash(data: Data(original.utf8)).map({ String(format: "%02x", $0) }).joined() == digest else { continue }
+            let virtualScript = "<script src=/get-data.js?\(name)></script>"
+            try Data(source.replacingOccurrences(of: virtualScript, with: "").utf8).write(to: page, options: .atomic)
+        }
+    }
+}
+
 // Apply compatibility fixes only to the known Edge 8.0 resources. The archive
 // itself is untouched, and a changed publisher file is left to its own version.
 // https://microsoftedge.microsoft.com/addons/detail/simple-gesture/hfhdokhgdkcaebhjdblfgafnimchimkd
@@ -4542,10 +5010,32 @@ private enum WebExtensionSimpleGestureAdapter {
               manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
         else { return }
 
+        let content = root.appendingPathComponent("content.js")
+        if let source = verifiedSource(at: content, hashes: [
+            "f396557fc84f259afd482dbb421ed2d751dd339d69e1671f0b418262a2f1956a",
+            "04ed75f4046ee5143237c267ca1ecaef1dbceea1d74609a33a3282ac49656af9"
+        ]) {
+            // In quirks-mode documents WebKit scrolls the BODY, even when
+            // touch recognition succeeds and documentElement has a scrollTo.
+            let corrected = source.replacingOccurrences(
+                of: "t = t && t.tagName !== 'BODY' ? t : document.documentElement;",
+                with: "t = t && t.tagName !== 'BODY' ? t : (document.scrollingElement || document.documentElement);"
+            ).replacingOccurrences(of: "\tawait SimpleGesture.loadIni();", with: """
+            \tawait SimpleGesture.loadIni();
+            \tbrowser.runtime.onMessage.addListener(message => {
+            \t\tif (typeof message?.souloSimpleGestureRefresh === 'number') {
+            \t\t\treturn SimpleGesture.loadIni(message.souloSimpleGestureRefresh);
+            \t\t}
+            \t});
+            """)
+            try Data(corrected.utf8).write(to: content, options: .atomic)
+        }
+
         let background = root.appendingPathComponent("background.js")
         if var source = verifiedSource(at: background, hashes: [
             "2b877af59e7e057c64d411a31dcbc4ec9a2e360f56be45dbbb49a1d63d0fdb84",
-            "5f77cd41b723d97cdbaf65befc261c88416680b60ea0b989fc13933eb5ab94fe"
+            "5f77cd41b723d97cdbaf65befc261c88416680b60ea0b989fc13933eb5ab94fe",
+            "1d1c61e1b84fb23f4cb4e04e0e129c81fe9e42ccfa69025288641497d3312d76"
         ]) {
             if let start = source.range(of: "\t\t\tif (matchType === 'domain') {"),
                let end = source.range(of: "\t\t\texec.closeIf(arg, tab => tab.url === arg.tab.url);") {
@@ -4574,6 +5064,18 @@ private enum WebExtensionSimpleGestureAdapter {
             let handler = "return import(browser.runtime.getURL('/modules/externalMessageHandler.js'))"
                 + "\n\t\t\t.then(mod => mod.handler(msg, sender));"
             source = source.replacingOccurrences(of: originalHandler, with: handler)
+            // Activation also fires for blank tabs and extension settings.
+            // Only an already running content script needs a refresh.
+            if let start = source.range(of: "\tconst reloadIni = tabId => {"),
+               let end = source.range(of: "\t// and For switch to last tab") {
+                source.replaceSubrange(start.lowerBound..<end.lowerBound, with: """
+                \tconst reloadIni = tabId => {
+                \t\tif (!Number.isInteger(tabId) || tabId < 0) return;
+                \t\tbrowser.tabs.sendMessage(tabId, { souloSimpleGestureRefresh: iniTimestamp }).catch(() => {});
+                \t};
+
+                """)
+            }
             try Data(source.utf8).write(to: background, options: .atomic)
         }
 
@@ -4600,17 +5102,6 @@ private enum WebExtensionSimpleGestureAdapter {
             source = source.replacingOccurrences(of: "await saveExData(exData);\n\t\tconst details = {};",
                                                 with: "const details = {simple_gesture_exdata: exData};")
             try Data(source.utf8).write(to: external, options: .atomic)
-        }
-
-        let content = root.appendingPathComponent("content.js")
-        if let source = verifiedSource(at: content, hashes: ["f396557fc84f259afd482dbb421ed2d751dd339d69e1671f0b418262a2f1956a"]) {
-            // In quirks-mode documents WebKit scrolls the BODY, even when
-            // touch recognition succeeds and documentElement has a scrollTo.
-            let corrected = source.replacingOccurrences(
-                of: "t = t && t.tagName !== 'BODY' ? t : document.documentElement;",
-                with: "t = t && t.tagName !== 'BODY' ? t : (document.scrollingElement || document.documentElement);"
-            )
-            try Data(corrected.utf8).write(to: content, options: .atomic)
         }
     }
 
@@ -4742,4 +5233,47 @@ private enum WebExtensionFastStreamSourceAdapter {
       addEventListener('DOMContentLoaded',()=>scan(document),{once:true});scan(document);
     })();
     """#
+}
+
+private enum WebExtensionFloccusLayout {
+    static func prepare(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["version"] as? String == "5.14.0",
+              let options = manifest["options_ui"] as? [String: Any],
+              options["page"] as? String == "dist/html/options.html",
+              let worker = try? Data(contentsOf: root.appendingPathComponent("dist/js/background-script.js")),
+              SHA256.hash(data: worker).map({ String(format: "%02x", $0) }).joined()
+                == "f4657695de0d2c5ea2662980036d3047397684a3f41aabe48955f3ae426e70be" else { return }
+        let file = root.appendingPathComponent("dist/html/options.html")
+        var html = try String(contentsOf: file, encoding: .utf8)
+        let name = "__soulo_floccus_layout.css"
+        let stylesheet = root.appendingPathComponent(name)
+        let css = Data("""
+        html { height: auto; min-height: 100%; overflow-y: auto !important; scroll-behavior: auto; }
+        body { margin: 0; min-height: 100dvh !important; overflow: visible !important; }
+        #app .v-application--wrap {
+            min-height: 100dvh !important; overflow: visible;
+            -webkit-backface-visibility: visible; backface-visibility: visible;
+        }
+        #app .v-application--wrap > :is(.v-main, .v-content) {
+            flex: 1 0 auto; min-width: 0; padding-bottom: 52px !important;
+            overflow: visible; touch-action: pan-y;
+        }
+        #app .v-application--wrap > .v-footer {
+            position: fixed !important; inset: auto 0 0 !important; width: 100%;
+        }
+        #app .v-stepper__header { height: auto; min-height: 52px; }
+        @media (max-width: 520px) {
+            #app .v-stepper__content { padding: 16px 14px; }
+        }
+        """.utf8)
+        if (try? Data(contentsOf: stylesheet)) != css { try css.write(to: stylesheet, options: .atomic) }
+        let original = html
+        if !html.contains(name), let head = html.range(of: "</head>", options: .caseInsensitive) {
+            html.insert(contentsOf: "<link rel=\"stylesheet\" href=\"/\(name)\">\n", at: head.lowerBound)
+        }
+        if !html.contains("data-soulo-native-scroll"), let opening = html.range(of: "<html>", options: .caseInsensitive) {
+            html.replaceSubrange(opening, with: "<html data-soulo-native-scroll>")
+        }
+        if html != original { try Data(html.utf8).write(to: file, options: .atomic) }
+    }
 }

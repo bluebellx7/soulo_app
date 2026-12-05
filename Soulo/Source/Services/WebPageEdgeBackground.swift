@@ -128,7 +128,13 @@ final class WebPageEdgeSampler {
     }
     func capture(_ web: WKWebView) async -> WebPageEdgePalette? {
         let bounds = web.bounds
-        let inset = web.scrollView.adjustedContentInset
+        var inset = web.scrollView.adjustedContentInset
+        if #available(iOS 26.0, *) {
+            // WKWebView's obscured region can contain only the browser backdrop.
+            // Sample the actual document edge immediately above that region.
+            // https://developer.apple.com/documentation/webkit/wkwebview/obscuredcontentinsets
+            inset.bottom = max(inset.bottom, web.obscuredContentInsets.bottom)
+        }
         let top = max(0, inset.top), bottom = min(bounds.height, bounds.height - max(0, inset.bottom))
         guard bounds.width > 1, bottom - top > 24 else { return nil }
         let base = web.underPageBackgroundColor ?? web.backgroundColor ?? .systemBackground

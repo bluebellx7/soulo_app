@@ -12,6 +12,8 @@
 "no_results" = "Brak wyników";
 "clipboard_detected" = "Wykryto zawartość schowka";
 "clipboard_tap_to_search" = "Kliknij Szukaj, aby skorzystać ze schowka";
+"clipboard_prompt" = "Podpowiedź ze schowka";
+"clipboard_prompt_description" = "Pokazuje podpowiedź wyszukiwania na ekranie początkowym po wykryciu nowej zawartości schowka.";
 "region_china" = "Chiny";
 "region_international" = "Międzynarodowy";
 "region_japan" = "Japonia";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Duplikat karty";
 "tab_open_new" = "Otwórz w nowej karcie";
 "popup_open_current_tab" = "Otwórz w bieżącej karcie";
+"browser_link_opening" = "Otwieranie linków";
+"browser_link_opening_website" = "Zgodnie z witryną";
 "find_in_page" = "Znajdź na stronie";
 "desktop_mode" = "Tryb pulpitu";
 "mobile_mode" = "Tryb mobilny";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Zablokowane witryny";
 "extension_diagnostics" = "Zgodność";
 "extension_review_access" = "Wybierz uprawnienia i witryny dostępne dla tego rozszerzenia.";
+"extension_run_in_private" = "Uruchamiaj w trybie prywatnym";
+"extension_run_in_private_help" = "Po włączeniu rozszerzenie może uzyskać dostęp do prywatnych kart zgodnie ze swoimi uprawnieniami.";
 "extension_limit_commands" = "Skróty klawiszowe rozszerzeń są niedostępne w iOS.";
 "extension_limit_notifications" = "Powiadomienia mogą być wyświetlane, ale zdarzenia kliknięcia i zamknięcia nie są obsługiwane.";
 "extension_limit_offscreen" = "Dokumenty poza ekranem podlegają ograniczeniom iOS; niektóre funkcje mogą być niedostępne.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Czyść historię przy wyjściu";
 "privacy_clear_browsing_on_exit_desc" = "Usuwaj odwiedzone strony po przejściu w tło lub ponownym uruchomieniu. Zachowaj wyszukiwane hasła.";
+
+"website_history_title" = "Historia przeglądania";
+"web_video_history" = "Historia odtwarzania";
+"web_video_history_clear_all" = "Wyczyść całą historię odtwarzania";
+"web_video_history_empty" = "Nie odtworzono filmów";
+"web_video_history_open_original" = "Otwórz oryginalną stronę";
+"web_video_history_record_inline" = "Zapisuj odtwarzanie poza pełnym ekranem";

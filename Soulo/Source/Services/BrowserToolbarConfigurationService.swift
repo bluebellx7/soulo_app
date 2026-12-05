@@ -39,6 +39,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
     case safariCompatibility
     case openDefaultBrowser
     case history
+    case playbackHistory
     case restoreTab
     case privateBrowsing
     case editAddress
@@ -85,6 +86,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .safariCompatibility: "safari_compatibility_mode"
         case .openDefaultBrowser: "open_in_default_browser"
         case .history: "library_history_tab"
+        case .playbackHistory: "web_video_history"
         case .restoreTab: "tab_restore_last"
         case .privateBrowsing: "privacy_incognito"
         case .editAddress: "browser_edit_address"
@@ -131,6 +133,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .safariCompatibility: "safari"
         case .openDefaultBrowser: "arrow.up.right.square"
         case .history: "clock.arrow.circlepath"
+        case .playbackHistory: "play.rectangle"
         case .restoreTab: "arrow.uturn.backward"
         case .privateBrowsing: "eye.slash"
         case .editAddress: "pencil"
@@ -139,6 +142,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
 
     @MainActor var localizedTitle: String {
         switch self {
+        case .openDefaultBrowser: ExternalBrowserService.shared.openTitle
         case .readerMode, .files, .books, .wifiTransfer, .platforms, .mediaSpeed, .episodes: ToolText.text(titleKey)
         default: LanguageManager.shared.localizedString(titleKey)
         }
@@ -147,7 +151,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
     var requiresPage: Bool {
         switch self {
         case .none, .home, .tabs, .newTab, .platforms, .more, .settings, .extensions, .library, .hideToolbar,
-             .files, .books, .downloads, .wifiTransfer, .extensionGrid, .history, .restoreTab, .privateBrowsing, .editAddress:
+             .files, .books, .downloads, .wifiTransfer, .extensionGrid, .history, .playbackHistory, .restoreTab, .privateBrowsing, .editAddress:
             false
         default:
             true
@@ -172,7 +176,7 @@ final class BrowserToolbarConfigurationService: ObservableObject {
     static let unsupportedAddressActions: Set<BrowserToolbarAction> = [.tabs, .more]
     /// Keep this hook for actions that must temporarily disappear without
     /// invalidating a saved toolbar layout.
-    static let temporarilyUnavailableActions: Set<BrowserToolbarAction> = [.books]
+    static let temporarilyUnavailableActions: Set<BrowserToolbarAction> = [.books, .summarize]
 
     @Published private(set) var actions: [BrowserToolbarAction]
     @Published private(set) var leadingAction: BrowserToolbarAction

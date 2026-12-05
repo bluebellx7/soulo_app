@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Reglerne gemmes på denne enhed og følger Ad Block og webstedets tilladelsesliste. Gendan et element her for at fjerne dets regel.";
 "manual_ad_error" = "Området kunne ikke reddes. Det kan have ændret sig. Prøv at markere det igen.";
 "extension_builtin_tools" = "Indbyggede værktøjer";
+"extensions_reorder" = "Omarranger udvidelser";
 "reader_builtin_description" = "Slå til for at få adgang til Reader fra scriptkommandoer på websider.";
 "show_top_tab_bar" = "Vis øverste fanelinje";
 "top_tab_bar_hint" = "Vises kun, når mere end én fane er åben.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Se billede";
 "video_tools" = "Videoværktøjer";
 "episodes" = "Episoder";
+"video_next_episode" = "Næste afsnit";
 "episodes_source" = "Kilde";
 "episodes_ascending" = "Stigende";
 "episodes_descending" = "Faldende";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Fravælg Alle";
 "torrent_peers" = "%d jævnaldrende";
 "torrent_peer_counts" = "Forbundet %d/%d · Seeders %d";
+"torrent_speed_hint" = "BT-downloads kan gå langsomt eller gå i stå, mens der søges efter peers, eller når der er få seedere eller begrænsninger på upload eller netværk.";
 "torrent_duplicate" = "This torrent is already in Downloads.";
 "torrent_task_limit" = "Fjern nogle downloadposter, før du tilføjer flere opgaver.";
 "torrent_save_error" = "Opgaven kunne ikke gemmes. Tjek tilgængelig lagerplads, og prøv igen.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Sløringsstyrke";
 
 "home_quick_search_guide" = "Indtast et søgeord på startsiden, vælg en platform, og tryk på Søg på tastaturet.";
-"auto_hide_platform_bar_hint" = "Skjuler linjen på websteder uden for den aktuelle platformgruppe. Linjen vises igen, når du vender tilbage til en platform i gruppen.";
+"auto_hide_platform_bar_hint" = "Skjuler linjen på websteder, der ikke står under “Skjul aldrig på”, og viser den igen på websteder på listen.";
+"platform_bar_never_hide_on" = "Skjul aldrig på";
+"platform_bar_search_engines" = "Søgemaskiner";
+"platform_bar_add_domain" = "Tilføj domæne";
+"platform_bar_domain_invalid" = "Angiv et gyldigt domæne, f.eks. example.com.";
 
 "ad_subscription_add" = "Tilføj filterliste";
 "ad_subscription_name" = "Navn";
@@ -638,3 +645,5 @@
 "music_queue" = "Afspilningsliste";
 "music_previous_track" = "Forrige nummer";
 "music_next_track" = "Næste nummer";
+"video_skip_hls_ads" = "Filtrer reklamepauser i M3U8";
+"video_skip_hls_ads_desc" = "Spring genkendte reklamepauser over i Soulo-afspilleren.";

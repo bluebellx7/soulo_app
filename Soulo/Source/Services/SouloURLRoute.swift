@@ -1,6 +1,6 @@
 import Foundation
 
-/// Pure parser shared by external URL entry and its regression tests.
+/// Pure parser shared by external URL entry, Universal Links, and regression tests.
 /// Query values are decoded exactly once by URLComponents.
 enum SouloURLRoute: Equatable {
     case home
@@ -12,9 +12,18 @@ enum SouloURLRoute: Equatable {
     case files
     case bookmarks
     case history
+    case playbackHistory
     case downloads
+    case widget(SouloCustomWidgetConfiguration.Destination)
+    /// A published custom-market work; the version in the link is only a hint.
+    case customMarket(workID: String)
+    case customMarketWebLogin(ticket: String)
 
     static func parse(_ url: URL) -> Self? {
+        // Universal Link for published custom-market works: https://soulo.dkluge.com/custom-market/work/<uuid>
+        if let universal = parseUniversalCustomMarketLink(url) {
+            return universal
+        }
         // Default-browser and direct Open In deliveries arrive as the web URL
         // itself rather than as a soulo:// wrapper.
         if let directWebURL = webURL(url.absoluteString) {
@@ -57,19 +66,53 @@ enum SouloURLRoute: Equatable {
         case "files", "books", "bookshelf": return .files
         case "bookmarks": return .bookmarks
         case "history": return .history
+        case "playback-history": return .playbackHistory
         case "downloads": return .downloads
+        case "custom-market":
+            // soulo://custom-market/work/<uuid>?version=<n>: nothing else is accepted.
+            let parts = components.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+            guard components.user == nil, components.password == nil, components.port == nil, components.fragment == nil,
+                  parts.count == 2 else { return nil }
+            if parts[0] == "login", components.query == nil,
+               parts[1].range(of: #"^[A-Za-z0-9_-]{32}$"#, options: .regularExpression) != nil {
+                return .customMarketWebLogin(ticket: parts[1])
+            }
+            guard parts[0] == "work", let id = UUID(uuidString: parts[1]),
+                  components.queryItems?.allSatisfy({ $0.name == "version" }) ?? true else { return nil }
+            return .customMarket(workID: id.uuidString.lowercased())
+        case "widget":
+            guard components.user == nil, components.password == nil, components.port == nil,
+                  components.query == nil, components.fragment == nil,
+                  components.path.split(separator: "/").count == 1,
+                  let value = SouloCustomWidgetConfiguration.Destination(rawValue: String(components.path.dropFirst())),
+                  value.url?.host == "widget" else { return nil }
+            return .widget(value)
         default:
             // Short form: soulo://<search text or http(s) URL>.
+            if !command.isEmpty, tail.lowercased().hasPrefix(command + "//") {
+                return webURL(command + ":" + tail.dropFirst(command.count)).map(Self.open)
+            }
             guard let value = decodedArgument(tail), !value.isEmpty else { return nil }
             if let target = webURL(value) { return .open(target) }
-            // Do not turn unsupported nested schemes into a navigation command.
             guard !value.contains("://") else { return nil }
             return .search(value)
         }
     }
 
+    static func parseUniversalCustomMarketLink(_ url: URL) -> Self? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              components.host?.lowercased() == "soulo.dkluge.com",
+              components.user == nil, components.password == nil, components.port == nil,
+              components.fragment == nil else { return nil }
+        let parts = components.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard parts.count == 3, parts[0] == "custom-market", parts[1] == "work",
+              let id = UUID(uuidString: parts[2]),
+              components.queryItems?.allSatisfy({ $0.name == "version" }) ?? true else { return nil }
+        return .customMarket(workID: id.uuidString.lowercased())
+    }
+
     private static func decodedArgument(_ value: String) -> String? {
-        // Preserve a nested URL's own percent escapes, query and fragment.
         if value.lowercased().hasPrefix("https://") || value.lowercased().hasPrefix("http://") { return value }
         return value.removingPercentEncoding
     }

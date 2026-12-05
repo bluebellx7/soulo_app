@@ -8,9 +8,16 @@ final class SouloURLRouteTests: XCTestCase {
             ("soulo://Search", .search(nil)), ("soulo://search/", .search(nil)),
             ("soulo://QRCode", .scan), ("soulo://scan", .scan),
             ("soulo://Files", .files), ("soulo://Books", .files), ("soulo://bookshelf", .files),
-            ("soulo://Bookmarks", .bookmarks), ("soulo://history", .history), ("soulo://downloads", .downloads)
+            ("soulo://Bookmarks", .bookmarks), ("soulo://history", .history),
+            ("soulo://playback-history", .playbackHistory), ("soulo://downloads", .downloads)
         ]
         for (source, expected) in examples { XCTAssertEqual(SouloURLRoute.parse(try XCTUnwrap(URL(string: source))), expected, source) }
+    }
+
+    func testPlaybackHistoryWidgetUsesTheDirectHistoryRoute() throws {
+        let destination = try JSONDecoder().decode(SouloCustomWidgetConfiguration.Destination.self,
+                                                   from: Data(#""playbackHistory""#.utf8))
+        XCTAssertEqual(destination.url.flatMap(SouloURLRoute.parse), .playbackHistory)
     }
 
     func testQueryValuesDecodeOnceAndKeepReservedCharacters() throws {
@@ -90,6 +97,18 @@ final class SouloURLRouteTests: XCTestCase {
             let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: ["Content-Type": mime])!
             XCTAssertFalse(BrowserDirectMediaPolicy.isVideoDocument(response))
         }
+    }
+
+    func testDirectHLSAdFilteringRequiresAKnownHostAndAPlaylistResponse() throws {
+        let url = try XCTUnwrap(URL(string: "https://v.fengbao14.com/video/baxian/index.m3u8"))
+        let other = try XCTUnwrap(URL(string: "https://example.org/index.m3u8"))
+        func response(_ url: URL, _ status: Int, _ mime: String) throws -> HTTPURLResponse {
+            try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": mime]))
+        }
+        XCTAssertEqual(BrowserDirectMediaPolicy.hlsAdResource(for: try response(url, 200, "application/vnd.apple.mpegurl"))?.delivery, .hls)
+        XCTAssertNil(BrowserDirectMediaPolicy.hlsAdResource(for: try response(url, 200, "text/html")))
+        XCTAssertNil(BrowserDirectMediaPolicy.hlsAdResource(for: try response(url, 403, "application/vnd.apple.mpegurl")))
+        XCTAssertNil(BrowserDirectMediaPolicy.hlsAdResource(for: try response(other, 200, "application/vnd.apple.mpegurl")))
     }
 
     func testInvalidAndReservedRoutesDoNotNavigateOrDownload() throws {

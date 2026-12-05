@@ -1,6 +1,15 @@
 import UIKit
 import Foundation
 
+enum ClipboardPromptPreference {
+    static let enabledKey = "clipboard_prompt_enabled"
+    static let defaultEnabled = true
+
+    static var isEnabled: Bool {
+        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? defaultEnabled
+    }
+}
+
 @MainActor
 protocol ClipboardReading {
     var changeCount: Int { get }

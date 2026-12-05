@@ -12,6 +12,8 @@
 "no_results" = "କ No ଣସି ଫଳାଫଳ ନାହିଁ";
 "clipboard_detected" = "କ୍ଲିପବୋର୍ଡ ବିଷୟବସ୍ତୁ ଚିହ୍ନଟ ହେଲା";
 "clipboard_tap_to_search" = "କ୍ଲିପବୋର୍ଡ ବ୍ୟବହାର କରିବାକୁ ସନ୍ଧାନ ଟ୍ୟାପ୍ କରନ୍ତୁ";
+"clipboard_prompt" = "କ୍ଲିପବୋର୍ଡ ସୂଚନା";
+"clipboard_prompt_description" = "କ୍ଲିପବୋର୍ଡରେ ନୂଆ ବିଷୟ ମିଳିଲେ ହୋମ୍ ସ୍କ୍ରିନ୍‌ରେ ଖୋଜିବାକୁ ଏକ ସୂଚନା ଦେଖାନ୍ତୁ।";
 "region_china" = "ଚୀନ୍";
 "region_international" = "ଆନ୍ତର୍ଜାତୀୟ";
 "region_japan" = "ଜାପାନ";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "ନକଲ ଟ୍ୟାବ୍";
 "tab_open_new" = "ନୂଆ ଟ୍ୟାବରେ ଖୋଲନ୍ତୁ";
 "popup_open_current_tab" = "ସାମ୍ପ୍ରତିକ ଟ୍ୟାବ୍ ରେ ଖୋଲ";
+"browser_link_opening" = "ଲିଙ୍କ ଖୋଲନ୍ତୁ";
+"browser_link_opening_website" = "ୱେବସାଇଟ ଅନୁଯାୟୀ";
 "find_in_page" = "ପୃଷ୍ଠାରେ ଖୋଜ";
 "desktop_mode" = "ଡେସ୍କଟପ୍ ମୋଡ୍";
 "mobile_mode" = "ମୋବାଇଲ୍ ମୋଡ୍";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "ଅବରୋଧିତ ୱେବସାଇଟ୍";
 "extension_diagnostics" = "ସୁସଙ୍ଗତତା";
 "extension_review_access" = "ଏହି ଏକ୍ସଟେନ୍ସନ୍ କେଉଁ ଅନୁମତି ଓ ୱେବସାଇଟ୍ ବ୍ୟବହାର କରିପାରିବ ଚୟନ କରନ୍ତୁ।";
+"extension_run_in_private" = "ବ୍ୟକ୍ତିଗତ ବ୍ରାଉଜିଂରେ ଚଲାନ୍ତୁ";
+"extension_run_in_private_help" = "ଚାଲୁ ଥିଲେ, ଏକ୍ସଟେନ୍ସନ୍ ତାହାର ଅନୁମତି ଅନୁଯାୟୀ ବ୍ୟକ୍ତିଗତ ଟ୍ୟାବକୁ ଆକ୍ସେସ୍ କରିପାରିବ।";
 "extension_limit_commands" = "iOS ରେ ଏକ୍ସଟେନ୍ସନ୍‌ର କୀବୋର୍ଡ୍ ସର୍ଟକଟ୍ ଉପଲବ୍ଧ ନାହିଁ।";
 "extension_limit_notifications" = "ବିଜ୍ଞପ୍ତି ଦେଖାଯାଇପାରେ, କିନ୍ତୁ କ୍ଲିକ୍ ଓ ବନ୍ଦ କରିବା ଇଭେଣ୍ଟ୍ ସମର୍ଥିତ ନୁହେଁ।";
 "extension_limit_offscreen" = "ଅଫସ୍କ୍ରିନ୍ ଦଲିଲଗୁଡ଼ିକ iOS ସୀମାବଦ୍ଧତା ଅଧୀନରେ ରହିଥାଏ; କିଛି ସୁବିଧା ଉପଲବ୍ଧ ନ ହୋଇପାରେ।";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "ବାହାରିବା ସମୟରେ ବ୍ରାଉଜିଂ ଇତିହାସ ସଫା କରନ୍ତୁ";
 "privacy_clear_browsing_on_exit_desc" = "ପୃଷ୍ଠଭୂମିକୁ ଯିବାବେଳେ କିମ୍ବା ପୁନଃ ଆରମ୍ଭରେ ଦେଖିଥିବା ପୃଷ୍ଠାର ଇତିହାସ ସଫା କରନ୍ତୁ। ସନ୍ଧାନ ଶବ୍ଦ ରଖନ୍ତୁ।";
+
+"website_history_title" = "ୱେବ୍ ଇତିହାସ";
+"web_video_history" = "ପ୍ଲେବ୍ୟାକ୍ ଇତିହାସ";
+"web_video_history_clear_all" = "ସମସ୍ତ ପ୍ଲେବ୍ୟାକ୍ ଇତିହାସ ଲିଭାନ୍ତୁ";
+"web_video_history_empty" = "କୌଣସି ଭିଡିଓ ଚାଲିନାହିଁ";
+"web_video_history_open_original" = "ମୂଳ ପୃଷ୍ଠା ଖୋଲନ୍ତୁ";
+"web_video_history_record_inline" = "ପୂର୍ଣ୍ଣ ସ୍କ୍ରିନ୍ ବିନା ପ୍ଲେବ୍ୟାକ୍ ରେକର୍ଡ କରନ୍ତୁ";

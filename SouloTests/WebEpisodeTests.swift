@@ -79,6 +79,43 @@ final class WebEpisodeTests: XCTestCase {
         try data.write(to:report,options:.atomic)
         let attachment=XCTAttachment(data:data,uniformTypeIdentifier:"public.json");attachment.name="live-generic-SPA-episodes";attachment.lifetime = .keepAlways;add(attachment)
         XCTAssertFalse(model.episodeList?.sources.isEmpty ?? true,"The supplied page's real episode controls must be recognized; inspect captured DOM before choosing the generic adapter")
+        let activePage = try XCTUnwrap(web.url)
+        let title = await WebVideoTitle.resolve(in: web, page: activePage)
+        XCTAssertEqual(title, "今天是太阳雨 · 第1集")
+        let media = WebMediaResource(kind: .video, url: URL(string: "https://cdn.example/index.m3u8")!,
+            title: web.title ?? "", posterURL: nil, delivery: .hls, sourcePageURL: activePage)
+        XCTAssertEqual(WebDownloadFilename.media(media, requested: media.suggestedFilename, pageTitle: title),
+                       "今天是太阳雨 - 第1集.mp4")
+        let episode = try XCTUnwrap(model.episodeList?.currentSource?.episodes.dropFirst().first)
+        try await WebEpisodeRuntime.activate(episode, in: web)
+        var secondTitle: String?
+        for _ in 0..<80 {
+            secondTitle = await WebVideoTitle.resolve(in: web, page: web.url)
+            if secondTitle == "今天是太阳雨 · 第2集" { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(secondTitle, "今天是太阳雨 · 第2集")
+    }
+
+    func testLateVideoDimensionsStillRotateTheFullscreenPlayer() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let priorWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        let owner = UUID()
+        let host = try XCTUnwrap(SharedVideoFullscreenHost.present(owner: owner, in: window,
+            content: AnyView(Color.black), identifier: "late-video-dimensions", landscape: nil) { _ in })
+        defer {
+            host.dismiss(owner: owner)
+            window.isHidden = true
+            priorWindow?.makeKeyAndVisible()
+        }
+        try await Task.sleep(for: .milliseconds(1900))
+        XCTAssertFalse(try XCTUnwrap(host.screen).waitingForVideoDimensions)
+        host.resolveVideoOrientation(owner: owner, landscape: true)
+        XCTAssertTrue(try XCTUnwrap(host.screen).openingOrientation.isLandscape)
     }
 
     func testLiveSPAEpisodeNavigationSurvivesOriginalFastStreamReplacement() async throws {

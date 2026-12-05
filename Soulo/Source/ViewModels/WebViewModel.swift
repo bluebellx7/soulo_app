@@ -87,7 +87,9 @@ final class WebViewModel: ObservableObject {
     @Published var configuredVideo: WebMediaResource?
     @Published var configuredVideoUsesInlineControl = false
     @Published var searchPlatformDraft: SearchPlatformDraft?
-    @Published var episodeList: WebEpisodeList?
+    @Published var episodeList: WebEpisodeList? {
+        didSet { mediaSession.historyEpisodes = episodeList }
+    }
     @Published var showEpisodes = false
     @Published private(set) var domainNavigationConfirmation: WebDomainNavigationConfirmation?
     private var domainNavigationDecision: ((Bool) -> Void)?
@@ -107,6 +109,9 @@ final class WebViewModel: ObservableObject {
     @Published private(set) var runtimeRevision = UUID()
     private var needsExtensionRuntimeRefresh = false
     @Published private(set) var userScriptMenuCommands: [UserScriptMenuCommand] = []
+    private var registeredScriptCommands: [UserScriptMenuCommand] = []
+    private var scriptMenuRefresh: Task<Void, Never>?
+    var isPresentingJavaScriptDialog = false
     @Published var manualAdSelection: ManualAdSelection?
     @Published var manualAdBusy = false
     @Published var manualAdError = false
@@ -143,6 +148,7 @@ final class WebViewModel: ObservableObject {
     var isDesktopModeEnabled: Bool = false
     private(set) var mediaFrameInfos: [WKFrameInfo] = []
     private var snapshotPersistenceID: String?
+    var isBrowserTab: Bool { snapshotPersistenceID != nil }
     private var snapshotGeneration = UUID()
     @Published private(set) var snapshotRevision = 0
     private var isLoadingSnapshot = false
@@ -158,7 +164,10 @@ final class WebViewModel: ObservableObject {
     private var memorySnapshotData: Data?
     private var pageLanguageDetectionID = UUID()
 
-    init(zoomStore: WebsiteZoomStore? = nil) {
+    let opensTargetedLinksInCurrentPage: Bool
+
+    init(zoomStore: WebsiteZoomStore? = nil, opensTargetedLinksInCurrentPage: Bool = false) {
+        self.opensTargetedLinksInCurrentPage = opensTargetedLinksInCurrentPage
         let zoomStore = zoomStore ?? .shared
         self.zoomStore = zoomStore
         zoomPreferenceObserver = zoomStore.objectWillChange.sink { [weak self] _ in
@@ -197,7 +206,10 @@ final class WebViewModel: ObservableObject {
                     self.refreshExtensionRuntimeIfNeeded()
                 }
             }
-            if oldValue != nil { installedUserScriptStorageRevisions.removeAll() }
+            if oldValue != nil {
+                installedUserScriptStorageRevisions.removeAll()
+                clearUserScriptMenuCommands()
+            }
             historyTransition.reset()
             finishHistoryPreview()
             // SwiftUI, WebKit presentations or downloads can retain a retired
@@ -252,6 +264,12 @@ final class WebViewModel: ObservableObject {
     ) {
         loadRequest(URLRequest(url: url, cachePolicy: cachePolicy, timeoutInterval: 30),
                     keepSnapshotUntilLoaded: keepSnapshotUntilLoaded, mediaHandoff: mediaHandoff)
+    }
+
+    func presentWebVideo(_ request: WebVideoPlaybackRequest) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { webVideoPlayback = request }
     }
 
     func loadVideoDetail(_ url: URL, mediaHandoff: WebMediaPlaybackHandoff?) {
@@ -343,11 +361,11 @@ final class WebViewModel: ObservableObject {
     }
 
     func decreasePageZoom() {
-        setPageZoom(pageZoom - 0.1)
+        setPageZoom(pageZoom - WebsiteZoomStore.step)
     }
 
     func increasePageZoom() {
-        setPageZoom(pageZoom + 0.1)
+        setPageZoom(pageZoom + WebsiteZoomStore.step)
     }
 
     func resetPageZoom() {
@@ -388,7 +406,7 @@ final class WebViewModel: ObservableObject {
     /// right edge on mobile pages, so compensate the root width inversely.
     func applyPageZoom(to webView: WKWebView) {
         let requestID = UUID(); pageZoomRequestID = requestID
-        let zoom = pageZoom, documentURL = webView.url
+        let zoom = pageZoom
         if pageZoom != 1 { hasAppliedCustomPageZoom = true }
         // Keep the compatibility reset after a user has zoomed, including
         // restored history documents. Ordinary 100% pages need no DOM writes.
@@ -397,10 +415,10 @@ final class WebViewModel: ObservableObject {
             return
         }
         webView.evaluateCompatibleJavaScript(
-            WebViewScripts.compensatePageZoomWidth(scale: pageZoom),
+            WebViewScripts.compensatePageZoomWidth(scale: zoom, nativeZoom: webView.pageZoom),
             completionHandler: { [weak self, weak webView] result, _ in
                 guard let self, let webView, self.webView === webView,
-                      self.pageZoomRequestID == requestID, webView.url == documentURL else { return }
+                      self.pageZoomRequestID == requestID else { return }
                 let nativeZoom: CGFloat = result as? Bool == true ? 1 : zoom
                 if webView.pageZoom != nativeZoom { webView.pageZoom = nativeZoom }
                 webView.evaluateCompatibleJavaScript("window.__souloVideoOrientation?.setContentZoom(\(Double(zoom)));",
@@ -607,6 +625,24 @@ final class WebViewModel: ObservableObject {
         if webView != nil, currentURL != nil { needsExtensionRuntimeRefresh = true }
     }
 
+    func finishMainFrameDownload(responseURL: URL?, originalURL: URL?, previousPageURL: URL?) {
+        guard let requested = requestedNavigationURL,
+              requested == responseURL || requested == originalURL else { return }
+        let previous = [previousPageURL, committedPageURL].compactMap { $0 }.first {
+            $0 != responseURL && $0 != originalURL
+        }
+        pendingRequest = nil
+        requestedNavigationURL = previous
+        committedPageURL = previous
+        currentURL = previous
+        lastURLString = previous?.absoluteString ?? ""
+        if let previous {
+            restorePageZoom(for: previous)
+            markDocumentCommitted()
+        }
+        updateLoading(false)
+    }
+
     func refreshExtensionRuntimeIfNeeded() {
         guard needsExtensionRuntimeRefresh, !hasActivePageDownload else { return }
         rebuildWebViewRuntime()
@@ -628,28 +664,48 @@ final class WebViewModel: ObservableObject {
             scriptName: scriptName,
             title: title
         )
-        if let index = userScriptMenuCommands.firstIndex(where: {
+        if let index = registeredScriptCommands.firstIndex(where: {
             $0.id == id && $0.scriptID == scriptID
         }) {
-            userScriptMenuCommands[index] = command
+            registeredScriptCommands[index] = command
         } else {
-            userScriptMenuCommands.append(command)
+            registeredScriptCommands.append(command)
         }
+        scheduleScriptMenuRefresh()
     }
 
     func unregisterUserScriptMenuCommand(id: String, scriptID: UUID) {
-        userScriptMenuCommands.removeAll { $0.id == id && $0.scriptID == scriptID }
+        registeredScriptCommands.removeAll { $0.id == id && $0.scriptID == scriptID }
+        scheduleScriptMenuRefresh()
     }
 
     func clearUserScriptMenuCommands() {
+        scriptMenuRefresh?.cancel()
+        scriptMenuRefresh = nil
+        registeredScriptCommands.removeAll()
         userScriptMenuCommands.removeAll()
     }
 
+    private func scheduleScriptMenuRefresh() {
+        guard scriptMenuRefresh == nil else { return }
+        scriptMenuRefresh = Task { @MainActor [weak self] in
+            // Scripts such as NiceFont replace a whole command list after each selection.
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            guard let self else { return }
+            self.scriptMenuRefresh = nil
+            if self.userScriptMenuCommands != self.registeredScriptCommands {
+                self.userScriptMenuCommands = self.registeredScriptCommands
+            }
+        }
+    }
+
     func executeUserScriptMenuCommand(_ command: UserScriptMenuCommand) {
-        guard userScriptMenuCommands.contains(command), let webView else { return }
-        let commandID = command.id.escapedForJS
+        guard let webView else { return }
+        let exact = registeredScriptCommands.first { $0.id == command.id && $0.scriptID == command.scriptID }
+        let refreshed = registeredScriptCommands.filter { $0.scriptID == command.scriptID && $0.title == command.title }
+        guard let active = exact ?? (refreshed.count == 1 ? refreshed.first : nil) else { return }
         webView.evaluateJavaScript(
-            "window.__souloDispatchUserScriptMenuCommand && window.__souloDispatchUserScriptMenuCommand('\(commandID)')",
+            "window.__souloDispatchUserScriptMenuCommand?.('\(active.id.escapedForJS)')",
             completionHandler: nil
         )
     }
@@ -712,6 +768,7 @@ final class WebViewModel: ObservableObject {
     }
 
     func beginPageNavigation(afterWebContentTermination: Bool = false) {
+        pageZoomRequestID = UUID()
         if afterWebContentTermination {
             webView?.isUserInteractionEnabled = false
             hasPresentedContent = false
@@ -933,6 +990,7 @@ final class WebViewModel: ObservableObject {
 
     func configureSnapshotPersistence(id: UUID) {
         snapshotPersistenceID = id.uuidString
+        mediaSession.recordsWebVideoHistory = true
         allowsSnapshotPersistence = !UserDefaults.standard.bool(forKey: "is_incognito")
     }
 
@@ -1147,6 +1205,7 @@ final class WebViewModel: ObservableObject {
         snapshot = nil
         guard let id = snapshotPersistenceID else { return }
         snapshotPersistenceID = nil
+        mediaSession.recordsWebVideoHistory = false
         Self.snapshotWriteQueue.async {
             try? FileManager.default.removeItem(at: Self.snapshotURL(id: id))
             try? FileManager.default.removeItem(at: Self.legacySnapshotURL(id: id))

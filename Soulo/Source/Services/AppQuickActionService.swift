@@ -11,6 +11,7 @@ enum AppQuickAction: String {
     case downloads = "com.dkluge.Soulo.quick-action.downloads"
     case history = "com.dkluge.Soulo.quick-action.history"
     case shareApp = "com.dkluge.Soulo.quick-action.share-app"
+    case restoreHome = "com.dkluge.Soulo.quick-action.restore-home"
 
     static let defaultOrder: [Self] = [.scan, .clearCache, .newPrivateTab, .search]
     static let availableActions: [Self] = [.scan, .search, .newPrivateTab, .clearCache, .files, .bookmarks, .downloads, .history]
@@ -47,6 +48,7 @@ enum AppQuickAction: String {
         case .downloads: LanguageManager.shared.localizedString("downloads")
         case .history: LanguageManager.shared.localizedString("search_history")
         case .shareApp: LanguageManager.shared.localizedString("share")
+        case .restoreHome: CustomizationText.text("restore_home")
         }
     }
 
@@ -61,6 +63,7 @@ enum AppQuickAction: String {
         case .downloads: "arrow.down.circle"
         case .history: "clock.arrow.circlepath"
         case .shareApp: "square.and.arrow.up"
+        case .restoreHome: "arrow.counterclockwise"
         }
     }
 
@@ -78,7 +81,10 @@ final class AppQuickActionService {
     private init() {}
 
     func configureShortcuts() {
-        let order = AppQuickAction.resolvedOrder(UserDefaults.standard.stringArray(forKey: AppQuickAction.orderKey))
+        var order = AppQuickAction.resolvedOrder(UserDefaults.standard.stringArray(forKey: AppQuickAction.orderKey))
+        if CustomizationLibrary.shared.layouts[.home] != nil {
+            order = [.restoreHome] + Array(order.prefix(AppQuickAction.maximumCount - 1))
+        }
         UIApplication.shared.shortcutItems = order.map {
             UIApplicationShortcutItem(type: $0.rawValue, localizedTitle: $0.title,
                 localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: $0.symbol), userInfo: nil)
@@ -123,6 +129,7 @@ final class SouloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             }
             AppQuickActionService.shared.configureShortcuts()
             _ = SeparatedMediaDownloadService.shared
+            if #available(iOS 16.2, *) { DownloadLiveActivityService.shared.startObserving() }
             RetiredStorageCleanup.schedule()
         }
         return true
@@ -149,6 +156,13 @@ final class SouloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         Task { @MainActor in RetiredStorageCleanup.schedule() }
     }
 
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let request = response.notification.request
+        guard #available(iOS 18.4, *), response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              request.content.userInfo[Self.webExtensionNotificationKey] as? Bool == true else { return }
+        NativeWebExtensionRuntime.shared.extensionNotificationClicked(request.identifier)
+    }
+
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         if let window {
             if let supported = SharedVideoFullscreenHost.supportedOrientationMask(in: window) { return supported }
@@ -164,19 +178,28 @@ final class SouloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
+        let finish: () -> Void = {
+            Task { @MainActor in
+                if #available(iOS 16.2, *) {
+                    DownloadLiveActivityService.shared.flushBeforeBackgroundCompletion(completionHandler)
+                } else {
+                    completionHandler()
+                }
+            }
+        }
         if identifier == SeparatedMediaDownloadService.sessionIdentifier {
-            SeparatedMediaDownloadService.shared.backgroundEventsCompletionHandler = completionHandler
+            SeparatedMediaDownloadService.shared.backgroundEventsCompletionHandler = finish
             return
         }
         if identifier == StreamingMediaDownloadService.hlsSessionIdentifier {
-            StreamingMediaDownloadService.shared.backgroundEventsCompletionHandler = completionHandler
+            StreamingMediaDownloadService.shared.backgroundEventsCompletionHandler = finish
             return
         }
         guard identifier == BackgroundDownloadService.sessionIdentifier else {
             completionHandler()
             return
         }
-        BackgroundDownloadService.shared.backgroundEventsCompletionHandler = completionHandler
+        BackgroundDownloadService.shared.backgroundEventsCompletionHandler = finish
     }
 
     func application(

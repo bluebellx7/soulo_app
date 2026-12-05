@@ -1,2 +1,7 @@
-Hem corregit el canvi de grup a la cerca ràpida de la pantalla d’inici i hem reduït els avisos de confirmació inesperats en enganxar contingut en pàgines web.
-Toca una plataforma de cerca a la pantalla d’inici per cercar-hi de seguida. Hem millorat les baixades de vídeo, el pas a pantalla completa i la resposta de la barra d’adreces.
+Ara pots esborrar tot l’historial de reproducció de vídeos amb un sol toc.
+
+Hem afegit l’historial de reproducció de vídeos. Continua mirant des d’on ho vas deixar o obre la pàgina original. Hem millorat els títols dels vídeos i els noms dels fitxers baixats.
+
+Consulta el progrés de les descàrregues a la pantalla de bloqueig i a la Dynamic Island. Hem corregit un error que podia tancar l’app en exportar vídeos HLS grans a MP4.
+
+Quan canvies d’episodi, la reproducció de l’episodi actual es posa en pausa immediatament i el reproductor indica que el nou s’està carregant.

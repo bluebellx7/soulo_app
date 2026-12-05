@@ -12,6 +12,8 @@
 "no_results" = "暂无结果";
 "clipboard_detected" = "检测到剪贴板内容";
 "clipboard_tap_to_search" = "点击搜索后使用剪贴板";
+"clipboard_prompt" = "剪贴板提示";
+"clipboard_prompt_description" = "当检测到可搜索的剪贴板内容时，在首页显示提示。";
 "region_china" = "中国";
 "region_international" = "国际";
 "region_japan" = "日本";
@@ -410,6 +412,8 @@
 "tab_duplicate" = "复制标签页";
 "tab_open_new" = "在新标签页中打开";
 "popup_open_current_tab" = "在当前标签页打开";
+"browser_link_opening" = "链接打开方式";
+"browser_link_opening_website" = "跟随网站";
 "find_in_page" = "页内查找";
 "desktop_mode" = "桌面模式";
 "mobile_mode" = "移动模式";
@@ -886,6 +890,8 @@
 "extension_blocked_sites" = "禁用网站";
 "extension_diagnostics" = "兼容性";
 "extension_review_access" = "选择此扩展可使用的权限和可访问的网站。";
+"extension_run_in_private" = "在隐私模式中运行";
+"extension_run_in_private_help" = "开启后，此扩展可按已授予的权限访问隐私标签页。";
 "extension_limit_commands" = "iOS 不支持扩展键盘快捷键。";
 "extension_limit_notifications" = "支持显示通知，暂不支持通知点击和关闭事件。";
 "extension_limit_offscreen" = "离屏文档受 iOS 限制，部分功能可能不可用。";
@@ -898,3 +904,10 @@
 
 "privacy_clear_browsing_on_exit" = "退出清除浏览记录";
 "privacy_clear_browsing_on_exit_desc" = "进入后台或重新启动时清除访问记录，保留搜索词。";
+
+"website_history_title" = "网页历史";
+"web_video_history" = "播放历史";
+"web_video_history_clear_all" = "清除全部播放历史";
+"web_video_history_empty" = "暂无播放记录";
+"web_video_history_open_original" = "打开原网页";
+"web_video_history_record_inline" = "记录网页内非全屏播放";

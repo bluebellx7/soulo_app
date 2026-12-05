@@ -12,6 +12,8 @@
 "no_results" = "Không có kết quả";
 "clipboard_detected" = "Đã phát hiện nội dung clipboard";
 "clipboard_tap_to_search" = "Nhấn vào Tìm kiếm để sử dụng khay nhớ tạm";
+"clipboard_prompt" = "Gợi ý bảng nhớ tạm";
+"clipboard_prompt_description" = "Hiển thị gợi ý tìm kiếm trên màn hình chính khi phát hiện nội dung mới trong bảng nhớ tạm.";
 "region_china" = "Trung Quốc";
 "region_international" = "Quốc tế";
 "region_japan" = "Nhật Bản";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Nhân đôi tab";
 "tab_open_new" = "Mở trong tab mới";
 "popup_open_current_tab" = "Mở trong tab hiện tại";
+"browser_link_opening" = "Mở liên kết";
+"browser_link_opening_website" = "Theo trang web";
 "find_in_page" = "Tìm trong trang";
 "desktop_mode" = "Chế độ máy tính";
 "mobile_mode" = "Chế độ di động";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Trang web bị chặn";
 "extension_diagnostics" = "Khả năng tương thích";
 "extension_review_access" = "Chọn quyền và trang web mà tiện ích này có thể truy cập.";
+"extension_run_in_private" = "Chạy khi duyệt riêng tư";
+"extension_run_in_private_help" = "Khi bật, tiện ích có thể truy cập các tab riêng tư theo quyền đã cấp.";
 "extension_limit_commands" = "Phím tắt của tiện ích không khả dụng trên iOS.";
 "extension_limit_notifications" = "Có thể hiển thị thông báo, nhưng không hỗ trợ sự kiện nhấp và đóng.";
 "extension_limit_offscreen" = "Tài liệu ngoài màn hình chịu các giới hạn của iOS; một số tính năng có thể không khả dụng.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Xóa lịch sử khi thoát";
 "privacy_clear_browsing_on_exit_desc" = "Xóa các trang đã truy cập khi vào nền hoặc mở lại ứng dụng. Giữ lại từ khóa tìm kiếm.";
+
+"website_history_title" = "Lịch sử duyệt web";
+"web_video_history" = "Lịch sử phát";
+"web_video_history_clear_all" = "Xóa toàn bộ lịch sử phát";
+"web_video_history_empty" = "Chưa phát video nào";
+"web_video_history_open_original" = "Mở trang gốc";
+"web_video_history_record_inline" = "Ghi lại lượt phát ngoài chế độ toàn màn hình";

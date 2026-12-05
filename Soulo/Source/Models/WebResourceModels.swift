@@ -27,6 +27,7 @@ struct WebMediaResource: Identifiable, Hashable {
     let kind: Kind
     let url: URL
     let title: String
+    let titleIsVerified: Bool
     let posterURL: URL?
     let delivery: Delivery
     let companionAudioURL: URL?
@@ -39,11 +40,13 @@ struct WebMediaResource: Identifiable, Hashable {
         posterURL: URL?,
         delivery: Delivery = .direct,
         companionAudioURL: URL? = nil,
-        sourcePageURL: URL? = nil
+        sourcePageURL: URL? = nil,
+        titleIsVerified: Bool = false
     ) {
         self.kind = kind
         self.url = url
         self.title = title
+        self.titleIsVerified = titleIsVerified
         self.posterURL = posterURL
         self.delivery = delivery
         self.companionAudioURL = companionAudioURL

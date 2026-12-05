@@ -1,2 +1,7 @@
-Abbiamo corretto il cambio di gruppo nella ricerca rapida della schermata iniziale e ridotto le richieste inattese di incollare contenuti nelle pagine web.
-Tocca una piattaforma nella schermata iniziale per avviare subito la ricerca. Abbiamo migliorato il download dei video, il passaggio a schermo intero e la risposta al tocco della barra degli indirizzi.
+Ora puoi cancellare tutta la cronologia di riproduzione dei video con un solo tocco.
+
+Abbiamo aggiunto la cronologia di riproduzione dei video. Riprendi da dove avevi interrotto o apri la pagina originale. Abbiamo migliorato i titoli dei video e i nomi dei file scaricati.
+
+Segui l’avanzamento dei download sulla schermata di blocco e nella Dynamic Island. Abbiamo risolto un problema che poteva causare la chiusura dell’app durante l’esportazione di video HLS di grandi dimensioni in MP4.
+
+Quando cambi episodio, quello in riproduzione va subito in pausa e il lettore indica che il nuovo episodio si sta caricando.

@@ -23,6 +23,8 @@ class PlatformDataStore: ObservableObject {
     // MARK: - Persistence
 
     private let platformVersion = 47 // Increment when cached built-in defaults need migration
+    private static let retiredWeChatSearchTemplate = "https://weixin.sogou.com/weixinwap?type=2&ie=utf8&s_from=input&query=%@"
+    private static let weChatSearchTemplate = "https://m.sogou.com/iweixin?tab=weixin_vertical&query=%@"
 
     private func load() {
         let savedVersion = UserDefaults.standard.integer(forKey: "platform_config_version")
@@ -30,7 +32,8 @@ class PlatformDataStore: ObservableObject {
            let decoded = try? JSONDecoder().decode([SearchPlatform].self, from: data),
            !decoded.isEmpty {
             platforms = decoded
-            var shouldSave = false
+            // A settings restore can supply an old template after the catalog version has been upgraded.
+            var shouldSave = updateWeChatSearchTemplate()
             if savedVersion < platformVersion {
                 applyPlatformDefaultMigration(from: savedVersion)
                 UserDefaults.standard.set(platformVersion, forKey: "platform_config_version")
@@ -59,6 +62,14 @@ class PlatformDataStore: ObservableObject {
         load()
         loadGroups()
         loadRegionNames()
+    }
+
+    private func updateWeChatSearchTemplate() -> Bool {
+        guard let index = platforms.firstIndex(where: {
+            $0.isBuiltIn && $0.name == "platform_wechat" && $0.searchURLTemplate == Self.retiredWeChatSearchTemplate
+        }) else { return false }
+        platforms[index].searchURLTemplate = Self.weChatSearchTemplate
+        return true
     }
 
     // MARK: - Queries
@@ -711,7 +722,7 @@ class PlatformDataStore: ObservableObject {
             ("platform_quark",        "icon_quark",        "https://quark.sm.cn/s?q=%@&safe=1&by=submit&snum=1",           "https://quark.sm.cn/"),
             ("platform_bilibili",     "icon_bilibili",     "https://search.bilibili.com/all?keyword=%@",                "https://www.bilibili.com"),
             ("platform_weibo",        "icon_weibo",        "https://s.weibo.com/weibo?q=%@",                            "https://weibo.com"),
-            ("platform_wechat",       "icon_wechat",       "https://weixin.sogou.com/weixinwap?type=2&ie=utf8&s_from=input&query=%@", "https://weixin.sogou.com"),
+            ("platform_wechat",       "icon_wechat",       weChatSearchTemplate,                                    "https://weixin.sogou.com"),
             ("platform_douyin",       "icon_douyin",       "https://www.douyin.com/search/%@",                          "https://www.douyin.com"),
             ("platform_xiaohongshu",  "icon_xiaohongshu",  "https://www.xiaohongshu.com/search_result?keyword=%@&source=web_explore_feed&type=51", "https://www.xiaohongshu.com"),
             ("platform_taobao",       "icon_taobao",       "https://s.m.taobao.com/h5?q=%@",                             "https://m.taobao.com"),
@@ -1012,7 +1023,7 @@ struct PlatformImportDocument: Sendable {
     }
     let groups: [Group]
     var rejectedPlatforms = 0
-    static func parse(_ source: String) throws -> Self {
+    static func parse(_ source: String, acceptsSinglePlatform: Bool = false) throws -> Self {
         guard let data = source.data(using: .utf8), data.count <= 4 * 1_024 * 1_024 else { throw CocoaError(.fileReadTooLarge) }
         let decoder = JSONDecoder()
         struct Envelope: Decodable { let groups: [Group] }
@@ -1020,6 +1031,9 @@ struct PlatformImportDocument: Sendable {
         if let legacy = try? decoder.decode([Item].self, from: data) { groups = [.init(name: nil, platforms: legacy)] }
         else if let envelope = try? decoder.decode(Envelope.self, from: data) { groups = envelope.groups }
         else if let multiple = try? decoder.decode([Group].self, from: data) { groups = multiple }
+        else if acceptsSinglePlatform, let item = try? decoder.decode(Item.self, from: data) {
+            groups = [.init(name: nil, platforms: [item])]
+        }
         else { groups = [try decoder.decode(Group.self, from: data)] }
         guard groups.count <= 100, groups.reduce(0, { $0 + $1.platforms.count }) <= 2_000 else { throw CocoaError(.fileReadTooLarge) }
         var rejected = 0
@@ -1033,6 +1047,7 @@ struct PlatformImportDocument: Sendable {
             groups[index].platforms = groups[index].platforms.compactMap { item in
                 let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 let template = item.url.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: #"(?<=[=/])(?:%s|s%)(?=$|[&#/])"#, with: "%@", options: .regularExpression)
                 let placeholders = template.components(separatedBy: "%@").count - 1
                 guard !name.isEmpty, name.utf8.count <= 512, template.utf8.count <= 8_192,
                       item.interactionType == .aiChat ? placeholders <= 1 : placeholders == 1,

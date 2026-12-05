@@ -221,14 +221,21 @@ final class WebExtensionStoreInstallService {
 
     func previewOfficialUpdate(for record: WebExtensionRecord) async throws -> WebExtensionInstallPreview? {
         guard let source = Self.officialUpdateSource(for: record.sourceURL) else { return nil }
+        guard record.packageIdentity == "url:" + source else { throw WebExtensionStoreInstallError.invalidResponse }
+        return try await previewUpdate(for: record)
+    }
+
+    func previewUpdate(for record: WebExtensionRecord) async throws -> WebExtensionInstallPreview? {
+        guard let source = record.sourceURL else { return nil }
         let update = try await preview(from: source, replacing: record.id)
         var keepPreview = false
         defer {
             if !keepPreview { BrowserExtensionService.shared.discardWebExtensionPreview(update) }
         }
         try Task.checkCancellation()
-        guard let version = update.version, update.identity == "url:" + source,
-              record.packageIdentity == update.identity,
+        guard let version = update.version, !version.isEmpty,
+              record.packageIdentity.map({ update.identity == $0 }) ?? true,
+              record.verifiedStoreIdentifier.map({ update.verifiedStoreIdentifier == $0 }) ?? true,
               update.replacingResourceName == record.storedResourceName else {
             throw WebExtensionStoreInstallError.invalidResponse
         }
@@ -250,11 +257,13 @@ final class WebExtensionStoreInstallService {
         )
     }
 
-    func install(from rawValue: String) async throws -> WebExtensionRecord {
+    func install(from rawValue: String, allowPrivateBrowsing: Bool = true) async throws -> WebExtensionRecord {
         let preview = try await preview(from: rawValue)
         defer { BrowserExtensionService.shared.discardWebExtensionPreview(preview) }
         try Task.checkCancellation()
-        return try await BrowserExtensionService.shared.installWebExtension(preview, access: preview.access)
+        var access = preview.access
+        if preview.replacingID == nil { access.privateBrowsingAllowed = allowPrivateBrowsing && preview.supportsPrivateBrowsing }
+        return try await BrowserExtensionService.shared.installWebExtension(preview, access: access)
     }
 
     func preview(from rawValue: String, replacing id: UUID? = nil,

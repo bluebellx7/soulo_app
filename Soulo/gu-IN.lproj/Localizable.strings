@@ -12,6 +12,8 @@
 "no_results" = "કોઈ પરિણામ નથી";
 "clipboard_detected" = "ક્લિપબોર્ડ સામગ્રી મળી";
 "clipboard_tap_to_search" = "ક્લિપબોર્ડનો ઉપયોગ કરવા માટે શોધ પર ટૅપ કરો";
+"clipboard_prompt" = "ક્લિપબોર્ડ સૂચન";
+"clipboard_prompt_description" = "ક્લિપબોર્ડમાં નવી સામગ્રી મળે ત્યારે હોમ સ્ક્રીન પર શોધનું સૂચન બતાવો.";
 "region_china" = "ચીન";
 "region_international" = "આંતરરાષ્ટ્રીય";
 "region_japan" = "જાપાન";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "ડુપ્લિકેટ ટેબ";
 "tab_open_new" = "નવી ટેબમાં ખોલો";
 "popup_open_current_tab" = "વર્તમાન ટૅબમાં ખોલો";
+"browser_link_opening" = "લિંક્સ ખોલો";
+"browser_link_opening_website" = "વેબસાઇટ અનુસાર";
 "find_in_page" = "પૃષ્ઠમાં શોધો";
 "desktop_mode" = "ડેસ્કટોપ મોડ";
 "mobile_mode" = "મોબાઇલ મોડ";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "અવરોધિત વેબસાઇટ્સ";
 "extension_diagnostics" = "સુસંગતતા";
 "extension_review_access" = "આ એક્સ્ટેન્શન કઈ પરવાનગીઓ અને વેબસાઇટ્સનો ઉપયોગ કરી શકે તે પસંદ કરો.";
+"extension_run_in_private" = "ખાનગી બ્રાઉઝિંગમાં ચલાવો";
+"extension_run_in_private_help" = "ચાલુ હોય ત્યારે એક્સ્ટેન્શન તેને મળેલી પરવાનગીઓ મુજબ ખાનગી ટૅબ ઍક્સેસ કરી શકે છે.";
 "extension_limit_commands" = "iOS પર એક્સ્ટેન્શનના કીબોર્ડ શૉર્ટકટ ઉપલબ્ધ નથી.";
 "extension_limit_notifications" = "સૂચનાઓ બતાવી શકાય છે, પરંતુ ક્લિક અને બંધ કરવાની ઇવેન્ટ સમર્થિત નથી.";
 "extension_limit_offscreen" = "ઑફસ્ક્રીન દસ્તાવેજો iOS ની મર્યાદાઓને આધીન છે; કેટલીક સુવિધાઓ ઉપલબ્ધ ન હોઈ શકે.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "બહાર નીકળતાં બ્રાઉઝિંગ ઇતિહાસ સાફ કરો";
 "privacy_clear_browsing_on_exit_desc" = "બૅકગ્રાઉન્ડમાં જતાં અથવા ફરી શરૂ કરતાં મુલાકાત લીધેલાં પૃષ્ઠોનો ઇતિહાસ સાફ કરો. શોધ શબ્દો રાખો.";
+
+"website_history_title" = "વેબ ઇતિહાસ";
+"web_video_history" = "પ્લેબૅક ઇતિહાસ";
+"web_video_history_clear_all" = "પ્લેબૅકનો બધો ઇતિહાસ સાફ કરો";
+"web_video_history_empty" = "કોઈ વિડિયો ચલાવ્યો નથી";
+"web_video_history_open_original" = "મૂળ પેજ ખોલો";
+"web_video_history_record_inline" = "પૂર્ણ સ્ક્રીન વિના પ્લેબૅક નોંધો";

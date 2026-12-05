@@ -3,152 +3,362 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="soulo-zoom" content="disabled">
+<meta name="soulo-layout" content="bookmark-drawer">
 <title>收藏检索</title>
 <style>
-
-:root { color-scheme: light; color: var(--ink); background: var(--paper); font: 16px/1.45 system-ui,sans-serif; }
+:root {
+  color-scheme: light;
+  --paper: #eaf1ef;
+  --card: #fbfefd;
+  --ink: #173536;
+  --muted: #547070;
+  --accent: #0b7a72;
+  --accent-soft: #d9eeea;
+  --edge: #c4d8d4;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.44 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100dvh; padding: var(--top) 18px max(22px,env(safe-area-inset-bottom)); color: var(--ink); }
-main { width: min(100%,var(--measure,660px)); margin-inline: auto; }
-button,input,textarea { font:inherit; color:inherit; min-width:0; }
-button { cursor:pointer; }
-a { color:inherit; }
-h1,h2,p,ul { margin:0; }
-h2 { font-size:1rem; }
-ul { list-style:none; padding:0; }
-.search { display:flex; align-items:center; min-height:50px; gap:8px; min-width:0; }
-.search input { appearance:none; flex:1; width:100%; border:0; padding:10px 0; background:none; outline:none; box-shadow:none; }
-.search input::placeholder { color:var(--muted); }
-.search button { flex:none; min-width:44px; min-height:44px; border:0; background:none; color:var(--accent); }
-.list li { min-width:0; }
-.list a,.list button { display:flex; text-align:start; gap:9px; align-items:center; min-height:44px; width:100%; text-decoration:none; overflow:hidden; }
-.list button { border:0; background:none; padding:0; }
-.list .label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.list .initial { display:grid; place-items:center; width:30px; height:30px; flex:none; font-weight:700; }
-.entry-favicon { display:block; width:18px; height:18px; object-fit:contain; border-radius:3px; }
-.sr { position:absolute; width:1px; height:1px; clip:rect(0,0,0,0); overflow:hidden; white-space:nowrap; }
-.empty { color:var(--muted); font-size:.86rem; }
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input:not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"] {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+a, img { -webkit-user-drag: none; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  padding: max(22px, env(safe-area-inset-top)) 16px max(26px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse 80% 42% at 85% 0%, var(--sl-tone-tint, rgba(11, 122, 114, 0.11)), transparent 62%),
+    linear-gradient(180deg, var(--sl-tone-card, #eff5f3) 0%, var(--paper) 100%);
+  color: var(--ink);
+}
+main { width: min(100%, 600px); margin-inline: auto; }
+button, input { font: inherit; color: inherit; min-width: 0; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+a { color: inherit; }
+h1, p, ul { margin: 0; }
+ul { list-style: none; padding: 0; }
+.sr { position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden; white-space: nowrap; }
 
-:root { --top: max(17px,env(safe-area-inset-top)); }
+header.top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 11px;
+  border-bottom: 2px solid var(--ink);
+}
+h1 {
+  font-size: clamp(1.85rem, 7.6vw, 2.85rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+}
+.match-badge {
+  font: 600 0.74rem/1 ui-monospace, "SF Mono", Menlo, monospace;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
 
-:root { --paper:#e9efed; --ink:#213d3e; --muted:#4f6667; --accent:#087872; --measure:590px; }
-header { border-bottom:1px solid #6d9190; padding-bottom:7px; margin-top:11px; }
-h1 { font-size:clamp(1.7rem,7vw,2.8rem); letter-spacing:-.045em; }
-.filter { width:100%; height:46px; border:1px solid #789895; margin:12px 0 8px; padding:0 10px; background:#f7fcfa; }
-.list { background:#f7fcfa; padding:0 9px; border:1px solid #b5c8c5; }
-.list li+li { border-top:1px solid #d1e2de; }
-.list .initial { background:#d2e9e0; color:#205b54; border-radius:2px; }
-.list .empty { padding:10px 2px; }
-.search { margin-top:15px; border-bottom:1px solid #769793; }
+.filter-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 10px;
+  padding: 0 6px 0 13px;
+  min-height: 48px;
+  border-radius: 15px;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  box-shadow: 0 6px 18px rgba(17, 53, 54, 0.06);
+  transition: border-color 0.18s ease;
+}
+.filter-box:focus-within { border-color: var(--accent); }
+.filter-box img { width: 16px; height: 16px; opacity: 0.52; flex: none; }
+.filter {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  padding: 10px 2px;
+  background: transparent;
+  outline: none;
+  font-size: 16px;
+}
+.filter::placeholder { color: #7a9594; }
+.clear-filter {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 1rem;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
 
-    :is(button, a, input, textarea, select):focus { outline: none; }
-  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+.list {
+  background: var(--card);
+  padding: 2px 13px;
+  border-radius: 18px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 8px 22px rgba(17, 53, 54, 0.05);
+}
+.list li { min-width: 0; }
+.list li + li { border-top: 1px solid #dfece9; }
+.list a {
+  display: flex;
+  text-align: start;
+  gap: 11px;
+  align-items: center;
+  min-height: 54px;
+  width: 100%;
+  padding: 8px 0;
+  text-decoration: none;
+  overflow: hidden;
+  transition: opacity 0.14s ease;
+}
+.list a:active { opacity: 0.65; }
+.list .initial {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.88rem;
+  font-weight: 750;
+}
+.entry-favicon { display: block; width: 19px; height: 19px; object-fit: contain; border-radius: 4px; }
+.item-copy { flex: 1; min-width: 0; }
+.list .label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.item-host {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.chev { color: var(--muted); opacity: 0.5; font-size: 1rem; flex: none; }
+.list .empty {
+  padding: 16px 2px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fallback-search {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.search-wrap { position: relative; margin-top: 16px; }
+.search {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  box-shadow: 0 4px 14px rgba(17, 53, 54, 0.05);
+}
+.search:focus-within { border-color: var(--accent); }
+.search input {
+  appearance: none;
+  flex: 1;
+  width: 100%;
+  border: 0;
+  padding: 10px 4px;
+  background: none;
+  outline: none;
+  font-size: 16px;
+}
+.search input::placeholder { color: #7a9594; }
+.search button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.search button img { width: 16px; height: 16px; opacity: 0.68; }
+
+:is(button, a, input, textarea, select):focus { outline: none; }
+:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
 </style>
-  <meta name="soulo-zoom" content="disabled">
-  <style>
-    html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-    input:not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"] {
-      -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
-    }
-    a, img { -webkit-user-drag: none; }
-  </style>
 </head>
 <body>
-<main><header><h1>收藏检索</h1></header>
-<label for="filter" class="sr">筛选收藏</label><input class="filter" id="filter" type="search" placeholder="搜收藏的标题或网址" autocomplete="off">
-<ul id="drawer" class="list"></ul>
-<form class="search" role="search"><label class="sr" for="query">搜索或输入网址</label>
-<input id="query" type="search" placeholder="搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
-<button aria-label="搜索">→</button></form>
+<main>
+  <header class="top">
+    <h1 id="title">收藏检索</h1>
+    <span class="match-badge" id="match-badge">0</span>
+  </header>
+
+  <div class="filter-box">
+    <img src="soulo-asset://symbol/line.3.horizontal.decrease.circle" alt="">
+    <label for="filter" class="sr">筛选收藏</label>
+    <input class="filter" id="filter" type="search" placeholder="筛选收藏的标题或网址…" autocomplete="off">
+    <button type="button" class="clear-filter" id="clear-filter" aria-label="清空筛选" hidden>×</button>
+  </div>
+
+  <ul id="drawer" class="list"></ul>
+
+  <div class="search-wrap">
+    <form class="search" role="search" data-soulo-search-controls>
+      <button id="open-scopes" data-soulo-search-menu type="button" aria-label="搜索平台"><img src="soulo-asset://symbol/magnifyingglass" alt=""></button>
+      <label class="sr" for="query">搜索或输入网址</label>
+      <input id="query" type="search" placeholder="全网搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
+      <button id="voice" type="button" aria-label="语音搜索" hidden><img src="soulo-asset://symbol/mic" alt=""></button>
+      <button id="go" type="submit" aria-label="搜索">→</button>
+    </form>
+  </div>
+  <nav class="sl-added-toolbar" data-soulo-shortcuts hidden></nav>
 </main>
 <script>
-
 const $ = selector => document.querySelector(selector);
 const bridge = window.Soulo;
+const chinese = (navigator.language || 'zh-Hans').startsWith('zh');
+const pick = (zh, en) => chinese ? zh : en;
+const haptic = style => bridge?.haptic?.(style || 'light');
+
+if (!chinese) {
+  document.documentElement.lang = 'en';
+  document.title = 'Bookmark Drawer';
+  $('#title').textContent = 'Bookmark Drawer';
+  $('#filter').placeholder = 'Filter bookmarks by title or URL…';
+  $('#clear-filter').setAttribute('aria-label', 'Clear filter');
+  $('#query').placeholder = 'Search the web or enter a URL';
+  $('#open-scopes').setAttribute('aria-label', 'Search engines');
+  $('#voice').setAttribute('aria-label', 'Voice search');
+  $('#go').setAttribute('aria-label', 'Search');
+}
+
 const mainSearch = $('.search');
 const query = mainSearch?.querySelector('input');
 mainSearch?.addEventListener('submit', event => {
   event.preventDefault();
   const value = query.value.trim();
-  if (value) bridge?.search(value);
+  if (value) { haptic('light'); bridge?.search(value); }
 });
-document.addEventListener('pointerdown', event => {
-  if (mainSearch && !mainSearch.contains(event.target)) query.blur();
-});
-document.querySelectorAll('[data-soulo-action]').forEach(button => {
-  button.addEventListener('click', () => bridge?.perform(button.dataset.souloAction));
-});
+$('#open-scopes').addEventListener('click', () => { haptic('light'); bridge?.perform?.('platforms'); });
+if (typeof bridge?.voiceSearch === 'function') {
+  $('#voice').hidden = false;
+  $('#voice').addEventListener('click', () => { haptic('light'); bridge.voiceSearch(); });
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
 }
-function records(kind) {
-  const context = bridge?.getContext() ?? {};
-  const source = kind === 'bookmarks' ? context.bookmarks : context.recentSearches;
-  return Array.isArray(source) ? source : [];
-}
-function fill(selector, kind, options = {}) {
-  const list = $(selector);
-  if (!list) return;
-  const needle = (options.needle ?? '').trim().toLowerCase();
-  const rows = records(kind).flatMap(item => {
-    const bookmark = typeof item !== 'string';
-    if (bookmark && !item) return [];
-    const title = (bookmark ? item.title : item) || (bookmark ? item.url : '');
-    if (typeof title !== 'string' || !title.toLowerCase().includes(needle) && !String(item.url ?? '').toLowerCase().includes(needle)) return [];
-    const action = element(bookmark ? 'a' : 'button');
-    if (bookmark) {
-      let target;
-      try { target = new URL(item.url); } catch { return []; }
-      if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) return [];
-      action.href = target.href;
-    } else {
-      action.type = 'button';
-      action.addEventListener('click', () => bridge?.search(title));
+
+const filter = $('#filter');
+const clearBtn = $('#clear-filter');
+
+function render() {
+  const list = $('#drawer');
+  const raw = bridge?.getContext()?.bookmarks;
+  const all = Array.isArray(raw) ? raw : [];
+  const rawNeedle = filter.value.trim();
+  const needle = rawNeedle.toLowerCase();
+  clearBtn.hidden = !rawNeedle;
+
+  const rows = all.flatMap(item => {
+    if (!item) return [];
+    let target;
+    try { target = new URL(item.url); } catch { return []; }
+    if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) return [];
+    const title = item.title || target.hostname;
+    if (needle && !title.toLowerCase().includes(needle) && !target.href.toLowerCase().includes(needle)) return [];
+    const action = element('a');
+    action.href = target.href;
+    const initial = element('span', 'initial', Array.from(title)[0]?.toLocaleUpperCase() ?? '·');
+    initial.setAttribute('aria-hidden', 'true');
+    if (item.favicon) {
+      const image = element('img', 'entry-favicon');
+      image.alt = '';
+      image.addEventListener('load', () => initial.replaceChildren(image), { once: true });
+      image.src = item.favicon;
     }
-    if (bookmark || options.initial) {
-      const initial = element('span','initial',Array.from(title)[0]?.toLocaleUpperCase() ?? '·');
-      initial.setAttribute('aria-hidden', 'true');
-      if (bookmark && item.favicon) {
-        const image = element('img','entry-favicon');
-        image.alt = '';
-        image.addEventListener('load', () => initial.replaceChildren(image), {once: true});
-        image.src = item.favicon;
-      }
-      action.append(initial);
-    }
-    action.append(element('span','label',title));
+    const copy = element('span', 'item-copy');
+    copy.append(element('span', 'label', title), element('span', 'item-host', target.hostname.replace(/^www\./, '')));
+    action.append(initial, copy, element('span', 'chev', '›'));
     const li = element('li');
     li.append(action);
     return [li];
-  }).slice(0, options.limit ?? 8);
-  if (rows.length) list.replaceChildren(...rows);
-  else list.replaceChildren(element('li','empty',needle ? '没有匹配结果' : kind === 'bookmarks' ? '收藏会出现在这里' : '还没有最近搜索'));
-}
-function stored(key, fallback) {
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback; } catch { return fallback; }
-}
-function save(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  }).slice(0, 12);
+
+  $('#match-badge').textContent = needle
+    ? rows.length + ' / ' + all.length
+    : pick(all.length + ' 项收藏', all.length + ' saved');
+
+  if (rows.length) {
+    list.replaceChildren(...rows);
+  } else {
+    const empty = element('li', 'empty');
+    empty.append(element('span', '', needle
+      ? pick('没有匹配的收藏', 'No matching bookmarks')
+      : pick('收藏的网站会显示在这里', 'Saved bookmarks appear here')));
+    if (needle) {
+      const btn = element('button', 'fallback-search', pick('去搜「' + rawNeedle + '」', 'Search "' + rawNeedle + '"'));
+      btn.type = 'button';
+      btn.addEventListener('click', () => { haptic('light'); bridge?.search(rawNeedle); });
+      empty.append(btn);
+    }
+    list.replaceChildren(empty);
+  }
 }
 
-
-const filter = $('#filter');
-function render() { fill('#drawer','bookmarks',{needle:filter.value,initial:true,limit:12}); }
-filter.addEventListener('input',render);
-document.addEventListener('soulo:contextchange',render);
+filter.addEventListener('input', render);
+clearBtn.addEventListener('click', () => {
+  haptic('light');
+  filter.value = '';
+  render();
+  filter.focus();
+});
+document.addEventListener('soulo:contextchange', render);
 render();
-
+document.addEventListener('pointerdown', event => {
+  const field = document.activeElement;
+  const editor = 'input, textarea, [contenteditable="true"]';
+  if (field?.matches(editor) && !event.target.closest(editor + ', label, select')) field.blur();
+}, { passive: true });
 </script>
-  <script>
-    document.addEventListener('pointerdown', event => {
-      const field = document.activeElement;
-      const editor = 'input, textarea, [contenteditable="true"]';
-      if (field?.matches(editor) && !event.target.closest(editor + ', label, select')) field.blur();
-    }, {passive: true});
-  </script>
 </body>
 </html>

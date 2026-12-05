@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Regler lagres på denne enheten og følger Ad Block og nettstedets godkjenningsliste. Gjenopprett et element her for å fjerne regelen.";
 "manual_ad_error" = "Området kunne ikke reddes. Det kan ha endret seg. Prøv å merke den på nytt.";
 "extension_builtin_tools" = "Innebygde verktøy";
+"extensions_reorder" = "Endre rekkefølgen på utvidelser";
 "reader_builtin_description" = "Slå på for å få tilgang til Reader fra skriptkommandoer på nettsider.";
 "show_top_tab_bar" = "Vis øverste fanelinje";
 "top_tab_bar_hint" = "Vises bare når mer enn én fane er åpen.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Vis bilde";
 "video_tools" = "Videoverktøy";
 "episodes" = "Episoder";
+"video_next_episode" = "Neste episode";
 "episodes_source" = "Kilde";
 "episodes_ascending" = "Stigende";
 "episodes_descending" = "Synkende";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Fjern merket for Alle";
 "torrent_peers" = "%d jevnaldrende";
 "torrent_peer_counts" = "Tilkoblet %d/%d · Seeders %d";
+"torrent_speed_hint" = "BT-nedlasting kan gå sakte eller stoppe opp mens du finner peers, når det er få seedere, eller ved begrensninger på opplasting eller nettverk.";
 "torrent_duplicate" = "Denne torrenten er allerede i Nedlastinger.";
 "torrent_task_limit" = "Fjern noen nedlastingsposter før du legger til flere oppgaver.";
 "torrent_save_error" = "Kan ikke lagre oppgaven. Sjekk tilgjengelig lagring og prøv igjen.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Uskarphetsstyrke";
 
 "home_quick_search_guide" = "Skriv et søkeord på startsiden, velg en plattform og trykk på Søk på tastaturet.";
-"auto_hide_platform_bar_hint" = "Skjuler linjen på nettsteder utenfor den gjeldende plattformgruppen. Linjen vises igjen når du går tilbake til en plattform i gruppen.";
+"auto_hide_platform_bar_hint" = "Skjuler linjen på nettsteder som ikke står i «Skjul aldri på», og viser den igjen på nettsteder i listen.";
+"platform_bar_never_hide_on" = "Skjul aldri på";
+"platform_bar_search_engines" = "Søkemotorer";
+"platform_bar_add_domain" = "Legg til domene";
+"platform_bar_domain_invalid" = "Skriv inn et gyldig domene, for eksempel example.com.";
 
 "ad_subscription_add" = "Legg til filterliste";
 "ad_subscription_name" = "Navn";
@@ -638,3 +645,5 @@
 "music_queue" = "Spilleliste";
 "music_previous_track" = "Forrige spor";
 "music_next_track" = "Neste spor";
+"video_skip_hls_ads" = "Filtrer reklamepauser i M3U8";
+"video_skip_hls_ads_desc" = "Hopp over gjenkjente reklamepauser i Soulo-spilleren.";

@@ -8,6 +8,12 @@
 
 布局参考了极简新标签页的主次分配、内容型工作台的快捷入口和壁纸上的对比度处理。[Bonjourr 项目](https://bonjourr.fr/) · [Jason Pepping 的新标签页设计](https://dribbble.com/shots/3568037-Browser-new-tab-dashboard) · [Manganum 设计案例](https://www.jdavydko.com/case-studies/manganum.html)
 
+## 打开播放历史
+
+在首页和新标签页的点击事件中调用 `Soulo.perform("playbackHistory")`，也可以用链接 `<a href="soulo-custom://action/playbackHistory">播放历史</a>`。入口会直接打开资料库的「播放历史」。
+
+小组件的主入口和快捷入口均可使用 `"destination": "playbackHistory"`。快捷指令等外部入口可打开 `soulo://playback-history`。
+
 ## 市场预览的壁纸
 
 - 「壁纸首页」「留白桌面」预览用 [Laughing Zhu 的九寨沟湖景](https://unsplash.com/photos/jJPzwgjY2hY)。

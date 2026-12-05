@@ -5,7 +5,7 @@ private enum StorageManagementRoute: Hashable, Identifiable {
     case group(StorageUsageGroup)
     case category(StorageUsageCategory)
     case site(WebsiteStorageEntry)
-    case readingList, files, extensions, privacy, platforms, downloadTasks
+    case files, extensions, privacy, platforms, downloadTasks
     var id: Self { self }
 }
 
@@ -289,7 +289,6 @@ private struct StorageManagementDestination: View {
         case .group(let group): StorageUsageView(group: group, onOpenInBrowser: onOpenInBrowser)
         case .category(let category): categoryPage(category)
         case .site(let entry): WebsiteStorageDetail(entry: entry, onOpenInBrowser: onOpenInBrowser)
-        case .readingList: ReadingListView()
         case .files: LibraryFilesView(directory: BookLibrary.directory)
         case .extensions: ExtensionCenterView(onOpenInBrowser: onOpenInBrowser)
         case .privacy: ProtectionSettingsView(initialPage: .privacy)
@@ -317,7 +316,6 @@ private struct ReadingStorageView: View {
     var body: some View {
         List {
             Section {
-                StorageManagementLink(route: .readingList, onOpenInBrowser: onOpenInBrowser) { Text(FeatureText.text("Reading list")) }
                 StorageManagementLink(route: .files, onOpenInBrowser: onOpenInBrowser) { Text(ToolText.text("files")) }
             } footer: { Text(FeatureText.text("Reading data includes saved article text, the book index, covers and reading progress. Book files are counted under downloaded files.")) }
         }.navigationTitle(FeatureText.text("Reading data"))
@@ -824,10 +822,11 @@ private struct StorageCleanupView: View {
                     guard FileManager.default.fileExists(atPath: BookLibrary.directory.path) else { continue }
                     let files = try FileManager.default.contentsOfDirectory(at: BookLibrary.directory, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [.skipsHiddenFiles])
                         .filter { (try? $0.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false }
-                    if let playing = MediaSession.shared.url, LibraryFileActions.contains(playing, in: files) { MediaSession.shared.stop() }
+                    defer {
+                        for file in files { DownloadManagerService.shared.didDeleteLocalFile(at: file) }
+                        DownloadManagerService.shared.removeMissingFiles()
+                    }
                     try await Task.detached(priority: .utility) { try LibraryFileActions.delete(files, in: BookLibrary.directory) }.value
-                    for file in files { DownloadManagerService.shared.didDeleteLocalFile(at: file) }
-                    DownloadManagerService.shared.removeMissingFiles()
                 }
             } catch { failures.append(item.title + " · " + error.localizedDescription) }
         }

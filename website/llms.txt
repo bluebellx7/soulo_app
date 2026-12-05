@@ -2,11 +2,12 @@
 
 > Soulo 是 iPhone 多平台搜索浏览器。官网提供产品介绍、可导入的搜索源目录、按用途分类的影视网站导航、磁力、BT 种子与网盘资源搜索目录，以及阅读、音乐和股票导航。在线工具入口链接至 DKluge 工具箱。
 
-Updated: 2026-11-11
+Updated: 2026-11-30
 
 ## Primary pages
 
 - [首页 / Home](https://soulo.dkluge.com/): Soulo iOS 浏览器介绍、广告拦截与标记、BT 与资源下载管理、音视频增强播放（画中画/投屏/倍速）、电子书与阅读模式、解压与局域网互传、网页翻译、脚本与 WebExtension 扩展及 App Store 下载；支持中文和英文显示。
+- [自定义市场 / Custom Market](https://soulo.dkluge.com/custom-market.html): 浏览和安装首页、新标签页、小组件、搜索平台、用户脚本与浏览器扩展。
 - [搜索源目录 / Search sources](https://soulo.dkluge.com/sources.html): AI、通用、学术、社交、开发、购物、漫画、影视和图书搜索模板；配置中的 `%@` 由 Soulo 替换为编码后的关键词。
 - [影视导航 / Watch guide](https://soulo.dkluge.com/movies.html): 中文影视网站目录，11 个分类涵盖综合影视、官方平台、海外访问、电影下载、追剧、动漫、找片、网盘、字幕、片单和纪录直播；包含 80s、6V、片吧等入口。
 - [资源搜索 / Resource Search](https://soulo.dkluge.com/resources.html): 49 个磁力、BT 种子与网盘搜索入口，支持跨类型搜索、分类筛选和本地收藏。磁力链与种子文件可交给 Soulo 内置 BT 下载管理处理。

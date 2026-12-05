@@ -473,7 +473,7 @@ struct DownloadManagerContentView: View {
                     if item.transport == .ed2k, item.status == .inProgress,
                        let state = ed2kDownloads.snapshots[item.id] {
                         Text(ByteCountFormatter.string(fromByteCount: state.speed, countStyle: .file) + "/s · "
-                            + String(format: ToolText.text("torrent_peers"), state.peers))
+                            + String(format: ToolText.text("torrent_peers"), state.connections))
                             .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                     }
                     if downloadManager.playbackSource(for: item.id) != nil {

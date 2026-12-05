@@ -10,7 +10,7 @@
   const $ = id => document.getElementById(id);
   const loginSection = $('admin-login'), loginForm = $('login-form'), consoleEl = $('admin-console');
   const queue = $('admin-queue'), detail = $('admin-detail'), more = $('admin-more');
-  const statusEl = $('admin-status'), who = $('admin-who'), logout = $('admin-logout');
+  const statusEl = $('admin-status'), who = $('admin-who'), logout = $('admin-logout'), editor = $('admin-editor');
   const toggleScript = $('toggle-script'), toggleWebExt = $('toggle-webExtension');
   const filtersEl = $('admin-filters'), moduleFilter = $('admin-module'), searchInput = $('admin-search');
 
@@ -32,14 +32,14 @@
     'sensitive-permissions': '申请了敏感权限',
     'extension-store-link': '核对来源并检查从商店下载的扩展'
   };
-  const actionLabels = { submit: '提交', approve: '通过', reject: '退回', unpublish: '下架', revoke: '停用已安装版本', withdraw: '撤回' };
+  const actionLabels = { submit: '提交', edit: '编辑作品', approve: '通过', reject: '退回', unpublish: '下架', revoke: '停用已安装版本', withdraw: '撤回' };
 
   let token = '';
   let tab = 'pending', mod = 'all', q = '', cursor = null, items = [], selected = null, busy = false;
   const storedView = new URLSearchParams(location.search);
   if (['pending','approved','rejected','unpublished','revoked','reports'].includes(storedView.get('status'))) tab = storedView.get('status');
   if (Object.hasOwn(modLabels, storedView.get('module'))) mod = storedView.get('module');
-  moduleFilter.value = mod;
+  const categoryButtons = [...moduleFilter.querySelectorAll('button[data-module]')];
   const tabs = [...document.querySelectorAll('.admin-tabs [role="tab"]')];
   const queueCount = $('admin-queue-count');
   let queueRequest = 0;
@@ -52,6 +52,7 @@
       button.setAttribute('aria-selected', String(active));
       button.tabIndex = active ? 0 : -1;
     }
+    for (const button of categoryButtons) button.setAttribute('aria-pressed', String(button.dataset.module === mod));
     const page = new URL(location.href);
     page.searchParams.set('status', tab);
     if (mod === 'all') page.searchParams.delete('module');
@@ -91,6 +92,7 @@
   }
 
   function showLogin(message, keepSavedSession = false) {
+    if (editor.open) editor.close();
     clearBlobs();
     ++queueRequest; ++detailRequest;
     token = ''; items = []; selected = null;
@@ -197,6 +199,7 @@
       detail.replaceChildren(el('p', 'admin-empty', '从队列选择要查看的作品'));
     }
     if (filtersEl) filtersEl.hidden = tab === 'reports';
+    moduleFilter.hidden = tab === 'reports';
     if (!doneMessage) say('正在加载…');
     more.disabled = true;
     queue.setAttribute('aria-busy', 'true');
@@ -273,7 +276,12 @@
       next.click();
     });
   });
-  moduleFilter?.addEventListener('change', () => { mod = moduleFilter.value; setTab(); loadQueue(true); });
+  for (const button of categoryButtons) button.addEventListener('click', () => {
+    if (mod === button.dataset.module) return;
+    mod = button.dataset.module;
+    setTab();
+    loadQueue(true);
+  });
   let searchTimer;
   searchInput?.addEventListener('input', () => {
     clearTimeout(searchTimer);
@@ -306,7 +314,7 @@
     list.append(dt, dd);
   }
 
-  async function loadProtectedPreview(path, imgEl) {
+  async function loadProtectedPreview(path, imgEl, display) {
     try {
       const res = await fetch(`${MARKET}/${path}`, {
         credentials: 'omit', referrerPolicy: 'no-referrer',
@@ -317,8 +325,11 @@
       if (!imgEl.isConnected) return;
       const url = URL.createObjectURL(blob);
       activeBlobUrls.push(url);
-      imgEl.src = url;
-      imgEl.hidden = false;
+      if (display) display(url);
+      else {
+        imgEl.src = url;
+        imgEl.hidden = false;
+      }
     } catch {}
   }
 
@@ -330,6 +341,143 @@
     return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><style>html{background:#192b43;color:#f6f1e8;font:15px -apple-system,sans-serif;}body{margin:0;padding:12px;}</style></head><body>${stripped}</body></html>`;
   }
 
+  function openEditor(data) {
+    const form = el('form', 'admin-editor-form');
+    const head = el('header', 'admin-editor-head');
+    const title = el('h2', '', '编辑作品');
+    title.id = 'admin-editor-title';
+    head.append(title, el('p', 'admin-note', `${modLabels[data.module] || data.module} · ${labels[data.status] || data.status} · v${data.version}`));
+    const fields = el('fieldset', 'admin-editor-fields');
+    const info = el('div', 'admin-editor-grid');
+    const field = (label, control, wide = false) => {
+      const wrapper = el('label', wide ? 'admin-editor-wide' : '');
+      wrapper.append(el('span', '', label), control);
+      return wrapper;
+    };
+    const name = Object.assign(el('input'), { value:data.name, required:true, minLength:2, maxLength:40 });
+    const author = Object.assign(el('input'), { value:data.authorName, required:true, maxLength:30 });
+    const summary = Object.assign(el('textarea'), { value:data.summary || '', rows:3, maxLength:120 });
+    const rating = el('select');
+    rating.append(new Option('全年龄', 'everyone'), new Option('12+', 'teen'));
+    rating.value = data.contentRating === 'teen' ? 'teen' : 'everyone';
+    info.append(field('作品名称', name), field('作者名', author), field('简介', summary, true), field('内容分级', rating));
+
+    const picture = el('div', 'admin-editor-picture');
+    const image = el('img', 'admin-preview-img');
+    image.alt = '作品预览';
+    image.hidden = true;
+    const picker = Object.assign(el('input'), { type:'file', accept:'image/png,image/jpeg,image/webp' });
+    const remove = Object.assign(el('button', 'admin-button', '移除预览'), { type:'button', hidden:!data.previewImageUrl });
+    let removePreview = false;
+    let originalImage = '', chosenImage = '';
+    const refreshImage = () => {
+      const url = chosenImage || (!removePreview && originalImage);
+      if (url) image.src = url;
+      else image.removeAttribute('src');
+      image.hidden = !url;
+    };
+    const clearChosenImage = () => {
+      if (chosenImage) URL.revokeObjectURL(chosenImage);
+      chosenImage = '';
+    };
+    picker.addEventListener('change', () => {
+      if (!picker.files.length) return;
+      clearChosenImage();
+      chosenImage = URL.createObjectURL(picker.files[0]);
+      removePreview = false;
+      remove.hidden = false;
+      remove.textContent = '移除预览';
+      refreshImage();
+    });
+    remove.addEventListener('click', () => {
+      picker.value = '';
+      clearChosenImage();
+      removePreview = !removePreview;
+      remove.textContent = removePreview ? '保留原图' : '移除预览';
+      refreshImage();
+    });
+    picture.append(image, field('预览图', picker), remove);
+
+    const config = el('details', 'admin-editor-source');
+    const pkg = data.package || {};
+    const source = Object.assign(el('textarea'), { value:JSON.stringify(pkg, null, 2), rows:9, spellcheck:false });
+    config.append(el('summary', '', '源码与配置'), field('作品包 JSON', source));
+    if (data.status === 'approved') {
+      head.append(el('p', 'admin-note', '改动作品包或预览图会发布新版本。'));
+    } else if (['unpublished', 'superseded', 'revoked'].includes(data.status)) {
+      head.append(el('p', 'admin-note', '改动作品包或预览图会保存为新的待审版本。'));
+    }
+    fields.append(info, picture, config);
+
+    const footer = el('footer', 'admin-editor-actions');
+    const feedback = el('p', 'admin-editor-feedback');
+    feedback.setAttribute('role', 'alert');
+    const cancel = Object.assign(el('button', 'admin-button', '取消'), { type:'button' });
+    const save = Object.assign(el('button', 'admin-button primary', '保存修改'), { type:'submit' });
+    fields.addEventListener('input', () => { feedback.textContent = ''; });
+    footer.append(feedback, cancel, save);
+    form.append(head, fields, footer);
+    cancel.addEventListener('click', () => editor.close());
+    editor.oncancel = event => { if (save.disabled) event.preventDefault(); };
+    editor.onclose = () => { clearChosenImage(); editor.replaceChildren(); };
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (save.disabled) return;
+      feedback.textContent = '';
+      const body = { revision:data.editRevision, name:name.value.trim(), summary:summary.value.trim(),
+        authorName:author.value.trim(), contentRating:rating.value };
+      try {
+        const updated = JSON.parse(source.value);
+        if (!updated || typeof updated !== 'object' || Array.isArray(updated)) throw new Error();
+        if (JSON.stringify(updated) !== JSON.stringify(pkg)) body.package = updated;
+      } catch {
+        feedback.textContent = '作品包需要是有效的 JSON 对象。';
+        config.open = true;
+        source.focus();
+        return;
+      }
+      fields.disabled = cancel.disabled = save.disabled = true;
+      try {
+        const file = picker.files[0];
+        if (file) {
+          if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 200 * 1024) {
+            throw new Error('请选择 200 KB 以内的 PNG、JPEG 或 WebP 图片。');
+          }
+          const dataURL = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('无法读取预览图。'));
+            reader.readAsDataURL(file);
+          });
+          body.previewImage = { mimeType:file.type, dataBase64:dataURL.split(',')[1] };
+        } else if (removePreview) body.previewImage = null;
+        const saved = await api(`/admin/reviews/${data.workId}/versions/${data.version}`, { method:'PATCH', body });
+        editor.close();
+        if (saved.status !== data.status) { tab = saved.status; setTab(); }
+        await loadQueue(true, `已保存 v${saved.version}。`);
+        if (items.some(item => item.workId === saved.workId && item.version === saved.version)) await selectVersion(saved);
+      } catch (error) {
+        if (error.message !== 'unauthenticated') {
+          const errors = {
+            EDIT_CONFLICT:'作品已被修改。请关闭编辑并重新打开作品。',
+            MODULE_MISMATCH:'作品包的类型必须与作品分类一致。',
+            PENDING_EXISTS:'该作品已有待审版本。请在待审列表中编辑该版本。'
+          };
+          feedback.textContent = errors[error.code] || error.message;
+        }
+      } finally {
+        fields.disabled = cancel.disabled = save.disabled = false;
+      }
+    });
+    editor.replaceChildren(form);
+    editor.showModal();
+    if (data.previewImageUrl) void loadProtectedPreview(data.previewImageUrl, image, url => {
+      originalImage = url;
+      refreshImage();
+    });
+    name.focus();
+  }
+
   function renderDetail(data) {
     clearBlobs();
     const pkg = data.package || {};
@@ -338,11 +486,19 @@
     const inspection = el('section', 'admin-pane');
     const children = [];
     const header = el('header', 'admin-detail-head');
+    const headerTop = el('div', 'admin-detail-top');
     const headerLine = el('div', 'admin-detail-meta');
     headerLine.append(el('span', 'q-category', modLabels[data.module] || data.module),
       el('span', 'admin-state', labels[data.status] || data.status), el('span', '', `v${data.version}`));
     if (data.openReportsCount > 0) headerLine.append(el('span', 'badge fail', `举报 ${data.openReportsCount}`));
-    header.append(headerLine, el('h2', '', data.name),
+    headerTop.append(headerLine);
+    if (data.editRevision) {
+      const edit = el('button', 'admin-button', '编辑作品');
+      edit.type = 'button';
+      edit.addEventListener('click', () => openEditor(data));
+      headerTop.append(edit);
+    }
+    header.append(headerTop, el('h2', '', data.name),
       el('p', 'admin-note', `${data.authorName || '匿名作者'} · ${when(data.submittedAt)}`));
 
     const summary = el('div', 'admin-overview-card');
@@ -351,6 +507,7 @@
     const tech = el('details', 'admin-technical');
     tech.append(el('summary', '', '作品与权限详情'));
     const info = el('dl');
+    row(info, '作品 ID', el('code', '', data.workId));
     row(info, '作者标识', data.authorUserRef || '账号已删除');
     row(info, '内容分级', data.contentRating === 'teen' ? '12+' : '全年龄');
     row(info, '最低 Soulo', pkg.minSouloVersion || '—');

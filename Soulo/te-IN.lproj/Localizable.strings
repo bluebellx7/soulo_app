@@ -12,6 +12,8 @@
 "no_results" = "ఫలితాలు లేవు";
 "clipboard_detected" = "క్లిప్‌బోర్డ్ కంటెంట్ కనుగొనబడింది";
 "clipboard_tap_to_search" = "క్లిప్‌బోర్డ్‌ని ఉపయోగించడానికి శోధనను నొక్కండి";
+"clipboard_prompt" = "క్లిప్‌బోర్డ్ సూచన";
+"clipboard_prompt_description" = "క్లిప్‌బోర్డ్‌లో కొత్త విషయం గుర్తించినప్పుడు హోమ్ స్క్రీన్‌పై శోధన సూచన చూపుతుంది.";
 "region_china" = "చైనా";
 "region_international" = "అంతర్జాతీయ";
 "region_japan" = "జపాన్";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "డూప్లికేట్ ట్యాబ్";
 "tab_open_new" = "కొత్త ట్యాబ్‌లో తెరవండి";
 "popup_open_current_tab" = "ప్రస్తుత ట్యాబ్‌లో తెరవండి";
+"browser_link_opening" = "లింక్‌లను తెరవండి";
+"browser_link_opening_website" = "వెబ్‌సైట్ ప్రకారం";
 "find_in_page" = "పేజీలో కనుగొనండి";
 "desktop_mode" = "డెస్క్‌టాప్ మోడ్";
 "mobile_mode" = "మొబైల్ మోడ్";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "బ్లాక్ చేసిన వెబ్‌సైట్‌లు";
 "extension_diagnostics" = "అనుకూలత";
 "extension_review_access" = "ఈ ఎక్స్‌టెన్షన్ ఉపయోగించగల అనుమతులు మరియు వెబ్‌సైట్‌లను ఎంచుకోండి.";
+"extension_run_in_private" = "ప్రైవేట్ బ్రౌజింగ్‌లో అమలు చేయండి";
+"extension_run_in_private_help" = "ఆన్ చేసినప్పుడు, పొడిగింపు తన అనుమతులకు అనుగుణంగా ప్రైవేట్ ట్యాబ్‌లను యాక్సెస్ చేయగలదు.";
 "extension_limit_commands" = "iOSలో ఎక్స్‌టెన్షన్‌ల కీబోర్డ్ షార్ట్‌కట్‌లు అందుబాటులో లేవు.";
 "extension_limit_notifications" = "నోటిఫికేషన్‌లను చూపవచ్చు, కానీ క్లిక్ మరియు మూసివేత ఈవెంట్‌లకు మద్దతు లేదు.";
 "extension_limit_offscreen" = "ఆఫ్‌స్క్రీన్ పత్రాలు iOS పరిమితులకు లోబడి ఉంటాయి; కొన్ని ఫీచర్లు అందుబాటులో ఉండకపోవచ్చు.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "నిష్క్రమించేటప్పుడు బ్రౌజింగ్ చరిత్రను తొలగించు";
 "privacy_clear_browsing_on_exit_desc" = "నేపథ్యంలోకి వెళ్లినప్పుడు లేదా మళ్లీ ప్రారంభించినప్పుడు సందర్శించిన పేజీల చరిత్రను తొలగించు. శోధన పదాలను ఉంచు.";
+
+"website_history_title" = "వెబ్ చరిత్ర";
+"web_video_history" = "ప్లేబ్యాక్ చరిత్ర";
+"web_video_history_clear_all" = "ప్లేబ్యాక్ చరిత్ర మొత్తాన్ని తొలగించండి";
+"web_video_history_empty" = "వీడియోలు ప్లే చేయబడలేదు";
+"web_video_history_open_original" = "అసలు పేజీని తెరవండి";
+"web_video_history_record_inline" = "పూర్తి తెరలో లేని ప్లేబ్యాక్‌ను నమోదు చేయండి";

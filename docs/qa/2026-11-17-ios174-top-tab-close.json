@@ -1,0 +1,164 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "runtime": {
+    "version": "iOS 17.4",
+    "build": "21E213",
+    "state": "Ready",
+    "signature": "Verified",
+    "device": "0291925F-F839-4150-8550-77C7211E9C98"
+  },
+  "scope": [
+    "Top-strip close button crash on iOS 17.4",
+    "More popover anchor after keyboard dismissal",
+    "Home recent search physical tap and long press"
+  ],
+  "reproductions": [
+    {
+      "result": "App crash",
+      "candidate": "Isolated baseline using pre-fix tab close behavior; not a byte-identical released app",
+      "report": "/tmp/soulo-ios174-20261117/baseline-close-crash.ips",
+      "exception": "EXC_BAD_ACCESS at 0x10",
+      "stack": [
+        "WTF::Detail::CallableWrapper<void () block_pointer, void>::call()",
+        "-[WKWebView closeAllMediaPresentationsWithCompletionHandler:]",
+        "WebViewModel.webView.didset",
+        "WebViewModel.releaseWebViewRuntime()",
+        "TabManager.closeTab(at:animated:nextActiveTabID:)"
+      ],
+      "fix": "Pass a non-nil no-op completion to media cleanup on all supported iOS versions"
+    },
+    {
+      "result": "App crash after first fix",
+      "report": "/tmp/soulo-ios174-20261117/javascript-undefined-crash.ips",
+      "exception": "EXC_BREAKPOINT / SIGTRAP",
+      "stack": [
+        "libswiftWebKit async completion with result type Any",
+        "WebKit::WebPageProxy::runJavaScriptInFrameInScriptWorld"
+      ],
+      "fix": "Preserve optional JavaScript results through the public Objective-C completion API, including isolated content worlds"
+    },
+    {
+      "result": "Recent search short tap did not open results on iOS 17.4",
+      "resultBundle": "/tmp/soulo-ios174-20261117/recent-before.xcresult",
+      "status": "Fixed and verified on iOS 17.4 and iOS 26.2",
+      "fix": "Remove competing custom high-priority long press; use the normal Button action and native context-menu Delete action",
+      "controlEvidence": "On iOS 17.4, a physical coordinate tap reached the normal Button after removing the gesture; temporary trace confirmed both Button and Home search callbacks. Trace removed from final code."
+    }
+  ],
+  "automatedTests": [
+    {
+      "resultBundle": "/tmp/soulo-ios174-20261117/fixed-bridge-tabs.xcresult",
+      "result": "Passed",
+      "total": 3,
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "resultBundle": "/tmp/soulo-ios174-20261117/bridge-ios16.xcresult",
+      "result": "Passed",
+      "total": 1,
+      "passed": 1,
+      "failed": 0
+    },
+    {
+      "resultBundle": "/tmp/soulo-ios174-20261117/bridge-ios26.xcresult",
+      "result": "Passed",
+      "total": 1,
+      "passed": 1,
+      "failed": 0
+    },
+    {
+      "resultBundle": "/tmp/soulo-ios174-20261117/recent-menu-clean.xcresult",
+      "result": "Passed",
+      "total": 1,
+      "passed": 1,
+      "failed": 0
+    },
+    {
+      "resultBundle": "/tmp/soulo-ios174-20261117/recent-menu-ios26.xcresult",
+      "result": "Passed",
+      "total": 1,
+      "passed": 1,
+      "failed": 0
+    }
+  ],
+  "limitations": [
+    "The reporting user did not supply an iOS 17.4 device crash report; simulator crashes reproduce the operation but cannot conclusively identify that exact incident.",
+    "Initial runtime boot reported a data-migration warning; SpringBoard and application test execution subsequently worked.",
+    "No source push or App Store upload performed."
+  ],
+  "changes": [
+    "Resolve tab actions by stable ID and cancel delayed scroll when the strip disappears",
+    "Always pass non-nil media-cleanup completion blocks",
+    "Use optional-result Objective-C callbacks for async JavaScript evaluations and content-world completion results",
+    "Track the More popup source UIView across toolbar/keyboard layout changes",
+    "Recent search uses short-tap Button and native long-press Delete menu"
+  ],
+  "testDetails": {
+    "fixed-bridge-tabs": [
+      "iOS 17.4: JavaScript undefined/null/object/error and content-world callback regression",
+      "iOS 17.4: physically close 7 tabs to 1; surviving page button responds",
+      "iOS 17.4: open More 3 times across software keyboard dismissal; assert menu anchor distance"
+    ],
+    "bridge-ios16": [
+      "iOS 16.4: optional JavaScript result bridge regression"
+    ],
+    "bridge-ios26": [
+      "iOS 26.2: optional JavaScript result bridge regression"
+    ],
+    "recent-menu-clean": [
+      "iOS 17.4: physical recent-search tap opens results; long press opens Delete menu; deletion removes item"
+    ],
+    "recent-menu-ios26": [
+      "iOS 26.2: same recent-search tap and deletion flow"
+    ]
+  },
+  "buildLog": "/tmp/soulo-ios174-20261117/build-recent-menu.log",
+  "screenshots": [
+    "/tmp/soulo-ios174-20261117/verified-attachments/F1766B49-52BF-4A30-9323-84820C883B4F.png",
+    "/tmp/soulo-ios174-20261117/verified-attachments/AFC06390-695D-417F-A972-798DB034D400.png",
+    "/tmp/soulo-ios174-20261117/verified-attachments/9044CB50-3C55-4FFA-A17D-4C2D07799B63.png",
+    "/tmp/soulo-ios174-20261117/verified-attachments/23465987-2728-4D33-BE05-63D03E61A733.png",
+    "/tmp/soulo-ios174-20261117/recent-menu-clean-attachments/4B9D4774-E30E-4B31-A356-303A661D7F3F.png",
+    "/tmp/soulo-ios174-20261117/recent-menu-clean-attachments/1269D3E7-185A-4888-88DF-5749A4A04DAE.png"
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/Services/DeviceAcceptanceProbe.swift": "7a5a721198e9dd148299061abbf20a6a088b5c686576d1ba722e3dd0c0d19c66",
+    "Soulo/Source/Services/StreamingMediaDownloadService.swift": "8fe273895c5dda253ddfa17b0148d34e6f621527e033696679f04995c0431af1",
+    "Soulo/Source/Services/WebEpisodeService.swift": "87a76d7caa4dda73aec3599830a93763455f469d444c857dcb9cce88797471d4",
+    "Soulo/Source/Services/WebExtensionCompatibilityService.swift": "3c2af528426632a34bde05bc31998b0d85941c17f077d5102a61007f53bbaa94",
+    "Soulo/Source/Services/WebResourceInspectionService.swift": "5b7c0fe4628873149b7ad2e36c7de6f48e983bdab93553142f2c9b07f9752e81",
+    "Soulo/Source/ViewModels/WebViewModel.swift": "5f7f4af7c708deab62bc953c7df4d91671673945bbc286682f861621f69c5aa5",
+    "Soulo/Source/Views/Home/SearchSuggestionsView.swift": "ae4f399c661b2abed7dea5bfa5ba4a378017aa1471a7138eadae1654b1c48cb7",
+    "Soulo/Source/Views/Shared/IOSCompatibility.swift": "c61d5ca736c7e6d972bc52084eb698d701498adf5d174f16a3476a72f970257b",
+    "Soulo/Source/Views/WebView/BrowserTabBar.swift": "7bb925ccd4870e72a13b04306e784a5792ac87f232d0eab53655479edc0e7ebe",
+    "Soulo/Source/Views/WebView/SummarySheetView.swift": "7f8f9fc9e805640aa06ecaf793aba48de734614cff859ccc53d43b94718084e2",
+    "Soulo/Source/Views/WebView/WebPageCaptureView.swift": "f9e6d94ed0278e64e080b49658ae562eee9a231086e29fad46e47ec4a156a551",
+    "Soulo/Source/Views/WebView/WebPageTranslationView.swift": "ea6b9f3776c658d6ec4daee56d0c8f7891c87009aee2f03a266d5c1140be44e8",
+    "Soulo/Source/Views/WebView/WebViewToolbar.swift": "1f1f2f6754769aca18925fa62cfc037b40637393b8dc01514469166201e7d663",
+    "SouloTests/TabManagerTests.swift": "21c7f1d76872b6e844e4dc2d9e47456f3d1983615a0184e8dd8fd8bd27077f07",
+    "SouloUITests/DeviceIntegrationUITests.swift": "c93140a9c44331cf44af33e1c0d0946ba600d4ff88276f7fb13650a8392b4181",
+    "SouloUITests/HomeToolbarUITests.swift": "1d66c222a0dc99956d07ad71575935527584ecc277335e3f22d41d71f63ed158"
+  },
+  "candidates": {
+    "baseline": {
+      "app": "/tmp/soulo-ios174-20261117/DerivedBaseline/Build/Products/Debug-iphonesimulator/Soulo.app",
+      "bundleID": "com.dkluge.Soulo.CloseBaseline",
+      "version": "1.2.16",
+      "build": "61",
+      "Soulo.debug.dylib": "9c0b74718a18dfcdf79604d24a4908c6dad466ac32ab9ff050adcae71482d49a",
+      "Soulo": "f20050272ffe140f8df03f169cb9b76c0eb2667e42e9eb0131139d7e7820b52b"
+    },
+    "fixed": {
+      "app": "/tmp/soulo-ios174-20261117/Fixed/Soulo.app",
+      "bundleID": "com.dkluge.Soulo.Acceptance",
+      "version": "1.2.16",
+      "build": "61",
+      "Soulo.debug.dylib": "1f7e47ea10d80909448bb6109f5c2c74b8975d5f21c42fd6d289dac4aa72e4d4",
+      "Soulo": "887467a36290a0781d8c85b17a44e9856bc712ea0722f53afd27627008699c9e"
+    }
+  },
+  "installedRepairMatchesCandidate": true
+}

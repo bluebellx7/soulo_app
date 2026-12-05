@@ -73,15 +73,13 @@ final class LibraryPagingUITests: XCTestCase {
         }
     }
 
-    func testReadingListOpensFromTheLazyBookmarkPage() throws {
+    func testBookmarksMenuOmitsOfflineReading() throws {
         let app = launch(); defer { app.terminate() }
         app.open(try XCTUnwrap(URL(string: "soulo://bookmarks")))
         let manage = app.buttons["favorites.manage"]
         XCTAssertTrue(manage.waitForExistence(timeout: 10)); manage.tap()
-        app.buttons["Reading list"].tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "reading-list.explanation").firstMatch.waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["New Folder"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Reading list"].exists)
     }
 
     func testFolderSwipeActionsTakePriorityOverPagingAndCanDelete() throws {
@@ -293,6 +291,23 @@ final class LibraryPagingUITests: XCTestCase {
         XCTAssertFalse(app.buttons["files.viewMode"].exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Library after swipes and tab taps"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    func testPlaybackHistoryIsInsideTheLibraryHistoryPage() throws {
+        let app = launch(); defer { app.terminate() }
+        try open("history", app: app)
+        let picker = app.segmentedControls["library.history.kind"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        picker.buttons.element(boundBy: 1).tap()
+        let playbackSearch = app.textFields["media.history.search"]
+        XCTAssertTrue(playbackSearch.waitForExistence(timeout: 5))
+        let playbackRow = app.collectionViews.cells.containing(.textField, identifier: "media.history.search").firstMatch
+        XCTAssertEqual(playbackRow.frame.minX, picker.frame.minX, accuracy: 1)
+        XCTAssertEqual(playbackRow.frame.maxX, picker.frame.maxX, accuracy: 1)
+        XCTAssertEqual(picker.frame.midX, app.frame.midX, accuracy: 1)
+        assertSelected("history", app: app)
+        picker.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.textFields["history.search"].waitForExistence(timeout: 5))
     }
 
     func testLeftEdgeExitsEverySectionAndShortEdgeDragCancels() throws {

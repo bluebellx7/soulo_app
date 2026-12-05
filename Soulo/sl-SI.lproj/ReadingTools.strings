@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Pravila so shranjena v tej napravi in sledijo bloku oglasov in seznamu dovoljenih spletnih mest. Tukaj obnovite element, da odstranite njegovo pravilo.";
 "manual_ad_error" = "Območja ni bilo mogoče shraniti. Morda se je spremenilo. Poskusite znova označiti.";
 "extension_builtin_tools" = "Vgrajena orodja";
+"extensions_reorder" = "Spremeni vrstni red razširitev";
 "reader_builtin_description" = "Vklopite za dostop do Readerja iz skriptnih ukazov na spletnih straneh.";
 "show_top_tab_bar" = "Pokaži zgornjo vrstico z zavihki";
 "top_tab_bar_hint" = "Prikaže se le, ko je odprtih več kot en zavihek.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Ogled slike";
 "video_tools" = "Video orodja";
 "episodes" = "Epizode";
+"video_next_episode" = "Naslednja epizoda";
 "episodes_source" = "Vir";
 "episodes_ascending" = "Naraščajoče";
 "episodes_descending" = "Sestopanje";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Prekliči izbiro vseh";
 "torrent_peers" = "%d vrstniki";
 "torrent_peer_counts" = "Povezani %d/%d · Sejalci %d";
+"torrent_speed_hint" = "Prenos prek BT se lahko upočasni ali ustavi med iskanjem vrstnikov, če je virov malo ali če sta nalaganje ali omrežje omejena.";
 "torrent_duplicate" = "Ta torrent je že med prenosi.";
 "torrent_task_limit" = "Odstranite nekaj zapisov o prenosih, preden dodate več nalog.";
 "torrent_save_error" = "Naloge ni mogoče shraniti. Preverite razpoložljivo shrambo in poskusite znova.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Moč zameglitve";
 
 "home_quick_search_guide" = "Na začetnem zaslonu vnesite ključno besedo, izberite platformo in tapnite Išči na tipkovnici.";
-"auto_hide_platform_bar_hint" = "Vrstica se skrije na spletnih mestih zunaj trenutne skupine platform. Znova se prikaže, ko se vrnete na platformo v skupini.";
+"auto_hide_platform_bar_hint" = "Vrstica se skrije na spletnih mestih, ki niso na seznamu »Ne skrij na«, in se znova prikaže na mestih s seznama.";
+"platform_bar_never_hide_on" = "Ne skrij na";
+"platform_bar_search_engines" = "Iskalniki";
+"platform_bar_add_domain" = "Dodaj domeno";
+"platform_bar_domain_invalid" = "Vnesite veljavno domeno, na primer example.com.";
 
 "ad_subscription_add" = "Dodaj seznam filtrov";
 "ad_subscription_name" = "Ime";
@@ -639,3 +646,5 @@
 "music_queue" = "Seznam predvajanja";
 "music_previous_track" = "Prejšnja skladba";
 "music_next_track" = "Naslednja skladba";
+"video_skip_hls_ads" = "Filtriraj oglasne premore M3U8";
+"video_skip_hls_ads_desc" = "Preskoči prepoznane oglasne premore v predvajalniku Soulo.";

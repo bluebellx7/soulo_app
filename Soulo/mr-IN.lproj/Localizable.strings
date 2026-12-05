@@ -12,6 +12,8 @@
 "no_results" = "कोणतेही परिणाम नाहीत";
 "clipboard_detected" = "क्लिपबोर्ड सामग्री आढळली";
 "clipboard_tap_to_search" = "क्लिपबोर्ड वापरण्यासाठी शोधा वर टॅप करा";
+"clipboard_prompt" = "क्लिपबोर्ड सूचना";
+"clipboard_prompt_description" = "क्लिपबोर्डवर नवीन मजकूर आढळल्यास होम स्क्रीनवर शोधाची सूचना दाखवा.";
 "region_china" = "चीन";
 "region_international" = "आंतरराष्ट्रीय";
 "region_japan" = "जपान";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "डुप्लिकेट टॅब";
 "tab_open_new" = "नवीन टॅबमध्ये उघडा";
 "popup_open_current_tab" = "वर्तमान टॅबमध्ये उघडा";
+"browser_link_opening" = "दुवे उघडा";
+"browser_link_opening_website" = "वेबसाइटनुसार";
 "find_in_page" = "पृष्ठामध्ये शोधा";
 "desktop_mode" = "डेस्कटॉप मोड";
 "mobile_mode" = "मोबाइल मोड";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "ब्लॉक केलेल्या वेबसाइट्स";
 "extension_diagnostics" = "सुसंगतता";
 "extension_review_access" = "या एक्स्टेंशनला कोणत्या परवानग्या आणि वेबसाइट्स वापरता येतील ते निवडा.";
+"extension_run_in_private" = "खाजगी ब्राउझिंगमध्ये चालवा";
+"extension_run_in_private_help" = "सुरू केल्यावर विस्तार त्याला दिलेल्या परवानग्यांनुसार खाजगी टॅब वापरू शकतो.";
 "extension_limit_commands" = "iOS वर एक्स्टेंशनचे कीबोर्ड शॉर्टकट उपलब्ध नाहीत.";
 "extension_limit_notifications" = "सूचना दाखवता येतात, परंतु क्लिक आणि बंद करण्याचे इव्हेंट समर्थित नाहीत.";
 "extension_limit_offscreen" = "ऑफस्क्रीन दस्तऐवज iOS च्या मर्यादांच्या अधीन आहेत; काही सुविधा उपलब्ध नसू शकतात.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "बाहेर पडताना ब्राउझिंग इतिहास मिटवा";
 "privacy_clear_browsing_on_exit_desc" = "पार्श्वभूमीत गेल्यावर किंवा पुन्हा सुरू केल्यावर भेट दिलेल्या पानांचा इतिहास मिटवा. शोध शब्द ठेवा.";
+
+"website_history_title" = "वेब इतिहास";
+"web_video_history" = "प्लेबॅक इतिहास";
+"web_video_history_clear_all" = "संपूर्ण प्लेबॅक इतिहास मिटवा";
+"web_video_history_empty" = "कोणताही व्हिडिओ प्ले केलेला नाही";
+"web_video_history_open_original" = "मूळ पृष्ठ उघडा";
+"web_video_history_record_inline" = "पूर्ण स्क्रीनशिवाय प्लेबॅकची नोंद ठेवा";

@@ -161,9 +161,10 @@ enum WebEpisodeRuntime {
                 if previous == media.url {
                     try Task.checkCancellation()
                     _ = try? await webView.evaluateCompatibleJavaScript("document.querySelectorAll('video').forEach(v=>v.pause());true")
-                    return WebMediaResource(kind:.video,url:media.url,title:episode.title,posterURL:media.posterURL,
+                    let title = media.titleIsVerified ? media.title : episode.title
+                    return WebMediaResource(kind:.video,url:media.url,title:title,posterURL:media.posterURL,
                         delivery:media.delivery,companionAudioURL:media.companionAudioURL,
-                        sourcePageURL:media.sourcePageURL ?? webView.url)
+                        sourcePageURL:media.sourcePageURL ?? webView.url,titleIsVerified:media.titleIsVerified)
                 }
                 previous = media.url
             } else { previous = nil }

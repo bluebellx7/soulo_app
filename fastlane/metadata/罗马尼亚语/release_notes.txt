@@ -1,2 +1,7 @@
-Am remediat schimbarea grupurilor în căutarea rapidă de pe ecranul principal și am redus solicitările neașteptate de lipire pe paginile web.
-Atinge o platformă de căutare pe ecranul de pornire pentru a căuta imediat. Am îmbunătățit descărcarea videoclipurilor, trecerea la ecran complet și răspunsul barei de adrese la atingere.
+Acum poți șterge tot istoricul de redare a videoclipurilor cu o singură atingere.
+
+Am adăugat istoricul redării videoclipurilor. Continuă vizionarea de unde ai rămas sau deschide pagina originală. Am îmbunătățit titlurile videoclipurilor și numele fișierelor descărcate.
+
+Urmărește progresul descărcărilor pe ecranul de blocare și în Dynamic Island. Am remediat o problemă care putea închide aplicația la exportul videoclipurilor HLS de mari dimensiuni în format MP4.
+
+Când schimbi episodul, cel în curs se întrerupe imediat, iar playerul indică faptul că se încarcă noul episod.

@@ -291,8 +291,8 @@
     return button;
   }
 
-  function workImage(item) {
-    const url = resolvePreviewURL(item.previewImageUrl);
+  function workImage(item, fallbackIcon) {
+    const url = resolvePreviewURL(item.previewImageUrl) || fallbackIcon;
     if (!url) return null;
     const image = el('img', 'market-preview-img');
     image.src = url;
@@ -300,6 +300,10 @@
     image.loading = 'lazy';
     image.decoding = 'async';
     return image;
+  }
+
+  function workSummary(item, listing) {
+    return (zh() ? listing?.description : listing?.description_en) || item.summary;
   }
 
   function storeName(url) {
@@ -327,8 +331,8 @@
     const landing = ['home', 'newTab'].includes(item.module);
     const extension = item.module === 'webExtension';
     const source = httpsSource(item.sourceURL);
-    const cover = workImage(item);
-    const official = source && officialExtensions?.byURL.get(source);
+    const official = extension && source ? officialExtensions?.byURL.get(source) : null;
+    const cover = workImage(item, official?.icon);
 
     const body = el('div', 'market-card-body');
     const identity = el('div', 'extension-identity');
@@ -359,7 +363,7 @@
     if (item.contentRating === 'teen') heading.append(el('span', 'market-pill teen', say('ratingTeen')));
     identity.append(heading);
     body.append(identity);
-    const summary = official ? (zh() ? official.description : official.description_en) || item.summary : item.summary;
+    const summary = workSummary(item, official);
     if (summary) body.append(el('p', 'extension-description', summary));
     if (official) {
       const features = (zh() ? official.tested : official.tested_en) || [];
@@ -487,12 +491,12 @@
     const path = sourceIcons.sources?.[domain];
     if (path) {
       const img = el('img');
-      img.hidden = true;
+      img.style.visibility = 'hidden';
       img.src = path;
       img.alt = '';
       img.loading = 'lazy';
       img.decoding = 'async';
-      img.addEventListener('load', () => { img.hidden = false; });
+      img.addEventListener('load', () => { img.style.visibility = ''; });
       img.addEventListener('error', () => img.remove());
       mark.append(img);
     }
@@ -679,6 +683,7 @@
       if (res.status === 404) { renderDetailError(say('unavailable')); return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const work = await res.json();
+      if (work.module === 'webExtension') await loadOfficialExtensions().catch(() => {});
       if (selectCategory && state.visibleModules.includes(work.module) && state.module !== work.module) {
         state.module = work.module;
         load(false);
@@ -742,7 +747,10 @@ ${text}`;
       img.src = previewUrl; img.alt = work.name;
       nodes.push(img);
     }
-    if (work.summary) nodes.push(el('p', 'extension-description', work.summary));
+    const source = httpsSource(work.sourceURL || work.package?.script?.sourceURL);
+    const official = work.module === 'webExtension' ? officialExtensions?.byURL.get(source) : null;
+    const summary = workSummary(work, official);
+    if (summary) nodes.push(el('p', 'extension-description', summary));
 
     const dl = el('dl', 'market-meta-list');
     const addMeta = (k, v) => {
@@ -806,7 +814,6 @@ ${text}`;
       actions.append(copy);
     }
     nodes.push(actions);
-    const source = httpsSource(work.sourceURL || work.package?.script?.sourceURL);
     if (source) {
       const link = el('a', 'market-qr-link', say('sourceLink'));
       link.href = source;

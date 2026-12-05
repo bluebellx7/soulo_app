@@ -359,7 +359,7 @@
     {
       "category": "social",
       "name": "微信文章",
-      "url": "https://weixin.sogou.com/weixinwap?type=2&ie=utf8&s_from=input&query=%@"
+      "url": "https://m.sogou.com/iweixin?tab=weixin_vertical&query=%@"
     },
     {
       "category": "developer",

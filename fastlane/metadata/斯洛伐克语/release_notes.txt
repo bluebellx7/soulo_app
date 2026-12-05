@@ -1,2 +1,7 @@
-Opravili sme prepínanie skupín v rýchlom vyhľadávaní na domovskej obrazovke a obmedzili neočakávané výzvy na prilepenie obsahu na webových stránkach.
-Ťuknutím na platformu na domovskej obrazovke hneď spustíte vyhľadávanie. Zlepšili sme sťahovanie videí, prechod na celú obrazovku a odozvu panela s adresou.
+Celú históriu prehrávania videí teraz môžeš vymazať jediným ťuknutím.
+
+Pridali sme históriu prehrávania videí. Pokračujte v sledovaní tam, kde ste skončili, alebo otvorte pôvodnú stránku. Vylepšili sme názvy videí a stiahnutých súborov.
+
+Sledujte priebeh sťahovania na zamknutej obrazovke a v Dynamic Islande. Opravili sme pád aplikácie, ku ktorému mohlo dôjsť pri exporte veľkých videí HLS do formátu MP4.
+
+Po prepnutí na inú epizódu sa aktuálna epizóda okamžite pozastaví a prehrávač zobrazí, že sa načítava nová.

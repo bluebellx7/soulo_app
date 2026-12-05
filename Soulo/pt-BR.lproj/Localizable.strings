@@ -12,6 +12,8 @@
 "no_results" = "Sem Resultados";
 "clipboard_detected" = "Conteúdo da área de transferência detectado";
 "clipboard_tap_to_search" = "Toque em Pesquisar para usar a área de transferência";
+"clipboard_prompt" = "Sugestão da Área de Transferência";
+"clipboard_prompt_description" = "Mostra uma sugestão de pesquisa na tela inicial ao detectar um novo conteúdo na área de transferência.";
 "region_china" = "China";
 "region_international" = "Internacional";
 "region_japan" = "Japão";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Duplicar aba";
 "tab_open_new" = "Abrir em nova aba";
 "popup_open_current_tab" = "Abrir na aba atual";
+"browser_link_opening" = "Abrir links";
+"browser_link_opening_website" = "Conforme o site";
 "find_in_page" = "Buscar na página";
 "desktop_mode" = "Modo desktop";
 "mobile_mode" = "Modo mobile";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Sites bloqueados";
 "extension_diagnostics" = "Compatibilidade";
 "extension_review_access" = "Escolha as permissões e os sites que esta extensão pode acessar.";
+"extension_run_in_private" = "Executar na navegação privada";
+"extension_run_in_private_help" = "Quando ativada, a extensão pode acessar abas privadas de acordo com as permissões concedidas.";
 "extension_limit_commands" = "Os atalhos de teclado de extensões não estão disponíveis no iOS.";
 "extension_limit_notifications" = "As notificações podem ser exibidas, mas os eventos de clique e fechamento não são compatíveis.";
 "extension_limit_offscreen" = "Os documentos fora da tela estão sujeitos aos limites do iOS; alguns recursos podem não estar disponíveis.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Limpar histórico ao sair";
 "privacy_clear_browsing_on_exit_desc" = "Limpa as páginas visitadas ao passar para segundo plano ou reiniciar. Mantém os termos de pesquisa.";
+
+"website_history_title" = "Histórico da web";
+"web_video_history" = "Histórico de reprodução";
+"web_video_history_clear_all" = "Limpar todo o histórico de reprodução";
+"web_video_history_empty" = "Nenhum vídeo reproduzido";
+"web_video_history_open_original" = "Abrir página original";
+"web_video_history_record_inline" = "Registrar reprodução fora da tela cheia";

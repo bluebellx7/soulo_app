@@ -106,21 +106,22 @@
     "Source/goed2k/stat_channel.go": "d21ec1422e851970d3ee9f20553b0659bc5dfa90588f6b598dfc23adf5a6333d",
     "Source/goed2k/statistics.go": "7f463256e204974aa182fb8f5b42fd61e2e59c37fd04c1161b6503ff3c041676",
     "Source/goed2k/time.go": "850ad5f56351d17073cb3b6e196f3f24cfb09139f14020820e166f26354ffa2a",
-    "Source/goed2k/transfer.go": "30239ba687610b2df25430d9a1d4934df11c4fca63769e70b1e2b956e594f942",
+    "Source/goed2k/transfer.go": "9378625fa3b461d33d8722959fe8127a80c91d5f673e7fbe5908700a232ae3fe",
+    "Source/goed2k/transfer_discovery_test.go": "50033e2926bc472c17a5bccd38fddd7fe898b7dfc911c155405192d849a6c200",
     "Source/goed2k/transfer_handle.go": "f7f811420146d32cc759855d6d478212dd69f44bde8149b8bb960d33b0ac2276",
-    "Source/goed2k/transfer_status.go": "65bde4f6a9ec788e5dcd18779ddfe13dd0c3de6ab9b12af6068051134da5ffc2",
+    "Source/goed2k/transfer_status.go": "05969b505200ff3c92e827268f187d7e957dcd082805be0a066247d04582273b",
     "Source/goed2k/upload_priority.go": "cf8410d7d119a00e1de4283d714b1959cc5d626b1d9a659fbb11de811309a778",
     "Source/goed2k/upload_queue.go": "e9bf362cea874a2078361b2c9df68128b418fd8381d72c9c2159001fe08b1060",
     "Source/goed2k/upnp.go": "9956e63aa3bfa3bed25ee4f03daab31fa6b1d6544bb66224bb96d6b82b566e71",
     "Source/goed2k/util.go": "fe4eb6efc97820510f342b231302457bd0b85e7831b4f07b89a918a93adf8328"
   },
   "files": {
-    "Artifacts/SouloED2K.xcframework/Info.plist": "fe136ac573aeece7c0ae9515dfa956c3e34949347ef769935d0f4e6304043b03",
+    "Artifacts/SouloED2K.xcframework/Info.plist": "25a4339091e0d108e84835b89e07f9e11bf00acabf6ff8a77fb9ca4832748314",
     "Artifacts/SouloED2K.xcframework/ios-arm64/Headers/SouloED2K.h": "31b9697db9068a6efc82e78b28f33be9f40d9b05bb2d4be46766d7d189ec6598",
     "Artifacts/SouloED2K.xcframework/ios-arm64/Headers/SouloED2K.modulemap": "f10bdb870dcfcfcad64cb26057c8d25343a45707bbe05482b88339479128660c",
-    "Artifacts/SouloED2K.xcframework/ios-arm64/libSouloED2K.a": "ac3db700bfef3d3679f34c2bd0e44a8fd35bd2591f5fd8f2e337dfefe4933160",
+    "Artifacts/SouloED2K.xcframework/ios-arm64/libSouloED2K.a": "73fe0ec2f887fed884362444c9b176c8f1448990a4d9fabf6c01befe5b58ce2f",
     "Artifacts/SouloED2K.xcframework/ios-arm64_x86_64-simulator/Headers/SouloED2K.h": "31b9697db9068a6efc82e78b28f33be9f40d9b05bb2d4be46766d7d189ec6598",
     "Artifacts/SouloED2K.xcframework/ios-arm64_x86_64-simulator/Headers/SouloED2K.modulemap": "f10bdb870dcfcfcad64cb26057c8d25343a45707bbe05482b88339479128660c",
-    "Artifacts/SouloED2K.xcframework/ios-arm64_x86_64-simulator/libSouloED2K.a": "339b9c529a2f494c514ba230d35fa583377fea15a454ce0b6bcd6b5c10c5f59e"
+    "Artifacts/SouloED2K.xcframework/ios-arm64_x86_64-simulator/libSouloED2K.a": "83110f54a0ae822210b36cbe5b5a2b9ab4c962c5bed0433d129b7645588c66c9"
   }
 }

@@ -1017,6 +1017,15 @@ struct WebMediaPlaybackHandoff {
     private var generation = 0
     private(set) var checkpoints: [String: [[String: Any]]] = [:]
     private var playbackHandoff: WebMediaPlaybackHandoff?
+    var recordsWebVideoHistory = false
+    var historyEpisodes: WebEpisodeList?
+    private struct HistorySource: Equatable {
+        let page: URL
+        let raw: String
+        let episodeID: String?
+    }
+    private var historyProgress: [String: (source: HistorySource, progress: WebVideoHistoryProgress, fullscreen: Bool)] = [:]
+    private var historyProbe: (source: HistorySource, time: ContinuousClock.Instant)?
 
     /// Replacement players own MediaSource buffers inside an extension frame.
     /// A checkpoint cannot recreate that publisher-owned runtime after eviction.
@@ -1044,6 +1053,7 @@ struct WebMediaPlaybackHandoff {
         checkpoints.removeAll(); pendingRestoration.removeAll(); frames.removeAll(); liveMediaFrames.removeAll()
         mainDocumentKey = nil
         playbackHandoff = nil
+        historyProgress.removeAll(); historyProbe = nil
     }
 
     func preparePlaybackHandoff(_ handoff: WebMediaPlaybackHandoff) {
@@ -1052,6 +1062,7 @@ struct WebMediaPlaybackHandoff {
     func detach() {
         generation += 1
         frames.removeAll(); liveMediaFrames.removeAll(); webView = nil; mainDocumentKey = nil
+        historyProgress.removeAll(); historyProbe = nil
     }
 
     func setActive(_ active: Bool) {
@@ -1136,6 +1147,8 @@ struct WebMediaPlaybackHandoff {
               let body = message.body as? [String: Any], let key = body["url"] as? String,
               let items = body["items"] as? [[String: Any]] else { return }
         if body["retired"] as? Bool == true {
+            updateVideoHistory(items, in: message.frameInfo, frameKey: key)
+            historyProgress = historyProgress.filter { !$0.key.hasPrefix(key + "|") }
             liveMediaFrames.remove(key); frames.removeValue(forKey: key)
             save(items, for: key)
             return
@@ -1144,6 +1157,7 @@ struct WebMediaPlaybackHandoff {
             if let mainDocumentKey, mainDocumentKey != key {
                 generation += 1
                 frames.removeAll(); liveMediaFrames.removeAll(); checkpoints.removeAll(); pendingRestoration.removeAll()
+                historyProgress.removeAll(); historyProbe = nil
             }
             mainDocumentKey = key
         }
@@ -1165,12 +1179,72 @@ struct WebMediaPlaybackHandoff {
             }
         }
         save(items, for: key)
+        updateVideoHistory(items, in: message.frameInfo, frameKey: key)
+    }
+
+    private func updateVideoHistory(_ items: [[String: Any]], in frame: WKFrameInfo, frameKey: String) {
+        guard recordsWebVideoHistory, isActive, let webView, webView.configuration.websiteDataStore.isPersistent,
+              !UserDefaults.standard.bool(forKey: "is_incognito"), let page = WebVideoHistoryEntry.webURL(webView.url),
+              let frameURL = WebVideoHistoryEntry.webURL(frame.requestURL), frameKey.utf8.count < 8192,
+              items.count <= 32 else { return }
+        let episode = historyEpisodes.flatMap { list in
+            WebEpisodeList.matches(list.pageURL, page)
+                ? list.currentSource?.episodes.first { $0.matchesCurrentPage(page) } : nil
+        }
+        let allowsInlineHistory = WebVideoHistoryPresentation.inline.recordsProgress
+        for item in items {
+            guard item["historyVideo"] as? Bool == true, let raw = item["src"] as? String, raw.utf8.count <= 16_384,
+                  let slot = item["index"] as? Int, (0..<32).contains(slot),
+                  let elapsed = item["time"] as? Double, let duration = item["duration"] as? Double,
+                  elapsed.isFinite, duration.isFinite, elapsed >= 0.4, duration > 0 else { continue }
+            let key = frameKey + "|" + String(slot)
+            let source = HistorySource(page: page, raw: raw, episodeID: episode?.id)
+            let playing = item["playing"] as? Bool == true
+            let fullscreen = item["fullscreen"] as? Bool == true
+            let presentation: WebVideoHistoryPresentation = fullscreen ? .fullscreen : .inline
+            if var tracked = historyProgress[key], tracked.source == source {
+                let leftFullscreen = tracked.fullscreen && !fullscreen
+                tracked.fullscreen = fullscreen
+                historyProgress[key] = tracked
+                guard fullscreen || leftFullscreen || allowsInlineHistory || WebVideoHistory.shared.canRefreshFromOriginal(page) else { continue }
+                tracked.progress.update(elapsed: elapsed, duration: duration, playing: playing,
+                                        presentation: leftFullscreen ? .fullscreen : presentation,
+                                        force: !playing || leftFullscreen)
+                continue
+            }
+            guard playing, fullscreen || allowsInlineHistory || WebVideoHistory.shared.canRefreshFromOriginal(page),
+                  historyProgress.count < 64 || historyProgress[key] != nil else { continue }
+            let title = episode?.title ?? webView.title ?? ""
+            if let url = WebVideoHistoryEntry.webURL(URL(string: raw)) {
+                let resource = WebMediaResource(kind: .video, url: url, title: title, posterURL: nil,
+                    delivery: WebResourceInspectionService.delivery(for: url), sourcePageURL: frameURL)
+                let progress = WebVideoHistoryProgress(resource: resource, page: page, episode: episode, webView: webView)
+                historyProgress[key] = (source, progress, fullscreen)
+                progress.update(elapsed: elapsed, duration: duration, playing: true, presentation: presentation)
+            } else if raw.hasPrefix("blob:"), let token = item["token"] as? String, !token.isEmpty,
+                      historyProbe.map({ $0.time.duration(to: .now) >= .seconds(10) }) ?? true {
+                historyProbe = (source, .now)
+                let checkpoint = generation
+                Task { @MainActor [weak self, weak webView] in
+                    guard let self, let webView,
+                          let resource = await WebResourceInspectionService.currentVideoResource(webView: webView, frame: frame, token: token),
+                          self.generation == checkpoint, self.webView === webView, self.isActive,
+                          webView.url == page, self.historyProbe?.source == source else { return }
+                    let progress = WebVideoHistoryProgress(resource: resource, page: page, episode: episode, webView: webView)
+                    self.historyProgress[key] = (source, progress, fullscreen)
+                    progress.update(elapsed: elapsed, duration: duration, playing: true, presentation: presentation)
+                }
+            }
+        }
     }
 
     static let source = #"""
     (() => {
         if (window.__souloMediaCheckpoint) return;
         const restored = new WeakSet(), registered = new WeakSet(), tracked = new Set();
+        const playedVideo = new WeakSet(), nativeFullscreen = new WeakSet();
+        const fullscreenProgress = new WeakMap();
+        let lastActivation = 0;
         const frameKey = (() => {
             const path = []; let frame = window;
             try {
@@ -1185,17 +1259,37 @@ struct WebMediaPlaybackHandoff {
         let saved = [], restorationResolved = false;
         let playbackIntent = null, playbackStart = null;
         let lastSent = 0;
-        function snapshot() {
-            return [...tracked].filter(m => m.isConnected).slice(0,32).map((m,index) => ({
-                index, src:m.currentSrc || m.src || '', time:Number.isFinite(m.currentTime) ? m.currentTime : 0,
-                rate:m.playbackRate, playing:!m.paused && !m.ended,
-                duration:Number.isFinite(m.duration) ? m.duration : 0
-            }));
+        function isFullscreen(media) {
+            if (media.tagName !== 'VIDEO' || media.webkitPresentationMode === 'picture-in-picture') return false;
+            if (nativeFullscreen.has(media) || media.webkitDisplayingFullscreen || media.webkitPresentationMode === 'fullscreen') return true;
+            const fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement || media.getRootNode()?.fullscreenElement;
+            for (let node = media; fullscreenElement && node; node = node.parentElement || node.getRootNode()?.host) {
+                if (node === fullscreenElement) return true;
+            }
+            return false;
+        }
+        function snapshot(reporting = false) {
+            return [...tracked].filter(m => m.isConnected).slice(0,32).map((m,index) => {
+                const fullscreen = isFullscreen(m);
+                const src = m.currentSrc || m.src || '';
+                const time = Number.isFinite(m.currentTime) ? m.currentTime : 0;
+                const duration = Number.isFinite(m.duration) ? m.duration : 0;
+                const playing = !m.paused && !m.ended;
+                const historyVideo = (playedVideo.has(m) || fullscreen) && !m.mediaKeys;
+                if (reporting) {
+                    if (!fullscreen) fullscreenProgress.delete(m);
+                    else if (historyVideo && playing && time >= 0.4 && duration > 0) fullscreenProgress.set(m, src);
+                }
+                return {
+                    index, src, time, rate:m.playbackRate, playing, historyVideo, fullscreen, duration,
+                    token:m.getAttribute('data-soulo-media-id') || ''
+                };
+            });
         }
         window.__souloMediaCheckpoint = snapshot;
         function send(ready = false, retired = false) {
             lastSent = Date.now();
-            try { window.webkit.messageHandlers.souloMediaSession.postMessage({url:frameKey,items:snapshot(),ready:ready === true,retired:retired === true}); } catch (_) {}
+            try { window.webkit.messageHandlers.souloMediaSession.postMessage({url:frameKey,items:snapshot(true),ready:ready === true,retired:retired === true}); } catch (_) {}
         }
         window.__souloMediaRestore = items => {
             if (restorationResolved) return;
@@ -1249,7 +1343,7 @@ struct WebMediaPlaybackHandoff {
             play.call(media)?.catch(() => {});
         }
         for (const event of ['pointerdown','keydown']) window.addEventListener(event,e => {
-            if (e.isTrusted) {playbackIntent = null;playbackStart = null;}
+            if (e.isTrusted) {playbackIntent = null;playbackStart = null; lastActivation = Date.now();}
         },true);
         function restore(m) {
             if (!restorationResolved || restored.has(m) || m.readyState < 1) return;
@@ -1274,7 +1368,33 @@ struct WebMediaPlaybackHandoff {
                 m.addEventListener('play', send);
                 m.addEventListener('pause', () => {if(playbackStart?.media===m)setTimeout(()=>resumePlaybackStart(m),0);});
                 for (const event of ['pause','seeked','ratechange','ended']) m.addEventListener(event, send);
-                m.addEventListener('timeupdate', () => { if (Date.now() - lastSent >= 5000) send(); });
+                if (m.tagName === 'VIDEO') {
+                    for (const name of ['webkitbeginfullscreen','webkitendfullscreen','webkitpresentationmodechanged']) {
+                        m.addEventListener(name, event => {
+                            if (!event.isTrusted) return;
+                            if (name === 'webkitbeginfullscreen' || (name === 'webkitpresentationmodechanged' && m.webkitPresentationMode === 'fullscreen'))
+                                nativeFullscreen.add(m);
+                            else nativeFullscreen.delete(m);
+                            if (isFullscreen(m) && m.currentTime >= 0.4 && !m.paused) playedVideo.add(m);
+                            send();
+                        });
+                    }
+                }
+                m.addEventListener('timeupdate', () => {
+                    const now = Date.now();
+                    if (m.tagName === 'VIDEO' && !m.paused && !m.ended && !m.seeking
+                        && m.currentTime >= 0.4 && m.videoWidth > 0 && m.readyState >= 2) {
+                        const fullscreen = isFullscreen(m);
+                        // Entering fullscreen can precede the first valid timestamp, even if the video played inline before a seek.
+                        const needsFullscreenProgress = fullscreen && !m.mediaKeys && Number.isFinite(m.duration) && m.duration > 0
+                            && fullscreenProgress.get(m) !== (m.currentSrc || m.src || '');
+                        if (needsFullscreenProgress || (!playedVideo.has(m)
+                            && (fullscreen || now - lastActivation < 8000 || (!m.muted && !m.loop) || m.controls && !m.autoplay))) {
+                            playedVideo.add(m); send(); return;
+                        }
+                    }
+                    if (now - lastSent >= 5000) send();
+                });
             }
             restore(m);
             schedulePlaybackIntent(m);
@@ -1319,6 +1439,8 @@ struct WebMediaPlaybackHandoff {
         // src/srcObject or call load() while a native navigation is in flight.
         window.addEventListener('pagehide', () => send(false, true));
         window.addEventListener('pageshow', send);
+        for (const event of ['fullscreenchange','webkitfullscreenchange'])
+            document.addEventListener(event, () => send());
     })();
     """#
 }

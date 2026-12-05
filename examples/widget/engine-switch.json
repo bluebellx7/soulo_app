@@ -1,10 +1,10 @@
 {
   "version": 1,
   "title": "搜索平台",
-  "subtitle": "按平台查找内容",
+  "subtitle": "按平台直达常用搜索入口",
   "palette": "paper",
   "destination": "platforms",
-  "symbol": "square.grid.2x2",
+  "symbol": "square.grid.2x2.fill",
   "shortcuts": [
     {
       "title": "平台",

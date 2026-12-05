@@ -1,6 +1,6 @@
 # Soulo website context
 
-Updated: 2026-11-11
+Updated: 2026-11-30
 Canonical website: https://soulo.dkluge.com/
 
 ## What is Soulo?
@@ -8,6 +8,12 @@ Canonical website: https://soulo.dkluge.com/
 Soulo is an iPhone multi-platform search browser for iOS 17.0 or later. Enter a query once, then switch between 40+ search engines, video platforms, communities and third-party AI services. Those platforms provide their own results; Soulo does not generate or merge answers.
 
 The app includes ad blocking (with rule subscriptions and manual element picker), BT & resource download management (magnet links, `.torrent` files, file selection, pause/resume, and Web Resources for identifying and saving web media, images, and documents), enhanced video & audio playback (HLS streams, playback speed, long-press speed-up, floating window, Picture-in-Picture, background audio, AirPlay, frame capture), eBook & reader mode (auto next-page article extraction plus EPUB, PDF, TXT, MOBI, AZW3 reader with Simplified/Traditional Chinese conversion), archive management & Wi-Fi transfer (ZIP, RAR, 7z extraction and password-protected compression), page translation with follow-up link translation, full-page screenshots, PDF export, image OCR, QR code generation, JavaScript UserScripts, compatible WebExtensions, custom search platforms, wallpapers, local browsing history, private browsing, HTML bookmark import/export, optional iCloud settings sync, and iOS default browser support. See https://soulo.dkluge.com/ and https://apps.apple.com/app/id6761165330 for product and download information. All public content pages support Chinese and English UI display with dark mode as the default appearance.
+
+## Soulo Custom Market
+
+URL: https://soulo.dkluge.com/custom-market.html
+
+Browse home pages, new tab pages, widgets, search platforms, user scripts, and browser extensions. Switch to Search Platform or Extension to find the items from the website directories.
 
 ## Search source directory
 
@@ -20,11 +26,11 @@ The directory groups URL-based search templates into AI search, general search, 
 URL: https://soulo.dkluge.com/movies.html
 Data: https://soulo.dkluge.com/movies.json
 
-This is a classified directory of 85 external websites, not a hosted video catalog or streaming service. It provides website search, category filtering and local browser favorites. It does not require a Soulo account. Favorites are saved only in the visitor's browser and are lost when local website data is cleared.
+The directory groups external websites by use and offers website search, category filtering and local browser favorites. It does not require a Soulo account. Favorites are saved only in the visitor's browser and are lost when local website data is cleared.
 
 Categories and uses:
 
-- 综合影视: general movie, series and variety-show websites, including the supplied 片吧影视 URL.
+- 综合影视: general film, series and variety-show websites, including 片吧影视 and 搜剧 AI.
 - 官方平台: official streaming and video platforms grouped together.
 - 海外访问: websites requiring an overseas network connection, including 可可影视.
 - 电影下载: movie information and download-resource directories, including the supplied 6V 电影 URL.
@@ -36,7 +42,7 @@ Categories and uses:
 - 影评与片单: reviews, ratings, themed lists, box-office data and movie discovery.
 - 纪录与直播: documentary directories, CCTV and sports information.
 
-Descriptions summarize intended use and are not independent claims about content rights, access conditions, availability or streaming quality. The directory's editorial date is recorded in movies.json. External websites manage their own accounts, media and playback services. The 2026-11-01 review checked destination pages in Chrome, including redirects and page content; the 2026-11-02 follow-up updated a migrated entry and removed one that redirected to an unrelated page. The directory has 71 entries. Login-required entries are labeled. Site icons are served as local PNG assets. Availability can change with time, location and access conditions. Do not describe them as operated or endorsed by Soulo.
+Descriptions summarize intended use and are not independent claims about content rights, access conditions, availability or streaming quality. The directory's editorial date is recorded in movies.json. External websites manage their own accounts, media and playback services. The 2026-11-01 review checked destination pages in Chrome, including redirects and page content; the 2026-11-02 follow-up updated a migrated entry and removed one that redirected to an unrelated page. The directory has 70 entries. Login-required entries are labeled. Site icons are served as local PNG assets. Availability can change with time, location and access conditions. Do not describe them as operated or endorsed by Soulo.
 
 ## Soulo 资源搜索 / Resource Search
 

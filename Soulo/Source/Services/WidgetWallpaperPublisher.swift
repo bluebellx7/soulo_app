@@ -42,6 +42,9 @@ import WidgetKit
         if data != SouloWidgetWallpaper.load() {
             do { try data.write(to: url, options: .atomic) } catch { return }
             WidgetCenter.shared.reloadTimelines(ofKind: SouloWidgetWallpaper.kind)
+            if (SouloCustomWidgetConfiguration.load() ?? .standard).palette == .wallpaper {
+                WidgetCenter.shared.reloadTimelines(ofKind: SouloCustomWidgetConfiguration.kind)
+            }
         }
         publishedStyle = style
     }

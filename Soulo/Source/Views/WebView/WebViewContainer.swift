@@ -199,6 +199,7 @@ struct WebViewContainer: View {
     @ObservedObject var webViewModel: WebViewModel
     @ObservedObject var bookmarkViewModel: BookmarkViewModel
     @Binding var isFullscreen: Bool
+    var showsBrowserControls = true
     var extendsPageUnderBottomSafeArea = false
     var tabManager: TabManager? = nil
     var toolbarManuallyHiddenBinding: Binding<Bool>? = nil
@@ -206,9 +207,10 @@ struct WebViewContainer: View {
     var addressEditorText: String? = nil
     var addressEditorInput: SearchInputState? = nil
     var onGoHome: (() -> Void)? = nil
-    var onAddressSearch: ((String) -> Void)? = nil
+    var onAddressSearch: ((String, SearchPlatform?) -> Void)? = nil
     var onRequestVoiceSearch: (() -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
+    var onCustomLandingAction: ((HomeToolbarAction) -> Void)? = nil
     var onAccessibilityPlatformPage: ((AccessibilityPlatformPagingDirection) -> Bool)? = nil
     var onPageStarted: (() -> Void)? = nil
     var onPageLoaded: (() -> Void)? = nil
@@ -244,10 +246,14 @@ struct WebViewContainer: View {
     @State private var markAdAfterDismiss = false
     @State private var showPrivacyPanel = false
     @State private var showPrivacySettings = false
-    @State private var librarySection: LibrarySection?
+    @State private var libraryDestination: LibraryDestination?
     @State private var showExtensionCenter = false
+    @State private var showExtensionOrder = false
     @State private var remoteExtensionInstallPresentation: WebExtensionInstallPresentation?
+    @State private var marketWorkPresentation: MarketWorkPresentation?
+    @State private var marketLoginPresentation: MarketWebLoginRequest?
     @State private var extensionInstallCandidate: BrowserExtensionInstallCandidate?
+    @State private var packageInstallNotice: String?
     @State private var showExternalOpenFailed = false
     @State private var showDownloadFailed = false
     @State private var foregroundRequiredDownloadIDs: Set<UUID> = []
@@ -273,13 +279,14 @@ struct WebViewContainer: View {
     @State private var pdfResult: WebPagePDFResult?
     @State private var captureError: String?
     @State private var showTranslationSheet = false
-    @State private var showSummarySheet = false
 
     private var toolbarManuallyHidden: Bool {
         get {
-            toolbarManuallyHiddenBinding?.wrappedValue ?? localToolbarManuallyHidden
+            guard showsBrowserControls else { return true }
+            return toolbarManuallyHiddenBinding?.wrappedValue ?? localToolbarManuallyHidden
         }
         nonmutating set {
+            guard showsBrowserControls else { return }
             if let toolbarManuallyHiddenBinding {
                 toolbarManuallyHiddenBinding.wrappedValue = newValue
             } else {
@@ -319,6 +326,7 @@ struct WebViewContainer: View {
                         viewModel: webViewModel,
                         onAccessibilityPlatformPage: onAccessibilityPlatformPage,
                         obscuredBottomInset: webViewObscuredBottomInset,
+                        laysOutAboveBottomToolbar: showsBottomToolbar && pageViewportBottomInset > 0,
                         onFullscreenHandleSwipe: canRevealFullscreenHandle ? revealFullscreenHandleAfterSwipe : nil,
                         onVideoToolsUsed: { url, title in
                             guard isActiveTab, !searchVM.isIncognito else { return }
@@ -356,9 +364,18 @@ struct WebViewContainer: View {
 
                     // New Tab Page overlay
                     if isShowingNewTabPage {
-                        NewTabPageView(tabManager: tabManager, onSearch: newTabSearchAction) { url in
+                        NewTabPageView(tabManager: tabManager, onSearch: newTabSearchAction,
+                                       onVoiceSearch: onRequestVoiceSearch,
+                                       onCustomAction: onCustomLandingAction.map { actionHandler in
+                                           { action in
+                                               if action == .search { presentAddressEditor() }
+                                               else if action == .tabs { tabManager?.showTabOverview = true }
+                                               else { actionHandler(action) }
+                                           }
+                                       }) { url in
                             openURLFromBrowserControls(url)
                         }
+                        .padding(.bottom, showsBottomToolbar ? max(0, pageBottomClearance - pageViewportBottomInset) : 0)
                         .transition(.opacity)
                     }
 
@@ -376,8 +393,8 @@ struct WebViewContainer: View {
                         .transition(.opacity)
                     }
                 }
-                // Older WebKit needs a shorter viewport for floating chrome.
-                // On iOS 26, native obscured insets preserve swipe snapshot dimensions.
+                // Keep the browser chrome outside the requested layout viewport.
+                // Automatic video clearance can use native insets on newer WebKit.
                 .padding(.bottom, pageViewportBottomInset)
             }
 
@@ -395,7 +412,7 @@ struct WebViewContainer: View {
                     .zIndex(50)
             }
 
-            if webViewModel.manualAdSelection == nil && webViewModel.manualAdSavedRuleID == nil && BrowserChromeLayout.showsFloatingMore(
+            if showsBrowserControls && webViewModel.manualAdSelection == nil && webViewModel.manualAdSavedRuleID == nil && BrowserChromeLayout.showsFloatingMore(
                 isActiveTab: isActiveTab,
                 isFullscreen: isFullscreen,
                 isManuallyHidden: toolbarManuallyHidden
@@ -639,7 +656,7 @@ struct WebViewContainer: View {
         )
         .onCompatibleChange(of: webViewModel.isScrollingUp) { _, scrollingUp in
             if isActiveTab {
-                guard !voiceOverEnabled, !shouldKeepPageAboveToolbar else {
+                guard !voiceOverEnabled, !requiresExpandedToolbar else {
                     toolbarMinimized = false
                     return
                 }
@@ -670,7 +687,7 @@ struct WebViewContainer: View {
                 toolbarManuallyHidden = false
             }
         }
-        .onCompatibleChange(of: shouldKeepPageAboveToolbar) { _, enabled in
+        .onCompatibleChange(of: requiresExpandedToolbar) { _, enabled in
             if enabled {
                 toolbarMinimized = false
             }
@@ -704,7 +721,7 @@ struct WebViewContainer: View {
             // Pop the library/reader through its presentation binding. Replacing
             // the entire NavigationStack during an edit-menu action can detach
             // the new WebView or leave UIKit navigation items on the old bar.
-            librarySection = nil
+            libraryDestination = nil
             showArticleReader = false
         }
         .accessibilityAction(.escape) {
@@ -823,7 +840,7 @@ struct WebViewContainer: View {
                 initialURL: webViewModel.currentURL?.absoluteString ?? "",
                 onOpen: { value in
                     showAddressEditor = false
-                    onAddressSearch?(value)
+                    onAddressSearch?(value, nil)
                 },
                 onOpenURL: { url in
                     showAddressEditor = false
@@ -880,9 +897,9 @@ struct WebViewContainer: View {
                 }
             }
         }
-        .compatibleNavigationDestination(item: $librarySection) { section in
+        .compatibleNavigationDestination(item: $libraryDestination) { destination in
             LibraryView(
-                initialSection: section,
+                destination: destination,
                 searchVM: searchVM
             )
         }
@@ -905,6 +922,11 @@ struct WebViewContainer: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showExtensionOrder) {
+            WebExtensionOrderView()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(item: $remoteExtensionInstallPresentation) { presentation in
             WebExtensionStoreInstallView(
                 initialValue: presentation.link
@@ -912,19 +934,28 @@ struct WebViewContainer: View {
                 .presentationDetents([.height(390), .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $marketWorkPresentation) { presentation in
+            CustomMarketWorkSheet(workID: presentation.workID)
+        }
+        .sheet(item: $marketLoginPresentation) { request in
+            MarketWebLoginSheet(ticket: request.ticket)
+        }
         .sheet(item: $extensionInstallCandidate) { candidate in
-            BrowserPackageInstallView(candidate: candidate)
+            BrowserPackageInstallView(candidate: candidate) {
+                extensionInstallCandidate = nil
+                packageInstallNotice = $0
+            }
                 .presentationDetents([.height(580), .large])
                 .presentationDragIndicator(.visible)
         }
+        .statusNotice($packageInstallNotice)
         .navigationDestination(isPresented: $showWiFiTransfer) {
             WiFiTransferView(directory: BookLibrary.directory).toolbar(.visible, for: .navigationBar)
         }
         .sheet(item: $webViewModel.searchPlatformDraft) { draft in
             AddCustomPlatformView(draft: draft)
         }
-        .sheet(isPresented: $showSummarySheet) { PageSummaryView(viewModel: webViewModel) }
-        .sheet(isPresented: $showArticleReader) {
+        .fullScreenCover(isPresented: $showArticleReader) {
             if let webView = webViewModel.webView { ArticleReaderView(source: webView) }
         }
         .sheet(isPresented: $webViewModel.showEpisodes) {
@@ -982,7 +1013,7 @@ struct WebViewContainer: View {
             isActiveTab: isActiveTab,
             result: $imageTextResult,
             errorMessage: $imageTextError,
-            onSearch: { onAddressSearch?($0) }
+            onSearch: { onAddressSearch?($0, nil) }
         ))
         .modifier(
             WebToolsPresentationModifier(
@@ -1003,8 +1034,14 @@ struct WebViewContainer: View {
         )
         .onReceive(NotificationCenter.default.publisher(for: .browserExtensionInstallCandidate)) { notification in
             guard isActiveTab,
+                  extensionInstallCandidate == nil,
                   notification.object as AnyObject? === webViewModel,
                   let candidate = notification.userInfo?["candidate"] as? BrowserExtensionInstallCandidate else {
+                return
+            }
+            if candidate.kind == .userScript,
+               let existing = BrowserExtensionService.shared.installedScriptMatchingDownload(candidate.fileURL) {
+                packageInstallNotice = AppAccessibility.formatted("extension_installed_success_desc", existing.name)
                 return
             }
             extensionInstallCandidate = candidate
@@ -1017,6 +1054,16 @@ struct WebViewContainer: View {
             remoteExtensionInstallPresentation = WebExtensionInstallPresentation(
                 link: value
             )
+            HapticsManager.medium()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .customMarketWorkRequested)) { notification in
+            guard isActiveTab,
+                  notification.object as AnyObject? === webViewModel else { return }
+            if let ticket = notification.userInfo?["loginTicket"] as? String {
+                marketLoginPresentation = MarketWebLoginRequest(ticket: ticket)
+            } else if let workID = notification.userInfo?["workID"] as? String {
+                marketWorkPresentation = MarketWorkPresentation(workID: workID)
+            } else { return }
             HapticsManager.medium()
         }
         .onReceive(NotificationCenter.default.publisher(for: .browserExtensionsChanged)) { _ in
@@ -1050,7 +1097,7 @@ struct WebViewContainer: View {
             Spacer()
             Button {
                 HapticsManager.selection()
-                librarySection = .downloads
+                libraryDestination = .downloads
             } label: {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).tint(.white)
@@ -1108,17 +1155,17 @@ struct WebViewContainer: View {
         )
     }
 
-    private var newTabSearchAction: ((String, PlatformRegion, UUID?) -> Void)? {
+    private var newTabSearchAction: ((String, PlatformRegion, UUID?, SearchPlatform?) -> Void)? {
         guard let onAddressSearch else { return nil }
-        return { value, region, groupID in
+        return { value, region, groupID, platform in
             let group = PlatformDataStore.shared.customGroups.first { $0.id == groupID }
             searchVM.prepareForHomeSearch(preferredRegion: region, customGroup: group)
-            onAddressSearch(value)
+            onAddressSearch(value, platform)
         }
     }
 
     private var isShowingNewTabPage: Bool {
-        showNewTabPage && webViewModel.currentURL == nil && !webViewModel.isLoading
+        showsBrowserControls && showNewTabPage && webViewModel.currentURL == nil && !webViewModel.isLoading
     }
 
     private func openURLFromBrowserControls(_ url: URL) {
@@ -1242,21 +1289,16 @@ struct WebViewContainer: View {
             )
     }
 
-    private var shouldKeepPageAboveToolbar: Bool {
-        keepPageAboveToolbar || webViewModel.needsVideoViewportClearance || isExtensionDocument
+    private var requiresExpandedToolbar: Bool {
+        webViewModel.needsVideoViewportClearance || isExtensionDocument
     }
 
     private var isExtensionDocument: Bool {
         webViewModel.currentURL?.scheme?.lowercased() == "webkit-extension"
     }
 
-    private var pageViewportBottomInset: CGFloat {
-        guard shouldKeepPageAboveToolbar else { return 0 }
-        if #available(iOS 26.0, *), !isExtensionDocument {
-            // WebKit discards history swipe snapshots when the live view changes
-            // size. Keep the frame stable as video controls appear or disappear.
-            return 0
-        }
+    private var requiredPageBottomInset: CGFloat {
+        if #unavailable(iOS 26.0), !keepPageAboveToolbar, !requiresExpandedToolbar { return 0 }
         return BrowserChromeLayout.pageViewportBottomInset(
             isActiveTab: isActiveTab,
             isVideoPage: webViewModel.needsVideoViewportClearance,
@@ -1265,15 +1307,21 @@ struct WebViewContainer: View {
         )
     }
 
-    private var webViewObscuredBottomInset: CGFloat {
-        guard shouldKeepPageAboveToolbar else { return 0 }
-        // Extension applications pin their own controls to the CSS viewport.
-        // Native obscured insets alone do not move those fixed controls.
-        if isExtensionDocument { return 0 }
-        if webViewModel.needsVideoViewportClearance {
-            return videoViewportBottomInset
+    private var pageViewportBottomInset: CGFloat {
+        if #available(iOS 26.0, *), !keepPageAboveToolbar, !isExtensionDocument {
+            // Native obscured insets clear fixed and sticky controls while allowing
+            // ordinary content behind the glass. Keep WebKit's swipe snapshot size.
+            // https://bugs.webkit.org/show_bug.cgi?id=294685
+            return 0
         }
-        return showsBottomToolbar ? pageBottomClearance : 0
+        // Reserve actual layout space for viewport-height page shells and
+        // extension documents. Both toolbar forms reserve the same height.
+        // https://bugs.webkit.org/show_bug.cgi?id=295283
+        return requiredPageBottomInset
+    }
+
+    private var webViewObscuredBottomInset: CGFloat {
+        max(0, requiredPageBottomInset - pageViewportBottomInset)
     }
 
     private var videoBottomChromeBackdrop: some View {
@@ -1298,7 +1346,7 @@ struct WebViewContainer: View {
     private var browserToolbarChrome: some View {
         VStack(spacing: 0) {
             Group {
-                if toolbarMinimized && !shouldKeepPageAboveToolbar {
+                if toolbarMinimized && !requiresExpandedToolbar {
                     miniToolbarPill
                         .transition(.asymmetric(
                             insertion: .scale(scale: 0.6).combined(with: .opacity),
@@ -1341,10 +1389,11 @@ struct WebViewContainer: View {
                 setPrivateMode(enabled)
             },
             onManageAdBlock: { showAdBlockManager = true },
-            onShowLibrary: { librarySection = .bookmarks },
-            onOpenLibrarySection: { librarySection = $0 },
+            onShowLibrary: { libraryDestination = .bookmarks },
+            onOpenLibrary: { libraryDestination = $0 },
             onWiFiTransfer: { showWiFiTransfer = true },
             onShowExtensions: { showExtensionCenter = true },
+            onReorderExtensions: { showExtensionOrder = true },
             onGoHome: onGoHome,
             onNewTab: tabManager.map { manager in
                 { manager.openNewTab(); searchVM.isSearching = true }
@@ -1362,7 +1411,6 @@ struct WebViewContainer: View {
             onInspectResources: { showResourceInspector = true },
             onReadArticle: { showArticleReader = true },
             onTranslatePage: { showTranslationSheet = true },
-            onSummarizePage: { showSummarySheet = true },
             onMoreMenuPresentationChange: { isPresented in
                 if isFullscreenMenu {
                     fullscreenControlsPresentationChanged(isPresented)
@@ -1801,6 +1849,7 @@ struct WebViewContainer: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(LanguageManager.shared.localizedString("browser_edit_address"))
+        .accessibilityIdentifier("browser.toolbar.compact")
     }
 
     // MARK: - Bookmark
@@ -2447,4 +2496,9 @@ struct RestoringPageSnapshot: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
+
+private struct MarketWorkPresentation: Identifiable {
+    let id = UUID()
+    let workID: String
 }

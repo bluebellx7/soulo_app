@@ -49,10 +49,11 @@ struct SiteOptimizationRule: Codable, Identifiable, Sendable {
     @MainActor var scriptRecord: UserScriptRecord {
         let matches = hosts.map { "*://\($0)/*" }
         let header = "// ==UserScript==\n// @name \(LanguageManager.shared.localizedString(nameKey))\n// @namespace com.dkluge.soulo.site.\(id)\n// @version \(version)\n"
+            + "// @description \(LanguageManager.shared.localizedString(descriptionKey))\n"
             + matches.map { "// @match \($0)\n" }.joined()
             + "// @run-at document-start\n// @grant none\n// ==/UserScript==\n\n"
         return UserScriptRecord(id: recordID, name: LanguageManager.shared.localizedString(nameKey),
-            source: header + configuredScript(enabled: true, navigationEnabled: true), matchPatterns: matches,
+            source: header + (SiteOptimizationRules.sources[resourceFile] ?? ""), matchPatterns: matches,
             namespace: "com.dkluge.soulo.site." + id, version: version,
             scriptDescription: LanguageManager.shared.localizedString(descriptionKey), isBuiltIn: true,
             injectionTime: .documentStart, isEnabled: SiteOptimizationSettings.shared.isEnabled(self),
@@ -70,9 +71,27 @@ struct SiteOptimizationRule: Codable, Identifiable, Sendable {
     @MainActor func configurationCall(enabled: Bool, navigationEnabled: Bool) -> String {
         "globalThis.__souloSiteOptimization?.configure(\(configuration(enabled: enabled, navigationEnabled: navigationEnabled)));"
     }
-    @MainActor func configuredScript(enabled: Bool, navigationEnabled: Bool) -> String {
-        guard let source = SiteOptimizationRules.sources[resourceFile], !source.isEmpty else { return "" }
+    @MainActor func configuredScript(enabled: Bool, navigationEnabled: Bool, edit: SiteOptimizationScriptEdit? = nil) -> String {
+        guard let source = edit?.source ?? SiteOptimizationRules.sources[resourceFile], !source.isEmpty else { return "" }
         let config = configuration(enabled: enabled, navigationEnabled: navigationEnabled)
+        let scope: String
+        if let edit {
+            let patterns = [edit.patterns, edit.excludes].map { $0.compactMap(UserScriptURLMatcher.regularExpression) }
+            let expressions = String(decoding: (try? JSONEncoder().encode(patterns)) ?? Data("[[],[]]".utf8), as: UTF8.self)
+            scope = """
+            const [includes, excludes] = \(expressions);
+            const matchesURL = patterns => patterns.some(pattern => new RegExp(pattern, 'i').test(location.href));
+            matches = matches && matchesURL(includes) && !matchesURL(excludes);
+            if (!matches || !config.enabled) {
+              globalThis.__souloSiteOptimization?.configure({...config, enabled:false});
+              return;
+            }
+            if (globalThis.__souloEditedSiteScriptRan) return;
+            globalThis.__souloEditedSiteScriptRan = true;
+            """
+        } else {
+            scope = "if (!globalThis.__souloSiteOptimization && !matches) return;"
+        }
         return scriptPrefix + """
         (() => {
           const config = \(config);
@@ -83,8 +102,10 @@ struct SiteOptimizationRule: Codable, Identifiable, Sendable {
               && (!config.pathSuffixes.length || config.pathSuffixes.some(path => page.pathname.endsWith(path)))
               && (!config.queryKeys.length || config.queryKeys.some(key => page.searchParams.get(key)));
           } catch (_) {}
-          if (!globalThis.__souloSiteOptimization && !matches) return;
+          \(scope)
+          (function() {
           \(source)
+          }).call(window);
           globalThis.__souloSiteOptimization?.configure(config);
         })();
         """
@@ -118,10 +139,26 @@ enum SiteOptimizationRules {
     }
 }
 
+struct SiteOptimizationScriptEdit: Codable, Equatable {
+    let revision: UUID
+    let name: String
+    let source: String
+    let patterns: [String]
+    let excludes: [String]
+    let injectionTime: UserScriptInjectionTime
+    let version: String?
+
+    func matches(_ url: URL) -> Bool {
+        UserScriptURLMatcher.matches(url: url, patterns: patterns)
+            && !UserScriptURLMatcher.matches(url: url, patterns: excludes)
+    }
+}
+
 @MainActor
 final class SiteOptimizationSettings: ObservableObject {
     static let shared = SiteOptimizationSettings()
     @Published private(set) var values: [String: Bool] = [:]
+    @Published private(set) var edits: [String: SiteOptimizationScriptEdit] = [:]
     private let defaults: UserDefaults
     private let rules: [SiteOptimizationRule]
     private var observer: NSObjectProtocol?
@@ -138,11 +175,47 @@ final class SiteOptimizationSettings: ObservableObject {
         defaults.object(forKey: rule.preferenceKey) == nil ? rule.enabledByDefault : defaults.bool(forKey: rule.preferenceKey)
     }
     func setEnabled(_ enabled: Bool, for rule: SiteOptimizationRule) {
+        let needsRefresh = isEnabled(rule) != enabled && edits[rule.id] != nil
         defaults.set(enabled, forKey: rule.preferenceKey); reload()
+        if needsRefresh { NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil) }
+    }
+    func script(for rule: SiteOptimizationRule) -> UserScriptRecord {
+        var script = rule.scriptRecord
+        script.isEnabled = isEnabled(rule)
+        if let edit = edits[rule.id] {
+            script.name = edit.name
+            script.source = edit.source
+            script.matchPatterns = edit.patterns
+            script.excludePatterns = edit.excludes
+            script.injectionTime = edit.injectionTime
+            script.version = edit.version
+        }
+        return script
+    }
+    func saveScript(for rule: SiteOptimizationRule, name: String, source: String, patterns: [String],
+                    injectionTime: UserScriptInjectionTime) throws {
+        let patterns = patterns.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let metadata = try BrowserExtensionService.validateUserScriptSource(source, explicitPatterns: patterns)
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = script(for: rule)
+        let title = name.isEmpty ? current.name : name
+        guard current.name != title || current.source != source || current.matchPatterns != patterns
+                || current.injectionTime != injectionTime else { return }
+        let edit = SiteOptimizationScriptEdit(revision: UUID(), name: title, source: source, patterns: patterns,
+            excludes: metadata.excludePatterns, injectionTime: injectionTime, version: metadata.version)
+        defaults.set(try JSONEncoder().encode(edit), forKey: rule.preferenceKey + ".script")
+        reload()
+        NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil)
     }
     func reload() {
         let next = Dictionary(rules.map { ($0.id, isEnabled($0)) }, uniquingKeysWith: { _, last in last })
         if values != next { values = next }
+        let nextEdits: [String: SiteOptimizationScriptEdit] = Dictionary(uniqueKeysWithValues: rules.compactMap { rule in
+            guard let data = defaults.data(forKey: rule.preferenceKey + ".script"),
+                  let edit = try? JSONDecoder().decode(SiteOptimizationScriptEdit.self, from: data) else { return nil }
+            return (rule.id, edit)
+        })
+        if edits != nextEdits { edits = nextEdits }
     }
 }
 
@@ -165,16 +238,18 @@ final class SiteOptimizationController: NSObject, WKScriptMessageHandler {
         self.navigationEnabled = navigationEnabled; self.navigate = navigate
         let controller = webView.configuration.userContentController
         for rule in rules {
-            let signature = "\(settings.isEnabled(rule))|\(navigationEnabled)|\(LanguageManager.shared.localizedString("loading"))"
+            let edit = settings.edits[rule.id]
+            let signature = "\(settings.isEnabled(rule))|\(navigationEnabled)|\(LanguageManager.shared.localizedString("loading"))|\(edit?.revision.uuidString ?? "")"
             guard applied[rule.id] != signature else { continue }
             controller.removeScriptMessageHandler(forName: Self.handler, contentWorld: rule.world)
             controller.add(self, contentWorld: rule.world, name: Self.handler)
-            let source = rule.configuredScript(enabled: settings.isEnabled(rule), navigationEnabled: navigationEnabled)
+            let source = rule.configuredScript(enabled: settings.isEnabled(rule), navigationEnabled: navigationEnabled, edit: edit)
             applied[rule.id] = signature
             guard !source.isEmpty else { continue }
             let existing = controller.userScripts.filter { $0.source.hasPrefix(rule.scriptPrefix) }
             if existing.count != 1 || existing.first?.source != source {
-                let replacement = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: rule.world)
+                let injectionTime: WKUserScriptInjectionTime = edit?.injectionTime == .documentEnd ? .atDocumentEnd : .atDocumentStart
+                let replacement = WKUserScript(source: source, injectionTime: injectionTime, forMainFrameOnly: true, in: rule.world)
                 if existing.isEmpty {
                     // A fresh WebView only needs the new script. Re-sending the
                     // rest can exhaust WebKit's startup IPC queue.
@@ -191,8 +266,15 @@ final class SiteOptimizationController: NSObject, WKScriptMessageHandler {
                     scripts.forEach(controller.addUserScript)
                 }
             }
-            if webView.url != nil {
-                webView.evaluateCompatibleJavaScript(source, in: nil, in: rule.world, completionHandler: nil)
+            if let url = webView.url {
+                let currentSource: String
+                if let edit {
+                    currentSource = rule.configurationCall(enabled: settings.isEnabled(rule) && rule.matches(url) && edit.matches(url),
+                                                           navigationEnabled: navigationEnabled)
+                } else {
+                    currentSource = source
+                }
+                webView.evaluateCompatibleJavaScript(currentSource, in: nil, in: rule.world, completionHandler: nil)
             }
         }
     }
@@ -212,6 +294,7 @@ final class SiteOptimizationController: NSObject, WKScriptMessageHandler {
         guard message.webView === webView, message.frameInfo.isMainFrame,
               let rule = rules.first(where: { $0.worldName == message.world.name }),
               let source = message.frameInfo.requestURL, rule.matches(source),
+              settings.edits[rule.id]?.matches(source) != false,
               let body = message.body as? [String: Any] else { return }
         if body["action"] as? String == "ready" {
             webView?.evaluateCompatibleJavaScript(rule.configurationCall(enabled: settings.isEnabled(rule), navigationEnabled: navigationEnabled),

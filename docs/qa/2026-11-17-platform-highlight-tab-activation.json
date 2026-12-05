@@ -1,0 +1,66 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "scope": [
+    "按当前网页域名高亮平台，展示状态不改变搜索引擎或重新导航",
+    "用户切换到不匹配域名的已有标签时自动隐藏，匹配时恢复",
+    "首页总览和同一标签重选的激活意图也被保留；扩展自动聚焦不触发隐藏",
+    "工具按钮临时拖出视频框并保持视口位置，刷新复位"
+  ],
+  "implementation": [
+    "平台URL按ID和顺序缓存host映射，不在渲染帧内重复解析全部模板，不使用网络或轮询",
+    "使用显式标签激活信号，区别于新建标签、URL重定向和扩展自动聚焦",
+    "域名匹配按DNS标签边界，优先具体host，相同域名优先原选择，再按平台栏顺序"
+  ],
+  "verification": {
+    "buildForTesting": "passed",
+    "simulator": "iPhone 17 / iOS 26.2 (23C54)",
+    "appBundleIdentifier": "com.dkluge.Soulo.Acceptance",
+    "modelTests": {
+      "passed": 14,
+      "failed": 0,
+      "resultBundle": "/tmp/soulo-platform-drag-followup-20261117/tests-fixed.xcresult"
+    },
+    "dragUITest": {
+      "result": "passed",
+      "durationSeconds": 24.797,
+      "resultBundle": "/tmp/soulo-platform-drag-followup-20261117/tests-fixed.xcresult"
+    },
+    "platformUITest": {
+      "result": "passed",
+      "durationSeconds": 40.588,
+      "resultBundle": "/tmp/soulo-platform-drag-followup-20261117/platform-isolated-ui.xcresult",
+      "assertions": [
+        "当前域名变化后高亮从Alpha切到Beta，未触发额外搜索请求",
+        "显式切到不匹配域名标签后平台栏隐藏",
+        "返回匹配域名标签后平台栏恢复且高亮正确"
+      ]
+    },
+    "screenshotsInspected": true,
+    "metadataExportCheck": "50 locales passed",
+    "localizationStrictCheck": "883 / 530 / 124 keys x 50 locales passed",
+    "diffCheck": "passed"
+  },
+  "limitations": [
+    "未进行 iOS 27.2.1 真机验证",
+    "iframe视频工具可拖范围仍为所属iframe视口"
+  ],
+  "testFixtureCorrections": [
+    "滚动按钮避开原生底栏，显式调用window.scrollTo",
+    "平台可访问元素按实际类型查询",
+    "使用IPv6 loopback替代不可达127.0.0.2",
+    "测试使用独立隐私会话，避免恢复旧同名标签并误点关闭区域"
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/Services/BrowserInitialPreferences.swift": "392a4c9e496fb2ea14f5d40c39585ac2f807c5558bbbcd3b750eb10b43b3b2da",
+    "Soulo/Source/ViewModels/TabManager.swift": "e5d326001450e49171b323b661969fe9ba61e4b438235954092714ec184fb971",
+    "Soulo/Source/ViewModels/WebViewModel.swift": "11a48e29f17c3c056f2a234e3b701ba5e1d958545080ad7075460cceb83c0d1e",
+    "Soulo/Source/Views/Search/PlatformTabBar.swift": "7a4765802b21cd9ec65ab3f29a10c7a27b00b9d2ff813d17ee08ee048449bcaa",
+    "Soulo/Source/Views/Search/SearchResultsView.swift": "3cfbdd7dce1ef374bc5e72da7bcc9ad8b4b41ae590045779ce109d9823855e19",
+    "Soulo/Source/Services/ReadingTools/WebMediaPlaybackBridge.swift": "9d515deeda7db62fc2a1600020948bcb323260f95cff5ac2d2c76b7d5d6a8768",
+    "SouloTests/BrowserPlatformToolbarTests.swift": "207ae652992aeb9ac9c5aa80322f0c727c7df39c38855207c1a2e4bfc2b1975c",
+    "SouloUITests/SettingsNavigationUITests.swift": "b15a45d3170e9ca1d0332e275f7a05acf8fc4f76f7bddf05a7f4d55970b299fd",
+    "SouloUITests/DeviceIntegrationUITests.swift": "b43c0ef2ea9fd366e0744df48fe41851c998fcf3c05c40544d66e63b9829955f"
+  }
+}

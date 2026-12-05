@@ -297,6 +297,9 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         )
     }()
 
+    /// iOS 27 reports AVAssetDownloadTask progress with its own Live Activity.
+    var nativeHLSLiveActivityIDs: Set<UUID> { Set(hlsTransfers.values.map(\.itemID)) }
+
     private override init() {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.waitsForConnectivity = true
@@ -867,7 +870,13 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
     ) {
         guard let transfer = hlsTransfers[task.taskIdentifier], transfer.finalizationTask == nil else { return }
         let playbackAsset = transfer.playbackAsset
-        if transfer.isCanceled {
+        // The system HLS Live Activity can cancel a download directly.
+        // Treat that action as cancellation before considering a fallback.
+        let systemCanceled = (error as NSError?).map {
+            $0.domain == NSCocoaErrorDomain && $0.code == NSUserCancelledError
+        } ?? false
+        if transfer.isCanceled || systemCanceled {
+            if systemCanceled { DownloadManagerService.shared.markCanceled(id: transfer.itemID) }
             transfer.continuation?.resume(throwing: CancellationError())
             if let package = transfer.downloadedAssetURL { removeHLSCache(at: package, playbackAsset: playbackAsset) }
             cleanupHLSTransfer(transfer)

@@ -12,6 +12,8 @@
 "no_results" = "ഫലങ്ങളൊന്നുമില്ല";
 "clipboard_detected" = "ക്ലിപ്പ്ബോർഡ് ഉള്ളടക്കം കണ്ടെത്തി";
 "clipboard_tap_to_search" = "ക്ലിപ്പ്ബോർഡ് ഉപയോഗിക്കാൻ തിരയൽ ടാപ്പ് ചെയ്യുക";
+"clipboard_prompt" = "ക്ലിപ്പ്ബോർഡ് സൂചന";
+"clipboard_prompt_description" = "ക്ലിപ്പ്ബോർഡിൽ പുതിയ ഉള്ളടക്കം കണ്ടെത്തുമ്പോൾ ഹോം സ്ക്രീനിൽ തിരയാനുള്ള സൂചന കാണിക്കുക.";
 "region_china" = "ചൈന";
 "region_international" = "അന്താരാഷ്ട്ര";
 "region_japan" = "ജപ്പാൻ";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "ഡ്യൂപ്ലിക്കേറ്റ് ടാബ്";
 "tab_open_new" = "പുതിയ ടാബിൽ തുറക്കുക";
 "popup_open_current_tab" = "നിലവിലെ ടാബിൽ തുറക്കുക";
+"browser_link_opening" = "ലിങ്കുകൾ തുറക്കുക";
+"browser_link_opening_website" = "വെബ്‌സൈറ്റ് അനുസരിച്ച്";
 "find_in_page" = "പേജിൽ കണ്ടെത്തുക";
 "desktop_mode" = "ഡെസ്ക്ടോപ്പ് മോഡ്";
 "mobile_mode" = "മൊബൈൽ മോഡ്";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "തടഞ്ഞ വെബ്സൈറ്റുകൾ";
 "extension_diagnostics" = "അനുയോജ്യത";
 "extension_review_access" = "ഈ എക്സ്റ്റൻഷന് ഉപയോഗിക്കാവുന്ന അനുമതികളും വെബ്സൈറ്റുകളും തിരഞ്ഞെടുക്കുക.";
+"extension_run_in_private" = "സ്വകാര്യ ബ്രൗസിംഗിൽ പ്രവർത്തിപ്പിക്കുക";
+"extension_run_in_private_help" = "പ്രവർത്തനക്ഷമമാക്കിയാൽ, വിപുലീകരണത്തിന് അതിന്റെ അനുമതികൾ അനുസരിച്ച് സ്വകാര്യ ടാബുകൾ ആക്‌സസ് ചെയ്യാനാകും.";
 "extension_limit_commands" = "iOS-ൽ എക്സ്റ്റൻഷനുകളുടെ കീബോർഡ് കുറുക്കുവഴികൾ ലഭ്യമല്ല.";
 "extension_limit_notifications" = "അറിയിപ്പുകൾ കാണിക്കാം, എന്നാൽ ക്ലിക്ക്, അടയ്ക്കൽ ഇവന്റുകൾ പിന്തുണയ്ക്കുന്നില്ല.";
 "extension_limit_offscreen" = "ഓഫ്‌സ്‌ക്രീൻ രേഖകൾ iOS പരിമിതികൾക്ക് വിധേയമാണ്; ചില സവിശേഷതകൾ ലഭ്യമായേക്കില്ല.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "പുറത്തുകടക്കുമ്പോൾ ബ്രൗസിംഗ് ചരിത്രം മായ്ക്കുക";
 "privacy_clear_browsing_on_exit_desc" = "പശ്ചാത്തലത്തിലേക്ക് പോകുമ്പോഴോ വീണ്ടും തുറക്കുമ്പോഴോ സന്ദർശിച്ച പേജുകളുടെ ചരിത്രം മായ്ക്കുക. തിരയൽ പദങ്ങൾ നിലനിർത്തുക.";
+
+"website_history_title" = "വെബ് ചരിത്രം";
+"web_video_history" = "പ്ലേബാക്ക് ചരിത്രം";
+"web_video_history_clear_all" = "പ്ലേബാക്ക് ചരിത്രം മുഴുവൻ മായ്ക്കുക";
+"web_video_history_empty" = "വീഡിയോകളൊന്നും പ്ലേ ചെയ്തിട്ടില്ല";
+"web_video_history_open_original" = "യഥാർഥ പേജ് തുറക്കുക";
+"web_video_history_record_inline" = "പൂർണ്ണ സ്ക്രീനല്ലാത്ത പ്ലേബാക്ക് രേഖപ്പെടുത്തുക";

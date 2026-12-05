@@ -1,0 +1,177 @@
+{
+  "date": "2026-11-16",
+  "version": "1.2.15",
+  "build": "56",
+  "request": "Website-data clearing hang/crash and size mismatch; safe defaults, Settings quick clear and low-overhead automatic maintenance",
+  "status": "implemented_with_scoped_simulator_checks",
+  "reportedSystem": "iOS 27.2.1",
+  "environment": {
+    "device": "iPhone 17 simulator",
+    "os": "iOS 26.2 (23C54)",
+    "id": "145C5440-55DB-42F5-9762-DF9809F00B35",
+    "bundle": "com.dkluge.Soulo.Acceptance",
+    "physicalDevices": "iPhone and iPad listed unavailable by devicectl; not physically verified"
+  },
+  "findings": [
+    "Global website cleanup previously instantiated extension maintenance WebViews/controllers while the original extension background/offscreen pages could still own databases.",
+    "Foundation URLCache removal ran synchronously on the UI actor; repeated mutations were not serialized.",
+    "Inventory invalidation used recursive async retries, allowing suspended call chains to accumulate during repeated invalidation.",
+    "Overview counted all website roots, while origin detail omitted shared caches/cookies, hidden blobs, nested-origin ownership and legacy LocalStorage sidecars.",
+    "The physical crash subsequently supplied in followUp identifies a SwiftUI scene/layout watchdog termination; it does not show an OOM termination."
+  ],
+  "changes": [
+    "Serialize website mutations and coalesce repeated global cleanup calls. Keep navigation usable while clearing.",
+    "Remove Foundation caches off the UI actor. Normal website cleanup does not create extension maintenance contexts or remove live extension databases/settings.",
+    "Attribute each recognized origin file once, use consistent allocated-byte accounting, and explicitly show shared/unattributed website bytes.",
+    "Bound superseded inventory retries to two and never cache a cancelled scan result.",
+    "Tab previews and website icons start unchecked, including scoped cleanup selectors.",
+    "Quick clear appears immediately below Storage, runs the same safe defaults once across repeated taps/windows, and displays the result without preconfirmation.",
+    "Automatic maintenance uses utility-priority lazy enumeration only after backgrounding, with a one-second/2000-entry budget, cancellation on foreground/expiration, daily throttling and resumable progress.",
+    "Automatic maintenance only considers UUID-named temporary export/import/preview artifacts older than 24 hours; protects current-session files, descriptors, media leases, databases and user/download content.",
+    "Preserve open/leased files during explicit regenerable-cache cleanup as well.",
+    "Automatic-maintenance recursion is capped at 32 levels; unusual deeper trees are retained."
+  ],
+  "checks": [
+    {
+      "run": "large1",
+      "scope": "StorageUsageServiceTests",
+      "passed": 30,
+      "failed": 0,
+      "result": "/tmp/soulo-website-clear-20261116/large1.xcresult"
+    },
+    {
+      "run": "large2",
+      "scope": "Live extension database preservation, real 512 MiB CacheStorage fixture, root Settings website-data cleanup",
+      "passed": 3,
+      "failed": 0,
+      "result": "/tmp/soulo-website-clear-20261116/large2.xcresult",
+      "uiSeconds": 22.499
+    },
+    {
+      "run": "final",
+      "scope": "Automatic-maintenance safety/budget tests, quick-cleanup defaults/coalescing tests, real Settings shortcut/default-selection UI",
+      "passed": 7,
+      "failed": 0,
+      "result": "/tmp/soulo-website-clear-20261116/final.xcresult",
+      "uiSeconds": 21.513
+    },
+    {
+      "scope": "Xcode build-for-testing, new services included by xcodegen",
+      "result": "passed",
+      "log": "/tmp/soulo-website-clear-20261116/build-final.log"
+    },
+    {
+      "scope": "50-language strict localization",
+      "result": "passed",
+      "mainKeys": 883,
+      "readingToolsKeys": 527,
+      "featureKeys": 124
+    },
+    {
+      "scope": "Generated App Store metadata",
+      "result": "50 locales verified; version unchanged"
+    },
+    {
+      "scope": "Final hardening source syntax (swiftc -frontend -parse) and git diff --check",
+      "result": "passed; not a final rebuild or regression run"
+    }
+  ],
+  "largeFixture": {
+    "payloadBytes": 536870912,
+    "overviewBytesBefore": 538980352,
+    "siteBytesBefore": 537468928,
+    "extensionBytesBefore": 176128,
+    "sharedBytesBefore": 1335296,
+    "equation": "537468928 + 176128 + 1335296 = 538980352",
+    "websiteSizeAfterScreenshot": "1.3 MB",
+    "navigation": "Back to Settings immediately after confirming cleanup succeeded; returned to Storage and observed reduced usage"
+  },
+  "artifacts": {
+    "largeBreakdown": "/tmp/soulo-website-clear-20261116/large2-attachments/FFF828E6-BA55-45DF-A6E1-0EBED4321E48.png",
+    "afterClear": "/tmp/soulo-website-clear-20261116/large2-attachments/091C53C7-0CB4-4A97-96C2-ECE6A72791C5.png",
+    "defaults": "/tmp/soulo-website-clear-20261116/final-attachments/72F3CBA9-D448-42D1-B807-90B3FF50B308.png",
+    "quickClearResult": "/tmp/soulo-website-clear-20261116/final-attachments/4C964562-A434-400A-9CE8-91B0B0BB09F5.png"
+  },
+  "memory": {
+    "sampling": "ps RSS of the isolated app every approximately 0.5 seconds; includes the entire Debug app runtime, not just cleanup",
+    "file": "/tmp/soulo-website-clear-20261116/large2-memory.json",
+    "unitHostPeakMiB": 375.6,
+    "uiHostPeakMiB": 485.0,
+    "uiHostFinalMiB": 484.8,
+    "interpretation": "No crash or sustained growth during this scoped cleanup run; not a physical-device OOM diagnosis or a general low-memory guarantee."
+  },
+  "earlierAttemptCorrections": [
+    "The first extension fixture tried a relative CacheStorage request in a custom extension scheme. Changed the synthetic key to an HTTPS URL; no remote request is needed.",
+    "The first UI assertion expected a Settings navigation title while search UI was active. Replaced it with the actual settings.storage control. The screenshots showed navigation had already succeeded."
+  ],
+  "limitations": [
+    "No physical iOS 27.2.1 run; do not label the exact reported crash reproduced or verified fixed on that OS.",
+    "The final retry-limit, active-file protection and search-condition hardening are code-reviewed after the successful runs above. Per the user request to finish code and publish, no additional regression run was started for those final edits.",
+    "Extension media has a separate guarded cleanup entry. Ordinary website clearing intentionally preserves extension settings/databases.",
+    "Automatic-maintenance scanner safety/budget cases passed; no claim of a 24-hour physical background lifecycle soak test.",
+    "No source push or upload in this new task.",
+    "Two additional real-file active-FD/Blob-lease backend tests were added after the last executed run and are not marked passed.",
+    "The follow-up bounds UI waiting to 20 seconds, while actual WebKit callbacks still control the underlying mutation lock."
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/App/SouloApp.swift": "8ecc7ba2b7002f0b9b0992e870c8474f46a7254f042518e8833673ff9409cadd",
+    "Soulo/Source/Services/StorageUsageService.swift": "8668dc0b59f8de645e22c309201304a6e1a1f1d23d1e43750757a0c75b99a408",
+    "Soulo/Source/Services/StorageAutomaticMaintenance.swift": "54cca4cf66e839d2a0883fa1c40fdf65f3d90f6c3eb457f35bfab224663e05f7",
+    "Soulo/Source/Services/StorageQuickCleanupService.swift": "9539e20cea0a1a4774725ae7682f861e250c2dd79f41c06d5c22d91c8bb42184",
+    "Soulo/Source/Views/Settings/SettingsView.swift": "58b82457a003b403a9bb2f04930377dadba291c94ed54165320f01e26f474105",
+    "Soulo/Source/Views/Settings/StorageUsageView.swift": "131f39f732948ed7ed127c6226b0bbbed0f5bad77b4540b75b901cd0a7d05f39",
+    "SouloTests/StorageQuickCleanupTests.swift": "e6f0ce49288abcc177cc9ff2935b6b56980400b119b92a87e04694825c944d3e",
+    "SouloTests/StorageAutomaticMaintenanceTests.swift": "638c4fc31508f97cd27ae2c1597500f41d895ce94ad2501c48b33a3999a3fe6e"
+  },
+  "followUp": {
+    "reported": "User still reports freezing after tapping the website-data trash icon; exact before/after-confirmation phase not yet supplied.",
+    "changes": [
+      "Quick clear now displays approximately clearable bytes, keeps the previous number while measuring, refreshes after completion and shows a green check only when no failure is reported.",
+      "Quick-clear completion details are user-invoked instead of an automatic blocking alert.",
+      "Replaced cache/delete custom popovers and onDisappear-triggered actions with native alert confirmation and a direct action.",
+      "Website bulk clearing now uses one site record at a time, yielding between requests, rather than one all-types/all-origins purge.",
+      "Website clearing no longer initializes extension store/runtime singletons simply to determine preservation; title lookup also uses existing instances.",
+      "Both all-data and cache jobs have a 20-second UI deadline. Underlying mutation retains its lock until the real WebKit callback; repeated requests reuse the same result and do not launch another deletion."
+    ],
+    "codeEvidence": [
+      "The preconfirmation trash action only toggles confirming state; it does not invoke URLCache, cookies or WebKit removal.",
+      "The previous popover path combined automatic and manual content sizing and launched deletion from onDisappear.",
+      "BrowserExtensionService.init synchronously loads/decodes the script store and schedules extension restoration; retention checking previously accessed that singleton unconditionally."
+    ],
+    "checks": {
+      "syntax": "passed",
+      "localization": "528 ReadingTools keys x 50 locales; strict passed",
+      "diff": "passed",
+      "buildLog": "/tmp/soulo-website-clear-20261116/build-followup.log",
+      "newRuntimeTests": "not run; user requested code checks before publishing",
+      "build": "TEST BUILD SUCCEEDED"
+    },
+    "limitations": [
+      "A physical crash log is now available and identifies the watchdog/layout category; there is still no physical retest of the changed code.",
+      "The previous 512 MiB test results above describe the previous implementation, not this follow-up runtime.",
+      "No dSYM-resolved business frame identifies StorageCacheClearButton directly. Custom confirmation is the source-level suspect supported by the user action, not a uniquely proven stack frame."
+    ],
+    "physicalCrash": {
+      "file": "/Users/shunfei.z/Downloads/Soulo-2026-11-16-222816.ips",
+      "incident": "88749A86-F80C-4D5C-AB49-A9B559E6F1AB",
+      "app": "1.2.15 (60)",
+      "system": "iPhone OS 27.2.1 (24B156)",
+      "termination": "FRONTBOARD 0x8BADF00D, scene-update watchdog transgression, 10.00-second wall-clock allowance",
+      "exception": "EXC_CRASH / SIGKILL",
+      "mainQueue": "com.apple.main-thread",
+      "mainFrameCount": 273,
+      "mainStack": [
+        "getEnumTagSinglePayload for Optional",
+        "initializeWithCopy for EnvironmentBox",
+        "_DynamicPropertyBuffer.addFields",
+        "ResolvedButtonStyleBody._makeViewList",
+        "ModifiedElements.makeElements",
+        "DynamicViewList.updateValue",
+        "AG::Graph::UpdateStack::update",
+        "_UIHostingView.layoutSubviews"
+      ],
+      "conclusion": "The provided crash is a main-thread scene/layout watchdog termination. It is not logged as a Jetsam/OOM termination. A single captured stack does not establish an infinite loop or uniquely identify the source view.",
+      "relationToChange": "Consistent with the custom SwiftUI confirmation content/layout path, which this follow-up removes. The 22:28 build 60 predates the current 22:33+ compilation; no physical retest of the new code."
+    }
+  }
+}

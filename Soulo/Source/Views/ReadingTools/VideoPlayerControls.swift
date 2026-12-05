@@ -44,6 +44,7 @@ struct VideoGestureFeedbackView: View {
 /// restoration; moving an output surface between inline/fullscreen keeps it intact.
 final class VideoVerticalGestureHandler: NSObject, UIGestureRecognizerDelegate {
     private weak var view: UIView?
+    private let canHold: () -> Bool
     private let volumeControl = MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 120, height: 40))
     private let enabled: () -> Bool
     private let brightness: (CGFloat, UIScreen) -> Void
@@ -59,11 +60,13 @@ final class VideoVerticalGestureHandler: NSObject, UIGestureRecognizerDelegate {
     private var startingValue: CGFloat = 0
     private var volumeSlider: UISlider? { volumeControl.subviews.compactMap { $0 as? UISlider }.first }
 
-    init(in view: UIView, enabled: @escaping () -> Bool, brightness: @escaping (CGFloat, UIScreen) -> Void,
+    init(in view: UIView, after hold: UILongPressGestureRecognizer, canHold: @escaping () -> Bool,
+         enabled: @escaping () -> Bool, brightness: @escaping (CGFloat, UIScreen) -> Void,
          feedback: @escaping (VideoGestureFeedback.Kind, Double) -> Void,
          position: @escaping () -> (elapsed: Double, duration: Double), previewSeek: @escaping (Double, Double) -> Void,
          seek: @escaping (Double) -> Void, ended: @escaping () -> Void) {
-        self.view = view; self.enabled = enabled; self.brightness = brightness; self.feedback = feedback; self.ended = ended
+        self.view = view; self.canHold = canHold; self.enabled = enabled
+        self.brightness = brightness; self.feedback = feedback; self.ended = ended
         self.position = position; self.previewSeek = previewSeek; self.seek = seek
         super.init()
         volumeControl.showsRouteButton = false
@@ -72,9 +75,18 @@ final class VideoVerticalGestureHandler: NSObject, UIGestureRecognizerDelegate {
         view.addSubview(volumeControl)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(adjusted(_:)))
         pan.maximumNumberOfTouches = 1; pan.delegate = self
+        // Allow small finger movement while the hold is deciding. Once a
+        // hold wins, the same touch cannot also seek or change volume.
+        hold.allowableMovement = 20
+        hold.delegate = self
+        pan.require(toFail: hold)
         view.addGestureRecognizer(pan)
     }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !(gestureRecognizer is UILongPressGestureRecognizer) || canHold()
+    }
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer is UILongPressGestureRecognizer { return canHold() }
         guard enabled(), let view, view.bounds.width >= 100, view.bounds.height >= 80,
               let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
         let velocity = pan.velocity(in: view)
@@ -83,9 +95,6 @@ final class VideoVerticalGestureHandler: NSObject, UIGestureRecognizerDelegate {
             return VideoSeekGesture.target(start: state.elapsed, duration: state.duration, translation: 0, width: view.bounds.width) != nil
         }
         return abs(velocity.y) > abs(velocity.x) * 1.2
-    }
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        otherGestureRecognizer is UILongPressGestureRecognizer
     }
     @objc private func adjusted(_ gesture: UIPanGestureRecognizer) {
         guard let view, let screen = view.window?.windowScene?.screen else { return }
@@ -411,6 +420,7 @@ private extension EnvironmentValues {
     private var awaitsVideoOrientation = false
     private var videoOrientationTimeout: Task<Void, Never>?
     private var detectedVideoLandscape: Bool?
+    private var dismissalCompletion: (() -> Void)?
     private var sceneActivation: NSObjectProtocol?
     private weak var sourceWindow: UIWindow?
     private var exitCover: SourceCover?
@@ -435,7 +445,8 @@ private extension EnvironmentValues {
         return nil
     }
     static func present(owner: UUID, in window: UIWindow, content: AnyView, identifier: String,
-                        landscape: Bool?, isFirstFrameReady: (() -> Bool)? = nil,
+                        landscape: Bool?, handoffLoadingOrientation: (() -> Void)? = nil,
+                        isFirstFrameReady: (() -> Bool)? = nil,
                         onClose: @escaping (VideoFullscreenDismissal) -> Void) -> SharedVideoFullscreenHost? {
         guard let scene = window.windowScene else { return nil }
         if let current = current(in: window), let screen = current.screen {
@@ -497,6 +508,8 @@ private extension EnvironmentValues {
         current.accessibilitySource = source.view
         current.sourceAccessibilityWasHidden = source.view.accessibilityElementsHidden
         source.view.accessibilityElementsHidden = true
+        // Keep the browser's original orientation if the loading cover has already rotated.
+        handoffLoadingOrientation?()
         current.orientation.prepare(token: "shared-video", scene: scene, prefersLandscape: startsLandscape, sourceView: source.view)
         source.present(screen, animated: false) {
             guard current.screen === screen, current.dismissalOrientation == nil else { return }
@@ -509,7 +522,9 @@ private extension EnvironmentValues {
                 current.videoOrientationTimeout = Task { @MainActor [weak current, weak screen] in
                     do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
                     guard let current, let screen, current.screen === screen, current.awaitsVideoOrientation else { return }
-                    current.awaitsVideoOrientation = false
+                    // Reveal the controls while slow streams are buffering. The
+                    // first decoded size can still choose the initial direction.
+                    current.videoOrientationTimeout = nil
                     screen.waitingForVideoDimensions = false
                 }
             }
@@ -583,6 +598,8 @@ private extension EnvironmentValues {
         }
         rotationTask?.cancel(); rotationID = UUID()
         awaitsVideoOrientation = false
+        videoOrientationTimeout?.cancel(); videoOrientationTimeout = nil
+        screen.waitingForVideoDimensions = false
         let request = rotationID, previous = screen.allowedOrientations
         screen.setReversedLandscape(false)
         screen.openingOrientation = landscape ? VideoOrientation.landscapePresentation(in: scene) : .portrait
@@ -613,6 +630,9 @@ private extension EnvironmentValues {
     func release(owner: UUID) {
         guard self.owner == owner, !handingOff else { return }
         dismiss(owner: owner)
+    }
+    func afterDismissal(_ action: @escaping () -> Void) {
+        if screen == nil { action() } else { dismissalCompletion = action }
     }
     func dismiss(owner: UUID, reason: VideoFullscreenDismissal = .exitFullscreen) {
         guard self.owner == owner, let screen, dismissalOrientation == nil, !screen.isBeingDismissed else { return }
@@ -655,6 +675,9 @@ private extension EnvironmentValues {
             cover?.removeFromSuperview()
         }
         let callback = onClose; onClose = nil; callback?(reason)
+        let completion = dismissalCompletion
+        dismissalCompletion = nil
+        completion?()
     }
 }
 
@@ -740,6 +763,8 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
     @Environment(\.videoFullscreenInsets) private var windowInsets
     @Environment(\.videoFullscreenRotation) private var rotateFullscreen
     @Environment(\.videoOrientationLock) private var orientationLock
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var rotationError: String?
     @ObservedObject var visibility: VideoControlsVisibility
     let title: String
@@ -766,23 +791,45 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
     @ViewBuilder var more: () -> More
     @State private var episodesVisible = false
     @State private var settingsVisible = false
+    @State private var historyVisible = false
     @State private var morePresented = false
     @State private var opensSettings = false
     @State private var pendingAction: (() -> Void)?
     @State private var playbackWindow = VideoPlaybackWindow()
+    @State private var historyPresentationID = UUID()
 
     private var awaitingEpisode: Bool { options?.playlist?.resolvingID != nil }
+    private var recoveryLoading: String? {
+        if options?.historyRecovery?.isRetrying == true { return "media.history.retrying" }
+        if options?.historyRecovery?.isRefreshing == true { return "media.history.refreshing" }
+        return nil
+    }
+    private var displayedTitle: String { options?.playlist?.resolvingEpisode?.title ?? title }
 
     func body(content: Content) -> some View {
         GeometryReader { geometry in
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(VideoTransportOverlay(visibility: visibility, playing: playing, buffering: buffering,
+                .overlay {
+                    if error != nil && !awaitingEpisode {
+                        Color.black.opacity(0.75).allowsHitTesting(false)
+                    }
+                }
+                .modifier(VideoTransportOverlay(visibility: visibility, enabled: !awaitingEpisode && recoveryLoading == nil && error == nil,
+                    playing: playing, buffering: buffering,
                     identifier: identifier + ".play", toggle: toggle, seek: { seek(elapsed + $0) }))
+                .overlay {
+                    if awaitingEpisode && !episodesVisible {
+                        VideoBufferingIndicator(identifier: "media.file.episode-loading")
+                            .frame(width: 80, height: 80)
+                            .background(.black.opacity(0.55), in: Circle())
+                            .allowsHitTesting(false)
+                    }
+                }
                 .overlay(alignment: .top) {
                     if visibility.visible && !episodesVisible {
                         HStack(spacing: 12) {
-                            VideoFullscreenBackTitle(title: title, identifier: closeIdentifier, action: close)
+                            VideoFullscreenBackTitle(title: displayedTitle, identifier: closeIdentifier, action: close)
                             Spacer(minLength: 0)
                             if geometry.size.width > geometry.size.height {
                                 VideoFullscreenClock()
@@ -871,11 +918,16 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                 .overlay(alignment: .bottom) {
                     if visibility.visible && !episodesVisible {
                         VStack(spacing: 0) {
-                            VideoPlaybackTimeline(elapsed: elapsed, duration: duration, identifier: identifier + ".timeline", cacheProgress: cacheProgress,
+                            VideoPlaybackTimeline(elapsed: awaitingEpisode ? 0 : elapsed, duration: awaitingEpisode ? 0 : duration,
+                                identifier: identifier + ".timeline", cacheProgress: awaitingEpisode ? VideoCacheProgress() : cacheProgress,
                                 seek: seek, interactionChanged: visibility.interaction, compact: true)
+                                .allowsHitTesting(!awaitingEpisode)
+                                .accessibilityHidden(awaitingEpisode)
                             HStack(spacing: 8) {
                                 FileVideoMenus(rate: rate, playbackState: { (elapsed, playing) }, setRate: setRate,
-                                    options: options, videoLoading: videoLoading, showEpisodes: { episodesVisible = true },
+                                    options: options, videoLoading: awaitingEpisode ? nil : videoLoading,
+                                    showEpisodes: { episodesVisible = true },
+                                    showHistory: { historyVisible = true },
                                     menuInteraction: visibility.interaction,
                                     interaction: visibility.show)
                                 if options?.usesSystem == true {
@@ -911,36 +963,107 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                     }
                 }
         }
+        .accessibilityHidden(historyVisible)
+        .allowsHitTesting(!historyVisible)
         // Status belongs to the video surface. It must never change the
         // canvas height or move the timeline and transport controls.
-        .overlay(alignment: .top) {
-            if let error, !awaitingEpisode {
-                VideoPlaybackStatus(message: error, identifier: identifier + ".status", retry: retry)
-                    .padding(12).background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 12))
-                    .frame(maxWidth: 600).padding(.horizontal, 24).padding(.top, max(64, windowInsets.top + 52))
+        .overlay {
+            if let recoveryLoading, !historyVisible, !episodesVisible {
+                VideoBufferingIndicator(identifier: recoveryLoading)
+                    .allowsHitTesting(false)
+            } else if let error, !awaitingEpisode, !historyVisible, !episodesVisible {
+                VideoPlaybackRecoveryNotice(message: error, identifier: identifier + ".status", retry: options?.historyRecovery?.retry ?? retry,
+                    openOriginal: options?.historyRecovery.map { recovery in { playHistorySelection(.open(recovery.entry)) } })
+                    .padding(.leading, max(24, windowInsets.leading))
+                    .padding(.trailing, max(24, windowInsets.trailing))
             }
         }
         .modifier(VideoOrientationErrorAlert(message: $rotationError))
         .modifier(FileVideoEpisodeDrawer(isPresented: $episodesVisible, playlist: options?.playlist, fullscreen: true))
+        .overlay {
+            if historyVisible { historyPanel }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: historyVisible)
         .ignoresSafeArea().foregroundStyle(.white.opacity(0.9)).tint(.white).background(.black)
         .preferredColorScheme(.dark)
         .background(VideoFullscreenTapReader(controlsVisible: visibility.visible, action: visibility.toggle,
-            doubleTap: { toggle(); visibility.show() }, holdBegan: holdBegan, holdEnded: holdEnded))
+            doubleTap: {
+                guard !awaitingEpisode, recoveryLoading == nil, !historyVisible, error == nil else { return }
+                toggle(); visibility.show()
+            }, holdBegan: playing && !awaitingEpisode && recoveryLoading == nil && !historyVisible && error == nil ? holdBegan : nil, holdEnded: holdEnded))
         .background(VideoPlaybackWindowReader(context: playbackWindow))
         #if DEBUG
         .overlay(alignment: .topLeading) { VideoVolumeDiagnostics() }
         #endif
-        .onAppear { if options?.showsEpisodesOnAppear == true { episodesVisible = true } }
+        .onAppear {
+            MediaSession.shared.setHistoryFullscreenPresentation(historyPresentationID, visible: true)
+            if options?.showsEpisodesOnAppear == true { episodesVisible = true }
+        }
+        .onDisappear { MediaSession.shared.setHistoryFullscreenPresentation(historyPresentationID, visible: false) }
+        .onCompatibleChange(of: awaitingEpisode) { _, _ in visibility.show() }
         .onCompatibleChange(of: error) { _, message in visibility.interaction(message != nil) }
         .onCompatibleChange(of: rotationError) { _, message in visibility.interaction(message != nil) }
         .onCompatibleChange(of: episodesVisible) { _, shown in visibility.interaction(shown) }
         .onCompatibleChange(of: settingsVisible) { _, shown in visibility.interaction(shown) }
+        .onCompatibleChange(of: historyVisible) { _, shown in visibility.interaction(shown) }
         .onCompatibleChange(of: morePresented) { _, shown in visibility.interaction(shown) }
         .sheet(isPresented: $settingsVisible) {
             NavigationStack { VideoSettingsView().toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { settingsVisible = false } }
             } }
         }
+    }
+
+    private var historyPanel: some View {
+        GeometryReader { geometry in
+            let leftEdge: Edge = layoutDirection == .rightToLeft ? .trailing : .leading
+            let leftAlignment: Alignment = layoutDirection == .rightToLeft ? .trailing : .leading
+            let landscape = geometry.size.width > geometry.size.height
+            let width = landscape ? min(420, max(320, geometry.size.width * 0.46)) : geometry.size.width - 40
+            ZStack(alignment: leftAlignment) {
+                Color.black.opacity(0.38).contentShape(Rectangle())
+                    .onTapGesture { historyVisible = false }.accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(AppLocalization.string("web_video_history")).font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button(ToolText.text("done")) { historyVisible = false }
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityIdentifier("media.history.close")
+                    }
+                    .padding(.horizontal, LibraryPageLayout.horizontalMargin).padding(.vertical, 4)
+                    Divider()
+                    WebVideoHistoryList(onPlay: { playHistorySelection(.play($0)) }, onOpen: { playHistorySelection(.open($0)) })
+                        .scrollContentBackground(.hidden)
+                }
+                .padding(layoutDirection == .rightToLeft ? .trailing : .leading, max(windowInsets.leading, 0))
+                .padding(.top, max(windowInsets.top, geometry.safeAreaInsets.top))
+                .padding(.bottom, max(windowInsets.bottom, geometry.safeAreaInsets.bottom))
+                .frame(width: max(0, min(width, geometry.size.width - 24)))
+                .frame(height: geometry.size.height, alignment: .top)
+                .background(Color(uiColor: .secondarySystemGroupedBackground))
+                .foregroundStyle(Color.primary).tint(Color.themePrimary)
+                .environment(\.locale, LanguageManager.shared.locale)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .accessibilityIdentifier("media.history.drawer")
+                .transition(.move(edge: leftEdge))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: leftAlignment)
+        }
+    }
+
+    private func playHistorySelection(_ action: WebVideoHistoryAction) {
+        if let queueAction = options?.historyRecovery?.onDismissAction {
+            queueAction(action)
+            historyVisible = false
+            close()
+            return
+        }
+        guard let window = playbackWindow.window else { return }
+        historyVisible = false
+        action.performAfterClosing(in: window, close: close)
     }
 }
 
@@ -1062,6 +1185,8 @@ private struct VideoFullscreenTapReader: UIViewRepresentable {
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard let controller, controller.presentedViewController == nil else { return false }
+            // A paused video still accepts a drag after the finger rests on it.
+            if gestureRecognizer === hold, holdBegan == nil { return false }
             let view = controller.view!, point = touch.location(in: view)
             #if DEBUG
             if controlsVisible, gestureRecognizer === tap,
@@ -1128,6 +1253,32 @@ struct VideoPlayerIconButton: UIViewRepresentable {
     }
 }
 
+struct VideoBufferingIndicator: View {
+    let identifier: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rotating = false
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(.white.opacity(0.24), lineWidth: 2)
+                .accessibilityHidden(true)
+            Circle()
+                .trim(from: 0, to: 0.28)
+                .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .padding(1)
+                .rotationEffect(.degrees(rotating && !reduceMotion ? 270 : -90))
+                .animation(reduceMotion ? nil : .linear(duration: 1.5).repeatForever(autoreverses: false),
+                           value: rotating)
+                .accessibilityHidden(true)
+            ProgressView().tint(.white).controlSize(.small)
+                .accessibilityLabel(ToolText.text("loading"))
+                .accessibilityIdentifier(identifier)
+        }
+        .frame(width: 54, height: 54)
+        .onAppear { rotating = true }
+    }
+}
+
 struct VideoTransportButtons: View {
     let playing: Bool
     var buffering = false
@@ -1145,8 +1296,7 @@ struct VideoTransportButtons: View {
             Button { toggle(); interaction?() } label: {
                 ZStack {
                     if buffering {
-                        ProgressView().tint(.white).controlSize(.large)
-                            .accessibilityIdentifier(identifier + ".buffering")
+                        VideoBufferingIndicator(identifier: identifier + ".buffering")
                     } else {
                         Image(systemName: playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 40, weight: .semibold))
@@ -1471,6 +1621,63 @@ private struct PlaybackTimelineSlider: UIViewRepresentable {
     }
     static func dismantleUIView(_ control: PlaybackPositionControl, coordinator: Coordinator) {
         if coordinator.editing { coordinator.cancelled(control.slider) }
+    }
+}
+
+struct VideoPlaybackRecoveryNotice: View {
+    let message: String
+    let identifier: String
+    var retry: (() -> Void)?
+    var openOriginal: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.circle")
+                .font(.title2.weight(.medium))
+                .foregroundStyle(.white.opacity(0.6))
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.85))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 300)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier(identifier)
+            if retry != nil || openOriginal != nil {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 24) { actions }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(spacing: 0) { actions }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier + ".recovery")
+    }
+
+    @ViewBuilder private var actions: some View {
+        if let openOriginal {
+            action(AppLocalization.string("web_video_history_open_original"), symbol: "safari", emphasized: true,
+                   handler: openOriginal)
+                .accessibilityIdentifier("media.history.error.open-original")
+        }
+        if let retry {
+            action(ToolText.text("retry"), symbol: "arrow.clockwise", emphasized: openOriginal == nil, handler: retry)
+                .accessibilityIdentifier(identifier + ".retry")
+        }
+    }
+
+    private func action(_ title: String, symbol: String, emphasized: Bool, handler: @escaping () -> Void) -> some View {
+        Button(action: handler) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(.medium))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(emphasized ? Color(red: 0.56, green: 0.78, blue: 1) : .white.opacity(0.85))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

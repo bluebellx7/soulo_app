@@ -53,7 +53,7 @@ struct FeedbackDiagnostics: Equatable {
             .init(id: "stripTracking", titleKey: "privacy_strip_tracking", value: flag("privacy_strip_tracking_parameters", fallback: PrivacyFeatureDefaults.stripTrackingParameters)),
             .init(id: "gpc", titleKey: "feedback_diag_gpc", value: flag("privacy_gpc_enabled", fallback: PrivacyFeatureDefaults.gpcEnabled)),
             .init(id: "topTabBar", titleKey: "show_top_tab_bar", value: flag("show_top_tab_bar", fallback: true)),
-            .init(id: "readerTool", titleKey: "reader_mode", value: flag("builtin_reader_enabled", fallback: false)),
+            .init(id: "readerTool", titleKey: "reader_mode", value: String(extensions.isReaderScriptEnabled)),
             .init(id: "userScripts", titleKey: "feedback_diag_scripts", value: "\(extensions.userScripts.filter(\.isEnabled).count) / \(extensions.userScripts.count)"),
             .init(id: "webExtensions", titleKey: "feedback_diag_extensions", value: "\(extensions.webExtensions.filter(\.isEnabled).count) / \(extensions.webExtensions.count)")
         ]

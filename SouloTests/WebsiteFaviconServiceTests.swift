@@ -293,6 +293,11 @@ final class WebsiteFaviconServiceTests: XCTestCase {
         XCTAssertEqual(urls.map(\.absoluteString), ["https://soulo.dkluge.com/favicon.ico", "https://soulo.dkluge.com/", "https://soulo.dkluge.com/app-icon.png?v=1.1.4"])
         let reused = await service.image(for: "https://soulo.dkluge.com/movies.html")
         XCTAssertTrue(reused === image)
+        let renderedIcon = await service.dataURL(for: "https://soulo.dkluge.com/privacy.html")
+        let iconURL = try XCTUnwrap(renderedIcon)
+        XCTAssertTrue(iconURL.hasPrefix("data:image/png;base64,"))
+        let iconBytes = try XCTUnwrap(Data(base64Encoded: String(iconURL.dropFirst("data:image/png;base64,".count))))
+        XCTAssertEqual(UIImage(data: iconBytes)?.size.width, 64)
         XCTAssertEqual(urls.count, 3)
     }
 

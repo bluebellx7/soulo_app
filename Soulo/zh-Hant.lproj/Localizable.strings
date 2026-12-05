@@ -12,6 +12,8 @@
 "no_results" = "暫無結果";
 "clipboard_detected" = "偵測到剪貼簿內容";
 "clipboard_tap_to_search" = "點擊搜尋以使用剪貼簿";
+"clipboard_prompt" = "剪貼簿提示";
+"clipboard_prompt_description" = "偵測到可搜尋的剪貼簿內容時，在首頁顯示提示。";
 "region_china" = "中國";
 "region_international" = "國際";
 "region_japan" = "日本";
@@ -410,6 +412,8 @@
 "tab_duplicate" = "複製標籤頁";
 "tab_open_new" = "在新標籤頁中打開";
 "popup_open_current_tab" = "在目前標籤頁中打開";
+"browser_link_opening" = "連結開啟方式";
+"browser_link_opening_website" = "依網站設定";
 "find_in_page" = "頁內查找";
 "desktop_mode" = "桌面模式";
 "mobile_mode" = "行動模式";
@@ -886,6 +890,8 @@
 "extension_blocked_sites" = "停用網站";
 "extension_diagnostics" = "相容性";
 "extension_review_access" = "選擇此擴充功能可使用的權限和可存取的網站。";
+"extension_run_in_private" = "在無痕模式中執行";
+"extension_run_in_private_help" = "開啟後，此擴充功能可依已授予的權限存取無痕分頁。";
 "extension_limit_commands" = "iOS 不支援擴充功能鍵盤快速鍵。";
 "extension_limit_notifications" = "支援顯示通知，暫不支援通知點擊和關閉事件。";
 "extension_limit_offscreen" = "離屏文件受 iOS 限制，部分功能可能無法使用。";
@@ -898,3 +904,10 @@
 
 "privacy_clear_browsing_on_exit" = "退出時清除瀏覽記錄";
 "privacy_clear_browsing_on_exit_desc" = "進入背景或重新啟動時清除造訪記錄，保留搜尋字詞。";
+
+"website_history_title" = "網頁記錄";
+"web_video_history" = "播放記錄";
+"web_video_history_clear_all" = "清除全部播放記錄";
+"web_video_history_empty" = "暫無播放記錄";
+"web_video_history_open_original" = "打開原網頁";
+"web_video_history_record_inline" = "記錄網頁內非全螢幕播放";

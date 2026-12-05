@@ -16,6 +16,7 @@ struct URLSchemeGuideView: View {
         .init(titleKey: "scheme_files", url: "soulo://files"),
         .init(titleKey: "scheme_bookmarks", url: "soulo://bookmarks"),
         .init(titleKey: "scheme_history", url: "soulo://history"),
+        .init(titleKey: "web_video_history", url: "soulo://playback-history"),
         .init(titleKey: "scheme_downloads", url: "soulo://downloads")
     ]
     @State private var copiedURL: String?

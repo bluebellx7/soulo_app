@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "scope": [
+    "Keep the platform bar visible when the current page matches any platform currently listed in the bar; restore it on a matching domain.",
+    "Keep the trusted-page-tap requirement for auto-hiding unmatched domains.",
+    "Include all platforms of the edited group in the default-search menu alongside the existing presets."
+  ],
+  "implementation": [
+    "Resolve platform homepage/search-template hostnames only when the source set changes. Current group/region, edits and tab switches update the active model; no network lookup or timer.",
+    "Normalize common www/mobile host aliases and use DNS-label-boundary subdomain matching, without collapsing unrelated public-suffix tenants.",
+    "Separate the trusted-tap hide request from actual hidden state; URL updates restore visibility on any matching domain even during page loading.",
+    "Selecting a group platform saves an independent name/URL/home/icon snapshot, including optional AI interaction/login fields that remain backward-compatible with old JSON.",
+    "Support safe HTTP(S) homepage-only entries without inventing a keyword URL; reject unsafe schemes, credentials and control characters."
+  ],
+  "verification": {
+    "build": "TEST BUILD SUCCEEDED",
+    "buildLog": "/tmp/soulo-platform-domain-20261117/build.log",
+    "runtime": "iPhone 17 simulator, iOS 26.2, com.dkluge.Soulo.Acceptance",
+    "tests": {
+      "passed": 16,
+      "failed": 0,
+      "log": "/tmp/soulo-platform-domain-20261117/unit.log",
+      "resultBundle": "/tmp/soulo-platform-domain-20261117/unit.xcresult"
+    },
+    "localization": "Strict check passed: 883 app / 530 ReadingTools / 124 FeatureImprovements keys x 50 locales",
+    "metadata": "50 source release notes updated; generator and --check passed, JSON app.version=1.2.16",
+    "diff": "git diff --check passed"
+  },
+  "limitations": [
+    "Targeted model/domain-policy and menu-data/persistence tests; not a physical iOS 27 run or a new visual menu UI test."
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/Services/BrowserInitialPreferences.swift": "fb4ca322a152a5f3d14807090e0f6cd5205008cb325d8ba1ba6f8e32cb44d26d",
+    "Soulo/Source/ViewModels/WebViewModel.swift": "ea3b9937d65d496c571b6ac8fcaeab228ac696f07ca93e0a88508892957e3cc0",
+    "Soulo/Source/Views/Search/SearchResultsView.swift": "ed1858197d14bdeac2d15f725f3957d99298fa38a97272c0dc4ceda40e7bc0a8",
+    "Soulo/Source/Services/GroupDefaultSearchService.swift": "f76a74d75f4df7f712e82bfd7193b827d963facb44ae0aae02e732ba41dc6c92",
+    "Soulo/Source/Views/Settings/GroupSearchSettingsView.swift": "e94116f53250a432b864b6f17f8cb1438a811efada7afef521fdb5798fef54ee",
+    "SouloTests/BrowserPlatformToolbarTests.swift": "bde80f0e1c0b6c76355f9d2b5ff5940ed35ee6d167f48c6b3bf860c8f3466d12",
+    "SouloTests/GroupDefaultSearchTests.swift": "0838665345b9ecab3fc225928b7dfc3e0c2330fd825f7dc7f5edd6cbd03b622a"
+  }
+}

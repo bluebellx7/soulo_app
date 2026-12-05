@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-16",
+  "updated": "2026-11-26",
   "categories": [
     {
       "id": "streaming",
@@ -80,6 +80,19 @@
         "短剧"
       ],
       "mark": "PB"
+    },
+    {
+      "id": "souju-ai",
+      "name": "搜剧 AI",
+      "url": "https://souju.ai/",
+      "category": "streaming",
+      "description": "AI 影视搜索与内容发现。",
+      "tags": [
+        "影视搜索",
+        "AI"
+      ],
+      "mark": "搜",
+      "icon": "images/movie-icons/souju-ai.png"
     },
     {
       "id": "kkys",
@@ -746,19 +759,6 @@
       "icon": "images/movie-icons/site-treehousesub-com.png"
     },
     {
-      "id": "site-jlpzj-net",
-      "name": "纪录片之家论坛",
-      "url": "https://www.jlpzj.net/forum.php",
-      "category": "documentary",
-      "description": "纪录片分类讨论与资源交流论坛。",
-      "tags": [
-        "纪录片",
-        "论坛"
-      ],
-      "mark": "纪",
-      "icon": "images/movie-icons/site-jlpzj-net.png"
-    },
-    {
       "id": "site-ymck-pro",
       "name": "影猫の仓库",
       "url": "https://ymck.pro/",
@@ -965,19 +965,6 @@
       ],
       "mark": "影",
       "icon": "images/movie-icons/yingshisou.png"
-    },
-    {
-      "id": "souju-ai",
-      "name": "搜剧 AI",
-      "url": "https://souju.ai/",
-      "category": "search",
-      "description": "AI 影视搜索与内容发现。",
-      "tags": [
-        "影视搜索",
-        "AI"
-      ],
-      "mark": "搜",
-      "icon": "images/movie-icons/souju-ai.png"
     }
   ]
 }

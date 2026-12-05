@@ -93,10 +93,10 @@ struct WebEpisodeDownloadJob: Identifiable {
         do {
             let resource = try await resolver.resolve(timeout: resolutionTimeout)
             update(work.id, status: .downloading)
-            let resolvedTitle = resolver.webView.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let resolvedTitle = await WebVideoTitle.resolve(in: resolver.webView, page: work.episode.url, episode: work.episode.title)
+                ?? resolver.webView.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let pageTitle = resolvedTitle.isEmpty ? work.pageTitle : resolvedTitle
-            let title = pageTitle.localizedCaseInsensitiveContains(work.episode.title)
-                ? pageTitle : [pageTitle, work.episode.title].filter { !$0.isEmpty }.joined(separator: " · ")
+            let title = pageTitle.isEmpty ? work.episode.title : WebVideoTitle.display(title: pageTitle, episode: work.episode.title)
             let filename = WebDownloadFilename.media(resource, requested: nil, pageTitle: title)
             _ = try await WebResourceDownloadService.shared.download(resource, preferredFilename: filename,
                 pageURL: resource.sourcePageURL ?? work.episode.url, webView: resolver.webView)
@@ -121,13 +121,15 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
 @MainActor final class WebEpisodeMediaResolver: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     let webView: WKWebView
     private let episode: WebEpisode
+    private let historyEntry: WebVideoHistoryEntry?
     private weak var actionSourceView: WKWebView?
     private var frames: [WKFrameInfo] = []
     private var committed = false
     private var navigationError: Error?
 
-    init(episode: WebEpisode, sourceView: WKWebView) {
+    init(episode: WebEpisode, sourceView: WKWebView, historyEntry: WebVideoHistoryEntry? = nil) {
         self.episode = episode
+        self.historyEntry = historyEntry
         actionSourceView = sourceView
         let config = WKWebViewConfiguration()
         config.websiteDataStore = sourceView.configuration.websiteDataStore
@@ -160,7 +162,10 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
         try Task.checkCancellation()
         // Catalogs can link directly to a stream. Loading an M3U8 as an HTML
         // page may trigger a download instead of publishing a DOM video.
-        if let resource = episode.directMediaResource { return resource }
+        if let resource = episode.directMediaResource {
+            guard historyEntry == nil else { throw WebEpisodeDownloadError.unavailable }
+            return resource
+        }
         if episode.action != nil {
             guard let source = actionSourceView else { throw WebEpisodeDownloadError.unavailable }
             return try await WebEpisodeRuntime.resolveActionMedia(episode, in: source, timeout: timeout)
@@ -181,9 +186,11 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
         if let parent, webView.superview == nil {
             webView.frame = parent.bounds; webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             webView.isUserInteractionEnabled = false
+            webView.accessibilityElementsHidden = true
             parent.insertSubview(webView, at: 0)
         }
-        var request = URLRequest(url: episode.url)
+        var request = URLRequest(url: episode.url, cachePolicy: historyEntry == nil
+            ? .useProtocolCachePolicy : .reloadIgnoringLocalCacheData)
         request.timeoutInterval = timeout
         if let origin = episode.resourcePageURL { request.setValue(origin.absoluteString, forHTTPHeaderField: "Referer") }
         BrowserStartupTrace.mark("episode_document_request")
@@ -202,7 +209,12 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
             #endif
             try Task.checkCancellation()
             if let navigationError { throw navigationError }
-            if committed, let snapshot = try? await WebResourceInspectionService.inspect(webView: webView, frames: frames) {
+            if committed {
+                if let historyEntry { await startHistoryVideo(historyEntry) }
+                guard let snapshot = try? await WebResourceInspectionService.inspect(webView: webView, frames: frames) else {
+                    try await Task.sleep(for: delay)
+                    continue
+                }
                 let configured = snapshot.configuredVideos.filter { $0.delivery != .dash }
                 let mainPlayer = configured.filter { resource in
                     guard let source = resource.sourcePageURL, let page = snapshot.pageURL else { return false }
@@ -211,8 +223,11 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
                 // An explicit current URL in the page's player configuration
                 // identifies this episode. Keep next-episode preloads available
                 // in Resources without treating them as competing downloads.
-                let candidates = !mainPlayer.isEmpty ? mainPlayer
+                var candidates = !mainPlayer.isEmpty ? mainPlayer
                     : !configured.isEmpty ? configured : snapshot.videos.filter { $0.delivery != .dash }
+                if let historyEntry {
+                    candidates = await historyCandidates(historyEntry, in: snapshot, preferred: candidates)
+                }
                 if mainPlayer.count == 1 { delay = .milliseconds(120) }
                 #if SOULO_ACCEPTANCE
                 if auditIteration % 8 == 1 {
@@ -225,6 +240,7 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
                     // Require two observations so a transient preload does not
                     // win before the player publishes its actual source.
                     if candidate.url == previous?.url {
+                        try Task.checkCancellation()
                         for frame in [Optional<WKFrameInfo>.none] + frames.map(Optional.init) {
                             _ = try? await webView.callAsyncJavaScript("""
                                 document.querySelectorAll('video,audio').forEach(v=>v.pause());
@@ -237,7 +253,8 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
                         return WebMediaResource(kind: .video, url: candidate.url, title: episode.title,
                             posterURL: candidate.posterURL, delivery: candidate.delivery,
                             companionAudioURL: candidate.companionAudioURL,
-                            sourcePageURL: candidate.sourcePageURL ?? snapshot.pageURL ?? episode.url)
+                            sourcePageURL: candidate.sourcePageURL ?? snapshot.pageURL ?? episode.url,
+                            titleIsVerified: historyEntry?.titleIsVerified == true)
                     }
                     previous = candidate
                 } else { previous = nil }
@@ -245,6 +262,65 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
             try await Task.sleep(for: delay)
         }
         throw ambiguous ? WebEpisodeDownloadError.ambiguous : WebEpisodeDownloadError.unavailable
+    }
+
+    private func historyFrames(_ entry: WebVideoHistoryEntry) -> [WKFrameInfo?] {
+        [nil] + frames.filter { frame in
+            guard let page = frame.requestURL, let referrer = entry.referrer else { return false }
+            return WebEpisodeList.matches(page, referrer)
+        }.map(Optional.init)
+    }
+
+    private func startHistoryVideo(_ entry: WebVideoHistoryEntry) async {
+        for frame in historyFrames(entry) {
+            guard !Task.isCancelled else { return }
+            _ = try? await webView.callAsyncJavaScript(#"""
+                const videos = Array.from(document.querySelectorAll('video')).filter(v => v.isConnected && !v.mediaKeys);
+                if (videos.length !== 1) return false;
+                const video = videos[0];
+                const tried = window.__souloHistoryPlaybackAttempts ??= new WeakSet();
+                if (!video.paused || tried.has(video)) return false;
+                tried.add(video);
+                video.muted = true;
+                video.playsInline = true;
+                void video.play().catch(() => {});
+                return true;
+                """#, arguments: [:], in: frame, contentWorld: .defaultClient)
+        }
+    }
+
+    private func historyCandidates(_ entry: WebVideoHistoryEntry, in snapshot: WebResourceSnapshot,
+                                   preferred: [WebMediaResource]) async -> [WebMediaResource] {
+        guard let page = snapshot.pageURL, WebEpisodeList.matches(page, entry.sourcePage) else { return [] }
+        let identity = WebVideoHistoryEntry.mediaIdentity(entry.mediaURL)
+        var seen = Set<URL>()
+        let exact = (preferred + snapshot.videos).filter {
+            $0.delivery != .dash && $0.url != entry.mediaURL && WebVideoHistoryEntry.webURL($0.url) != nil
+                && WebVideoHistoryEntry.mediaIdentity($0.url) == identity && seen.insert($0.url).inserted
+        }
+        if !exact.isEmpty { return exact }
+        // A different CDN path needs stronger evidence than a URL on the same page.
+        guard preferred.count == 1, let candidate = preferred.first, candidate.url != entry.mediaURL,
+              WebVideoHistoryEntry.webURL(candidate.url) != nil, entry.duration.isFinite, entry.duration > 0 else { return [] }
+        if entry.episodePage == nil {
+            guard entry.titleIsVerified == true,
+                  let title = await WebVideoTitle.resolve(in: webView, page: page),
+                  title.localizedCaseInsensitiveCompare(entry.title) == .orderedSame else { return [] }
+        }
+        for frame in historyFrames(entry) {
+            let duration = try? await webView.callAsyncJavaScript(#"""
+                const videos = Array.from(document.querySelectorAll('video')).filter(v => !v.mediaKeys);
+                if (videos.length !== 1) return null;
+                const v = videos[0];
+                const controller = [window.hls, ...(Array.isArray(window.Artplayer?.instances)
+                    ? window.Artplayer.instances.map(p => p.hls) : [])].find(h => h?.media === v);
+                const playlistURL = controller?.levels?.[controller.currentLevel]?.details?.url ?? controller?.url;
+                if (![v.currentSrc, v.src, playlistURL].includes(url)) return null;
+                return Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null;
+                """#, arguments: ["url": candidate.url.absoluteString], in: frame, contentWorld: .page) as? Double
+            if let duration, abs(duration - entry.duration) <= 3 { return [candidate] }
+        }
+        return []
     }
 
     func invalidate() {
@@ -285,6 +361,11 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
         // Loading an iframe is necessary for embedded players. A committed
         // document cannot replace this resolver with an advertising landing page.
         if action.targetFrame?.isMainFrame == true, committed { decisionHandler(.cancel); return }
+        if action.targetFrame?.isMainFrame == true, let historyEntry,
+           !WebEpisodeList.matches(url, historyEntry.sourcePage) {
+            navigationError = WebEpisodeDownloadError.unavailable
+            decisionHandler(.cancel); return
+        }
         decisionHandler(.allow)
     }
 }

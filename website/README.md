@@ -6,9 +6,9 @@
 
 ## 页面与设计
 
-- `index.html`：产品首页，导航包含搜索源、影视导航、资源搜索、阅读导航、音乐资源、股票导航与在线工具；支持中英文切换。
+- `index.html`：产品首页，导航包含自定义市场、影视导航、资源搜索、阅读导航、音乐资源和股票导航；支持中英文切换。
 - `sources.html`：85 个搜索模板、9 个分类，支持分类筛选、搜索及单项 / 分类 / 当前结果复制。
-- `movies.html`：71 个影视网站、11 个分类，支持筛选、搜索和浏览器本地收藏。
+- `movies.html`：70 个影视网站、11 个分类，支持筛选、搜索和浏览器本地收藏。
 - `resources.html`：合并磁力与网盘搜索，包含 49 个去重入口与 8 个分类。原 `magnets.html`、`pans.html` 会转到资源搜索，已有收藏可以继续使用。
 - `stocks.html`：牛盘盘、行情图表与公共数据，共 19 个入口，支持分类、搜索与本地收藏。
 - `reading.html`：iBooks、SoBooks 等 10 个电子书资源、找书搜索与阅读工具；支持搜索、分类和本地收藏。
@@ -22,6 +22,15 @@
 更新原始插画后，先运行 `python3 scripts/optimize_website_images.py`，再运行网站生成器；可用 `python3 scripts/optimize_website_images.py --check` 检查网页图片是否同步。原 App 图片不修改。
 
 `favicon.svg` 内嵌原 App 图标的缩小版本，通过 SVG clipPath 形成透明圆角。八个页面均加载百度统计代码。
+
+## 自定义市场与审核页
+
+- `custom-market.html` 由 `scripts/templates/custom-market.html` 生成，复用扩展目录的导航、卡片和中英文切换。它是目前唯一在浏览器里读取接口的页面：`custom-market.js` 请求 `https://api2.dkluge.com/api/soulo/custom-market/v1/works`，只展示已审核上架的作品。接口失败时显示重试，禁用 JavaScript 时显示说明。作品文字一律用 `textContent` 写入；「在 Soulo 中安装」只会为 UUID 和正整数版本号生成 `soulo://custom-market/work/<id>?version=<n>`。
+- 页面只在从 `localhost` 或 `127.0.0.1` 打开时才接受 `?api=http://127.0.0.1:<port>/api/soulo/custom-market/v1` 覆盖接口地址，线上页面忽略这个参数。
+- `market-admin.html` 是管理员审核页，带 `noindex`，不在导航、站点地图和 `check_website.py` 的页面列表中。它用现有的 `/api/auth/login` 登录。访问令牌保存在当前标签页的会话存储，刷新时通过服务端验证，退出或失效时清理。可以查看待审、已上架、已退回和已下架版本，打开试搜，对比已上架版本，通过、退回和下架。
+- 自定义市场是官网主导航的首项。市场中的「搜索平台」和「浏览器扩展」提供分类入口，原目录地址可继续用于旧链接。市场页列在站点地图和站点摘要中。
+- 扫码使用作品的 HTTPS 通用链接。站点的 HTTPS Nginx 配置需要加载 `scripts/nginx/custom-market-work.conf`，为浏览器提供作品详情的网页入口。
+- `upload.sh` 会检查审核页、扫码代码等市场静态资源。
 
 ## 更新目录
 
@@ -76,4 +85,4 @@ node scripts/tests/website_browser_checks.cjs
 
 2026-11-02 的链接检查、修正地址与暂缓收录的原始条目保存在 `docs/website-link-audit-2026-11-02.json`。访问限制不等同于网站永久失效；重新加入前应复核实际内容，不把验证码或未完成加载的页面算作通过。
 
-顶部七个入口采用本地 SVG 图标；在线工具直接链接 `https://www.dkluge.com/zh/bag`。`navigation.js` 在 1080px 及以下提供目录开合、Escape、外侧点击和响应式恢复；禁用 JavaScript 时直接显示链接列表。新页面与顶部导航均须通过 `scripts/tests/website_browser_checks.cjs` 的浏览器检查。
+顶部六个目录入口使用本地 SVG 图标，在线工具链接位于页脚。`navigation.js` 在 1080px 及以下提供目录开合、Escape、外侧点击和响应式恢复；禁用 JavaScript 时直接显示链接列表。新页面与顶部导航均须通过 `scripts/tests/website_browser_checks.cjs` 的浏览器检查。

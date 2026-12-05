@@ -5,6 +5,7 @@ import Foundation
     static let shared = WebsiteZoomStore()
     static let sitesKey = "browser.websiteZoom.sites"
     static let enabledKey = "browser.websiteZoom.enabled"
+    static let step = 0.05
     @Published private(set) var sites: [String: Double]
     @Published var isEnabled: Bool {
         didSet { if isEnabled != oldValue { defaults.set(isEnabled, forKey: Self.enabledKey) } }
@@ -33,7 +34,7 @@ import Foundation
 
     nonisolated static func normalized(_ zoom: Double) -> Double? {
         guard zoom.isFinite else { return nil }
-        return min(2, max(0.5, (zoom * 10).rounded() / 10))
+        return min(2, max(0.5, (zoom * 20).rounded() / 20))
     }
 
     func zoom(for url: URL?) -> Double {

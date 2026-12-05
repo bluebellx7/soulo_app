@@ -15,6 +15,22 @@ import (
 	"github.com/monkeyWie/goed2k/protocol"
 )
 
+func TestKadRetriesSoonAfterSkippedBootstrapLookup(t *testing.T) {
+	tracker := ed.NewDHTTracker(0, 8*time.Second)
+	defer tracker.Close()
+	now := time.Now()
+	j := job{request: request{Size: 1}}
+	j.searchKadSources(tracker, now)
+	deadline := now.Add(10 * time.Second)
+	if j.nextKadSearch != deadline {
+		t.Fatalf("lookup skipped during bootstrap should retry at %v, got %v", deadline, j.nextKadSearch)
+	}
+	j.searchKadSources(tracker, now.Add(time.Second))
+	if j.nextKadSearch != deadline {
+		t.Fatal("ticks inside the retry interval must leave the deadline unchanged")
+	}
+}
+
 func TestTransferPauseRestartVerifyAndShutdown(t *testing.T) {
 	// Local payload only: no public servers or third-party media are involved.
 	payload := bytes.Repeat([]byte("Soulo-verified-ed2k-"), 600000)
@@ -60,7 +76,7 @@ func TestTransferPauseRestartVerifyAndShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { engine.Lock(); _ = remove(req.ID, false); engine.Unlock() }()
-	paused, resumed, finished := false, false, false
+	paused, resumed, finished, connected := false, false, false, false
 	var last snapshot
 	lastLog := time.Now()
 	var progressAtPause int64
@@ -73,6 +89,7 @@ func TestTransferPauseRestartVerifyAndShutdown(t *testing.T) {
 		if len(rows) > 0 {
 			row := rows[0]
 			last = row
+			connected = connected || row.Connections > 0
 			if time.Since(lastLog) > 3*time.Second {
 				t.Logf("progress %+v", row)
 				lastLog = time.Now()
@@ -115,8 +132,8 @@ func TestTransferPauseRestartVerifyAndShutdown(t *testing.T) {
 		}
 		time.Sleep(8 * time.Millisecond)
 	}
-	if !paused || !resumed || !finished {
-		t.Fatalf("pause=%v resumed=%v finished=%v last=%+v", paused, resumed, finished, last)
+	if !paused || !resumed || !finished || !connected {
+		t.Fatalf("pause=%v resumed=%v finished=%v connected=%v last=%+v", paused, resumed, finished, connected, last)
 	}
 	actual, err := os.ReadFile(req.Path)
 	if err != nil {

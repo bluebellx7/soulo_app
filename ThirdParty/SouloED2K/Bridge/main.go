@@ -41,13 +41,14 @@ type request struct {
 	DisableDiscovery bool     `json:"disableDiscovery"`
 }
 type snapshot struct {
-	ID    string `json:"id"`
-	Done  int64  `json:"done"`
-	Total int64  `json:"total"`
-	Speed int    `json:"speed"`
-	Peers int    `json:"peers"`
-	State string `json:"state"`
-	Error string `json:"error"`
+	ID          string `json:"id"`
+	Done        int64  `json:"done"`
+	Total       int64  `json:"total"`
+	Speed       int    `json:"speed"`
+	Peers       int    `json:"peers"`
+	Connections int    `json:"connections"`
+	State       string `json:"state"`
+	Error       string `json:"error"`
 }
 type result struct {
 	Error string     `json:"error,omitempty"`
@@ -66,7 +67,7 @@ type job struct {
 	verifying      bool
 	verified       bool
 	lastCheckpoint time.Time
-	lastSources    time.Time
+	nextKadSearch  time.Time
 	errorText      string
 	cancel         context.CancelFunc
 }
@@ -369,7 +370,8 @@ func poll() []snapshot {
 	rows := make([]snapshot, 0, len(engine.jobs))
 	for _, j := range engine.jobs {
 		s := j.handle.GetStatus()
-		row := snapshot{ID: j.ID, Done: s.TotalDone, Total: j.Size, Speed: s.DownloadRate, Peers: s.NumPeers, State: string(s.State), Error: j.errorText}
+		row := snapshot{ID: j.ID, Done: s.TotalDone, Total: j.Size, Speed: s.DownloadRate, Peers: s.NumPeers,
+			Connections: s.ConnectedPeers, State: string(s.State), Error: j.errorText}
 		if j.verified {
 			row.State = "FINISHED"
 		} else if j.verifying {
@@ -499,6 +501,30 @@ type sourceResult struct {
 
 var sourceResults = make(chan sourceResult, 64)
 
+func (j *job) searchKadSources(tracker *ed.DHTTracker, now time.Time) {
+	if now.Before(j.nextKadSearch) || j.handle.IsFinished() {
+		return
+	}
+	started := tracker.SearchSources(j.handle.GetHash(), j.Size, func(entries []kad.SearchEntry) {
+		peers := make([]protocol.Endpoint, 0, len(entries))
+		for _, entry := range entries {
+			if peer, ok := entry.SourceEndpoint(); ok && peer.Defined() {
+				peers = append(peers, peer)
+			}
+		}
+		select {
+		case sourceResults <- sourceResult{job: j, peers: peers}:
+		default:
+		}
+	})
+	if started {
+		j.nextKadSearch = now.Add(time.Minute)
+	} else {
+		// Bootstrap can finish asynchronously after a lookup was skipped.
+		j.nextKadSearch = now.Add(10 * time.Second)
+	}
+}
+
 func tick(ctx context.Context, client *ed.Client) {
 	timer := time.NewTicker(10 * time.Millisecond)
 	defer timer.Stop()
@@ -534,23 +560,7 @@ func tick(ctx context.Context, client *ed.Client) {
 		client.Session().SecondTick(ed.CurrentTime(), elapsed)
 		if engine.dht != nil {
 			for _, j := range engine.jobs {
-				if time.Since(j.lastSources) < time.Minute {
-					continue
-				}
-				j.lastSources = time.Now()
-				current := j
-				engine.dht.SearchSources(j.handle.GetHash(), j.Size, func(entries []kad.SearchEntry) {
-					peers := make([]protocol.Endpoint, 0, len(entries))
-					for _, entry := range entries {
-						if peer, ok := entry.SourceEndpoint(); ok && peer.Defined() {
-							peers = append(peers, peer)
-						}
-					}
-					select {
-					case sourceResults <- sourceResult{job: current, peers: peers}:
-					default:
-					}
-				})
+				j.searchKadSources(engine.dht, now)
 			}
 		}
 		engine.Unlock()

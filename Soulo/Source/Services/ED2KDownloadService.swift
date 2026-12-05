@@ -1,17 +1,18 @@
 import Combine
 import Foundation
 import SouloED2K
+import UIKit
 
 private struct ED2KEngineResponse: Decodable {
     var error: String?
     var items: [ED2KSnapshot]?
 }
-struct ED2KSnapshot: Decodable {
+struct ED2KSnapshot: Decodable, Equatable {
     let id: UUID
     let done: Int64
     let total: Int64
     let speed: Int64
-    let peers: Int
+    let connections: Int
     let state: String
     let error: String
 }
@@ -48,12 +49,15 @@ final class ED2KDownloadService: ObservableObject {
     private let worker = ED2KEngineWorker()
     private let manager = DownloadManagerService.shared
     private let root: URL
+    private let activeLimit = 3
     private var active = Set<UUID>()
+    private var systemPaused = Set<UUID>()
     private var generations: [UUID: UUID] = [:]
     private var operations: [UUID: Task<Void, Never>] = [:]
     private var pollTask: Task<Void, Never>?
     private var pendingCheckpoints = 0
     var hasWork: Bool { !active.isEmpty || pendingCheckpoints > 0 }
+    var hasSystemPausedTasks: Bool { !systemPaused.isEmpty }
 
     private init() {
         root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -83,11 +87,12 @@ final class ED2KDownloadService: ObservableObject {
     private func start(_ id: UUID) async throws {
         guard !active.contains(id), let item = manager.downloads.first(where: { $0.id == id && $0.transport == .ed2k }),
               item.status != .finished else { return }
-        guard active.count < 3 else { throw TorrentTaskError.limit }
+        guard active.count < activeLimit else { throw TorrentTaskError.limit }
         guard case .ed2k(let link) = try PeerDownloadLink.parse(item.sourceURLString) else { throw TorrentTaskError.invalid }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         let generation = UUID(); generations[id] = generation
+        systemPaused.remove(id)
         active.insert(id); manager.markResumed(id: id)
         await operations[id]?.value
         guard generations[id] == generation, active.contains(id) else { return }
@@ -101,29 +106,45 @@ final class ED2KDownloadService: ObservableObject {
             beginPolling()
             TorrentBackgroundCoordinator.shared.userStartedWork()
         } catch {
-            if generations[id] == generation { active.remove(id); manager.markFailed(id: id, error: error) }
+            guard generations[id] == generation else { return }
+            active.remove(id)
+            manager.markFailed(id: id, error: error)
             throw error
         }
     }
     func resume(_ id: UUID) {
+        systemPaused.remove(id)
+        scheduleResume(id, system: false)
+    }
+    func resumeSystemPausedTasks() {
+        for id in systemPaused { scheduleResume(id, system: true) }
+    }
+    private func scheduleResume(_ id: UUID, system: Bool) {
         Task {
+            if system {
+                guard UIApplication.shared.applicationState == .active, active.count < activeLimit,
+                      systemPaused.remove(id) != nil else { return }
+            }
             do { try await start(id) }
             catch { manager.markResumed(id: id); manager.markFailed(id: id, error: error) }
         }
     }
     func pause(_ id: UUID) {
+        systemPaused.remove(id)
         generations[id] = UUID(); active.remove(id)
         manager.markPaused(id: id)
         checkpoint(id, remove: false, deleteFile: nil)
     }
     func remove(_ id: UUID, deleteFiles: Bool) {
         let file = manager.downloads.first { $0.id == id }?.localURL
+        systemPaused.remove(id)
         generations[id] = UUID(); active.remove(id); snapshots.removeValue(forKey: id)
         checkpoint(id, remove: true, deleteFile: deleteFiles ? file : nil)
     }
     @discardableResult
     private func checkpoint(_ id: UUID, remove: Bool, deleteFile: URL?) -> Task<Void, Never> {
         let previous = operations[id]
+        let generation = generations[id]
         pendingCheckpoints += 1
         let work = Task { [self] in
             defer {
@@ -132,7 +153,12 @@ final class ED2KDownloadService: ObservableObject {
             }
             await previous?.value
             do { _ = try await worker.call(["action": remove ? "remove" : "pause", "id": id.uuidString]) }
-            catch { manager.markResumed(id: id); manager.markFailed(id: id, error: error) }
+            catch {
+                if generations[id] == generation {
+                    systemPaused.remove(id)
+                    manager.markFailed(id: id, error: error, includingPaused: true)
+                }
+            }
             if remove {
                 try? FileManager.default.removeItem(at: resumeURL(id))
                 if let deleteFile {
@@ -146,7 +172,10 @@ final class ED2KDownloadService: ObservableObject {
     }
     func suspendAll() async {
         let ids = Array(active)
-        for id in ids { pause(id) }
+        for id in ids {
+            pause(id)
+            systemPaused.insert(id)
+        }
         let work = ids.compactMap { operations[$0] }
         for task in work { await task.value }
     }
@@ -156,10 +185,11 @@ final class ED2KDownloadService: ObservableObject {
             guard let self else { return }
             defer { pollTask = nil }
             while !Task.isCancelled && !active.isEmpty {
+                let requestedGenerations = generations
                 do {
                     let rows = try await worker.call(["action": "poll"])
-                    for row in rows where active.contains(row.id) {
-                        snapshots[row.id] = row
+                    for row in rows where active.contains(row.id) && generations[row.id] == requestedGenerations[row.id] {
+                        if snapshots[row.id] != row { snapshots[row.id] = row }
                         if row.state != "LOADING_RESUME_DATA" {
                             manager.updateProgress(id: row.id, completed: row.done, total: row.total)
                         }
@@ -175,7 +205,7 @@ final class ED2KDownloadService: ObservableObject {
                     }
                     TorrentBackgroundCoordinator.shared.workChanged()
                 } catch {
-                    let ids = Array(active)
+                    let ids = active.filter { generations[$0] == requestedGenerations[$0] }
                     for id in ids {
                         pause(id); manager.markResumed(id: id); manager.markFailed(id: id, error: error)
                     }

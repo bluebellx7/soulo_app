@@ -8,8 +8,8 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" sizes="any" href="favicon.svg?v=20261030" />
-    <link rel="stylesheet" href="market-admin.css?v=9a317e98" />
-    <script src="market-admin.js?v=386ae61f" defer></script>
+    <link rel="stylesheet" href="market-admin.css?v=f6521fd2" />
+    <script src="market-admin.js?v=7a04d110" defer></script>
   </head>
   <body class="market-admin">
     <header class="admin-bar">
@@ -38,15 +38,6 @@
           <button role="tab" type="button" data-status="reports" aria-selected="false">举报处理</button>
         </div>
         <div class="admin-filters" id="admin-filters">
-          <select id="admin-module" aria-label="筛选分类">
-            <option value="all">全部分类</option>
-            <option value="home">首页</option>
-            <option value="newTab">新标签页</option>
-            <option value="widget">小组件</option>
-            <option value="platform">搜索平台</option>
-            <option value="script">用户脚本</option>
-            <option value="webExtension">浏览器扩展</option>
-          </select>
           <input id="admin-search" type="search" placeholder="搜索名称、作者或域名" aria-label="搜索作品" />
         </div>
         <details class="admin-settings">
@@ -56,6 +47,15 @@
             <label class="admin-toggle"><input type="checkbox" id="toggle-webExtension" /> 浏览器扩展</label>
           </div>
         </details>
+        <div class="admin-categories" id="admin-module" role="group" aria-label="筛选分类">
+          <button type="button" data-module="all" aria-pressed="true">全部分类</button>
+          <button type="button" data-module="home" aria-pressed="false">首页</button>
+          <button type="button" data-module="newTab" aria-pressed="false">新标签页</button>
+          <button type="button" data-module="widget" aria-pressed="false">小组件</button>
+          <button type="button" data-module="platform" aria-pressed="false">搜索平台</button>
+          <button type="button" data-module="script" aria-pressed="false">用户脚本</button>
+          <button type="button" data-module="webExtension" aria-pressed="false">浏览器扩展</button>
+        </div>
       </div>
       <div class="admin-layout">
         <div class="admin-queue-wrap">
@@ -66,6 +66,7 @@
         <section class="admin-detail" id="admin-detail" aria-live="polite" tabindex="-1"></section>
       </div>
     </main>
+    <dialog class="admin-editor" id="admin-editor" aria-labelledby="admin-editor-title"></dialog>
     <p class="admin-status" id="admin-status" role="status" aria-live="polite" tabindex="-1"></p>
   </body>
 </html>

@@ -9,7 +9,7 @@ struct BatchImportView: View {
     @State private var importResult: String? = nil
     @State private var importSucceeded = false
     @State private var isImporting = false
-    @State private var showFilmExample = false
+    @State private var showsMarketExamples = false
     @State private var showJSONExample = false
     @State private var replacesAll = false
     @State private var pendingReplacement: PlatformImportDocument?
@@ -29,7 +29,6 @@ struct BatchImportView: View {
     }
 
     @State private var selection: GroupSelection = .newGroup
-    private let filmImportURL = URL(string: "https://soulo.dkluge.com/sources.html")
 
     var body: some View {
         NavigationStack {
@@ -112,10 +111,8 @@ struct BatchImportView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showFilmExample) {
-                if let filmImportURL {
-                    BatchImportExampleWebView(url: filmImportURL)
-                }
+            .sheet(isPresented: $showsMarketExamples) {
+                BatchImportExampleWebView(url: CustomMarketConfiguration.websiteURL(for: .platform))
             }
         }
     }
@@ -124,7 +121,7 @@ struct BatchImportView: View {
         HStack(spacing: 12) {
             Button {
                 focusedField = nil
-                showFilmExample = true
+                showsMarketExamples = true
             } label: {
                 shortcutLabel(LanguageManager.shared.localizedString("example"), icon: "list.bullet.rectangle")
             }

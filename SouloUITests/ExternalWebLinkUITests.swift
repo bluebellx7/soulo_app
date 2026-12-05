@@ -2,7 +2,8 @@ import XCTest
 
 final class ExternalWebLinkUITests: XCTestCase {
     @MainActor
-    private func launchFixture(_ url: URL, promptEnabled: Bool = true) throws -> XCUIApplication {
+    private func launchFixture(_ url: URL, promptEnabled: Bool = true,
+                               linkOpeningMode: String = "website") throws -> XCUIApplication {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
         addUIInterruptionMonitor(withDescription: "Fixture deep link and clipboard permission") { alert in
@@ -23,6 +24,7 @@ final class ExternalWebLinkUITests: XCTestCase {
             "-ad_block_enabled", "YES",
             "-ad_block_confirm_cross_domain", "NO", "-icloud_sync_enabled", "NO",
             "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-is_incognito", "NO",
+            "-restore_last_page_on_launch", "NO", "-browser_link_opening_mode", linkOpeningMode,
             "-soulo_external_navigation_prompt_enabled", promptEnabled ? "YES" : "NO"]
         app.launch()
         var route = URLComponents()
@@ -31,6 +33,47 @@ final class ExternalWebLinkUITests: XCTestCase {
         route.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
         app.open(try XCTUnwrap(route.url))
         return app
+    }
+
+    @MainActor
+    func testLinkOpeningSettingHonorsOrOverridesThePageTarget() async throws {
+        let page = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <body style="font:20px system-ui">
+        <h1>Source page</h1>
+        <p><a href="/link-opening-destination.html">Same tab link</a></p>
+        <p><a href="/link-opening-destination.html" target="_blank" rel="noopener">New tab link</a></p>
+        <p><a href="#section">Page anchor</a></p>
+        <p id="section">This section</p></body>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/link-opening-fixture.html": Data(page.utf8),
+            "/link-opening-destination.html": Data("<h1>Destination page</h1>".utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+
+        let scenarios = [("website", "Same tab link", 0), ("website", "New tab link", 1),
+                         ("currentTab", "New tab link", 0), ("newTab", "Same tab link", 1)]
+        for (mode, link, addedTabs) in scenarios {
+            let app = try launchFixture(root.appendingPathComponent("link-opening-fixture.html"), linkOpeningMode: mode)
+            defer { app.terminate() }
+            continueAfterFailure = false
+            XCTAssertTrue(app.webViews.staticTexts["Source page"].waitForExistence(timeout: 25),
+                "\(mode) fixture requests: \(server.receivedRequests.map(\.path)); \(app.debugDescription)")
+            let tabs = app.buttons["browser.tabs"]
+            XCTAssertTrue(tabs.waitForExistence(timeout: 20))
+            let initialCount = try XCTUnwrap(tabs.label.split(separator: " ").first.flatMap { Int($0) })
+            if mode == "newTab" {
+                let anchor = app.webViews.links["Page anchor"]
+                XCTAssertTrue(anchor.waitForExistence(timeout: 10))
+                anchor.tap()
+                XCTAssertEqual(tabs.label, "\(initialCount) Tabs")
+            }
+            let destination = app.webViews.links[link]
+            XCTAssertTrue(destination.waitForExistence(timeout: 10), app.debugDescription)
+            destination.tap()
+            XCTAssertTrue(app.webViews.staticTexts["Destination page"].waitForExistence(timeout: 10), mode)
+            XCTAssertEqual(tabs.label, "\(initialCount + addedTabs) Tabs", mode)
+        }
     }
 
     @MainActor
@@ -76,7 +119,7 @@ final class ExternalWebLinkUITests: XCTestCase {
             "/oauth.html": Data(popup.utf8)])
         let root = try await server.start()
         defer { server.stop() }
-        let app = try launchFixture(root.appendingPathComponent("page.html"))
+        let app = try launchFixture(root.appendingPathComponent("page.html"), linkOpeningMode: "currentTab")
         defer { app.terminate() }
         let open = app.webViews.buttons["Open sign in popup"]
         XCTAssertTrue(open.waitForExistence(timeout: 20))

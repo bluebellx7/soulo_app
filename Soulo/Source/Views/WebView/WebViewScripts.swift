@@ -1,6 +1,85 @@
 import Foundation
 
 enum WebViewScripts {
+    // Viewport-height sites can scroll inside an element without moving WKWebView's
+    // native scroll view. https://bpzhe5.com/
+    static let nestedPageScroll = """
+    (() => {
+        if (!/^https?:$/.test(location.protocol)) return;
+        const options = {capture: true, passive: true};
+        let gesture;
+        function pageScroller(path) {
+            const elements = path.filter(node => node instanceof HTMLElement);
+            if (elements.some(node => node.matches('dialog,[role=dialog],[aria-modal=true]'))) return;
+            return elements.find(node => {
+                if (node === document.scrollingElement || node === document.documentElement || node === document.body) return false;
+                const height = node.clientHeight;
+                if (node.scrollHeight - height <= Math.max(180, height * 0.35)) return false;
+                const box = node.getBoundingClientRect();
+                if (box.height < innerHeight * 0.55 || box.width < innerWidth * 0.55) return false;
+                return ['auto', 'scroll', 'overlay'].includes(getComputedStyle(node).overflowY);
+            });
+        }
+        addEventListener('touchstart', event => {
+            if (!event.isTrusted) return;
+            gesture = undefined;
+            if (event.touches.length !== 1) return;
+            const scroller = pageScroller(event.composedPath());
+            if (!scroller) return;
+            const point = event.touches[0];
+            gesture = {scroller, x: point.clientX, y: point.clientY, offset: scroller.scrollTop,
+                delta: 0, moved: false, until: Infinity};
+        }, options);
+        addEventListener('touchmove', event => {
+            if (!gesture || !event.isTrusted) return;
+            if (event.touches.length !== 1) { gesture = undefined; return; }
+            const point = event.touches[0];
+            const dx = Math.abs(point.clientX - gesture.x), dy = Math.abs(point.clientY - gesture.y);
+            if (!gesture.moved && dx >= 12 && dx > dy * 1.2) { gesture = undefined; return; }
+            if (dy >= 8 && dy > dx * 1.2) gesture.moved = true;
+        }, options);
+        const finish = event => {
+            if (!gesture || !event.isTrusted) return;
+            if (gesture.moved) gesture.until = performance.now() + 700;
+            else gesture = undefined;
+        };
+        addEventListener('touchend', finish, options);
+        addEventListener('touchcancel', finish, options);
+        addEventListener('wheel', event => {
+            if (!event.isTrusted) return;
+            if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+                if (gesture?.wheel) gesture = undefined;
+                return;
+            }
+            const now = performance.now(), path = event.composedPath();
+            if (!gesture?.wheel || now > gesture.until || !path.includes(gesture.scroller)) {
+                const scroller = pageScroller(path);
+                gesture = scroller ? {scroller, offset: scroller.scrollTop, delta: 0, moved: true, wheel: true} : undefined;
+            }
+            if (gesture) gesture.until = now + 700;
+        }, options);
+        addEventListener('pagehide', () => { gesture = undefined; });
+        addEventListener('scroll', event => {
+            if (!gesture || !event.isTrusted || event.target !== gesture.scroller) return;
+            if (performance.now() > gesture.until) { gesture = undefined; return; }
+            if (!gesture.moved) return;
+            const offset = gesture.scroller.scrollTop;
+            const delta = offset - gesture.offset;
+            gesture.offset = offset;
+            if (delta === 0) return;
+            if (gesture.delta * delta < 0) gesture.delta = 0;
+            gesture.delta += delta;
+            let compact;
+            if (delta < 0 && (offset <= 72 || gesture.delta <= -40)) compact = false;
+            else if (offset > 120 && gesture.delta >= 56) compact = true;
+            if (compact === undefined || compact === gesture.reported) return;
+            gesture.reported = compact;
+            gesture.delta = 0;
+            window.webkit?.messageHandlers?.souloNestedPageScroll?.postMessage({compact});
+        }, options);
+    })();
+    """
+
     // A generic page tap should neither write to the clipboard nor open WebKit's
     // paste confirmation. Explicit paste controls still use WebKit's permission check.
     static let clipboardProtection = #"""
@@ -147,9 +226,10 @@ enum WebViewScripts {
     /// which can make the root document wider than the visible viewport. Keep
     /// the rendered page pinned to the device width while allowing all page
     /// content (text, images, controls, and spacing) to scale together.
-    static func compensatePageZoomWidth(scale: CGFloat) -> String {
+    static func compensatePageZoomWidth(scale: CGFloat, nativeZoom: CGFloat = 1) -> String {
         let normalizedScale = min(max(scale, 0.5), 2)
         let scaleLiteral = String(format: "%.5f", Double(normalizedScale))
+        let nativeZoomLiteral = String(format: "%.5f", Double(min(max(nativeZoom, 0.5), 2)))
         return """
         (function() {
             var root = document.documentElement;
@@ -170,7 +250,8 @@ enum WebViewScripts {
                     zoom: root.style.getPropertyValue('zoom'),
                     zoomPriority: root.style.getPropertyPriority('zoom'),
                     originalZoom: parseFloat(getComputedStyle(root).zoom) || 1,
-                    reflowZoom: false
+                    reflowZoom: false,
+                    adjustedBoxes: new Map()
                 };
                 window[stateKey] = state;
             }
@@ -180,33 +261,90 @@ enum WebViewScripts {
                 else root.style.removeProperty(property);
             }
 
+            for (var [box, properties] of state.adjustedBoxes) {
+                for (var [property, value, priority] of properties) {
+                    if (value) box.style.setProperty(property, value, priority);
+                    else box.style.removeProperty(property);
+                }
+            }
+            state.adjustedBoxes.clear();
+            restore('width', state.width, state.widthPriority);
+            restore('min-width', state.minWidth, state.minWidthPriority);
+            restore('max-width', state.maxWidth, state.maxWidthPriority);
+            restore('zoom', state.zoom, state.zoomPriority);
+
             if (Math.abs(scale - 1) < 0.001) {
-                restore('width', state.width, state.widthPriority);
-                restore('min-width', state.minWidth, state.minWidthPriority);
-                restore('max-width', state.maxWidth, state.maxWidthPriority);
-                restore('zoom', state.zoom, state.zoomPriority);
                 delete window[stateKey];
                 return false;
             }
 
-            // Native pageZoom scales fixed reading layers without updating
-            // their containing viewport, leaving a white strip below them.
-            // Reflow these text readers with CSS zoom. Ordinary documents and
-            // video pages retain the existing WebKit zoom path.
-            if (!state.reflowZoom && document.body) {
-                var node = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-                for (; node && node !== root; node = node.parentElement) {
-                    var rect = node.getBoundingClientRect();
-                    if (getComputedStyle(node).position === 'fixed' && rect.width >= innerWidth * 0.8
-                        && rect.height >= innerHeight * 0.8 && (node.innerText || '').length > 200
-                        && !node.querySelector('video')) { state.reflowZoom = true; break; }
+            // A viewport-sized scroll shell can already be clipped when a saved
+            // native zoom is restored. Test both its current CSS viewport and
+            // the unscaled footprint before choosing the renderer.
+            var viewportBoxes = new Set();
+            if (document.body) {
+                var viewportWidth = innerWidth;
+                var viewportHeight = innerHeight;
+                var startupFactor = \(nativeZoomLiteral);
+                var matchesDimension = function(value, size) {
+                    return value >= size * 0.85 && value <= size * 1.15;
+                };
+                var matches = function(rect, width, height) {
+                    return Math.abs(rect.left) <= width * 0.12 && Math.abs(rect.top) <= height * 0.15
+                        && (matchesDimension(rect.width, width) || matchesDimension(rect.width, width * startupFactor))
+                        && (matchesDimension(rect.height, height) || matchesDimension(rect.height, height * startupFactor));
+                };
+                var visited = new Set();
+                var samples = [[0.25, 0.3], [0.5, 0.5], [0.72, 0.68]];
+                for (var point of samples) {
+                    var hits = document.elementsFromPoint(viewportWidth * point[0], viewportHeight * point[1]);
+                    for (var hit of hits) {
+                        for (var node = hit; node && node !== root && !visited.has(node); node = node.parentElement) {
+                            visited.add(node);
+                            if (!node.childElementCount || node.closest('dialog,[role="dialog"],[aria-modal="true"]')) continue;
+                            var rect = node.getBoundingClientRect();
+                            if (!matches(rect, viewportWidth, viewportHeight)) continue;
+                            // Keep the entire chain of viewport boxes, including bodies
+                            // capped by 100vw. Inner scroll panes with a header keep
+                            // their original flex sizing in the expanded shell.
+                            if (Math.abs(rect.left) <= 4 && Math.abs(rect.top) <= 4) viewportBoxes.add(node);
+                            if (state.reflowZoom || node === document.body) continue;
+                            var style = getComputedStyle(node);
+                            var fixedReader = style.position === 'fixed' && (node.innerText || '').length > 200;
+                            var scrollsWithinViewport = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
+                            if ((fixedReader || scrollsWithinViewport) && !node.querySelector('video')) {
+                                state.reflowZoom = true;
+                            }
+                        }
+                    }
                 }
             }
             if (state.reflowZoom) {
-                restore('width', state.width, state.widthPriority);
-                restore('min-width', state.minWidth, state.minWidthPriority);
-                restore('max-width', state.maxWidth, state.maxWidthPriority);
-                root.style.setProperty('zoom', String(scale * state.originalZoom), 'important');
+                var effectiveZoom = scale * state.originalZoom;
+                root.style.setProperty('zoom', String(effectiveZoom), 'important');
+                root.style.setProperty('width', '100vw', 'important');
+                root.style.setProperty('min-width', '0', 'important');
+                root.style.setProperty('max-width', 'none', 'important');
+                // Some WebKit builds keep vw/dvh in the original coordinate
+                // space under CSS zoom. Expand only boxes that occupied the
+                // viewport before zoom; leave the page's other sizing intact.
+                // WebKit versions report bounding rectangles in different
+                // coordinate spaces. Use the computed CSS width and zoom.
+                var renderedWidth = parseFloat(getComputedStyle(root).width) * effectiveZoom;
+                if (Math.abs(renderedWidth - innerWidth) > 3) {
+                    var inverse = (100 / effectiveZoom).toFixed(5);
+                    root.style.setProperty('width', inverse + 'vw', 'important');
+                    for (var shell of viewportBoxes) {
+                        var original = [];
+                        var patch = {width: '100%', 'max-width': 'none',
+                            height: inverse + 'dvh', 'min-height': inverse + 'dvh', 'max-height': 'none'};
+                        for (var name in patch) {
+                            original.push([name, shell.style.getPropertyValue(name), shell.style.getPropertyPriority(name)]);
+                            shell.style.setProperty(name, patch[name], 'important');
+                        }
+                        state.adjustedBoxes.set(shell, original);
+                    }
+                }
                 return true;
             }
             root.style.setProperty('width', (100 / scale).toFixed(5) + '%', 'important');

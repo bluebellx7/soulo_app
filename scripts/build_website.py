@@ -11,10 +11,6 @@ from urllib.parse import quote, urljoin, urlparse
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / 'website'
 BASE = 'https://soulo.dkluge.com/'
-# The custom market page is deployed but not announced while this is False: no navigation link, noindex,
-# and no sitemap or llms.txt entry. Set it to True, add the page to website/sitemap.xml, website/llms.txt and
-# website/llms-full.txt (see website/README.md), then rebuild to publish it.
-CUSTOM_MARKET_PUBLIC = False
 ICONS = {
     'puzzle': '<path d="M9 3h6v4a3 3 0 1 1 4 4h2v10H3V11h4a3 3 0 1 0 2-4V3Z"/>',
     'store': '<path d="M4 9h16l-1.5-5h-13L4 9Z"/><path d="M5 9v11h14V9M9 20v-6h6v6"/>',
@@ -61,6 +57,7 @@ SOURCE_ICONS = {
     'so.m.jd.com': 'favicons/jd.com.png',
     'zh.z-library.sk': 'favicons/z-library.sk.png',
     'm.iqiyi.com': 'images/movie-icons/site-iqiyi-com.png',
+    'm.sogou.com': 'favicons/weixin.sogou.com.png',
     'v.qq.com': 'images/movie-icons/site-v-qq-com.png',
     'so.mgtv.com': 'images/movie-icons/site-mgtv-com.png',
 }
@@ -80,14 +77,10 @@ def jsonld(value):
 
 def navigation(page):
     template = (ROOT/'scripts/templates/navigation.html').read_text().strip()
-    for key, file in [('home', 'index.html'), ('sources', 'sources.html'), ('movies', 'movies.html'), ('resources', 'resources.html'), ('reading', 'reading.html'), ('music', 'music.html'), ('stocks', 'stocks.html'), ('extensions', 'extensions.html'), ('custom_market', 'custom-market.html')]:
+    for key, file in [('home', 'index.html'), ('custom_market', 'custom-market.html'), ('movies', 'movies.html'), ('resources', 'resources.html'), ('reading', 'reading.html'), ('music', 'music.html'), ('stocks', 'stocks.html')]:
         template = template.replace('{{'+key+'_current}}', ' aria-current="page"' if page == file else '')
-    for name in ['search', 'play', 'grid', 'book', 'headphones', 'chart', 'wrench', 'puzzle', 'store']:
+    for name in ['store', 'play', 'grid', 'book', 'headphones', 'chart']:
         template = template.replace('{{nav_'+name+'}}', icon(name))
-    if CUSTOM_MARKET_PUBLIC:
-        template = template.replace('<!-- custom-market-nav:start -->', '').replace('<!-- custom-market-nav:end -->', '')
-    else:
-        template = re.sub(r'<!-- custom-market-nav:start -->.*?<!-- custom-market-nav:end -->', '', template, flags=re.S)
     return template
 
 
@@ -117,7 +110,7 @@ def version_assets(html_text):
 
 def finish_page(html_text, page):
     footer = []
-    for key, name, href in [('sources', '搜索源', 'sources.html'), ('movies', '影视导航', 'movies.html'), ('resources', '资源搜索', 'resources.html'), ('reading', '阅读导航', 'reading.html'), ('music', '音乐资源', 'music.html'), ('stocks', '股票导航', 'stocks.html'), ('tools', '在线工具', 'https://www.dkluge.com/zh/bag'), ('privacy', '隐私政策', 'privacy.html'), ('support', '技术支持', 'https://www.dkluge.com/contact-us')]:
+    for key, name, href in [('customMarket', '自定义市场', 'custom-market.html'), ('movies', '影视导航', 'movies.html'), ('resources', '资源搜索', 'resources.html'), ('reading', '阅读导航', 'reading.html'), ('music', '音乐资源', 'music.html'), ('stocks', '股票导航', 'stocks.html'), ('tools', '在线工具', 'https://www.dkluge.com/zh/bag'), ('privacy', '隐私政策', 'privacy.html'), ('support', '技术支持', 'https://www.dkluge.com/contact-us')]:
         current = ' aria-current="page"' if href == page else ''
         external = ' target="_blank" rel="noopener noreferrer"' if key == 'tools' else ''
         footer.append(f'<a href="{href}" data-i18n="{key}"{current}{external}>{name}</a>')
@@ -248,12 +241,11 @@ def build_custom_market():
         {'@type': 'CollectionPage', '@id': BASE+'custom-market.html#webpage', 'url': BASE+'custom-market.html', 'name': 'Soulo 自定义市场', 'description': description, 'inLanguage': ['zh-CN', 'en'], 'isPartOf': {'@id': BASE+'#website'}},
         {'@type': 'BreadcrumbList', '@id': BASE+'custom-market.html#breadcrumb', 'itemListElement': [{'@type': 'ListItem', 'position': 1, 'name': 'Soulo', 'item': BASE}, {'@type': 'ListItem', 'position': 2, 'name': 'Soulo 自定义市场', 'item': BASE+'custom-market.html'}]}
     ]}
-    robots = 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1' if CUSTOM_MARKET_PUBLIC else 'noindex,nofollow'
     sources = json.loads((SITE/'sources.json').read_text())
     domains = sorted({urlparse(source['url']).netloc.removeprefix('www.') for source in sources['sources']})
     source_icons = {domain: path for domain in domains if (path := search_source_icon(domain))}
     category_icons = {category['id']: icon(category['icon']) for category in sources['categories']}
-    tokens = {'kind': 'custom-market', 'page_title': title, 'page_description': description, 'robots': robots,
+    tokens = {'kind': 'custom-market', 'page_title': title, 'page_description': description,
               'structured_data': jsonld(graph),
               'page_locales': jsonld({'zh': {'page.title': title, 'page.description': description}, 'en': {'page.title': title_en, 'page.description': description_en}, 'categories': {}}),
               'market_platform_icons': jsonld({'sources': source_icons, 'categories': category_icons}),
@@ -452,7 +444,10 @@ def main():
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     changed = []
-    for file, content in [('movies.html', build_movies()), ('extensions.html', build_extensions()), ('custom-market.html', build_custom_market()), ('resources.html', build_resources()), ('stocks.html', build_stocks()), ('magnets.html', build_directory_redirect('magnet', 'engine')), ('pans.html', build_directory_redirect('cloud', 'cloud-engine')), ('reading.html', build_content_directory('reading')), ('music.html', build_content_directory('music')), ('sources.html', build_sources()), ('index.html', build_existing_page('index.html')), ('privacy.html', build_existing_page('privacy.html'))]:
+    pages = [('movies.html', build_movies()), ('extensions.html', build_extensions()), ('custom-market.html', build_custom_market()), ('resources.html', build_resources()), ('stocks.html', build_stocks()), ('magnets.html', build_directory_redirect('magnet', 'engine')), ('pans.html', build_directory_redirect('cloud', 'cloud-engine')), ('reading.html', build_content_directory('reading')), ('music.html', build_content_directory('music')), ('sources.html', build_sources())]
+    pages.extend((file, build_existing_page(file)) for file in ('index.html', 'privacy.html', 'market-publish.html', 'market-submissions.html'))
+    pages.append(('market-admin.html', version_assets((SITE/'market-admin.html').read_text())))
+    for file, content in pages:
         target = SITE/file
         if not target.exists() or target.read_text() != content:
             changed.append(file)

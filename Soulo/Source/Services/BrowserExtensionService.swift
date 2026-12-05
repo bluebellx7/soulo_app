@@ -2,6 +2,7 @@ import Foundation
 import Darwin
 import Combine
 import CryptoKit
+import ImageIO
 import OSLog
 import UniformTypeIdentifiers
 import UIKit
@@ -273,6 +274,7 @@ struct BrowserExtensionInstallCandidate: Identifiable, Equatable {
 private struct BrowserExtensionStore: Codable {
     var userScripts: [UserScriptRecord]
     var webExtensions: [WebExtensionRecord]
+    var suppressedBuiltInNamespaces: Set<String>?
 }
 
 enum BrowserExtensionError: LocalizedError {
@@ -341,6 +343,8 @@ final class BrowserExtensionService: ObservableObject {
     @Published private(set) var userScriptErrors: [UUID: String] = [:]
     @Published private(set) var userScriptRuntimeErrors: [UUID: String] = [:]
     @Published private(set) var availableUserScriptUpdateVersions: [UUID: String] = [:]
+    private var suppressedBuiltInNamespaces: Set<String> = []
+    private let packagedExtensionIcons = NSCache<NSString, UIImage>()
     private var preparedExtensions: [UUID: WebExtensionInstallPreview] = [:]
     private var installingExtensionIDs: Set<UUID> = []
     private var installingExtensionPackageIdentities: Set<String> = []
@@ -395,6 +399,10 @@ final class BrowserExtensionService: ObservableObject {
 
     func userScript(id: UUID) -> UserScriptRecord? {
         userScripts.first { $0.id == id }
+    }
+
+    var isReaderScriptEnabled: Bool {
+        userScripts.contains { $0.isEnabled && $0.namespace == BuiltInUserScripts.readerNamespace }
     }
 
     func previewUserScriptUpdate(_ id: UUID) async throws -> UserScriptUpdatePreview? {
@@ -474,12 +482,15 @@ final class BrowserExtensionService: ObservableObject {
     @discardableResult
     func previewUserScript(from fileURL: URL, sourceURL: URL? = nil) throws -> UserScriptInstallPreview {
         let source = try Self.readUserScriptSource(from: fileURL)
-        let metadata = Self.parseMetadata(from: source)
-        try Self.validate(metadata: metadata)
+        return try previewUserScript(source: source, fallbackName: Self.fallbackName(for: fileURL), sourceURL: sourceURL)
+    }
+
+    func previewUserScript(source: String, fallbackName: String = "", sourceURL: URL? = nil) throws -> UserScriptInstallPreview {
+        let metadata = try Self.validateUserScriptSource(source, explicitPatterns: nil)
         return UserScriptInstallPreview(
             name: Self.resolvedUserScriptName(
                 metadata: metadata,
-                fallbackName: Self.fallbackName(for: fileURL)
+                fallbackName: fallbackName
             ),
             source: source,
             sourceURL: sourceURL,
@@ -497,6 +508,11 @@ final class BrowserExtensionService: ObservableObject {
             injectionTime: nil,
             sourceURL: sourceURL
         )
+    }
+
+    func installedScriptMatchingDownload(_ fileURL: URL) -> UserScriptRecord? {
+        guard let source = try? Self.readUserScriptSource(from: fileURL) else { return nil }
+        return userScripts.first { $0.source == source }
     }
 
     @discardableResult
@@ -600,7 +616,7 @@ final class BrowserExtensionService: ObservableObject {
             runInContexts: metadata.runInContexts,
             sourceURL: normalizedSourceURL ?? existingRecord?.sourceURL,
             storedValues: existingRecord?.storedValues ?? [:],
-            isBuiltIn: existingRecord?.isBuiltIn ?? false,
+            isBuiltIn: false,
             injectionTime: injectionTime ?? metadata.injectionTime,
             isEnabled: existingRecord?.isEnabled ?? true,
             installedAt: existingRecord?.installedAt ?? Date(),
@@ -608,12 +624,20 @@ final class BrowserExtensionService: ObservableObject {
         )
 
         let previousScripts = userScripts
+        let previousSuppression = suppressedBuiltInNamespaces
+        if existingRecord?.isBuiltIn == true, let namespace = existingRecord?.namespace {
+            suppressedBuiltInNamespaces.insert(namespace)
+        }
         if let index = userScripts.firstIndex(where: { $0.id == record.id }) {
             userScripts[index] = record
         } else {
             userScripts.insert(record, at: 0)
         }
-        do { try writeExtensionStore() } catch { userScripts = previousScripts; throw error }
+        do { try writeExtensionStore() } catch {
+            userScripts = previousScripts
+            suppressedBuiltInNamespaces = previousSuppression
+            throw error
+        }
         cancelRequirementResolution(record.id)
         userScriptErrors[record.id] = nil
         userScriptRuntimeErrors[record.id] = nil
@@ -638,11 +662,18 @@ final class BrowserExtensionService: ObservableObject {
     }
 
     func deleteUserScript(_ id: UUID) {
-        guard userScripts.first(where: { $0.id == id })?.isBuiltIn != true else { return }
+        guard let script = userScript(id: id) else { return }
         let previousScripts = userScripts
+        let previousSuppression = suppressedBuiltInNamespaces
+        if script.isBuiltIn == true, let namespace = script.namespace {
+            suppressedBuiltInNamespaces.insert(namespace)
+        }
         userScripts.removeAll { $0.id == id }
         do { try writeExtensionStore() } catch {
-            userScripts = previousScripts; userScriptErrors[id] = error.localizedDescription; return
+            userScripts = previousScripts
+            suppressedBuiltInNamespaces = previousSuppression
+            userScriptErrors[id] = error.localizedDescription
+            return
         }
         cancelRequirementResolution(id)
         userScriptErrors[id] = nil
@@ -830,9 +861,21 @@ final class BrowserExtensionService: ObservableObject {
         return runtime.performAction(id: id)
     }
 
-    func hasWebExtensionOptions(_ id: UUID) -> Bool {
+    func openInstalledWebExtensionPopup(_ id: UUID, in tabManager: TabManager, completion: @escaping (Bool) -> Void) {
         guard #available(iOS 18.4, *),
-              !UserDefaults.standard.bool(forKey: "is_incognito"),
+              webExtensions.contains(where: { $0.id == id && $0.isEnabled }),
+              !loadingWebExtensions.contains(id) else { completion(false); return }
+        let runtime = NativeWebExtensionRuntime.shared
+        runtime.attach(tabManager: tabManager)
+        runtime.openInstalledPopup(id: id, completion: completion)
+    }
+
+    func hasWebExtensionOptions(_ id: UUID) -> Bool {
+        !UserDefaults.standard.bool(forKey: "is_incognito") && webExtensionDeclaresOptions(id)
+    }
+
+    func webExtensionDeclaresOptions(_ id: UUID) -> Bool {
+        guard #available(iOS 18.4, *),
               let record = webExtensions.first(where: { $0.id == id && $0.isEnabled }) else { return false }
         if NativeWebExtensionRuntime.shared.optionsPageURL(for: id) != nil { return true }
         // The installed menu is available before all backgrounds are restored.
@@ -1033,6 +1076,7 @@ final class BrowserExtensionService: ObservableObject {
             return script
         }
         webExtensions = store.webExtensions
+        suppressedBuiltInNamespaces = store.suppressedBuiltInNamespaces ?? []
     }
 
     private func installBuiltInExamplesIfNeeded() {
@@ -1042,7 +1086,7 @@ final class BrowserExtensionService: ObservableObject {
                 && BuiltInUserScripts.retiredNamespaces.contains(script.namespace ?? "")
         }
         var didChange = userScripts.count != originalCount
-        for definition in BuiltInUserScripts.all {
+        for definition in BuiltInUserScripts.all where !suppressedBuiltInNamespaces.contains(definition.namespace) {
             if let index = userScripts.firstIndex(where: {
                 $0.namespace?.caseInsensitiveCompare(definition.namespace) == .orderedSame
             }) {
@@ -1055,7 +1099,11 @@ final class BrowserExtensionService: ObservableObject {
                     didChange = true
                 }
             } else {
-                userScripts.append(definition.makeRecord())
+                var record = definition.makeRecord()
+                if definition.namespace == BuiltInUserScripts.readerNamespace {
+                    record.isEnabled = updateDefaults.bool(forKey: "builtin_reader_enabled")
+                }
+                userScripts.append(record)
                 didChange = true
             }
         }
@@ -1064,7 +1112,8 @@ final class BrowserExtensionService: ObservableObject {
     }
 
     private func writeExtensionStore() throws {
-        let store = BrowserExtensionStore(userScripts: userScripts, webExtensions: webExtensions)
+        let store = BrowserExtensionStore(userScripts: userScripts, webExtensions: webExtensions,
+                                          suppressedBuiltInNamespaces: suppressedBuiltInNamespaces)
         try fileManager.createDirectory(at: extensionRoot, withIntermediateDirectories: true)
         try JSONEncoder().encode(store).write(to: storeURL, options: .atomic)
     }
@@ -1267,7 +1316,7 @@ final class BrowserExtensionService: ObservableObject {
         }
     }
 
-    private static func validateUserScriptSource(_ source: String, explicitPatterns: [String]?) throws -> UserScriptMetadata {
+    static func validateUserScriptSource(_ source: String, explicitPatterns: [String]?) throws -> UserScriptMetadata {
         guard source.utf8.count <= maximumUserScriptSize else { throw BrowserExtensionError.scriptTooLarge }
         guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw BrowserExtensionError.emptyScript }
         let metadata = parseMetadata(from: source)
@@ -1345,7 +1394,9 @@ extension BrowserExtensionService {
             let optionalPermissions = WebExtensionPackagePreparer.managedOptionalPermissions(in: object.manifest)
             let permissions = Set(requiredPermissions + optionalPermissions).sorted()
             let sites = Set(descriptor.sites + object.requestedPermissionMatchPatterns.map(\.string)).sorted()
-            let access = previous.map { webExtensionAccess($0.id) } ?? .requested(permissions: requiredPermissions, sites: sites)
+            var access = previous.map { webExtensionAccess($0.id) } ?? .requested(permissions: requiredPermissions, sites: sites)
+            let supportsPrivateBrowsing = WebExtensionAccess.supportsPrivateBrowsing(manifest: object.manifest)
+            if previous == nil { access.privateBrowsingAllowed = supportsPrivateBrowsing }
             var warnings = object.errors.map(\.localizedDescription)
             if object.manifest["commands"] != nil { warnings.append("commands") }
             if permissions.contains("offscreen") { warnings.append("offscreen") }
@@ -1354,7 +1405,8 @@ extension BrowserExtensionService {
                 name: object.displayName ?? AppLocalization.string("extension_untitled"), version: object.version,
                 permissions: permissions, sites: sites, warnings: warnings, identity: identity ?? previous?.packageIdentity,
                 sourceURL: sourceURL?.absoluteString ?? previous?.sourceURL, replacingID: previous?.id,
-                replacingResourceName: previous?.storedResourceName, verifiedStoreIdentifier: verifiedStoreIdentifier, access: access)
+                replacingResourceName: previous?.storedResourceName, verifiedStoreIdentifier: verifiedStoreIdentifier, access: access,
+                supportsPrivateBrowsing: supportsPrivateBrowsing)
             preparedExtensions[token] = preview
             return preview
         } catch {
@@ -1453,14 +1505,20 @@ extension BrowserExtensionService {
         return .requested(permissions: descriptor.permissions, sites: descriptor.sites)
     }
 
-    func webExtensionDetails(_ id: UUID, includingManagedOptionalPermissions: Bool = true) -> (permissions: [String], sites: [String]) {
+    func webExtensionAllowsPrivateBrowsing(_ record: WebExtensionRecord) -> Bool {
+        guard #available(iOS 18.4, *), record.access?.allowsPrivateBrowsing == true else { return false }
+        return NativeWebExtensionRuntime.shared.allowsPrivateBrowsing(id: record.id)
+    }
+
+    func webExtensionDetails(_ id: UUID, includingManagedOptionalPermissions: Bool = true)
+        -> (permissions: [String], sites: [String], supportsPrivateBrowsing: Bool) {
         guard let record = webExtensions.first(where: { $0.id == id }),
               let data = try? Data(contentsOf: checkedResourceURL(id: id, name: record.storedResourceName).appendingPathComponent("manifest.json")),
-              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return ([], []) }
+              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return ([], [], false) }
         let descriptor = Self.extensionDescriptor(manifest)
-        guard includingManagedOptionalPermissions else { return descriptor }
-        let optional = WebExtensionPackagePreparer.managedOptionalPermissions(in: manifest)
-        return (Set(descriptor.permissions + optional).sorted(), descriptor.sites)
+        let optional = includingManagedOptionalPermissions ? WebExtensionPackagePreparer.managedOptionalPermissions(in: manifest) : []
+        return (Set(descriptor.permissions + optional).sorted(), descriptor.sites,
+                WebExtensionAccess.supportsPrivateBrowsing(manifest: manifest))
     }
 
     func setWebExtensionAccess(_ access: WebExtensionAccess, id: UUID) throws {
@@ -1500,6 +1558,58 @@ extension BrowserExtensionService {
         let url = root.appendingPathComponent(name).standardizedFileURL
         guard url.path.hasPrefix(root.path + "/") else { throw BrowserExtensionError.invalidExtension }
         return url
+    }
+
+    func moveWebExtensions(from offsets: IndexSet, to destination: Int) throws {
+        var reordered = webExtensions
+        reordered.move(fromOffsets: offsets, toOffset: destination)
+        guard reordered != webExtensions else { return }
+        let previous = webExtensions
+        webExtensions = reordered
+        do { try writeExtensionStore() } catch {
+            webExtensions = previous
+            throw error
+        }
+    }
+
+    func installedWebExtensionIcon(_ record: WebExtensionRecord) -> UIImage? {
+        let key = "\(record.id)-\(record.storedResourceName)-\(record.version ?? "")" as NSString
+        if let cached = packagedExtensionIcons.object(forKey: key) {
+            return cached.size.width > 0 ? cached : nil
+        }
+        let icon = loadPackagedIcon(record)
+        packagedExtensionIcons.countLimit = 128
+        packagedExtensionIcons.setObject(icon ?? UIImage(), forKey: key)
+        return icon
+    }
+
+    private func loadPackagedIcon(_ record: WebExtensionRecord) -> UIImage? {
+        guard let directory = try? checkedResourceURL(id: record.id, name: record.storedResourceName),
+              let data = try? Data(contentsOf: directory.appendingPathComponent("manifest.json")),
+              let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let root = directory.resolvingSymlinksInPath().standardizedFileURL
+        let action = (manifest["action"] ?? manifest["browser_action"] ?? manifest["page_action"]) as? [String: Any]
+        for iconSet in [manifest["icons"], action?["default_icon"]] {
+            let paths: [String]
+            if let sizes = iconSet as? [String: String] {
+                paths = sizes.sorted { (Int($0.key) ?? 0) > (Int($1.key) ?? 0) }.map(\.value)
+            } else {
+                paths = (iconSet as? String).map { [$0] } ?? []
+            }
+            for path in paths {
+                let url = root.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
+                guard url.path.hasPrefix(root.path + "/"),
+                      let info = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                      info.isRegularFile == true, (info.fileSize ?? Int.max) <= 1_048_576,
+                      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceThumbnailMaxPixelSize: 96
+                      ] as CFDictionary) else { continue }
+                return UIImage(cgImage: image)
+            }
+        }
+        return nil
     }
 
     private func installedTYTYExtension() -> WebExtensionRecord? {
@@ -2336,15 +2446,35 @@ enum UserScriptRuntime {
         });
         """
 
-        let schedule = script.injectionTime == .documentEnd
-            ? """
+        let schedule: String
+        if script.injectionTime == .documentEnd {
+            schedule = """
               if (document.readyState === 'loading') {
-                  document.addEventListener('DOMContentLoaded', __souloRunUserScript, { once: true });
+                  document.addEventListener('DOMContentLoaded', function() {
+                      __souloRunUserScript.call(window);
+                  }, { once: true });
               } else {
-                  __souloRunUserScript();
+                  __souloRunUserScript.call(window);
               }
               """
-            : "__souloRunUserScript();"
+        } else if script.namespace == "https://www.github.com/Cat7373/", script.version == "1.3",
+                  script.source.contains("document.head.appendChild(style)") {
+            // This legacy version expects a head node before its initial stylesheet write.
+            schedule = """
+              if (document.head) {
+                  __souloRunUserScript.call(window);
+              } else {
+                  var headObserver = new MutationObserver(function() {
+                      if (!document.head) return;
+                      headObserver.disconnect();
+                      __souloRunUserScript.call(window);
+                  });
+                  headObserver.observe(document, { childList: true, subtree: true });
+              }
+              """
+        } else {
+            schedule = "__souloRunUserScript.call(window);"
+        }
 
         return """
         \(sourcePrefix(for: script.id))(function() {
@@ -2798,7 +2928,20 @@ enum UserScriptURLMatcher {
         // Both native matching and JavaScript execution still require HTTP(S).
         if schemePattern == "file" { return remainder.contains("/") ? anchoredWildcardExpression(pattern) : nil }
         let hostAndPath = remainder.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-        guard let rawHost = hostAndPath.first.map(String.init), !rawHost.isEmpty else { return nil }
+        guard var rawHost = hostAndPath.first.map(String.init), !rawHost.isEmpty else { return nil }
+        var portExpression = "(?::[0-9]+)?"
+        if !rawHost.hasPrefix("["), let separator = rawHost.lastIndex(of: ":") {
+            let port = rawHost[rawHost.index(after: separator)...]
+            guard port == "*" || Int(port).map({ (1...65535).contains($0) }) == true else { return nil }
+            if port != "*" { portExpression = ":" + NSRegularExpression.escapedPattern(for: String(port)) }
+            rawHost = String(rawHost[..<separator])
+            if rawHost.isEmpty { return nil }
+        }
+        // Some old @include rules attach the path wildcard directly to a fixed host.
+        let implicitPathWildcard = hostAndPath.count == 1 && rawHost.hasSuffix("*")
+            && rawHost.dropLast().contains(".") && !rawHost.dropLast().hasSuffix(".")
+            && !rawHost.dropLast().contains("*")
+        if implicitPathWildcard { rawHost.removeLast() }
 
         let schemeExpression: String
         switch schemePattern {
@@ -2809,21 +2952,28 @@ enum UserScriptURLMatcher {
 
         let hostExpression: String
         if rawHost == "*" {
-            hostExpression = "[^/:]+"
-        } else if rawHost.hasPrefix("*.") {
-            let base = String(rawHost.dropFirst(2))
-            guard !base.isEmpty, !base.contains("*") else { return nil }
-            hostExpression = "(?:[^/:]+\\.)?" + NSRegularExpression.escapedPattern(for: base)
+            hostExpression = "[^/:@]+"
+        } else if rawHost.contains("*") {
+            let labels = rawHost.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+            guard labels.contains(where: { $0.contains(where: { $0 != "*" }) }),
+                  labels.allSatisfy({ $0.range(of: #"^[A-Za-z0-9*-]+$"#, options: .regularExpression) != nil }) else { return nil }
+            let includesBase = labels.first == "*"
+            let body = includesBase ? Array(labels.dropFirst()) : labels
+            let subdomains = rawHost.hasPrefix("*") ? "(?:[a-zA-Z0-9-]+\\.)*" : ""
+            hostExpression = subdomains + body.enumerated().map { index, label in
+                guard label.contains("*") else { return NSRegularExpression.escapedPattern(for: label) }
+                let glob = label == "*" ? "[a-zA-Z0-9-]+"
+                    : label.components(separatedBy: "*").map(NSRegularExpression.escapedPattern(for:)).joined(separator: "[a-zA-Z0-9-]*")
+                return index == body.count - 1 && label.hasSuffix("*") ? glob + "(?:\\.[a-zA-Z0-9-]+)*" : glob
+            }.joined(separator: "\\.")
         } else {
-            guard !rawHost.contains("*") else { return nil }
             hostExpression = NSRegularExpression.escapedPattern(for: rawHost)
         }
 
-        let pathExpression = hostAndPath.count == 1 && rawHost == "*"
+        let pathExpression = implicitPathWildcard || (hostAndPath.count == 1 && rawHost == "*")
             ? "(?:/.*)?"
             : wildcardFragment("/" + (hostAndPath.count > 1 ? String(hostAndPath[1]) : ""))
-        // Match patterns do not constrain an explicitly supplied web port.
-        return "^\(schemeExpression)://\(hostExpression)(?::[0-9]+)?\(pathExpression)$"
+        return "^\(schemeExpression)://\(hostExpression)\(portExpression)\(pathExpression)$"
     }
 
     private static func anchoredWildcardExpression(_ pattern: String) -> String {
@@ -2844,17 +2994,7 @@ enum UserScriptConnectPolicy {
         if value.contains("://") {
             return UserScriptURLMatcher.isValid(pattern: value)
         }
-        let domain = value.hasPrefix("*.") ? String(value.dropFirst(2)) : value
-        guard !domain.isEmpty,
-              !domain.contains("/"),
-              !domain.contains(" "),
-              !domain.hasPrefix("."),
-              !domain.hasSuffix(".") else {
-            return false
-        }
-        return domain == "localhost"
-            || domain.range(of: #"^[a-z0-9.-]+$"#, options: .regularExpression) != nil
-            || URL(string: "http://[\(domain)]")?.host != nil
+        return canonicalDomain(value) != nil
     }
 
     static func allows(url: URL, script: UserScriptRecord, pageURL: URL?) -> Bool {
@@ -2876,9 +3016,23 @@ enum UserScriptConnectPolicy {
             if value.contains("://") {
                 return UserScriptURLMatcher.matches(url: url, patterns: [value])
             }
-            let domain = value.hasPrefix("*.") ? String(value.dropFirst(2)) : value
-            return !domain.isEmpty && (host == domain || host.hasSuffix("." + domain))
+            guard let domain = canonicalDomain(value) else { return false }
+            return host == domain || host.hasSuffix("." + domain)
         }
+    }
+
+    private static func canonicalDomain(_ declaration: String) -> String? {
+        let domain = declaration.hasPrefix("*.") ? String(declaration.dropFirst(2)) : declaration
+        guard !domain.isEmpty, domain.utf8.count <= 253,
+              domain.rangeOfCharacter(from: CharacterSet(charactersIn: "/@?#\\%*").union(.whitespacesAndNewlines)) == nil else { return nil }
+        if domain.contains(":") {
+            let address = domain.hasPrefix("[") && domain.hasSuffix("]") ? domain : "[\(domain)]"
+            return URL(string: "http://\(address)")?.host?.lowercased()
+        }
+        // Compare the IDNA host used by URL loading, rather than folding similar-looking characters.
+        guard let host = URL(string: "https://\(domain)")?.host?.lowercased(),
+              host.range(of: #"^[a-z0-9-]+(?:\.[a-z0-9-]+)*$"#, options: .regularExpression) != nil else { return nil }
+        return host
     }
 }
 
@@ -2924,7 +3078,14 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }()
 
     let controller: WKWebExtensionController
-    private let browserWindow = NativeExtensionWindow()
+    // WebKit caches the privacy state for each window and its tabs.
+    // https://developer.apple.com/documentation/webkit/wkwebextensionwindow/isprivate(for:)
+    private let normalWindow = NativeExtensionWindow(isPrivate: false)
+    private let privateWindow = NativeExtensionWindow(isPrivate: true)
+    private var lastBrowserWindow: NativeExtensionWindow?
+    private var browserWindow: NativeExtensionWindow {
+        UserDefaults.standard.bool(forKey: "is_incognito") ? privateWindow : normalWindow
+    }
     private var contexts: [UUID: WKWebExtensionContext] = [:]
     private var pendingLoads: [UUID: (revision: UUID, task: Task<Metadata, Error>)] = [:]
     private var contextResourceURLs: [ObjectIdentifier: URL] = [:]
@@ -2940,11 +3101,21 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         controller = WKWebExtensionController()
         super.init()
         controller.delegate = self
-        browserWindow.runtime = self
+        normalWindow.runtime = self
+        privateWindow.runtime = self
     }
 
     func apply(to configuration: WKWebViewConfiguration) {
         configuration.webExtensionController = controller
+    }
+
+    func allowsPrivateBrowsing(id: UUID) -> Bool {
+        contexts[id]?.hasAccessToPrivateData == true
+    }
+
+    private func visibleWindow(for context: WKWebExtensionContext) -> NativeExtensionWindow? {
+        let window = browserWindow
+        return window.privateBrowsing && !context.hasAccessToPrivateData ? nil : window
     }
 
     // Includes extension backgrounds/popups/offscreen documents, not only
@@ -3131,9 +3302,9 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }
 
     func register(_ webView: WKWebView) {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito"),
-              webView.configuration.websiteDataStore.isPersistent else { return }
-        compatibilityHost.userScripts.attach(webView.configuration.userContentController)
+        let window = browserWindow
+        guard window.privateBrowsing == !webView.configuration.websiteDataStore.isPersistent else { return }
+        if !window.privateBrowsing { compatibilityHost.userScripts.attach(webView.configuration.userContentController) }
         let browserTab = tabManager?.tabs.first(where: {
             $0.webViewModel.webView === webView
         })
@@ -3172,25 +3343,63 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         activate(tab)
     }
 
+    func pageVisited(in webView: WKWebView) {
+        guard webView.configuration.websiteDataStore.isPersistent,
+              !UserDefaults.standard.bool(forKey: "is_incognito"),
+              browserWindow.contains(webView),
+              let url = webView.url,
+              ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.host != nil else { return }
+        parts.user = nil
+        parts.password = nil
+        guard let address = parts.url else { return }
+        compatibilityHost.emitPageVisit(url: address, title: webView.title ?? "") { owner in
+            guard let id = UUID(uuidString: owner), let access = self.accessSettings[id] else { return false }
+            return access.allowsPermission("history") && !Self.deniesURLAccess(address, access: access)
+        }
+    }
+
+    func extensionNotificationClicked(_ notification: String) {
+        let parts = notification.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2, let owner = UUID(uuidString: String(parts[0])),
+              BrowserExtensionService.shared.webExtensions.contains(where: { $0.id == owner && $0.isEnabled }),
+              accessSettings[owner]?.allowsPermission("notifications") != false else { return }
+        compatibilityHost.emitNotificationClick(owner: owner.uuidString, identifier: String(parts[1]))
+        if let context = contexts[owner] { context.loadBackgroundContent { _ in } }
+    }
+
     func unregister(_ webView: WKWebView) {
         compatibilityHost.userScripts.detach(webView)
-        browserWindow.tab(for: webView)?.detachWebView()
+        let window = webView.configuration.websiteDataStore.isPersistent ? normalWindow : privateWindow
+        window.tab(for: webView)?.detachWebView()
     }
 
     private func synchronizeBrowserTabs() {
-        guard let tabManager else { return }
-        let previousOrder = browserWindow.tabs
-        let publicTabs = UserDefaults.standard.bool(forKey: "is_incognito") ? [] : tabManager.tabs.filter {
-            $0.webViewModel.webView?.configuration.websiteDataStore.isPersistent != false
+        let browserWindow = self.browserWindow
+        guard let tabManager, tabManager.isPrivateBrowsingSession == browserWindow.privateBrowsing else { return }
+        if lastBrowserWindow !== browserWindow {
+            if let previous = lastBrowserWindow {
+                for tab in Array(previous.tabs.reversed()) { closeNativeTab(tab) }
+                controller.didCloseWindow(previous)
+            }
+            lastBrowserWindow = browserWindow
+            controller.didOpenWindow(browserWindow)
+            controller.didFocusWindow(browserWindow)
         }
-        let browserIDs = Set(publicTabs.map(\.id))
+        let previousOrder = browserWindow.tabs
+        let currentTabs = tabManager.tabs.filter { tab in
+            guard let webView = tab.webViewModel.webView else { return true }
+            return browserWindow.privateBrowsing == !webView.configuration.websiteDataStore.isPersistent
+        }
+        let browserIDs = Set(currentTabs.map(\.id))
         for nativeTab in browserWindow.tabs.reversed()
             where nativeTab.browserTabID.map({ !browserIDs.contains($0) }) == true {
             closeNativeTab(nativeTab)
         }
 
         var orderedTabs: [NativeExtensionTab] = []
-        for browserTab in publicTabs {
+        for browserTab in currentTabs {
             let nativeTab: NativeExtensionTab
             if let existing = browserWindow.tab(id: browserTab.id) {
                 nativeTab = existing
@@ -3226,14 +3435,14 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }
 
     private func synchronizeActiveBrowserTab() {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito"),
-              let browserTabID = tabManager?.activeTab?.id,
+        guard let browserTabID = tabManager?.activeTab?.id,
               let nativeTab = browserWindow.tab(id: browserTabID) else { return }
         activate(nativeTab)
     }
 
     private func activate(_ tab: NativeExtensionTab) {
-        guard browserWindow.activeNativeTab !== tab else { return }
+        guard let browserWindow = tab.browserWindow, browserWindow === self.browserWindow,
+              browserWindow.activeNativeTab !== tab else { return }
         let previousTab = browserWindow.activeNativeTab
         if let previousTab {
             controller.didDeselectTabs([previousTab])
@@ -3245,6 +3454,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }
 
     private func closeNativeTab(_ tab: NativeExtensionTab) {
+        guard let browserWindow = tab.browserWindow else { return }
         let wasActive = browserWindow.activeNativeTab === tab
         if wasActive {
             controller.didDeselectTabs([tab])
@@ -3285,6 +3495,8 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         if try resourceURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
             BrowserStartupTrace.mark("extension_prepare_start", detail: id.uuidString)
             try await WebExtensionPackagePreparer.installCompatibilityLayer(in: resourceURL)
+            try WebExtensionPackagePreparer.refreshInstalledExtensionIdentity(in: resourceURL, id: id,
+                                                                               storeIdentifier: verifiedStoreIdentifier)
             BrowserStartupTrace.mark("extension_prepare_end", detail: id.uuidString)
         }
         try Task.checkCancellation()
@@ -3393,6 +3605,11 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         // notifications and removes/reinjects content scripts. A rejected
         // persistence update could otherwise feed its own rollback forever.
         var nativeChanged = false
+        let allowsPrivate = access.allowsPrivateBrowsing && WebExtensionAccess.supportsPrivateBrowsing(manifest: context.webExtension.manifest)
+        if context.hasAccessToPrivateData != allowsPrivate {
+            context.hasAccessToPrivateData = allowsPrivate
+            if !allowsPrivate, browserWindow.privateBrowsing { WebExtensionPopupPresenter.dismissPopup(ownedBy: id) }
+        }
         if context.grantedPermissions != granted { context.grantedPermissions = granted; nativeChanged = true }
         if context.deniedPermissions != deniedPermissions { context.deniedPermissions = deniedPermissions; nativeChanged = true }
         if context.grantedPermissionMatchPatterns != sites { context.grantedPermissionMatchPatterns = sites; nativeChanged = true }
@@ -3471,14 +3688,14 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }
 
     func commands(id: UUID) -> [WebExtensionCommandPresentation] {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito"), let context = contexts[id] else { return [] }
+        guard let context = contexts[id], visibleWindow(for: context) != nil else { return [] }
         return context.commands.filter { !$0.id.hasPrefix("_execute_") && !$0.title.isEmpty }
             .map { WebExtensionCommandPresentation(id: $0.id, title: $0.title) }
     }
 
     @discardableResult
     func performCommand(_ identifier: String, id: UUID) -> Bool {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito"), let context = contexts[id],
+        guard let context = contexts[id], let browserWindow = visibleWindow(for: context),
               let command = context.commands.first(where: { $0.id == identifier }) else { return false }
         browserWindow.tabs.forEach { $0.refreshMediaState() }
         context.performCommand(command)
@@ -3486,7 +3703,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }
 
     func actionPresentation(id: UUID) -> WebExtensionActionPresentation? {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito"), let context = contexts[id] else { return nil }
+        guard let context = contexts[id], let browserWindow = visibleWindow(for: context) else { return nil }
         let manifest = context.webExtension.manifest
         guard manifest["action"] != nil
                 || manifest["browser_action"] != nil
@@ -3505,7 +3722,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
 
     @discardableResult
     func performAction(id: UUID) -> Bool {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito"), let context = contexts[id] else { return false }
+        guard let context = contexts[id], let browserWindow = visibleWindow(for: context) else { return false }
         let manifest = context.webExtension.manifest
         guard manifest["action"] != nil
                 || manifest["browser_action"] != nil
@@ -3522,6 +3739,17 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
             }
         }
         return true
+    }
+
+    func openInstalledPopup(id: UUID, completion: @escaping (Bool) -> Void) {
+        guard let context = contexts[id], let browserWindow = visibleWindow(for: context),
+              let action = context.action(for: browserWindow.activeNativeTab), action.isEnabled,
+              action.presentsPopup else { completion(false); return }
+        // Installation review is separate from a toolbar click. Present the
+        // extension-owned popup without granting activeTab on a website.
+        webExtensionController(controller, presentActionPopup: action, for: context) { error in
+            completion(error == nil)
+        }
     }
 
     func unload(id: UUID) {
@@ -3553,7 +3781,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         active: Bool,
         parent: NativeExtensionTab? = nil
     ) throws -> NativeExtensionTab {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito") else {
+        if browserWindow.privateBrowsing, let url, !["http", "https", "about"].contains(url.scheme?.lowercased() ?? "") {
             throw NativeWebExtensionHostError.unsupported("private extension tabs")
         }
         guard let tabManager else { throw NativeWebExtensionHostError.browserUnavailable }
@@ -3574,7 +3802,8 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     /// Keep tabs.update's native tab identity attached to its destination.
     /// The source becomes a separate browser tab with its original live WKWebView.
     fileprivate func openExtensionDocument(_ url: URL, from nativeTab: NativeExtensionTab) throws {
-        guard let manager = tabManager, let sourceID = nativeTab.browserTabID,
+        guard !browserWindow.privateBrowsing,
+              let manager = tabManager, let sourceID = nativeTab.browserTabID,
               manager.tabs.contains(where: { $0.id == sourceID }) else {
             throw NativeWebExtensionHostError.tabUnavailable
         }
@@ -3616,8 +3845,8 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         synchronizeBrowserTabs()
     }
 
-    func closeBrowserWindow() throws {
-        guard let tabManager else { throw NativeWebExtensionHostError.browserUnavailable }
+    fileprivate func closeBrowserWindow(_ window: NativeExtensionWindow) throws {
+        guard window === browserWindow, let tabManager else { throw NativeWebExtensionHostError.browserUnavailable }
         tabManager.closeAllTabs()
     }
 
@@ -3625,14 +3854,15 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         _ controller: WKWebExtensionController,
         openWindowsFor context: WKWebExtensionContext
     ) -> [any WKWebExtensionWindow] {
-        [browserWindow]
+        guard let window = visibleWindow(for: context) else { return [] }
+        return [window]
     }
 
     func webExtensionController(
         _ controller: WKWebExtensionController,
         focusedWindowFor context: WKWebExtensionContext
     ) -> (any WKWebExtensionWindow)? {
-        browserWindow
+        visibleWindow(for: context)
     }
 
     func webExtensionController(
@@ -3641,7 +3871,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         for context: WKWebExtensionContext,
         completionHandler: @escaping ((any WKWebExtensionWindow)?, Error?) -> Void
     ) {
-        guard !configuration.shouldBePrivate else {
+        guard !configuration.shouldBePrivate, !browserWindow.privateBrowsing else {
             completionHandler(nil, NativeWebExtensionHostError.unsupported("private extension windows"))
             return
         }
@@ -3650,12 +3880,12 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         // WKWebExtensionController and terminate the app. Cross one main-run-loop
         // boundary before notifying WebKit about the resulting Soulo tabs.
         DispatchQueue.main.async { [weak self] in
-            guard let self else {
+            guard let self, !self.browserWindow.privateBrowsing else {
                 completionHandler(nil, NativeWebExtensionHostError.browserUnavailable)
                 return
             }
             WebExtensionPopupPresenter.dismissCurrentPopup { [weak self] in
-                guard let self else {
+                guard let self, !self.browserWindow.privateBrowsing else {
                     completionHandler(nil, NativeWebExtensionHostError.browserUnavailable)
                     return
                 }
@@ -3682,12 +3912,12 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         completionHandler: @escaping ((any WKWebExtensionTab)?, Error?) -> Void
     ) {
         DispatchQueue.main.async { [weak self] in
-            guard let self else {
+            guard let self, let window = self.visibleWindow(for: context) else {
                 completionHandler(nil, NativeWebExtensionHostError.browserUnavailable)
                 return
             }
             do {
-                let parent = configuration.parentTab as? NativeExtensionTab
+                let parent = (configuration.parentTab as? NativeExtensionTab).flatMap { $0.browserWindow === window ? $0 : nil }
                 let tab = try self.createBrowserTab(
                     url: configuration.url,
                     active: configuration.shouldBeActive,
@@ -3845,7 +4075,8 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         for context: WKWebExtensionContext,
         completionHandler: @escaping (Error?) -> Void
     ) {
-        guard action.presentsPopup, let popupViewController = WebExtensionPopupPresenter.contentViewController(for: action) else {
+        guard let window = visibleWindow(for: context), action.presentsPopup,
+              let popupViewController = WebExtensionPopupPresenter.contentViewController(for: action) else {
             completionHandler(WebExtensionPopupPresenter.unavailableError)
             return
         }
@@ -3854,7 +4085,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
             title: context.webExtension.displayName,
             isActive: { [weak self, weak context] in
                 guard let context, let id = UUID(uuidString: context.uniqueIdentifier) else { return false }
-                return self?.contexts[id] === context
+                return self?.contexts[id] === context && self?.visibleWindow(for: context) === window
             }, completionHandler: completionHandler)
     }
 
@@ -3865,18 +4096,28 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         for context: WKWebExtensionContext,
         replyHandler: @escaping (Any?, Error?) -> Void
     ) {
+        let window = visibleWindow(for: context)
         if compatibilityHost.handle(
             message: message,
             applicationIdentifier: applicationIdentifier,
             context: context,
             resourceURL: contextResourceURLs[ObjectIdentifier(context)],
             access: UUID(uuidString: context.uniqueIdentifier).flatMap { accessSettings[$0] },
-            webView: browserWindow.activeNativeTab?.webView(for: context),
-            blobSources: browserWindow.tabs(for: context).compactMap { $0.webView?(for: context) },
+            webView: window?.activeTab(for: context)?.webView?(for: context),
+            blobSources: (window?.tabs(for: context) ?? []).compactMap { $0.webView?(for: context) },
             tabMetadata: { self.tabMetadata(for: context, indexes: $0) },
             badgeTab: { index in
-                let tabs = self.browserWindow.tabs(for: context)
+                let tabs = self.visibleWindow(for: context)?.tabs(for: context) ?? []
                 return tabs.indices.contains(index) ? tabs[index] : nil
+            },
+            requestManagedPermission: { permission, complete in
+                let original = UUID(uuidString: context.uniqueIdentifier).flatMap { self.accessSettings[$0] }
+                WebExtensionPermissionPrompter.confirm(context: context, items: [permission]) { allowed in
+                    let current = UUID(uuidString: context.uniqueIdentifier).flatMap { self.accessSettings[$0] }
+                    guard let allowed, current == original else { complete(false); return }
+                    let saved = self.saveDecision(context, permissions: [permission], allowed: allowed)
+                    complete(allowed && saved)
+                }
             },
             replyHandler: replyHandler
         ) {
@@ -3891,7 +4132,8 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }
 
     private func tabMetadata(for context: WKWebExtensionContext, indexes: [Int]) -> [[String: Any]] {
-        guard let id = UUID(uuidString: context.uniqueIdentifier), contexts[id] === context else { return [] }
+        guard let id = UUID(uuidString: context.uniqueIdentifier), contexts[id] === context,
+              let browserWindow = visibleWindow(for: context) else { return [] }
         let requested = Set(indexes)
         return browserWindow.tabs(for: context).compactMap { value in
             guard let tab = value as? NativeExtensionTab else { return nil }
@@ -4203,7 +4445,7 @@ enum WebExtensionPopupPresenter {
             return
         }
 
-        if presenter.isBeingDismissed || presenter.presentedViewController?.isBeingDismissed == true {
+        if presenter.isBeingPresented || presenter.isBeingDismissed || presenter.presentedViewController?.isBeingDismissed == true {
             guard attempt < 8 else {
                 completionHandler(unavailableError)
                 return
@@ -4661,19 +4903,27 @@ private final class WebExtensionPopupNavigationController: UINavigationControlle
 @MainActor
 @available(iOS 18.4, *)
 private final class NativeExtensionWindow: NSObject, WKWebExtensionWindow {
+    let privateBrowsing: Bool
     var tabs: [NativeExtensionTab] = []
     var activeNativeTab: NativeExtensionTab?
     weak var runtime: NativeWebExtensionRuntime?
 
+    init(isPrivate: Bool) {
+        privateBrowsing = isPrivate
+        super.init()
+    }
+
     func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] {
-        UserDefaults.standard.bool(forKey: "is_incognito") ? [] : tabs.filter {
-            $0.webView?.configuration.websiteDataStore.isPersistent != false
-        }
+        guard isVisible(to: context) else { return [] }
+        return tabs
     }
     func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito"),
-              activeNativeTab?.webView?.configuration.websiteDataStore.isPersistent != false else { return nil }
-        return activeNativeTab
+        isVisible(to: context) ? activeNativeTab : nil
+    }
+
+    func isVisible(to context: WKWebExtensionContext) -> Bool {
+        privateBrowsing == UserDefaults.standard.bool(forKey: "is_incognito")
+            && (!privateBrowsing || context.hasAccessToPrivateData)
     }
 
     func windowType(for context: WKWebExtensionContext) -> WKWebExtension.WindowType { .normal }
@@ -4690,7 +4940,7 @@ private final class NativeExtensionWindow: NSObject, WKWebExtensionWindow {
         )
     }
 
-    func isPrivate(for context: WKWebExtensionContext) -> Bool { false }
+    func isPrivate(for context: WKWebExtensionContext) -> Bool { privateBrowsing }
 
     func frame(for context: WKWebExtensionContext) -> CGRect {
         let activeScene = UIApplication.shared.connectedScenes
@@ -4719,12 +4969,12 @@ private final class NativeExtensionWindow: NSObject, WKWebExtensionWindow {
         completionHandler: @escaping (Error?) -> Void
     ) {
         DispatchQueue.main.async { [weak self] in
-            guard let runtime = self?.runtime else {
+            guard let self, self.isVisible(to: context), let runtime = self.runtime else {
                 completionHandler(NativeWebExtensionHostError.browserUnavailable)
                 return
             }
             do {
-                try runtime.closeBrowserWindow()
+                try runtime.closeBrowserWindow(self)
                 completionHandler(nil)
             } catch {
                 completionHandler(error)
@@ -4835,14 +5085,16 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
     }
 
     func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
-        browserWindow
+        browserWindow?.isVisible(to: context) == true ? browserWindow : nil
     }
 
     func indexInWindow(for context: WKWebExtensionContext) -> Int {
         browserWindow?.tabs.firstIndex(where: { $0 === self }) ?? NSNotFound
     }
 
-    func webView(for context: WKWebExtensionContext) -> WKWebView? { webView }
+    func webView(for context: WKWebExtensionContext) -> WKWebView? {
+        browserWindow?.isVisible(to: context) == true ? webView : nil
+    }
 
     func parentTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? {
         parentNativeTab
@@ -4862,7 +5114,8 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
     }
 
     func title(for context: WKWebExtensionContext) -> String? {
-        runtime?.browserTab(for: self)?.webViewModel.pageTitle.nonEmpty ?? webView?.title
+        guard browserWindow?.isVisible(to: context) == true else { return nil }
+        return runtime?.browserTab(for: self)?.webViewModel.pageTitle.nonEmpty ?? webView?.title
     }
 
     func isPinned(for context: WKWebExtensionContext) -> Bool { false }
@@ -4938,10 +5191,12 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
     }
 
     func url(for context: WKWebExtensionContext) -> URL? {
-        runtime?.browserTab(for: self)?.webViewModel.currentURL ?? webView?.url
+        guard browserWindow?.isVisible(to: context) == true else { return nil }
+        return runtime?.browserTab(for: self)?.webViewModel.currentURL ?? webView?.url
     }
 
     func pendingURL(for context: WKWebExtensionContext) -> URL? {
+        guard browserWindow?.isVisible(to: context) == true else { return nil }
         let tab = runtime?.browserTab(for: self)
         return tab?.webViewModel.isLoading == true ? tab?.webViewModel.currentURL : nil
     }

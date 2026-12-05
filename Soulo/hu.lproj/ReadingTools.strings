@@ -157,6 +157,7 @@
 "manual_ad_footer" = "A szabályok ezen az eszközön vannak mentve, és követik az Ad Block és a webhely engedélyezési listáját. Itt állíthat vissza egy elemet a szabály eltávolításához.";
 "manual_ad_error" = "A területet nem sikerült megmenteni. Lehet, hogy megváltozott. Próbáld meg újra megjelölni.";
 "extension_builtin_tools" = "Beépített eszközök";
+"extensions_reorder" = "Bővítmények átrendezése";
 "reader_builtin_description" = "Kapcsolja be, hogy elérje a Readert a weboldalak Script parancsaiból.";
 "show_top_tab_bar" = "A felső lapsáv megjelenítése";
 "top_tab_bar_hint" = "Csak akkor jelenik meg, ha egynél több lap van nyitva.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Kép megtekintése";
 "video_tools" = "Videó eszközök";
 "episodes" = "Epizódok";
+"video_next_episode" = "Következő epizód";
 "episodes_source" = "Forrás";
 "episodes_ascending" = "Emelkedő";
 "episodes_descending" = "Csökkenő";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Törölje az Összes kijelölését";
 "torrent_peers" = "%d társ";
 "torrent_peer_counts" = "Kapcsolódva %d/%d · Seedek %d";
+"torrent_speed_hint" = "A BT-letöltés lelassulhat vagy megakadhat a partnerek keresésekor, kevés megosztó, illetve feltöltési vagy hálózati korlátozás esetén.";
 "torrent_duplicate" = "This torrent is already in Downloads.";
 "torrent_task_limit" = "További feladatok hozzáadása előtt távolítson el néhány letöltési rekordot.";
 "torrent_save_error" = "Nem sikerült menteni a feladatot. Ellenőrizze a rendelkezésre álló tárhelyet, és próbálja újra.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Elmosás erőssége";
 
 "home_quick_search_guide" = "Írj be egy kulcsszót a kezdőképernyőn, válassz platformot, majd koppints a billentyűzet Keresés gombjára.";
-"auto_hide_platform_bar_hint" = "A sáv elrejtőzik az aktuális platformcsoporton kívüli webhelyeken, és újra megjelenik, amikor visszatérsz a csoport egyik platformjára.";
+"auto_hide_platform_bar_hint" = "A sáv elrejtőzik azokon a webhelyeken, amelyek nem szerepelnek a(z) „Ne rejtse el itt” listán, és újra megjelenik a listán szereplőkön.";
+"platform_bar_never_hide_on" = "Ne rejtse el itt";
+"platform_bar_search_engines" = "Keresőmotorok";
+"platform_bar_add_domain" = "Domain hozzáadása";
+"platform_bar_domain_invalid" = "Adj meg érvényes domaint, például example.com.";
 
 "ad_subscription_add" = "Szűrőlista hozzáadása";
 "ad_subscription_name" = "Név";
@@ -638,3 +645,5 @@
 "music_queue" = "Lejátszási lista";
 "music_previous_track" = "Előző szám";
 "music_next_track" = "Következő szám";
+"video_skip_hls_ads" = "M3U8-reklámszünetek szűrése";
+"video_skip_hls_ads_desc" = "Kihagyja a felismert reklámszüneteket a Soulo lejátszójában.";

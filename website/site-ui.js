@@ -11,11 +11,11 @@
 
   const labels = {
     zh: {
-      sources: '搜索源',
+      customMarket: '自定义市场',
       movies: '影视导航',
       resources: '资源搜索',
       stocks: '股票导航',
-      reading: '阅读导航', music: '音乐资源', tools: '在线工具', extensions: 'Soulo 扩展', customMarket: 'Soulo 自定义市场', menu: '目录',
+      reading: '阅读导航', music: '音乐资源', tools: '在线工具', menu: '目录',
       privacy: '隐私政策',
       support: '技术支持',
       navigation: '主导航',
@@ -24,11 +24,11 @@
       dark: '切换至深色外观'
     },
     en: {
-      sources: 'Sources',
+      customMarket: 'Custom Market',
       movies: 'Movies',
       resources: 'Resources',
       stocks: 'Stocks',
-      reading: 'Reading', music: 'Music', tools: 'Tools', extensions: 'Soulo Extensions', customMarket: 'Soulo Custom Market', menu: 'Menu',
+      reading: 'Reading', music: 'Music', tools: 'Tools', menu: 'Menu',
       privacy: 'Privacy',
       support: 'Support',
       navigation: 'Main navigation',
@@ -107,7 +107,7 @@
       'privacy.navNetwork': '网络服务与删除',
       'privacy.navContact': '联系我们',
       'privacy.sidebarPrompt': '探索可导入的搜索源',
-      'privacy.sidebarAction': '浏览搜索源目录',
+      'privacy.sidebarAction': '浏览搜索平台',
       'privacy.s1Title': '1. Soulo 的工作方式',
       'privacy.s1Body': 'Soulo 是一款多平台搜索浏览器，帮助你在 Google、百度、YouTube、哔哩哔哩以及第三方 AI 服务之间快速切换搜索。当你发起搜索时，Soulo 会在内置浏览器中直接打开你选择的平台；搜索词直连发送至目标平台并受该平台自身隐私政策约束，不会经过 Soulo 服务器中转。',
       'privacy.s2Title': '2. 浏览数据与反馈联系方式',
@@ -202,7 +202,7 @@
       'privacy.navNetwork': 'Network & Deletion',
       'privacy.navContact': 'Contact Us',
       'privacy.sidebarPrompt': 'Explore search templates',
-      'privacy.sidebarAction': 'Browse search sources',
+      'privacy.sidebarAction': 'Browse search platforms',
       'privacy.s1Title': '1. How Soulo Works',
       'privacy.s1Body': 'Soulo is a multi-platform search browser that helps you switch between search engines such as Google, Baidu, YouTube, Bilibili, and third-party AI services. When you search, Soulo opens the selected platform directly in the built-in browser. Your query is sent to that platform under its own privacy policy, not relayed through a Soulo search server.',
       'privacy.s2Title': '2. Browsing Data & Optional Contact Details',

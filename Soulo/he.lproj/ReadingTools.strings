@@ -157,6 +157,7 @@
 "manual_ad_footer" = "הכללים נשמרים במכשיר זה ועוקבים אחר חסימת המודעות ורשימת ההיתרים של האתר. שחזר פריט כאן כדי להסיר את הכלל שלו.";
 "manual_ad_error" = "לא ניתן היה לשמור את האזור. יכול להיות שזה השתנה. נסה לסמן שוב.";
 "extension_builtin_tools" = "כלים מובנים";
+"extensions_reorder" = "שינוי סדר התוספים";
 "reader_builtin_description" = "הפעל כדי לגשת ל-Reader מפקודות סקריפט בדפי אינטרנט.";
 "show_top_tab_bar" = "הצג את סרגל הכרטיסיות העליון";
 "top_tab_bar_hint" = "מופיע רק כאשר יותר מכרטיסייה אחת פתוחה.";
@@ -321,6 +322,7 @@
 "image_view_full" = "הצג תמונה";
 "video_tools" = "כלי וידאו";
 "episodes" = "פרקים";
+"video_next_episode" = "הפרק הבא";
 "episodes_source" = "מקור";
 "episodes_ascending" = "עולה";
 "episodes_descending" = "יורד";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "בטל את הבחירה בהכל";
 "torrent_peers" = "%d עמיתים";
 "torrent_peer_counts" = "מחוברים %d/%d · משתפים מלאים %d";
+"torrent_speed_hint" = "הורדת BT עלולה להאט או להיתקע בעת חיפוש עמיתים, כשיש מעט מקורות שיתוף או עקב מגבלות העלאה או רשת.";
 "torrent_duplicate" = "הטורנט הזה כבר נמצא בהורדות.";
 "torrent_task_limit" = "הסר כמה רשומות הורדה לפני הוספת משימות נוספות.";
 "torrent_save_error" = "לא ניתן לשמור את המשימה. בדוק את האחסון הפנוי ונסה שוב.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "עוצמת הטשטוש";
 
 "home_quick_search_guide" = "הקלידו מילת חיפוש במסך הבית, בחרו פלטפורמה והקישו על חיפוש במקלדת.";
-"auto_hide_platform_bar_hint" = "הסרגל מוסתר באתרים מחוץ לקבוצת הפלטפורמות הנוכחית. הוא מופיע שוב כשחוזרים לפלטפורמה בקבוצה.";
+"auto_hide_platform_bar_hint" = "הסרגל מוסתר באתרים שאינם ב“לא להסתיר באתרים” ומופיע שוב באתרים שברשימה.";
+"platform_bar_never_hide_on" = "לא להסתיר באתרים";
+"platform_bar_search_engines" = "מנועי חיפוש";
+"platform_bar_add_domain" = "הוספת דומיין";
+"platform_bar_domain_invalid" = "יש להזין דומיין תקין, למשל example.com.";
 
 "ad_subscription_add" = "הוספת רשימת סינון";
 "ad_subscription_name" = "שם";
@@ -638,3 +645,5 @@
 "music_queue" = "רשימת השמעה";
 "music_previous_track" = "הרצועה הקודמת";
 "music_next_track" = "הרצועה הבאה";
+"video_skip_hls_ads" = "סינון הפסקות פרסומות ב‑M3U8";
+"video_skip_hls_ads_desc" = "דילוג על הפסקות פרסומות שזוהו בנגן Soulo.";

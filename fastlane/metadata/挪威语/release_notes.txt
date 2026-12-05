@@ -1,2 +1,7 @@
-Vi har rettet gruppebytte i hurtigsøket på startsiden og redusert antallet uventede spørsmål om innliming på nettsider.
-Trykk på en søkeplattform på startskjermen for å søke med én gang. Videonedlastinger, overgangen til fullskjerm og adressefeltets respons på trykk er forbedret.
+Du kan nå tømme hele avspillingsloggen for videoer med ett trykk.
+
+Vi har lagt til avspillingshistorikk for videoer. Fortsett der du slapp, eller åpne den opprinnelige siden. Vi har forbedret videotitler og navn på nedlastede filer.
+
+Følg nedlastingsfremdriften på låst skjerm og i Dynamic Island. Vi har rettet en feil som kunne få appen til å avslutte ved eksport av store HLS-videoer til MP4.
+
+Når du bytter episode, settes den gjeldende episoden på pause med en gang, og spilleren viser at den nye lastes inn.

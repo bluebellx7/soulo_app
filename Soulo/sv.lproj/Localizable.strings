@@ -12,6 +12,8 @@
 "no_results" = "Inga resultat";
 "clipboard_detected" = "Urklippsinnehåll har upptäckts";
 "clipboard_tap_to_search" = "Tryck på Sök för att använda urklipp";
+"clipboard_prompt" = "Tips från urklipp";
+"clipboard_prompt_description" = "Visar ett söktips på hemskärmen när nytt innehåll upptäcks i urklipp.";
 "region_china" = "Kina";
 "region_international" = "Internationell";
 "region_japan" = "Japan";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Duplicera Tab";
 "tab_open_new" = "Öppna i Ny flik";
 "popup_open_current_tab" = "Öppna i Aktuell flik";
+"browser_link_opening" = "Öppna länkar";
+"browser_link_opening_website" = "Följ webbplatsen";
 "find_in_page" = "Hitta på sidan";
 "desktop_mode" = "Skrivbordsläge";
 "mobile_mode" = "Mobilt läge";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Blockerade webbplatser";
 "extension_diagnostics" = "Kompatibilitet";
 "extension_review_access" = "Välj behörigheter och webbplatser som detta tillägg får åtkomst till.";
+"extension_run_in_private" = "Kör vid privat surfning";
+"extension_run_in_private_help" = "När inställningen är på kan tillägget komma åt privata flikar enligt sina behörigheter.";
 "extension_limit_commands" = "Tangentbordsgenvägar för tillägg är inte tillgängliga i iOS.";
 "extension_limit_notifications" = "Notiser kan visas, men klick- och stängningshändelser stöds inte.";
 "extension_limit_offscreen" = "Dokument utanför skärmen omfattas av iOS-begränsningar; vissa funktioner kanske inte är tillgängliga.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Rensa historik vid avslut";
 "privacy_clear_browsing_on_exit_desc" = "Rensa besökta sidor när appen går till bakgrunden eller startas om. Behåll sökord.";
+
+"website_history_title" = "Webbhistorik";
+"web_video_history" = "Uppspelningshistorik";
+"web_video_history_clear_all" = "Rensa all uppspelningshistorik";
+"web_video_history_empty" = "Inga videor har spelats upp";
+"web_video_history_open_original" = "Öppna originalsidan";
+"web_video_history_record_inline" = "Spara uppspelning utanför helskärm";

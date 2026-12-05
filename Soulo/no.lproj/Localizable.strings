@@ -12,6 +12,8 @@
 "no_results" = "Ingen resultater";
 "clipboard_detected" = "Utklippstavleinnhold oppdaget";
 "clipboard_tap_to_search" = "Trykk på Søk for å bruke utklippstavlen";
+"clipboard_prompt" = "Utklippstavletips";
+"clipboard_prompt_description" = "Vis et søketips på startskjermen når det oppdages nytt innhold på utklippstavlen.";
 "region_china" = "Kina";
 "region_international" = "Internasjonal";
 "region_japan" = "Japan";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Dupliser fane";
 "tab_open_new" = "Åpne i Ny fane";
 "popup_open_current_tab" = "Åpne i gjeldende fane";
+"browser_link_opening" = "Åpne lenker";
+"browser_link_opening_website" = "Følg nettstedet";
 "find_in_page" = "Finn på side";
 "desktop_mode" = "Skrivebordsmodus";
 "mobile_mode" = "Mobilmodus";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Blokkerte nettsteder";
 "extension_diagnostics" = "Kompatibilitet";
 "extension_review_access" = "Velg tillatelsene og nettstedene denne utvidelsen kan få tilgang til.";
+"extension_run_in_private" = "Kjør i privat nettlesing";
+"extension_run_in_private_help" = "Når dette er slått på, kan utvidelsen få tilgang til private faner i henhold til tillatelsene sine.";
 "extension_limit_commands" = "Tastatursnarveier for utvidelser er ikke tilgjengelige på iOS.";
 "extension_limit_notifications" = "Varsler kan vises, men klikk- og lukkehendelser støttes ikke.";
 "extension_limit_offscreen" = "Dokumenter utenfor skjermen er underlagt iOS-begrensninger; enkelte funksjoner kan være utilgjengelige.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Tøm nettleserloggen ved avslutning";
 "privacy_clear_browsing_on_exit_desc" = "Tøm besøkte sider når appen går i bakgrunnen eller startes på nytt. Behold søkeord.";
+
+"website_history_title" = "Nettlogg";
+"web_video_history" = "Avspillingslogg";
+"web_video_history_clear_all" = "Tøm hele avspillingsloggen";
+"web_video_history_empty" = "Ingen videoer spilt av";
+"web_video_history_open_original" = "Åpne originalside";
+"web_video_history_record_inline" = "Registrer avspilling utenfor fullskjerm";

@@ -1,2 +1,7 @@
-Vi har åtgärdat gruppbytet i snabbsökningen på startsidan och minskat antalet oväntade frågor om att klistra in innehåll på webbsidor.
-Tryck på en sökplattform på hemskärmen för att söka direkt. Vi har förbättrat videohämtningar, övergången till helskärm och adressfältets respons vid tryck.
+Nu kan du rensa hela uppspelningshistoriken för videor med ett tryck.
+
+Vi har lagt till en uppspelningshistorik för videor. Fortsätt där du slutade eller öppna originalsidan. Vi har förbättrat videotitlar och namn på nedladdade filer.
+
+Följ nedladdningar på låsskärmen och i Dynamic Island. Vi har åtgärdat ett fel som kunde få appen att krascha när stora HLS-videor exporterades till MP4.
+
+När du byter avsnitt pausas det aktuella avsnittet direkt, och spelaren visar att det nya läses in.

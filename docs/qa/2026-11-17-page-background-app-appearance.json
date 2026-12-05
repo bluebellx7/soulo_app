@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "issue": "App appearance Light/Dark/System remained dark after opening settings from a dark webpage with background extension enabled.",
+  "confirmedTrigger": "Homepage appearance control worked; the same control opened from the dark webpage stayed dark. Reproduced on iOS 26.2.",
+  "fix": "Replace window-wide preferredColorScheme for the webpage with toolbarColorScheme scoped to the navigation bar. Existing local top/bottom chrome environments remain intact; app settings continue to use ThemeManager window appearance.",
+  "verification": [
+    {
+      "name": "appearance-baseline",
+      "result": "Failed",
+      "passed": 0,
+      "failed": 1,
+      "bundle": "/tmp/soulo-ios174-20261117/appearance-baseline.xcresult"
+    },
+    {
+      "name": "appearance-chrome-light",
+      "result": "Passed",
+      "passed": 1,
+      "failed": 0,
+      "bundle": "/tmp/soulo-ios174-20261117/appearance-chrome-light.xcresult"
+    },
+    {
+      "name": "appearance-chrome-dark",
+      "result": "Passed",
+      "passed": 1,
+      "failed": 0,
+      "bundle": "/tmp/soulo-ios174-20261117/appearance-chrome-dark.xcresult"
+    }
+  ],
+  "visualReview": {
+    "darkWebpage": "Background remains dark and status-bar time/icons are visibly white after dismissing settings.",
+    "lightSettings": "Settings background and controls render in light appearance over the dark webpage."
+  },
+  "coverage": [
+    "System Light: explicit Light, explicit Dark, System, return to browser, return to Home settings",
+    "System Dark: same sequence with System resolving dark"
+  ],
+  "earlierAttempts": "Restricting the window preference while settings was presented, and independently resolving the settings presentation scheme, did not fully fix System on iOS 26. These attempts were removed.",
+  "limitations": [
+    "iOS 26.7.1 was not available locally; tests ran on iOS 26.2.",
+    "Final iOS 16.4 UI test runner did not start and was cancelled. No final iOS 16.4 UI pass is claimed."
+  ],
+  "buildLog": "/tmp/soulo-ios174-20261117/build-appearance-chrome.log",
+  "screenshots": "/tmp/soulo-ios174-20261117/appearance-chrome-light-attachments",
+  "sourceSHA256": {
+    "Soulo/Source/Views/Search/SearchResultsView.swift": "2a2be3ee25bc9e48e46e9816e47e160931db17d177c5c6e28129c6e67ee073f6",
+    "Soulo/Source/Views/Settings/SettingsView.swift": "cba18a67c6b90d75018a65e70676d428bf8fb228f4de61b6a04103bb9338778b",
+    "SouloUITests/DeviceIntegrationUITests.swift": "8ab1ca67fc7f5ad9ceaa6ca3d04f823a5b0ae06bdc6ca89af7be854503f833a8"
+  }
+}

@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Regler sparas på den här enheten och följer Ad Block och webbplatsens godkännandelista. Återställ ett objekt här för att ta bort dess regel.";
 "manual_ad_error" = "Området kunde inte räddas. Det kan ha förändrats. Försök att markera den igen.";
 "extension_builtin_tools" = "Inbyggda verktyg";
+"extensions_reorder" = "Ändra ordning på tillägg";
 "reader_builtin_description" = "Aktivera för att komma åt Reader från skriptkommandon på webbsidor.";
 "show_top_tab_bar" = "Visa den övre flikraden";
 "top_tab_bar_hint" = "Visas endast när mer än en flik är öppen.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Visa bild";
 "video_tools" = "Videoverktyg";
 "episodes" = "Avsnitt";
+"video_next_episode" = "Nästa avsnitt";
 "episodes_source" = "Källa";
 "episodes_ascending" = "Stigande";
 "episodes_descending" = "Fallande";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Avmarkera alla";
 "torrent_peers" = "%d jämnåriga";
 "torrent_peer_counts" = "Anslutna %d/%d · Seedare %d";
+"torrent_speed_hint" = "BT-hämtningen kan gå långsamt eller stanna under sökningen efter klienter, om få delar filen eller om uppladdning eller nätverk är begränsade.";
 "torrent_duplicate" = "Denna torrent finns redan i nedladdningar.";
 "torrent_task_limit" = "Ta bort några nedladdningsposter innan du lägger till fler uppgifter.";
 "torrent_save_error" = "Det gick inte att spara uppgiften. Kontrollera tillgängligt lagringsutrymme och försök igen.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Oskärpans styrka";
 
 "home_quick_search_guide" = "Skriv ett sökord på startsidan, välj en plattform och tryck på Sök på tangentbordet.";
-"auto_hide_platform_bar_hint" = "Döljer fältet på webbplatser utanför den aktuella plattformsgruppen. Fältet visas igen när du återvänder till en plattform i gruppen.";
+"auto_hide_platform_bar_hint" = "Döljer fältet på webbplatser som inte finns i ”Dölj aldrig på” och visar det igen på webbplatser i listan.";
+"platform_bar_never_hide_on" = "Dölj aldrig på";
+"platform_bar_search_engines" = "Sökmotorer";
+"platform_bar_add_domain" = "Lägg till domän";
+"platform_bar_domain_invalid" = "Ange en giltig domän, till exempel example.com.";
 
 "ad_subscription_add" = "Lägg till filterlista";
 "ad_subscription_name" = "Namn";
@@ -638,3 +645,5 @@
 "music_queue" = "Spellista";
 "music_previous_track" = "Föregående låt";
 "music_next_track" = "Nästa låt";
+"video_skip_hls_ads" = "Filtrera reklampauser i M3U8";
+"video_skip_hls_ads_desc" = "Hoppa över identifierade reklampauser i Soulo-spelaren.";

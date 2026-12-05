@@ -39,9 +39,11 @@ enum PeerDownloadLink: Equatable {
             return .ed2k(ED2KFileLink(name: name, size: size, hash: parts[4].uppercased(), sources: sources))
         }
         if value.lowercased().hasPrefix("magnet:") {
-            // Web pages can copy escaped query separators into the clipboard.
+            // Search sites may embed an already escaped magnet in an HTML attribute.
             // Leave percent-encoded tracker credentials and display names intact.
-            let query = value.dropFirst("magnet".count).replacingOccurrences(of: "&amp;", with: "&")
+            let query = value.dropFirst("magnet".count).replacingOccurrences(
+                of: #"&(?:amp;)+"#, with: "&", options: [.regularExpression, .caseInsensitive]
+            )
             let address = "magnet" + query
             guard let normalized = URL(string: address) else { throw TorrentTaskError.invalid }
             return .magnet(normalized)

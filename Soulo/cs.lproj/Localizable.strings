@@ -12,6 +12,8 @@
 "no_results" = "Žádné výsledky";
 "clipboard_detected" = "Byl zjištěn obsah schránky";
 "clipboard_tap_to_search" = "Klepnutím na Hledat použijte schránku";
+"clipboard_prompt" = "Upozornění na schránku";
+"clipboard_prompt_description" = "Při zjištění nového obsahu schránky zobrazí na úvodní obrazovce návrh hledání.";
 "region_china" = "Čína";
 "region_international" = "mezinárodní";
 "region_japan" = "Japonsko";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Duplikovat kartu";
 "tab_open_new" = "Otevřít na nové kartě";
 "popup_open_current_tab" = "Otevřít na aktuální kartě";
+"browser_link_opening" = "Otevírání odkazů";
+"browser_link_opening_website" = "Podle webu";
 "find_in_page" = "Najít na stránce";
 "desktop_mode" = "Režim plochy";
 "mobile_mode" = "Mobilní režim";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Blokované weby";
 "extension_diagnostics" = "Kompatibilita";
 "extension_review_access" = "Vyberte oprávnění a weby, ke kterým může toto rozšíření přistupovat.";
+"extension_run_in_private" = "Spustit v anonymním režimu";
+"extension_run_in_private_help" = "Po zapnutí má rozšíření přístup k anonymním kartám v rozsahu svých oprávnění.";
 "extension_limit_commands" = "Klávesové zkratky rozšíření nejsou v iOS dostupné.";
 "extension_limit_notifications" = "Oznámení lze zobrazit, ale události kliknutí a zavření nejsou podporovány.";
 "extension_limit_offscreen" = "Dokumenty mimo obrazovku podléhají omezením iOS; některé funkce nemusí být dostupné.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Při ukončení smazat historii";
 "privacy_clear_browsing_on_exit_desc" = "Při přechodu na pozadí nebo novém spuštění smaže navštívené stránky. Hledané výrazy zůstanou.";
+
+"website_history_title" = "Historie webu";
+"web_video_history" = "Historie přehrávání";
+"web_video_history_clear_all" = "Vymazat celou historii přehrávání";
+"web_video_history_empty" = "Žádná přehraná videa";
+"web_video_history_open_original" = "Otevřít původní stránku";
+"web_video_history_record_inline" = "Zaznamenávat přehrávání mimo celou obrazovku";

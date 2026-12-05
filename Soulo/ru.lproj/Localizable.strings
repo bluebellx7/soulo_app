@@ -12,6 +12,8 @@
 "no_results" = "Нет результатов";
 "clipboard_detected" = "Обнаружено содержимое буфера обмена";
 "clipboard_tap_to_search" = "Нажмите «Поиск», чтобы использовать буфер обмена.";
+"clipboard_prompt" = "Подсказка буфера обмена";
+"clipboard_prompt_description" = "Показывает подсказку для поиска на главном экране при обнаружении нового содержимого буфера обмена.";
 "region_china" = "Китай";
 "region_international" = "Международный";
 "region_japan" = "Япония";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Дублировать вкладку";
 "tab_open_new" = "Открыть в новой вкладке";
 "popup_open_current_tab" = "Открыть в текущей вкладке";
+"browser_link_opening" = "Открытие ссылок";
+"browser_link_opening_website" = "По правилам сайта";
 "find_in_page" = "Найти на странице";
 "desktop_mode" = "Режим ПК";
 "mobile_mode" = "Мобильный режим";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Заблокированные сайты";
 "extension_diagnostics" = "Совместимость";
 "extension_review_access" = "Выберите разрешения и сайты, доступные этому расширению.";
+"extension_run_in_private" = "Запускать в приватном режиме";
+"extension_run_in_private_help" = "Если включено, расширение может получать доступ к приватным вкладкам в соответствии со своими разрешениями.";
 "extension_limit_commands" = "Сочетания клавиш расширений недоступны в iOS.";
 "extension_limit_notifications" = "Уведомления отображаются, но события нажатия и закрытия не поддерживаются.";
 "extension_limit_offscreen" = "На внеэкранные документы распространяются ограничения iOS; некоторые функции могут быть недоступны.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Очищать историю при выходе";
 "privacy_clear_browsing_on_exit_desc" = "Удалять посещённые страницы при переходе в фон или повторном запуске. Поисковые запросы сохраняются.";
+
+"website_history_title" = "История браузера";
+"web_video_history" = "История воспроизведения";
+"web_video_history_clear_all" = "Очистить всю историю воспроизведения";
+"web_video_history_empty" = "Нет просмотренных видео";
+"web_video_history_open_original" = "Открыть исходную страницу";
+"web_video_history_record_inline" = "Записывать воспроизведение вне полноэкранного режима";

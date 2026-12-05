@@ -18,9 +18,13 @@ struct FeedbackView: View {
     @State private var showDiagnostics = false
     @State private var checkScale: CGFloat = 0.3
 
+    private let subject: String?
+    private let title: String?
     private let types = ["bug", "feature", "question", "other"]
 
-    init(initialType: String = "other", initialContent: String = "") {
+    init(initialType: String = "other", initialContent: String = "", subject: String? = nil, title: String? = nil) {
+        self.subject = subject
+        self.title = title
         _feedbackType = State(initialValue: initialType)
         _content = State(initialValue: initialContent)
     }
@@ -30,53 +34,60 @@ struct FeedbackView: View {
             ZStack {
                 ScrollView {
                     VStack(spacing: 20) {
-                        Link(destination: URL(string: "https://t.me/soulobrowser")!) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "paperplane.fill")
-                                    .font(.system(size: 20)).foregroundStyle(Color.themePrimary)
-                                    .frame(width: 40, height: 40)
-                                    .background(Color.themePrimary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(ToolText.text("feedback_telegram")).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                    Text(ToolText.text("feedback_telegram_desc")).font(.caption).foregroundStyle(.secondary)
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                                Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+                        if let subject {
+                            Label(subject, systemImage: "exclamationmark.bubble")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Link(destination: URL(string: "https://t.me/soulobrowser")!) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "paperplane.fill")
+                                        .font(.system(size: 20)).foregroundStyle(Color.themePrimary)
+                                        .frame(width: 40, height: 40)
+                                        .background(Color.themePrimary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(ToolText.text("feedback_telegram")).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                        Text(ToolText.text("feedback_telegram_desc")).font(.caption).foregroundStyle(.secondary)
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                    Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+                                }
+                                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+                                .contentShape(Rectangle())
                             }
-                            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("feedback.telegram")
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("feedback.telegram")
 
-                        // Type picker
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(lm.localizedString("feedback_type"))
-                                .font(.subheadline.bold())
-                                .foregroundStyle(.secondary)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(types, id: \.self) { type in
-                                        Button {
-                                            feedbackType = type
-                                            HapticsManager.selection()
-                                        } label: {
-                                            HStack(spacing: 5) {
-                                                Image(systemName: typeIcon(type))
-                                                    .font(.system(size: 12))
-                                                Text(lm.localizedString("feedback_type_\(type)"))
-                                                    .font(.system(size: 13, weight: .medium))
+                            // Type picker
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(lm.localizedString("feedback_type"))
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(.secondary)
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(types, id: \.self) { type in
+                                            Button {
+                                                feedbackType = type
+                                                HapticsManager.selection()
+                                            } label: {
+                                                HStack(spacing: 5) {
+                                                    Image(systemName: typeIcon(type))
+                                                        .font(.system(size: 12))
+                                                    Text(lm.localizedString("feedback_type_\(type)"))
+                                                        .font(.system(size: 13, weight: .medium))
+                                                }
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 8)
+                                                .background(feedbackType == type ? Color.themePrimary : Color(uiColor: .tertiarySystemFill))
+                                                .foregroundStyle(feedbackType == type ? .white : .primary)
+                                                .clipShape(Capsule())
                                             }
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 8)
-                                            .background(feedbackType == type ? Color.themePrimary : Color(uiColor: .tertiarySystemFill))
-                                            .foregroundStyle(feedbackType == type ? .white : .primary)
-                                            .clipShape(Capsule())
+                                            .buttonStyle(.plain)
                                         }
-                                        .buttonStyle(.plain)
                                     }
                                 }
                             }
+
                         }
 
                         // Content
@@ -86,9 +97,9 @@ struct FeedbackView: View {
                                     .font(.subheadline.bold())
                                     .foregroundStyle(.secondary)
                                 Spacer()
-                                Text("\(content.count)/2000")
+                                Text("\(messageLength)/2000")
                                     .font(.caption)
-                                    .foregroundStyle(content.count > 2000 ? .red : .secondary)
+                                    .foregroundStyle(messageLength > 2000 ? .red : .secondary)
                             }
                             TextEditor(text: $content)
                                 .focused($focusedField, equals: .content)
@@ -105,6 +116,7 @@ struct FeedbackView: View {
                                                 .foregroundStyle(.tertiary)
                                                 .padding(.leading, 16)
                                                 .padding(.top, 20)
+                                                .allowsHitTesting(false)
                                         }
                                     },
                                     alignment: .topLeading
@@ -231,7 +243,7 @@ struct FeedbackView: View {
             })
             .interactiveDismissDisabled(isSubmitting)
             .dismissKeyboardOnBackgroundTap()
-            .navigationTitle(lm.localizedString("feedback_title"))
+            .navigationTitle(title ?? lm.localizedString("feedback_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -286,9 +298,11 @@ struct FeedbackView: View {
         }
     }
 
+    private var messageLength: Int { content.count + (subject.map { $0.count + 2 } ?? 0) }
+
     private var canSubmit: Bool {
         let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !text.isEmpty && text.count <= 2000 && !contactInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !text.isEmpty && messageLength <= 2000 && !contactInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func diagnosticTitle(_ key: String) -> String {
@@ -308,7 +322,8 @@ struct FeedbackView: View {
         isSubmitting = true
         Task {
             do {
-                try await SouloFeedbackService.submit(type: feedbackType, content: trimmed,
+                let message = subject.map { $0 + "\n\n" + trimmed } ?? trimmed
+                try await SouloFeedbackService.submit(type: feedbackType, content: message,
                     contactInfo: contactInfo, diagnostics: includeDiagnostics ? diagnostics : nil)
                 await MainActor.run {
                     isSubmitting = false

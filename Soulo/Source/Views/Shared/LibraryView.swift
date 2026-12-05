@@ -28,6 +28,19 @@ enum LibrarySection: String, CaseIterable, Identifiable {
     }
 }
 
+struct LibraryDestination: Hashable, Identifiable {
+    let section: LibrarySection
+    var showsPlaybackHistory = false
+
+    static let bookmarks = Self(section: .bookmarks)
+    static let history = Self(section: .history)
+    static let playbackHistory = Self(section: .history, showsPlaybackHistory: true)
+    static let downloads = Self(section: .downloads)
+    static let files = Self(section: .files)
+
+    var id: Self { self }
+}
+
 struct LibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.managedObjectContext) private var modelContext
@@ -35,15 +48,21 @@ struct LibraryView: View {
     @ObservedObject var searchVM: SearchViewModel
     @State private var selectedSection: LibrarySection
     @State private var pageProgress: CGFloat
-    @State private var showReadingList = false
+    @State private var showsPlaybackHistory: Bool
+    @State private var pendingVideoSource: WebVideoHistoryEntry?
 
     init(
-        initialSection: LibrarySection = .bookmarks,
+        destination: LibraryDestination = .bookmarks,
         searchVM: SearchViewModel
     ) {
         self.searchVM = searchVM
-        _selectedSection = State(initialValue: initialSection)
-        _pageProgress = State(initialValue: CGFloat(LibrarySection.allCases.firstIndex(of: initialSection) ?? 0))
+        _selectedSection = State(initialValue: destination.section)
+        _pageProgress = State(initialValue: CGFloat(LibrarySection.allCases.firstIndex(of: destination.section) ?? 0))
+        _showsPlaybackHistory = State(initialValue: destination.showsPlaybackHistory)
+    }
+
+    init(initialSection: LibrarySection, searchVM: SearchViewModel) {
+        self.init(destination: LibraryDestination(section: initialSection), searchVM: searchVM)
     }
 
     var body: some View {
@@ -56,7 +75,13 @@ struct LibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .mediaPlayerNavigation()
-        .navigationDestination(isPresented: $showReadingList) { ReadingListView() }
+        .onDisappear {
+            guard let entry = pendingVideoSource else { return }
+            pendingVideoSource = nil
+            Task { @MainActor [searchVM, tabManager] in
+                WebVideoHistorySourceRequest.open(entry, searchVM: searchVM, tabManager: tabManager)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openSouloFiles)) { _ in
             selectedSection = .files
         }
@@ -76,9 +101,11 @@ struct LibraryView: View {
                     searchVM.openLibrarySelection(value, tabManager: tabManager, context: modelContext)
                 }
             }
+            let onOpenVideoSource = openVideoSource
             LibraryPager(selectedSection: $selectedSection, progress: $pageProgress) {
-                [searchVM, onOpen] section in
-                LegacyLibraryPage(section: section, searchVM: searchVM, onOpen: onOpen)
+                [searchVM, onOpen, onOpenVideoSource, showsPlayback = $showsPlaybackHistory] section in
+                LegacyLibraryPage(section: section, searchVM: searchVM, onOpen: onOpen,
+                                  onOpenVideoSource: onOpenVideoSource, showsPlayback: showsPlayback)
             }
         }
     }
@@ -86,10 +113,19 @@ struct LibraryView: View {
     @ViewBuilder
     private func page(_ section: LibrarySection) -> some View {
         switch section {
-        case .bookmarks: BookmarksContentView(searchVM: searchVM, onOpen: openSelection, embeddedInLibrary: true, onReadingListOpen: { showReadingList = true })
-        case .history: SearchHistoryContentView(searchVM: searchVM, onOpen: openSelection, embeddedInLibrary: true)
+        case .bookmarks: BookmarksContentView(searchVM: searchVM, onOpen: openSelection, embeddedInLibrary: true)
+        case .history:
+            LibraryHistoryContentView(searchVM: searchVM, onOpen: openSelection, onOpenVideoSource: openVideoSource,
+                                      embeddedInLibrary: true, showsPlayback: $showsPlaybackHistory)
         case .downloads: DownloadManagerContentView(embeddedInLibrary: true)
         case .files: LibraryFilesView(embeddedInLibrary: true)
+        }
+    }
+
+    private var openVideoSource: (WebVideoHistoryEntry) -> Void {
+        { [pending = $pendingVideoSource, dismiss] entry in
+            pending.wrappedValue = entry
+            dismiss()
         }
     }
 
@@ -109,11 +145,15 @@ private struct LegacyLibraryPage: View {
     let section: LibrarySection
     let searchVM: SearchViewModel
     let onOpen: (String) -> Void
+    let onOpenVideoSource: (WebVideoHistoryEntry) -> Void
+    let showsPlayback: Binding<Bool>
 
     @ViewBuilder var body: some View {
         switch section {
         case .bookmarks: BookmarksContentView(searchVM: searchVM, onOpen: onOpen)
-        case .history: SearchHistoryContentView(searchVM: searchVM, onOpen: onOpen)
+        case .history:
+            LibraryHistoryContentView(searchVM: searchVM, onOpen: onOpen, onOpenVideoSource: onOpenVideoSource,
+                                      showsPlayback: showsPlayback)
         case .downloads: DownloadManagerContentView(embeddedInLibrary: true)
         case .files: LibraryFilesView(embeddedInLibrary: true)
         }
@@ -305,10 +345,10 @@ enum LibraryPageLayout {
 }
 
 extension View {
-    @ViewBuilder func libraryListLayout(embedded: Bool) -> some View {
+    @ViewBuilder func libraryListLayout(embedded: Bool, topMargin: CGFloat = 24) -> some View {
         let list = listStyle(.insetGrouped)
             .compatibleListSectionSpacing(20)
-            .compatibleScrollTopMargin(24)
+            .compatibleScrollTopMargin(topMargin)
         if #available(iOS 17.0, *), embedded {
             list.contentMargins(.horizontal, LibraryPageLayout.horizontalMargin, for: .scrollContent)
         } else {

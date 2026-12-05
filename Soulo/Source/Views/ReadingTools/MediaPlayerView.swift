@@ -698,6 +698,7 @@ private struct SessionPlayerController: UIViewControllerRepresentable {
             sharedHost = SharedVideoFullscreenHost.present(owner: ownerID, in: window, content: AnyView(content()),
                 identifier: "media.fullscreen.player",
                 landscape: landscape,
+                handoffLoadingOrientation: options?.handoffLoadingOrientation,
                 isFirstFrameReady: {
                     let session = MediaSession.shared
                     return session.pictureInPicture.surface?.playerLayer.isReadyForDisplay == true
@@ -760,7 +761,7 @@ private struct NativeFullscreenContent: View {
     @State private var retryTask: Task<Void, Never>?
     @State private var automaticRetryURL: URL?
     private var waitingForPlayback: Bool {
-        retryTask != nil || (session.isPlaybackRequested && session.error == nil && (buffering
+        retryTask != nil || (session.isPlaybackRequested && session.error == nil && !session.defersAdSeekSpinner && (buffering
             || session.playbackStalled
             || session.webMediaContext?.resource.kind == .video && session.pictureInPicture.surface?.playerLayer.isReadyForDisplay != true))
     }
@@ -801,7 +802,7 @@ private struct NativeFullscreenContent: View {
             .overlay { NativeVideoHoldSpeedFeedback() }
             .modifier(VideoFullscreenChrome(visibility: controls, title: session.title,
                 elapsed: session.seekPreview ?? session.elapsed, duration: session.duration, rate: session.rate,
-                playing: session.playing, buffering: waitingForPlayback,
+                playing: session.playing || (session.defersAdSeekSpinner && session.isPlaybackRequested), buffering: waitingForPlayback,
                 error: retryTask == nil ? (session.error ?? session.startupWarning ?? (session.playbackStalled ? ToolText.text("media_playback_stalled") : nil)) : nil,
                 identifier: "media.native", closeIdentifier: "media.fullscreen.close", options: options, videoLoading: session.videoLoading,
                 cacheProgress: session.videoCacheProgress, retry: { retryPlayback() }, subtitlePlayer: session.player,
@@ -1423,7 +1424,11 @@ struct InlineVideoSurface: UIViewRepresentable {
         if let surface { host.addSubview(surface) }
         host.backgroundColor = .black
         if countsAsPlayerSurface {
-            host.verticalGesture = VideoVerticalGestureHandler(in: host,
+            let hold = UILongPressGestureRecognizer(target: host, action: #selector(Host.handleHold(_:)))
+            hold.minimumPressDuration = 0.4
+            host.addGestureRecognizer(hold)
+            host.verticalGesture = VideoVerticalGestureHandler(in: host, after: hold,
+                canHold: { MediaSession.shared.canBeginTemporaryRate },
                 enabled: { MediaSession.shared.hasVideo },
                 brightness: { MediaSession.shared.adjustBrightness($0, screen: $1) },
                 feedback: { MediaSession.shared.showAdjustment($0, value: $1) },
@@ -1431,9 +1436,6 @@ struct InlineVideoSurface: UIViewRepresentable {
                 previewSeek: { MediaSession.shared.showSeekPreview($0, start: $1) },
                 seek: { MediaSession.shared.seek($0) },
                 ended: { MediaSession.shared.finishAdjustment() })
-            let hold = UILongPressGestureRecognizer(target: host, action: #selector(Host.handleHold(_:)))
-            hold.minimumPressDuration = 0.4
-            host.addGestureRecognizer(hold)
             let tap = UITapGestureRecognizer(target: host, action: #selector(Host.handleTap))
             tap.require(toFail: hold)
             let doubleTap = UITapGestureRecognizer(target: host, action: #selector(Host.handleDoubleTap))
@@ -1492,6 +1494,7 @@ struct MediaPlaybackContent: View {
     var restoredSoulo: MatroskaPlayback?
     var initialFullscreen = false
     var initialFullscreenLandscape: Bool?
+    var handoffLoadingOrientation: (() -> Void)?
     var fullscreenOnly = false
     var initialSystemPlayer = false
     var initialEpisodes = false
@@ -1502,6 +1505,7 @@ struct MediaPlaybackContent: View {
     var onFullscreenClose: (() -> Void)?
     var downloadAction: (() -> Void)?
     var downloadIsVideo = true
+    var historyRecovery: WebVideoHistoryRecovery?
     @AppStorage(VideoPlaybackPreferences.showsWebDownloadControlsKey) private var showsVideoDownloadControls = true
     @ObservedObject private var session = MediaSession.shared
     @ObservedObject private var pip = MediaSession.shared.pictureInPicture
@@ -1545,8 +1549,10 @@ struct MediaPlaybackContent: View {
             if pip.supported, session.hasVideo { videoOptions.requestPictureInPicture = { _, _ in pip.requestStart() } }
             videoOptions.download = downloadAction
             videoOptions.downloadIsVideo = downloadIsVideo
+            videoOptions.historyRecovery = historyRecovery
             videoOptions.fullscreenOnly = fullscreenOnly || videoOptions.fullscreenOnly
             videoOptions.initialFullscreenLandscape = initialFullscreenLandscape ?? videoOptions.initialFullscreenLandscape
+            videoOptions.handoffLoadingOrientation = handoffLoadingOrientation ?? videoOptions.handoffLoadingOrientation
             return videoOptions
         }
         var result = FileVideoOptions(usesSystem: true, systemAvailable: true, playlist: externalPlaylist)
@@ -1555,10 +1561,12 @@ struct MediaPlaybackContent: View {
         result.showsEpisodesOnAppear = initialEpisodes
         result.fullscreenOnly = fullscreenOnly
         result.initialFullscreenLandscape = initialFullscreenLandscape
+        result.handoffLoadingOrientation = handoffLoadingOrientation
         if let onFullscreenClose { result.closePlayback = { _ in onFullscreenClose() } }
         result.airPlayPresentation = airPlayRequested ?? $ownAirPlayRequest
         result.download = downloadAction
         result.downloadIsVideo = downloadIsVideo
+        result.historyRecovery = historyRecovery
         if pip.supported, session.hasVideo { result.requestPictureInPicture = { _, _ in pip.requestStart() } }
         return result
     }
@@ -1604,11 +1612,16 @@ struct MediaPlaybackContent: View {
                 // The replacement stops the native session when it opens,
                 // keeping its source leased until the new view takes ownership.
                 transfer = next
+                if explicitSource { historyRecovery?.onSourcePreparationFinished?() }
             } catch is CancellationError { }
             catch {
                 guard pendingSouloPlayback?.id == request.id else { return }
                 pendingSouloPlayback = nil
-                if request.reportsFailure { switchError = ToolText.text("media_unavailable") }
+                if explicitSource { historyRecovery?.onSourcePreparationFinished?() }
+                if request.reportsFailure {
+                    if !originalURL.isFileURL, let recover = historyRecovery?.onStartupFailure { recover(originalURL) }
+                    else { switchError = ToolText.text("media_unavailable") }
+                }
             }
         }
     }
@@ -1630,6 +1643,13 @@ struct MediaPlaybackContent: View {
 
     private func souloOptions(_ transfer: ExtendedMediaTransfer) -> FileVideoOptions {
         var result = FileVideoOptions(usesSystem: false, systemAvailable: true, playlist: externalPlaylist)
+        // Continue showing the requested episode while the new decoder
+        // source is prepared and the previous transfer still owns fullscreen.
+        if result.playlist?.resolvingID == nil, let source = initialSouloSource,
+           source !== transfer.source, let selectedID = externalPlaylist?.selectedID, !selectedID.isEmpty,
+           appliedSource != ObjectIdentifier(source) || pendingSouloPlayback != nil {
+            result.playlist?.resolvingID = selectedID
+        }
         result.requestAirPlay = { time, playing in
             (airPlayRequested ?? $ownAirPlayRequest).wrappedValue = true
             restoreSystem(transfer, time: time, playing: playing)
@@ -1644,9 +1664,11 @@ struct MediaPlaybackContent: View {
         if let onFullscreenClose { result.closePlayback = { _ in onFullscreenClose() } }
         result.fullscreenOnly = fullscreenOnly
         result.initialFullscreenLandscape = initialFullscreenLandscape
+        result.handoffLoadingOrientation = handoffLoadingOrientation
         result.shareURL = transfer.originalURL
         result.download = downloadAction
         result.downloadIsVideo = downloadIsVideo
+        result.historyRecovery = historyRecovery
         return result
     }
     private func restoreSystem(_ transfer: ExtendedMediaTransfer, time: Double, playing: Bool) {

@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "implemented": [
+    "XHR header/readystate/download-progress/upload-progress/timeout/abort events, context and legacy/modern cancellation cleanup.",
+    "Upload accepts text, Blob, ArrayBuffer, typed-array views, URLSearchParams and FormData; cap bodies before bridge allocation where possible.",
+    "Explicit cookie option requires GM_cookie plus @connect; anonymous suppresses it; cross-origin redirect strips it; no automatic browser cookie jar.",
+    "Per-page 8-request cap; 8 MiB upload, 20 MiB response; 1–60 s total resource deadline; progress throttled to 0.2 s and binary response avoids a redundant text copy.",
+    "Opening Installed probes metadata for at most 4 enabled scripts, once per script per 24 hours; skips private/low-power/hot states, cancels on leaving, persists version badges. Source updates still require review and explicit installation.",
+    "Cross-tab value listeners already existed; verified real WKWebViews, stale-reply protection and remote=true, then corrected documentation.",
+    "Visible docs, Chinese/English AI Prompt and machine-readable API reference updated; 50 supported locale tables checked."
+  ],
+  "limitations": [
+    "Progress contains byte counts, not incremental responseText.",
+    "Notifications remain in-page and resource APIs remain asynchronous Promises.",
+    "GM_webRequest, GM_audio, sandbox/run-in isolation and unavailable desktop-only behaviors remain unsupported.",
+    "No automatic script installation or implicit transmission of session cookies."
+  ],
+  "verification": [
+    {
+      "name": "final-targeted",
+      "result": "Failed",
+      "passed": 250,
+      "failed": 1,
+      "skipped": 10,
+      "total": 261,
+      "bundle": "/tmp/soulo-ios174-20261117/final-targeted.xcresult"
+    },
+    {
+      "name": "script-ios174",
+      "result": "Passed",
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "total": 29,
+      "bundle": "/tmp/soulo-ios174-20261117/script-ios174.xcresult"
+    }
+  ],
+  "verificationNotes": [
+    "final-targeted: all script cases passed; its one failed ManualAdBlock test was unrelated and subsequently passed in popup-and-picker and three picker-repeat iterations.",
+    "script-ios174: 29 cases passed including new request transport/runtime events, permissions, update metadata probes, requirements and real WKWebView execution."
+  ],
+  "references": [
+    "https://www.tampermonkey.net/documentation.php?q=GM_xmlhttpRequest",
+    "https://www.tampermonkey.net/documentation.php?q=GM_values",
+    "https://www.tampermonkey.net/documentation.php?q=GM_audio"
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/Services/BrowserExtensionService.swift": "b46cafd0a56ae11f63a25aee099f9004ef4cd07f82fabf92ce6a0558d8cdc6fd",
+    "Soulo/Source/Services/UserScripts/UserScriptUpdateLoader.swift": "ced76dca7bf55228fe434ea9738f0fef87c12944b1dd02d10ba2e5ac8dbc5f5a",
+    "Soulo/Source/Views/WebView/WebViewRepresentable.swift": "3d5258c29b4ecbf18d7a2cbd6b27972998a57887656f60235cfbf8ecfe189278",
+    "Soulo/Source/Views/Settings/ExtensionCenterView.swift": "2acf4954110e597e2558ddbe8444bb8cf5f3e345d521de5cffa9f3f5825c507a",
+    "Soulo/Source/Views/Settings/UserScriptUpdatesView.swift": "f145c3970f6bbb81223346f616c7d3de28432591773a956d880e900351488280",
+    "Soulo/Source/Views/Settings/UserScriptDocumentationView.swift": "6194fb23830102578d8c52a6e6e9b7fc252a2e71ec95898c3b1f9bdcf120e60f"
+  }
+}

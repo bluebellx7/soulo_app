@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-22",
+  "updated": "2026-11-30",
   "souloVersion": "1.2.15",
   "extensions": [
     {
@@ -195,6 +195,42 @@
       "tested_en": ["Dark styles applied to a webpage", "Turn off the theme for the current site from the popup"],
       "note": "在 iOS 18.6 模拟器实测了网页深色和站点开关。显示效果会随网站样式而变化。",
       "note_en": "Page darkening and the per-site switch were tested in the iOS 18.6 simulator. Results can vary with the website's styling."
+    },
+    {
+      "id": "simple-gesture",
+      "name": "Simple Gesture",
+      "subtitle": "网页触摸手势",
+      "subtitle_en": "Touch gestures for webpages",
+      "version": "8.0",
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "souloVersion": "1.2.22",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/simple-gesture/hfhdokhgdkcaebhjdblfgafnimchimkd",
+      "icon": "images/extension-icons/simple-gesture.png",
+      "description": "用自定义手势滚动网页、切换或关闭标签，也可以运行脚本和联动其他扩展。",
+      "description_en": "Use custom gestures to scroll, switch or close tabs, run scripts, and send messages to compatible extensions.",
+      "tested": ["网页手势与标签操作", "自定义动作与设置备份", "扩展间注册、收发消息和启停手势"],
+      "tested_en": ["Web gestures and tab actions", "Custom actions and settings backup", "Cross-extension registration, messaging, and gesture toggling"],
+      "note": "扩展联动需要 Soulo 1.2.22，已在 iOS 18.6 与 27.2 验证。",
+      "note_en": "Cross-extension messaging requires Soulo 1.2.22. Tested on iOS 18.6 and 27.2."
+    },
+    {
+      "id": "floccus",
+      "name": "floccus bookmarks sync",
+      "subtitle": "跨浏览器书签同步",
+      "subtitle_en": "Cross-browser bookmark sync",
+      "version": "5.14.0",
+      "souloVersion": "1.2.23",
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/floccus-bookmarks-sync/gjkddcofhiifldbllobcamllmanombji",
+      "icon": "images/extension-icons/floccus.png",
+      "description": "通过 WebDAV 双向同步 Soulo 收藏。Google Drive 和 Dropbox 暂无法在 Soulo 中完成授权。",
+      "description_en": "Sync Soulo bookmarks both ways over WebDAV. Google Drive and Dropbox sign-in is currently unavailable in Soulo.",
+      "tested": ["WebDAV 双向同步", "书签与文件夹读写"],
+      "tested_en": ["Two-way WebDAV sync", "Read and write bookmarks and folders"],
+      "note": "新建配置时选择「XBEL in WebDAV」。已用带密码的 WebDAV 服务在 iOS 18.6 和 27.2 模拟器验证。",
+      "note_en": "Select “XBEL in WebDAV” when creating a profile. Tested with an authenticated WebDAV server on iOS 18.6 and 27.2 simulators."
     }
   ]
 }

@@ -1,0 +1,183 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "scope": [
+    "Four root groups: Personalization, Browsing, Data, Support; 15 primary entries with direct settings search preserved.",
+    "Root expanded System/Light/Dark appearance buttons with selected-state highlight and a two-row fallback for limited width; Home/Wallpaper two-page swipeable pager with lazy wallpaper loading.",
+    "Browsing settings: Startup & Tabs, Interface, Webpages; default-browser link and keep-awake moved here.",
+    "Toolbars: independent Home/Browsing/More drafts, per-section save/reset, initial Home or Browsing based on entry context.",
+    "Gestures & Shortcuts includes App Icon Shortcuts.",
+    "Separate settings sync, bookmark sync, manual backups, and automatic/previous recovery copies. New three-action backup strip and compact records; clearing manual copies preserves recovery history.",
+    "Page background appearance remains scoped to browser chrome.",
+    "Telegram feedback is a root Support entry, last after About & Feedback; absent from the About page."
+  ],
+  "environment": {
+    "device": "iPhone 17 simulator",
+    "os": "iOS 26.2",
+    "bundle": "com.dkluge.Soulo.Acceptance",
+    "deploymentBuild": "iOS 16.0 minimum"
+  },
+  "results": [
+    {
+      "name": "settings-hierarchy",
+      "result": "Failed",
+      "passed": 33,
+      "failed": 2,
+      "skipped": 0,
+      "resultBundle": "/tmp/soulo-ios174-20261117/settings-hierarchy.xcresult",
+      "failures": [
+        {
+          "failureText": "XCTAssertTrue failed",
+          "targetName": "SouloUITests",
+          "testIdentifier": 32,
+          "testIdentifierString": "SettingsNavigationUITests/testFourSettingsGroupsKeepDirectSearchAndNestedPagesWorking()",
+          "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloUITests/SettingsNavigationUITests/testFourSettingsGroupsKeepDirectSearchAndNestedPagesWorking",
+          "testName": "testFourSettingsGroupsKeepDirectSearchAndNestedPagesWorking()"
+        },
+        {
+          "failureText": "XCTAssertTrue failed",
+          "targetName": "SouloUITests",
+          "testIdentifier": 30,
+          "testIdentifierString": "DeviceIntegrationUITests/testSettingsAppearanceRemainsIndependentOfDarkPageBackgroundExtension()",
+          "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloUITests/DeviceIntegrationUITests/testSettingsAppearanceRemainsIndependentOfDarkPageBackgroundExtension",
+          "testName": "testSettingsAppearanceRemainsIndependentOfDarkPageBackgroundExtension()"
+        }
+      ]
+    },
+    {
+      "name": "settings-final",
+      "result": "Failed",
+      "passed": 3,
+      "failed": 1,
+      "skipped": 0,
+      "resultBundle": "/tmp/soulo-ios174-20261117/settings-final.xcresult",
+      "failures": [
+        {
+          "failureText": "XCTAssertTrue failed",
+          "targetName": "SouloUITests",
+          "testIdentifier": 2,
+          "testIdentifierString": "SettingsNavigationUITests/testFourSettingsGroupsKeepDirectSearchAndNestedPagesWorking()",
+          "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloUITests/SettingsNavigationUITests/testFourSettingsGroupsKeepDirectSearchAndNestedPagesWorking",
+          "testName": "testFourSettingsGroupsKeepDirectSearchAndNestedPagesWorking()"
+        }
+      ]
+    },
+    {
+      "name": "settings-root-safe",
+      "result": "Passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "resultBundle": "/tmp/soulo-ios174-20261117/settings-root-safe.xcresult",
+      "failures": []
+    },
+    {
+      "name": "settings-final-system-dark",
+      "result": "Passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "resultBundle": "/tmp/soulo-ios174-20261117/settings-final-system-dark.xcresult",
+      "failures": []
+    }
+  ],
+  "resolvedHarnessFailures": [
+    "Initial appearance guard checked isHittable before the settings transition completed; wait for the destination.",
+    "Root About row was partly covered by iOS 26 floating Search chrome; require full row visibility before tapping. Final root test passed.",
+    "Manual-backup clear confirmation contains nested accessibility buttons with same ID; scope locator to sheet and select firstMatch. Scroll lazy recovery history into view after clearing."
+  ],
+  "verified": [
+    "All five ad-rule and trusted-domain destinations open and return from combined Protection settings.",
+    "Light/Dark/System from a dark webpage with background extension enabled, with OS Light and OS Dark.",
+    "Root groups, search deep-link to Wallpaper, nested page navigation/back, default-browser/restore/keep-awake controls.",
+    "Home and Browsing entry contexts choose correct Toolbar tab; layouts save/reset independently.",
+    "Manual backup create/import/export/restore/delete presentation and clear preserve automatic/history records.",
+    "Cloud sync and portable backup unit suites: 27 cases passed in settings-hierarchy; two independent toolbar persistence cases also passed."
+  ],
+  "localization": "883 Localizable, 552 ReadingTools, 124 FeatureImprovements keys across all 50 supported locales; strict check passed.",
+  "limitations": [
+    "No physical-device iCloud transfer performed.",
+    "No iOS 26.7.1 runtime installed; actual appearance checks ran on iOS 26.2.",
+    "No final iOS 16.4 UI pass: its runner did not start. Deployment build targets iOS 16.0."
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/Views/Search/SearchResultsView.swift": "2a2be3ee25bc9e48e46e9816e47e160931db17d177c5c6e28129c6e67ee073f6",
+    "Soulo/Source/Views/Settings/SettingsView.swift": "04e108295bb1171f1046d30ad39e1d82f140adeb69d0973954d93a30eab897b3",
+    "Soulo/Source/Views/Settings/BrowserGestureSettingsView.swift": "317bd9fe61bb760b0886758601e37046f050ca67d9d62e148869195e4644721c",
+    "Soulo/Source/Views/Settings/BrowserToolbarSettingsView.swift": "42b03f00618dd83395fd3854cb8b1555cc5d179f53d3d7bc866dfb591122e4b0",
+    "Soulo/Source/Views/Settings/HomeToolbarSettingsView.swift": "1e1bc468db3a5e69cde1fd5751660f4ec362b36fbba199624da63f52f2a52ecf",
+    "Soulo/Source/Views/Settings/SettingsBackupsView.swift": "209c1647cb96bd0cc47ecd40707a84d7de38c547f06a1811cfbdf2cd668df368",
+    "Soulo/Source/Services/CloudSettingsBackupStore.swift": "7bf5852034ee74862e9b020d3b526514230e74424550b348746f422228501277",
+    "Soulo/Source/Services/CloudSyncService.swift": "562978affb81b0fcccff3684d387f098e041ed186f3378ced3f43e4693cad5c3",
+    "Soulo/Source/Views/Settings/AdBlockManagementView.swift": "bc100d9a436b0993b214a4d5283c7bbe63fb6835561d82a6123b037f81f6c965",
+    "Soulo/Source/Views/Settings/PrivacySettingsView.swift": "503ac596cb77eb5449af820e6c2ecc729df3534b56f1bf51ee2daad99d700281",
+    "Soulo/Source/Views/Settings/AppVersionView.swift": "4adaf8afe47837299cfbbc69b09224bdfdd8eb2d4d4e7aecf02550764191dcf7",
+    "SouloUITests/SettingsNavigationUITests.swift": "45ef1149e34fd07f8da5a10633493f2c7e1c2418016f48f22da734c60aeb801a",
+    "SouloUITests/DeviceIntegrationUITests.swift": "4866356d9ad945b430979129d7c2becffeb724f49af2e8139c515e462ce07901"
+  },
+  "additionalValidation": {
+    "iOS174": {
+      "topTabClose": "passed, 33.092 s",
+      "recentSearchPhysicalTap": "passed, 17.847 s",
+      "settingsGroupsSearchNestedRoutes": "passed, 46.496 s",
+      "adRulesFiveRoutes": "passed, 47.884 s",
+      "bundles": [
+        "/tmp/soulo-ios174-20261117/final-ios174.xcresult",
+        "/tmp/soulo-ios174-20261117/final-ios174-navigation.xcresult"
+      ],
+      "resolvedHarnessIssue": "Navigation drawer Search is collapsed by default on iOS 17; pull the List to reveal it before locating the search field."
+    },
+    "rootAppearanceTelegram": {
+      "date": "2026-11-17",
+      "iOS174": {
+        "result": "Passed",
+        "passed": 1,
+        "failed": 0,
+        "resultBundle": "/tmp/soulo-ios174-20261117/root-appearance-telegram-current-ios174.xcresult"
+      },
+      "iOS262": {
+        "result": "Passed",
+        "passed": 2,
+        "failed": 0,
+        "resultBundle": "/tmp/soulo-ios174-20261117/root-appearance-telegram-current-ios26.xcresult"
+      },
+      "coverage": [
+        "Root appearance picker accessible and functional",
+        "Home/Wallpaper initial selection, swipe, nested editor, Wallpaper search route",
+        "Telegram root route and absence from About",
+        "Light/Dark/System while dark page background extension is enabled"
+      ],
+      "harnessNote": "First run used the previous installed QA app. SHA-256 comparison confirmed the stale bundle; explicit install and corrected xctestrun paths resolved this. Initial stale-build results were not counted as current-code verification.",
+      "finalOrderOnlyChange": "After the passing UI runs, moved Telegram below About & Feedback as requested. Source order checked; final iOS 16-minimum simulator test build succeeded. No additional UI run for the row-only reorder.",
+      "finalBuildLog": "/tmp/soulo-ios174-20261117/build-root-telegram-last.log"
+    },
+    "expandedRootAppearance": {
+      "date": "2026-11-17",
+      "iOS174": {
+        "result": "Passed",
+        "passed": 1,
+        "failed": 0,
+        "testSeconds": 61.295,
+        "resultBundle": "/tmp/soulo-ios174-20261117/root-appearance-expanded-final-ios174.xcresult"
+      },
+      "iOS262": {
+        "result": "Passed",
+        "passed": 1,
+        "failed": 0,
+        "testSeconds": 47.207,
+        "resultBundle": "/tmp/soulo-ios174-20261117/root-appearance-expanded-final-ios26.xcresult"
+      },
+      "coverage": [
+        "All three appearance options visible at the root",
+        "Selected traits follow Light/Dark/System selection",
+        "App appearance stays independent of a dark webpage with background extension enabled",
+        "Home/Wallpaper swipe, nested settings navigation, Telegram root route, Wallpaper search route"
+      ],
+      "telegramOrder": "Last root settings entry, after About & Feedback.",
+      "resolvedAccessibilityIssue": "A container identifier on ViewThatFits propagated to its children and hid their individual test identifiers. Removed the container identifier; individual buttons remain independently accessible.",
+      "buildLog": "/tmp/soulo-ios174-20261117/build-root-appearance-expanded-final.log",
+      "build": "Test build succeeded, minimum iOS 16.0."
+    }
+  }
+}

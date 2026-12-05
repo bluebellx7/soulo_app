@@ -3,8 +3,6 @@ import Foundation
 struct BuiltInUserScriptDefinition {
     let resourceFileName: String
     let namespace: String
-    let nameKey: String?
-    let descriptionKey: String?
     let source: String
     let metadata: UserScriptMetadata
 
@@ -40,16 +38,8 @@ struct BuiltInUserScriptDefinition {
 
 @MainActor
 enum BuiltInUserScripts {
-    /// Optional localized presentation for known examples. Script discovery
-    /// itself is automatic: adding a valid .user.js resource is sufficient.
-    private static let localizationKeys: [String: (name: String, description: String)] = [
-        "com.dkluge.soulo.examples.reading-progress": (
-            "userscript_sample_name",
-            "userscript_sample_desc"
-        )
-    ]
-
     static let retiredNamespaces: Set<String> = [
+        "com.dkluge.soulo.examples.reading-progress",
         "com.dkluge.soulo.examples.reading-mode",
         "com.dkluge.soulo.examples.page-marker",
         "com.dkluge.soulo.builtin.video-helper"
@@ -57,25 +47,23 @@ enum BuiltInUserScripts {
 
     static let all: [BuiltInUserScriptDefinition] = discover()
 
+    static let readerNamespace = "com.dkluge.soulo.examples.reading-view"
+
     static func definition(namespace: String?) -> BuiltInUserScriptDefinition? {
         guard let namespace else { return nil }
         return all.first { $0.namespace.caseInsensitiveCompare(namespace) == .orderedSame }
     }
 
     static func displayName(for script: UserScriptRecord) -> String {
-        guard let definition = definition(namespace: script.namespace),
-              let key = definition.nameKey else { return script.name }
-        return LanguageManager.shared.localizedString(key)
+        guard script.isBuiltIn == true else { return script.name }
+        if script.namespace == readerNamespace { return ToolText.text("reader_mode") }
+        return script.name
     }
 
     static func displayDescription(for script: UserScriptRecord) -> String? {
-        guard let definition = definition(namespace: script.namespace) else {
-            return script.scriptDescription
-        }
-        if let key = definition.descriptionKey {
-            return LanguageManager.shared.localizedString(key)
-        }
-        return definition.metadata.description ?? script.scriptDescription
+        guard script.isBuiltIn == true else { return script.scriptDescription }
+        if script.namespace == readerNamespace { return ToolText.text("reader_builtin_description") }
+        return definition(namespace: script.namespace)?.metadata.description ?? script.scriptDescription
     }
 
     private static func discover() -> [BuiltInUserScriptDefinition] {
@@ -101,12 +89,9 @@ enum BuiltInUserScripts {
                       metadata.excludePatterns.allSatisfy({ UserScriptURLMatcher.isValid(pattern: $0) }),
                       metadata.connectDomains.allSatisfy({ UserScriptConnectPolicy.isValid(declaration: $0) })
                 else { return nil }
-                let keys = localizationKeys[namespace]
                 return BuiltInUserScriptDefinition(
                     resourceFileName: fileURL.lastPathComponent,
                     namespace: namespace,
-                    nameKey: keys?.name,
-                    descriptionKey: keys?.description,
                     source: source,
                     metadata: metadata
                 )

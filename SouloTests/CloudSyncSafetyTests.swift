@@ -302,6 +302,19 @@ final class CloudSyncSafetyTests: XCTestCase {
         XCTAssertEqual(try backups.values(for: daily)["home_title"] as? String, "Second edit")
     }
 
+    func testExportOnlyOffersTheNewestBackupForEachLocalDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let day = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 28)))
+        let backups = backupStore()
+        let previous = try backups.save(["home_title": "Previous day"], manual: true, date: day.addingTimeInterval(-60))
+        _ = try backups.save(["home_title": "Earlier manual"], manual: true, date: day)
+        let latest = try backups.save(["home_title": "Newer recovery"], date: day.addingTimeInterval(3600))
+        XCTAssertEqual(try CloudSettingsBackupStore.exportDays(from: backups.list(), calendar: calendar).map(\.id),
+                       [latest.id, previous.id])
+        XCTAssertEqual(try backups.list().count, 3)
+    }
+
     func testDeletingOneBackupKeepsCurrentSettingsOtherBackupsAndCloudUntouched() throws {
         let local = defaults(), cloud = TestCloudSettingsStore(), backups = backupStore()
         local.set("Current title", forKey: "home_title")

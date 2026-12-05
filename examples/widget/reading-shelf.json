@@ -1,10 +1,10 @@
 {
   "version": 1,
   "title": "随身书架",
-  "subtitle": "从收藏找回正在读的页",
+  "subtitle": "从收藏续读未完的篇章",
   "palette": "forest",
   "destination": "bookmarks",
-  "symbol": "book.closed",
+  "symbol": "book.closed.fill",
   "shortcuts": [
     {
       "title": "收藏",

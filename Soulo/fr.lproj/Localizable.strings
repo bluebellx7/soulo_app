@@ -9,6 +9,8 @@
 "clear_all" = "Tout effacer";
 "no_results" = "Aucun résultat";
 "clipboard_detected" = "Contenu du presse-papiers détecté";
+"clipboard_prompt" = "Suggestion du presse-papiers";
+"clipboard_prompt_description" = "Affiche une suggestion de recherche sur l’écran d’accueil lorsqu’un nouveau contenu est détecté dans le presse-papiers.";
 "region_china" = "Chine";
 "region_international" = "Internationale";
 "region_japan" = "Japon";
@@ -432,6 +434,8 @@ Dites-nous :
 "tab_duplicate" = "Dupliquer l'onglet";
 "tab_open_new" = "Ouvrir dans un nouvel onglet";
 "popup_open_current_tab" = "Ouvrir dans l’onglet actuel";
+"browser_link_opening" = "Ouvrir les liens";
+"browser_link_opening_website" = "Selon le site";
 
 /* Fonctions du navigateur */
 "find_in_page" = "Rechercher dans la page";
@@ -622,6 +626,8 @@ Dites-nous :
 "extension_blocked_sites" = "Sites bloqués";
 "extension_diagnostics" = "Compatibilité";
 "extension_review_access" = "Choisissez les autorisations et les sites accessibles à cette extension.";
+"extension_run_in_private" = "Exécuter en navigation privée";
+"extension_run_in_private_help" = "Si cette option est activée, l’extension peut accéder aux onglets privés selon ses autorisations.";
 "extension_limit_commands" = "Les raccourcis clavier des extensions ne sont pas disponibles sur iOS.";
 "extension_limit_notifications" = "Les notifications peuvent être affichées, mais les événements de clic et de fermeture ne sont pas pris en charge.";
 "extension_limit_offscreen" = "Les documents hors écran sont soumis aux limites d’iOS ; certaines fonctions peuvent être indisponibles.";
@@ -634,3 +640,10 @@ Dites-nous :
 
 "privacy_clear_browsing_on_exit" = "Effacer l’historique à la sortie";
 "privacy_clear_browsing_on_exit_desc" = "Efface les pages visitées au passage en arrière-plan ou au redémarrage. Conserve les termes recherchés.";
+
+"website_history_title" = "Historique web";
+"web_video_history" = "Historique de lecture";
+"web_video_history_clear_all" = "Effacer tout l’historique de lecture";
+"web_video_history_empty" = "Aucune vidéo lue";
+"web_video_history_open_original" = "Ouvrir la page d’origine";
+"web_video_history_record_inline" = "Enregistrer la lecture hors plein écran";

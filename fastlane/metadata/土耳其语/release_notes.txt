@@ -1,2 +1,7 @@
-Ana ekrandaki Hızlı Arama’da grup değiştirme sorunu giderildi ve web sayfalarında beklenmedik yapıştırma istemleri azaltıldı.
-Hemen aramak için ana ekranda bir arama platformuna dokunun. Video indirme, tam ekrana geçiş ve adres çubuğunun dokunmaya verdiği yanıt iyileştirildi.
+Artık tüm video oynatma geçmişini tek dokunuşla temizleyebilirsin.
+
+Video oynatma geçmişi eklendi. Kaldığınız yerden izlemeye devam edin veya videonun orijinal sayfasını açın. Video başlıkları ve indirilen dosyaların adları iyileştirildi.
+
+İndirme ilerlemesini Kilitli Ekran’da ve Dynamic Island’da takip edin. Büyük HLS videoları MP4 olarak dışa aktarılırken uygulamanın kapanmasına neden olabilen bir sorun düzeltildi.
+
+Bölüm değiştirdiğinizde mevcut bölüm hemen duraklatılır ve oynatıcı yeni bölümün yüklendiğini gösterir.

@@ -20,20 +20,24 @@ struct TorrentDownloadJob: Codable, Identifiable, Equatable {
     var isActive: Bool { [.metadata, .starting, .downloading].contains(state) }
     var canChangeSelection: Bool { [.selection, .paused, .failed].contains(state) }
     var priorities: [Bool] { files.map { selected.contains($0.index) && !$0.pad } }
-    var selectedBytes: Int64 { files.filter { selected.contains($0.index) && !$0.pad }.reduce(0) { $0 + $1.size } }
+    var selectedBytes: Int64 { files.lazy.filter { selected.contains($0.index) && !$0.pad }.reduce(0) { $0 + $1.size } }
 
     func verifiedProgress(in snapshot: TorrentSnapshot) -> (completed: Int64, total: Int64)? {
         guard !snapshot.checking, !selected.isEmpty else { return nil }
         // Wanted totals can include boundary pieces from unselected files.
         // Prefer the engine's verified per-file bytes for the actual selection.
         if snapshot.fileProgress.count == files.count, files.allSatisfy({ snapshot.fileProgress.indices.contains($0.index) }) {
-            let completed = files.filter { selected.contains($0.index) && !$0.pad }.reduce(Int64(0)) {
-                $0 + min($1.size, max(0, snapshot.fileProgress[$1.index]))
+            var completed: Int64 = 0
+            var total: Int64 = 0
+            for file in files where selected.contains(file.index) && !file.pad {
+                total += file.size
+                completed += min(file.size, max(0, snapshot.fileProgress[file.index]))
             }
-            return (completed, selectedBytes)
+            return (completed, total)
         }
-        guard snapshot.total == selectedBytes else { return nil }
-        return (min(selectedBytes, max(0, snapshot.completed)), selectedBytes)
+        let total = selectedBytes
+        guard snapshot.total == total else { return nil }
+        return (min(total, max(0, snapshot.completed)), total)
     }
 }
 
@@ -50,11 +54,12 @@ final class TorrentDownloadService: ObservableObject {
     private let root: URL
     private var engineIDs = Set<UUID>()
     private var pollTask: Task<Void, Never>?
-    private var lastSave = Date.distantPast
+    private var lastPeriodicCheckpoint: ContinuousClock.Instant?
     private var suspended = false
     private var metadataStarted: [UUID: Date] = [:]
     private var generations: [UUID: UUID] = [:]
     private var pauseCheckpoints: [UUID: Task<Void, Never>] = [:]
+    private var importingMetadata = Set<UUID>()
     var activeJobs: [TorrentDownloadJob] { jobs.filter(\.isActive) }
     var hasWork: Bool { jobs.contains { $0.isActive || $0.state == .queued } }
 
@@ -148,7 +153,7 @@ final class TorrentDownloadService: ObservableObject {
     private func persist() {
         do {
             try JSONEncoder().encode(jobs).write(to: root.appendingPathComponent("tasks.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            storageError = nil
+            if storageError != nil { storageError = nil }
         } catch { storageError = error.localizedDescription }
     }
     private func mutate(_ id: UUID, _ work: (inout TorrentDownloadJob) -> Void) {
@@ -162,8 +167,11 @@ final class TorrentDownloadService: ObservableObject {
         else { throw TorrentTaskError.invalid }
         try Task.checkCancellation()
         if let existing = jobs.first(where: { $0.hash == metadata.hash }) {
-            if openExisting { return existing.id }
-            throw TorrentTaskError.duplicate
+            guard openExisting else { throw TorrentTaskError.duplicate }
+            if let data, existing.files.isEmpty, !metadata.files.isEmpty {
+                try await importMetadata(data, metadata: metadata, for: existing.id)
+            }
+            return existing.id
         }
         guard jobs.count < 200 else { throw TorrentTaskError.limit }
         let name = metadata.name.isEmpty ? "Torrent " + String(metadata.hash.prefix(8)) : metadata.name
@@ -185,13 +193,46 @@ final class TorrentDownloadService: ObservableObject {
             throw error
         }
     }
+
+    private func importMetadata(_ data: Data, metadata: TorrentMetadata, for id: UUID) async throws {
+        guard importingMetadata.insert(id).inserted else { return }
+        defer { importingMetadata.remove(id) }
+        pause(id)
+        await pauseCheckpoints[id]?.value
+        try Task.checkCancellation()
+        guard let job = job(id) else { throw CancellationError() }
+        guard job.files.isEmpty else { return }
+
+        // The old checkpoint only knows the magnet. Restart the existing task
+        // with the supplied metainfo after its metadata-only handle is closed.
+        _ = await worker.remove(id: id, deleteFiles: false)
+        engineIDs.remove(id)
+        guard self.job(id) != nil else { throw CancellationError() }
+        let resume = dataURL(id, "resume")
+        if FileManager.default.fileExists(atPath: resume.path) { try FileManager.default.removeItem(at: resume) }
+        try data.write(to: dataURL(id, "torrent"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        metadataStarted[id] = nil
+        snapshots[id] = nil
+        mutate(id) {
+            $0.name = metadata.name
+            $0.files = metadata.files
+            $0.selected = Set(metadata.files.filter { !$0.pad }.map(\.index))
+            $0.state = .selection
+            $0.error = ""
+            $0.resumeAfterSystemPause = false
+        }
+        manager.renameTorrent(id: id, name: metadata.name)
+        if job.state == .failed { manager.markResumed(id: id) }
+        manager.markPaused(id: id)
+    }
+
     func select(_ id: UUID, indices: Set<Int>) {
         guard let job = job(id), job.canChangeSelection else { return }
         let valid = Set(job.files.filter { !$0.pad }.map(\.index))
         mutate(id) { $0.selected = indices.intersection(valid) }
     }
     func start(_ id: UUID) {
-        guard let job = job(id), !job.isActive, job.state != .finished else { return }
+        guard !importingMetadata.contains(id), let job = job(id), !job.isActive, job.state != .finished else { return }
         if !job.files.isEmpty && job.selected.isEmpty { return }
         suspended = false
         mutate(id) { $0.state = .queued; $0.error = ""; $0.resumeAfterSystemPause = false }
@@ -253,6 +294,7 @@ final class TorrentDownloadService: ObservableObject {
     /// Used by expiration handlers. The completion waits for the native engine and atomic resume writes.
     func suspendAll() async {
         suspended = true
+        lastPeriodicCheckpoint = nil
         let ids = jobs.filter { $0.isActive || $0.state == .queued }.map(\.id)
         for id in ids {
             generations[id] = UUID()
@@ -270,18 +312,18 @@ final class TorrentDownloadService: ObservableObject {
         let previous = pauseCheckpoints[id]
         let checkpoint = Task { [weak self] in
             await previous?.value
-            await self?.save(id, pause: true)
+            guard let self else { return }
+            do {
+                if try await self.saveResumeData(id, pause: true) { self.persist() }
+            } catch { self.storageError = error.localizedDescription }
         }
         pauseCheckpoints[id] = checkpoint
         return checkpoint
     }
-    private func save(_ id: UUID, pause: Bool = false) async {
-        do {
-            if let data = try await worker.save(id: id, pause: pause), self.job(id) != nil {
-                try data.write(to: dataURL(id, "resume"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                persist()
-            }
-        } catch { storageError = error.localizedDescription }
+    private func saveResumeData(_ id: UUID, pause: Bool) async throws -> Bool {
+        guard let data = try await worker.save(id: id, pause: pause), self.job(id) != nil else { return false }
+        try data.write(to: dataURL(id, "resume"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return true
     }
     func remove(id: UUID, deleteFiles: Bool) {
         generations[id] = UUID()
@@ -313,6 +355,7 @@ final class TorrentDownloadService: ObservableObject {
                 await self.poll()
                 try? await Task.sleep(for: .seconds(1))
             }
+            self?.lastPeriodicCheckpoint = nil
             self?.pollTask = nil
         }
     }
@@ -320,8 +363,9 @@ final class TorrentDownloadService: ObservableObject {
         let values = await worker.snapshots()
         for value in values {
             guard let job = job(value.id), job.isActive else { continue }
-            snapshots[value.id] = value
-            if !value.checking, value.fileProgress.count == job.files.count, let index = jobs.firstIndex(where: { $0.id == job.id }) {
+            if snapshots[value.id] != value { snapshots[value.id] = value }
+            if !value.checking, !job.files.isEmpty, value.fileProgress.count == job.files.count,
+               job.verifiedFileBytes != value.fileProgress, let index = jobs.firstIndex(where: { $0.id == job.id }) {
                 jobs[index].verifiedFileBytes = value.fileProgress
             }
             if !value.error.isEmpty { fail(value.id, error: NSError(domain: "Torrent", code: 1, userInfo: [NSLocalizedDescriptionKey: value.error])); continue }
@@ -340,19 +384,43 @@ final class TorrentDownloadService: ObservableObject {
                 // Initial checking/priority snapshots can temporarily report zero.
                 // Only replace persisted progress once the selected data is verified.
                 self.manager.updateProgress(id: job.id, completed: progress.completed, total: progress.total)
-                if value.finished && progress.completed >= job.selectedBytes {
+                if value.finished && progress.completed >= progress.total {
                     mutate(job.id) { $0.state = .finished }
                     await checkpointPause(job.id).value // Do not seed after completion.
                     self.manager.markFinished(id: job.id)
                 }
             }
         }
-        if Date().timeIntervalSince(lastSave) > 20 {
-            lastSave = Date()
-            for id in activeJobs.map(\.id) { await save(id) }
-        }
+        await checkpointDownloadsIfDue()
         pump()
         workChanged()
+    }
+
+    private func checkpointDownloadsIfDue() async {
+        guard jobs.contains(where: { $0.state == .downloading }) else {
+            lastPeriodicCheckpoint = nil
+            return
+        }
+        let now = ContinuousClock.now
+        guard let last = lastPeriodicCheckpoint else {
+            lastPeriodicCheckpoint = now
+            return
+        }
+        guard last.duration(to: now) >= .seconds(20) else { return }
+        lastPeriodicCheckpoint = now
+
+        // A metadata lookup has no payload progress to checkpoint. Persist the
+        // shared ledger once after writing resume data for the active transfers.
+        let ids = jobs.filter { $0.state == .downloading }.map(\.id)
+        var saved = false
+        var checkpointError: Error?
+        for id in ids where job(id)?.state == .downloading {
+            do {
+                if try await saveResumeData(id, pause: false) { saved = true }
+            } catch { checkpointError = error }
+        }
+        if saved { persist() }
+        if let checkpointError { storageError = checkpointError.localizedDescription }
     }
 }
 

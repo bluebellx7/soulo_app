@@ -12,6 +12,8 @@
 "no_results" = "Tiada Keputusan";
 "clipboard_detected" = "Kandungan papan klip dikesan";
 "clipboard_tap_to_search" = "Ketik Cari untuk menggunakan papan keratan";
+"clipboard_prompt" = "Cadangan Papan Klip";
+"clipboard_prompt_description" = "Paparkan cadangan carian pada skrin utama apabila kandungan baharu dikesan dalam papan klip.";
 "region_china" = "China";
 "region_international" = "antarabangsa";
 "region_japan" = "Jepun";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Tab Pendua";
 "tab_open_new" = "Buka dalam Tab Baharu";
 "popup_open_current_tab" = "Buka dalam Tab Semasa";
+"browser_link_opening" = "Buka Pautan";
+"browser_link_opening_website" = "Ikut Laman Web";
 "find_in_page" = "Cari dalam Halaman";
 "desktop_mode" = "Mod Desktop";
 "mobile_mode" = "Mod Mudah Alih";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Laman disekat";
 "extension_diagnostics" = "Keserasian";
 "extension_review_access" = "Pilih kebenaran dan laman web yang boleh diakses oleh sambungan ini.";
+"extension_run_in_private" = "Jalankan dalam Pelayaran Peribadi";
+"extension_run_in_private_help" = "Apabila dihidupkan, sambungan boleh mengakses tab peribadi mengikut keizinan yang diberikan.";
 "extension_limit_commands" = "Pintasan papan kekunci sambungan tidak tersedia pada iOS.";
 "extension_limit_notifications" = "Pemberitahuan boleh dipaparkan, tetapi peristiwa klik dan tutup tidak disokong.";
 "extension_limit_offscreen" = "Dokumen luar skrin tertakluk pada had iOS; sesetengah ciri mungkin tidak tersedia.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Padam Sejarah Semasa Keluar";
 "privacy_clear_browsing_on_exit_desc" = "Padam halaman yang dilawati apabila ke latar belakang atau dimulakan semula. Kekalkan istilah carian.";
+
+"website_history_title" = "Sejarah web";
+"web_video_history" = "Sejarah main balik";
+"web_video_history_clear_all" = "Kosongkan semua sejarah main balik";
+"web_video_history_empty" = "Tiada video dimainkan";
+"web_video_history_open_original" = "Buka halaman asal";
+"web_video_history_record_inline" = "Rekod main balik di luar skrin penuh";

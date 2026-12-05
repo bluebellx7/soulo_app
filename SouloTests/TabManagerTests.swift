@@ -870,6 +870,32 @@ final class PlatformDataStoreTests: XCTestCase {
         XCTAssertEqual(store.platforms(for: .china).map(\.id), orderedIDs)
     }
 
+    func testLoadingRestoredPlatformsUpdatesOnlyTheRetiredBuiltInWeChatSearch() throws {
+        let defaults = UserDefaults.standard, store = PlatformDataStore.shared
+        let retiredTemplate = "https://weixin.sogou.com/weixinwap?type=2&ie=utf8&s_from=input&query=%@"
+        var defaultsSnapshot = store.platforms
+        let index = try XCTUnwrap(defaultsSnapshot.firstIndex { $0.name == "platform_wechat" })
+        let searchURL = try XCTUnwrap(defaultsSnapshot[index].searchURL(for: "选股通 A&B"))
+        XCTAssertEqual(searchURL.host, "m.sogou.com")
+        XCTAssertEqual(searchURL.path, "/iweixin")
+        XCTAssertEqual(URLComponents(url: searchURL, resolvingAgainstBaseURL: false)?.queryItems,
+                       [.init(name: "tab", value: "weixin_vertical"), .init(name: "query", value: "选股通 A&B")])
+
+        defaultsSnapshot[index].isVisible = false
+        defaultsSnapshot[index].usageCount = 9
+        let custom = SearchPlatform(id: UUID(), name: "微信文章", iconName: "icon_custom", searchURLTemplate: retiredTemplate,
+            homeURL: "https://weixin.sogou.com", region: .china, isBuiltIn: false, isVisible: true,
+            sortOrder: store.platforms(for: .china).count, usageCount: 0, isCustom: true)
+        defaultsSnapshot.append(custom)
+        var restored = defaultsSnapshot
+        restored[index].searchURLTemplate = retiredTemplate
+        defaults.set(try JSONEncoder().encode(restored), forKey: "platform_config")
+        store.reloadFromDefaults()
+        XCTAssertEqual(store.platforms, defaultsSnapshot)
+        let saved = try XCTUnwrap(defaults.data(forKey: "platform_config"))
+        XCTAssertEqual(try JSONDecoder().decode([SearchPlatform].self, from: saved), defaultsSnapshot)
+    }
+
     func testQuarkDefaultsFollowBaiduAndUseTheOfficialSearchURL() throws {
         let china = PlatformDataStore.defaultPlatforms().filter { $0.region == .china }.sorted { $0.sortOrder < $1.sortOrder }
         let baidu = try XCTUnwrap(china.firstIndex { $0.name == "platform_baidu" })

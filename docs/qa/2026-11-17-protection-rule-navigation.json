@@ -1,0 +1,75 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "scope": [
+    "Restore navigation for the four rule-management pages and trusted-domain allowlist in combined protection settings.",
+    "Remove the duplicate Storage entry at the bottom of Privacy settings."
+  ],
+  "cause": "Combining ad blocking/privacy into a paged TabView left the rule navigationDestination registration inside the lazily hosted ad page rather than above the pager in the owning NavigationStack.",
+  "fix": "Register rule destinations once on the outer ProtectionSettingsView. Embedded AdBlockManagementView skips its own registration; standalone registration and the iOS 16 isolated-sheet fallback remain.",
+  "environment": {
+    "device": "iPhone 17 simulator",
+    "os": "iOS 26.2",
+    "bundle": "com.dkluge.Soulo.Acceptance"
+  },
+  "before": {
+    "test": "SettingsNavigationUITests/testRuleManagementFromSettings",
+    "result": "failed as reproduced",
+    "seconds": 20.496,
+    "observation": "Tapped adBlock.domainAllowlist; Trusted domains destination never appeared and Ad Blocking remained visible.",
+    "log": "/tmp/soulo-website-clear-20261116/rules-before.log"
+  },
+  "after": {
+    "test": "SettingsNavigationUITests/testCombinedProtectionRulePagesAndPrivacyFooter",
+    "result": "passed",
+    "seconds": 54.507,
+    "passed": 1,
+    "failed": 0,
+    "verified": [
+      "Switch from ads to privacy and back.",
+      "Scroll privacy to the bottom and verify privacy.storage is absent.",
+      "Open and return from Trusted domains, Marked ads, Built-in rules, Filter lists and Allowed Sites.",
+      "Return to combined settings with its tab control intact."
+    ],
+    "log": "/tmp/soulo-website-clear-20261116/rules-after.log",
+    "resultBundle": "/tmp/soulo-website-clear-20261116/rules-after.xcresult"
+  },
+  "buildCheck": {
+    "result": "TEST BUILD SUCCEEDED",
+    "log": "/tmp/soulo-website-clear-20261116/build-rules.log",
+    "note": "Functional checks ran before the metadata-only version bump to 1.2.16."
+  },
+  "limits": [
+    "No physical iOS 27.2.1 run in this check.",
+    "No additional iOS 16 runtime run; the legacy routing branch was retained."
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/Views/Settings/AdBlockManagementView.swift": "bc100d9a436b0993b214a4d5283c7bbe63fb6835561d82a6123b037f81f6c965",
+    "Soulo/Source/Views/Settings/PrivacySettingsView.swift": "503ac596cb77eb5449af820e6c2ecc729df3534b56f1bf51ee2daad99d700281",
+    "Soulo/Source/Views/Settings/StorageUsageView.swift": "df34d3617ab611b03d82774ef48e7de08e4fea4710530f4d4ed8fc7abbf90fda"
+  },
+  "versionCheck": {
+    "appWidgetShare": "1.2.16 (61) in all six generated Debug/Release configurations",
+    "projectGeneration": "xcodegen generate completed; preexisting shared scheme restored and SHA-256 verified unchanged",
+    "metadata": "50 locales, six fields per locale reviewed; release notes updated in source directories, JSON generated through scripts/export_metadata_json.py and --check passed",
+    "jsonVersion": "1.2.16",
+    "apiDocumentationFallback": "1.2.16",
+    "finalBuild": {
+      "status": "BUILD SUCCEEDED",
+      "log": "/tmp/soulo-website-clear-20261116/build-1.2.16.log",
+      "verifiedBundleVersions": "App, Widget and Share extension built Info.plist all report 1.2.16 (61)"
+    },
+    "localizedResourceBuild": {
+      "status": "BUILD SUCCEEDED",
+      "log": "/tmp/soulo-website-clear-20261116/build-1.2.16-resources.log",
+      "bundledEnglishDescription": "Verified Low Power Mode wording in built ReadingTools.strings"
+    }
+  },
+  "additionalExplanation": {
+    "request": "Document automatic cleanup at the bottom of Storage; assess a size threshold.",
+    "implementation": "Added a root Storage section using two localized ReadingTools keys; no scheduler behavior change.",
+    "threshold": "No hard size threshold; retain age, idle-background, daily throttle and bounded-work rules to avoid another disk scan just to decide whether to clean.",
+    "validation": "530 ReadingTools keys x 50 locales; strict and diff checks passed. Low Power Mode terminology corrected in every language."
+  }
+}

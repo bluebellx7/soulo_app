@@ -112,6 +112,7 @@ struct AdBlockManagementView: View {
             }
 
         }
+        .modifier(ProtectionListStyle())
         .modifier(ProtectionPageTitle(embedded: embedded, title: LanguageManager.shared.localizedString("ad_block_management")))
         .toolbar {
             if showsDoneButton {
@@ -151,9 +152,8 @@ struct AdBlockManagementView: View {
 
     private func adSettingLabel(_ title: String, icon: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(.blue).frame(width: 24)
-                .accessibilityHidden(true)
-            Text(title).foregroundStyle(.primary)
+            IconBadge(systemName: icon, color: .themePrimary).accessibilityHidden(true)
+            Text(title).font(.body.weight(.medium)).foregroundStyle(.primary)
         }.frame(minHeight: 44)
     }
 

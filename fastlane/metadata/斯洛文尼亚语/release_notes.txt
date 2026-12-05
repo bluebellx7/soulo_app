@@ -1,2 +1,7 @@
-Odpravili smo težavo s preklapljanjem skupin v hitrem iskanju na začetnem zaslonu in zmanjšali število nepričakovanih pozivov za lepljenje na spletnih straneh.
-Tapnite iskalno platformo na začetnem zaslonu za takojšnje iskanje. Izboljšali smo prenos videoposnetkov, prehod v celozaslonski način in odziv naslovne vrstice na dotik.
+Zdaj lahko z enim dotikom izbrišeš celotno zgodovino predvajanja videoposnetkov.
+
+Dodali smo zgodovino predvajanja videoposnetkov. Nadaljujte ogled tam, kjer ste končali, ali odprite izvirno stran. Izboljšali smo naslove videoposnetkov in imena prenesenih datotek.
+
+Spremljajte napredek prenosov na zaklenjenem zaslonu in v Dynamic Islandu. Odpravili smo napako, ki je lahko zaprla aplikacijo pri izvozu velikih videoposnetkov HLS v MP4.
+
+Ko preklopite na drugo epizodo, se trenutna epizoda takoj začasno ustavi, predvajalnik pa prikaže, da se nova nalaga.

@@ -6,6 +6,8 @@ import UIKit
 @MainActor
 final class BrowserKeyboardContext: ObservableObject {
     private(set) weak var window: UIWindow?
+    // A fullscreen player can temporarily detach the browser's view.
+    private(set) var sceneSessionIdentifier: String?
     private weak var sourceView: UIView?
 
     var canPerform: Bool {
@@ -20,6 +22,7 @@ final class BrowserKeyboardContext: ObservableObject {
         if let window = view.window {
             sourceView = view
             self.window = window
+            sceneSessionIdentifier = window.windowScene?.session.persistentIdentifier
         } else {
             detach(view)
         }

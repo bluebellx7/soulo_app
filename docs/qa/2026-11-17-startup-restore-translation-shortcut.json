@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "changes": {
+    "translationShortcut": "Suppress the automatic address translation icon when Translate is configured in any of the four toolbar slots or either address-bar action; a More-menu-only choice does not suppress it.",
+    "restartRestore": "Default off. Reopen the active saved HTTP(S) tab once per window startup when enabled; skip private browsing, blank/extension tabs, and already-running searches. Tag the existing request so the original search does not replace the saved article.",
+    "preference": "Included in settings search, all 50 ReadingTools localizations, iCloud settings synchronization and portable settings backups."
+  },
+  "verification": {
+    "build": "passed: /tmp/soulo-ios174-20261117/build-startup-sync.log",
+    "localization": "passed: /tmp/soulo-ios174-20261117/localization-startup-restore.log",
+    "restartUITest": {
+      "result": "passed",
+      "test": "DeviceIntegrationUITests/testRestartOptionRestoresTheArticleInsteadOfRepeatingTheOriginalSearch",
+      "runtime": "iOS 26.2",
+      "resultBundle": "/tmp/soulo-ios174-20261117/startup-restore.xcresult",
+      "suiteNote": "The accompanying unit test initially exposed a missing synchronization-key registration. That was fixed and the unit test passed in startup-sync.xcresult."
+    },
+    "restartPrivacyAndSyncUnitTest": {
+      "result": "passed",
+      "resultBundle": "/tmp/soulo-ios174-20261117/startup-sync.xcresult",
+      "assertions": [
+        "Unset option keeps Home",
+        "Enabled option keeps the saved destination and tab count",
+        "Private browsing does not restore",
+        "WebKit stays lazy until mounting",
+        "Snapshot includes the preference"
+      ]
+    },
+    "translationShortcut": "Compiled and reviewed for every visible toolbar position; no translation-service request was needed."
+  },
+  "designAudit": "Settings consolidation is a review proposal only; no hierarchy or routing consolidation has been applied.",
+  "sourceSHA256": {
+    "Soulo/Source/Views/WebView/WebViewToolbar.swift": "9f298c59657cb407dc102996a6c88d1f326d483689e5d72f7d3d7a9e9321d05a",
+    "Soulo/Source/Services/BrowserInitialPreferences.swift": "742977a0528970a0e0c09383c8818d2974f4bcd476505e77847584b1076e5c99",
+    "Soulo/Source/ViewModels/SearchViewModel.swift": "35842aeb3a04f82249241134d99f750a42201dee9bf312b1d4a869748c3a14a8",
+    "Soulo/Source/App/SouloApp.swift": "01e62e9201c949151fb8f8df8a0df914384a435491723a672350813b5f5d3be5",
+    "Soulo/Source/Services/CloudSettingsSyncEngine.swift": "eddd04943689ac46a88db12439472380b49befc450f8dca1abe488579ed76f16",
+    "Soulo/Source/Services/CloudSyncService.swift": "fc17aaf07b94c34b60b15a6687a78951790a910ee05aa96dbe7a9e699727032e",
+    "Soulo/Source/Views/Settings/SettingsView.swift": "3a0e7b9b49771dd27213c2c9f753f1dd07bbd96f439b850ecbacd764bb9e1886",
+    "SouloTests/TabManagerTests.swift": "9da54865548719a268d3f65a4bd0351c170a3d8fb1b2d861793c8e3a8e3eb59f",
+    "SouloUITests/DeviceIntegrationUITests.swift": "d05c51f25e9156521f17dd01ce5f2fc070c0a1579f1db5267b363d998b53def1"
+  }
+}

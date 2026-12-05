@@ -167,6 +167,7 @@
 "manual_ad_error" = "The area could not be saved. It may have changed. Try marking it again.";
 
 "extension_builtin_tools" = "Built-in Tools";
+"extensions_reorder" = "Reorder Extensions";
 "reader_builtin_description" = "Turn on to access Reader from Script Commands on webpages.";
 "show_top_tab_bar" = "Show Top Tab Bar";
 "top_tab_bar_hint" = "Appears only when more than one tab is open.";
@@ -364,6 +365,7 @@
 
 // Web episode picker
 "episodes" = "Episodes";
+"video_next_episode" = "Next episode";
 "episodes_source" = "Source";
 "episodes_ascending" = "Ascending";
 "episodes_descending" = "Descending";
@@ -422,6 +424,7 @@
 "torrent_select_none" = "Deselect All";
 "torrent_peers" = "%d peers";
 "torrent_peer_counts" = "Connected %d/%d · Seeds %d";
+"torrent_speed_hint" = "BT downloads may slow down or stall while finding peers, when few seeds are online, or when upload speeds or network access are limited.";
 "torrent_duplicate" = "This torrent is already in Downloads.";
 "torrent_task_limit" = "Remove some download records before adding more tasks.";
 "torrent_save_error" = "Unable to save the task. Check available storage and try again.";
@@ -591,7 +594,11 @@
 "wallpaper_blur_amount" = "Blur Strength";
 
 "home_quick_search_guide" = "Enter a keyword on Home, choose a platform, then tap Search on the keyboard.";
-"auto_hide_platform_bar_hint" = "Hides the bar on sites outside the current platform group. The bar reappears when you return to a platform in the group.";
+"auto_hide_platform_bar_hint" = "Hides the bar on sites that are not in “Never Hide On” and shows it again on sites in the list.";
+"platform_bar_never_hide_on" = "Never Hide On";
+"platform_bar_search_engines" = "Search Engines";
+"platform_bar_add_domain" = "Add Domain";
+"platform_bar_domain_invalid" = "Enter a valid domain, such as example.com.";
 
 "ad_subscription_add" = "Add filter list";
 "ad_subscription_name" = "Name";
@@ -705,3 +712,5 @@
 "music_queue" = "Playlist";
 "music_previous_track" = "Previous Track";
 "music_next_track" = "Next Track";
+"video_skip_hls_ads" = "Filter M3U8 ad breaks";
+"video_skip_hls_ads_desc" = "Skip recognized ad breaks in the Soulo player.";

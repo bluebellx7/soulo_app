@@ -12,6 +12,8 @@
 "no_results" = "Sense resultats";
 "clipboard_detected" = "S'ha detectat contingut del porta-retalls";
 "clipboard_tap_to_search" = "Toqueu Cerca per utilitzar el porta-retalls";
+"clipboard_prompt" = "Avís del porta-retalls";
+"clipboard_prompt_description" = "Mostra un suggeriment de cerca a la pantalla d’inici quan es detecta contingut nou al porta-retalls.";
 "region_china" = "Xina";
 "region_international" = "Internacional";
 "region_japan" = "Japó";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Pestanya duplicada";
 "tab_open_new" = "Obre a una pestanya nova";
 "popup_open_current_tab" = "Obre a la pestanya actual";
+"browser_link_opening" = "Obertura d’enllaços";
+"browser_link_opening_website" = "Segons el web";
 "find_in_page" = "Troba a la pàgina";
 "desktop_mode" = "Mode escriptori";
 "mobile_mode" = "Mode mòbil";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Llocs bloquejats";
 "extension_diagnostics" = "Compatibilitat";
 "extension_review_access" = "Tria els permisos i els llocs web als quals pot accedir aquesta extensió.";
+"extension_run_in_private" = "Executa en navegació privada";
+"extension_run_in_private_help" = "Si ho actives, l’extensió pot accedir a les pestanyes privades segons els seus permisos.";
 "extension_limit_commands" = "Les dreceres de teclat de les extensions no estan disponibles a iOS.";
 "extension_limit_notifications" = "Es poden mostrar notificacions, però no s’admeten els esdeveniments de clic i tancament.";
 "extension_limit_offscreen" = "Els documents fora de pantalla estan subjectes als límits d’iOS; algunes funcions poden no estar disponibles.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Esborra l’historial en sortir";
 "privacy_clear_browsing_on_exit_desc" = "Esborra les pàgines visitades en passar a segon pla o reiniciar. Conserva els termes de cerca.";
+
+"website_history_title" = "Historial web";
+"web_video_history" = "Historial de reproducció";
+"web_video_history_clear_all" = "Esborra tot l’historial de reproducció";
+"web_video_history_empty" = "Cap vídeo reproduït";
+"web_video_history_open_original" = "Obre la pàgina original";
+"web_video_history_record_inline" = "Registra la reproducció fora de pantalla completa";

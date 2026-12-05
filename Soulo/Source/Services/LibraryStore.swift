@@ -128,9 +128,10 @@ final class LibraryStore {
         let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(ofType: NSSQLiteStoreType, at: url)
         guard !model.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) else { return nil }
         guard let previous = [
-            makeModel(includeFavorite: false, includeOrder: false, includeVideoToolHistory: false),
-            makeModel(includeOrder: false, includeVideoToolHistory: false),
-            makeModel(includeVideoToolHistory: false)
+            makeModel(includeFavorite: false, includeOrder: false, includeVideoToolHistory: false, includeFolderOrder: false),
+            makeModel(includeOrder: false, includeVideoToolHistory: false, includeFolderOrder: false),
+            makeModel(includeVideoToolHistory: false, includeFolderOrder: false),
+            makeModel(includeFolderOrder: false)
         ]
             .first(where: { $0.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) }) else { return nil }
         let directory = url.deletingLastPathComponent().appendingPathComponent("SouloLibraryMigration-\(UUID())")
@@ -147,7 +148,7 @@ final class LibraryStore {
     }
 
     static func makeModel(includeFavorite: Bool = true, includeOrder: Bool = true,
-                          includeVideoToolHistory: Bool = true) -> NSManagedObjectModel {
+                          includeVideoToolHistory: Bool = true, includeFolderOrder: Bool = true) -> NSManagedObjectModel {
         func attribute(_ name: String, _ type: NSAttributeType, optional: Bool = false) -> NSAttributeDescription {
             let attribute = NSAttributeDescription()
             attribute.name = name
@@ -194,6 +195,11 @@ final class LibraryStore {
             attribute("id", .UUIDAttributeType), attribute("title", .stringAttributeType),
             attribute("parentID", .UUIDAttributeType, optional: true), attribute("dateAdded", .dateAttributeType)
         ])
+        if includeFolderOrder {
+            let order = attribute("sortOrder", .integer64AttributeType)
+            order.defaultValue = 0
+            folders.properties.append(order)
+        }
         let model = NSManagedObjectModel()
         model.entities = [history, bookmarks, folders]
         return model
@@ -269,6 +275,7 @@ final class BookmarkFolderRecord: NSManagedObject, LibraryRecord {
     @NSManaged var title: String
     @NSManaged var parentID: UUID?
     @NSManaged var dateAdded: Date
+    @NSManaged var sortOrder: Int64
 
     convenience init(title: String, parentID: UUID? = nil) {
         self.init(entity: LibraryStore.model.entitiesByName[Self.entityName]!, insertInto: nil)
@@ -276,5 +283,6 @@ final class BookmarkFolderRecord: NSManagedObject, LibraryRecord {
         self.title = title
         self.parentID = parentID
         dateAdded = Date()
+        sortOrder = 0
     }
 }

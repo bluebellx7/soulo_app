@@ -157,6 +157,7 @@
 "manual_ad_footer" = "આ ઉપકરણ પર નિયમો સાચવવામાં આવે છે અને એડ બ્લોક અને સાઇટની મંજૂરીની સૂચિને અનુસરો. આઇટમનો નિયમ દૂર કરવા માટે અહીં પુનઃસ્થાપિત કરો.";
 "manual_ad_error" = "વિસ્તાર સાચવી શકાયો નથી. તે બદલાઈ ગયો હશે. તેને ફરીથી ચિહ્નિત કરવાનો પ્રયાસ કરો.";
 "extension_builtin_tools" = "બિલ્ટ-ઇન ટૂલ્સ";
+"extensions_reorder" = "એક્સ્ટેન્શનનો ક્રમ બદલો";
 "reader_builtin_description" = "વેબપૃષ્ઠો પર સ્ક્રિપ્ટ આદેશોમાંથી રીડરને ઍક્સેસ કરવા માટે ચાલુ કરો.";
 "show_top_tab_bar" = "ટોપ ટેબ બાર બતાવો";
 "top_tab_bar_hint" = "જ્યારે એક કરતાં વધુ ટેબ ખુલ્લી હોય ત્યારે જ દેખાય છે.";
@@ -321,6 +322,7 @@
 "image_view_full" = "છબી જુઓ";
 "video_tools" = "વિડિઓ સાધનો";
 "episodes" = "એપિસોડ્સ";
+"video_next_episode" = "આગલો એપિસોડ";
 "episodes_source" = "સ્ત્રોત";
 "episodes_ascending" = "ચડતા";
 "episodes_descending" = "ઉતરતા";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "બધાને નાપસંદ કરો";
 "torrent_peers" = "%d સાથીદારો";
 "torrent_peer_counts" = "જોડાયેલા %d/%d · સીડ %d";
+"torrent_speed_hint" = "પીયર શોધતી વખતે, સીડ ઓછાં હોય અથવા અપલોડ કે નેટવર્ક પર મર્યાદા હોય ત્યારે BT ડાઉનલોડ ધીમું પડી શકે છે અથવા અટકી શકે છે.";
 "torrent_duplicate" = "આ ટૉરેંટ પહેલેથી જ ડાઉનલોડ્સમાં છે.";
 "torrent_task_limit" = "વધુ કાર્યો ઉમેરતા પહેલા કેટલાક ડાઉનલોડ રેકોર્ડ્સ દૂર કરો.";
 "torrent_save_error" = "કાર્ય સાચવવામાં અસમર્થ. ઉપલબ્ધ સ્ટોરેજ તપાસો અને ફરી પ્રયાસ કરો.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "ધૂંધળાપાની તીવ્રતા";
 
 "home_quick_search_guide" = "હોમ સ્ક્રીન પર શોધશબ્દ લખો, પ્લેટફોર્મ પસંદ કરો અને પછી કીબોર્ડ પર શોધો બટન દબાવો.";
-"auto_hide_platform_bar_hint" = "હાલના પ્લેટફોર્મ જૂથની બહારની સાઇટ પર બાર છુપાય છે. જૂથના કોઈ પ્લેટફોર્મ પર પાછા ફરતાં બાર ફરી દેખાય છે.";
+"auto_hide_platform_bar_hint" = "“જ્યાં છુપાવવું નહીં” યાદીમાં ન હોય તેવી સાઇટ પર બાર છુપાય છે અને યાદીની સાઇટ પર ફરી દેખાય છે.";
+"platform_bar_never_hide_on" = "જ્યાં છુપાવવું નહીં";
+"platform_bar_search_engines" = "સર્ચ એન્જિન";
+"platform_bar_add_domain" = "ડોમેન ઉમેરો";
+"platform_bar_domain_invalid" = "example.com જેવું માન્ય ડોમેન દાખલ કરો.";
 
 "ad_subscription_add" = "ફિલ્ટર સૂચિ ઉમેરો";
 "ad_subscription_name" = "નામ";
@@ -638,3 +645,5 @@
 "music_queue" = "પ્લેલિસ્ટ";
 "music_previous_track" = "પાછલું ગીત";
 "music_next_track" = "આગલું ગીત";
+"video_skip_hls_ads" = "M3U8ની વચ્ચેની જાહેરાતો ફિલ્ટર કરો";
+"video_skip_hls_ads_desc" = "Soulo પ્લેયરમાં ઓળખાયેલા જાહેરાત વિરામો છોડો.";

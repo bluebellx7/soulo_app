@@ -9,6 +9,129 @@ private final class RecentPlaybackCountingDefaults: UserDefaults {
     }
 }
 
+@MainActor final class WebVideoHistoryTests: XCTestCase {
+    private func makeStore() -> (WebVideoHistory, URL) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        return (WebVideoHistory(directory: directory), directory)
+    }
+
+    private func resource(_ path: String, title: String = "Example", page: URL? = nil) -> WebMediaResource {
+        .init(kind: .video, url: URL(string: "https://cdn.example/" + path)!, title: title,
+              posterURL: nil, delivery: .hls, sourcePageURL: page)
+    }
+
+    func testSignedAddressUpdatesAndReopeningKeepsTheSameRecord() throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let page = URL(string: "https://movies.example/watch/5")!
+        let first = resource("movie.m3u8?video=5&token=expired", page: page)
+        let second = resource("movie.m3u8?video=5&token=renewed", page: page)
+        let other = resource("movie.m3u8?video=6&token=renewed", title: "Other", page: page)
+        let id = try XCTUnwrap(store.record(resource: first, page: page, episode: nil, elapsed: 42, duration: 120))
+        XCTAssertNotEqual(store.record(resource: other, page: page, episode: nil, elapsed: 6, duration: 120), id)
+        XCTAssertEqual(store.record(resource: second, page: page, episode: nil, elapsed: 47, duration: 120), id)
+        let saved = WebVideoHistory(directory: directory)
+        XCTAssertEqual(saved.records.count, 2)
+        XCTAssertEqual(saved.records[id]?.mediaURL, second.url)
+        XCTAssertEqual(saved.records[id]?.resumePosition, 47)
+        saved.delete(id)
+        XCTAssertNil(saved.record(resource: second, page: page, episode: nil, elapsed: 55, duration: 120, id: id))
+        XCTAssertNil(WebVideoHistory(directory: directory).records[id])
+    }
+
+    func testRefreshOnlyReplacesTheSelectedEpisodeAndKeepsItsPosition() throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let series = URL(string: "https://movies.example/watch/series")!
+        let first = WebEpisode(title: "Episode 1", url: series.appendingPathComponent("1"))
+        let second = WebEpisode(title: "Episode 2", url: series.appendingPathComponent("2"))
+        let id = try XCTUnwrap(store.record(resource: resource("old.m3u8"), page: series, episode: first, elapsed: 67, duration: 120))
+        let entry = try XCTUnwrap(store.records[id])
+        store.requestRefresh(for: entry)
+        XCTAssertNil(store.refreshFromOriginal(resource: resource("episode2.m3u8"), page: series, episode: second, duration: 120))
+        let fresh = resource("new-cdn-path.m3u8", page: first.url)
+        XCTAssertEqual(store.refreshFromOriginal(resource: fresh, page: first.url, episode: nil, duration: 120)?.id, id)
+        XCTAssertEqual(store.records[id]?.mediaURL, fresh.url)
+        XCTAssertEqual(store.records[id]?.resumePosition, 67)
+        XCTAssertEqual(store.records[id]?.lastPlayed, entry.lastPlayed)
+        XCTAssertEqual(store.records.count, 1)
+    }
+
+    func testClearAllRemovesPersistedHistoryAndStopsExistingProgressReporters() throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = UserDefaults.standard
+        let privacy = defaults.object(forKey: "is_incognito")
+        defer { defaults.set(privacy, forKey: "is_incognito") }
+        defaults.set(false, forKey: "is_incognito")
+
+        let page = URL(string: "https://movies.example/watch/series")!
+        let clip = resource("one.m3u8")
+        let otherClip = resource("two.m3u8")
+        let progress = WebVideoHistoryProgress(resource: clip, page: page, history: store)
+        let waitingProgress = WebVideoHistoryProgress(resource: otherClip, page: page, history: store)
+        progress.update(elapsed: 10, duration: 120, playing: true, presentation: .fullscreen)
+        let first = try XCTUnwrap(store.records.values.first)
+        let secondID = try XCTUnwrap(store.record(resource: otherClip, page: page, episode: nil, elapsed: 20, duration: 120))
+        XCTAssertEqual(WebVideoHistory(directory: directory).records.count, 2)
+        store.requestRefresh(for: first)
+        XCTAssertTrue(store.canRefreshFromOriginal(page))
+        try FileManager.default.removeItem(at: directory.appendingPathComponent(secondID.uuidString + ".json"))
+
+        try store.clearAll()
+        XCTAssertTrue(store.records.isEmpty)
+        XCTAssertTrue(WebVideoHistory(directory: directory).records.isEmpty)
+        XCTAssertFalse(store.canRefreshFromOriginal(page))
+        progress.update(elapsed: 30, duration: 120, playing: true, presentation: .fullscreen, force: true)
+        waitingProgress.update(elapsed: 30, duration: 120, playing: true, presentation: .fullscreen)
+        XCTAssertTrue(store.records.isEmpty)
+
+        let newProgress = WebVideoHistoryProgress(resource: clip, page: page, history: store)
+        newProgress.update(elapsed: 4, duration: 120, playing: true, presentation: .fullscreen)
+        XCTAssertEqual(WebVideoHistory(directory: directory).records.values.map(\.elapsed), [4])
+    }
+
+    func testHistoryRecordsFullscreenAndRequiresOptInForInlineProgress() throws {
+        let defaults = UserDefaults.standard
+        let inlineKey = WebVideoHistoryPresentation.recordsInlineKey
+        let savedInline = defaults.object(forKey: inlineKey)
+        let savedPrivacy = defaults.object(forKey: "is_incognito")
+        let page = try XCTUnwrap(URL(string: "https://movies.example/watch/" + UUID().uuidString))
+        let store = WebVideoHistory.shared
+        defer {
+            for entry in store.records.values.filter({ $0.originalPage == page }) { store.delete(entry.id) }
+            defaults.set(savedInline, forKey: inlineKey)
+            defaults.set(savedPrivacy, forKey: "is_incognito")
+        }
+        defaults.removeObject(forKey: inlineKey)
+        defaults.set(false, forKey: "is_incognito")
+        let clip = resource("start.m3u8", page: page)
+        let progress = WebVideoHistoryProgress(resource: clip, page: page)
+
+        progress.update(elapsed: 5, duration: 120, playing: true, presentation: .inline)
+        XCTAssertFalse(store.records.values.contains { $0.originalPage == page })
+        progress.update(elapsed: 11, duration: 120, playing: true, presentation: .fullscreen)
+        let entry = try XCTUnwrap(store.records.values.first { $0.originalPage == page })
+        XCTAssertEqual(entry.elapsed, 11)
+        progress.update(elapsed: 18, duration: 120, playing: true, presentation: .inline, force: true)
+        XCTAssertEqual(store.records[entry.id]?.elapsed, 11)
+
+        store.requestRefresh(for: entry)
+        let renewed = resource("renewed.m3u8", page: page)
+        let refreshedProgress = WebVideoHistoryProgress(resource: renewed, page: page)
+        refreshedProgress.update(elapsed: 18, duration: 120, playing: true, presentation: .inline)
+        XCTAssertEqual(store.records[entry.id]?.mediaURL, renewed.url)
+        XCTAssertEqual(store.records[entry.id]?.elapsed, 11)
+
+        defaults.set(true, forKey: inlineKey)
+        refreshedProgress.update(elapsed: 24, duration: 120, playing: true, presentation: .inline, force: true)
+        XCTAssertEqual(store.records[entry.id]?.elapsed, 24)
+        refreshedProgress.update(elapsed: 30, duration: 120, playing: true, presentation: .inactive, force: true)
+        XCTAssertEqual(store.records[entry.id]?.elapsed, 24)
+        XCTAssertEqual(store.records.values.filter { $0.originalPage == page }.count, 1)
+    }
+}
+
 @MainActor
 final class RecentLocalPlaybackStoreTests: XCTestCase {
     private var root: URL!

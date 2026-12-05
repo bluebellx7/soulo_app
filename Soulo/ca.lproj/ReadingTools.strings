@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Les regles es desen en aquest dispositiu i segueixen el bloc d'anuncis i la llista de llocs permesos. Restaura un element aquí per eliminar-ne la regla.";
 "manual_ad_error" = "No s'ha pogut desar l'àrea. Pot ser que hagi canviat. Prova de marcar-lo de nou.";
 "extension_builtin_tools" = "Eines incorporades";
+"extensions_reorder" = "Reordena les extensions";
 "reader_builtin_description" = "Activeu-lo per accedir al Reader des de les ordres d'script a les pàgines web.";
 "show_top_tab_bar" = "Mostra la barra de pestanyes superior";
 "top_tab_bar_hint" = "Només apareix quan hi ha més d'una pestanya oberta.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Veure imatge";
 "video_tools" = "Eines de vídeo";
 "episodes" = "Episodis";
+"video_next_episode" = "Episodi següent";
 "episodes_source" = "Font";
 "episodes_ascending" = "Ascendent";
 "episodes_descending" = "Descens";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Desseleccioneu-ho tot";
 "torrent_peers" = "%d iguals";
 "torrent_peer_counts" = "Connectats %d/%d · Llavors %d";
+"torrent_speed_hint" = "La baixada BT pot anar lenta o aturar-se mentre es busquen parells, si hi ha poques fonts o si la pujada o la xarxa estan limitades.";
 "torrent_duplicate" = "Aquest torrent ja està a Descàrregues.";
 "torrent_task_limit" = "Elimina alguns registres de baixada abans d'afegir més tasques.";
 "torrent_save_error" = "No es pot desar la tasca. Comprova l'emmagatzematge disponible i torna-ho a provar.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Intensitat del desenfocament";
 
 "home_quick_search_guide" = "Escriu una paraula clau a la pantalla d’inici, tria una plataforma i toca Cerca al teclat.";
-"auto_hide_platform_bar_hint" = "Amaga la barra als llocs web fora del grup de plataformes actual. La barra torna a aparèixer quan tornes a una plataforma del grup.";
+"auto_hide_platform_bar_hint" = "Amaga la barra als llocs que no són a «No amagar als llocs» i la torna a mostrar als llocs de la llista.";
+"platform_bar_never_hide_on" = "No amagar als llocs";
+"platform_bar_search_engines" = "Cercadors";
+"platform_bar_add_domain" = "Afegeix un domini";
+"platform_bar_domain_invalid" = "Introdueix un domini vàlid, com ara example.com.";
 
 "ad_subscription_add" = "Afegeix una llista";
 "ad_subscription_name" = "Nom";
@@ -639,3 +646,5 @@
 "music_queue" = "Llista de reproducció";
 "music_previous_track" = "Pista anterior";
 "music_next_track" = "Pista següent";
+"video_skip_hls_ads" = "Filtra la publicitat inserida a M3U8";
+"video_skip_hls_ads_desc" = "Salta les pauses publicitàries detectades al reproductor de Soulo.";

@@ -124,6 +124,7 @@ targets:
           - com.dkluge.Soulo.torrents.session
           - com.dkluge.Soulo.media.exports
         NSLocalNetworkUsageDescription: "Transfer files with your computer and connect to download peers on your local network."
+        NSLocationWhenInUseUsageDescription: "Allow approximate location access when a custom Home page or website requests local information such as weather."
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         LSApplicationQueriesSchemes:
@@ -209,9 +210,18 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Soulo/SouloBrowser.entitlements
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.22"
+        MARKETING_VERSION: "1.2.27"
         CURRENT_PROJECT_VERSION: 71
         ASSETCATALOG_COMPILER_APPICON_NAME: SouloGlass
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES:
+          - SouloPaper
+          - SouloPortrait
+          - SouloPortraitReading
+          - SouloPortraitCat
+          - SouloPortraitCoffee
+          - SouloPortraitExplorer
+          - SouloPortraitMusic
+          - SouloPortraitBeret
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: "YES"
         SWIFT_EMIT_LOC_STRINGS: "YES"
@@ -282,6 +292,8 @@ targets:
           - SouloWidget.entitlements
       - path: Soulo/Source/Shared/SouloSharedAction.swift
       - path: Soulo/Source/Shared/SouloWidgetWallpaper.swift
+      - path: Soulo/Source/Shared/SouloCustomWidget.swift
+      - path: Soulo/Source/Shared/SouloDownloadActivityAttributes.swift
       - path: Soulo/Source/Shared/SouloSystemIntents.swift
     postBuildScripts:
       - name: Package extension localizations
@@ -294,7 +306,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: SouloWidget/SouloWidget.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.22"
+        MARKETING_VERSION: "1.2.27"
         CURRENT_PROJECT_VERSION: 71
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_KEY_NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -334,7 +346,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: SouloShareExtension/SouloShareExtension.entitlements
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.22"
+        MARKETING_VERSION: "1.2.27"
         CURRENT_PROJECT_VERSION: 71
         SWIFT_OBJC_BRIDGING_HEADER: SouloShareExtension/ShareExtension-Bridging-Header.h
         SKIP_INSTALL: "YES"

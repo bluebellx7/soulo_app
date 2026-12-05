@@ -133,6 +133,8 @@ private struct SouloWindowRoot: View {
     @State private var activationTask: Task<Void, Never>?
     @State private var didHandleStartup = false
     @AppStorage("is_incognito") private var isIncognito = false
+    @AppStorage(ClipboardPromptPreference.enabledKey)
+    private var clipboardPromptEnabled = ClipboardPromptPreference.defaultEnabled
 
     init(windowID: UUID) {
         self.windowID = windowID
@@ -183,6 +185,9 @@ private struct SouloWindowRoot: View {
             }
             .onCompatibleChange(of: searchVM.isSearching) { _, isBrowsing in
                 tabManager.rememberVisibleScreen(isBrowsing: isBrowsing)
+            }
+            .onCompatibleChange(of: clipboardPromptEnabled) { _, enabled in
+                if !enabled { searchVM.cancelClipboardPrompt() }
             }
             .onCompatibleChange(of: isIncognito) { _, _ in
                 if scenePhase == .active, NSClassFromString("XCTestCase") == nil {

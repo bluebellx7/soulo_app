@@ -127,9 +127,11 @@ final class TorrentBackgroundCoordinator: ObservableObject {
     }
     private func resumeForegroundDownloads() {
         endFiniteTask()
-        if TorrentDownloadService.shared.jobs.contains(where: { $0.state == .paused && $0.resumeAfterSystemPause == true }) {
+        if ED2KDownloadService.shared.hasSystemPausedTasks ||
+            TorrentDownloadService.shared.jobs.contains(where: { $0.state == .paused && $0.resumeAfterSystemPause == true }) {
             message = nil
         }
         TorrentDownloadService.shared.resumeSystemPausedTasks()
+        ED2KDownloadService.shared.resumeSystemPausedTasks()
     }
 }

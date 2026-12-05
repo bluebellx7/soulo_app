@@ -12,6 +12,8 @@
 "no_results" = "ਕੋਈ ਨਤੀਜਾ ਨਹੀਂ";
 "clipboard_detected" = "ਕਲਿੱਪਬੋਰਡ ਸਮੱਗਰੀ ਖੋਜੀ ਗਈ";
 "clipboard_tap_to_search" = "ਕਲਿੱਪਬੋਰਡ ਦੀ ਵਰਤੋਂ ਕਰਨ ਲਈ ਖੋਜ 'ਤੇ ਟੈਪ ਕਰੋ";
+"clipboard_prompt" = "ਕਲਿੱਪਬੋਰਡ ਸੁਝਾਅ";
+"clipboard_prompt_description" = "ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਨਵੀਂ ਸਮੱਗਰੀ ਮਿਲਣ ’ਤੇ ਹੋਮ ਸਕ੍ਰੀਨ ’ਤੇ ਖੋਜ ਦਾ ਸੁਝਾਅ ਦਿਖਾਓ।";
 "region_china" = "ਚੀਨ";
 "region_international" = "ਅੰਤਰਰਾਸ਼ਟਰੀ";
 "region_japan" = "ਜਪਾਨ";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "ਡੁਪਲੀਕੇਟ ਟੈਬ";
 "tab_open_new" = "ਨਵੀਂ ਟੈਬ ਵਿੱਚ ਖੋਲ੍ਹੋ";
 "popup_open_current_tab" = "ਮੌਜੂਦਾ ਟੈਬ ਵਿੱਚ ਖੋਲ੍ਹੋ";
+"browser_link_opening" = "ਲਿੰਕ ਖੋਲ੍ਹੋ";
+"browser_link_opening_website" = "ਵੈੱਬਸਾਈਟ ਮੁਤਾਬਕ";
 "find_in_page" = "ਪੰਨੇ ਵਿੱਚ ਲੱਭੋ";
 "desktop_mode" = "ਡੈਸਕਟਾਪ ਮੋਡ";
 "mobile_mode" = "ਮੋਬਾਈਲ ਮੋਡ";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "ਬਲੌਕ ਕੀਤੀਆਂ ਵੈੱਬਸਾਈਟਾਂ";
 "extension_diagnostics" = "ਅਨੁਕੂਲਤਾ";
 "extension_review_access" = "ਚੁਣੋ ਕਿ ਇਹ ਐਕਸਟੈਂਸ਼ਨ ਕਿਹੜੀਆਂ ਇਜਾਜ਼ਤਾਂ ਅਤੇ ਵੈੱਬਸਾਈਟਾਂ ਵਰਤ ਸਕਦੀ ਹੈ।";
+"extension_run_in_private" = "ਨਿੱਜੀ ਬ੍ਰਾਊਜ਼ਿੰਗ ਵਿੱਚ ਚਲਾਓ";
+"extension_run_in_private_help" = "ਚਾਲੂ ਹੋਣ ’ਤੇ ਐਕਸਟੈਂਸ਼ਨ ਆਪਣੀਆਂ ਇਜਾਜ਼ਤਾਂ ਮੁਤਾਬਕ ਨਿੱਜੀ ਟੈਬਾਂ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਦੀ ਹੈ।";
 "extension_limit_commands" = "iOS ਉੱਤੇ ਐਕਸਟੈਂਸ਼ਨਾਂ ਦੇ ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਉਪਲਬਧ ਨਹੀਂ ਹਨ।";
 "extension_limit_notifications" = "ਸੂਚਨਾਵਾਂ ਦਿਖਾਈਆਂ ਜਾ ਸਕਦੀਆਂ ਹਨ, ਪਰ ਕਲਿੱਕ ਅਤੇ ਬੰਦ ਕਰਨ ਦੇ ਇਵੈਂਟ ਸਮਰਥਿਤ ਨਹੀਂ ਹਨ।";
 "extension_limit_offscreen" = "ਆਫ਼ਸਕ੍ਰੀਨ ਦਸਤਾਵੇਜ਼ iOS ਦੀਆਂ ਸੀਮਾਵਾਂ ਅਧੀਨ ਹਨ; ਕੁਝ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ ਉਪਲਬਧ ਨਹੀਂ ਹੋ ਸਕਦੀਆਂ।";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "ਬਾਹਰ ਨਿਕਲਣ ’ਤੇ ਬ੍ਰਾਊਜ਼ਿੰਗ ਇਤਿਹਾਸ ਮਿਟਾਓ";
 "privacy_clear_browsing_on_exit_desc" = "ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਜਾਣ ਜਾਂ ਮੁੜ ਖੋਲ੍ਹਣ ’ਤੇ ਵੇਖੇ ਪੰਨਿਆਂ ਦਾ ਇਤਿਹਾਸ ਮਿਟਾਓ। ਖੋਜ ਸ਼ਬਦ ਰੱਖੋ।";
+
+"website_history_title" = "ਵੈੱਬ ਇਤਿਹਾਸ";
+"web_video_history" = "ਪਲੇਬੈਕ ਇਤਿਹਾਸ";
+"web_video_history_clear_all" = "ਸਾਰਾ ਪਲੇਬੈਕ ਇਤਿਹਾਸ ਮਿਟਾਓ";
+"web_video_history_empty" = "ਕੋਈ ਵੀਡੀਓ ਨਹੀਂ ਚਲਾਈ ਗਈ";
+"web_video_history_open_original" = "ਮੂਲ ਪੰਨਾ ਖੋਲ੍ਹੋ";
+"web_video_history_record_inline" = "ਪੂਰੀ ਸਕ੍ਰੀਨ ਤੋਂ ਬਿਨਾਂ ਪਲੇਬੈਕ ਦਾ ਰਿਕਾਰਡ ਰੱਖੋ";

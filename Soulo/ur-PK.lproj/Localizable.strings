@@ -12,6 +12,8 @@
 "no_results" = "کوئی نتیجہ نہیں";
 "clipboard_detected" = "کلپ بورڈ مواد کا پتہ چلا";
 "clipboard_tap_to_search" = "کلپ بورڈ استعمال کرنے کے لیے تلاش پر ٹیپ کریں۔";
+"clipboard_prompt" = "کلپ بورڈ کی تجویز";
+"clipboard_prompt_description" = "کلپ بورڈ میں نیا مواد ملنے پر ہوم اسکرین پر تلاش کی تجویز دکھائیں۔";
 "region_china" = "چین";
 "region_international" = "بین الاقوامی";
 "region_japan" = "جاپان";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "ڈپلیکیٹ ٹیب";
 "tab_open_new" = "نئے ٹیب میں کھولیں۔";
 "popup_open_current_tab" = "موجودہ ٹیب میں کھولیں۔";
+"browser_link_opening" = "لنکس کھولیں";
+"browser_link_opening_website" = "ویب سائٹ کے مطابق";
 "find_in_page" = "صفحہ میں تلاش کریں۔";
 "desktop_mode" = "ڈیسک ٹاپ موڈ";
 "mobile_mode" = "موبائل موڈ";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "بلاک کردہ ویب سائٹس";
 "extension_diagnostics" = "مطابقت";
 "extension_review_access" = "منتخب کریں کہ یہ ایکسٹینشن کون سی اجازتیں اور ویب سائٹس استعمال کر سکتی ہے۔";
+"extension_run_in_private" = "نجی براؤزنگ میں چلائیں";
+"extension_run_in_private_help" = "فعال ہونے پر ایکسٹینشن اپنی اجازتوں کے مطابق نجی ٹیبز تک رسائی حاصل کر سکتی ہے۔";
 "extension_limit_commands" = "iOS پر ایکسٹینشن کے کی بورڈ شارٹ کٹس دستیاب نہیں ہیں۔";
 "extension_limit_notifications" = "اطلاعات دکھائی جا سکتی ہیں، لیکن کلک اور بند کرنے کے ایونٹس کی معاونت نہیں ہے۔";
 "extension_limit_offscreen" = "آف اسکرین دستاویزات iOS کی حدود کے تابع ہیں؛ کچھ خصوصیات دستیاب نہیں ہو سکتیں۔";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "باہر نکلتے وقت براؤزنگ کی سرگزشت مٹائیں";
 "privacy_clear_browsing_on_exit_desc" = "پس منظر میں جانے یا دوبارہ کھولنے پر دیکھے گئے صفحات کی سرگزشت مٹائیں۔ تلاش کے الفاظ محفوظ رکھیں۔";
+
+"website_history_title" = "ویب کی سرگزشت";
+"web_video_history" = "پلے بیک کی سرگزشت";
+"web_video_history_clear_all" = "پلے بیک کی تمام سرگزشت صاف کریں";
+"web_video_history_empty" = "کوئی ویڈیو نہیں چلائی گئی";
+"web_video_history_open_original" = "اصل صفحہ کھولیں";
+"web_video_history_record_inline" = "فل اسکرین کے بغیر پلے بیک ریکارڈ کریں";

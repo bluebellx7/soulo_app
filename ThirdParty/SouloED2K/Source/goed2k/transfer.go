@@ -373,6 +373,11 @@ func (t *Transfer) GetStatus() TransferStatus {
 		NumPieces:         t.picker.NumHave(),
 		State:             state,
 	}
+	for _, peer := range t.connections {
+		if peer != nil && peer.socket != nil && !peer.IsDisconnecting() {
+			status.ConnectedPeers++
+		}
+	}
 	for i := 0; i < t.picker.NumPieces(); i++ {
 		if t.picker.HavePiece(i) {
 			status.Pieces.SetBit(i)
@@ -650,17 +655,17 @@ func (t *Transfer) SecondTick(accumulator *Statistics, tickIntervalMS int64) {
 		now := CurrentTime()
 		activeConnections := t.ActiveConnections()
 		connectCandidates := t.policy.NumConnectCandidates()
-		if activeConnections <= 1 && connectCandidates <= 1 && t.nextSourcesRequest > now+Seconds(5) {
-			t.nextSourcesRequest = now
-		}
-		if activeConnections <= 1 && connectCandidates <= 1 && t.nextDHTRequest > now+Seconds(10) {
-			t.nextDHTRequest = now
+		if activeConnections <= 1 && connectCandidates <= 1 {
+			// Shorten a deadline left by a healthy swarm without resetting the
+			// interval from the previous request on every session tick.
+			t.nextSourcesRequest = min(t.nextSourcesRequest, now+Seconds(10))
+			t.nextDHTRequest = min(t.nextDHTRequest, now+Minutes(1))
 		}
 		if t.nextSourcesRequest <= now {
 			sent := t.session.SendSourcesRequest(t.hash, t.size)
 			t.nextSourcesRequest = now + t.nextServerSourcesInterval(activeConnections, connectCandidates, sent)
 		}
-		if t.nextDHTRequest < now {
+		if t.nextDHTRequest <= now {
 			sent := t.session.SendDHTSourcesRequest(t.hash, t.size, t)
 			t.nextDHTRequest = now + t.nextDHTSourcesInterval(activeConnections, connectCandidates, sent)
 		}

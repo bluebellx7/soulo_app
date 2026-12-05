@@ -214,26 +214,39 @@ final class BrowsingRefinementTests: XCTestCase {
     @MainActor func testNovelExtractionRetainsBreaksRemovesControlsAndIsolatesPageGlobals() async throws {
         let web = WKWebView()
         let paragraph = String(repeating: "这是一段原创的小说正文，雨后的巷子里，一盏灯慢慢亮了起来。", count: 10)
+        let pixel = "R0lGODdhAQABAIEAAP///wAAAAAAAAAAACwAAAAAAQABAAAIBAABBAQAOw=="
+        let image = try XCTUnwrap(Data(base64Encoded: pixel))
         let html = """
         <html><head><title>第一章 · 测试小说</title></head><body><nav>首页 分类 排行</nav><h1>第一章 雨后</h1>
         <div id='chaptercontent'>\(paragraph)<br><br>\(paragraph)<div class='ads'>广告测试应移除</div>
-        <a href='/prev'>上一章</a><a href='/contents'>目录</a><img data-src='/cover.png' src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///w==' onerror='alert(1)'>
-        <iframe src='/ad'></iframe></div><a href='/chapter2'>下一章 »</a>
+        <a href='/prev'>上一章</a><a href='/contents'>目录</a><img data-src='/cover.gif' src='data:image/gif;base64,\(pixel)' onerror='window.readerFixtureImageFailed = true'>
+        <iframe srcdoc='<p>广告测试应移除</p>'></iframe></div><a href='/chapter2'>下一章 »</a>
         <script>window.Readability = function(){throw Error('Page must not override the reader')};</script></body></html>
         """
-        web.loadHTMLString(html, baseURL: URL(string: "https://novel.test/chapter1"))
+        let fixture = try DownloadPlaybackHTTPFixture(files: ["/chapter1": Data(html.utf8), "/cover.gif": image],
+            responseHeaders: ["/chapter1": ["Content-Type": "text/html; charset=utf-8"], "/cover.gif": ["Content-Type": "image/gif"]])
+        let address = try await fixture.start()
+        fixture.releaseDownloads()
+        defer { fixture.stop() }
+        web.load(URLRequest(url: address.appendingPathComponent("chapter1")))
+        var ready = false
         for _ in 0..<120 {
-            if (try? await web.evaluateJavaScript("document.querySelector('#chaptercontent') !== null")) as? Bool == true { break }
+            ready = (try? await web.evaluateJavaScript("document.querySelector('#chaptercontent img')?.naturalWidth === 1")) as? Bool == true
+            if ready { break }
             try await Task.sleep(for: .milliseconds(25))
         }
+        XCTAssertTrue(ready)
         let article = try await ArticleReader.extract(web)
         XCTAssertEqual(article.title, "第一章 雨后")
-        XCTAssertEqual(article.next?.absoluteString, "https://novel.test/chapter2")
+        XCTAssertEqual(article.next, address.appendingPathComponent("chapter2"))
         XCTAssertTrue(article.text.contains(paragraph)); XCTAssertTrue(article.html.contains("<p>")); XCTAssertTrue(article.isNovel)
-        XCTAssertTrue(article.html.contains("https://novel.test/cover.png"))
+        XCTAssertTrue(article.html.contains(address.appendingPathComponent("cover.gif").absoluteString))
         for removed in ["广告测试应移除", "onerror", "<iframe", "上一章", "目录"] { XCTAssertFalse(article.html.contains(removed), removed) }
         let originalAd = try await web.evaluateJavaScript("document.querySelector('.ads').textContent") as? String
         XCTAssertEqual(originalAd, "广告测试应移除")
+        let imageFailed = try await web.evaluateJavaScript("Boolean(window.readerFixtureImageFailed)") as? Bool
+        XCTAssertEqual(imageFailed, false)
+        XCTAssertFalse(fixture.receivedRequests.contains { $0.path == "/cover.gif" })
     }
     @MainActor func testSplitChapterMarkupAndShortNextLabel() async throws {
         let config = WKWebViewConfiguration(); config.defaultWebpagePreferences.allowsContentJavaScript = false

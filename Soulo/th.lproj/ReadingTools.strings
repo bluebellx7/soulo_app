@@ -157,6 +157,7 @@
 "manual_ad_footer" = "กฎจะถูกบันทึกไว้ในอุปกรณ์นี้และปฏิบัติตาม Ad Block และรายการที่อนุญาตของไซต์ คืนค่ารายการที่นี่เพื่อลบกฎ";
 "manual_ad_error" = "ไม่สามารถบันทึกพื้นที่ได้ มันอาจจะมีการเปลี่ยนแปลง ลองทำเครื่องหมายอีกครั้ง";
 "extension_builtin_tools" = "เครื่องมือในตัว";
+"extensions_reorder" = "จัดลำดับส่วนขยายใหม่";
 "reader_builtin_description" = "เปิดเพื่อเข้าถึง Reader จากคำสั่งสคริปต์บนหน้าเว็บ";
 "show_top_tab_bar" = "แสดงแถบแท็บด้านบน";
 "top_tab_bar_hint" = "ปรากฏเมื่อมีการเปิดมากกว่าหนึ่งแท็บเท่านั้น";
@@ -321,6 +322,7 @@
 "image_view_full" = "ดูภาพ";
 "video_tools" = "เครื่องมือวิดีโอ";
 "episodes" = "ตอน";
+"video_next_episode" = "ตอนถัดไป";
 "episodes_source" = "แหล่งที่มา";
 "episodes_ascending" = "จากน้อยไปมาก";
 "episodes_descending" = "จากมากไปน้อย";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "ยกเลิกการเลือกทั้งหมด";
 "torrent_peers" = "%d เพียร์";
 "torrent_peer_counts" = "เชื่อมต่อ %d/%d · ผู้ปล่อย %d";
+"torrent_speed_hint" = "การดาวน์โหลด BT อาจช้าหรือหยุดชั่วคราวขณะค้นหาเพียร์ เมื่อมีผู้ปล่อยไฟล์น้อย หรือเมื่อการอัปโหลดหรือเครือข่ายถูกจำกัด";
 "torrent_duplicate" = "ทอร์เรนต์นี้อยู่ในการดาวน์โหลดแล้ว";
 "torrent_task_limit" = "ลบบันทึกการดาวน์โหลดบางส่วนออกก่อนที่จะเพิ่มงานเพิ่มเติม";
 "torrent_save_error" = "ไม่สามารถบันทึกงานได้ ตรวจสอบพื้นที่เก็บข้อมูลที่มีอยู่แล้วลองอีกครั้ง";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "ระดับความเบลอ";
 
 "home_quick_search_guide" = "ป้อนคำค้นหาบนหน้าแรก เลือกแพลตฟอร์ม แล้วแตะค้นหาบนแป้นพิมพ์";
-"auto_hide_platform_bar_hint" = "ซ่อนแถบบนเว็บไซต์ที่อยู่นอกกลุ่มแพลตฟอร์มปัจจุบัน แถบจะปรากฏอีกครั้งเมื่อกลับไปยังแพลตฟอร์มในกลุ่ม";
+"auto_hide_platform_bar_hint" = "ซ่อนแถบบนเว็บไซต์ที่ไม่อยู่ใน “ไม่ซ่อนบนเว็บไซต์” และแสดงอีกครั้งบนเว็บไซต์ในรายการ";
+"platform_bar_never_hide_on" = "ไม่ซ่อนบนเว็บไซต์";
+"platform_bar_search_engines" = "เครื่องมือค้นหา";
+"platform_bar_add_domain" = "เพิ่มโดเมน";
+"platform_bar_domain_invalid" = "ป้อนโดเมนที่ถูกต้อง เช่น example.com";
 
 "ad_subscription_add" = "เพิ่มรายการตัวกรอง";
 "ad_subscription_name" = "ชื่อ";
@@ -639,3 +646,5 @@
 "music_queue" = "เพลย์ลิสต์";
 "music_previous_track" = "เพลงก่อนหน้า";
 "music_next_track" = "เพลงถัดไป";
+"video_skip_hls_ads" = "กรองโฆษณาคั่นใน M3U8";
+"video_skip_hls_ads_desc" = "ข้ามช่วงโฆษณาที่เครื่องเล่น Soulo ตรวจพบ";

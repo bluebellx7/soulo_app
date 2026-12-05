@@ -12,6 +12,8 @@
 "no_results" = "Tidak Ada Hasil";
 "clipboard_detected" = "Konten papan klip terdeteksi";
 "clipboard_tap_to_search" = "Ketuk Cari untuk menggunakan papan klip";
+"clipboard_prompt" = "Saran Papan Klip";
+"clipboard_prompt_description" = "Tampilkan saran pencarian di layar beranda saat konten baru terdeteksi di papan klip.";
 "region_china" = "Cina";
 "region_international" = "Internasional";
 "region_japan" = "Jepang";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Tab Duplikat";
 "tab_open_new" = "Buka di Tab Baru";
 "popup_open_current_tab" = "Buka di Tab Saat Ini";
+"browser_link_opening" = "Buka Tautan";
+"browser_link_opening_website" = "Ikuti Situs";
 "find_in_page" = "Temukan di Halaman";
 "desktop_mode" = "Modus Desktop";
 "mobile_mode" = "Modus Seluler";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Situs yang diblokir";
 "extension_diagnostics" = "Kompatibilitas";
 "extension_review_access" = "Pilih izin dan situs yang dapat diakses ekstensi ini.";
+"extension_run_in_private" = "Jalankan dalam Penjelajahan Pribadi";
+"extension_run_in_private_help" = "Saat diaktifkan, ekstensi dapat mengakses tab pribadi sesuai izinnya.";
 "extension_limit_commands" = "Pintasan keyboard ekstensi tidak tersedia di iOS.";
 "extension_limit_notifications" = "Notifikasi dapat ditampilkan, tetapi peristiwa klik dan tutup tidak didukung.";
 "extension_limit_offscreen" = "Dokumen di luar layar mengikuti batasan iOS; beberapa fitur mungkin tidak tersedia.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Hapus Riwayat Saat Keluar";
 "privacy_clear_browsing_on_exit_desc" = "Hapus halaman yang dikunjungi saat masuk latar belakang atau dibuka ulang. Istilah pencarian tetap disimpan.";
+
+"website_history_title" = "Riwayat web";
+"web_video_history" = "Riwayat pemutaran";
+"web_video_history_clear_all" = "Hapus semua riwayat pemutaran";
+"web_video_history_empty" = "Belum ada video diputar";
+"web_video_history_open_original" = "Buka halaman asli";
+"web_video_history_record_inline" = "Catat pemutaran di luar layar penuh";

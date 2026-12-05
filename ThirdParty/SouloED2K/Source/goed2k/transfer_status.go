@@ -22,6 +22,7 @@ type TransferStatus struct {
 	Upload            int64
 	UploadRate        int
 	NumPeers          int
+	ConnectedPeers    int
 	DownloadingPieces int
 	TotalDone         int64
 	TotalReceived     int64

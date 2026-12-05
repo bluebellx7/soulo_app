@@ -12,6 +12,8 @@
 "no_results" = "結果なし";
 "clipboard_detected" = "クリップボードの内容を検出しました";
 "clipboard_tap_to_search" = "クリップボードを使用するには「検索」をタップします";
+"clipboard_prompt" = "クリップボードの通知";
+"clipboard_prompt_description" = "クリップボードに新しい内容が見つかったときに、ホーム画面で検索を提案します。";
 "region_china" = "中国";
 "region_international" = "インターナショナル";
 "region_japan" = "日本";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "タブを複製";
 "tab_open_new" = "新しいタブで開く";
 "popup_open_current_tab" = "現在のタブで開く";
+"browser_link_opening" = "リンクの開き方";
+"browser_link_opening_website" = "サイトの指定に従う";
 "find_in_page" = "ページ内検索";
 "desktop_mode" = "デスクトップモード";
 "mobile_mode" = "モバイルモード";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "ブロックしたサイト";
 "extension_diagnostics" = "互換性";
 "extension_review_access" = "この拡張機能に許可する権限とウェブサイトを選択してください。";
+"extension_run_in_private" = "シークレットモードで実行";
+"extension_run_in_private_help" = "オンにすると、拡張機能は付与された権限に従ってシークレットタブにアクセスできます。";
 "extension_limit_commands" = "iOS では拡張機能のキーボードショートカットを利用できません。";
 "extension_limit_notifications" = "通知の表示は可能ですが、クリックと終了のイベントには対応していません。";
 "extension_limit_offscreen" = "オフスクリーンドキュメントにはiOSの制限が適用され、一部の機能が利用できない場合があります。";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "終了時に閲覧履歴を消去";
 "privacy_clear_browsing_on_exit_desc" = "バックグラウンド移行時や再起動時に閲覧履歴を消去します。検索語は保持します。";
+
+"website_history_title" = "閲覧履歴";
+"web_video_history" = "再生履歴";
+"web_video_history_clear_all" = "再生履歴をすべて消去";
+"web_video_history_empty" = "再生した動画はありません";
+"web_video_history_open_original" = "元のページを開く";
+"web_video_history_record_inline" = "ページ内の非全画面再生を記録";

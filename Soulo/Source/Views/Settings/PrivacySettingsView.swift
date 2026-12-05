@@ -9,6 +9,20 @@ struct ProtectionPageTitle: ViewModifier {
     }
 }
 
+struct ProtectionListStyle: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        let list = content
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Color.themeGroupedBg)
+        if #available(iOS 17, *) {
+            list.contentMargins(.bottom, 16, for: .scrollContent)
+        } else {
+            list
+        }
+    }
+}
+
 struct ProtectionSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     enum Page: Int, CaseIterable {
@@ -37,15 +51,16 @@ struct ProtectionSettingsView: View {
             .pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 12)
             .accessibilityIdentifier("protection.section")
             TabView(selection: $selection) {
-                AnyView(AdBlockManagementView(currentHost: currentHost,
-                    currentURL: currentURL, onMarkAdvertisement: onMarkAdvertisement, onChanged: onChanged, embedded: true))
+                AdBlockManagementView(currentHost: currentHost, currentURL: currentURL,
+                                      onMarkAdvertisement: onMarkAdvertisement, onChanged: onChanged, embedded: true)
                     .tag(Page.ads)
-                AnyView(PrivacySettingsView(embedded: true)).tag(Page.privacy)
+                PrivacySettingsView(embedded: true).tag(Page.privacy)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea(.container, edges: .bottom)
         }
         .modifier(AdBlockRuleNavigation(currentHost: currentHost, onChanged: onChanged))
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.themeGroupedBg.ignoresSafeArea())
         .navigationTitle(selection.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsDoneButton {
@@ -62,6 +77,8 @@ struct PrivacySettingsView: View {
     @EnvironmentObject private var searchVM: SearchViewModel
 
     @AppStorage("is_incognito") private var isIncognito: Bool = false
+    @AppStorage(ClipboardPromptPreference.enabledKey)
+    private var clipboardPromptEnabled = ClipboardPromptPreference.defaultEnabled
     @AppStorage("privacy_https_upgrade_enabled")
     private var httpsUpgradeEnabled = PrivacyFeatureDefaults.httpsUpgradeEnabled
     @AppStorage("privacy_strip_tracking_parameters")
@@ -74,78 +91,72 @@ struct PrivacySettingsView: View {
     var embedded = false
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(uiColor: .systemBackground),
-                    Color(uiColor: .secondarySystemBackground)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-
-            List {
-                // MARK: - Incognito Mode
-                Section {
-                    PrivacyToggleRow(
-                        icon: "eye.slash.fill",
-                        color: .teal,
-                        title: LanguageManager.shared.localizedString("privacy_incognito"),
-                        description: LanguageManager.shared.localizedString("privacy_incognito_desc"),
-                        isOn: $isIncognito
-                    )
-                } header: {
-                    SectionHeader(
-                        title: LanguageManager.shared.localizedString(
-                            "privacy_section_private_browsing"
-                        )
-                    )
-                }
-
-                // MARK: - Browsing Protection
-                Section {
-                    PrivacyToggleRow(
-                        icon: "lock.fill",
-                        color: .green,
-                        title: LanguageManager.shared.localizedString("privacy_https_upgrade"),
-                        description: LanguageManager.shared.localizedString("privacy_https_upgrade_desc"),
-                        isOn: $httpsUpgradeEnabled
-                    )
-
-                    PrivacyToggleRow(
-                        icon: "link",
-                        color: Color.themePrimary,
-                        title: LanguageManager.shared.localizedString("privacy_strip_tracking"),
-                        description: LanguageManager.shared.localizedString("privacy_strip_tracking_desc"),
-                        isOn: $stripTrackingParameters
-                    )
-
-                    PrivacyToggleRow(
-                        icon: "hand.raised.fill",
-                        color: Color.themePrimary,
-                        title: LanguageManager.shared.localizedString("privacy_gpc"),
-                        description: LanguageManager.shared.localizedString("privacy_gpc_desc"),
-                        isOn: $gpcEnabled
-                    )
-
-                    PrivacyToggleRow(
-                        icon: "birthday.cake.fill",
-                        color: .pink,
-                        title: LanguageManager.shared.localizedString("privacy_cookie_banners"),
-                        description: LanguageManager.shared.localizedString("privacy_cookie_banners_desc"),
-                        isOn: $cookieBannerEnabled
-                    )
-                } header: {
-                    SectionHeader(title: LanguageManager.shared.localizedString("privacy_section_browsing"))
-                } footer: {
-                    Text(LanguageManager.shared.localizedString("privacy_global_scope_desc"))
-                }
-
+        List {
+            // MARK: - Incognito Mode
+            Section {
+                PrivacyToggleRow(
+                    icon: "eye.slash.fill",
+                    color: .teal,
+                    title: LanguageManager.shared.localizedString("privacy_incognito"),
+                    description: LanguageManager.shared.localizedString("privacy_incognito_desc"),
+                    isOn: $isIncognito
+                )
+            } header: {
+                Text(LanguageManager.shared.localizedString("privacy_section_private_browsing"))
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
+
+            Section {
+                PrivacyToggleRow(
+                    icon: "doc.on.clipboard",
+                    color: Color.themePrimary,
+                    title: LanguageManager.shared.localizedString("clipboard_prompt"),
+                    description: LanguageManager.shared.localizedString("clipboard_prompt_description"),
+                    isOn: $clipboardPromptEnabled
+                )
+                .accessibilityIdentifier("privacy.clipboardPrompt")
+            }
+
+            // MARK: - Browsing Protection
+            Section {
+                PrivacyToggleRow(
+                    icon: "lock.fill",
+                    color: .green,
+                    title: LanguageManager.shared.localizedString("privacy_https_upgrade"),
+                    description: LanguageManager.shared.localizedString("privacy_https_upgrade_desc"),
+                    isOn: $httpsUpgradeEnabled
+                )
+
+                PrivacyToggleRow(
+                    icon: "link",
+                    color: Color.themePrimary,
+                    title: LanguageManager.shared.localizedString("privacy_strip_tracking"),
+                    description: LanguageManager.shared.localizedString("privacy_strip_tracking_desc"),
+                    isOn: $stripTrackingParameters
+                )
+
+                PrivacyToggleRow(
+                    icon: "hand.raised.fill",
+                    color: Color.themePrimary,
+                    title: LanguageManager.shared.localizedString("privacy_gpc"),
+                    description: LanguageManager.shared.localizedString("privacy_gpc_desc"),
+                    isOn: $gpcEnabled
+                )
+
+                PrivacyToggleRow(
+                    icon: "birthday.cake.fill",
+                    color: .pink,
+                    title: LanguageManager.shared.localizedString("privacy_cookie_banners"),
+                    description: LanguageManager.shared.localizedString("privacy_cookie_banners_desc"),
+                    isOn: $cookieBannerEnabled
+                )
+            } header: {
+                Text(LanguageManager.shared.localizedString("privacy_section_browsing"))
+            } footer: {
+                Text(LanguageManager.shared.localizedString("privacy_global_scope_desc"))
+            }
+
         }
+        .modifier(ProtectionListStyle())
         .modifier(ProtectionPageTitle(embedded: embedded, title: LanguageManager.shared.localizedString("settings_privacy")))
         .onCompatibleChange(of: isIncognito) { _, enabled in
             let wasBrowsing = searchVM.isSearching

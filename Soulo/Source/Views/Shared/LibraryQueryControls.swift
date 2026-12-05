@@ -1,5 +1,30 @@
 import SwiftUI
 
+struct LibrarySearchControls<Accessory: View>: View {
+    @Binding var search: String
+    let identifier: String
+    @ViewBuilder let accessory: () -> Accessory
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(LanguageManager.shared.localizedString("search"), text: $search)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .accessibilityIdentifier(identifier)
+            if !search.isEmpty {
+                Button { search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(LanguageManager.shared.localizedString("accessibility_clear_search"))
+            }
+            accessory()
+        }
+        .frame(minHeight: AppControlMetrics.minimumHitSize)
+        .preservesKeyboardFocusOnTap()
+    }
+}
+
 struct LibraryQueryControls: View {
     @Binding var search: String
     @Binding var kind: LibraryFileFilter

@@ -1,2 +1,7 @@
-Kami membetulkan masalah menukar kumpulan dalam Carian Pantas pada skrin utama dan mengurangkan permintaan tampal yang muncul tanpa diduga pada halaman web.
-Ketik platform carian pada skrin utama untuk terus mencari. Muat turun video, peralihan ke skrin penuh dan respons bar alamat terhadap ketikan telah ditambah baik.
+Kini anda boleh memadam semua sejarah main balik video dengan satu ketikan.
+
+Sejarah main balik video kini tersedia. Sambung tontonan dari tempat anda berhenti atau buka halaman asal. Tajuk video dan nama fail yang dimuat turun turut ditambah baik.
+
+Lihat kemajuan muat turun pada Skrin Kunci dan Dynamic Island. Kami membetulkan masalah yang boleh menyebabkan app tertutup ketika mengeksport video HLS bersaiz besar ke MP4.
+
+Apabila beralih ke episod lain, episod semasa dijeda serta-merta dan pemain menunjukkan bahawa episod baharu sedang dimuatkan.

@@ -12,6 +12,8 @@
 "no_results" = "Nessun Risultato";
 "clipboard_detected" = "Contenuto degli appunti rilevato";
 "clipboard_tap_to_search" = "Tocca Cerca per utilizzare gli appunti";
+"clipboard_prompt" = "Suggerimento dagli appunti";
+"clipboard_prompt_description" = "Mostra un suggerimento di ricerca nella schermata iniziale quando vengono rilevati nuovi contenuti negli appunti.";
 "region_china" = "Cina";
 "region_international" = "Internazionale";
 "region_japan" = "Giappone";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Duplica scheda";
 "tab_open_new" = "Apri in nuova scheda";
 "popup_open_current_tab" = "Apri nella scheda attuale";
+"browser_link_opening" = "Apertura dei link";
+"browser_link_opening_website" = "Secondo il sito";
 "find_in_page" = "Cerca nella pagina";
 "desktop_mode" = "Modalità desktop";
 "mobile_mode" = "Modalità mobile";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Siti bloccati";
 "extension_diagnostics" = "Compatibilità";
 "extension_review_access" = "Scegli le autorizzazioni e i siti web a cui questa estensione può accedere.";
+"extension_run_in_private" = "Esegui in navigazione privata";
+"extension_run_in_private_help" = "Se attiva, l’estensione può accedere ai pannelli privati in base alle autorizzazioni concesse.";
 "extension_limit_commands" = "Le scorciatoie da tastiera delle estensioni non sono disponibili su iOS.";
 "extension_limit_notifications" = "Le notifiche possono essere mostrate, ma gli eventi di clic e chiusura non sono supportati.";
 "extension_limit_offscreen" = "I documenti fuori schermo sono soggetti ai limiti di iOS; alcune funzioni potrebbero non essere disponibili.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Cancella cronologia all’uscita";
 "privacy_clear_browsing_on_exit_desc" = "Cancella le pagine visitate passando in background o al riavvio. Conserva i termini di ricerca.";
+
+"website_history_title" = "Cronologia web";
+"web_video_history" = "Cronologia di riproduzione";
+"web_video_history_clear_all" = "Cancella tutta la cronologia di riproduzione";
+"web_video_history_empty" = "Nessun video riprodotto";
+"web_video_history_open_original" = "Apri pagina originale";
+"web_video_history_record_inline" = "Registra la riproduzione fuori dallo schermo intero";

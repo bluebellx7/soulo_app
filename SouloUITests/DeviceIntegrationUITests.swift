@@ -277,7 +277,14 @@ final class DeviceIntegrationUITests: XCTestCase {
         guard #available(iOS 16.4, *) else { throw XCTSkip("URL-driven UI automation requires iOS 16.4") }
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
-        let server = try DownloadPlaybackHTTPFixture(files: ["/menu": Data("<meta name='viewport' content='width=device-width,initial-scale=1'><title>Menu anchor</title><h1>Menu anchor</h1><div style='height:2000px'>Scrollable page</div>".utf8)])
+        let page = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <meta name="color-scheme" content="dark">
+        <title>Menu anchor</title>
+        <style>body{color:white;background:linear-gradient(90deg,#b44b43 50%,#13768a 50%) fixed}</style>
+        <h1>Menu anchor</h1><div style="height:2000px">Scrollable page</div>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/menu": Data(page.utf8)])
         let root = try await server.start(); defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-appearance", "dark", "-is_incognito", "YES",
@@ -308,6 +315,8 @@ final class DeviceIntegrationUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(panel.frame.minY, app.frame.minY)
             let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             shot.name = "more-anchor-\(iteration)"; shot.lifetime = .keepAlways; add(shot)
+            XCTAssertFalse(app.buttons["browser.moreMenu.scriptCommands"].exists)
+            XCTAssertFalse(app.buttons["browser.moreMenu.manageExtensions"].exists)
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.15)).tap()
             XCTAssertTrue(gridHome.waitForNonExistence(timeout: 5))
         }

@@ -12,6 +12,8 @@
 "no_results" = "Sonuç Yok";
 "clipboard_detected" = "Pano içeriği algılandı";
 "clipboard_tap_to_search" = "Panoyu kullanmak için Ara'ya dokunun";
+"clipboard_prompt" = "Pano Önerisi";
+"clipboard_prompt_description" = "Panoda yeni içerik algılandığında ana ekranda bir arama önerisi gösterir.";
 "region_china" = "Çin";
 "region_international" = "Uluslararası";
 "region_japan" = "Japonya";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Sekmeyi çoğalt";
 "tab_open_new" = "Yeni sekmede aç";
 "popup_open_current_tab" = "Geçerli sekmede aç";
+"browser_link_opening" = "Bağlantıları Aç";
+"browser_link_opening_website" = "Web Sitesine Göre";
 "find_in_page" = "Sayfada bul";
 "desktop_mode" = "Masaüstü modu";
 "mobile_mode" = "Mobil mod";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Engellenen siteler";
 "extension_diagnostics" = "Uyumluluk";
 "extension_review_access" = "Bu uzantının erişebileceği izinleri ve web sitelerini seçin.";
+"extension_run_in_private" = "Gizli gezinmede çalıştır";
+"extension_run_in_private_help" = "Etkinleştirildiğinde uzantı, verilen izinleri kapsamında gizli sekmelere erişebilir.";
 "extension_limit_commands" = "Uzantı klavye kısayolları iOS’te kullanılamaz.";
 "extension_limit_notifications" = "Bildirimler gösterilebilir, ancak tıklama ve kapatma olayları desteklenmez.";
 "extension_limit_offscreen" = "Ekran dışı belgeler iOS sınırlamalarına tabidir; bazı özellikler kullanılamayabilir.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Çıkışta Geçmişi Temizle";
 "privacy_clear_browsing_on_exit_desc" = "Arka plana geçerken veya yeniden başlatırken ziyaret edilen sayfaları sil. Arama terimlerini koru.";
+
+"website_history_title" = "Web geçmişi";
+"web_video_history" = "Oynatma geçmişi";
+"web_video_history_clear_all" = "Tüm oynatma geçmişini temizle";
+"web_video_history_empty" = "Oynatılan video yok";
+"web_video_history_open_original" = "Orijinal sayfayı aç";
+"web_video_history_record_inline" = "Tam ekran dışındaki oynatmayı kaydet";

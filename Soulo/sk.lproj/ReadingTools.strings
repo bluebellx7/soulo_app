@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Pravidlá sú uložené v tomto zariadení a sledujú blokovanie reklám a zoznam povolených stránok. Obnovením položky tu odstránite jej pravidlo.";
 "manual_ad_error" = "Oblasť sa nepodarilo uložiť. Možno sa to zmenilo. Skúste to znova označiť.";
 "extension_builtin_tools" = "Vstavané nástroje";
+"extensions_reorder" = "Zmeniť poradie rozšírení";
 "reader_builtin_description" = "Zapnite pre prístup k aplikácii Reader z príkazov skriptu na webových stránkach.";
 "show_top_tab_bar" = "Zobraziť horný panel kariet";
 "top_tab_bar_hint" = "Zobrazuje sa iba vtedy, keď je otvorených viac ako jedna karta.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Zobraziť obrázok";
 "video_tools" = "Video nástroje";
 "episodes" = "Epizódy";
+"video_next_episode" = "Ďalšia epizóda";
 "episodes_source" = "Zdroj";
 "episodes_ascending" = "Vzostupne";
 "episodes_descending" = "Zostupne";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Zrušte výber všetkých";
 "torrent_peers" = "%d kolegovia";
 "torrent_peer_counts" = "Pripojení %d/%d · Seedy %d";
+"torrent_speed_hint" = "Sťahovanie BT sa môže spomaliť alebo zastaviť pri hľadaní partnerov, pri nedostatku zdrojov alebo pri obmedzení odosielania či siete.";
 "torrent_duplicate" = "Tento torrent sa už nachádza v časti Stiahnuté súbory.";
 "torrent_task_limit" = "Pred pridaním ďalších úloh odstráňte niektoré záznamy o sťahovaní.";
 "torrent_save_error" = "Úlohu nie je možné uložiť. Skontrolujte dostupné úložisko a skúste to znova.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Intenzita rozmazania";
 
 "home_quick_search_guide" = "Na domovskej obrazovke zadajte kľúčové slovo, vyberte platformu a ťuknite na Hľadať na klávesnici.";
-"auto_hide_platform_bar_hint" = "Na weboch mimo aktuálnej skupiny platforiem sa panel skryje. Po návrate na platformu v skupine sa znova zobrazí.";
+"auto_hide_platform_bar_hint" = "Na weboch, ktoré nie sú v zozname „Neskrývať na weboch“, sa panel skryje. Na weboch zo zoznamu sa znova zobrazí.";
+"platform_bar_never_hide_on" = "Neskrývať na weboch";
+"platform_bar_search_engines" = "Vyhľadávače";
+"platform_bar_add_domain" = "Pridať doménu";
+"platform_bar_domain_invalid" = "Zadajte platnú doménu, napríklad example.com.";
 
 "ad_subscription_add" = "Pridať zoznam filtrov";
 "ad_subscription_name" = "Názov";
@@ -638,3 +645,5 @@
 "music_queue" = "Zoznam skladieb";
 "music_previous_track" = "Predchádzajúca skladba";
 "music_next_track" = "Nasledujúca skladba";
+"video_skip_hls_ads" = "Filtrovať reklamné prestávky M3U8";
+"video_skip_hls_ads_desc" = "Preskočí rozpoznané reklamné prestávky v prehrávači Soulo.";

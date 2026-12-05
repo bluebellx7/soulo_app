@@ -157,6 +157,7 @@
 "manual_ad_footer" = "Pravila se spremaju na ovaj uređaj i slijede blok oglasa i popis dopuštenih web-lokacija. Ovdje vratite stavku da biste uklonili njeno pravilo.";
 "manual_ad_error" = "Područje nije bilo moguće spremiti. Možda se promijenio. Pokušajte ponovno označiti.";
 "extension_builtin_tools" = "Ugrađeni alati";
+"extensions_reorder" = "Promijeni redoslijed proširenja";
 "reader_builtin_description" = "Uključite za pristup Readeru iz naredbi skripte na web stranicama.";
 "show_top_tab_bar" = "Prikaži gornju traku kartica";
 "top_tab_bar_hint" = "Pojavljuje se samo kada je otvoreno više od jedne kartice.";
@@ -321,6 +322,7 @@
 "image_view_full" = "Pogledaj sliku";
 "video_tools" = "Video alati";
 "episodes" = "Epizode";
+"video_next_episode" = "Sljedeća epizoda";
 "episodes_source" = "Izvor";
 "episodes_ascending" = "Uzlazno";
 "episodes_descending" = "Spuštajući se";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "Poništi odabir svih";
 "torrent_peers" = "%d vršnjaka";
 "torrent_peer_counts" = "Povezano %d/%d · Seedovi %d";
+"torrent_speed_hint" = "BT preuzimanje može usporiti ili zastati tijekom traženja drugih korisnika, ako je malo izvora ili je ograničen prijenos ili mreža.";
 "torrent_duplicate" = "Ovaj torrent je već u preuzimanjima.";
 "torrent_task_limit" = "Uklonite neke zapise preuzimanja prije dodavanja dodatnih zadataka.";
 "torrent_save_error" = "Nije moguće spremiti zadatak. Provjerite dostupnu pohranu i pokušajte ponovno.";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "Jačina zamućenja";
 
 "home_quick_search_guide" = "Unesite ključnu riječ na početnom zaslonu, odaberite platformu i dodirnite Pretraži na tipkovnici.";
-"auto_hide_platform_bar_hint" = "Traka se skriva na web-mjestima izvan trenutačne grupe platformi i ponovno se prikazuje kad se vratite na platformu u grupi.";
+"auto_hide_platform_bar_hint" = "Traka se skriva na web-mjestima koja nisu na popisu „Ne skrivaj na” i ponovno se prikazuje na mjestima s popisa.";
+"platform_bar_never_hide_on" = "Ne skrivaj na";
+"platform_bar_search_engines" = "Tražilice";
+"platform_bar_add_domain" = "Dodaj domenu";
+"platform_bar_domain_invalid" = "Unesite važeću domenu, na primjer example.com.";
 
 "ad_subscription_add" = "Dodaj popis filtara";
 "ad_subscription_name" = "Naziv";
@@ -639,3 +646,5 @@
 "music_queue" = "Popis za reprodukciju";
 "music_previous_track" = "Prethodna pjesma";
 "music_next_track" = "Sljedeća pjesma";
+"video_skip_hls_ads" = "Filtriraj umetnute oglase u M3U8";
+"video_skip_hls_ads_desc" = "Preskače prepoznate oglasne stanke u reproduktoru Soulo.";

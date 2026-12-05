@@ -584,7 +584,9 @@ struct WebResourceInspectorView: View {
             ForEach(viewModel.snapshot.videos) { resource in
                 VStack(alignment: .leading, spacing: 9) {
                     Button {
-                        selectedMedia = resource
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) { selectedMedia = resource }
                     } label: {
                         ZStack {
                             WebResourceVideoPreview(
@@ -1430,6 +1432,8 @@ struct WebResourceMediaPlayerView: View {
     private var player: AVPlayer { MediaSession.shared.player }
     private let restoringPlayback: Bool
     private let embedded: Bool
+    private let historyRecovery: WebVideoHistoryRecovery?
+    private let historyClose: (() -> Void)?
     @State private var playbackContext: WebMediaPlaybackContext
     @State private var isDownloading = false
     @State private var isPreparing = true
@@ -1438,11 +1442,14 @@ struct WebResourceMediaPlayerView: View {
     @State private var pendingInitialAsset: AVURLAsset?
     @State private var isPlaying = false
     @State private var playbackError = ""
+    @State private var playbackWindow = VideoPlaybackWindow()
+    @State private var loadingOrientation = WebVideoFullscreenOrientation()
     @State private var selectedDownloadedItem: BrowserDownloadItem?
     @State private var downloadedPlaybackURL: URL?
     @State private var useYouTubeWebPlayback = false
     @State private var playbackRequestID = UUID()
     @State private var directSouloSource: DownloadPlaybackSource?
+    @State private var startsInAdFilteringPlayer = false
     @State private var selectedResource: WebMediaResource?
     @State private var selectedEpisodeID: String?
     @State private var originalPlayingEpisodeID: String?
@@ -1453,8 +1460,29 @@ struct WebResourceMediaPlayerView: View {
     @State private var episodeRequestID = UUID()
     @State private var failedEpisode: WebEpisode?
     @State private var showEpisodeFailure = false
+    @State private var historyRefreshTask: Task<Void, Never>?
+    @State private var allowsAutomaticHistoryRefresh = true
+    @State private var isRetryingPlayback = false
+    @State private var pendingRecoveredURL: URL?
+    @State private var refreshedPlayback: (time: Double, rate: Float)?
     private var currentResource: WebMediaResource { selectedResource ?? resource }
     private var fullscreenLandscapeHint: Bool? { initialFullscreenLandscape ?? resolvedFullscreenLandscape }
+    private var refreshingHistory: Bool { historyRefreshTask != nil || pendingRecoveredURL != nil }
+
+    private var fullscreenHistoryRecovery: WebVideoHistoryRecovery? {
+        guard var recovery = historyRecovery else { return nil }
+        recovery.isRefreshing = refreshingHistory
+        recovery.isRetrying = isRetryingPlayback
+        recovery.onSourcePreparationFinished = { isRetryingPlayback = false }
+        recovery.retry = retryPlayback
+        recovery.onStartupFailure = { url in
+            guard url == currentResource.url else { return }
+            if pendingRecoveredURL == url { pendingRecoveredURL = nil }
+            isPreparing = false
+            playbackError = ToolText.text("media_unavailable")
+        }
+        return recovery
+    }
 
     init(
         resource: WebMediaResource,
@@ -1470,7 +1498,10 @@ struct WebResourceMediaPlayerView: View {
         episodeList: WebEpisodeList? = nil,
         showsEpisodes: Bool = false,
         restoredContext: WebMediaPlaybackContext? = nil,
-        embedded: Bool = false
+        embedded: Bool = false,
+        historyEntry: WebVideoHistoryEntry? = nil,
+        historyClose: (() -> Void)? = nil,
+        historyDismissAction: ((WebVideoHistoryAction) -> Void)? = nil
     ) {
         self.resource = resource
         self.pageURL = pageURL
@@ -1486,8 +1517,11 @@ struct WebResourceMediaPlayerView: View {
         self.showsEpisodes = showsEpisodes
         self.restoringPlayback = restoredContext != nil
         self.embedded = embedded
+        self.historyRecovery = historyEntry.map { WebVideoHistoryRecovery(entry: $0, onDismissAction: historyDismissAction) }
+        self.historyClose = historyClose
         _playbackContext = State(initialValue: restoredContext ?? WebMediaPlaybackContext(
-            resource: resource, pageURL: pageURL, sourceWebView: sourceWebView, episodeList: episodeList))
+            resource: resource, pageURL: pageURL, sourceWebView: sourceWebView, episodeList: episodeList,
+            historyEntry: historyEntry))
         _selectedEpisodeID = State(initialValue: restoredContext?.selectedEpisodeID)
         _selectedSourceID = State(initialValue: restoredContext?.selectedSourceID)
         _isPreparing = State(initialValue: restoredContext == nil)
@@ -1497,18 +1531,29 @@ struct WebResourceMediaPlayerView: View {
     @ViewBuilder var body: some View {
         if embedded { playerContent }
         else if resource.kind == .video {
-            // Preparation stays over the source page. The shared player
-            // supplies the opaque canvas once its fullscreen layout is ready.
-            playerContent.compatiblePresentationBackground(.clear)
+            playerContent.compatiblePresentationBackground(Color.black)
         }
         else { NavigationStack { playerContent } }
     }
 
     private func closeVideo() {
         episodeTask?.cancel()
+        historyRefreshTask?.cancel()
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { dismiss() }
+        withTransaction(transaction) {
+            if let historyClose { historyClose() } else { dismiss() }
+        }
+    }
+
+    private func openHistorySource(_ recovery: WebVideoHistoryRecovery) {
+        let action = WebVideoHistoryAction.open(recovery.entry)
+        if let queueAction = recovery.onDismissAction {
+            queueAction(action)
+            closeVideo()
+        } else if let window = playbackWindow.window {
+            action.performAfterClosing(in: window, close: closeVideo)
+        }
     }
 
     private var playerContent: some View {
@@ -1525,49 +1570,45 @@ struct WebResourceMediaPlayerView: View {
                         .background(.black)
                     } else if hasPreparedPlayer {
                         MediaPlaybackContent(initialSouloPlayback: directSouloSource != nil
-                                                ? (time: selectedEpisodeID == nil ? (souloStartAt ?? 0) : 0,
+                                                ? (time: selectedEpisodeID == nil ? (refreshedPlayback?.time ?? souloStartAt ?? 0) : 0,
                                                    playing: selectedEpisodeID == nil ? souloPlaying : true) : nil,
                                              initialSouloSource: directSouloSource,
-                                             initialRate: selectedEpisodeID == nil ? initialRate : nil,
+                                             initialRate: selectedEpisodeID == nil ? (refreshedPlayback?.rate ?? initialRate) : nil,
                                              restoredSoulo: restoringPlayback ? MediaSession.shared.soulo : nil,
                                              initialFullscreen: currentResource.kind == .video,
                                              initialFullscreenLandscape: fullscreenLandscapeHint,
+                                             handoffLoadingOrientation: { loadingOrientation.end(handoff: true) },
                                              fullscreenOnly: currentResource.kind == .video,
-                                             initialSystemPlayer: restoringPlayback && directSouloSource == nil
-                                                 && MediaSession.shared.soulo == nil,
+                                             initialSystemPlayer: startsInAdFilteringPlayer || (restoringPlayback && directSouloSource == nil
+                                                 && MediaSession.shared.soulo == nil),
                                              initialEpisodes: showsEpisodes,
                                              initialTitle: currentResource.title, audioOnly: currentResource.kind == .audio,
-                                             ownsExplicitSource: true, externalPlaylist: videoPlaylist,
+                                             ownsExplicitSource: !startsInAdFilteringPlayer, externalPlaylist: videoPlaylist,
                                              onFullscreenClose: { closeVideo() },
                                              downloadAction: { downloadCurrentMedia() },
-                                             downloadIsVideo: currentResource.kind == .video)
+                                             downloadIsVideo: currentResource.kind == .video,
+                                             historyRecovery: fullscreenHistoryRecovery)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(currentResource.kind == .video ? Color.clear : Color.black)
-                    } else { currentResource.kind == .video ? Color.clear : Color.black }
+                    } else { Color.black }
 
-                    if isPreparing || (resource.kind == .video && !useYouTubeWebPlayback && playbackError.isEmpty) {
-                        ProgressView()
-                            .tint(.white)
-                            .padding(14)
-                            .background(resource.kind == .video ? Color.black.opacity(0.72) : Color.clear, in: Circle())
-                            .accessibilityIdentifier("media.web.preparing")
-                    } else if !playbackError.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "play.slash.fill")
-                                .font(.system(size: 34))
-                            Text(playbackError)
-                                .font(.caption)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(3)
-                            Button(LanguageManager.shared.localizedString("retry")) {
-                                retryPlayback()
-                            }
-                            .buttonStyle(.bordered)
+                    if isRetryingPlayback {
+                        VideoBufferingIndicator(identifier: "media.history.retrying")
+                    } else if refreshingHistory {
+                        VideoBufferingIndicator(identifier: "media.history.refreshing")
+                    } else if isPreparing || (resource.kind == .video && !useYouTubeWebPlayback && playbackError.isEmpty) {
+                        if resource.kind == .video {
+                            VideoBufferingIndicator(identifier: "media.web.preparing")
+                        } else {
+                            ProgressView()
+                                .tint(.white)
+                                .padding(14)
+                                .accessibilityIdentifier("media.web.preparing")
                         }
-                        .foregroundStyle(.white)
-                        .padding(24)
-                        .background(resource.kind == .video ? Color.black.opacity(0.8) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 20))
+                    } else if !playbackError.isEmpty {
+                        VideoPlaybackRecoveryNotice(message: playbackError, identifier: "media.web.status", retry: retryPlayback,
+                            openOriginal: historyRecovery.map { recovery in { openHistorySource(recovery) } })
+                            .padding(.horizontal, 20)
                     }
                 }
 
@@ -1620,13 +1661,17 @@ struct WebResourceMediaPlayerView: View {
                         .padding(.bottom, 12)
                 }
             }
+            .background {
+                if resource.kind == .video { Color.black.ignoresSafeArea() }
+            }
+            .background(VideoPlaybackWindowReader(context: playbackWindow))
             .overlay(alignment: .top) {
                 if resource.kind == .video, !embedded {
                     HStack(spacing: 12) {
                         VideoFullscreenBackTitle(title: currentResource.title, identifier: "media.web.close") {
                             closeVideo()
                         }
-                        .shadow(color: .black.opacity(0.8), radius: 3)
+                        .shadow(color: useYouTubeWebPlayback ? .black.opacity(0.8) : .clear, radius: 3)
                         Spacer(minLength: 0)
                         if !playbackError.isEmpty || useYouTubeWebPlayback {
                             mediaActions
@@ -1656,7 +1701,20 @@ struct WebResourceMediaPlayerView: View {
                 if restoringPlayback { storePlaybackContext() }
                 else { await prepareAndPlay() }
             }
-            .onDisappear { storePlaybackContext(); playbackRequestID = UUID(); episodeRequestID = UUID(); episodeTask?.cancel() }
+            .task(id: fullscreenLandscapeHint) { await orientVideoWhileLoading() }
+            .onCompatibleChange(of: hasPreparedPlayer) { _, prepared in
+                if prepared { loadingOrientation.stopTracking() }
+            }
+            .onDisappear {
+                loadingOrientation.end()
+                storePlaybackContext(); playbackRequestID = UUID(); episodeRequestID = UUID()
+                episodeTask?.cancel(); historyRefreshTask?.cancel()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                historyRefreshTask?.cancel()
+                pendingRecoveredURL = nil
+                isRetryingPlayback = false
+            }
             .alert(ToolText.text("media_unavailable"), isPresented: Binding(
                 get: { showEpisodeFailure && (currentResource.kind != .video || useYouTubeWebPlayback) },
                 set: { showEpisodeFailure = $0 }
@@ -1669,12 +1727,16 @@ struct WebResourceMediaPlayerView: View {
             .onCompatibleChange(of: selectedSourceID) { _, _ in storePlaybackContext() }
             .onCompatibleChange(of: episodeList) { _, _ in storePlaybackContext() }
             .onCompatibleChange(of: playbackError) { _, error in
+                if !error.isEmpty { refreshHistoryIfNeeded() }
                 guard !error.isEmpty, failedEpisode == nil, let selectedEpisodeID,
                       let episode = playbackContext.episodeList?.sources.flatMap(\.episodes).first(where: { $0.id == selectedEpisodeID }) else { return }
                 failedEpisode = episode; episodeFailure = episode.title + " · " + error; showEpisodeFailure = true
             }
             .onReceive(player.publisher(for: \.timeControlStatus)) { status in
                 isPlaying = status == .playing
+            }
+            .onReceive(MediaSession.shared.$url) { url in
+                if pendingRecoveredURL != nil, url == pendingRecoveredURL { pendingRecoveredURL = nil }
             }
             .onReceive(player.publisher(for: \.status)) { status in
                 guard directSouloSource == nil, status == .failed else { return }
@@ -1793,6 +1855,10 @@ struct WebResourceMediaPlayerView: View {
 
     private func selectEpisode(_ episode: WebEpisode, currentID: String? = nil) {
         guard resolvingEpisodeID != episode.id else { return }
+        historyRefreshTask?.cancel()
+        pendingRecoveredURL = nil
+        isRetryingPlayback = false
+        MediaSession.shared.pause()
         if selectedEpisodeID == nil, originalPlayingEpisodeID == nil, let currentID, !currentID.isEmpty {
             // SPA controls can update the webpage's selection before the native
             // player has switched. Keep the marker on the actual player source.
@@ -1822,14 +1888,14 @@ struct WebResourceMediaPlayerView: View {
                 guard episodeRequestID == requestID else { return }
                 // Publish the new episode metadata before constructing the
                 // decoder's retained context; otherwise it contains the old URL.
-                selectedResource = WebMediaResource(kind: media.kind, url: media.url, title: episode.title,
+                selectedResource = WebMediaResource(kind: media.kind, url: media.url, title: media.title,
                     posterURL: media.posterURL, delivery: media.delivery, companionAudioURL: media.companionAudioURL,
-                    sourcePageURL: media.sourcePageURL ?? episode.url)
+                    sourcePageURL: media.sourcePageURL ?? episode.url, titleIsVerified: media.titleIsVerified)
                 selectedEpisodeID = episode.id
                 downloadedPlaybackURL = nil; playbackError = ""
                 storePlaybackContext()
                 if MediaSession.shared.soulo == nil {
-                    MediaSession.shared.open(url: media.url, title: episode.title,
+                    MediaSession.shared.open(url: media.url, title: media.title,
                         pageURL: media.sourcePageURL ?? episode.url, asset: asset, webView: sourceWebView,
                         downloadSource: sourceForPlayback(asset: asset, pageURL: media.sourcePageURL ?? episode.url), startAt: 0)
                     directSouloSource = nil
@@ -1847,6 +1913,26 @@ struct WebResourceMediaPlayerView: View {
     }
 
     @MainActor
+    private func orientVideoWhileLoading() async {
+        guard !embedded, resource.kind == .video, UIDevice.current.userInterfaceIdiom == .phone,
+              let landscape = fullscreenLandscapeHint else { return }
+        // The window reader may mount after SwiftUI starts the preparation task.
+        for _ in 0..<30 {
+            guard !Task.isCancelled, !hasPreparedPlayer else { return }
+            if let window = playbackWindow.window, let scene = window.windowScene,
+               let cover = VideoOrientation.topController(in: window),
+               let sourceView = cover.presentingViewController?.viewIfLoaded {
+                guard scene.interfaceOrientation.isLandscape != landscape else { return }
+                loadingOrientation.prepare(token: "web-video-loading", scene: scene, prefersLandscape: landscape,
+                                           sourceView: sourceView)
+                loadingOrientation.begin(token: "web-video-loading", controller: cover, requestPortrait: !landscape) { _ in }
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+        }
+    }
+
+    @MainActor
     private func prepareAndPlay(localURL: URL? = nil) async {
         let requestID = UUID(); playbackRequestID = requestID
         let reservation = MediaSession.shared.reservePreparation()
@@ -1859,6 +1945,7 @@ struct WebResourceMediaPlayerView: View {
                 playbackError = AppLocalization.string("resource_stream_playback_download_first")
                 isPreparing = false
             }
+            isRetryingPlayback = false
             return
         }
         useYouTubeWebPlayback = false
@@ -1873,7 +1960,10 @@ struct WebResourceMediaPlayerView: View {
                     asset = try OfflineHLSReference.playablePackage(at: resolvedLocalURL)
                 } else { asset = AVURLAsset(url: resolvedLocalURL) }
             } catch {
-                playbackError = error.localizedDescription; isPreparing = false; return
+                playbackError = error.localizedDescription
+                isPreparing = false
+                isRetryingPlayback = false
+                return
             }
         } else if selectedResource == nil, let prepared {
             asset = prepared
@@ -1888,14 +1978,61 @@ struct WebResourceMediaPlayerView: View {
             guard !Task.isCancelled, playbackRequestID == requestID, MediaSession.shared.ownsPreparation(reservation) else { return }
             resolvedFullscreenLandscape = size.flatMap(MediaSession.fullscreenLandscape(for:))
         }
-        directSouloSource = sourceForPlayback(asset: asset, pageURL: pageURL)
+        let resolvedPage = refreshedPlayback != nil ? currentResource.sourcePageURL ?? pageURL : pageURL
+        let source = sourceForPlayback(asset: asset, pageURL: resolvedPage)
+        startsInAdFilteringPlayer = currentResource.kind == .video && VideoPlaybackPreferences.skipsHLSAds()
+            && HLSPlaybackBridge.adTimeline(for: asset) != nil
+        if startsInAdFilteringPlayer {
+            // Web playback normally starts in the compatibility decoder, which
+            // does not receive AVPlayer's ad boundary callbacks.
+            directSouloSource = nil
+            MediaSession.shared.open(url: currentResource.url, title: currentResource.title,
+                pageURL: resolvedPage, asset: asset, webView: sourceWebView, reservation: reservation,
+                downloadSource: source, startAt: refreshedPlayback?.time ?? souloStartAt,
+                autoplay: souloPlaying, initialRate: refreshedPlayback?.rate ?? initialRate)
+            isRetryingPlayback = false
+        } else {
+            directSouloSource = source
+        }
         hasPreparedPlayer = true
         isPreparing = false
     }
 
     private func retryPlayback() {
+        guard !isRetryingPlayback, !refreshingHistory else { return }
+        allowsAutomaticHistoryRefresh = false
+        isRetryingPlayback = historyRecovery != nil
         useYouTubeWebPlayback = false
         Task { await prepareAndPlay() }
+    }
+
+    private func refreshHistoryIfNeeded() {
+        guard allowsAutomaticHistoryRefresh, !refreshingHistory, selectedEpisodeID == nil, resolvingEpisodeID == nil,
+              UIApplication.shared.applicationState == .active,
+              !UserDefaults.standard.bool(forKey: "is_incognito"), let sourceWebView,
+              let historyID = historyRecovery?.entry.id,
+              let entry = WebVideoHistory.shared.records[historyID],
+              let page = WebVideoHistoryEntry.webURL(entry.sourcePage), page != entry.mediaURL,
+              downloadedPlaybackURL == nil, finishedDownload == nil, !useYouTubeWebPlayback else { return }
+        allowsAutomaticHistoryRefresh = false
+        let episode = WebEpisode(title: entry.title, url: page,
+            resourcePageURL: WebEpisodeList.matches(page, entry.originalPage) ? nil : entry.originalPage)
+        let session = MediaSession.shared
+        let requestID = playbackRequestID
+        let reservation = session.reservePreparation()
+        historyRefreshTask = Task { @MainActor in
+            defer { historyRefreshTask = nil }
+            let resolver = WebEpisodeMediaResolver(episode: episode, sourceView: sourceWebView, historyEntry: entry)
+            defer { resolver.invalidate() }
+            guard let refreshed = try? await resolver.resolve(timeout: 8), !Task.isCancelled,
+                  playbackRequestID == requestID, session.ownsPreparation(reservation),
+                  WebVideoHistory.shared.records[historyID] != nil, refreshed.url != currentResource.url else { return }
+            let position = session.webMediaContext === playbackContext && session.elapsed > 0 ? session.elapsed : entry.resumePosition
+            refreshedPlayback = (position, session.webMediaContext === playbackContext ? session.rate : initialRate ?? 1)
+            selectedResource = refreshed
+            pendingRecoveredURL = refreshed.url
+            await prepareAndPlay()
+        }
     }
 
     @discardableResult
@@ -1925,6 +2062,9 @@ struct WebResourceMediaPlayerView: View {
                 : await downloadAction()
             guard currentResource.id == resourceID else { return }
             if activateDownloaded, let localURL {
+                historyRefreshTask?.cancel()
+                pendingRecoveredURL = nil
+                isRetryingPlayback = false
                 downloadedPlaybackURL = localURL
                 useYouTubeWebPlayback = false
                 await prepareAndPlay(localURL: localURL)

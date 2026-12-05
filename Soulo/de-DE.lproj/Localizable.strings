@@ -12,6 +12,8 @@
 "no_results" = "Keine Ergebnisse";
 "clipboard_detected" = "Zwischenablageinhalt erkannt";
 "clipboard_tap_to_search" = "Tippen Sie auf „Suchen“, um die Zwischenablage zu verwenden";
+"clipboard_prompt" = "Zwischenablage-Hinweis";
+"clipboard_prompt_description" = "Zeigt auf dem Startbildschirm einen Suchhinweis an, wenn neuer Inhalt in der Zwischenablage erkannt wird.";
 "region_china" = "China";
 "region_international" = "International";
 "region_japan" = "Japan";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Tab duplizieren";
 "tab_open_new" = "In neuem Tab öffnen";
 "popup_open_current_tab" = "Im aktuellen Tab öffnen";
+"browser_link_opening" = "Links öffnen";
+"browser_link_opening_website" = "Nach Website-Vorgabe";
 "find_in_page" = "Auf Seite suchen";
 "desktop_mode" = "Desktop-Modus";
 "mobile_mode" = "Mobil-Modus";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Gesperrte Websites";
 "extension_diagnostics" = "Kompatibilität";
 "extension_review_access" = "Wähle die Berechtigungen und Websites, auf die diese Erweiterung zugreifen darf.";
+"extension_run_in_private" = "Im privaten Modus ausführen";
+"extension_run_in_private_help" = "Ist dies aktiviert, kann die Erweiterung entsprechend ihren Berechtigungen auf private Tabs zugreifen.";
 "extension_limit_commands" = "Tastaturkurzbefehle für Erweiterungen sind unter iOS nicht verfügbar.";
 "extension_limit_notifications" = "Benachrichtigungen können angezeigt werden; Klick- und Schließereignisse werden nicht unterstützt.";
 "extension_limit_offscreen" = "Offscreen-Dokumente unterliegen den Einschränkungen von iOS; einige Funktionen sind möglicherweise nicht verfügbar.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Verlauf beim Beenden löschen";
 "privacy_clear_browsing_on_exit_desc" = "Besuchte Seiten beim Wechsel in den Hintergrund oder Neustart löschen. Suchbegriffe bleiben erhalten.";
+
+"website_history_title" = "Webverlauf";
+"web_video_history" = "Wiedergabeverlauf";
+"web_video_history_clear_all" = "Gesamten Wiedergabeverlauf löschen";
+"web_video_history_empty" = "Keine abgespielten Videos";
+"web_video_history_open_original" = "Originalseite öffnen";
+"web_video_history_record_inline" = "Wiedergabe außerhalb des Vollbilds erfassen";

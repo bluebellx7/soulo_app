@@ -1,0 +1,221 @@
+{
+  "date": "2026-11-17",
+  "version": "1.2.16",
+  "build": "61",
+  "initialFullRun": {
+    "name": "full-audit",
+    "result": "Failed",
+    "passed": 1357,
+    "failed": 44,
+    "skipped": 57,
+    "total": 1458,
+    "bundle": "/tmp/soulo-ios174-20261117/full-audit.xcresult"
+  },
+  "followups": [
+    {
+      "name": "final-targeted",
+      "result": "Failed",
+      "passed": 250,
+      "failed": 1,
+      "skipped": 10,
+      "total": 261,
+      "bundle": "/tmp/soulo-ios174-20261117/final-targeted.xcresult"
+    },
+    {
+      "name": "review-final",
+      "result": "Failed",
+      "passed": 7,
+      "failed": 2,
+      "skipped": 0,
+      "total": 9,
+      "bundle": "/tmp/soulo-ios174-20261117/review-final.xcresult"
+    },
+    {
+      "name": "popup-and-picker",
+      "result": "Passed",
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "total": 8,
+      "bundle": "/tmp/soulo-ios174-20261117/popup-and-picker.xcresult"
+    },
+    {
+      "name": "picker-repeat",
+      "result": "Passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "total": 1,
+      "bundle": "/tmp/soulo-ios174-20261117/picker-repeat.xcresult"
+    },
+    {
+      "name": "review-ios174-find",
+      "result": "Passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "total": 2,
+      "bundle": "/tmp/soulo-ios174-20261117/review-ios174-find.xcresult"
+    },
+    {
+      "name": "script-ios174",
+      "result": "Passed",
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "total": 29,
+      "bundle": "/tmp/soulo-ios174-20261117/script-ios174.xcresult"
+    },
+    {
+      "name": "final-ios174-navigation",
+      "result": "Failed",
+      "passed": 2,
+      "failed": 1,
+      "skipped": 0,
+      "total": 3,
+      "bundle": "/tmp/soulo-ios174-20261117/final-ios174-navigation.xcresult"
+    }
+  ],
+  "fixesFoundDuringAudit": [
+    "Move external backup-file reading off the main actor with a 16 MiB bounded FileHandle read.",
+    "Clear old image identity/URL when changing wallpaper to Gradient or Solid.",
+    "Supply a non-nil WebKit media-suspension callback on every supported OS.",
+    "Disable native Find interaction and end editing when leaving its tab; explicit Find enables it again. iOS 17.4 and 26.2 checks pass.",
+    "Split the 85,661-byte notices text into lazily rendered chunks, preserving the complete original for Copy All.",
+    "Block unsolicited WKUIDelegate-created windows while filtering is enabled; retain trusted activations, allowed sites and extension-origin windows."
+  ],
+  "fixtureCorrections": [
+    "Use self-contained built-in platforms and restore persisted values instead of indexing an arbitrary simulator platform list. Initial out-of-bounds test-process exits were caused by missing fixture entries.",
+    "HLS segment-normalization probing adds a manifest request; hold request 4, not request 3, for native offline-finalization tests. Both cancel/completion cases then pass.",
+    "QA Info.plist now includes production document type registrations; production already registered movies/Matroska.",
+    "Match nonpersistent WebKit fixtures to private mode and explicit filtering defaults; wait for actual navigation/layout rather than the initial blank document.",
+    "Locate file/audio players in the fullscreen host; closing now stops playback, rather than restoring the removed intermediate preview.",
+    "Media/navigation tests preserve WebKit-owned provisional lifecycle; updated stale forced-src-removal assertions.",
+    "New-window links use the native tab router and trusted isolated gesture metadata, preserving opener/request/source semantics.",
+    "Provide in-memory Core Data contexts to test-only WebViewContainer roots.",
+    "Reveal iOS 17 navigation-drawer Search before querying it; iOS 26 floating-search coverage remains."
+  ],
+  "performance": {
+    "baselineBundle": "/tmp/soulo-ios174-20261117/final-layout.xcresult",
+    "baselineSamples": 182,
+    "baselinePageVariants": 91,
+    "optimizedBundle": "/tmp/soulo-ios174-20261117/review-final.xcresult",
+    "noticesBeforeMainQueueMS": [
+      2060.8681249432266,
+      1992.5944583956152
+    ],
+    "noticesAfterMainQueueMS": [
+      88.8653751462698,
+      64.72287490032613,
+      49.5426666457206
+    ],
+    "note": "Debug UIHostingController initial-layout/main-queue probes, not physical-device Release GPU frame-time or a proof of globally optimal rendering. Other cold pages and font/material setup remain slower than warmed pages; raw samples retained.",
+    "baselineSamplesFile": "/tmp/soulo-ios174-20261117/final-layout-tests.log",
+    "optimizedSamplesFile": "/tmp/soulo-ios174-20261117/review-final-tests.log"
+  },
+  "pendingHistoryPolicy": {
+    "current": "WebKit native Back/Forward; goBack() and beginNavigation() policy bodies match committed HEAD.",
+    "userQuestion": "Keep native behavior or restore automatic iframe-history skipping?",
+    "remainingCases": [
+      {
+        "failureText": "failed - Page condition timed out: document.getElementById('mode')?.textContent === 'closed', URL: Optional(http://127.0.0.1:56787/player), error: nil",
+        "targetName": "SouloTests",
+        "testIdentifier": 1023,
+        "testIdentifierString": "WebBrowsingRegressionTests/testBackButtonPreservesSameURLMainFrameStateBehindChildHistory()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testBackButtonPreservesSameURLMainFrameStateBehindChildHistory",
+        "testName": "testBackButtonPreservesSameURLMainFrameStateBehindChildHistory()"
+      },
+      {
+        "failureText": "failed - Page condition timed out: !!document.getElementById('list'), URL: Optional(http://127.0.0.1:56810/player), error: nil",
+        "targetName": "SouloTests",
+        "testIdentifier": 1025,
+        "testIdentifierString": "WebBrowsingRegressionTests/testBackButtonSkipsChildFrameHistoryAndKeepsForwardHistory()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testBackButtonSkipsChildFrameHistoryAndKeepsForwardHistory",
+        "testName": "testBackButtonSkipsChildFrameHistoryAndKeepsForwardHistory()"
+      },
+      {
+        "failureText": "failed - Page condition timed out: !!document.getElementById('list'), URL: Optional(http://127.0.0.1:56858/player), error: nil",
+        "targetName": "SouloTests",
+        "testIdentifier": 1026,
+        "testIdentifierString": "WebBrowsingRegressionTests/testBackButtonSkipsChildFrameSameDocumentHistory()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testBackButtonSkipsChildFrameSameDocumentHistory",
+        "testName": "testBackButtonSkipsChildFrameSameDocumentHistory()"
+      },
+      {
+        "failureText": "failed - Page condition timed out: !!document.getElementById('list'), URL: Optional(http://127.0.0.1:56866/player), error: nil",
+        "targetName": "SouloTests",
+        "testIdentifier": 1027,
+        "testIdentifierString": "WebBrowsingRegressionTests/testBackContinuesWhenPendingMainLoadFinishesDuringFrameHistory()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testBackContinuesWhenPendingMainLoadFinishesDuringFrameHistory",
+        "testName": "testBackContinuesWhenPendingMainLoadFinishesDuringFrameHistory()"
+      },
+      {
+        "failureText": "failed - Page condition timed out: !!document.getElementById('list'), URL: Optional(http://127.0.0.1:56882/player), error: nil",
+        "targetName": "SouloTests",
+        "testIdentifier": 1028,
+        "testIdentifierString": "WebBrowsingRegressionTests/testBackContinuesWhenRestoredPlayerStartsANestedFrame()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testBackContinuesWhenRestoredPlayerStartsANestedFrame",
+        "testName": "testBackContinuesWhenRestoredPlayerStartsANestedFrame()"
+      },
+      {
+        "failureText": "failed - Page condition timed out: !!document.getElementById('form'), URL: Optional(http://127.0.0.1:56935/redirect-hop), error: nil",
+        "targetName": "SouloTests",
+        "testIdentifier": 1034,
+        "testIdentifierString": "WebBrowsingRegressionTests/testBackSkipsAutomaticIntermediateDocumentThatFailsWhenRevisited()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testBackSkipsAutomaticIntermediateDocumentThatFailsWhenRevisited",
+        "testName": "testBackSkipsAutomaticIntermediateDocumentThatFailsWhenRevisited()"
+      },
+      {
+        "failureText": "XCTAssertEqual failed: (\"nil\") is not equal to (\"Optional(\"/list\")\") - Back must change the presented destination immediately",
+        "targetName": "SouloTests",
+        "testIdentifier": 1047,
+        "testIdentifierString": "WebBrowsingRegressionTests/testHistoryButtonsPresentDestinationBeforeNavigationCompletes()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testHistoryButtonsPresentDestinationBeforeNavigationCompletes",
+        "testName": "testHistoryButtonsPresentDestinationBeforeNavigationCompletes()"
+      },
+      {
+        "failureText": "failed - Page condition timed out: !!document.getElementById('form'), URL: Optional(http://127.0.0.1:57021/redirect-hop), error: nil",
+        "targetName": "SouloTests",
+        "testIdentifier": 1063,
+        "testIdentifierString": "WebBrowsingRegressionTests/testNativeWebKitBackSkipsAutomaticIntermediateDocument()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testNativeWebKitBackSkipsAutomaticIntermediateDocument",
+        "testName": "testNativeWebKitBackSkipsAutomaticIntermediateDocument()"
+      },
+      {
+        "failureText": "failed - Page condition timed out: !!document.getElementById('form'), URL: Optional(http://127.0.0.1:57047/receipt), error: nil",
+        "targetName": "SouloTests",
+        "testIdentifier": 1069,
+        "testIdentifierString": "WebBrowsingRegressionTests/testOutgoingScriptCannotReplaceAnAcceptedBackNavigation()",
+        "testIdentifierURL": "test://com.apple.xcode/Soulo/SouloTests/WebBrowsingRegressionTests/testOutgoingScriptCannotReplaceAnAcceptedBackNavigation",
+        "testName": "testOutgoingScriptCannotReplaceAnAcceptedBackNavigation()"
+      }
+    ],
+    "note": "These 9 historical-policy assertions are not counted as passing. Automatic iframe/intermediate skipping and pre-navigation snapshot overlays are not implemented by the current native policy; a policy decision is still pending."
+  },
+  "coverageLimits": [
+    "No physical-device iCloud end-to-end transfer, camera/microphone or on-device model certification.",
+    "No iOS 26.7.1/27.2.1 runtime installed; actual checks ran on iOS 26.2 and 17.4.",
+    "No final iOS 16.4 UI pass; the build still targets iOS 16.0.",
+    "Initial full suite is explicitly FAILED (44 cases), not relabeled green. Later bundles resolve fixture/current-feature failures; 9 history-policy cases remain open.",
+    "Optional live-site/package/device tests were skipped according to their existing guards."
+  ],
+  "checks": [
+    "build-for-testing succeeded at iOS 16.0 minimum",
+    "python3 scripts/check_localization.py --strict passed (all 50 locales)",
+    "python3 scripts/export_metadata_json.py --check passed",
+    "git diff --check passed"
+  ],
+  "sourceSHA256": {
+    "Soulo/Source/Services/BrowserExtensionService.swift": "b46cafd0a56ae11f63a25aee099f9004ef4cd07f82fabf92ce6a0558d8cdc6fd",
+    "Soulo/Source/Services/UserScripts/UserScriptUpdateLoader.swift": "ced76dca7bf55228fe434ea9738f0fef87c12944b1dd02d10ba2e5ac8dbc5f5a",
+    "Soulo/Source/Views/WebView/WebViewRepresentable.swift": "3d5258c29b4ecbf18d7a2cbd6b27972998a57887656f60235cfbf8ecfe189278",
+    "Soulo/Source/Views/Settings/ExtensionCenterView.swift": "2acf4954110e597e2558ddbe8444bb8cf5f3e345d521de5cffa9f3f5825c507a",
+    "Soulo/Source/Views/Settings/UserScriptUpdatesView.swift": "f145c3970f6bbb81223346f616c7d3de28432591773a956d880e900351488280",
+    "Soulo/Source/Views/Settings/UserScriptDocumentationView.swift": "6194fb23830102578d8c52a6e6e9b7fc252a2e71ec95898c3b1f9bdcf120e60f",
+    "Soulo/Source/Services/WallpaperManager.swift": "be70bd7316660d2c040ddecc74d88be09825219fc7904b56a1776c64c7b2377f",
+    "Soulo/Source/ViewModels/TabManager.swift": "d6cca8d3674f1746ac3ce245a3c0d4ac6d9a0d39ee48d911d82b19b5856420df",
+    "Soulo/Source/Services/ReadingTools/WebMediaPlaybackBridge.swift": "340133bf2102f92e1ddafb6ffc6e9d29888610029c65717f779502135e98bb32",
+    "Soulo/Source/Views/Settings/SettingsBackupsView.swift": "209c1647cb96bd0cc47ecd40707a84d7de38c547f06a1811cfbdf2cd668df368",
+    "Soulo/Source/Views/ReadingTools/ReadingToolsLicensesView.swift": "df1443815c9ccfc0783ab53810ed0c430749679c031de768af44b3f5afc52ca4"
+  }
+}

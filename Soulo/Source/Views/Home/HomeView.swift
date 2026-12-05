@@ -17,12 +17,20 @@ struct HomeView: View {
         return .appPreference(appAppearance, systemIsDark: UIScreen.main.traitCollection.userInterfaceStyle == .dark)
     }
     private var usesLightWallpaperContent: Bool {
-        wallpaperManager.prefersDarkForeground(for: wallpaperAppearance)
+        if customLanding?.html?.landingPreset != nil { return homeColorScheme == .light }
+        if let customLanding, !showsHomeWallpaper { return customLanding.palette.colorScheme == .light }
+        return wallpaperManager.prefersDarkForeground(for: wallpaperAppearance)
     }
     @EnvironmentObject var searchVM: SearchViewModel
     @EnvironmentObject var languageManager: LanguageManager
     @EnvironmentObject var tabManager: TabManager
     @ObservedObject private var homeToolbar = HomeToolbarConfigurationService.shared
+    @ObservedObject private var customization = CustomizationLibrary.shared
+    private var customLanding: CustomizationLanding? { customization.layouts[.home] }
+    private var usesCustomHomeChrome: Bool { customLanding?.html?.usesHomeChrome == true }
+    private var showsHomeWallpaper: Bool { customLanding == nil || customLanding?.html?.usesWallpaper == true }
+    @State private var customHTMLSurfaces: (html: CustomizationHTML, layout: CustomizationHTMLSurfaceLayout)?
+    @State private var customHTMLChrome: (html: CustomizationHTML, state: CustomizationHTMLChromeState)?
     @State private var homeToolbarDestination: HomeToolbarAction?
     @ObservedObject private var platformStore = PlatformDataStore.shared
     @ObservedObject var wallpaperManager = WallpaperManager.shared
@@ -33,6 +41,7 @@ struct HomeView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var keyboardVisible = false
+    @State private var customSearchEditing = false
     @State private var homeSearchReveal: HomeSearchSwipeDirection?
     @State private var wallpaperFrame: CGRect = .zero
     @State private var landscapeIPadWindow = false
@@ -40,9 +49,10 @@ struct HomeView: View {
     @State private var reviewTask: Task<Void, Never>?
 
     @State private var showSettings = false
+    @State private var showCustomHomeSearch = false
     @State private var showExtensionCenter = false
     @State private var isRefreshingWallpaper = false
-    @State private var librarySection: LibrarySection?
+    @State private var libraryDestination: LibraryDestination?
     @State private var navigationSession = UUID()
     @State private var pendingSelectionSearch: (text: String, platform: SearchPlatform, url: URL)?
     @State private var selectionSearchID = UUID()
@@ -50,6 +60,8 @@ struct HomeView: View {
     @State private var urlRouteID = UUID()
     @State private var downloadCreation: DownloadCreationRequest?
     @State private var extensionStoreRequest: ExtensionStoreRequest?
+    @State private var marketWorkRequest: MarketWorkRequest?
+    @State private var marketLoginRequest: MarketWebLoginRequest?
     @State private var incomingDocument: IncomingDocument?
     @State private var showScanner = false
     @State private var showPlatformManagement = false
@@ -89,8 +101,9 @@ struct HomeView: View {
     private var homeSearchAnimation: Animation? {
         reduceMotion ? nil : .easeOut(duration: Self.homeSearchTransitionDuration)
     }
-    private var showsHomeSearch: Bool { showsHomeElement(.search) || homeSearchReveal != nil }
-    private var usesHomeSuggestions: Bool { showsHomeSearch && !homeQuickSearch }
+    private var showsHomeSearch: Bool { customLanding != nil || showsHomeElement(.search) || homeSearchReveal != nil }
+    private var showsHomePlatformPicker: Bool { homeQuickSearch || usesCustomHomeChrome }
+    private var usesHomeSuggestions: Bool { showsHomeSearch && !showsHomePlatformPicker }
     private var searchAtBottom: Bool {
         showsHomeSearch && homeToolbar.layout.searchPlacement == .bottom
     }
@@ -103,7 +116,7 @@ struct HomeView: View {
     }
 
     private var keyboardCommandsEnabled: Bool {
-        scenePhase == .active && !showSettings && librarySection == nil && !showExtensionCenter
+        scenePhase == .active && !showSettings && !showCustomHomeSearch && libraryDestination == nil && !showExtensionCenter
             && !showScanner && !showPlatformManagement && !showVoiceInput && !showAppShareSheet && wallpaperPreview == nil
             && !showTitleEditor && !showSubtitleEditor && !showsTabOverview && homeToolbarDestination == nil
             && downloadCreation == nil && incomingDocument == nil && scannedContent == nil
@@ -114,6 +127,7 @@ struct HomeView: View {
         NavigationStack {
             homeSurface
                 .toolbar(.hidden, for: .navigationBar)
+                .toolbarBackground(.hidden, for: .navigationBar)
                 .mediaPlayerNavigation()
         }
         .background { BrowserKeyboardWindowReader(context: keyboardContext).frame(width: 0, height: 0).allowsHitTesting(false) }
@@ -148,7 +162,7 @@ struct HomeView: View {
                         openWindow(value: configuration)
                     }
                 }, showTabs: { tabManager.showTabOverview = true },
-                showDownloads: { librarySection = .downloads },
+                showDownloads: { libraryDestination = .downloads },
                 showExtensions: { showExtensionCenter = true }))
         .tabOverviewBackground(isActive: showsTabOverview)
         .onCompatibleChange(of: tabManager.lastTabClosedRevision) { _, _ in
@@ -162,10 +176,19 @@ struct HomeView: View {
         }
         .animation(.easeInOut(duration: 0.22), value: showsTabOverview)
         .id(navigationSession)
+        .task {
+            await CustomMarketInstaller().syncRevocations(using: CustomMarketClient())
+        }
         .task(id: urlRouteID) {
             guard let route = pendingURLRoute else { return }
             pendingURLRoute = nil
             handleURLRoute(route)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: WebVideoHistorySourceRequest.notification)) { notification in
+            guard let request = notification.object as? WebVideoHistorySourceRequest,
+                  request.sceneSessionIdentifier == keyboardContext.sceneSessionIdentifier else { return }
+            resetNavigationForExternalEntry(recreateStack: false)
+            WebVideoHistorySourceRequest.open(request.entry, searchVM: searchVM, tabManager: tabManager)
         }
         .task(id: selectionSearchID) {
             // Dismiss reader destinations before publishing a new tab, while
@@ -185,7 +208,7 @@ struct HomeView: View {
         }
         #endif
         .overlay(alignment: .top) {
-            DownloadCompletionToast { librarySection = .downloads }
+            DownloadCompletionToast { libraryDestination = .downloads }
         }
         // Present once above the entire navigation surface, including browser
         // chrome and safe areas. A page-local overlay leaves hard backdrop edges.
@@ -222,22 +245,44 @@ struct HomeView: View {
             // Keep the wallpaper outside every content transition and tab-card
             // transform. Scaling the wallpaper with the page exposes the hosting
             // controller's default background around the safe-area edges.
-            WallpaperBackground(isAnimating: !searchVM.isSearching && !showsTabOverview
-                && !keyboardVisible && !showSettings && librarySection == nil && wallpaperPreview == nil,
-                appearanceOverride: wallpaperAppearance, onFrameChange: { wallpaperFrame = $0 })
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea()
+            if showsHomeWallpaper || searchVM.isSearching {
+                WallpaperBackground(isAnimating: !searchVM.isSearching && !showsTabOverview
+                    && !keyboardVisible && !showSettings && libraryDestination == nil && wallpaperPreview == nil,
+                    appearanceOverride: wallpaperAppearance, onFrameChange: { wallpaperFrame = $0 })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea()
+            }
 
             Group {
                 if searchVM.isSearching {
                     SearchResultsView(
                         speechService: speechService,
-                        onOpenSettings: { showSettings = true }
+                        onOpenSettings: { showSettings = true },
+                        onCustomLandingAction: performHomeToolbarAction
                     )
                     .transition(.identity)
                 } else {
-                    homeContent
-                        .environment(\.colorScheme, wallpaperAppearance == .dark ? .dark : .light)
+                    Group {
+                        if let html = customLanding?.html, html.landingPreset != nil {
+                            VStack(spacing: 0) {
+                                customHTMLShortcutBar(html)
+                                customHTMLPage(html)
+                            }
+                            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+                        } else if let html = customLanding?.html {
+                            customHTMLHome(html)
+                        } else {
+                            homeContent.onAppear {
+                                if customLanding == nil { BrowserStartupTrace.mark("native_home_controls_ready") }
+                            }
+                        }
+                    }
+                        .background {
+                            if !showsHomeWallpaper { customLanding?.palette.background.ignoresSafeArea() }
+                        }
+                        .environment(\.colorScheme, customLanding?.html?.landingPreset != nil ? homeColorScheme
+                            : customLanding?.html?.usesWallpaper == true ? (usesLightWallpaperContent ? .light : .dark)
+                            : customLanding?.palette.colorScheme ?? (wallpaperAppearance == .dark ? .dark : .light))
                         .transition(.opacity)
                     if isRefreshingWallpaper && !homeToolbar.actions.contains(.refreshWallpaper) {
                         VStack {
@@ -254,7 +299,10 @@ struct HomeView: View {
 
                 // Clipboard prompt
                 if searchVM.showClipboardPrompt {
-                    ClipboardPromptView(onSearch: { performSearch() })
+                    ClipboardPromptView(onSearch: { performSearch() }, onOpenSettings: {
+                        searchVM.dismissClipboard()
+                        homeToolbarDestination = .privacy
+                    })
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .zIndex(100)
                 }
@@ -278,6 +326,12 @@ struct HomeView: View {
             WebExtensionStoreInstallView(initialValue: request.url.absoluteString)
                 .presentationDetents([.height(390), .large])
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $marketWorkRequest) { request in
+            CustomMarketWorkSheet(workID: request.workID)
+        }
+        .sheet(item: $marketLoginRequest) { request in
+            MarketWebLoginSheet(ticket: request.ticket)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -312,8 +366,8 @@ struct HomeView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
-        .compatibleNavigationDestination(item: $librarySection) { section in
-            LibraryView(initialSection: section, searchVM: searchVM)
+        .compatibleNavigationDestination(item: $libraryDestination) { destination in
+            LibraryView(destination: destination, searchVM: searchVM)
         }
         .compatibleNavigationDestination(item: $incomingDocument) { document in
             ExternalDocumentView(source: document.url)
@@ -325,6 +379,15 @@ struct HomeView: View {
         .sheet(isPresented: $showScanner, onDismiss: {
             guard let value = pendingScan else { return }
             pendingScan = nil
+            if let url = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
+               let route = SouloURLRoute.parse(url) {
+                switch route {
+                case .customMarket, .customMarketWebLogin:
+                    handleURLRoute(route)
+                    return
+                default: break
+                }
+            }
             let result = ScannedContent(text: value)
             if let url = result.webURL {
                 searchVM.searchText = url.absoluteString
@@ -386,7 +449,7 @@ struct HomeView: View {
                     try? await Task.sleep(for: .milliseconds(250))
                     guard !Task.isCancelled else { return }
                 }
-                wallpaperManager.ensureLoaded()
+                if showsHomeWallpaper || searchVM.isSearching { wallpaperManager.ensureLoaded() }
             }
             if let action = AppQuickActionService.shared.consumePendingAction() {
                 handleQuickAction(action)
@@ -404,7 +467,7 @@ struct HomeView: View {
                 reviewTask = Task { @MainActor in
                     try? await Task.sleep(for: .seconds(2))
                     guard !Task.isCancelled, !searchVM.isSearching, !keyboardVisible, scenePhase == .active,
-                          !showSettings, !showExtensionCenter, librarySection == nil,
+                          !showSettings, !showExtensionCenter, libraryDestination == nil,
                           !showVoiceInput, !showAppShareSheet, wallpaperPreview == nil, !showTabOverviewFromHome,
                           !showTitleEditor, !showSubtitleEditor, !MediaSession.shared.expanded else { return }
                     if ReviewPromptPolicy.consumeIfEligible() { requestReview() }
@@ -418,14 +481,35 @@ struct HomeView: View {
             keyboardVisible = false
         }
         .onCompatibleChange(of: showsHomeElement(.search)) { _, _ in homeSearchReveal = nil }
+        .onCompatibleChange(of: showsHomeWallpaper) { _, visible in
+            if visible { wallpaperManager.ensureLoaded() }
+        }
+        .onCompatibleChange(of: customLanding != nil) { _, customized in
+            if !customized {
+                customHTMLChrome = nil
+                searchVM.loadRecentSearches(context: modelContext)
+            }
+        }
         .onCompatibleChange(of: usesHomeSuggestions) { _, enabled in searchVM.setHomeAutocompleteEnabled(enabled) }
+        .onReceive(NotificationCenter.default.publisher(for: .customMarketLandingRequested)) { notification in
+            guard let module = notification.object as? MarketModule,
+                  module == .home || module == .newTab else { return }
+            marketWorkRequest = nil
+            showSettings = false
+            if module == .home {
+                showCustomHomeSearch = false
+                searchVM.clearSearch()
+            } else {
+                performHomeToolbarAction(.newTab)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .appQuickActionReceived)) { notification in
             guard let action = notification.object as? AppQuickAction else { return }
             _ = AppQuickActionService.shared.consumePendingAction()
             handleQuickAction(action)
         }
         .onReceive(NotificationCenter.default.publisher(for: .openSouloDownloads)) { _ in
-            librarySection = .downloads
+            libraryDestination = .downloads
         }
         .onReceive(NotificationCenter.default.publisher(for: .createSouloDownload)) { notification in
             downloadCreation = DownloadCreationRequest(url: notification.object as? URL)
@@ -447,6 +531,15 @@ struct HomeView: View {
             pendingURLRoute = .open(url)
             urlRouteID = UUID()
         }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            guard let url = activity.webpageURL, let route = SouloURLRoute.parse(url) else { return }
+            switch route {
+            case .open, .search, .installExtension, .customMarket: resetNavigationForExternalEntry(recreateStack: false)
+            default: resetNavigationForExternalEntry()
+            }
+            pendingURLRoute = route
+            urlRouteID = UUID()
+        }
         .onOpenURL { url in
             guard !ExternalBrowserService.shared.consumeReturnedURL(url) else { return }
             guard let route = SouloURLRoute.parse(url) else { return }
@@ -454,7 +547,7 @@ struct HomeView: View {
             // can make UIKit attach the same item to two navigation bars.
             // Opening/searching a URL only needs to dismiss external destinations.
             switch route {
-            case .open, .search, .installExtension: resetNavigationForExternalEntry(recreateStack: false)
+            case .open, .search, .installExtension, .customMarket: resetNavigationForExternalEntry(recreateStack: false)
             default: resetNavigationForExternalEntry()
             }
             pendingURLRoute = route
@@ -473,7 +566,7 @@ struct HomeView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .openSouloFiles)) { _ in
             resetNavigationForExternalEntry()
-            librarySection = .files
+            libraryDestination = .files
         }
     }
 
@@ -510,12 +603,25 @@ struct HomeView: View {
         case .scan:
             searchVM.clearSearch()
             showScanner = true
-        case .files: librarySection = .files
-        case .bookmarks: librarySection = .bookmarks
-        case .history: librarySection = .history
-        case .downloads: librarySection = .downloads
+        case .files: libraryDestination = .files
+        case .bookmarks: libraryDestination = .bookmarks
+        case .history: libraryDestination = .history
+        case .playbackHistory: libraryDestination = .playbackHistory
+        case .downloads: libraryDestination = .downloads
+        case .widget(let destination):
+            switch destination {
+            case .newTab: performHomeToolbarAction(.newTab)
+            case .privateSearch: handleQuickAction(.newPrivateTab)
+            case .settings: performHomeToolbarAction(.settings)
+            case .wallpaper: performHomeToolbarAction(.wallpaper)
+            case .platforms: performHomeToolbarAction(.platforms)
+            case .extensions: performHomeToolbarAction(.extensions)
+            case .wifiTransfer: performHomeToolbarAction(.wifiTransfer)
+            case .storage: performHomeToolbarAction(.storage)
+            default: break
+            }
         case .download(let url):
-            librarySection = .downloads
+            libraryDestination = .downloads
             Task {
                 // The existing background service owns progress, errors and the
                 // completion toast. No website cookies are attached to an external URL.
@@ -523,14 +629,21 @@ struct HomeView: View {
             }
         case .installExtension(let url):
             extensionStoreRequest = ExtensionStoreRequest(url: url)
+        case .customMarket(let workID):
+            marketWorkRequest = MarketWorkRequest(workID: workID)
+        case .customMarketWebLogin(let ticket):
+            marketLoginRequest = MarketWebLoginRequest(ticket: ticket)
         }
     }
 
     private func resetNavigationForExternalEntry(recreateStack: Bool = true) {
+        showCustomHomeSearch = false
         // A widget or Open In request must work even with a reader pushed above
         // the library. Recreate the navigation stack while retaining tab models.
-        librarySection = nil
+        libraryDestination = nil
         extensionStoreRequest = nil
+        marketWorkRequest = nil
+        marketLoginRequest = nil
         incomingDocument = nil
         scannedContent = nil
         pendingScan = nil
@@ -579,6 +692,187 @@ struct HomeView: View {
         .buttonStyle(HomePressButtonStyle())
     }
 
+    private func customHTMLHome(_ html: CustomizationHTML) -> some View {
+        ZStack {
+            Group {
+                if html.usesHomeChrome { nativeHTMLHome(html) }
+                else { customHTMLPage(html) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.container, edges: .vertical)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(CustomHomeScrollEdgeEffectHiddenModifier())
+        .overlay(alignment: .top) {
+            customHTMLShortcutBar(html)
+        }
+            .sheet(isPresented: $showCustomHomeSearch) {
+                NavigationStack {
+                    VStack {
+                        SearchBarView(input: searchVM.input, isIncognito: searchVM.isIncognito, onSubmit: {
+                            showCustomHomeSearch = false
+                            performSearch()
+                        })
+                        .padding(20)
+                        Spacer()
+                    }
+                    .navigationTitle(AppLocalization.string("search"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(AppLocalization.string("done")) { showCustomHomeSearch = false }
+                        }
+                    }
+                }
+            }
+    }
+
+    private func chrome(for html: CustomizationHTML) -> CustomizationHTMLChromeState {
+        if let customHTMLChrome, customHTMLChrome.html == html { return customHTMLChrome.state }
+        return html.defaultHomeChrome
+    }
+
+    @ViewBuilder
+    private func customHTMLShortcutBar(_ html: CustomizationHTML) -> some View {
+        let chrome = chrome(for: html)
+        if !chrome.modalOpen, (chrome.showTopTabs && showsHomeTabs) || (chrome.showTopMenu && !hidesHomeMenu) {
+            homeShortcutBar(allowsTabs: chrome.showTopTabs, allowsMenu: chrome.showTopMenu)
+                .padding(.top, 8)
+        }
+    }
+
+    private func nativeHTMLHome(_ html: CustomizationHTML) -> some View {
+        GeometryReader { viewport in
+            let latestLayout = customHTMLSurfaces.flatMap { $0.html == html ? $0.layout : nil }
+            let matchingLayout = latestLayout.flatMap { $0.matches(viewport.size) ? $0 : nil }
+            let displayedTargets = (html.isBuiltInHomeTemplate ? matchingLayout : latestLayout)?.targets ?? []
+            let showsFallback = html.isBuiltInHomeTemplate && matchingLayout == nil
+            let hideOverlay = chrome(for: html).modalOpen
+            let hidesWebContent = showsFallback || (html.isBuiltInHomeTemplate && !hideOverlay
+                && (customSearchEditing || keyboardVisible))
+            let searchFrame = customHomeSearchFrame(targets: displayedTargets, size: viewport.size, showsFallback: showsFallback)
+            ZStack {
+                customHTMLPage(html)
+                    .frame(width: viewport.size.width, height: viewport.size.height)
+                    .opacity(hidesWebContent ? 0 : 1)
+                    .allowsHitTesting(!hidesWebContent)
+                    .accessibilityHidden(hidesWebContent)
+                if !hideOverlay {
+                    if let frame = customHomeHeadingFrame("title", targets: displayedTargets, size: viewport.size,
+                                                          fallback: showsFallback ? searchFrame : nil, offset: 49) {
+                        homeTitleButton(homeTitle.isEmpty ? "Soulo" : homeTitle)
+                            .lineLimit(1)
+                            .frame(width: frame.width, height: max(44, frame.height))
+                            .position(x: frame.midX, y: frame.midY)
+                    }
+                    if let frame = customHomeHeadingFrame("subtitle", targets: displayedTargets, size: viewport.size,
+                                                          fallback: showsFallback ? searchFrame : nil, offset: 19) {
+                        homeSubtitleButton(homeSubtitle.isEmpty ? AppConstants.defaultHomeSubtitle : homeSubtitle)
+                            .lineLimit(1)
+                            .frame(width: frame.width, height: max(30, frame.height))
+                            .position(x: frame.midX, y: frame.midY)
+                    }
+                    if let frame = searchFrame {
+                        homeSearchBar(prefersAbove: false, usesWallpaperGlass: true)
+                            .frame(width: frame.width)
+                            .anchorPreference(key: HomeSearchBounds.self, value: .bounds) { $0 }
+                            .position(x: frame.midX, y: frame.midY)
+                    }
+                }
+            }
+            .overlayPreferenceValue(HomeSearchBounds.self) { bounds in
+                if !hideOverlay, let bounds { homeSearchPanel(at: bounds, in: viewport, prefersAbove: false) }
+            }
+            .transaction { $0.animation = nil }
+        }
+        .onReceive(searchVM.input.$isEditing.removeDuplicates()) { customSearchEditing = $0 }
+    }
+
+    private func customHomeTargets(for html: CustomizationHTML) -> [CustomizationHTMLArtwork.Target] {
+        guard let value = customHTMLSurfaces, value.html == html else { return [] }
+        return value.layout.targets.filter(\.isVisible)
+    }
+
+    private func customHomeSearchFrame(targets: [CustomizationHTMLArtwork.Target], size: CGSize,
+                                       showsFallback: Bool) -> CGRect? {
+        if let target = targets.first(where: { $0.action == "surface:search" && $0.isVisible }) {
+            return target.rect(in: size)
+        }
+        guard showsFallback else { return nil }
+        let width = min(420, max(0, size.width - 40))
+        return CGRect(x: (size.width - width) / 2, y: max(88, size.height * 0.4 - 22), width: width, height: 48)
+    }
+
+    private func customHomeHeadingFrame(_ surface: String, targets: [CustomizationHTMLArtwork.Target], size: CGSize,
+                                        fallback: CGRect?, offset: CGFloat) -> CGRect? {
+        if let target = targets.first(where: { $0.action == "surface:" + surface && $0.isVisible }) {
+            return target.rect(in: size)
+        }
+        guard let fallback else { return nil }
+        return CGRect(x: fallback.minX, y: fallback.minY - offset - 12, width: fallback.width, height: 24)
+    }
+
+    private var liveHTMLData: CustomizationHTMLData {
+        let favs: [CustomizationHTMLData.BookmarkItem] = bookmarks.prefix(10).compactMap { record in
+            let url = record.urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard CustomizationInput.site(url) != nil else { return nil }
+            let title = record.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .init(title: title.isEmpty ? (URL(string: url)?.host ?? url) : String(title.prefix(48)), url: url)
+        }
+        let recents = Array(searchVM.recentSearches.prefix(10))
+        return CustomizationHTMLData(bookmarks: favs, recentSearches: recents)
+    }
+
+    private func customHTMLPage(_ html: CustomizationHTML) -> some View {
+        var data = searchVM.isIncognito ? CustomizationHTMLData() : liveHTMLData
+        if html.usesInlineSearchControls {
+            data.searchControls = CustomizationHTMLSearch.controls(for: homeSearchScope, isPrivate: searchVM.isIncognito)
+        }
+        return CustomizationHTMLView(html: html, fillsViewport: true, drawsWallpaper: false,
+            artwork: html.usesHomeChrome ? nil : customization.artwork[.home],
+            htmlData: data, persistsStorage: !searchVM.isIncognito,
+            hostsNativeSearch: html.usesHomeChrome, hidesToolbar: html.usesHomeChrome && keyboardVisible,
+            onSurfaces: { layout in
+                if customHTMLSurfaces?.html != html || customHTMLSurfaces?.layout != layout {
+                    customHTMLSurfaces = (html, layout)
+                }
+            }, onChromeChange: { chrome in
+                if customLanding?.html == html,
+                   customHTMLChrome?.html != html || customHTMLChrome?.state != chrome {
+                    customHTMLChrome = (html, chrome)
+                }
+            }, onBackgroundTap: html.usesHomeChrome ? {
+                if searchVM.input.isEditing { keyboardContext.window?.endEditing(true) }
+            } : nil, onAction: performHomeToolbarAction, onNavigate: openCustomHomeLink, onSearch: { query in
+                searchVM.searchText = query
+                performSearch()
+            }, onSearchScope: selectHomeSearchScope, onSearchPlatform: { query, platform in
+                searchVM.searchText = query
+                searchOnHomePlatform(homeSearchScope, platform)
+            }, onVoiceSearch: { showVoiceInput = true }, onHomeItemAction: handleCustomHomeItemAction,
+            onArtwork: html.usesHomeChrome ? nil : { data in
+                if let data { customization.cacheArtwork(data, for: .home, html: html) }
+            })
+    }
+
+    private func handleCustomHomeItemAction(_ action: String, _ value: String) {
+        guard !searchVM.isIncognito else { return }
+        switch action {
+        case "favorites":
+            libraryDestination = .bookmarks
+        case "deleteBookmark":
+            guard let bookmark = bookmarks.prefix(10).first(where: {
+                $0.urlString.trimmingCharacters(in: .whitespacesAndNewlines) == value
+            }) else { return }
+            BookmarkService.delete(bookmark, context: modelContext)
+        case "deleteSearch":
+            guard searchVM.recentSearches.prefix(10).contains(value) else { return }
+            searchVM.deleteHistoryItem(keyword: value, context: modelContext)
+        default:
+            break
+        }
+    }
+
     private func freeHomeToolbar(width: CGFloat, toolbar: HomeToolbarMetrics, avoiding bounds: [Anchor<CGRect>]) -> some View {
         GeometryReader { geometry in
             let sideMargin = HomeLandingSpacing.toolbarSideInset
@@ -604,15 +898,18 @@ struct HomeView: View {
                     ScrollView {
                         SearchLandingLayout(viewportHeight: max(0, geometry.size.height - 16 - bottomInset),
                             headingGap: prioritizesPlatformSearch ? 0 : HomeLandingSpacing.headingGap(
-                                for: verticalSizeClass, showsSubtitle: !displayedHomeSubtitle.isEmpty),
+                                for: verticalSizeClass, showsSubtitle: !(customLanding?.subtitle ?? displayedHomeSubtitle).isEmpty),
                             detailsGap: HomeLandingSpacing.detailsGap(for: verticalSizeClass),
                             searchOffsetRatio: -0.5, searchAtBottom: searchAtBottom,
                             alignsSearchAtTop: prioritizesPlatformSearch) {
                             VStack(spacing: 0) {
                                 if !prioritizesPlatformSearch {
-                                    homeHeading
-                                        .anchorPreference(key: HomeToolbarContentBounds.self, value: .bounds) { [$0] }
-                                        .padding(.horizontal, 24)
+                                    Group {
+                                        if let customLanding { CustomizationLandingHeading(layout: customLanding) }
+                                        else { homeHeading }
+                                    }
+                                    .anchorPreference(key: HomeToolbarContentBounds.self, value: .bounds) { [$0] }
+                                    .padding(.horizontal, 24)
                                 }
                             }
                             VStack(spacing: 0) {
@@ -639,8 +936,14 @@ struct HomeView: View {
                                 }
                             }
                             .zIndex(1)
-                            homeSearchDetails
-                                .anchorPreference(key: HomeToolbarContentBounds.self, value: .bounds) { [$0] }
+                            Group {
+                                if let customLanding {
+                                    CustomizationLandingShortcuts(layout: customLanding, onAction: performHomeToolbarAction,
+                                                                  onNavigate: openCustomHomeLink)
+                                    .padding(.horizontal, HomeLandingSpacing.contentInset)
+                                } else { homeSearchDetails }
+                            }
+                            .anchorPreference(key: HomeToolbarContentBounds.self, value: .bounds) { [$0] }
                         }
                         .frame(maxWidth: 656)
                         .frame(maxWidth: .infinity)
@@ -651,7 +954,7 @@ struct HomeView: View {
                             if hidesHomeMenu { homeMenuRecovery }
                         }
                         .background(alignment: .topLeading) {
-                            if !showsHomeElement(.search) {
+                            if !showsHomeElement(.search) && customLanding == nil {
                                 HomeSearchSwipeObserver(onSwipe: handleHomeSearchSwipe)
                                     .frame(width: 0, height: 0)
                             }
@@ -671,13 +974,7 @@ struct HomeView: View {
                 .overlayPreferenceValue(HomeSearchBounds.self) { bounds in
                     if let bounds {
                         GeometryReader { viewport in
-                            HomeSearchPanel(input: searchVM.input, searchFrame: viewport[bounds],
-                                viewportHeight: viewport.size.height, prefersAbove: searchAtBottom,
-                                rowLimit: landscapeIPadWindow ? 4 : 3, platformPicker: homePlatformPicker,
-                                onSuggestionSelect: { suggestion in
-                                    searchVM.searchText = suggestion
-                                    performSearch()
-                                }, onSuggestionFill: { searchVM.searchText = $0 })
+                            homeSearchPanel(at: bounds, in: viewport, prefersAbove: searchAtBottom)
                         }
                     }
                 }
@@ -700,52 +997,48 @@ struct HomeView: View {
     }
 
     private var homeHeading: some View {
-        Group {
-                VStack(spacing: 6) {
-                    if !displayedHomeTitle.isEmpty {
-                        Button { showTitleEditor = true } label: {
-                            Text(displayedHomeTitle)
-                                .font(.system(size: 38, weight: .bold, design: .rounded))
-                                .foregroundStyle(usesLightWallpaperContent ? Color(hex: "2E2A47") : .white)
-                                .shadow(color: usesLightWallpaperContent ? .black.opacity(0.05) : .black.opacity(0.2), radius: 4, x: 0, y: 2)
-                        }
-                        .accessibilityLabel(
-                            AppAccessibility.formatted("accessibility_home_title", displayedHomeTitle)
-                        )
-                        .accessibilityHint(
-                            languageManager.localizedString("accessibility_edit_title_hint")
-                        )
-                        .accessibilityAddTraits(.isHeader)
-                    } else if showsHomeElement(.title) {
-                        Text("Soulo")
-                            .font(.system(size: 38, weight: .bold, design: .rounded))
-                            .hidden().accessibilityHidden(true)
-                    }
+        VStack(spacing: 6) {
+            if !displayedHomeTitle.isEmpty {
+                homeTitleButton(displayedHomeTitle)
+            } else if showsHomeElement(.title) {
+                Text("Soulo")
+                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                    .hidden().accessibilityHidden(true)
+            }
 
-                    if !displayedHomeSubtitle.isEmpty {
-                        Button { showSubtitleEditor = true } label: {
-                            Text(displayedHomeSubtitle)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(usesLightWallpaperContent ? Color(hex: "2E2A47").opacity(0.8) : .white.opacity(0.8))
-                                .tracking(1.5)
-                        }
-                        .accessibilityLabel(
-                            AppAccessibility.formatted(
-                                "accessibility_home_subtitle",
-                                displayedHomeSubtitle
-                            )
-                        )
-                        .accessibilityHint(
-                            languageManager.localizedString("accessibility_edit_subtitle_hint")
-                        )
-                    } else if showsHomeElement(.subtitle) {
-                        Text(" ")
-                            .font(.system(size: 13, weight: .medium))
-                            .hidden().accessibilityHidden(true)
-                    }
-                }
-
+            if !displayedHomeSubtitle.isEmpty {
+                homeSubtitleButton(displayedHomeSubtitle)
+            } else if showsHomeElement(.subtitle) {
+                Text(" ")
+                    .font(.system(size: 13, weight: .medium))
+                    .hidden().accessibilityHidden(true)
+            }
         }
+    }
+
+    private func homeTitleButton(_ title: String) -> some View {
+        Button { editingTitle = title; showTitleEditor = true } label: {
+            Text(title)
+                .font(.system(size: 38, weight: .bold, design: .rounded))
+                .foregroundStyle(usesLightWallpaperContent ? Color(hex: "2E2A47") : .white)
+                .shadow(color: .black.opacity(usesLightWallpaperContent ? 0.05 : 0.2), radius: 4, x: 0, y: 2)
+        }
+        .accessibilityIdentifier("home.heading.title")
+        .accessibilityLabel(AppAccessibility.formatted("accessibility_home_title", title))
+        .accessibilityHint(languageManager.localizedString("accessibility_edit_title_hint"))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func homeSubtitleButton(_ subtitle: String) -> some View {
+        Button { editingSubtitle = subtitle; showSubtitleEditor = true } label: {
+            Text(subtitle)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle((usesLightWallpaperContent ? Color(hex: "2E2A47") : .white).opacity(0.8))
+                .tracking(1.5)
+        }
+        .accessibilityIdentifier("home.heading.subtitle")
+        .accessibilityLabel(AppAccessibility.formatted("accessibility_home_subtitle", subtitle))
+        .accessibilityHint(languageManager.localizedString("accessibility_edit_subtitle_hint"))
     }
 
     private var homeSearchRegion: PlatformRegion {
@@ -761,7 +1054,7 @@ struct HomeView: View {
     }
 
     private var homePlatformPicker: BrowserPlatformPickerContext? {
-        guard homeQuickSearch else { return nil }
+        guard showsHomePlatformPicker else { return nil }
         return BrowserPlatformPickerContext(scope: homeSearchScope,
             selectedPlatformID: nil, onSelect: searchOnHomePlatform,
             onManage: { showPlatformManagement = true },
@@ -797,11 +1090,20 @@ struct HomeView: View {
     }
 
     private func homeSearchField(width: CGFloat) -> some View {
+        homeSearchBar(prefersAbove: searchAtBottom)
+            .frame(width: width)
+            .anchorPreference(key: HomeSearchBounds.self, value: .bounds) { $0 }
+            .anchorPreference(key: HomeToolbarContentBounds.self, value: .bounds) { [$0] }
+            .padding(.horizontal, HomeLandingSpacing.contentInset)
+    }
+
+    private func homeSearchBar(prefersAbove: Bool, usesWallpaperGlass: Bool = false) -> some View {
         SearchBarView(
                 input: searchVM.input,
                 isIncognito: searchVM.isIncognito,
                 isRecording: speechService.isRecording,
-                searchActionsArrowEdge: searchAtBottom ? .bottom : .top,
+                searchActionsArrowEdge: prefersAbove ? .bottom : .top,
+                usesWallpaperGlass: usesWallpaperGlass,
                 onSubmit: { performSearch() },
                 onMicTap: { showVoiceInput = true },
                 onIncognitoTap: { togglePrivateModeFromSearchBar() },
@@ -814,11 +1116,16 @@ struct HomeView: View {
             )
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.search.field")
+    }
 
-            .frame(width: width)
-            .anchorPreference(key: HomeSearchBounds.self, value: .bounds) { $0 }
-            .anchorPreference(key: HomeToolbarContentBounds.self, value: .bounds) { [$0] }
-            .padding(.horizontal, HomeLandingSpacing.contentInset)
+    private func homeSearchPanel(at bounds: Anchor<CGRect>, in viewport: GeometryProxy, prefersAbove: Bool) -> some View {
+        HomeSearchPanel(input: searchVM.input, searchFrame: viewport[bounds],
+            viewportHeight: viewport.size.height, prefersAbove: prefersAbove,
+            rowLimit: landscapeIPadWindow ? 4 : 3, platformPicker: homePlatformPicker,
+            onSuggestionSelect: { suggestion in
+                searchVM.searchText = suggestion
+                performSearch()
+            }, onSuggestionFill: { searchVM.searchText = $0 })
     }
 
     private var homeSearchDetails: some View {
@@ -920,7 +1227,7 @@ struct HomeView: View {
                         languageManager.localizedString("accessibility_open_bookmark_hint")
                     )
                     .contextMenu {
-                        Button { librarySection = .bookmarks } label: {
+                        Button { libraryDestination = .bookmarks } label: {
                             Label(languageManager.localizedString("my_favorites"), systemImage: "bookmark")
                         }
                         Button(role: .destructive) {
@@ -964,10 +1271,14 @@ struct HomeView: View {
     }
 
     private var homeShortcutBar: some View {
+        homeShortcutBar(allowsTabs: true, allowsMenu: true)
+    }
+
+    private func homeShortcutBar(allowsTabs: Bool, allowsMenu: Bool) -> some View {
         HStack(spacing: 10) {
             // Existing tabs and the tab switcher remain available in private mode.
             // Privacy changes what is persisted, not which browser controls are shown.
-            if showsHomeTabs {
+            if allowsTabs && showsHomeTabs {
                 Button {
                     HapticsManager.light()
                     openHomeTabSwitcher()
@@ -1009,7 +1320,7 @@ struct HomeView: View {
 
             Spacer()
 
-            if !hidesHomeMenu { homeMenu }
+            if allowsMenu && !hidesHomeMenu { homeMenu }
         }
         .padding(.horizontal, HomeLandingSpacing.toolbarSideInset)
     }
@@ -1057,19 +1368,19 @@ struct HomeView: View {
             }
         }
         Button {
-            librarySection = .bookmarks
+            libraryDestination = .bookmarks
         } label: {
             homeMenuLabel("my_favorites", systemImage: "bookmark")
         }
 
         Button {
-            librarySection = .history
+            libraryDestination = .history
         } label: {
             homeMenuLabel("search_history", systemImage: "clock.arrow.circlepath")
         }
 
         Button {
-            librarySection = .downloads
+            libraryDestination = .downloads
         } label: {
             homeMenuLabel("my_downloads", systemImage: "arrow.down.circle")
         }
@@ -1140,10 +1451,11 @@ struct HomeView: View {
             searchVM.isSearching = true
         case .privateBrowsing: togglePrivateModeFromSearchBar()
         case .shareApp: showAppShareSheet = true
-        case .downloads: librarySection = .downloads
-        case .files: librarySection = .files
-        case .bookmarks: librarySection = .bookmarks
-        case .history: librarySection = .history
+        case .downloads: libraryDestination = .downloads
+        case .files: libraryDestination = .files
+        case .bookmarks: libraryDestination = .bookmarks
+        case .history: libraryDestination = .history
+        case .playbackHistory: libraryDestination = .playbackHistory
         case .settings: showSettings = true
         case .platforms: showPlatformManagement = true
         case .extensions: showExtensionCenter = true
@@ -1156,6 +1468,11 @@ struct HomeView: View {
             searchVM.isSearching = true
         default: homeToolbarDestination = action
         }
+    }
+
+    private func openCustomHomeLink(_ url: URL) {
+        tabManager.openURLFromBrowserControls(url, searchID: searchVM.searchID, inNewTab: true)
+        searchVM.isSearching = true
     }
 
     private func refreshHomeWallpaper() {
@@ -1190,7 +1507,12 @@ struct HomeView: View {
     }
 
     private func focusHomeSearch() {
-        if showsHomeSearch { postHomeSearchFocus() }
+        if let html = customLanding?.html {
+            if html.usesHomeChrome, html.isBuiltInHomeTemplate || customHomeTargets(for: html).contains(where: { $0.action == "surface:search" }) {
+                postHomeSearchFocus()
+            } else { showCustomHomeSearch = true }
+        }
+        else if showsHomeSearch { postHomeSearchFocus() }
         else { withAnimation(homeSearchAnimation) { homeSearchReveal = .down } }
     }
 
@@ -1224,6 +1546,17 @@ struct HomeView: View {
 
     private func handleQuickAction(_ action: AppQuickAction) {
         switch action {
+        case .restoreHome:
+            do {
+                try customization.restore(.home, preservingDraft: true)
+                resetNavigationForExternalEntry(recreateStack: false)
+                searchVM.clearSearch()
+                HapticsManager.success()
+                AppAccessibility.announce(CustomizationText.text("restored"))
+            } catch {
+                HapticsManager.error()
+                AppAccessibility.announce(error.localizedDescription)
+            }
         case .scan:
             resetNavigationForExternalEntry()
             searchVM.clearSearch()
@@ -1254,9 +1587,19 @@ struct HomeView: View {
             }
         case .files, .bookmarks, .downloads, .history:
             resetNavigationForExternalEntry()
-            librarySection = action.librarySection
+            libraryDestination = action.librarySection.map { LibraryDestination(section: $0) }
         case .shareApp:
             showAppShareSheet = true
+        }
+    }
+}
+
+private struct CustomHomeScrollEdgeEffectHiddenModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            content
         }
     }
 }
@@ -1331,6 +1674,11 @@ private struct HomeRecentSearches: View {
             .allowsHitTesting(input.text.isEmpty)
             .accessibilityHidden(!input.text.isEmpty)
     }
+}
+
+private struct MarketWorkRequest: Identifiable {
+    let id = UUID()
+    let workID: String
 }
 
 private struct ExtensionStoreRequest: Identifiable {
@@ -1482,6 +1830,16 @@ struct SearchLandingLayout: Layout {
     private func metrics(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (width: CGFloat, sizes: [CGSize], tops: [CGFloat], height: CGFloat) {
         let width = proposal.width ?? 656
         let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        // Conditional details can resolve to an empty SwiftUI subview.
+        guard sizes.count == 3 else {
+            var bottom: CGFloat = 0
+            let tops = sizes.map { size in
+                let top = bottom
+                bottom += size.height
+                return top
+            }
+            return (width, sizes, tops, max(viewportHeight, bottom))
+        }
         let preferredCenter = viewportHeight / 2 + sizes[1].height * searchOffsetRatio
         let maxCenter = centeredDetailsBottomInset.map { inset in
             sizes[2].height > 0 ? viewportHeight - inset - detailsGap - sizes[2].height - sizes[1].height / 2 : preferredCenter

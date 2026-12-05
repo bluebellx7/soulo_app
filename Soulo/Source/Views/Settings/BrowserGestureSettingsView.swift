@@ -70,10 +70,10 @@ struct BrowserGestureSettingsView: View {
                 }
                     .padding(.vertical, 4)
                     .accessibilityIdentifier("settings.gestures.enabled")
-                directionRow(.right, value: $right)
-                    .disabled(!enabled)
-                directionRow(.left, value: $left)
-                    .disabled(!enabled)
+                if enabled {
+                    directionRow(.right, value: $right)
+                    directionRow(.left, value: $left)
+                }
             }
 
             Section {
@@ -171,11 +171,11 @@ struct BrowserGestureSettingsView: View {
 
     private func directionRow(_ direction: BrowserSwipeDirection, value: Binding<String>) -> some View {
         actionRow(direction, symbol: direction.symbol, value: value,
-                  choices: BrowserSwipeAction.allCases, identifier: direction.rawValue)
+                  choices: BrowserSwipeAction.allCases, identifier: direction.rawValue, twoArrows: true)
     }
 
     private func actionRow(_ direction: BrowserSwipeDirection, symbol: String, value: Binding<String>,
-                           choices: [BrowserSwipeAction], identifier: String) -> some View {
+                           choices: [BrowserSwipeAction], identifier: String, twoArrows: Bool = false) -> some View {
         let selected = BrowserSwipeAction(rawValue: value.wrappedValue) ?? direction.defaultAction
         return HStack(spacing: 8) {
             Menu {
@@ -184,7 +184,7 @@ struct BrowserGestureSettingsView: View {
                         Label(action.title, systemImage: selected == action ? "checkmark" : action.symbol)
                     }
                 }
-            } label: { choiceLabel(title: direction.title, value: selected.title, symbol: symbol) }
+            } label: { choiceLabel(title: direction.title, value: selected.title, symbol: symbol, twoArrows: twoArrows) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(direction.title).accessibilityValue(selected.title)
                 .accessibilityIdentifier("settings.gestures.\(identifier)")
@@ -206,9 +206,21 @@ struct BrowserGestureSettingsView: View {
         .alignmentGuide(.listRowSeparatorLeading) { _ in 44 }
     }
 
-    private func choiceLabel(title: String, value: String, symbol: String) -> some View {
+    private func choiceLabel(title: String, value: String, symbol: String, twoArrows: Bool = false) -> some View {
         HStack(spacing: 12) {
-            IconBadge(systemName: symbol, color: .themePrimary).accessibilityHidden(true)
+            if twoArrows {
+                VStack(spacing: 1) {
+                    Image(systemName: symbol)
+                    Image(systemName: symbol)
+                }
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color.themePrimary)
+                .frame(width: 32, height: 32)
+                .background(Color.themePrimary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityHidden(true)
+            } else {
+                IconBadge(systemName: symbol, color: .themePrimary).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.body).foregroundStyle(.primary)
                 Text(value).font(.subheadline).foregroundStyle(.secondary)

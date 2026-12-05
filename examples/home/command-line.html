@@ -3,133 +3,344 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="soulo-wallpaper" content="current">
+<meta name="soulo-zoom" content="disabled">
+<meta name="soulo-top-controls" content="none">
+<meta name="soulo-layout" content="command-line">
 <title>指令页</title>
 <style>
-
-:root { color-scheme: light; color: var(--ink); background: var(--paper); font: 16px/1.45 system-ui,sans-serif; }
+:root {
+  color-scheme: dark;
+  --bg: #0b110e;
+  --chassis: #111a15;
+  --panel: #16221c;
+  --ink: #ecf3e8;
+  --muted: #7f9a89;
+  --accent: #8cf2a7;
+  --amber: #f2c879;
+  --edge: rgba(140, 242, 167, 0.22);
+  --line: rgba(140, 242, 167, 0.13);
+  background: var(--bg);
+  color: var(--ink);
+  font: 14.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace;
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100dvh; padding: var(--top) 18px max(22px,env(safe-area-inset-bottom)); color: var(--ink); }
-main { width: min(100%,var(--measure,660px)); margin-inline: auto; }
-button,input,textarea { font:inherit; color:inherit; min-width:0; }
-button { cursor:pointer; }
-a { color:inherit; }
-h1,h2,p,ul { margin:0; }
-h2 { font-size:1rem; }
-ul { list-style:none; padding:0; }
-.search { display:flex; align-items:center; min-height:50px; gap:8px; min-width:0; }
-.search input { appearance:none; flex:1; width:100%; border:0; padding:10px 0; background:none; outline:none; box-shadow:none; }
-.search input::placeholder { color:var(--muted); }
-.search button { flex:none; min-width:44px; min-height:44px; border:0; background:none; color:var(--accent); }
-.list li { min-width:0; }
-.list a,.list button { display:flex; text-align:start; gap:9px; align-items:center; min-height:44px; width:100%; text-decoration:none; overflow:hidden; }
-.list button { border:0; background:none; padding:0; }
-.list .label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.list .initial { display:grid; place-items:center; width:30px; height:30px; flex:none; }
-.sr { position:absolute; width:1px; height:1px; clip:rect(0,0,0,0); overflow:hidden; white-space:nowrap; }
-.empty { color:var(--muted); font-size:.86rem; }
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input:not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"] {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+a, img { -webkit-user-drag: none; }
+html body, html.soulo-wallpaper body {
+  margin: 0;
+  min-height: 100%;
+  min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 14px + var(--soulo-top-controls-space, 44px)) 16px max(26px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse 80% 40% at 50% 0%, var(--sl-tone-line, rgba(44, 110, 74, 0.20)), transparent 62%),
+    linear-gradient(rgba(140, 242, 167, 0.025) 1px, transparent 1px) 0 0 / 100% 24px,
+    var(--bg);
+  color: var(--ink);
+}
+main {
+  width: min(100%, 600px);
+  margin-inline: auto;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: var(--chassis);
+  padding: 15px 15px 16px;
+  box-shadow: inset 0 1px 0 rgba(140, 242, 167, 0.14), 0 18px 40px rgba(0, 0, 0, 0.48);
+}
+button, input { font: inherit; color: inherit; min-width: 0; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+a { color: inherit; }
+h1, h2, p, ul { margin: 0; }
+ul { list-style: none; padding: 0; }
+.sr { position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden; white-space: nowrap; }
 
-:root { --top: calc(env(safe-area-inset-top) + 52px); }
+.chrome-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 11px;
+  margin-bottom: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(140, 242, 167, 0.8);
+}
+h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.02em; }
+.meta-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  color: var(--accent);
+  font-size: 0.7rem;
+}
 
-:root { color-scheme:dark; --paper:#151c18; --ink:#f1f2e7; --muted:#afbcae; --accent:#bceca7; --measure:580px; }
-body { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-main { border:1px solid #47564a; padding:15px; }
-header { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:19px; }
-h1 { font-weight:670; font-size:1.3rem; }
-kbd { color:var(--muted); font-size:.8rem; }
-.search { border-block:1px solid #526951; }
-.search:before { content:'›'; font-size:1.52rem; color:var(--accent); }
-h2 { margin-top:18px; color:var(--accent); font-size:.9rem; }
-.list li { border-bottom:1px dashed #3b4d42; }
-.list li.empty { padding:8px 0; }
-nav { margin-top:16px; display:flex; flex-wrap:wrap; gap:6px; }
-nav button { min-height:44px; border:1px solid #536555; background:transparent; padding:0 10px; color:var(--ink); }
+.search-slot { border-radius: 999px; margin-bottom: 16px; }
+.search {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 242, 167, 0.34);
+  background: var(--sl-tone-page, #0d1511);
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.4);
+  transition: border-color 0.18s ease;
+}
+.search:focus-within { border-color: var(--accent); }
+.search input {
+  appearance: none;
+  flex: 1;
+  width: 100%;
+  border: 0;
+  padding: 10px 4px;
+  background: none;
+  outline: none;
+  font-size: 16px;
+  color: var(--ink);
+}
+.search input::placeholder { color: var(--muted); }
+.search button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease;
+}
+.search button:active { background: rgba(140, 242, 167, 0.14); }
+.search button img { width: 16px; height: 16px; filter: invert(1); opacity: 0.85; }
+.prompt-glyph { color: var(--accent); font-weight: 700; font-size: 1.05rem; }
 
-  :is(button, a, input, textarea, select):focus { outline: none; }
-  :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+.section-bar {
+  margin-bottom: 6px;
+}
+h2 {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.list {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--sl-tone-glass, rgba(11, 17, 14, 0.62));
+  padding: 2px 10px;
+}
+.list li { min-width: 0; }
+.list li + li { border-top: 1px dashed var(--line); }
+.list button {
+  display: flex;
+  text-align: start;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  overflow: hidden;
+  transition: color 0.14s ease;
+}
+.list button:active { color: var(--accent); }
+.idx { color: var(--amber); font-size: 0.74rem; flex: none; opacity: 0.86; }
+.list .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.88rem; }
+.run-arrow { color: var(--muted); font-size: 0.82rem; flex: none; }
+.list li.empty { padding: 12px 2px; color: var(--muted); font-size: 0.8rem; }
+
+nav {
+  margin-top: 15px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+nav button {
+  min-height: 46px;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  background: var(--panel);
+  padding: 0 10px;
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+nav button:active { transform: translateY(1px); border-color: var(--accent); }
+@media (min-width: 560px) {
+  nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.key-tag {
+  font-size: 0.68rem;
+  color: var(--accent);
+  opacity: 0.8;
+}
+
+:is(button, a, input, textarea, select):focus { outline: none; }
+:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
 </style>
-  <meta name="soulo-zoom" content="disabled">
-  <style>
-    html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-    input:not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"] {
-      -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
-    }
-    a, img { -webkit-user-drag: none; }
-  </style>
 </head>
 <body>
-<main><header><h1>指令页</h1><kbd>/ 搜索</kbd></header>
-<form class="search" role="search"><label class="sr" for="query">搜索或输入网址</label>
-<input id="query" type="search" placeholder="搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
-<button aria-label="搜索">→</button></form>
+<main>
+  <header class="chrome-bar">
+    <div class="brand-row">
+      <span class="led" aria-hidden="true"></span>
+      <h1 id="title">指令页</h1>
+    </div>
+    <div class="meta-right">
+      <span id="clock"></span>
+      <kbd id="kbd-hint">/ 搜索</kbd>
+    </div>
+  </header>
 
-<h2>最近搜索</h2><ul class="list" id="commands"></ul>
-<nav aria-label="浏览器工具"><button type="button" data-soulo-action="bookmarks">收藏</button><button type="button" data-soulo-action="files">文件</button><button type="button" data-soulo-action="settings">设置</button></nav></main>
+  <div class="search-slot">
+    <form class="search" role="search" data-soulo-search-controls>
+      <button id="engines" data-soulo-search-menu type="button" aria-label="搜索平台"><span class="prompt-glyph">❯</span></button>
+      <label class="sr" for="query">搜索或输入网址</label>
+      <input id="query" type="search" placeholder="搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
+      <button id="voice" type="button" aria-label="语音搜索" hidden><img src="soulo-asset://symbol/mic" alt=""></button>
+      <button id="go" type="submit" aria-label="搜索">→</button>
+    </form>
+  </div>
+
+  <div class="section-bar">
+    <h2 id="rec-head">RECENT // 最近搜索</h2>
+  </div>
+  <ul class="list" id="commands"></ul>
+
+  <nav aria-label="浏览器工具" data-soulo-shortcuts>
+    <button type="button" data-soulo-action="bookmarks"><span id="act-bm">收藏</span><span class="key-tag">/b</span></button>
+    <button type="button" data-soulo-action="files"><span id="act-fl">文件</span><span class="key-tag">/f</span></button>
+    <button type="button" data-soulo-action="tabs"><span id="act-tabs">标签页</span><span class="key-tag">/t</span></button>
+    <button type="button" data-soulo-action="settings"><span id="act-st">设置</span><span class="key-tag">/s</span></button>
+  </nav>
+</main>
 <script>
-
 const $ = selector => document.querySelector(selector);
 const bridge = window.Soulo;
+const chinese = (navigator.language || 'zh-Hans').startsWith('zh');
+const pick = (zh, en) => chinese ? zh : en;
+const haptic = style => bridge?.haptic?.(style || 'light');
+
+if (!chinese) {
+  document.documentElement.lang = 'en';
+  document.title = 'Command Line';
+  $('#title').textContent = 'Command Line';
+  $('#kbd-hint').textContent = '/ focus';
+  $('#query').placeholder = 'Search or enter a URL';
+  $('#engines').setAttribute('aria-label', 'Search engines');
+  $('#voice').setAttribute('aria-label', 'Voice search');
+  $('#go').setAttribute('aria-label', 'Search');
+  $('#rec-head').textContent = 'RECENT // HISTORY';
+  $('#act-bm').textContent = 'Bookmarks';
+  $('#act-fl').textContent = 'Files';
+  $('#act-tabs').textContent = 'Tabs';
+  $('#act-st').textContent = 'Settings';
+}
+
+const slashMap = {
+  '/b': 'bookmarks', '/d': 'downloads', '/f': 'files',
+  '/h': 'history', '/s': 'settings', '/t': 'tabs', '/p': 'privateBrowsing'
+};
 const mainSearch = $('.search');
 const query = mainSearch?.querySelector('input');
 mainSearch?.addEventListener('submit', event => {
   event.preventDefault();
   const value = query.value.trim();
-  if (value) bridge?.search(value);
+  if (!value) return;
+  haptic('light');
+  const action = slashMap[value.toLowerCase()];
+  if (action) {
+    query.value = '';
+    bridge?.perform(action);
+  } else {
+    bridge?.search(value);
+  }
 });
-document.addEventListener('pointerdown', event => {
-  if (mainSearch && !mainSearch.contains(event.target)) query.blur();
-});
+$('#engines').addEventListener('click', () => { haptic('light'); bridge?.perform('platforms'); });
+if (typeof bridge?.voiceSearch === 'function') {
+  $('#voice').hidden = false;
+  $('#voice').addEventListener('click', () => { haptic('light'); bridge.voiceSearch(); });
+}
 document.querySelectorAll('[data-soulo-action]').forEach(button => {
-  button.addEventListener('click', () => bridge?.perform(button.dataset.souloAction));
+  button.addEventListener('click', () => { haptic('light'); bridge?.perform(button.dataset.souloAction); });
 });
+
+const timeFmt = new Intl.DateTimeFormat(navigator.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function updateClock() { $('#clock').textContent = timeFmt.format(new Date()); }
+let clockTimer;
+function refreshClock() {
+  clearTimeout(clockTimer);
+  if (document.hidden) return;
+  updateClock();
+  clockTimer = setTimeout(refreshClock, 60020 - Date.now() % 60000);
+}
+refreshClock();
+document.addEventListener('visibilitychange', refreshClock);
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
 }
-function records(kind) {
-  const context = bridge?.getContext() ?? {};
-  const source = kind === 'bookmarks' ? context.bookmarks : context.recentSearches;
-  return Array.isArray(source) ? source : [];
-}
-function fill(selector, kind, options = {}) {
-  const list = $(selector);
-  if (!list) return;
-  const needle = (options.needle ?? '').trim().toLowerCase();
-  const rows = records(kind).flatMap(item => {
-    const bookmark = typeof item !== 'string';
-    if (bookmark && !item) return [];
-    const title = (bookmark ? item.title : item) || (bookmark ? item.url : '');
-    if (typeof title !== 'string' || !title.toLowerCase().includes(needle) && !String(item.url ?? '').toLowerCase().includes(needle)) return [];
-    const action = element(bookmark ? 'a' : 'button');
-    if (bookmark) {
-      let target;
-      try { target = new URL(item.url); } catch { return []; }
-      if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) return [];
-      action.href = target.href;
-    } else {
-      action.type = 'button';
-      action.addEventListener('click', () => bridge?.search(title));
-    }
-    if (options.initial) action.append(element('span','initial',Array.from(title)[0]?.toUpperCase() ?? '·'));
-    action.append(element('span','label',title));
+
+function render() {
+  const list = $('#commands');
+  const source = bridge?.getContext()?.recentSearches;
+  const items = Array.isArray(source) ? source.slice(0, 6) : [];
+  if (!items.length) {
+    list.replaceChildren(element('li', 'empty', pick('$ 还没有最近搜索记录', '$ no recent commands yet')));
+    return;
+  }
+  list.replaceChildren(...items.map((term, idx) => {
     const li = element('li');
-    li.append(action);
-    return [li];
-  }).slice(0, options.limit ?? 8);
-  if (rows.length) list.replaceChildren(...rows);
-  else list.replaceChildren(element('li','empty',needle ? '没有匹配结果' : kind === 'bookmarks' ? '收藏会出现在这里' : '还没有最近搜索'));
-}
-function stored(key, fallback) {
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback; } catch { return fallback; }
-}
-function save(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    const btn = element('button');
+    btn.type = 'button';
+    btn.append(
+      element('span', 'idx', String(idx + 1).padStart(2, '0')),
+      element('span', 'label', term),
+      element('span', 'run-arrow', '↵')
+    );
+    btn.addEventListener('click', () => { haptic('light'); bridge?.search(term); });
+    li.append(btn);
+    return li;
+  }));
 }
 
-
-function render() { fill('#commands','recentSearches',{limit:6}); }
 document.addEventListener('keydown', event => {
   if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.target.closest('input, textarea')) {
     event.preventDefault();
@@ -137,15 +348,12 @@ document.addEventListener('keydown', event => {
   }
 });
 render();
-document.addEventListener('soulo:contextchange',render);
-
+document.addEventListener('soulo:contextchange', render);
+document.addEventListener('pointerdown', event => {
+  const field = document.activeElement;
+  const editor = 'input, textarea, [contenteditable="true"]';
+  if (field?.matches(editor) && !event.target.closest(editor + ', label, select')) field.blur();
+}, { passive: true });
 </script>
-  <script>
-    document.addEventListener('pointerdown', event => {
-      const field = document.activeElement;
-      const editor = 'input, textarea, [contenteditable="true"]';
-      if (field?.matches(editor) && !event.target.closest(editor + ', label, select')) field.blur();
-    }, {passive: true});
-  </script>
 </body>
 </html>

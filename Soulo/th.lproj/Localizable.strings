@@ -12,6 +12,8 @@
 "no_results" = "ไม่พบผลลัพธ์";
 "clipboard_detected" = "ตรวจพบเนื้อหาในคลิปบอร์ด";
 "clipboard_tap_to_search" = "แตะค้นหาเพื่อใช้คลิปบอร์ด";
+"clipboard_prompt" = "คำแนะนำจากคลิปบอร์ด";
+"clipboard_prompt_description" = "แสดงคำแนะนำการค้นหาบนหน้าจอหลักเมื่อตรวจพบเนื้อหาใหม่ในคลิปบอร์ด";
 "region_china" = "จีน";
 "region_international" = "สากล";
 "region_japan" = "ญี่ปุ่น";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "ทำซ้ำแท็บ";
 "tab_open_new" = "เปิดในแท็บใหม่";
 "popup_open_current_tab" = "เปิดในแท็บปัจจุบัน";
+"browser_link_opening" = "เปิดลิงก์";
+"browser_link_opening_website" = "ตามเว็บไซต์";
 "find_in_page" = "ค้นหาในหน้า";
 "desktop_mode" = "โหมดเดสก์ท็อป";
 "mobile_mode" = "โหมดมือถือ";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "เว็บไซต์ที่บล็อก";
 "extension_diagnostics" = "ความเข้ากันได้";
 "extension_review_access" = "เลือกสิทธิ์และเว็บไซต์ที่ส่วนขยายนี้เข้าถึงได้";
+"extension_run_in_private" = "ทำงานในโหมดส่วนตัว";
+"extension_run_in_private_help" = "เมื่อเปิดใช้ ส่วนขยายจะเข้าถึงแท็บส่วนตัวได้ตามสิทธิ์ที่ได้รับ";
 "extension_limit_commands" = "แป้นพิมพ์ลัดของส่วนขยายไม่พร้อมใช้งานบน iOS";
 "extension_limit_notifications" = "แสดงการแจ้งเตือนได้ แต่ไม่รองรับเหตุการณ์คลิกและปิด";
 "extension_limit_offscreen" = "เอกสารนอกหน้าจออยู่ภายใต้ข้อจำกัดของ iOS บางฟีเจอร์อาจไม่พร้อมใช้งาน";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "ล้างประวัติเมื่อออก";
 "privacy_clear_browsing_on_exit_desc" = "ล้างหน้าที่เข้าชมเมื่อแอปทำงานเบื้องหลังหรือเปิดใหม่ โดยเก็บคำค้นหาไว้";
+
+"website_history_title" = "ประวัติเข้าเว็บ";
+"web_video_history" = "ประวัติการเล่น";
+"web_video_history_clear_all" = "ล้างประวัติการเล่นทั้งหมด";
+"web_video_history_empty" = "ยังไม่มีวิดีโอที่เล่น";
+"web_video_history_open_original" = "เปิดหน้าต้นฉบับ";
+"web_video_history_record_inline" = "บันทึกการเล่นวิดีโอแบบไม่เต็มหน้าจอ";

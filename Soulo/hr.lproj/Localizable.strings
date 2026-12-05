@@ -12,6 +12,8 @@
 "no_results" = "Nema rezultata";
 "clipboard_detected" = "Otkriven sadržaj međuspremnika";
 "clipboard_tap_to_search" = "Dodirnite Traži za korištenje međuspremnika";
+"clipboard_prompt" = "Obavijest o međuspremniku";
+"clipboard_prompt_description" = "Prikaži prijedlog za pretraživanje na početnom zaslonu kada se otkrije novi sadržaj međuspremnika.";
 "region_china" = "Kina";
 "region_international" = "Međunarodni";
 "region_japan" = "Japan";
@@ -402,6 +404,8 @@
 "tab_duplicate" = "Duplicirana kartica";
 "tab_open_new" = "Otvori u novoj kartici";
 "popup_open_current_tab" = "Otvori u trenutnoj kartici";
+"browser_link_opening" = "Otvaranje poveznica";
+"browser_link_opening_website" = "Prema web-mjestu";
 "find_in_page" = "Pronađite na stranici";
 "desktop_mode" = "Radna površina";
 "mobile_mode" = "Mobilni način rada";
@@ -888,6 +892,8 @@
 "extension_blocked_sites" = "Blokirane stranice";
 "extension_diagnostics" = "Kompatibilnost";
 "extension_review_access" = "Odaberite dopuštenja i web-stranice kojima ovo proširenje može pristupiti.";
+"extension_run_in_private" = "Pokreni u privatnom pregledavanju";
+"extension_run_in_private_help" = "Kad je uključena, ekstenzija može pristupiti privatnim karticama u skladu sa svojim dopuštenjima.";
 "extension_limit_commands" = "Tipkovnički prečaci proširenja nisu dostupni na iOS-u.";
 "extension_limit_notifications" = "Obavijesti se mogu prikazivati, ali događaji klika i zatvaranja nisu podržani.";
 "extension_limit_offscreen" = "Dokumenti izvan zaslona podliježu ograničenjima iOS-a; neke značajke možda neće biti dostupne.";
@@ -900,3 +906,10 @@
 
 "privacy_clear_browsing_on_exit" = "Izbriši povijest pri izlasku";
 "privacy_clear_browsing_on_exit_desc" = "Izbriši posjećene stranice pri prelasku u pozadinu ili ponovnom pokretanju. Zadrži pojmove pretraživanja.";
+
+"website_history_title" = "Povijest pregledavanja";
+"web_video_history" = "Povijest reprodukcije";
+"web_video_history_clear_all" = "Izbriši svu povijest reprodukcije";
+"web_video_history_empty" = "Nema reproduciranih videozapisa";
+"web_video_history_open_original" = "Otvori izvornu stranicu";
+"web_video_history_record_inline" = "Bilježi reprodukciju izvan cijelog zaslona";

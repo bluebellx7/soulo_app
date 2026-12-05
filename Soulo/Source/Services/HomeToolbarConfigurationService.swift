@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 
 enum HomeToolbarAction: String, Codable, CaseIterable, Identifiable {
-    case none, downloads, files, bookmarks, history, wallpaper, refreshWallpaper, platforms, extensions, settings
+    case none, downloads, files, bookmarks, history, playbackHistory, wallpaper, refreshWallpaper, platforms, extensions, settings
     case newDownload, wifiTransfer, scanner, tabs, language, webAppearance, browserToolbar, homeToolbar
     case adBlock, privacy, backups, quickActions, urlSchemes, shake, feedback, version
     case search, newTab, privateBrowsing, shareApp, storage, more
@@ -16,6 +16,7 @@ enum HomeToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .files: "folder"
         case .bookmarks: "bookmark"
         case .history: "clock.arrow.circlepath"
+        case .playbackHistory: "play.rectangle"
         case .wallpaper: "photo"
         case .refreshWallpaper: "sparkles"
         case .search: "magnifyingglass"
@@ -71,6 +72,7 @@ enum HomeToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .files: ToolText.text("files")
         case .bookmarks: LanguageManager.shared.localizedString("bookmarks")
         case .history: LanguageManager.shared.localizedString("library_history_tab")
+        case .playbackHistory: LanguageManager.shared.localizedString("web_video_history")
         case .wallpaper: LanguageManager.shared.localizedString("settings_wallpaper")
         case .refreshWallpaper: LanguageManager.shared.localizedString("wallpaper_refresh")
         case .search: LanguageManager.shared.localizedString("search")

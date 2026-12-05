@@ -1,0 +1,35 @@
+{
+  "feature": "网页视频工具按钮临时长按拖动",
+  "version": "1.2.16",
+  "build": "61",
+  "implementation": {
+    "longPressMilliseconds": 450,
+    "positionLifetime": "当前文档内存；实际拖动后固定在所属文档视口，滚动不拉回，刷新还原；不写入存储",
+    "rendering": "拖动通过 requestAnimationFrame 合并更新，限制在可见视口内",
+    "interaction": "短按展开工具，拖动结束不触发误点击"
+  },
+  "verification": {
+    "buildForTesting": "passed",
+    "simulator": "iPhone 17 / iOS 26.2 (23C54)",
+    "appBundleIdentifier": "com.dkluge.Soulo.Acceptance",
+    "uiTest": "DeviceIntegrationUITests/testVideoToolsLongPressDragIsTemporaryAndResetsOnPageReload",
+    "result": "passed",
+    "durationSeconds": 24.797,
+    "assertions": [
+      "拖动前短按可展开和收起工具",
+      "真实长按拖动改变位置且不误展开",
+      "拖动后的按钮保持在视口内",
+      "拖动后短按仍可展开和收起，位置保持",
+      "刷新产生新文档请求并恢复初始位置",
+      "刷新后短按仍可用",
+      "整个按钮可拖到原视频框外，展开和收起后保持位置",
+      "原视频滚出视口后工具仍在临时位置，滚回后保持"
+    ],
+    "resultBundle": "/tmp/soulo-platform-drag-followup-20261117/tests-fixed.xcresult",
+    "screenshotsInspected": true,
+    "metadataLocales": 50,
+    "metadataExportCheck": "passed",
+    "localizationStrictCheck": "passed",
+    "limitations": "已验证主文档视频和 iOS 26.2 模拟器。独立 iframe 内的视频工具仍受所属 iframe 视口限制；未验证 iOS 27.2.1 真机。"
+  }
+}

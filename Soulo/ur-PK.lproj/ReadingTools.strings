@@ -157,6 +157,7 @@
 "manual_ad_footer" = "اس ڈیوائس پر قواعد محفوظ ہیں اور ایڈ بلاک اور سائٹ کی اجازت کی فہرست پر عمل کریں۔ کسی آئٹم کے اصول کو ہٹانے کے لیے اسے یہاں بحال کریں۔";
 "manual_ad_error" = "علاقے کو محفوظ نہیں کیا جا سکا۔ ہو سکتا ہے بدل گیا ہو۔ اسے دوبارہ نشان زد کرنے کی کوشش کریں۔";
 "extension_builtin_tools" = "بلٹ ان ٹولز";
+"extensions_reorder" = "ایکسٹینشنز کی ترتیب بدلیں";
 "reader_builtin_description" = "ویب صفحات پر اسکرپٹ کمانڈز سے ریڈر تک رسائی کے لیے آن کریں۔";
 "show_top_tab_bar" = "ٹاپ ٹیب بار دکھائیں۔";
 "top_tab_bar_hint" = "صرف اس وقت ظاہر ہوتا ہے جب ایک سے زیادہ ٹیب کھلے ہوں۔";
@@ -321,6 +322,7 @@
 "image_view_full" = "تصویر دیکھیں";
 "video_tools" = "ویڈیو ٹولز";
 "episodes" = "اقساط";
+"video_next_episode" = "اگلی قسط";
 "episodes_source" = "ماخذ";
 "episodes_ascending" = "صعودی";
 "episodes_descending" = "نزول";
@@ -370,6 +372,7 @@
 "torrent_select_none" = "سبھی کو غیر منتخب کریں۔";
 "torrent_peers" = "%d ساتھی";
 "torrent_peer_counts" = "منسلک %d/%d · سیڈز %d";
+"torrent_speed_hint" = "پیئرز کی تلاش کے دوران، سیڈز کم ہونے یا اپ لوڈ اور نیٹ ورک کی پابندیوں کی وجہ سے BT ڈاؤن لوڈ سست یا رک سکتا ہے۔";
 "torrent_duplicate" = "یہ ٹورینٹ پہلے سے ہی ڈاؤن لوڈز میں ہے۔";
 "torrent_task_limit" = "مزید کاموں کو شامل کرنے سے پہلے کچھ ڈاؤن لوڈ ریکارڈز کو ہٹا دیں۔";
 "torrent_save_error" = "کام کو محفوظ کرنے سے قاصر۔ دستیاب اسٹوریج چیک کریں اور دوبارہ کوشش کریں۔";
@@ -524,7 +527,11 @@
 "wallpaper_blur_amount" = "دھندلاپن کی شدت";
 
 "home_quick_search_guide" = "ہوم اسکرین پر تلاش کا لفظ درج کریں، پلیٹ فارم منتخب کریں، پھر کی بورڈ پر تلاش کا بٹن دبائیں۔";
-"auto_hide_platform_bar_hint" = "موجودہ پلیٹ فارم گروپ سے باہر کی سائٹس پر بار چھپ جاتی ہے۔ گروپ کے کسی پلیٹ فارم پر واپس آنے پر بار دوبارہ دکھائی دیتی ہے۔";
+"auto_hide_platform_bar_hint" = "“جہاں نہ چھپائیں” میں شامل نہ ہونے والی سائٹس پر بار چھپ جاتی ہے اور فہرست کی سائٹس پر دوبارہ دکھائی دیتی ہے۔";
+"platform_bar_never_hide_on" = "جہاں نہ چھپائیں";
+"platform_bar_search_engines" = "سرچ انجن";
+"platform_bar_add_domain" = "ڈومین شامل کریں";
+"platform_bar_domain_invalid" = "example.com جیسا درست ڈومین درج کریں۔";
 
 "ad_subscription_add" = "فلٹر فہرست شامل کریں";
 "ad_subscription_name" = "نام";
@@ -638,3 +645,5 @@
 "music_queue" = "پلے لسٹ";
 "music_previous_track" = "پچھلا گانا";
 "music_next_track" = "اگلا گانا";
+"video_skip_hls_ads" = "M3U8 میں درمیانی اشتہارات فلٹر کریں";
+"video_skip_hls_ads_desc" = "Soulo پلیئر میں شناخت شدہ اشتہاری وقفوں کو چھوڑ دیں۔";

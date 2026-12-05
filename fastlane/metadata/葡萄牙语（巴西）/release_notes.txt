@@ -1,2 +1,7 @@
-Corrigimos a troca de grupos na busca rápida da tela inicial e reduzimos as solicitações inesperadas para colar conteúdo em páginas da web.
-Toque em uma plataforma de busca na tela inicial para pesquisar na hora. Melhoramos os downloads de vídeos, a transição para tela cheia e a resposta da barra de endereço ao toque.
+Agora você pode limpar todo o histórico de reprodução de vídeos com um toque.
+
+Adicionamos o histórico de reprodução de vídeos. Continue assistindo de onde parou ou abra a página original. Melhoramos os títulos dos vídeos e os nomes dos arquivos baixados.
+
+Acompanhe o progresso dos downloads na Tela Bloqueada e na Dynamic Island. Corrigimos um erro que podia fechar o app ao exportar vídeos HLS grandes para MP4.
+
+Ao trocar de episódio, o episódio atual é pausado imediatamente e o player indica que o novo está carregando.
