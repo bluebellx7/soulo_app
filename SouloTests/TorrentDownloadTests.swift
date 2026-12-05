@@ -774,6 +774,38 @@ final class TorrentDownloadTests: XCTestCase {
     }
 
     @MainActor
+    func testMagnetsWaitingForMetadataLeaveRoomForSelectedDownloads() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+        let manager = DownloadManagerService(userDefaults: defaults, storageDirectory: root.appendingPathComponent("Downloads"))
+        let service = TorrentDownloadService(manager: manager, root: root.appendingPathComponent("Tasks"),
+            worker: ControlledTorrentEngine(), workChanged: {}, userStartedWork: {})
+        var lookups: [UUID] = []
+        for digit in ["a", "b", "c"] {
+            let hash = String(repeating: digit, count: 40)
+            let id = try await service.create(data: nil, magnet: "magnet:?xt=urn:btih:" + hash)
+            lookups.append(id)
+        }
+        let download = try await service.create(data: Data([1]), magnet: nil)
+        service.start(download)
+        do {
+            try await wait(5) { service.job(download)?.state == .downloading }
+            XCTAssertEqual(service.activeJobs.filter { $0.state == .metadata }.count, 2)
+            XCTAssertEqual(service.job(lookups[2])?.state, .queued)
+
+            service.pause(lookups[0])
+            try await wait(5) { service.job(lookups[2])?.state == .metadata }
+            XCTAssertEqual(service.job(download)?.state, .downloading)
+        } catch {
+            await service.suspendAll()
+            throw error
+        }
+        await service.suspendAll()
+    }
+
+    @MainActor
     func testResumeWaitsForBackgroundPauseToFinishForEveryJob() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let suite = UUID().uuidString

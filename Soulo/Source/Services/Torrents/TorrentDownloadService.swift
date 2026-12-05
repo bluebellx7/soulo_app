@@ -242,9 +242,18 @@ final class TorrentDownloadService: ObservableObject {
     }
     private func pump() {
         guard !suspended else { return }
-        let available = max(0, 3 - activeJobs.count)
-        let next = jobs.filter { $0.state == .queued }.prefix(available).map(\.id)
-        for id in next {
+        let active = activeJobs
+        let available = 3 - active.count
+        guard available > 0 else { return }
+        let queued = jobs.filter { $0.state == .queued }
+        let downloads = queued.lazy.filter { !$0.files.isEmpty }.prefix(available)
+        // Keep a slot available for selected files even when magnet lookups have no peers.
+        // qBittorrent also keeps slow transfers from blocking the queue when configured:
+        // https://github.com/qbittorrent/qBittorrent/blob/master/src/base/bittorrent/sessionimpl.cpp
+        let activeLookups = active.filter { $0.files.isEmpty }.count
+        let lookupSlots = min(available - downloads.count, max(0, 2 - activeLookups))
+        let lookups = queued.lazy.filter { $0.files.isEmpty }.prefix(lookupSlots)
+        for id in downloads.map(\.id) + lookups.map(\.id) {
             mutate(id) { $0.state = .starting }
             Task { await launch(id, metadataOnly: job(id)?.files.isEmpty ?? true) }
         }

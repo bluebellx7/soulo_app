@@ -24,7 +24,7 @@ Third-party license texts ship in `TorrentThirdPartyNotices.txt` and appear in t
 
 - Imported metadata is limited to 8 MiB and 5,000 files. Symbolic links and unsafe paths are rejected. Each task owns a separate destination directory.
 - Magnet acquisition uses upload mode and zero default file priority. It does not use `stop_when_ready`, which also stops the metadata acquisition state in libtorrent.
-- Swift owns user intent and queue state; all C++ calls run on one serial worker queue. At most three jobs resolve or download concurrently.
+- Swift owns user intent and queue state. All C++ calls run on one serial worker queue. Up to three jobs run concurrently, including at most two magnet metadata lookups, so selected downloads can start even when lookups are waiting for peers.
 - Resume files include metadata and file priorities, are written atomically, and survive app restarts. Invalid resume data falls back to original metadata and disk rechecking. Failed transfers keep their partial files.
 - Selection changes are asynchronous in libtorrent. Completion requires both the expected selected-file byte count and the verified completed byte count; an old zero-priority `is_finished` snapshot cannot finish a new selection.
 - Task expiration pauses native work and waits for resume writes before completing the system task. Older iOS releases save and pause when backgrounded. The app never promises uninterrupted execution after force quit, low-memory termination or system expiration.
