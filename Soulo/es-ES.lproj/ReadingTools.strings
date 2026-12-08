@@ -50,8 +50,13 @@
 "media_unavailable" = "Este medio no se pudo reproducir. Verifique la conexión, el inicio de sesión y el formato multimedia.";
 "media_rate_unavailable" = "Este medio admite reproducción de hasta 2× en este dispositivo.";
 "wifi_transfer" = "Wi-Fi transferencia";
-"wifi_hint" = "Conecte su computadora al mismo Wi-Fi y abra la dirección a continuación. Mantenga esta página abierta. La sesión caduca después de 15 minutos.";
-"pairing_code" = "Código de emparejamiento · válido para esta sesión";
+"wifi_hint" = "Conecte su computadora al mismo Wi-Fi y abra la dirección a continuación.";
+"wifi_session_duration" = "Duración de la sesión";
+"pairing_code" = "Código de emparejamiento";
+"wifi_random_pairing_code" = "Código aleatorio cada vez";
+"wifi_share_album" = "Compartir fotos";
+"wifi_share_entire_library" = "Compartir toda la fototeca";
+"wifi_share_library_hint" = "Los dispositivos de la misma red Wi-Fi pueden ver las fotos y los vídeos autorizados desde la dirección de transferencia.";
 "start_transfer" = "Iniciar transferencia";
 "wifi_required" = "Conéctese primero a Wi-Fi.";
 "transfer_expired" = "La sesión expiró. Comience de nuevo para obtener un nuevo código.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Nombre de la carpeta";
 "favorites_parent" = "Volver a la carpeta principal";
 "favorites_remove_folder" = "¿Eliminar carpeta?";
-"favorites_remove_note" = "Los marcadores y subcarpetas se moverán a la carpeta principal. No se eliminará ningún marcador.";
+"favorites_remove_note" = "Mueve los marcadores y las subcarpetas al nivel superior o elimínalos junto con esta carpeta.";
+"favorites_keep_contents" = "Conservar contenido";
+"favorites_delete_contents" = "Eliminar con contenido";
 "favorites_empty" = "Guarde una página, cree una carpeta o importe marcadores desde el menú de arriba.";
 "favorites_format" = "Importe un archivo de marcadores HTML exportado por Chrome, Edge u otro navegador. Se conserva la estructura de carpetas. Las exportaciones utilizan el mismo formato HTML.";
 "favorites_processing" = "Organizando marcadores…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Sistema";
 "media_airplay_mirroring_hint" = "Este formato no se puede enviar directamente con el reproductor del sistema. Abra Control Center, elija Screen Mirroring y luego seleccione su televisor o Mac.";
 "userscript_check_updates" = "Consultar actualizaciones";
+"extensions_auto_update" = "Actualizar extensiones automáticamente";
 "userscript_update_no_url" = "No se proporciona ninguna dirección de actualización. Importe un archivo de script más nuevo para actualizarlo.";
 "userscript_update_manual_hint" = "Abrir Instalados comprueba hasta 4 scripts por visita, cada uno una vez cada 24 horas. Se pausa en navegación privada, bajo consumo o con mucho calor. Las actualizaciones requieren revisión.";
 "userscript_update_latest" = "actualizado";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Exportar MP4";
 "video_export_failed" = "No se pudo exportar este vídeo como MP4. Se ha conservado el archivo original.";
+"video_export_converting" = "Convirtiendo vídeo";
+"video_export_encoding" = "Codificando vídeo";
+"video_export_writing" = "Guardando MP4";
+"video_export_busy" = "El vídeo se está exportando. Cancela primero la exportación.";
+"video_export_review" = "Por revisar";
+"video_export_playable_copy" = "Se ha guardado una copia reproducible. Comprueba la duración y el audio.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gestos con dos dedos";
 "gesture_hint" = "Mueve dos dedos juntos hacia los lados. La indicación sigue los dedos; vuelve atrás para cancelar. La navegación con un dedo y el zoom con pellizco siguen disponibles.";
 "gesture_swipe_right" = "Deslizar a la derecha";
+"gesture_address_bar_swipe_up" = "Deslizar hacia arriba desde la barra de direcciones";
 "gesture_swipe_left" = "Deslizar a la izquierda";
 "gesture_show_toolbar" = "Mostrar barra de herramientas";
 "gesture_quick_menu" = "Menú rápido";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Cristal esmerilado";
 "wallpaper_blur_amount" = "Intensidad del desenfoque";
+"wallpaper_grain_amount" = "Intensidad del grano";
 
 "home_quick_search_guide" = "Escribe una palabra clave en la pantalla de inicio, elige una plataforma y pulsa Buscar en el teclado.";
 "auto_hide_platform_bar_hint" = "Oculta la barra en los sitios que no están en «No ocultar en» y la muestra de nuevo en los de la lista.";

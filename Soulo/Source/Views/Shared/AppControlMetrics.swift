@@ -82,6 +82,7 @@ struct HomePressButtonStyle: ButtonStyle {
 struct CompactActionButtonStyle: ButtonStyle {
     var prominent = false
     var fillsHeight = false
+    var horizontalPadding: CGFloat = 12
     @ScaledMetric(relativeTo: .body) private var labelSize: CGFloat = 15
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
@@ -89,7 +90,7 @@ struct CompactActionButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: labelSize, weight: .semibold))
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, horizontalPadding)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
             .frame(minHeight: AppControlMetrics.actionHeight)
@@ -103,6 +104,18 @@ struct CompactActionButtonStyle: ButtonStyle {
             .overlay { if !prominent { Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) } }
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
             .contentShape(Capsule())
+    }
+}
+
+extension View {
+    func pageActionFooter() -> some View {
+        padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
+            .background(.regularMaterial)
+            .overlay(alignment: .top) { Divider().opacity(0.65) }
     }
 }
 
@@ -121,18 +134,29 @@ struct CompactIconLabel: View {
     }
 }
 
-/// Equal columns when labels fit; stacked actions for narrow screens and large text.
+/// Equal columns when possible, with more room for longer labels before stacking.
 struct AdaptiveActionRow: Layout {
     var spacing: CGFloat = 12
-    @Environment(\.layoutDirection) private var layoutDirection
 
     private func measurement(width: CGFloat?, subviews: Subviews) -> (width: CGFloat, stacked: Bool, sizes: [CGSize]) {
-        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        let idealWidths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let idealWidth = idealWidths.reduce(0, +)
         let totalSpacing = spacing * CGFloat(max(0, subviews.count - 1))
-        let available = max(0, width ?? (ideal.map(\.width).reduce(0, +) + totalSpacing))
-        let stacked = (ideal.map(\.width).max() ?? 0) * CGFloat(subviews.count) + totalSpacing > available + 0.5
-        let column = stacked ? available : max(0, (available - totalSpacing) / CGFloat(max(1, subviews.count)))
-        return (available, stacked, subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)) })
+        let available = max(0, width ?? idealWidth + totalSpacing)
+        let count = CGFloat(max(1, subviews.count))
+        let columnsWidth = max(0, available - totalSpacing)
+        let equalColumn = columnsWidth / count
+        let usesEqualColumns = (idealWidths.max() ?? 0) <= equalColumn + 0.5
+        let stacked = idealWidth > columnsWidth + 0.5
+        let extra = max(0, (columnsWidth - idealWidth) / count)
+        let sizes = zip(subviews, idealWidths).map { view, ideal in
+            let column: CGFloat
+            if stacked { column = available }
+            else if usesEqualColumns { column = equalColumn }
+            else { column = ideal + extra }
+            return view.sizeThatFits(ProposedViewSize(width: column, height: nil))
+        }
+        return (available, stacked, sizes)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -148,9 +172,9 @@ struct AdaptiveActionRow: Layout {
         var origin = bounds.origin
         for (index, view) in subviews.enumerated() {
             let size = CGSize(width: m.sizes[index].width, height: m.stacked ? m.sizes[index].height : bounds.height)
-            let x = !m.stacked && layoutDirection == .rightToLeft
-                ? bounds.maxX - (origin.x - bounds.minX) - size.width : origin.x
-            view.place(at: CGPoint(x: x, y: origin.y), anchor: .topLeading, proposal: ProposedViewSize(size))
+            // SwiftUI mirrors these positions in right-to-left layouts.
+            // https://developer.apple.com/documentation/swiftui/layoutsubviews/layoutdirection
+            view.place(at: origin, anchor: .topLeading, proposal: ProposedViewSize(size))
             if m.stacked { origin.y += size.height + spacing } else { origin.x += size.width + spacing }
         }
     }
@@ -164,7 +188,6 @@ enum CaptureActionLayout {
 /// Rows share a height so wrapping does not produce uneven button backgrounds.
 struct AdaptiveIconActionGrid: Layout {
     var spacing: CGFloat = 8
-    @Environment(\.layoutDirection) private var layoutDirection
 
     private func measurement(width: CGFloat?, subviews: Subviews) -> (CGFloat, Int, CGFloat, [CGFloat]) {
         let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
@@ -187,7 +210,7 @@ struct AdaptiveIconActionGrid: Layout {
         let (_, columns, width, heights) = measurement(width: bounds.width, subviews: subviews)
         for (index, view) in subviews.enumerated() {
             let row = index / columns
-            let column = layoutDirection == .rightToLeft ? columns - 1 - index % columns : index % columns
+            let column = index % columns
             let y = heights.prefix(row).reduce(0, +) + spacing * CGFloat(row)
             view.place(at: CGPoint(x: bounds.minX + CGFloat(column) * (width + spacing), y: bounds.minY + y),
                        anchor: .topLeading, proposal: .init(width: width, height: heights[row]))

@@ -95,7 +95,8 @@ final class NativeInputUITests: XCTestCase {
         tapBlankBesideContent(app)
         app.buttons["library.section.bookmarks"].tap()
         app.buttons["favorites.manage"].tap()
-        XCTAssertTrue(app.buttons["Reading list"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["New Folder"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Reading list"].exists)
         XCTAssertFalse(app.buttons["Show duplicates"].exists)
         capture(app, name: "compact-search-and-bookmark-menu")
     }

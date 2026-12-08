@@ -1,86 +1,112 @@
 import SwiftUI
 
-/// Beautiful frosted-glass dropdown showing live search suggestions.
-/// Designed to match the app's dark wallpaper background.
 struct SearchAutocompleteView: View {
-    let suggestions: [String]
+    struct Item: Identifiable, Equatable {
+        let term: String
+        let isHistory: Bool
+        var id: String { term.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
+
+        static func results(query: String, history: [String], suggestions: [String], limit: Int) -> [Item] {
+            let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchingHistory = search.isEmpty ? history : history.filter { $0.localizedStandardContains(search) }
+            let local = matchingHistory.map { Item(term: $0, isHistory: true) }
+            let remote = search.isEmpty ? [] : suggestions.map { Item(term: $0, isHistory: false) }
+            var seen = Set<String>()
+            return Array((local + remote).filter { !$0.term.isEmpty && seen.insert($0.id).inserted }.prefix(limit))
+        }
+    }
+
+    static let rowHeight: CGFloat = 44
+    let items: [Item]
     let query: String
-    /// Match the controls to the wallpaper behind the panel.
-    var darkVariant: Bool = true
+    let darkVariant: Bool
+    var embedded = false
     var onSelect: (String) -> Void
-    /// Called when user wants to fill the input without searching.
-    var onFill: (String) -> Void
+    var onFill: ((String) -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(suggestions.enumerated()), id: \.offset) { index, suggestion in
-                row(suggestion: suggestion, index: index)
-                if index < suggestions.count - 1 {
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(LanguageManager.shared.localizedString("recent_searches"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(iconColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 11)
+                    .padding(.bottom, 3)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            ForEach(items) { item in
+                row(item)
+                if item.id != items.last?.id {
                     Divider()
                         .background(dividerColor)
-                        .padding(.leading, 40)
+                        .padding(.leading, 42)
                 }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, darkVariant ? .dark : .light)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(borderColor, lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(darkVariant ? 0.3 : 0.08), radius: 16, y: 6)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background {
+            if !embedded {
+                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                shape.fill(.regularMaterial)
+                    .environment(\.colorScheme, darkVariant ? .dark : .light)
+                    .overlay { shape.strokeBorder(borderColor, lineWidth: 0.5) }
+                    .shadow(color: .black.opacity(darkVariant ? 0.24 : 0.10), radius: 14, y: 5)
+            }
+        }
     }
 
     // MARK: - Row
 
-    private func row(suggestion: String, index: Int) -> some View {
+    private func row(_ item: Item) -> some View {
         HStack(spacing: 0) {
             Button {
                 HapticsManager.light()
-                onSelect(suggestion)
+                onSelect(item.term)
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
+                    Image(systemName: item.isHistory ? "clock.arrow.circlepath" : "magnifyingglass")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(iconColor)
                         .frame(width: 20)
                         .accessibilityHidden(true)
 
-                    highlightedText(suggestion)
+                    highlightedText(item.term)
 
                     Spacer(minLength: 4)
+                    if embedded {
+                        Image(systemName: "arrow.turn.up.left")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(iconColor)
+                            .accessibilityHidden(true)
+                    }
                 }
-                .padding(.leading, 12)
-                .padding(.vertical, 11)
+                .padding(.horizontal, 12)
+                .frame(minHeight: Self.rowHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(HomePressButtonStyle(scale: 0.98, enabled: darkVariant))
-            .accessibilityLabel(suggestion)
+            .accessibilityLabel(item.isHistory ? AppAccessibility.formatted("accessibility_recent_search", item.term) : item.term)
             .accessibilityHint(
-                LanguageManager.shared.localizedString("accessibility_search_suggestion_hint")
+                LanguageManager.shared.localizedString(embedded ? "accessibility_fill_search_hint" : "accessibility_search_suggestion_hint")
             )
+            .accessibilityIdentifier(item.isHistory ? "home.search.history-item" : "home.search.suggestion-item")
 
-            Button {
-                HapticsManager.light()
-                onFill(suggestion)
-            } label: {
-                Image(systemName: "arrow.up.left")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(iconColor)
-                    .frame(width: 36, height: 42)
-                    .contentShape(Rectangle())
+            if let onFill {
+                Button {
+                    HapticsManager.light()
+                    onFill(item.term)
+                } label: {
+                    Image(systemName: "arrow.up.left")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(iconColor)
+                        .frame(width: Self.rowHeight, height: Self.rowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(HomePressButtonStyle(enabled: darkVariant))
+                .accessibilityLabel(AppAccessibility.formatted("accessibility_fill_search", item.term))
+                .accessibilityHint(LanguageManager.shared.localizedString("accessibility_fill_search_hint"))
             }
-            .buttonStyle(HomePressButtonStyle(enabled: darkVariant))
-            .accessibilityLabel(
-                AppAccessibility.formatted("accessibility_fill_search", suggestion)
-            )
-            .accessibilityHint(
-                LanguageManager.shared.localizedString("accessibility_fill_search_hint")
-            )
         }
     }
 

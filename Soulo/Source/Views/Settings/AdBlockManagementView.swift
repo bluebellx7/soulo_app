@@ -116,7 +116,7 @@ struct AdBlockManagementView: View {
         .modifier(ProtectionPageTitle(embedded: embedded, title: LanguageManager.shared.localizedString("ad_block_management")))
         .toolbar {
             if showsDoneButton {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     AdBlockDoneButton()
                 }
             }
@@ -783,7 +783,7 @@ private struct ManualAdRulesView: View {
                 .navigationTitle(ToolText.text("manual_ad_details"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    ToolbarItem(placement: .navigationBarLeading) {
                         Button(LanguageManager.shared.localizedString("done")) { selectedRule = nil }
                     }
                 }

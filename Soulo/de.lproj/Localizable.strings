@@ -262,7 +262,7 @@
 /* External URL */
 "open_external_title" = "Externe App öffnen?";
 "open_external_failed" = "Externe App kann nicht geöffnet werden";
-"safari_compatibility_mode" = "Safari-Kompatibilitätsmodus";
+"safari_compatibility_mode" = "Safari-Modus";
 "open_in_default_browser" = "Im Standardbrowser öffnen";
 "open_external_message" = "Dieser Link öffnet eine andere App. Möchten Sie fortfahren?";
 
@@ -430,10 +430,15 @@ Erzahlen Sie uns:
 "tab_tabs" = "Tabs";
 "tab_close" = "Tab schließen";
 "tab_close_others" = "Andere Tabs schließen";
+"tab_pin_one" = "Tab anheften";
+"tab_unpin_one" = "Tab lösen";
+"tab_pinned_tabs" = "Angeheftete Tabs";
+"tab_unpinned_tabs" = "Andere Tabs";
 "tab_close_all" = "Alle Tabs schließen";
 "tab_no_tabs" = "Keine Tabs";
 "tab_duplicate" = "Tab duplizieren";
 "tab_open_new" = "In neuem Tab öffnen";
+"tab_open_background" = "In Hintergrundtab öffnen";
 "popup_open_current_tab" = "Im aktuellen Tab öffnen";
 "browser_link_opening" = "Links öffnen";
 "browser_link_opening_website" = "Nach Website-Vorgabe";

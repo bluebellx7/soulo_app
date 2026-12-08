@@ -1,30 +1,1050 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'"><title>Soulo · Wi-Fi Transfer</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; form-action 'self'; frame-src 'self'; base-uri 'none'"><title>Soulo · Wi-Fi Transfer</title><link rel="icon" type="image/png" sizes="64x64" href="/soulo-logo.png?v=2">
 <style>
-:root{color-scheme:light;--ink:#213b34;--muted:#738078;--paper:#f5f6f1;--line:#dde3d9;--green:#315f4c}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "Avenir Next","PingFang SC",sans-serif}main{max-width:1060px;margin:auto;padding:40px 40px 70px}header{display:flex;justify-content:space-between;align-items:center;padding-bottom:28px;border-bottom:1px solid var(--line)}.brand{font-size:24px;font-weight:800;letter-spacing:-1px}.eyebrow{font-size:11px;letter-spacing:2px;color:var(--muted)}.hero{display:grid;grid-template-columns:1fr 360px;gap:70px;align-items:center;padding:72px 0 48px}h1{font-family:"Iowan Old Style","Songti SC",Georgia,serif;font-size:clamp(32px,4.5vw,50px);line-height:1.3;letter-spacing:-1px;margin:16px 0}p{color:var(--muted);margin:12px 0}h2{font-size:18px;font-weight:600;margin:0 0 6px}.connection{background:#fff;padding:26px;border:1px solid var(--line);border-radius:22px;box-shadow:0 12px 40px #213b3405}.connection p{font-size:13px;margin:0 0 20px}.pair-controls button,.pair-controls input{height:52px}.pair-controls{display:flex;gap:12px;align-items:center}button,input{font:inherit;border-radius:12px;border:1px solid var(--line);min-height:44px}button{padding:10px 18px;background:var(--green);color:#fff;cursor:pointer;white-space:nowrap}button:disabled{opacity:.5;cursor:default}input#code{min-width:0;width:100%;padding:10px 12px;background:var(--paper);font-size:20px;letter-spacing:4px;text-align:center;color:var(--ink)}button:focus-visible,input:focus-visible,a:focus-visible,.choose:focus-within{outline:2px solid var(--green);outline-offset:4px}.quiet{background:transparent;color:var(--ink)}.connection-state{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:18px}.dot{width:7px;height:7px;background:#b1baad;border-radius:50%}.connected .dot{background:#588464}#workspace{border-top:1px solid var(--line);padding-top:30px}.work-grid{display:grid;grid-template-columns:300px 1fr;gap:32px;align-items:start}#drop{padding:28px 22px;border:1px dashed #aab8a5;border-radius:20px;text-align:center;background:#edf0e7}#drop.over{background:#dce6d5;border-color:var(--green)}.upload-mark{width:46px;height:46px;margin:0 auto 14px;border-radius:14px;background:#fff;display:grid;place-items:center;font-size:24px;color:var(--green)}#dropLabel{font-size:17px;font-weight:600;color:var(--ink)}.choose{position:relative;display:inline-block;background:var(--green);color:#fff;padding:10px 20px;border-radius:12px;cursor:pointer;margin:8px 0}input[type=file]{position:absolute;width:100%;height:100%;opacity:0;inset:0;cursor:pointer}small{font-size:12px;color:var(--muted)}#limit{display:block;margin-top:12px;line-height:1.7}progress{width:100%;height:5px;accent-color:var(--green);display:block;margin-top:18px}#cancel{font-size:12px;min-height:44px;margin:6px 0 0;border:0}.list-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 0 12px;border-bottom:1px solid var(--line)}.list-header h2{margin:0}#refresh{font-size:12px;padding:8px 14px}ul{padding:0;margin:0;list-style:none}li{display:flex;gap:14px;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}.file-icon{flex-shrink:0;width:38px;height:44px;background:#e8ece2;border:1px solid #d8dfd2;border-radius:7px;display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--green)}.file-icon svg{width:22px;height:26px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.file-icon.image{background:#f1e6da;color:#997043;border-color:#e6d8c9}.file-icon.video,.file-icon.audio{background:#e7e8f0;color:#666a8d;border-color:#d9dbe7}.file-icon.archive{background:#e6e5dc;color:#827547;border-color:#d9d8cc}.file-text{min-width:0;flex:1}.file-text a{color:var(--ink);text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.45}.file-text a:hover{text-decoration:underline}.download{display:grid;place-items:center;flex-shrink:0;width:44px;height:44px;color:var(--green);text-decoration:none;border-radius:50%;font-size:20px}.download:hover{background:#e8ece2}.empty{padding:36px 0;color:var(--muted);font-size:14px}#status{min-height:30px;white-space:pre-wrap;font-size:13px;color:var(--green);margin:20px 0 0}footer{margin-top:44px;border-top:1px solid var(--line);padding-top:18px;display:flex;justify-content:space-between;gap:20px;font-size:11px;color:var(--muted)}.hidden{display:none!important}body.connected .hero{padding:36px 0}body.connected .hero h1{font-size:32px}body.connected .connection{box-shadow:none}body.connected #intro{margin-bottom:0}
-@media(max-width:800px){main{padding:24px}.hero{gap:28px;grid-template-columns:1fr;padding:36px 0}.connection{max-width:460px;width:100%}.work-grid{grid-template-columns:1fr}#drop{padding:24px}.hero h1{letter-spacing:0}footer{flex-wrap:wrap}}
-@media(max-width:400px){.pair-controls{flex-direction:column;align-items:stretch}.pair-controls button{width:100%}}
-@media(prefers-reduced-motion:no-preference){.hero{animation:arrive .45s ease-out}@keyframes arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}}
+:root{color-scheme:light;--ink:#1d2435;--muted:#626b7b;--paper:#fff;--line:#e7e9ef;--accent:#5144d8;--selection:#eeecff;--canvas:#edeff4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.55 "Avenir Next","PingFang SC",sans-serif}
+main{display:flex;flex-direction:column;max-width:1320px;width:calc(100% - 56px);min-height:min(650px,calc(100dvh - 56px));margin:28px auto;background:var(--paper);border:1px solid var(--line);border-radius:22px;box-shadow:0 16px 46px #19223b0d}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700;letter-spacing:-.6px}
+.brand img{width:36px;height:36px;display:block;border-radius:8px}
+.header-title{margin:0;padding-left:14px;margin-left:4px;border-left:1px solid var(--line);font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
+h2{font-size:20px;font-weight:650;line-height:1.3;margin:0}
+p{color:var(--muted);margin:0}
+.connection{max-width:440px;margin:clamp(36px,11vh,110px) auto;padding:26px;border:1px solid var(--line);border-radius:16px;background:#fafafe}
+.connection p{margin:10px 0 20px}
+.pair-controls{display:flex;gap:10px;align-items:center}
+button,input{font:inherit;border-radius:9px;border:1px solid var(--line);min-height:42px}
+button{padding:9px 13px;background:var(--accent);color:#fff;cursor:pointer;white-space:nowrap}
+button:disabled{opacity:.48;cursor:default}
+input#code{min-width:0;width:100%;padding:9px 12px;background:white;font-size:19px;letter-spacing:4px;text-align:center;color:var(--ink)}
+button:focus-visible,input:focus-visible,a:focus-visible,.choose:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+.quiet{background:white;color:var(--ink)}
+.quiet:hover{background:#f6f5ff;color:var(--accent)}
+.connection-state{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+.dot{width:7px;height:7px;flex:none;background:#a1a7b5;border-radius:50%}
+.connected .dot{background:var(--accent)}
+#workspace{display:grid;flex:1;grid-template-columns:170px minmax(0,1fr);min-height:520px}
+#workspace>div{grid-column:2;grid-row:1;padding:24px;min-width:0}
+.work-grid{display:grid;grid-template-columns:minmax(0,1fr) 246px;gap:24px;align-items:start}
+#drop{grid-column:2;grid-row:1;padding:22px 14px;border:1px dashed #c9c9e8;border-radius:14px;text-align:center;background:#fafaff}
+#drop.over{background:var(--selection);border-color:var(--accent)}
+.upload-mark{width:40px;height:40px;margin:0 auto 12px;border-radius:11px;background:var(--selection);display:grid;place-items:center;color:var(--accent)}
+.upload-mark svg,.workspace-navigation svg,.download svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#dropLabel{font-weight:600;color:var(--ink);margin-bottom:14px}
+.choose{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:42px;background:var(--accent);color:#fff;padding:8px 12px;border-radius:9px;cursor:pointer}
+input[type=file]{position:absolute;width:100%;height:100%;opacity:0;inset:0;cursor:pointer}
+small{font-size:12px;color:var(--muted)}
+#limit{display:block;margin-top:13px}
+progress{width:100%;height:5px;accent-color:var(--accent);display:block;margin-top:16px}
+#cancel{font-size:12px;margin-top:6px;border:0}
+.list-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:0 0 14px;border-bottom:1px solid var(--line)}
+.list-header h2{overflow-wrap:anywhere}
+ul{padding:0;margin:0;list-style:none}
+li{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.file-icon{flex-shrink:0;width:38px;height:38px;background:#f1effd;border:1px solid #e8e4f9;border-radius:8px;display:grid;place-items:center;color:#5c50b3}
+.file-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.file-icon.folder{background:#fff1da;border-color:#f6e5c7;color:#956a23}
+.file-icon.image{background:#fbece7;border-color:#f3ddd4;color:#925c49}
+.file-icon.video,.file-icon.audio{background:#eeeafd;border-color:#e4def8;color:#6952ad}
+.file-icon.archive{background:#edf1fa;border-color:#e2e8f5;color:#4c5e9d}
+.file-text{min-width:0;flex:1}
+.file-text a{color:var(--ink);text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.4}
+.file-text a:hover{text-decoration:underline}
+.download{display:grid;place-items:center;flex-shrink:0;width:42px;height:42px;color:var(--accent);text-decoration:none;border-radius:9px}
+.download:hover{background:var(--selection)}
+.empty{padding:26px 0;color:var(--muted)}
+#status{padding:9px 22px;white-space:pre-wrap;font-size:13px;color:var(--ink);background:#f7f6ff;border-bottom:1px solid var(--line)}
+#status:empty{display:none}
+.hidden{display:none!important}
+@media(max-width:1040px){.work-grid{gap:16px;grid-template-columns:minmax(0,1fr) 195px}}
+@media(max-width:920px){.work-grid{grid-template-columns:minmax(0,1fr)}#drop{grid-column:auto;grid-row:auto}}
+@media(max-width:680px){main{width:100%;margin:0;min-height:100dvh;border:0;border-radius:0}header{padding:12px 14px}.brand{font-size:18px}.header-title{padding-left:8px;margin-left:0;font-size:12px}.connection-state{font-size:12px}#workspace{display:block}#workspace>div{padding:16px 14px}.connection{margin:44px 14px;padding:20px}}
+.batch-header-actions,.batch-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.batch-header-actions{justify-content:flex-end}
+.batch-controls{padding:10px 0;border-bottom:1px solid var(--line)}
+.batch-controls .batch-count{margin-inline:auto 0;color:var(--muted);font-size:13px}
+.batch-controls .batch-button{padding:8px 12px;min-height:40px}
+.batch-controls .batch-button:disabled{opacity:.48;cursor:default}
+.batch-check{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
+.batch-selecting #list li{grid-template-columns:24px auto minmax(0,1fr) auto;gap:10px}
+.batch-selecting #list li .file-text{min-width:0}
+.batch-frame{display:none}
+.upload-choices{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px}
+.upload-choices .folder-choice{color:var(--accent);background:white;border:1px solid var(--line)}
+.workspace-navigation{grid-column:1;grid-row:1;display:flex;flex-direction:column;gap:4px;padding:16px 10px;border-right:1px solid var(--line);background:#fafbfe;border-bottom-left-radius:22px}
+.workspace-navigation button{display:flex;align-items:center;gap:9px;min-height:43px;padding:8px 11px;border:0;background:transparent;color:var(--muted);text-align:left}
+.workspace-navigation button:hover{background:#f3f2fa}
+.workspace-navigation button[aria-pressed=true]{background:var(--selection);color:var(--accent);font-weight:650}
+@media(max-width:680px){.workspace-navigation{display:flex;flex-direction:row;border-right:0;border-bottom:1px solid var(--line);border-radius:0;padding:7px 10px}.workspace-navigation button{flex:1;justify-content:center;gap:6px;padding:8px 6px}}
+.bookmark-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.bookmark-path{min-width:0;flex:1 1 260px}
+#bookmarkPath{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;list-style:none;margin:0;padding:0}
+#bookmarkPath li{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;padding:0;border:0;overflow-wrap:anywhere}
+#bookmarkPath button{padding:5px 0;border:0;background:transparent;color:var(--accent);font:inherit;min-width:0;overflow-wrap:anywhere}
+#bookmarkPath button:hover{text-decoration:underline}
+#bookmarkPath [aria-current]{font-weight:700}
+.bookmark-divider{color:var(--muted)}
+.bookmark-controls{display:flex;align-items:center;gap:8px;flex:0 1 285px;min-width:0}
+#bookmarkSearch{flex:1;min-width:0;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);font:inherit}
+#bookmarkRefresh{flex:none}
+@media(max-width:540px){.bookmark-controls{flex-basis:100%}}
+#bookmarkList{list-style:none;padding:0;margin:0}
+#bookmarkList li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+#bookmarkList small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bookmarkList .file-icon{position:relative;overflow:hidden}
+#bookmarkList .bookmark-icon{position:absolute;inset:0;opacity:0;display:block;width:100%;height:100%;padding:5px;object-fit:contain;background:#fff}
+#bookmarkList .bookmark-folder{display:block;padding:0;min-height:32px;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left}
+#bookmarkList .bookmark-icon.loaded{opacity:1}
+.bookmark-mark{color:var(--accent)}
+#photoMore{margin-top:12px}
+#photoList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(130px,100%),1fr));gap:5px;margin:16px 0 0}
+.photo-tile{display:block;min-width:0;padding:0;border:0}
+.photo-tile button{position:relative;display:grid;place-items:center;overflow:hidden;width:100%;aspect-ratio:1;padding:0;background:#f0f1f7;border:0;border-radius:7px;cursor:zoom-in}
+.photo-tile button:focus-visible{z-index:1;outline-offset:-3px}
+.photo-tile svg{width:26px;fill:none;stroke:var(--accent);stroke-width:1.5}
+.photo-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+.photo-tile img.loaded{opacity:1}
+.photo-video,.photo-check{position:absolute;display:grid;place-items:center;background:#182037b8;color:#fff}
+.photo-video{bottom:6px;right:6px;grid-auto-flow:column;gap:4px;padding:2px 5px;border-radius:5px;font-size:11px;font-variant-numeric:tabular-nums}
+.photo-video svg,.photo-check svg{width:13px;stroke:currentColor;stroke-width:2}
+.photo-check{display:none;top:6px;right:6px;width:23px;height:23px;border:1.5px solid #fff;border-radius:50%}
+.photo-check svg{visibility:hidden}
+.batch-selecting .photo-tile button{cursor:pointer}
+.batch-selecting .photo-check{display:grid}
+.photo-tile button[aria-pressed=true] .photo-check{background:var(--accent)}
+.photo-tile button[aria-pressed=true] .photo-check svg{visibility:visible}
+.photo-tile button[aria-pressed=true]::after{content:'';position:absolute;inset:0;border:3px solid var(--accent);border-radius:inherit;pointer-events:none}
+@media(max-width:540px){#photoList{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}.photo-tile button{border-radius:5px}.photo-video{bottom:3px;right:3px}.photo-check{top:4px;right:4px;width:19px;height:19px}}
+#photoDialog{width:min(1100px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);padding:0;border:1px solid #ffffff26;border-radius:16px;background:#1d2231;color:white}
+#photoDialog::backdrop{background:#111524d9}
+body:has(#photoDialog[open]){overflow:hidden}
+.photo-dialog-header{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 16px;border-bottom:1px solid #ffffff26}
+.photo-dialog-header h2{margin:0;flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.photo-dialog-header a,.photo-dialog-header button{display:grid;place-items:center;min-height:42px;padding:6px 12px;border:0;border-radius:9px;background:#ffffff14;color:#fff;text-decoration:none}
+.photo-dialog-header button{width:42px;padding:0;font-size:24px;line-height:1}
+.photo-dialog-header :is(a,button):focus-visible{outline-color:#fff;outline-offset:2px}
+.photo-dialog-media{display:grid;place-items:center;min-height:120px;height:min(75dvh,800px);background:#11141f}
+.photo-dialog-media img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+.photo-dialog-media p{margin:0;padding:16px;color:#dce0ee;text-align:center}
+#connectionTime{font-variant-numeric:tabular-nums;white-space:nowrap}
+.transfer-panel{padding:12px 22px;border-bottom:1px solid var(--line);background:#fafbfe}
+.transfer-panel summary{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:650}
+.transfer-panel summary::before{content:'›';font-size:18px;color:var(--accent)}
+.transfer-panel[open] summary::before{transform:rotate(90deg)}
+.transfer-panel summary small{margin-inline-start:auto;font-weight:500}
+.transfer-list{max-height:40vh;overflow:auto;margin-top:6px}
+.transfer-list li{min-height:52px;justify-content:space-between;gap:10px;padding:8px 0}
+.transfer-list li:last-child{border-bottom:0}
+.transfer-list strong{font-size:13px;font-weight:600;display:block;overflow-wrap:anywhere}
+.transfer-list small{display:block}
+.transfer-list progress{margin-top:5px}
+.transfer-info{flex:1;min-width:0}
+.transfer-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.transfer-actions button{font-size:12px;min-height:36px;padding:6px 9px}
 </style></head><body><main>
-<header><strong class="brand">Soulo</strong><span class="eyebrow">LOCAL TRANSFER</span></header>
-<div class="hero"><div><span class="eyebrow" id="eyebrow">A SMALLER DISTANCE</span><h1 id="title">Your files.<br>A little closer.</h1><p id="intro">From your computer to your phone.<br>Directly, on the same Wi-Fi.</p></div>
-<div class="connection"><h2 id="pairTitle">Connect to your phone</h2><p id="pairHint">Keep Soulo open and enter its six-digit code.</p><form id="pair"><label class="hidden" for="code">Pairing code</label><div class="pair-controls"><input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required aria-label="Pairing code" placeholder="000000" autocomplete="off"><button id="pairButton">Connect</button></div></form><div class="connection-state"><span class="dot"></span><span id="connectionLabel">Waiting to connect</span></div></div></div>
-<section id="workspace" class="hidden"><div class="work-grid"><div id="drop"><div class="upload-mark" aria-hidden="true">↑</div><p id="dropLabel">Drop your files here</p><label class="choose"><span id="chooseLabel">Choose files</span><input id="files" type="file" multiple aria-label="Choose files"></label><small id="limit">Up to 512 MB per file. Rename duplicates before uploading.</small><progress class="hidden" id="progress" max="100" value="0" aria-label="Upload progress"></progress><button class="quiet hidden" id="cancel">Cancel upload</button></div><div><div class="list-header"><h2 id="filesTitle">On your phone <small id="fileCount"></small></h2><button class="quiet" id="refresh">Refresh</button></div><ul id="list"></ul><p class="empty hidden" id="empty">Files you transfer will appear here.</p></div></div></section>
-<p role="status" aria-live="polite" id="status"></p><footer><span id="footerHint">Keep this page and Soulo open during the transfer.</span><span>Soulo · Wi-Fi Transfer</span></footer></main>
+<header><div class="brand"><img src="/soulo-logo.png?v=2" width="36" height="36" alt=""><span>Soulo</span><h1 class="header-title" id="transferTitle">Wi-Fi Transfer</h1></div><div class="connection-state"><span class="dot"></span><span id="connectionLabel">Waiting to connect</span><span id="connectionTime"></span></div></header>
+<p role="status" aria-live="polite" id="status"></p>
+<details class="transfer-panel hidden" id="transferQueue"><summary><span id="transferQueueTitle">Transfers</span><small id="transferSummary"></small></summary>
+  <div class="transfer-actions"><button class="quiet hidden" id="resumeQueue" type="button">Resume uploads</button><button class="quiet hidden" id="retryQueue" type="button">Retry failed</button></div>
+  <ul id="transferList" class="transfer-list"></ul>
+</details>
+<section class="connection hidden" id="connection" aria-labelledby="pairTitle"><h2 id="pairTitle">Connect to your phone</h2><p id="pairHint">Enter the six-digit code shown in Soulo.</p><form id="pair"><label class="hidden" for="code">Pairing code</label><div class="pair-controls"><input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required aria-label="Pairing code" placeholder="000000" autocomplete="off"><button id="pairButton">Connect</button></div></form></section>
+<section id="workspace" class="hidden">
+<nav class="workspace-navigation hidden" id="workspaceNavigation" aria-label="Phone content">
+<button type="button" id="filesTab" data-icon="folder" aria-controls="fileWorkspace" aria-pressed="true">Files</button><button type="button" id="bookmarksTab" data-icon="bookmark" aria-controls="bookmarkWorkspace" aria-pressed="false">Bookmarks</button><button type="button" id="photosTab" data-icon="image" aria-controls="photoWorkspace" aria-pressed="false">Photos</button>
+</nav>
+<div class="work-grid" id="fileWorkspace"><div id="drop"><div class="upload-mark" aria-hidden="true" id="uploadMark"></div><p id="dropLabel">Drop files or folders here</p><div class="upload-choices"><label class="choose"><span id="chooseLabel">Choose files</span><input id="files" type="file" multiple aria-label="Choose files"></label><label class="choose folder-choice" id="chooseFolder"><span id="chooseFolderLabel">Choose Folder</span><input id="folderFiles" type="file" webkitdirectory aria-label="Choose Folder"></label></div><small id="limit">Rename duplicates before uploading.</small><progress class="hidden" id="progress" max="100" value="0" aria-label="Upload progress"></progress><button class="quiet hidden" id="cancel">Cancel upload</button></div><div><div class="list-header"><h2><span id="filesTitle">On your phone</span><small id="fileCount"></small></h2><div class="batch-header-actions"><button class="quiet hidden" id="folderBack">Back</button><button class="quiet" id="refresh">Refresh</button><button class="quiet hidden" id="fileSelect" type="button" aria-pressed="false">Select</button></div></div><div class="batch-controls hidden" id="fileBatch"><button class="quiet batch-button" id="fileSelectAll" type="button">Select All</button><span class="batch-count" id="fileBatchCount" role="status"></span><button class="batch-button" id="fileDownloadSelected" type="button">Download Selected</button></div><ul id="list"></ul><p class="empty hidden" id="empty">Files you transfer will appear here.</p></div></div>
+<div id="bookmarkWorkspace" class="hidden">
+  <div class="bookmark-header">
+    <nav class="bookmark-path" id="bookmarkPathNav" aria-label="Bookmark path"><ol id="bookmarkPath"></ol></nav>
+    <div class="bookmark-controls" id="bookmarkControls"><input type="search" id="bookmarkSearch" aria-label="Search bookmarks" placeholder="Search bookmarks"><button type="button" class="quiet" id="bookmarkRefresh">Refresh</button></div>
+  </div>
+  <ul id="bookmarkList"></ul><p class="empty hidden" role="status" id="bookmarkStatus"></p>
+</div>
+<div id="photoWorkspace" class="hidden">
+  <div class="bookmark-header"><h2 id="photoTitle">Photos</h2><div class="batch-header-actions"><button class="quiet" type="button" id="photoRefresh">Refresh</button><button class="quiet hidden" id="photoSelect" type="button" aria-pressed="false">Select</button></div></div>
+  <div class="batch-controls hidden" id="photoBatch"><button class="quiet batch-button" id="photoSelectAll" type="button">Select All</button><span class="batch-count" id="photoBatchCount" role="status"></span><button class="batch-button" id="photoDownloadSelected" type="button">Download Selected</button></div>
+  <ul id="photoList"></ul><p class="empty hidden" role="status" id="photoStatus"></p><button class="quiet hidden" type="button" id="photoMore">Show More</button>
+</div>
+</section>
+</main>
+<dialog id="photoDialog" aria-labelledby="photoDialogTitle">
+  <div class="photo-dialog-header"><h2 id="photoDialogTitle"></h2><a id="photoDownload" download>Download</a><button type="button" id="photoClose" aria-label="Close preview" autofocus>×</button></div>
+  <div class="photo-dialog-media" id="photoDialogMedia"></div>
+</dialog>
 <script>
-const $=id=>document.getElementById(id),zh=navigator.language.startsWith('zh');let active=null,uploading=false,canceled=false,requiresPairing=true;
-const words=zh?{expired:'连接失效，请在手机上重新开启传输。',fail:'连接失败，请检查网络后重试。',conflict:'同名文件已存在，请重命名后重试。',done:'已传到手机',cancel:'已取消，未完成的文件不会保留。',connected:'已连接 · 仅限当前 Wi-Fi',download:'下载',empty:'传入的文件会显示在这里。'}:{expired:'Session ended. Restart transfer on your phone.',fail:'Connection failed. Check your network and try again.',conflict:'A file with this name exists. Rename it and try again.',done:'Sent to your phone',cancel:'Canceled. Incomplete files are removed.',connected:'Connected · Local Wi-Fi only',download:'Download',empty:'Files you transfer will appear here.'};
-if(zh){document.documentElement.lang='zh';const translations={eyebrow:'在设备之间，轻松传递',title:'让文件，近一点。',intro:'电脑与手机，同一个 Wi-Fi。\n无需数据线，文件直接传到你的设备。',pairTitle:'连接你的手机',pairHint:'保持 Soulo 打开，输入手机上的六位配对码。',pairButton:'连接',connectionLabel:'等待连接',dropLabel:'将文件拖到这里',chooseLabel:'选择文件',limit:'单个文件最大 512 MB。遇到重名文件，请重命名后上传。',cancel:'取消上传',filesTitle:'手机上的文件',refresh:'刷新',empty:words.empty,footerHint:'传输时，请保持此页面和手机上的 Soulo 打开。'};for(const[id,value]of Object.entries(translations))$(id).textContent=value;$('code').setAttribute('aria-label','配对码');$('files').setAttribute('aria-label','选择文件');$('progress').setAttribute('aria-label','上传进度')}
+const $=id=>document.getElementById(id),zh=navigator.language.startsWith('zh');let active=null,uploading=false,canceled=false,requiresPairing=true,folder=[];
+const words=zh?{expired:'连接失效，请在手机上重新开启传输。',fail:'连接失败，请检查网络后重试。',conflict:'同名文件已存在，请重命名后重试。',done:'已传到手机',cancel:'已取消，未完成的文件不会保留。',connected:'已连接',download:'下载',empty:'传入的文件会显示在这里。'}:{expired:'Session ended. Restart transfer on your phone.',fail:'Connection failed. Check your network and try again.',conflict:'A file with this name exists. Rename it and try again.',done:'Sent to your phone',cancel:'Canceled. Incomplete files are removed.',connected:'Connected',download:'Download',empty:'Files you transfer will appear here.'};
+if(zh){document.documentElement.lang='zh';const translations={transferTitle:'Wi-Fi 传输',pairTitle:'连接手机',pairHint:'输入 Soulo 显示的六位配对码。',pairButton:'连接',connectionLabel:'等待连接',dropLabel:'将文件或文件夹拖到这里',chooseLabel:'选择文件',chooseFolderLabel:'选择文件夹',limit:'遇到重名文件，请重命名后上传。',cancel:'取消上传',filesTitle:'手机上的文件',refresh:'刷新',folderBack:'返回',empty:words.empty};for(const[id,value]of Object.entries(translations))$(id).textContent=value;$('code').setAttribute('aria-label','配对码');$('files').setAttribute('aria-label','选择文件');$('folderFiles').setAttribute('aria-label','选择文件夹');$('progress').setAttribute('aria-label','上传进度')}
+const bookmarkText=zh?{
+  files:'文件',bookmarks:'收藏夹',sections:'手机上的内容',path:'收藏夹路径',search:'搜索收藏',refresh:'刷新',folder:'文件夹',
+  unavailable:'暂时无法读取收藏夹。请在手机上重新开启传输。',
+  loading:'正在读取收藏…',empty:'这里还没有收藏。',noResults:'没有匹配的收藏。',favorite:'已标记爱心'
+}:{
+  files:'Files',bookmarks:'Bookmarks',sections:'Phone content',path:'Bookmark path',search:'Search bookmarks',refresh:'Refresh',folder:'Folder',
+  unavailable:'Bookmarks are unavailable. Restart transfer in Soulo.',
+  loading:'Loading bookmarks…',empty:'No bookmarks here yet.',noResults:'No matching bookmarks.',favorite:'Favorite'
+};
+$('filesTab').textContent=bookmarkText.files;
+$('bookmarksTab').textContent=bookmarkText.bookmarks;
+$('workspaceNavigation').setAttribute('aria-label',bookmarkText.sections);
+$('bookmarkPathNav').setAttribute('aria-label',bookmarkText.path);
+const photosText=zh?{
+  title:'相册',photo:'照片',video:'视频',more:'显示更多',loading:'正在读取相册…',empty:'还没有可共享的照片或视频。请在手机上检查共享相册设置和照片权限。',
+  close:'关闭预览',previewLoading:'正在加载预览…',previewUnavailable:'无法预览。可以下载后查看。'
+}:{
+  title:'Photos',photo:'Photo',video:'Video',more:'Show More',loading:'Loading photos…',empty:'No photos or videos to share. Check your sharing settings and Photos access in Soulo.',
+  close:'Close preview',previewLoading:'Loading preview…',previewUnavailable:'Preview unavailable. Download the file to view it.'
+};
+$('photosTab').textContent=photosText.title;
+$('photoTitle').textContent=photosText.title;
+$('photoRefresh').textContent=bookmarkText.refresh;
+$('photoMore').textContent=photosText.more;
+$('photoDownload').textContent=words.download;
+$('photoClose').setAttribute('aria-label',photosText.close);
+$('bookmarkRefresh').textContent=bookmarkText.refresh;
+$('bookmarkSearch').placeholder=bookmarkText.search;
+$('bookmarkSearch').setAttribute('aria-label',bookmarkText.search);
+
+let bookmarksAvailable=false, bookmarks=null, bookmarkTrail=[], bookmarkRequest=0, bookmarkPending=false;
+const workspaces={files:['filesTab','fileWorkspace'],bookmarks:['bookmarksTab','bookmarkWorkspace'],photos:['photosTab','photoWorkspace']};
+let photos=null, photoNextOffset=null, photoRequest=0, photoPending=false;
+function selectWorkspace(section) {
+  if($('status').textContent===batchText.working)report('');
+  for(const [name,[tab,panel]] of Object.entries(workspaces)){
+    const selected=name===section;
+    $(tab).setAttribute('aria-pressed',String(selected));
+    $(panel).classList.toggle('hidden',!selected);
+  }
+  if(section==='bookmarks'){
+    renderBookmarkPath();
+    if(!bookmarks&&!bookmarkPending)refreshBookmarks();
+  }
+  if(section==='photos'&&!photos&&!photoPending)refreshPhotos();
+}
+function bookmarkStatus(text) {
+  $('bookmarkStatus').textContent=text;
+  $('bookmarkStatus').classList.toggle('hidden',!text);
+}
+function renderBookmarkPath() {
+  $('bookmarkPath').replaceChildren();
+  const names=[bookmarkText.bookmarks,...bookmarkTrail.map(folder=>folder.title)];
+  names.forEach((name,index)=>{
+    const segment=document.createElement('li');
+    if(index){
+      const divider=document.createElement('span');
+      divider.className='bookmark-divider';
+      divider.textContent='›';
+      divider.setAttribute('aria-hidden','true');
+      segment.append(divider);
+    }
+    const current=index===names.length-1;
+    const label=document.createElement(current?'span':'button');
+    label.textContent=name;
+    if(current){
+      label.setAttribute('aria-current','page');
+    }else{
+      label.type='button';
+      label.onclick=()=>{
+        bookmarkTrail=bookmarkTrail.slice(0,index);
+        $('bookmarkSearch').value='';
+        renderBookmarks();
+      };
+    }
+    segment.append(label);
+    $('bookmarkPath').append(segment);
+  });
+}
+function renderBookmarks() {
+  renderBookmarkPath();
+  const folderID=bookmarkTrail.at(-1)?.id??null;
+  const query=$('bookmarkSearch').value.trim().toLocaleLowerCase();
+  const matches=(...values)=>values.some(value=>value.toLocaleLowerCase().includes(query));
+  $('bookmarkList').replaceChildren();
+  if(!bookmarks)return;
+  const folders=bookmarks.folders.filter(folder=>query?matches(folder.title):(folder.parentID??null)===folderID);
+  const links=bookmarks.links.filter(link=>query?matches(link.title,link.url):(link.folderID??null)===folderID);
+  const rows=document.createDocumentFragment();
+  const foldersByID=new Map(bookmarks.folders.map(folder=>[folder.id,folder]));
+  for(const folder of folders){
+    const {row,details}=bookmarkRow('folder');
+    const open=document.createElement('button');
+    open.type='button';
+    open.className='bookmark-folder';
+    open.textContent=folder.title;
+    open.onclick=()=>{
+      const visited=new Set();
+      bookmarkTrail=[];
+      for(let item=folder;item&&!visited.has(item.id);item=foldersByID.get(item.parentID)){
+        visited.add(item.id);
+        bookmarkTrail.push(item);
+      }
+      bookmarkTrail.reverse();
+      $('bookmarkSearch').value='';
+      renderBookmarks();
+    };
+    const label=document.createElement('small');
+    label.textContent=bookmarkText.folder;
+    details.append(open,label);
+    rows.append(row);
+  }
+  for(const link of links){
+    const {row,details,icon}=bookmarkRow('book');
+    if(link.iconID){
+      const image=document.createElement('img');
+      image.className='bookmark-icon';
+      image.loading='lazy';
+      image.decoding='async';
+      image.alt='';
+      image.addEventListener('load',()=>{
+        image.classList.add('loaded');
+        icon.replaceChildren(image);
+      },{once:true});
+      image.onerror=()=>image.remove();
+      image.src='/bookmark-icon?id='+encodeURIComponent(link.iconID);
+      icon.append(image);
+    }
+    let url;
+    try{url=new URL(link.url)}catch{}
+    const canOpen=url&&['https:','http:'].includes(url.protocol)&&url.hostname&&!url.username&&!url.password;
+    const title=document.createElement(canOpen?'a':'span');
+    title.textContent=link.title||link.url;
+    if(canOpen){title.href=url.href;title.target='_blank';title.rel='noopener noreferrer'}
+    const address=document.createElement('small');
+    address.textContent=link.url;
+    address.title=link.url;
+    details.append(title,address);
+    if(link.isFavorite){
+      const mark=document.createElement('span');
+      mark.className='bookmark-mark';
+      mark.textContent='♥';
+      mark.setAttribute('role','img');
+      mark.setAttribute('aria-label',bookmarkText.favorite);
+      row.append(mark);
+    }
+    rows.append(row);
+  }
+  $('bookmarkList').append(rows);
+  bookmarkStatus(folders.length||links.length?'':query?bookmarkText.noResults:bookmarkText.empty);
+}
+function bookmarkRow(kind) {
+  const row=document.createElement('li'),icon=document.createElement('span'),details=document.createElement('div');
+  icon.className='file-icon '+kind;
+  icon.setAttribute('aria-hidden','true');
+  icon.append(fileIcon(kind));
+  details.className='file-text';
+  row.append(icon,details);
+  return {row,details,icon};
+}
+async function refreshBookmarks() {
+  $('bookmarkControls').classList.toggle('hidden',!bookmarksAvailable);
+  if(!bookmarksAvailable){
+    bookmarkStatus(bookmarkText.unavailable);
+    return;
+  }
+  const request=++bookmarkRequest;
+  bookmarkPending=true;
+  $('bookmarkRefresh').disabled=true;
+  if(!bookmarks)bookmarkStatus(bookmarkText.loading);
+  try{
+    const response=await fetch('/bookmarks');
+    if(request!==bookmarkRequest)return;
+    if(response.status===401||response.status===410){setConnected(false);report(words.expired);return}
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(request!==bookmarkRequest)return;
+    bookmarks=data;
+    renderBookmarks();
+  }catch{
+    if(request===bookmarkRequest)bookmarkStatus(words.fail);
+  }finally{
+    if(request===bookmarkRequest){bookmarkPending=false;$('bookmarkRefresh').disabled=false}
+  }
+}
+function updateStatus(id,text) {
+  $(id).textContent=text;
+  $(id).classList.toggle('hidden',!text);
+}
+const batchText=zh?{
+  select:'多选',cancel:'取消多选',all:'全选',clear:'取消全选',download:'下载所选',
+  count:n=>'已选 '+n+' 项',working:'已请求 ZIP 下载，打包完成后会开始传输。',error:'无法打包所选内容，请刷新列表后重试。'
+}:{
+  select:'Select',cancel:'Done',all:'Select All',clear:'Deselect All',download:'Download Selected',
+  count:n=>n+' selected',working:'ZIP requested. The download will start when it is ready.',error:'Could not prepare the selection. Refresh the list and try again.'
+};
+const batchPanels={
+  file:{panel:'fileWorkspace',list:'list',items:[],selected:new Set(),enabled:false},
+  photo:{panel:'photoWorkspace',list:'photoList',items:[],selected:new Set(),enabled:false}
+};
+function updateBatch(kind) {
+  const batch=batchPanels[kind];
+  $(batch.panel).classList.toggle('batch-selecting',batch.enabled);
+  $(kind+'Select').classList.toggle('hidden',batch.items.length===0);
+  $(kind+'Select').textContent=batch.enabled?batchText.cancel:batchText.select;
+  $(kind+'Select').setAttribute('aria-pressed',String(batch.enabled));
+  $(kind+'Batch').classList.toggle('hidden',!batch.enabled);
+  $(kind+'BatchCount').textContent=batchText.count(batch.selected.size);
+  $(kind+'SelectAll').textContent=batch.selected.size===batch.items.length?batchText.clear:batchText.all;
+  $(kind+'DownloadSelected').disabled=batch.selected.size===0;
+  for(const input of $(batch.list).querySelectorAll('.batch-check')){
+    input.classList.toggle('hidden',!batch.enabled);
+    input.checked=batch.selected.has(input.value);
+  }
+  if(kind==='photo'){
+    for(const tile of $(batch.list).querySelectorAll('.photo-tile button')){
+      if(batch.enabled)tile.setAttribute('aria-pressed',String(batch.selected.has(tile.value)));
+      else tile.removeAttribute('aria-pressed');
+    }
+  }
+}
+function setBatchItems(kind,items) {
+  const batch=batchPanels[kind];
+  batch.items=items;
+  const available=new Set(items);
+  batch.selected=new Set([...batch.selected].filter(value=>available.has(value)));
+  if(!items.length)batch.enabled=false;
+  updateBatch(kind);
+}
+function batchCheckbox(kind,value,name) {
+  const input=document.createElement('input');
+  input.type='checkbox';
+  input.className='batch-check hidden';
+  input.value=value;
+  input.setAttribute('aria-label',batchText.select+' '+name);
+  input.onchange=()=>setItemSelected(kind,value,input.checked);
+  return input;
+}
+function setItemSelected(kind,value,isSelected) {
+  const selected=batchPanels[kind].selected;
+  if(isSelected)selected.add(value);
+  else selected.delete(value);
+  updateBatch(kind);
+}
+function downloadBatch(kind) {
+  const selection=new URLSearchParams([...batchPanels[kind].selected].map(value=>[kind,value]));
+  if(!selection.size)return;
+  const task={id:makeTransferID(),name:kind==='photo'?'Soulo Photos.zip':'Soulo Files.zip',selection,direction:'sent'};
+  archiveTasks.set(task.id,task);
+  prepareBatch(task);
+}
+for(const [kind,batch] of Object.entries(batchPanels)){
+  $(kind+'Select').onclick=()=>{
+    batch.enabled=!batch.enabled;
+    if(!batch.enabled)batch.selected.clear();
+    updateBatch(kind);
+  };
+  $(kind+'SelectAll').onclick=()=>{
+    batch.selected=batch.selected.size===batch.items.length?new Set():new Set(batch.items);
+    updateBatch(kind);
+  };
+  $(kind+'DownloadSelected').textContent=batchText.download;
+  $(kind+'DownloadSelected').onclick=()=>downloadBatch(kind);
+  updateBatch(kind);
+}
+const photoDialog=$('photoDialog');
+$('photoClose').onclick=()=>photoDialog.close();
+photoDialog.onclick=event=>{if(event.target===photoDialog)photoDialog.close()};
+photoDialog.onclose=()=>$('photoDialogMedia').replaceChildren();
+function openPhoto(item) {
+  const id=encodeURIComponent(item.id),media=$('photoDialogMedia');
+  $('photoDialogTitle').textContent=item.name;
+  attachDownload($('photoDownload'),'/photo?id='+id);
+  $('photoDownload').download=item.name;
+  const status=document.createElement('p'),image=document.createElement('img');
+  status.setAttribute('role','status');
+  status.textContent=photosText.previewLoading;
+  image.alt=item.name;
+  image.decoding='async';
+  image.onload=()=>status.replaceWith(image);
+  image.onerror=()=>{status.textContent=photosText.previewUnavailable};
+  media.replaceChildren(status);
+  photoDialog.showModal();
+  image.src='/photo-preview?id='+id+'&size=large';
+}
+function renderPhotos(items,append) {
+  const rows=document.createDocumentFragment();
+  for(const item of items){
+    const row=document.createElement('li'),tile=document.createElement('button');
+    const video=item.kind==='video';
+    row.className='photo-tile';
+    tile.type='button';
+    tile.value=item.id;
+    tile.setAttribute('aria-label',(video?photosText.video:photosText.photo)+' '+item.name);
+    const placeholder=fileIcon(video?'video':'image');
+    tile.append(placeholder);
+    const image=document.createElement('img');
+    image.alt='';
+    image.loading='lazy';
+    image.decoding='async';
+    image.onload=()=>{image.classList.add('loaded');placeholder.remove()};
+    image.onerror=()=>image.remove();
+    image.src='/photo-preview?id='+encodeURIComponent(item.id);
+    tile.append(image);
+    if(video){
+      const badge=document.createElement('span');
+      badge.className='photo-video';
+      badge.setAttribute('aria-hidden','true');
+      badge.append(fileIcon('video'));
+      if(Number.isFinite(item.duration)&&item.duration>0){
+        const seconds=Math.floor(item.duration);
+        badge.append(Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'));
+      }
+      tile.append(badge);
+    }
+    const check=document.createElement('span');
+    check.className='photo-check';
+    check.setAttribute('aria-hidden','true');
+    check.append(fileIcon('check'));
+    tile.append(check);
+    tile.onclick=()=>{
+      const batch=batchPanels.photo;
+      if(batch.enabled)setItemSelected('photo',item.id,!batch.selected.has(item.id));
+      else openPhoto(item);
+    };
+    row.append(tile);
+    rows.append(row);
+  }
+  if(append)$('photoList').append(rows);
+  else $('photoList').replaceChildren(rows);
+  $('photoMore').classList.toggle('hidden',photoNextOffset===null);
+  setBatchItems('photo',photos.map(item=>item.id));
+  updateStatus('photoStatus',photos.length?'':photosText.empty);
+}
+async function refreshPhotos(append=false) {
+  if(append&&(photoNextOffset===null||photoPending))return;
+  const offset=append?photoNextOffset:0;
+  const request=++photoRequest;
+  photoPending=true;
+  $('photoRefresh').disabled=$('photoMore').disabled=true;
+  if(!photos)updateStatus('photoStatus',photosText.loading);
+  try{
+    const response=await fetch('/photos?offset='+offset);
+    if(request!==photoRequest)return;
+    if(response.status===401||response.status===410){setConnected(false);report(words.expired);return}
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(request!==photoRequest)return;
+    const seen=new Set(append?photos.map(item=>item.id):[]);
+    const items=data.items.filter(item=>!seen.has(item.id));
+    photos=append?photos.concat(items):items;
+    photoNextOffset=Number.isInteger(data.nextOffset)?data.nextOffset:null;
+    renderPhotos(items,append);
+  }catch{
+    if(request===photoRequest)updateStatus('photoStatus',words.fail);
+  }finally{
+    if(request===photoRequest){photoPending=false;$('photoRefresh').disabled=$('photoMore').disabled=false}
+  }
+}
+for(const [section,[tab]] of Object.entries(workspaces))$(tab).onclick=()=>selectWorkspace(section);
+$('photoRefresh').onclick=()=>refreshPhotos();
+$('photoMore').onclick=()=>refreshPhotos(true);
+$('bookmarkRefresh').onclick=refreshBookmarks;
+$('bookmarkSearch').oninput=renderBookmarks;
 function report(text){$('status').textContent=text}
-function setConnected(connected){document.body.classList.toggle('connected',connected);$('workspace').classList.toggle('hidden',!connected);$('pair').classList.toggle('hidden',connected);$('connectionLabel').textContent=connected?words.connected:(zh?'等待连接':'Waiting to connect');$('pairHint').textContent=connected?(zh?'已准备好接收文件。也可以下载手机上的文件。':'Ready to receive. You can also download files from your phone.'):(zh?'保持 Soulo 打开，输入手机上的六位配对码。':'Keep Soulo open and enter its six-digit code.');if(connected)$('code').value=''}
-function sizeText(size){return size<1024?size+' B':size<1048576?(size/1024).toFixed(0)+' KB':(size/1048576).toFixed(1)+' MB'}
-const badges={image:'IMG',video:'VID',audio:'AUD',pdf:'PDF',book:'BOOK',archive:'ZIP',text:'TXT',other:'FILE'};
-const iconPaths={image:'M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M16 8h.01',video:'M3 5h18v14H3z M10 9l5 3-5 3z',audio:'M4 10v4 M8 6v12 M12 3v18 M16 7v10 M20 10v4',pdf:'M6 2h9l4 4v16H6z M14 2v5h5 M9 11h7 M9 15h7 M9 19h4',book:'M3 4c4-1 6 0 9 2 3-2 5-3 9-2v15c-4-1-6 0-9 2-3-2-5-3-9-2z M12 6v15',archive:'M5 2h10l4 4v16H5z M11 3h2 M9 5h2 M11 7h2 M9 9h2 M10 12h3v5h-3z',text:'M6 2h9l4 4v16H6z M14 2v5h5 M9 11h7 M9 15h7 M9 19h4',other:'M6 2h9l4 4v16H6z M14 2v5h5'};
-function fileIcon(kind){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');path.setAttribute('d',iconPaths[kind]);svg.append(path);return svg}
-async function refresh(){try{const r=await fetch('/files');if(r.status===401){setConnected(false);return false}if(!r.ok)throw Error();const files=await r.json();setConnected(true);$('list').replaceChildren();$('empty').classList.toggle('hidden',files.length>0);for(const f of files){const li=document.createElement('li'),icon=document.createElement('span'),details=document.createElement('div'),a=document.createElement('a'),small=document.createElement('small'),download=document.createElement('a');const kind=Object.hasOwn(badges,f.kind)?f.kind:'other';icon.className='file-icon '+kind;icon.append(fileIcon(kind));icon.setAttribute('aria-hidden','true');details.className='file-text';a.textContent=f.name;a.href='/file?name='+encodeURIComponent(f.name);a.download=f.name;small.textContent=[(f.extension||'').toUpperCase(),sizeText(f.size)].filter(Boolean).join(' · ');details.append(a,small);download.className='download';download.href=a.href;download.download=f.name;download.textContent='↓';download.setAttribute('aria-label',words.download+' '+f.name);li.append(icon,details,download);$('list').append(li)}return true}catch{report(words.fail);return false}}
-async function pair(code){$('pairButton').disabled=true;try{const r=await fetch('/pair',{method:'POST',headers:{'Content-Type':'text/plain'},body:code});if(!r.ok){report(r.status===429?words.expired:(zh?'配对码不正确，请重新输入。':'Incorrect code. Please try again.'));$('code').select();return}report('');await refresh()}catch{report(words.fail)}finally{$('pairButton').disabled=false}}
+function setConnected(connected){document.body.classList.toggle('connected',connected);$('workspace').classList.toggle('hidden',!connected);$('connection').classList.toggle('hidden',connected);$('connectionLabel').textContent=connected?words.connected:(zh?'等待连接':'Waiting to connect');$('workspaceNavigation').classList.toggle('hidden',!connected);
+  if(connected){$('code').value='';return}
+  bookmarkRequest++;
+  bookmarkPending=false;
+  bookmarks=null;
+  bookmarkTrail=[];
+  $('bookmarkSearch').value='';
+  if(photoDialog.open)photoDialog.close();
+  photoRequest++;
+  photoPending=false;
+  photos=null;
+  photoNextOffset=null;
+  $('photoMore').classList.add('hidden');
+  $('photoList').replaceChildren();
+  setBatchItems('photo',[]);
+  setBatchItems('file',[]);
+  $('photoRefresh').disabled=false;
+  $('bookmarkRefresh').disabled=false;
+  renderBookmarks();
+  selectWorkspace('files');
+}
+function sizeText(size){return size<1024?size+' B':size<1048576?(size/1024).toFixed(0)+' KB':size<1073741824?(size/1048576).toFixed(1)+' MB':(size/1073741824).toFixed(2)+' GB'}
+const badges={image:'IMG',video:'VID',audio:'AUD',pdf:'PDF',book:'BOOK',archive:'ZIP',text:'TXT',other:'FILE',folder:'FOLDER'};
+const iconPaths={bookmark:'M6 4h12v17l-6-4-6 4z',upload:'M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5',download:'M12 3v13 M7 11l5 5 5-5 M4 17v4h16v-4',check:'M5 12l4 4L19 6',image:'M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M16 8h.01',video:'M3 5h18v14H3z M10 9l5 3-5 3z',audio:'M4 10v4 M8 6v12 M12 3v18 M16 7v10 M20 10v4',pdf:'M6 2h9l4 4v16H6z M14 2v5h5 M9 11h7 M9 15h7 M9 19h4',book:'M3 4c4-1 6 0 9 2 3-2 5-3 9-2v15c-4-1-6 0-9 2-3-2-5-3-9-2z M12 6v15',archive:'M5 2h10l4 4v16H5z M11 3h2 M9 5h2 M11 7h2 M9 9h2 M10 12h3v5h-3z',text:'M6 2h9l4 4v16H6z M14 2v5h5 M9 11h7 M9 15h7 M9 19h4',other:'M6 2h9l4 4v16H6z M14 2v5h5',folder:'M2 5h8l2 3h10v12H2z'};
+function fileIcon(kind){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',iconPaths[kind]);svg.append(path);return svg}
+for(const tab of document.querySelectorAll('#workspaceNavigation button'))tab.prepend(fileIcon(tab.dataset.icon));
+$('uploadMark').append(fileIcon('upload'));
+function route(resource, parts){return resource+(parts.length?'?name='+encodeURIComponent(parts.join('/')):'')}
+async function refresh(){
+  const current=folder;
+  try{
+    const r=await fetch(route('/files',current));
+    if(current!==folder)return true;
+    if(r.status===401||r.status===410){setConnected(false);return false}
+    if(!r.ok)throw Error();
+    const files=await r.json();
+    if(current!==folder)return true;
+    setConnected(true);
+    $('folderBack').classList.toggle('hidden',current.length===0);
+    $('fileCount').textContent=current.length?' · '+current.at(-1):'';
+    $('list').replaceChildren();
+    $('empty').classList.toggle('hidden',files.length>0);
+    for(const f of files){
+      const li=document.createElement('li'), icon=document.createElement('span'), details=document.createElement('div');
+      const title=document.createElement('a'), small=document.createElement('small'), download=document.createElement('a');
+      const parts=[...current,f.name], href=route('/file',parts);
+      const kind=Object.hasOwn(badges,f.kind)?f.kind:'other';
+      icon.className='file-icon '+kind; icon.append(fileIcon(kind)); icon.setAttribute('aria-hidden','true');
+      details.className='file-text'; title.textContent=f.name; title.href=href;
+      if(f.folder){title.onclick=event=>{event.preventDefault();openFileFolder(parts)}}
+      else {
+        title.download=f.name+(f.archive?'.zip':'');
+        attachDownload(title,href);
+      }
+      small.textContent=f.folder?(zh?'文件夹':'Folder'):
+        [(f.extension||'').toUpperCase(),f.archive?'ZIP':sizeText(f.size)].filter(Boolean).join(' · ');
+      details.append(title,small);
+      download.className='download'; download.href=href; download.download=f.name+(f.archive?'.zip':'');
+      attachDownload(download,href);
+      download.append(fileIcon('download')); download.setAttribute('aria-label',words.download+' '+f.name+(f.archive?' (ZIP)':''));
+      download.title=download.getAttribute('aria-label');
+      li.append(batchCheckbox('file',parts.join('/'),f.name),icon,details,download);
+      $('list').append(li);
+    }
+    setBatchItems('file',files.map(file=>[...current,file.name].join('/')));
+    return true;
+  }catch{report(words.fail);return false}
+}
+function openFileFolder(parts) {
+  folder=parts;
+  setBatchItems('file',[]);
+  refresh();
+}
+$('folderBack').onclick=()=>openFileFolder(folder.slice(0,-1));
+function requestPairing(code) {
+  return fetch('/pair',{method:'POST',headers:{'Content-Type':'text/plain'},body:code});
+}
+function pairingError(status) {
+  if(status===410||status===429)return words.expired;
+  if(status===403)return zh?'配对码不正确，请重试。':'Incorrect code. Try again.';
+  return words.fail;
+}
+async function pair(code) {
+  $('pairButton').disabled=true;
+  try{
+    const response=await requestPairing(code);
+    if(!response.ok){$('connection').classList.remove('hidden');report(pairingError(response.status));$('code').select();return}
+    report('');
+    if(!await refresh())$('connection').classList.remove('hidden');
+  }catch{
+    $('connection').classList.remove('hidden');
+    report(words.fail);
+  }finally{
+    $('pairButton').disabled=false;
+  }
+}
+
 $('pair').onsubmit=e=>{e.preventDefault();pair(requiresPairing?$('code').value:'')};
-async function upload(files){if(uploading||!files.length)return;uploading=true;canceled=false;$('files').disabled=true;$('cancel').classList.remove('hidden');$('progress').classList.remove('hidden');try{for(const file of files){if(canceled)break;if(file.size>536870912){report(file.name+': '+(zh?'超过 512 MB':'Exceeds 512 MB'));break}try{$('progress').value=0;await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();active=xhr;xhr.open('PUT','/file?name='+encodeURIComponent(file.name));xhr.timeout=300000;xhr.upload.onprogress=e=>{if(e.lengthComputable){$('progress').value=e.loaded/e.total*100;report(file.name+' · '+Math.round(e.loaded/e.total*100)+'%')}};xhr.onload=()=>xhr.status===201?resolve():reject(xhr.status);xhr.onerror=()=>reject(0);xhr.ontimeout=()=>reject(0);xhr.onabort=()=>reject(-1);xhr.send(file)});report(words.done+': '+file.name)}catch(status){report(status===409?words.conflict:status===401?words.expired:status===-1?words.cancel:words.fail);break}finally{active=null}}await refresh()}finally{uploading=false;$('files').disabled=false;$('files').value='';$('cancel').classList.add('hidden');$('progress').classList.add('hidden')}}
-$('files').onchange=e=>upload([...e.target.files]);$('refresh').onclick=refresh;$('cancel').onclick=()=>{canceled=true;active?.abort()};$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=> $('drop').classList.remove('over');$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');upload([...e.dataTransfer.files])};
-(async()=>{try{const r=await fetch('/session');if(!r.ok)throw Error();requiresPairing=(await r.json()).requiresPairing!==false;if(await refresh())return;if(!requiresPairing){$('code').required=false;$('code').classList.add('hidden');$('pairHint').textContent=zh?'手机已允许免配对码连接。':'Your phone allows connecting without a code.';await pair('')}}catch{report(words.fail)}})();
+function* selectedFiles(files) {
+  const folders=new Set();
+  for(const file of files){
+    const parts=(file.webkitRelativePath||file.name).split('/');
+    if(parts.some(part=>part.startsWith('.')))continue;
+    for(let level=1;level<parts.length;level++){
+      const path=parts.slice(0,level);
+      const key=path.join('/');
+      if(!folders.has(key)){folders.add(key);yield {path}}
+    }
+    yield {path:parts,file};
+  }
+}
+async function* droppedEntry(entry,parent=[]) {
+  if(entry.name.startsWith('.'))return;
+  const path=[...parent,entry.name];
+  if(entry.isFile){
+    const file=await new Promise((resolve,reject)=>entry.file(resolve,reject));
+    yield {path,file};
+  }else if(entry.isDirectory){
+    yield {path};
+    const reader=entry.createReader();
+    while(!canceled){
+      const children=await new Promise((resolve,reject)=>reader.readEntries(resolve,reject));
+      if(!children.length)break;
+      for(const child of children)yield* droppedEntry(child,path);
+    }
+  }
+}
+async function* droppedItems(items) {
+  for(const item of items){
+    if(item.entry)yield* droppedEntry(item.entry);
+    else if(item.file)yield* selectedFiles([item.file]);
+  }
+}
+const transferText=zh?{
+  title:'传输队列',pause:'暂停上传',resume:'继续上传',retry:'重试',retryAll:'重试失败项',skip:'跳过',keep:'保留两份',
+  queued:'等待上传',preparing:'正在打包 ZIP',ready:'打包完成',transferring:'传输中',completed:'已完成',interrupted:'已暂停',
+  conflict:'存在同名文件',failed:'传输失败',skipped:'已跳过',space:'手机空间不足',busy:'仍在处理，请稍后重试',
+  upload:'上传',download:'下载',reconnecting:'连接中断，恢复连接后会继续上传。',counts:(done,total)=>done+' / '+total+' 项完成'
+}:{
+  title:'Transfers',pause:'Pause uploads',resume:'Resume uploads',retry:'Retry',retryAll:'Retry Failed',skip:'Skip',keep:'Keep Both',
+  queued:'Queued',preparing:'Preparing ZIP',ready:'Ready to download',transferring:'Transferring',completed:'Completed',interrupted:'Paused',
+  conflict:'A file with this name exists',failed:'Transfer failed',skipped:'Skipped',space:'Phone storage is full',busy:'Transfer is busy. Retry in a moment.',
+  upload:'Upload',download:'Download',reconnecting:'Connection interrupted. Uploads will resume when you reconnect.',counts:(done,total)=>done+' of '+total+' completed'
+};
+const uploadTasks=[], archiveTasks=new Map(), downloadLinks=new Map();
+let remoteTransfers=[],waitingForNetwork=false,collectingFiles=false;
+$('transferQueueTitle').textContent=transferText.title;
+$('resumeQueue').textContent=transferText.resume;
+$('retryQueue').textContent=transferText.retryAll;
+$('cancel').textContent=transferText.pause;
+$('limit').classList.add('hidden');
+
+function makeTransferID() {
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=bytes[6]&15|64;
+  bytes[8]=bytes[8]&63|128;
+  const hex=Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+function timeText(seconds) {
+  const remaining=Math.max(0,Math.ceil(seconds));
+  const minutes=Math.floor(remaining/60),part=String(remaining%60).padStart(2,'0');
+  return minutes<60?minutes+':'+part:Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0')+':'+part;
+}
+let queueFrame=0,queueSignature='';
+function renderTransfers() {
+  if(queueFrame)return;
+  queueFrame=requestAnimationFrame(()=>{
+    queueFrame=0;
+    const remote=remoteTransfers.filter(item=>item.direction==='sent').map(item=>({
+      ...item,id:item.id.toLowerCase(),state:item.phase,speed:item.bytesPerSecond
+    }));
+    const rows=[...uploadTasks,...remote.map(item=>({...archiveTasks.get(item.id),...item})),
+      ...[...archiveTasks.values()].filter(task=>!remote.some(item=>item.id===task.id))];
+    const signature=JSON.stringify([uploading,canceled,waitingForNetwork,rows.map(({id,state,bytes,total,speed,error})=>[id,state,bytes,total,speed,error])]);
+    if(signature===queueSignature)return;
+    queueSignature=signature;
+    $('transferQueue').classList.toggle('hidden',!rows.length);
+    const skipped=rows.filter(item=>item.state==='skipped').length;
+    $('transferSummary').textContent=transferText.counts(rows.filter(item=>item.state==='completed').length,rows.length)
+      +(skipped?' · '+transferText.skipped+' '+skipped:'');
+    $('resumeQueue').classList.toggle('hidden',uploading||!uploadTasks.some(item=>item.state==='interrupted'||item.state==='queued'));
+    $('retryQueue').classList.toggle('hidden',uploading||!uploadTasks.some(item=>item.state==='failed'));
+    const list=document.createDocumentFragment();
+    for(const task of rows){
+      const row=document.createElement('li'),details=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');
+      const actions=document.createElement('div');
+      details.className='transfer-info';
+      actions.className='transfer-actions';
+      name.textContent=task.name;
+      const info=[(task.direction==='sent'?transferText.download:transferText.upload),task.error||transferText[task.state]];
+      if(Number.isFinite(task.total)){
+        info.push(sizeText(task.bytes||0)+' / '+sizeText(task.total));
+        if(task.speed>0&&task.state==='transferring')info.push(sizeText(task.speed)+'/s',timeText((task.total-task.bytes)/task.speed));
+      }
+      meta.textContent=info.filter(Boolean).join(' · ');
+      details.append(name,meta);
+      if(task.state==='transferring'&&task.total>0){
+        const meter=document.createElement('progress');
+        meter.max=task.total;meter.value=task.bytes||0;meter.setAttribute('aria-label',task.name);
+        details.append(meter);
+      }
+      function action(label,callback){
+        const button=document.createElement('button');
+        button.type='button';button.className='quiet';button.textContent=label;button.onclick=callback;
+        actions.append(button);
+      }
+      if(task.path&&task.state==='conflict'){
+        action(transferText.skip,()=>retryUpload(task.id,true,false));
+        action(transferText.keep,()=>retryUpload(task.id,false,true));
+      }else if(task.path&&['failed','interrupted'].includes(task.state)){
+        action(transferText.retry,()=>retryUpload(task.id,false,false));
+      }else if(task.selection&&['failed','interrupted','ready'].includes(task.state)){
+        action(task.state==='ready'?transferText.download:transferText.retry,()=>prepareBatch(archiveTasks.get(task.id)));
+      }else if(task.state==='interrupted'&&downloadLinks.has(task.id)){
+        action(transferText.retry,()=>startDownload(downloadLinks.get(task.id)));
+      }
+      row.append(details,actions);
+      list.append(row);
+    }
+    $('transferList').replaceChildren(list);
+  });
+}
+function startDownload(url) {
+  const link=document.createElement('a');
+  link.href=url;link.download='';link.hidden=true;
+  document.body.append(link);link.click();link.remove();
+}
+function attachDownload(link,url) {
+  const id=makeTransferID();
+  link.href=url+(url.includes('?')?'&':'?')+'task='+id;
+  link.onclick=()=>{
+    downloadLinks.set(id,link.href);
+    $('transferQueue').open=true;
+  };
+}
+async function prepareBatch(task) {
+  if(!task||task.running)return;
+  task.running=true;
+  task.state='preparing';
+  $('transferQueue').open=true;
+  renderTransfers();
+  try {
+    const response=await fetch('/batch?job='+task.id,{method:'POST',body:task.selection,
+      headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+    if(!response.ok)throw Error(response.status);
+    task.state='ready';
+    task.error='';
+    startDownload('/batch-download?id='+task.id);
+  }catch{
+    task.state='failed';
+    task.error=batchText.error;
+  }finally{
+    task.running=false;
+    renderTransfers();
+  }
+}
+async function uploadID(task) {
+  if(task.uploadID)return task.uploadID;
+  const file=task.file, sample=65536;
+  let hash=2166136261;
+  for(const offset of [0,Math.max(0,Math.floor((file.size-sample)/2)),Math.max(0,file.size-sample)]){
+    const bytes=new Uint8Array(await file.slice(offset,offset+sample).arrayBuffer());
+    for(const byte of bytes)hash=Math.imul(hash^byte,16777619);
+  }
+  const key='soulo.upload:'+JSON.stringify([task.name,file.size,file.lastModified,hash]);
+  let id=makeTransferID();
+  try {
+    const previous=localStorage.getItem(key);
+    if(previous&&/^[0-9a-f-]{36}$/.test(previous))id=previous;
+    else localStorage.setItem(key,id);
+  }catch{}
+  task.uploadID=id;
+  task.resumeKey=key;
+  return id;
+}
+function putUpload(task,offset) {
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest(),file=task.file;
+    active=xhr;
+    xhr.open('PUT',route(file?'/file':'/folder',task.path));
+    if(file){
+      xhr.setRequestHeader('X-Soulo-Upload-ID',task.uploadID);
+      xhr.setRequestHeader('X-Soulo-Upload-Size',String(file.size));
+      xhr.setRequestHeader('X-Soulo-Upload-Offset',String(offset));
+      if(task.copy)xhr.setRequestHeader('X-Soulo-Conflict','copy');
+    }
+    const started=performance.now();
+    let lastUpdate=0;
+    xhr.upload.onprogress=event=>{
+      if(!file||!event.lengthComputable||performance.now()-lastUpdate<200)return;
+      lastUpdate=performance.now();
+      task.bytes=offset+event.loaded;
+      task.speed=event.loaded/Math.max(0.2,(lastUpdate-started)/1000);
+      $('progress').value=file.size?task.bytes/file.size*100:100;
+      renderTransfers();
+    };
+    xhr.onload=()=>{
+      if(xhr.status===200||xhr.status===201)resolve(xhr.responseText);
+      else reject({status:xhr.status,kind:xhr.getResponseHeader('X-Soulo-Conflict'),offset:xhr.getResponseHeader('X-Soulo-Upload-Offset')});
+    };
+    xhr.onerror=xhr.ontimeout=()=>reject({status:0});
+    xhr.onabort=()=>reject({status:-1});
+    xhr.send(file?file.slice(offset):'');
+  });
+}
+async function sendUpload(task) {
+  if(!task.file){await putUpload(task,0);return}
+  const id=await uploadID(task);
+  let response;
+  try {
+    response=await fetch(route('/upload',task.path)+'&id='+id+'&size='+task.file.size);
+  }catch{throw {status:0}}
+  if(!response.ok)throw {status:response.status};
+  const status=await response.json();
+  task.bytes=status.offset;
+  task.confirmedOffset=status.offset;
+  renderTransfers();
+  if(status.completedPath)task.name=status.completedPath;
+  else {
+    if(canceled)throw {status:-1};
+    let offset=status.offset;
+    // A lost response or an overlapping retry may leave a newer offset on the phone.
+    for(let attempt=0;attempt<3;attempt++){
+      try {
+        const result=JSON.parse(await putUpload(task,offset));
+        if(result.completedPath)task.name=result.completedPath;
+        break;
+      }
+      catch(error){
+        if(attempt<2&&error.offset!=null){offset=Number(error.offset);task.confirmedOffset=offset;continue}
+        if(attempt<2&&error.kind==='busy'){await new Promise(resolve=>setTimeout(resolve,350));continue}
+        throw error;
+      }
+    }
+  }
+  try {localStorage.removeItem(task.resumeKey)}catch{}
+  task.bytes=task.file.size;
+}
+async function runUploadQueue() {
+  if(uploading||collectingFiles||canceled||!document.body.classList.contains('connected'))return;
+  uploading=true;
+  $('cancel').classList.remove('hidden');
+  $('progress').classList.remove('hidden');
+  try {
+    for(const task of uploadTasks){
+      if(canceled||waitingForNetwork||!document.body.classList.contains('connected'))break;
+      if(task.state!=='queued')continue;
+      task.state='transferring';task.error='';task.speed=0;
+      renderTransfers();
+      try {
+        await sendUpload(task);
+        task.state='completed';
+      }catch(error){
+        if([-1,0,401,410].includes(error.status)){
+          task.state='interrupted';
+          waitingForNetwork=error.status!==-1;
+          if(waitingForNetwork)report(transferText.reconnecting);
+        }else if(error.kind==='duplicate'){
+          task.state='conflict';
+          task.bytes=task.confirmedOffset||0;
+        }else{
+          task.state='failed';
+          task.error=error.status===507?transferText.space:error.kind==='busy'?transferText.busy:transferText.failed;
+        }
+      }finally{
+        task.speed=0;
+        active=null;
+        renderTransfers();
+      }
+    }
+  }finally{
+    uploading=false;
+    $('cancel').classList.add('hidden');
+    $('progress').classList.add('hidden');
+    if(!waitingForNetwork)await refresh();
+    renderTransfers();
+    if(!waitingForNetwork&&!canceled&&document.body.classList.contains('connected')&&uploadTasks.some(task=>task.state==='queued')){
+      queueMicrotask(runUploadQueue);
+    }
+  }
+}
+function retryUpload(id,skip,copy) {
+  const task=uploadTasks.find(item=>item.id===id);
+  if(!task)return;
+  task.state=skip?'skipped':'queued';
+  task.copy||=copy;
+  canceled=false;
+  waitingForNetwork=false;
+  renderTransfers();
+  runUploadQueue();
+}
+function resumeUploads(retryFailures=false) {
+  for(const task of uploadTasks){
+    if(task.state==='interrupted'||(retryFailures&&task.state==='failed'))task.state='queued';
+  }
+  canceled=false;
+  waitingForNetwork=false;
+  runUploadQueue();
+  renderTransfers();
+}
+$('resumeQueue').onclick=()=>resumeUploads();
+$('retryQueue').onclick=()=>resumeUploads(true);
+async function upload(entries) {
+  if(collectingFiles)return;
+  collectingFiles=true;
+  const destination=folder;
+  canceled=false;
+  for(const id of ['files','folderFiles'])$(id).disabled=true;
+  try{
+    for await(const {path,file} of entries){
+      const parts=[...destination,...path];
+      uploadTasks.push({id:makeTransferID(),path:parts,file,name:parts.join('/'),state:'queued',bytes:0,total:file?.size});
+    }
+    $('transferQueue').open=true;
+  }catch{report(words.fail)}
+  finally{
+    collectingFiles=false;
+    for(const id of ['files','folderFiles']){$(id).disabled=false;$(id).value=''}
+    renderTransfers();
+    runUploadQueue();
+  }
+}
+if(!('webkitdirectory' in $('folderFiles')))$('chooseFolder').classList.add('hidden');
+for(const id of ['files','folderFiles'])$(id).onchange=event=>upload(selectedFiles([...event.target.files]));
+$('refresh').onclick=refresh;
+$('cancel').onclick=()=>{canceled=true;active?.abort();renderTransfers()};
+$('drop').ondragover=event=>{event.preventDefault();$('drop').classList.add('over')};
+$('drop').ondragleave=()=> $('drop').classList.remove('over');
+$('drop').ondrop=event=>{
+  event.preventDefault();
+  $('drop').classList.remove('over');
+  const items=[...event.dataTransfer.items].filter(item=>item.kind==='file').map(item=>({
+    entry:item.webkitGetAsEntry?.(),file:item.getAsFile()
+  }));
+  upload(items.length?droppedItems(items):selectedFiles([...event.dataTransfer.files]));
+};
+let sessionID=null,deadline=0,checkingConnection=false;
+const connectTitle=zh?'连接手机':'Connect to your phone';
+const connectHint=zh?'输入 Soulo 显示的六位配对码。':'Enter the six-digit code shown in Soulo.';
+function showDeadline() {
+  const remaining=(deadline-Date.now())/1000;
+  $('connectionTime').textContent=remaining>0&&document.body.classList.contains('connected')?timeText(remaining):'';
+  if(deadline&&remaining<=0){
+    deadline=0;
+    if(uploadTasks.some(task=>task.state==='queued'||task.state==='transferring'))waitingForNetwork=true;
+    setConnected(false);
+    $('pair').classList.add('hidden');
+    $('connectionLabel').textContent=$('pairTitle').textContent=zh?'会话已过期':'Session expired';
+    $('pairHint').textContent=words.expired;
+  }
+}
+async function connectToPhone() {
+  if(checkingConnection)return;
+  checkingConnection=true;
+  try{
+    const response=await fetch('/session',{signal:AbortSignal.timeout?.(3500)});
+    if(!response.ok)throw Error();
+    const session=await response.json();
+    const seconds=Number(response.headers.get('X-Soulo-Session-Seconds'));
+    const id=response.headers.get('X-Soulo-Session-ID');
+    if(seconds>0)deadline=Date.now()+seconds*1000;
+    if(sessionID!==null&&id!==sessionID){
+      folder=[];
+      setConnected(false);
+    }
+    sessionID=id;
+    requiresPairing=session.requiresPairing!==false;
+    bookmarksAvailable=session.bookmarksAvailable===true;
+    if(!document.body.classList.contains('connected')){
+      $('pair').classList.remove('hidden');
+      $('code').required=requiresPairing;
+      $('code').classList.toggle('hidden',!requiresPairing);
+      $('pairTitle').textContent=connectTitle;
+      $('pairHint').textContent=requiresPairing?connectHint:(zh?'手机已允许免配对码连接。':'Your phone allows connecting without a code.');
+      if(requiresPairing){
+        if(!await refresh())$('connection').classList.remove('hidden');
+      }else await pair('');
+    }
+    if(document.body.classList.contains('connected')){
+      const tasks=await fetch('/transfers',{signal:AbortSignal.timeout?.(3500)});
+      if(tasks.ok){
+        remoteTransfers=await tasks.json();
+        if(waitingForNetwork&&!canceled&&!uploading){
+          report('');
+          resumeUploads();
+        }
+        renderTransfers();
+      }else if(tasks.status===401||tasks.status===410)setConnected(false);
+    }
+  }catch{
+    if(!deadline&&!document.body.classList.contains('connected')){
+      $('connection').classList.remove('hidden');
+      $('pair').classList.add('hidden');
+      $('pairHint').textContent=words.expired;
+    }
+  }finally{
+    checkingConnection=false;
+    showDeadline();
+  }
+}
+connectToPhone();
+setInterval(showDeadline,1000);
+setInterval(connectToPhone,2500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)connectToPhone()});
 </script></body></html>

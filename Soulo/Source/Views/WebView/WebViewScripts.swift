@@ -1157,7 +1157,7 @@ enum WebViewScripts {
         if (window.__souloTextSelection) return;
         window.__souloTextSelection = true;
         const excluded = 'input,textarea,select,button,video,audio,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="slider"],[role="button"],[data-soulo-video-rotate]';
-        const css = ':where(html,body,body *):not(img):not(:is(' + excluded + ')):not(:is(' + excluded + ') *){-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}img{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}';
+        const css = ':where(html,body,body *):not(img):not(:is(' + excluded + ')):not(:is(' + excluded + ') *){-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}img{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}a[href] img{-webkit-touch-callout:default!important}';
         function install(root) {
             if (!root || root.querySelector('style[data-soulo-selection]')) return;
             const style = document.createElement('style'); style.dataset.souloSelection = ''; style.textContent = css;
@@ -1168,7 +1168,9 @@ enum WebViewScripts {
             const target = event.composedPath()[0];
             if (!(target instanceof Element) || target.closest(excluded)) return;
             if (target.closest('img')) {
-                target.style.setProperty('-webkit-touch-callout', 'none', 'important');
+                const link = target.closest('a[href]');
+                const usesWebKitMenu = link && /^https?:/.test(link.href);
+                target.style.setProperty('-webkit-touch-callout', usesWebKitMenu ? 'default' : 'none', 'important');
                 target.style.setProperty('-webkit-user-select', 'none', 'important');
                 return;
             }
@@ -1240,7 +1242,12 @@ enum WebViewScripts {
             var image = target.closest && target.closest('img');
             if (image) {
                 var imageResource = resource('image', image.currentSrc || image.src);
-                if (imageResource) return imageResource;
+                if (imageResource) {
+                    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+                        imageResource.imageAspectRatio = image.naturalWidth / image.naturalHeight;
+                    }
+                    return imageResource;
+                }
             }
 
             var video = target.closest && target.closest('video');
@@ -1274,7 +1281,7 @@ enum WebViewScripts {
             }
 
             var link = target.closest && target.closest('a[href]');
-            if (link && /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|tar|gz|csv|epub)(?:$|[?#])/i.test(link.href)) {
+            if (link && (link.hasAttribute('download') || /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|tar|gz|csv|epub)(?:$|[?#])/i.test(link.href))) {
                 return resource('file', link.href);
             }
             return null;
@@ -1296,6 +1303,7 @@ enum WebViewScripts {
                 : event.target);
         }, true);
         document.addEventListener('pointerdown', function(event) {
+            if (!event.isTrusted) return;
             remember(document.elementFromPoint(event.clientX, event.clientY) || event.target);
         }, true);
         document.addEventListener('contextmenu', function(event) {

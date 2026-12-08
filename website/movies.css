@@ -171,8 +171,8 @@ html[data-resolved-theme="dark"] :is(.quick-pick:hover, .quick-pick:focus-visibl
   .movie-search kbd { display: none; }
   .directory-tabs { margin-left: 0; }
   .directory-layout { display: block; }
-  .category-sidebar { z-index: 4; top: 0; margin: 0 -20px 20px; padding: 10px 0; border-block: 1px solid var(--stroke); background: var(--page); }
-  .category-sidebar nav { display: flex; gap: 5px; padding-inline: 20px; overflow-x: auto; scrollbar-width: none; }
+  .category-sidebar { z-index: 4; top: 0; margin: 0 calc(-1 * var(--site-inline-gutter)) 20px; padding: 10px 0; border-block: 1px solid var(--stroke); background: var(--page); }
+  .category-sidebar nav { display: flex; gap: 5px; padding-inline: var(--site-inline-gutter); overflow-x: auto; scrollbar-width: none; }
   .category-sidebar nav::-webkit-scrollbar { display: none; }
   .category-link { min-height: 36px; padding: 8px 11px; gap: 7px; font-size: 11px; }
   .category-link > svg { width: 14px; height: 14px; }

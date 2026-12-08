@@ -1,11 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// Selects the initial query once after this field joins the presented window.
-/// Subsequent taps and edits retain the user's own caret/selection.
+/// Can select the initial query once when presented. Subsequent edits
+/// retain the user's caret and selection.
 struct PresentationSearchField: UIViewRepresentable {
     @Binding var text: String
     let placeholder: String
+    var accessibilityLabel: String? = nil
+    var keyboardType: UIKeyboardType = .webSearch
+    var textStyle: UIFont.TextStyle = .body
+    var focusesOnPresentation = true
     var focusRequest: Int = 0
     var onFocusChanged: (Bool) -> Void = { _ in }
     var onSubmit: () -> Void = {}
@@ -16,11 +20,12 @@ struct PresentationSearchField: UIViewRepresentable {
         let field = Field()
         field.text = text
         field.placeholder = placeholder
-        field.accessibilityLabel = placeholder
-        field.font = .preferredFont(forTextStyle: .body)
+        field.accessibilityLabel = accessibilityLabel ?? placeholder
+        field.font = .preferredFont(forTextStyle: textStyle)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = .label
-        field.keyboardType = .webSearch
+        field.keyboardType = keyboardType
+        field.focusesOnPresentation = focusesOnPresentation
         field.returnKeyType = .go
         field.enablesReturnKeyAutomatically = true
         field.autocorrectionType = .no
@@ -47,10 +52,11 @@ struct PresentationSearchField: UIViewRepresentable {
     }
 
     final class Field: UITextField {
+        var focusesOnPresentation = true
         private var didSelectInitialText = false
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard window != nil, !didSelectInitialText else { return }
+            guard focusesOnPresentation, window != nil, !didSelectInitialText else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window != nil, !self.didSelectInitialText else { return }
                 if self.becomeFirstResponder() { self.selectInitialText() }
@@ -58,7 +64,7 @@ struct PresentationSearchField: UIViewRepresentable {
         }
 
         func selectInitialText() {
-            guard !didSelectInitialText, isFirstResponder else { return }
+            guard focusesOnPresentation, !didSelectInitialText, isFirstResponder else { return }
             didSelectInitialText = true
             selectedTextRange = textRange(from: beginningOfDocument, to: endOfDocument)
         }

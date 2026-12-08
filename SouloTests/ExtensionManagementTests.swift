@@ -172,12 +172,13 @@ final class ExtensionManagementTests: XCTestCase {
     private func package(_ root: URL, version: String = "1.0", identity: String = "fixture@soulo.test") throws -> URL {
         let url = root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        let manifest: [String: Any] = ["manifest_version": 3, "name": "Management fixture", "version": version, "description": "Extension management regression",
+        var manifest: [String: Any] = ["manifest_version": 3, "name": "Management fixture", "version": version, "description": "Extension management regression",
             "permissions": ["storage", "tabs", "offscreen"], "optional_permissions": ["cookies"],
-            "host_permissions": ["<all_urls>"], "browser_specific_settings": ["gecko": ["id": identity]],
+            "host_permissions": ["<all_urls>"],
             "options_ui": ["page": "page.html"],
             "content_scripts": [["matches": ["https://example.com/*"], "js": ["content.js"]]],
             "commands": ["test": ["description": "Test command"]]]
+        if !identity.isEmpty { manifest["browser_specific_settings"] = ["gecko": ["id": identity]] }
         try JSONSerialization.data(withJSONObject: manifest).write(to: url.appendingPathComponent("manifest.json"))
         try Data("globalThis.__fixtureLoaded=true;".utf8).write(to: url.appendingPathComponent("content.js"))
         try Data("<html><head></head><body id='ready'>Fixture</body></html>".utf8).write(to: url.appendingPathComponent("page.html"))
@@ -205,6 +206,70 @@ final class ExtensionManagementTests: XCTestCase {
         do { let file = try await request.value; try? FileManager.default.removeItem(at: file); XCTFail("Canceled transport must not stage a package") }
         catch { XCTAssertTrue(error is CancellationError || (error as? URLError)?.code == .cancelled, String(describing: error)) }
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime-started, 2.5, "Cancel must interrupt the request rather than waiting for its network timeout")
+    }
+
+    func testLiveChromeStoreSilentlyUpdatesUBOLite() async throws {
+        try await verifyLiveStoreUpdate("https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh")
+    }
+
+    func testLiveEdgeStoreSilentlyUpdatesFloccus() async throws {
+        try await verifyLiveStoreUpdate("https://microsoftedge.microsoft.com/addons/detail/floccus-bookmarks-sync/gjkddcofhiifldbllobcamllmanombji")
+    }
+
+    func testLiveFirefoxStoreSilentlyUpdatesUBOLite() async throws {
+        try await verifyLiveStoreUpdate("https://addons.mozilla.org/firefox/addon/ublock-origin-lite/")
+    }
+
+    func testLiveSouloStoreAutomaticallyUpdatesSearchPlatformsWhenEnabled() async throws {
+        try await verifyLiveStoreUpdate("https://soulo.dkluge.com/downloads/soulo-search-platform.zip", automatically: true)
+    }
+
+    private func verifyLiveStoreUpdate(_ source: String, automatically: Bool = false) async throws {
+        guard #available(iOS 18.4, *), ProcessInfo.processInfo.environment["SOULO_LIVE_EXTENSION_UPDATE_QA"] == "1" else {
+            throw XCTSkip("Opt-in live extension store download")
+        }
+        let root = try temporaryRoot()
+        let service = BrowserExtensionService(extensionRoot: root.appendingPathComponent("store"))
+        let remote = try WebExtensionStoreLinkResolver.resolve(source)
+        let initial = try await service.previewWebExtension(from: package(root, version: "0.0.1", identity: ""),
+            sourceURL: URL(string: source), verifiedStoreIdentifier: remote.identifier)
+        let installed = try await service.installWebExtension(initial, access: initial.access)
+        defer { service.deleteWebExtension(installed.id) }
+        service.setWebExtensionEnabled(installed.id, enabled: false)
+        var decisions = service.webExtensionAccess(installed.id)
+        decisions.setPermission("tabs", allowed: false)
+        decisions.blockedHosts.insert("private.example")
+        try service.setWebExtensionAccess(decisions, id: installed.id)
+
+        let updater = WebExtensionStoreInstallService.shared
+        let update: WebExtensionRecord?
+        if automatically {
+            let suite = "extension-automatic-update-" + UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            await updater.checkAutomaticUpdates(service: service, defaults: defaults)
+            XCTAssertEqual(service.webExtensions.first?.version, "0.0.1")
+            defaults.set(true, forKey: WebExtensionStoreInstallService.automaticUpdatesKey)
+            await updater.checkAutomaticUpdates(service: service, defaults: defaults)
+            update = service.webExtensions.first
+            let rollback = try await service.previewPreviousWebExtension(installed.id)
+            _ = try await service.installWebExtension(rollback, access: rollback.access)
+            await updater.checkAutomaticUpdates(service: service, defaults: defaults)
+            XCTAssertEqual(service.webExtensions.first?.version, "0.0.1", "A recently checked extension must observe the cooldown.")
+        } else {
+            update = try await updater.applyStoreUpdate(for: installed.id, service: service)
+        }
+        let updated = try XCTUnwrap(update)
+        XCTAssertEqual(updated.id, installed.id)
+        XCTAssertEqual(updated.previousVersion?.version, "0.0.1")
+        XCTAssertEqual(updated.sourceURL, source)
+        XCTAssertFalse(updated.isEnabled)
+        XCTAssertEqual(service.webExtensionAccess(updated.id), decisions)
+        XCTAssertTrue(UserScriptUpdateLoader.isNewer(try XCTUnwrap(updated.version), than: "0.0.1"))
+        if remote.store == .edge {
+            let noUpdate = try await WebExtensionStoreInstallService.shared.applyStoreUpdate(for: installed.id, service: service)
+            XCTAssertNil(noUpdate)
+        }
     }
 
     func testIdempotentPermissionUpdatesAndRejectedPersistenceSettleWithoutReinjectionLoop() async throws {

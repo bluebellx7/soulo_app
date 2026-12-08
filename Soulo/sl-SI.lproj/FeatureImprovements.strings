@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Velikost aplikacije zajema nameščen program in vire, ne prenosa iz App Stora.";
 "App data is the total of the categories below." = "Podatki aplikacije so vsota spodnjih kategorij.";
+
+"First tab" = "Prvi zavihek";
+"Last tab" = "Zadnji zavihek";
+"Only one tab is open" = "Odprt je samo en zavihek";
+
+"wallpaper_effects" = "Učinki slike";
+
+"new_tabs_use_home" = "Uporabi domačo stran";
+"new_tabs_use_home_description" = "Novi zavihki uporabljajo postavitev domače strani. Izklopite nastavitev, da jih prilagodite posebej.";
+
+"wallpaper_vibe_nature" = "Narava";
+"wallpaper_vibe_forest" = "Gozd";
+"wallpaper_vibe_ocean" = "Ocean";
+"wallpaper_vibe_mountains" = "Gore";
+"wallpaper_vibe_sunset" = "Sončni zahod";
+"wallpaper_vibe_minimal" = "Minimalizem";
+
+"tab_swipe_illustrated_hint" = "Povlecite levo ali desno po spodnji orodni vrstici brskalnika, da preklopite na sosednji zavihek.";
+"wallpaper_hold_illustrated_hint" = "Pritisnite in pridržite ozadje, da ga dodate med priljubljene ali izbrišete.";
+
+"browser_all_tabs" = "Vsi zavihki";
+"browser_private_tab_switch_warning" = "Preklop na zasebno brskanje bo zaprl odprte zavihke.";
+"browser_toolbar_size" = "Velikost orodne vrstice";
+"reset_app_scope_description" = "Videz, domača stran, brskanje, zasebnost, orodne vrstice in ikona aplikacije.";
+"reset_platform_scope_description" = "Obnovi privzete platforme in odstrani dodane platforme ter skupine.";

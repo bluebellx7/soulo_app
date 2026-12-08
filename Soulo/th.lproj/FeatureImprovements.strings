@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ขนาดแอปคือโปรแกรมและทรัพยากรที่ติดตั้ง ไม่ใช่ขนาดดาวน์โหลดจาก App Store";
 "App data is the total of the categories below." = "ข้อมูลแอปคือผลรวมของหมวดหมู่ด้านล่าง";
+
+"First tab" = "แท็บแรก";
+"Last tab" = "แท็บสุดท้าย";
+"Only one tab is open" = "เปิดอยู่เพียงแท็บเดียว";
+
+"wallpaper_effects" = "เอฟเฟ็กต์ภาพ";
+
+"new_tabs_use_home" = "ใช้หน้าแรก";
+"new_tabs_use_home_description" = "แท็บใหม่ใช้รูปแบบของหน้าแรก ปิดการตั้งค่านี้เพื่อปรับแต่งแท็บใหม่แยกกัน";
+
+"wallpaper_vibe_nature" = "ธรรมชาติ";
+"wallpaper_vibe_forest" = "ป่าไม้";
+"wallpaper_vibe_ocean" = "มหาสมุทร";
+"wallpaper_vibe_mountains" = "ภูเขา";
+"wallpaper_vibe_sunset" = "พระอาทิตย์ตก";
+"wallpaper_vibe_minimal" = "มินิมอล";
+
+"tab_swipe_illustrated_hint" = "ปัดซ้ายหรือขวาบนแถบเครื่องมือด้านล่างของเบราว์เซอร์เพื่อสลับไปยังแท็บข้างเคียง";
+"wallpaper_hold_illustrated_hint" = "แตะวอลเปเปอร์ค้างไว้เพื่อเพิ่มเป็นรายการโปรดหรือลบ";
+
+"browser_all_tabs" = "แท็บทั้งหมด";
+"browser_private_tab_switch_warning" = "การเปลี่ยนเป็นการท่องเว็บแบบส่วนตัวจะปิดแท็บที่เปิดอยู่";
+"browser_toolbar_size" = "ขนาดแถบเครื่องมือ";
+"reset_app_scope_description" = "รูปลักษณ์ หน้าแรก การท่องเว็บ ความเป็นส่วนตัว แถบเครื่องมือ และไอคอนแอป";
+"reset_platform_scope_description" = "คืนค่าแพลตฟอร์มเริ่มต้นและนำแพลตฟอร์มกับกลุ่มที่คุณเพิ่มไว้ออก";

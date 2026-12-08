@@ -360,6 +360,7 @@ struct WebContextResource: Equatable {
     let kind: Kind
     let url: URL
     let suggestedFilename: String
+    let imageAspectRatio: Double?
 
     init?(dictionary: [String: Any]) {
         guard let rawKind = dictionary["kind"] as? String,
@@ -373,6 +374,11 @@ struct WebContextResource: Equatable {
         self.kind = kind
         self.url = url
         suggestedFilename = (dictionary["filename"] as? String) ?? url.lastPathComponent
+        if kind == .image, let ratio = dictionary["imageAspectRatio"] as? Double, ratio.isFinite, ratio > 0 {
+            imageAspectRatio = ratio
+        } else {
+            imageAspectRatio = nil
+        }
     }
 }
 

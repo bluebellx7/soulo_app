@@ -498,9 +498,12 @@ struct PreparedAdBlockScript: Sendable {
 /// The first request still waits for its document-start protection script.
 struct AdBlockPreparedWebView: View {
     @ObservedObject var viewModel: WebViewModel
+    var needsWebView = true
     var onAccessibilityPlatformPage: ((AccessibilityPlatformPagingDirection) -> Bool)?
     var obscuredBottomInset: CGFloat = 0
     var laysOutAboveBottomToolbar = false
+    var pageEndScrollInset: CGFloat = 0
+    var fixedControlBottomInset: CGFloat = 0
     var onFullscreenHandleSwipe: ((CGFloat, CGFloat, CGSize) -> Void)?
     var onVideoToolsUsed: ((URL, String?) -> Void)?
     @AppStorage("ad_block_enabled") private var adBlockEnabled = true
@@ -510,6 +513,14 @@ struct AdBlockPreparedWebView: View {
     @State private var preparedScript: PreparedAdBlockScript?
 
     var body: some View {
+        if needsWebView {
+            runtime
+        } else {
+            Color.clear.accessibilityHidden(true)
+        }
+    }
+
+    private var runtime: some View {
         let _ = rulesRevision
         let _ = builtInRules.revision
         let configuration = WebViewRepresentable.adScriptConfiguration(allowlist: adBlockSettings.allowlistedHosts,
@@ -517,12 +528,13 @@ struct AdBlockPreparedWebView: View {
             includesCurrentDocumentFallback: !viewModel.hasInstalledWebViewScripts && viewModel.webView?.url != nil)
         let needsPreparation = adBlockEnabled && !viewModel.hasInstalledWebViewScripts
             && preparedScript?.configuration != configuration
-        Group {
+        return Group {
             if needsPreparation {
                 Color.clear.accessibilityHidden(true)
             } else {
                 WebViewRepresentable(viewModel: viewModel, onAccessibilityPlatformPage: onAccessibilityPlatformPage,
                     obscuredBottomInset: obscuredBottomInset, laysOutAboveBottomToolbar: laysOutAboveBottomToolbar,
+                    pageEndScrollInset: pageEndScrollInset, fixedControlBottomInset: fixedControlBottomInset,
                     preparedAdScript: preparedScript,
                     onFullscreenHandleSwipe: onFullscreenHandleSwipe, onVideoToolsUsed: onVideoToolsUsed)
             }
@@ -551,6 +563,8 @@ struct WebViewRepresentable: UIViewRepresentable {
     var onAccessibilityPlatformPage: ((AccessibilityPlatformPagingDirection) -> Bool)?
     var obscuredBottomInset: CGFloat = 0
     var laysOutAboveBottomToolbar = false
+    var pageEndScrollInset: CGFloat = 0
+    var fixedControlBottomInset: CGFloat = 0
     var preparedAdScript: PreparedAdBlockScript?
     var onFullscreenHandleSwipe: ((CGFloat, CGFloat, CGSize) -> Void)?
     var onVideoToolsUsed: ((URL, String?) -> Void)?
@@ -743,6 +757,10 @@ struct WebViewRepresentable: UIViewRepresentable {
         guard !viewModel.hasInstalledWebViewScripts else { return nil }
         viewModel.hasInstalledWebViewScripts = true
         contentController.addUserScript(WKUserScript(source: WebPageEdgeRuntime.script(enabled: extendPageBackground), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            contentController.addUserScript(WKUserScript(source: WebPageFixedControlsRuntime.script,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
+        }
         if #available(iOS 18.4, *), !isIncognito,
            let script = NativeWebExtensionRuntime.shared.externalMessagingCompatibilityScript {
             contentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
@@ -878,7 +896,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         )
         viewModel.installedPrivacyProtectionSource = privacySource
 
-        // Long-press context menus are handled natively via WKUIDelegate contextMenuConfigurationForElement.
+        // The coordinator supplies native menus for links and unlinked images.
 
         // Ad blocking: inject CSS/JS to hide ad elements.
         let protectionBypassHosts = AdBlockSettingsService.normalizedAllowlistedHosts(adBlockSettings.allowlistedHosts)
@@ -920,17 +938,18 @@ struct WebViewRepresentable: UIViewRepresentable {
         if !viewModel.hasPresentedContent { webView.isUserInteractionEnabled = false }
         coordinator.synchronizeSiteOptimizations(on: webView)
         coordinator.updateManualAdTap(on: webView)
-        coordinator.installImageLongPress(on: webView)
+        coordinator.installImageContextMenu(on: webView)
         coordinator.installTwoFingerSwipe(on: webView, enabled: twoFingerSwipeEnabled)
         coordinator.installNoHistorySwipe(on: webView, enabled: noHistorySwipeAction != BrowserSwipeAction.none.rawValue)
         webView.navigationDelegate = coordinator
         webView.uiDelegate = coordinator
+        if viewModel.pageEndBackdropColor != nil { coordinator.pageEndBackdrop.publishCurrentColor() }
         // The native navigation policy applies the live user preference to pop-ups.
         webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
         webView.allowsBackForwardNavigationGestures = true
         webView.isFindInteractionEnabled = true
         webView.scrollView.contentInsetAdjustmentBehavior = .never
-        updateObscuredInsets(on: webView)
+        updateBrowserInsets(on: webView, coordinator: coordinator)
         synchronizePageBackground(on: webView, coordinator: coordinator, isMounting: true)
         webView.isAccessibilityElement = false
         webView.accessibilityElementsHidden = false
@@ -941,7 +960,9 @@ struct WebViewRepresentable: UIViewRepresentable {
             accessibleWebView.onViewportSizeChange = { [weak model = viewModel, weak webView, weak coordinator] _ in
                 guard let webView else { return }
                 model?.webViewViewportDidChange(webView)
+                coordinator?.synchronizePageEndInset(on: webView.scrollView)
                 coordinator?.synchronizePageEdges(on: webView)
+                coordinator?.reapplyFixedControlInset(on: webView)
             }
         }
 
@@ -996,7 +1017,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             downloadControlsVisible: showsVideoDownloadControls)
         context.coordinator.synchronizeSiteOptimizations(on: uiView)
         synchronizePageBackground(on: uiView, coordinator: context.coordinator)
-        updateObscuredInsets(on: uiView)
+        updateBrowserInsets(on: uiView, coordinator: context.coordinator)
         context.coordinator.synchronizePageEdges(on: uiView, freezeOnScroll: freezePageBackgroundOnScroll)
         context.coordinator.updateManualAdTap(on: uiView)
         context.coordinator.installTwoFingerSwipe(on: uiView, enabled: twoFingerSwipeEnabled)
@@ -1063,7 +1084,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         )
     }
 
-    private func updateObscuredInsets(on webView: WKWebView) {
+    private func updateBrowserInsets(on webView: WKWebView, coordinator: Coordinator) {
         if #available(iOS 26.0, *) {
             let insets = UIEdgeInsets(top: 0, left: 0, bottom: obscuredBottomInset, right: 0)
             if webView.obscuredContentInsets != insets {
@@ -1071,11 +1092,15 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             // The system edge effect is unnecessary when the WebView ends above the toolbar.
             // https://developer.apple.com/documentation/uikit/uiscrollview/bottomedgeeffect
-            let hidesEdgeEffect = obscuredBottomInset > 0 || laysOutAboveBottomToolbar
+            let hidesEdgeEffect = obscuredBottomInset > 0 || laysOutAboveBottomToolbar || pageEndScrollInset > 0
             if webView.scrollView.bottomEdgeEffect.isHidden != hidesEdgeEffect {
                 webView.scrollView.bottomEdgeEffect.isHidden = hidesEdgeEffect
             }
         }
+        coordinator.pageEndScrollInset = pageEndScrollInset
+        coordinator.obscuredBottomInset = obscuredBottomInset
+        coordinator.synchronizePageEndInset(on: webView.scrollView)
+        coordinator.updateFixedControlInset(fixedControlBottomInset, on: webView)
     }
 
     private static func ensureCurrentContentRules(on webView: WKWebView, allowlist: [String], model: WebViewModel) {
@@ -1236,7 +1261,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         coordinator.cancelDomainConfirmation()
         coordinator.cancelJavaScriptDialog()
         coordinator.removeManualAdTap()
-        coordinator.removeImageLongPress()
+        coordinator.removeImageContextMenu()
         coordinator.removeTwoFingerSwipe()
         coordinator.removeNoHistorySwipe()
         coordinator.updateFullscreenHandleSwipe(on: uiView, action: nil)
@@ -1245,6 +1270,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         coordinator.cancelUserScriptRequests()
         coordinator.dismissNativeVideoSwitch()
         guard uiView.navigationDelegate === coordinator else { return }
+        coordinator.updateFixedControlInset(0, on: uiView)
         removeRuntimeMessageHandlers(from: uiView.configuration.userContentController)
         coordinator.cancelManualAdPicker()
         coordinator.markRuntimeDismantled()
@@ -1272,7 +1298,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     // MARK: - Coordinator
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate, WKDownloadDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate, WKDownloadDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UIGestureRecognizerDelegate, UIContextMenuInteractionDelegate {
         fileprivate var lastUnderPageBackgroundOverride: UIColor?
         fileprivate var onVideoToolsUsed: ((URL, String?) -> Void)?
         private var userScriptRequests: [String: Task<Void, Never>] = [:]
@@ -1283,7 +1309,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             userScriptRequests.removeAll()
             requests.forEach { $0.cancel() }
         }
-        private var imageLongPress: UILongPressGestureRecognizer?
+        private var imageContextMenu: UIContextMenuInteraction?
         private var twoFingerSwipe: TwoFingerSwipeGestureRecognizer?
         private var noHistorySwipe: UIScreenEdgePanGestureRecognizer?
         private var fullscreenHandlePan: UIPanGestureRecognizer?
@@ -1382,6 +1408,11 @@ struct WebViewRepresentable: UIViewRepresentable {
         var userScriptBridgeToken: String { viewModel.userScriptBridgeToken }
         private var observations: [NSKeyValueObservation] = []
         private let pageEdgeSampler = WebPageEdgeSampler()
+        fileprivate lazy var pageEndBackdrop = WebPageEndBackdrop { [weak self] color in
+            guard let self, self.viewModel.webView?.navigationDelegate === self,
+                  self.viewModel.pageEndBackdropColor != color else { return }
+            self.viewModel.pageEndBackdropColor = color
+        }
         private var lastPageEdgesEnabled: Bool?
         func synchronizePageEdges(on web: WKWebView, force: Bool = false, freezeOnScroll: Bool? = nil) {
             let settingEnabled = BrowserInitialPreferences.extendsPageBackground()
@@ -1553,13 +1584,6 @@ struct WebViewRepresentable: UIViewRepresentable {
                     && (viewModel.swipeActionRequest == nil || viewModel.swipeActionRequest?.id == activeSwipeID)
                     && viewModel.webView?.fullscreenState == .notInFullscreen
             }
-            if gestureRecognizer === imageLongPress {
-                guard viewModel.manualAdSelection == nil, let view = gestureRecognizer.view else { return false }
-                let x = touch.location(in: view).x
-                // Leave both history-swipe edges to WebKit immediately rather
-                // than keeping a competing long press in its possible state.
-                return x >= 24 && x <= view.bounds.width - 24
-            }
             return viewModel.manualAdSelection != nil && !viewModel.manualAdBusy
         }
 
@@ -1573,9 +1597,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             if gestureRecognizer === twoFingerSwipe, let pinch = viewModel.webView?.scrollView.pinchGestureRecognizer {
                 return pinch.state != .began && pinch.state != .changed
             }
-            guard gestureRecognizer === imageLongPress else { return true }
-            return contextResource?.resource?.kind == .image &&
-                ProcessInfo.processInfo.systemUptime - (contextResource?.time ?? 0) < 2
+            return true
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -1589,7 +1611,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 let other = ours ? otherGestureRecognizer : gestureRecognizer
                 return other === viewModel.webView?.scrollView.panGestureRecognizer
             }
-            return gestureRecognizer === imageLongPress || otherGestureRecognizer === imageLongPress
+            return false
         }
 
         func updateFullscreenHandleSwipe(on webView: WKWebView, action: ((CGFloat, CGFloat, CGSize) -> Void)?) {
@@ -1720,55 +1742,18 @@ struct WebViewRepresentable: UIViewRepresentable {
             request.phase = .ready
         }
 
-        func installImageLongPress(on webView: WKWebView) {
-            guard imageLongPress?.view !== webView else { return }
-            removeImageLongPress()
-            let press = UILongPressGestureRecognizer(target: self, action: #selector(imageLongPressed(_:)))
-            press.minimumPressDuration = 0.5; press.allowableMovement = 10
-            press.delegate = self; press.cancelsTouchesInView = true
-            webView.addGestureRecognizer(press); imageLongPress = press
+        func installImageContextMenu(on webView: WKWebView) {
+            guard imageContextMenu?.view !== webView else { return }
+            removeImageContextMenu()
+            let interaction = UIContextMenuInteraction(delegate: self)
+            webView.addInteraction(interaction)
+            imageContextMenu = interaction
         }
 
-        func removeImageLongPress() {
-            if let press = imageLongPress { press.view?.removeGestureRecognizer(press) }
-            imageLongPress = nil
-        }
-
-        @objc private func imageLongPressed(_ gesture: UILongPressGestureRecognizer) {
-            guard gesture.state == .began, let webView = gesture.view as? WKWebView,
-                  let contextResource, let resource = contextResource.resource,
-                  resource.kind == .image, let host = topViewController(for: webView) else { return }
-            let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-            menu.addAction(UIAlertAction(title: ToolText.text("image_view_full"), style: .default) { [weak self, weak webView] _ in
-                guard let self, let webView else { return }
-                self.viewModel.imagePreview = WebImagePreviewRequest(url: resource.url, webView: webView, frame: contextResource.frame)
-            })
-            menu.addAction(UIAlertAction(title: LanguageManager.shared.localizedString("image_extract_text"), style: .default) { [weak self, weak webView] _ in
-                guard let self, let webView else { return }
-                self.extractText(from: resource, webView: webView, frame: contextResource.frame)
-            })
-            if ["http", "https"].contains(resource.url.scheme ?? "") {
-                menu.addAction(UIAlertAction(title: LanguageManager.shared.localizedString("save_to_photos"), style: .default) { [weak self, weak webView] _ in
-                    guard let self, let webView else { return }
-                    self.downloadContextResource(resource, webView: webView, saveToPhotos: true, pageURL: contextResource.frame.requestURL)
-                })
-            }
-            if let linkURL = contextResource.linkURL {
-                menu.addAction(UIAlertAction(title: LanguageManager.shared.localizedString("tab_open_new"), style: .default) { _ in
-                    NotificationCenter.default.post(name: .openInNewTab, object: nil, userInfo: ["url": linkURL])
-                })
-            }
-            if ["http", "https"].contains(resource.url.scheme ?? "") {
-                menu.addAction(UIAlertAction(title: LanguageManager.shared.localizedString("download"), style: .default) { [weak self, weak webView] _ in
-                    guard let self, let webView else { return }
-                    self.downloadContextResource(resource, webView: webView, saveToPhotos: false, pageURL: contextResource.frame.requestURL)
-                })
-            }
-            menu.addAction(UIAlertAction(title: LanguageManager.shared.localizedString("resource_copy_url"), style: .default) { _ in UIPasteboard.general.url = resource.url })
-            menu.addAction(UIAlertAction(title: ToolText.text("cancel"), style: .cancel))
-            menu.popoverPresentationController?.sourceView = webView
-            menu.popoverPresentationController?.sourceRect = CGRect(origin: gesture.location(in: webView), size: CGSize(width: 1, height: 1))
-            host.present(menu, animated: true)
+        func removeImageContextMenu() {
+            if let interaction = imageContextMenu { interaction.view?.removeInteraction(interaction) }
+            imageContextMenu = nil
+            contextResource = nil
         }
 
         @objc private func markAdvertisementTapped(_ gesture: UITapGestureRecognizer) {
@@ -1832,7 +1817,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                 if let preview = viewModel.historyPreview, let source = message.frameInfo.requestURL,
                    !WebEpisodeList.matches(source, preview.url) { return }
                 viewModel.markPageContentVisible()
-                if let web = message.webView { pageEdgeSampler.schedule(on: web, model: viewModel) }
+                if let web = message.webView {
+                    updatePageEndBackdrop(on: web.scrollView)
+                    pageEdgeSampler.schedule(on: web, model: viewModel)
+                }
                 return
             }
 
@@ -1920,6 +1908,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                       WebEpisodeList.matches(reportedURL, currentURL) else { return }
                 if let action = body["action"] as? String {
                     if action == "refresh", let webView = message.webView { refreshSiteEpisodeData(on: webView) }
+                    if action == "dockVisibility", let visible = body["visible"] as? Bool,
+                       viewModel.episodeDockVisible != visible {
+                        viewModel.episodeDockVisible = visible
+                    }
                     if action == "open", let webView = message.webView { presentEpisodePicker(on: webView) }
                     if action == "position", let edge = body["edge"] as? String, ["left", "right"].contains(edge),
                        let fraction = body["fraction"] as? Double, fraction.isFinite, (0...1).contains(fraction) {
@@ -2619,7 +2611,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                 let sourceURL = (body["sourceURL"] as? String).flatMap(URL.init(string:))
                 let (item, fileURL) = manager.beginDownload(
                     suggestedFilename: filename,
-                    sourceURL: sourceURL
+                    sourceURL: sourceURL,
+                    originatingPageURL: viewModel.currentURL,
+                    startedInPrivateBrowsing: viewModel.webView.map { !$0.configuration.websiteDataStore.isPersistent }
                 )
                 guard FileManager.default.createFile(atPath: fileURL.path, contents: nil) else {
                     let error = CocoaError(.fileWriteUnknown)
@@ -2770,10 +2764,65 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         // MARK: KVO
 
+        fileprivate var pageEndScrollInset: CGFloat = 0
+        fileprivate var obscuredBottomInset: CGFloat = 0
+        private var fixedControlBottomInset: CGFloat = 0
+
+        fileprivate func updateFixedControlInset(_ inset: CGFloat, on web: WKWebView) {
+            guard fixedControlBottomInset != inset else { return }
+            fixedControlBottomInset = inset
+            applyFixedControlInset(on: web)
+        }
+
+        private func applyFixedControlInset(on web: WKWebView) {
+            web.evaluateCompatibleJavaScript(
+                "globalThis.__souloFixedControls?.setInset(\(fixedControlBottomInset), \(web.bounds.width));",
+                in: nil, in: WebPageEdgeRuntime.world, completionHandler: nil
+            )
+        }
+
+        fileprivate func reapplyFixedControlInset(on web: WKWebView) {
+            if fixedControlBottomInset > 0 { applyFixedControlInset(on: web) }
+        }
+
+        fileprivate func synchronizePageEndInset(on scrollView: UIScrollView) {
+            guard viewModel.webView?.scrollView === scrollView else { return }
+            let height = scrollView.bounds.height - obscuredBottomInset
+            let canScroll = height > 0 && scrollView.contentSize.height > height + 1
+            let systemBottomInset = scrollView.adjustedContentInset.bottom - scrollView.contentInset.bottom
+            // Mobile Safari reserves scroll range separately from the obscured viewport inset.
+            // Avoid adding that range on top of WebKit's keyboard adjustment.
+            // https://bugs.webkit.org/show_bug.cgi?id=292603#c11
+            let bottom = canScroll && systemBottomInset < 1 ? pageEndScrollInset : 0
+            if scrollView.contentInset.bottom != bottom {
+                scrollView.contentInset.bottom = bottom
+            }
+            if bottom > 0 { updatePageEndBackdrop(on: scrollView) }
+            else { pageEndBackdrop.hide() }
+        }
+
+        private func updatePageEndBackdrop(on scrollView: UIScrollView) {
+            guard pageEndScrollInset > 0, let web = viewModel.webView, web.scrollView === scrollView else { return }
+            guard scrollView.contentInset.bottom == pageEndScrollInset else {
+                pageEndBackdrop.hide()
+                return
+            }
+            pageEndBackdrop.update(in: web, spacing: BrowserChromeLayout.pageEndSpacing,
+                canCapture: provisionalNavigation == nil)
+        }
+
         func observe(webView: WKWebView, viewModel: WebViewModel) {
             observations.forEach { $0.invalidate() }
             observations.removeAll()
             observations = [
+                webView.scrollView.observe(\.contentSize, options: [.old, .new]) { [weak self, weak webView] scrollView, change in
+                    guard change.oldValue != change.newValue else { return }
+                    Task { @MainActor in
+                        guard let self, let webView, webView.navigationDelegate === self,
+                              self.viewModel.webView === webView else { return }
+                        self.synchronizePageEndInset(on: scrollView)
+                    }
+                },
                 webView.observe(\.estimatedProgress, options: [.initial, .new]) { [weak self] wv, _ in
                     Task { @MainActor in
                         guard wv.navigationDelegate === self,
@@ -2853,6 +2902,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             observations.forEach { $0.invalidate() }
             observations.removeAll()
             pageEdgeSampler.reset()
+            pageEndBackdrop.reset()
             if let downloadCancelObserver {
                 NotificationCenter.default.removeObserver(downloadCancelObserver)
                 self.downloadCancelObserver = nil
@@ -3013,6 +3063,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             guard webView === viewModel.webView else { return }
             cancelJavaScriptDialog()
+            contextResource = nil
             pendingHistoryNavigation = nil
             cancelPendingChildWindows()
             configuredVideoProbe?.cancel(); configuredVideoProbe = nil; configuredVideoFrame = nil; configuredVideoToken = "__soulo_configured"
@@ -3038,6 +3089,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             navigationGeneration = UUID()
             directVideoDocumentURL = nil
             pageEdgeSampler.reset()
+            pageEndBackdrop.cancelPendingSample()
             resetScrollChromeState()
             viewModel.errorMessage = nil
             viewModel.clearUserScriptMenuCommands()
@@ -3066,9 +3118,11 @@ struct WebViewRepresentable: UIViewRepresentable {
             latestNavigation = navigation
             BrowserStartupTrace.mark("navigation_commit")
             viewModel.markDocumentCommitted()
+            pageEndBackdrop.reset()
             // Each document bootstraps from the user script's initial value.
             // Apply the current preference again after every navigation.
             synchronizePageEdges(on: webView, force: true)
+            reapplyFixedControlInset(on: webView)
             traceMedia(in: webView, stage: "commit")
             viewModel.errorMessage = nil
             provisionalNavigation = nil
@@ -3106,7 +3160,9 @@ struct WebViewRepresentable: UIViewRepresentable {
             viewModel.mediaSession.finishNavigation()
             latestNavigation = navigation
             navigationFinished = true
+            synchronizePageEndInset(on: webView.scrollView)
             synchronizePageEdges(on: webView, force: true)
+            reapplyFixedControlInset(on: webView)
             refreshConfiguredVideo(on: webView)
             synchronizeEpisodeDock(enabled: VideoPlaybackPreferences.showsEpisodeDock(),
                 toolsEnabled: VideoPlaybackPreferences.showsTools(), on: webView, force: true)
@@ -3632,6 +3688,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             clearConfiguredVideo(on: nil)
             pageEdgeSampler.reset()
             viewModel.cancelMarkingAdvertisement()
+            pageEndBackdrop.reset()
             viewModel.cancelBackwardTraversal()
             viewModel.finishHistoryPreview()
             viewModel.clearUserScriptMenuCommands()
@@ -4655,19 +4712,30 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         // MARK: UIScrollViewDelegate
 
+        func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+            synchronizePageEndInset(on: scrollView)
+        }
+
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
             if !decelerate {
+                updatePageEndBackdrop(on: scrollView)
                 viewModel.scheduleSnapshotCapture()
                 if let web = viewModel.webView { pageEdgeSampler.schedule(on: web, model: viewModel) }
             }
         }
 
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            updatePageEndBackdrop(on: scrollView)
             viewModel.scheduleSnapshotCapture()
             if let web = viewModel.webView { pageEdgeSampler.schedule(on: web, model: viewModel) }
         }
 
+        func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+            updatePageEndBackdrop(on: scrollView)
+        }
+
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            updatePageEndBackdrop(on: scrollView)
             let currentOffset = scrollView.contentOffset.y
             if !viewModel.pageEdgesHaveScrolled,
                abs(currentOffset + scrollView.adjustedContentInset.top) > 2 {
@@ -4757,6 +4825,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             isUserZooming = false
             lastContentOffset = scrollView.contentOffset.y
             accumulatedScrollDelta = 0
+            updatePageEndBackdrop(on: scrollView)
         }
 
         private func setScrollingUpIfNeeded(_ scrollingUp: Bool) {
@@ -4778,129 +4847,175 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
         }
 
-        // MARK: Native Context Menu (replaces custom JS long-press)
+        // MARK: Web Preview and Context Menu
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                    configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+            // WebKit's public delegate handles links. Unlinked images use a
+            // UIKit interaction so they can show the same preview and actions.
+            guard interaction === imageContextMenu, viewModel.manualAdSelection == nil,
+                  let webView = interaction.view as? WKWebView, webView === viewModel.webView,
+                  let hit = contextResource, hit.linkURL == nil,
+                  ProcessInfo.processInfo.systemUptime - hit.time < 1.5,
+                  let resource = hit.resource, resource.kind == .image else { return nil }
+            return makeContextMenu(linkURL: nil, resource: resource, webView: webView, frame: hit.frame)
+        }
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                    willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
+                                    animator: any UIContextMenuInteractionCommitAnimating) {
+            guard interaction === imageContextMenu else { return }
+            commitContextImage(animator)
+        }
 
         func webView(
             _ webView: WKWebView,
             contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo,
             completionHandler: @escaping (UIContextMenuConfiguration?) -> Void
         ) {
-            if let contextResource, ProcessInfo.processInfo.systemUptime - contextResource.time < 3 {
-                guard elementInfo.linkURL != nil || contextResource.resource != nil else {
-                    completionHandler(nil); return
-                }
-                completionHandler(contextMenuConfiguration(linkURL: elementInfo.linkURL,
-                    resource: contextResource.resource, webView: webView, frame: contextResource.frame))
+            guard viewModel.manualAdSelection == nil else {
+                completionHandler(nil)
                 return
             }
-            webView.evaluateCompatibleJavaScript(
-                "window.__souloContextResourceInfo ? window.__souloContextResourceInfo() : null",
-                in: nil, in: .defaultClient
-            ) { [weak self, weak webView] result in
-                let value = try? result.get()
-                guard let self, let webView else {
-                    completionHandler(nil)
-                    return
+            let linkURL = elementInfo.linkURL
+            let hit = contextResource.flatMap { hit in
+                ProcessInfo.processInfo.systemUptime - hit.time < 1.5 && hit.linkURL == linkURL ? hit : nil
+            }
+            guard linkURL != nil || hit?.resource != nil else {
+                completionHandler(nil)
+                return
+            }
+            completionHandler(makeContextMenu(linkURL: linkURL, resource: hit?.resource, webView: webView, frame: hit?.frame))
+        }
+
+        private func makeContextMenu(linkURL: URL?, resource: WebContextResource?, webView: WKWebView,
+                                     frame: WKFrameInfo?) -> UIContextMenuConfiguration {
+            let actions = contextMenuActions(linkURL: linkURL, resource: resource, webView: webView, frame: frame)
+            let previewProvider: UIContextMenuContentPreviewProvider?
+            if let resource, resource.kind == .image {
+                let request = WebImagePreviewRequest(url: resource.url, webView: webView, frame: frame)
+                previewProvider = { [weak self, weak webView] in
+                    guard let self, let webView,
+                          self.viewModel.webView === webView, webView.window != nil else { return nil }
+                    return WebContextImagePreview(request: request, aspectRatio: resource.imageAspectRatio, source: webView)
                 }
-                let resource = (value as? [String: Any]).flatMap(WebContextResource.init(dictionary:))
-                guard elementInfo.linkURL != nil || resource != nil else {
-                    completionHandler(nil)
-                    return
+            } else if let linkURL, WebContextLinkPreview.supports(linkURL), resource?.kind != .file {
+                previewProvider = { [weak self, weak webView] in
+                    guard let self, let webView,
+                          self.viewModel.webView === webView, webView.window != nil else { return nil }
+                    return WebContextLinkPreview(url: linkURL, source: webView)
                 }
-                completionHandler(
-                    self.contextMenuConfiguration(
-                        linkURL: elementInfo.linkURL,
-                        resource: resource,
-                        webView: webView
-                    )
-                )
+            } else {
+                previewProvider = nil
+            }
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: previewProvider) { _ in
+                UIMenu(children: actions.map { action in
+                    UIAction(title: action.title, image: UIImage(systemName: action.symbol)) { _ in action.perform() }
+                })
             }
         }
 
-        private func contextMenuConfiguration(
+        func webView(_ webView: WKWebView, contextMenuForElement elementInfo: WKContextMenuElementInfo,
+                     willCommitWithAnimator animator: any UIContextMenuInteractionCommitAnimating) {
+            if animator.previewViewController is WebContextImagePreview {
+                commitContextImage(animator)
+                return
+            }
+            guard animator.previewViewController is WebContextLinkPreview, let url = elementInfo.linkURL else { return }
+            animator.preferredCommitStyle = .pop
+            animator.addCompletion { [weak self, weak webView] in
+                guard let self, let webView, self.viewModel.webView === webView else { return }
+                self.viewModel.loadURL(url, keepSnapshotUntilLoaded: true)
+            }
+        }
+
+        private func commitContextImage(_ animator: any UIContextMenuInteractionCommitAnimating) {
+            guard let preview = animator.previewViewController as? WebContextImagePreview else { return }
+            let request = preview.request
+            animator.preferredCommitStyle = .dismiss
+            animator.addCompletion { [weak self] in
+                guard let self, let webView = request.webView, self.viewModel.webView === webView else { return }
+                self.viewModel.imagePreview = request
+            }
+        }
+
+        private func contextMenuActions(
             linkURL: URL?,
             resource: WebContextResource?,
             webView: WKWebView,
-            frame: WKFrameInfo? = nil
-        ) -> UIContextMenuConfiguration {
-            UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-                var actions: [UIMenuElement] = []
-
-                if let linkURL {
-                let openInNewTab = UIAction(
-                    title: LanguageManager.shared.localizedString("tab_open_new"),
-                    image: UIImage(systemName: "plus.square.on.square")
-                ) { _ in
-                    NotificationCenter.default.post(
-                        name: .openInNewTab,
-                        object: nil,
-                        userInfo: ["url": linkURL]
-                    )
+            frame: WKFrameInfo?
+        ) -> [WebContextMenuAction] {
+            var actions: [WebContextMenuAction] = []
+            if let linkURL {
+                let supportedLink = WebContextLinkPreview.supports(linkURL)
+                if supportedLink, resource?.kind != .file {
+                    actions.append(.init(title: LanguageManager.shared.localizedString("open_directly"), symbol: "arrow.up.right") { [weak self, weak webView] in
+                        guard let self, let webView, self.viewModel.webView === webView else { return }
+                        self.viewModel.loadURL(linkURL)
+                    })
                 }
-
-                let copyLink = UIAction(
-                    title: LanguageManager.shared.localizedString("copy_link"),
-                    image: UIImage(systemName: "doc.on.doc")
-                ) { _ in
+                actions.append(.init(title: LanguageManager.shared.localizedString("tab_open_new"), symbol: "plus.square.on.square") {
+                    NotificationCenter.default.post(name: .openInNewTab, object: nil, userInfo: ["url": linkURL])
+                })
+                if supportedLink {
+                    actions.append(.init(title: LanguageManager.shared.localizedString("tab_open_background"),
+                                         symbol: "square.on.square") { [weak self, weak webView] in
+                        guard let self, let webView, self.viewModel.webView === webView else { return }
+                        NotificationCenter.default.post(name: .openInNewTab, object: self.viewModel,
+                                                        userInfo: ["url": linkURL, "switchTo": false])
+                    })
+                    if resource?.url != linkURL {
+                        actions.append(.init(title: ToolText.text("download_link"), symbol: "arrow.down.to.line") { [weak self, weak webView] in
+                            guard let webView else { return }
+                            self?.downloadContextResource(linkURL, webView: webView, pageURL: frame?.requestURL)
+                        })
+                    }
+                }
+                actions.append(.init(title: LanguageManager.shared.localizedString("copy_link"), symbol: "doc.on.doc") {
                     UIPasteboard.general.url = linkURL
                     HapticsManager.success()
                     NotificationCenter.default.post(name: .linkCopied, object: nil)
-                }
-
-                let share = UIAction(
-                    title: LanguageManager.shared.localizedString("share"),
-                    image: UIImage(systemName: "square.and.arrow.up")
-                ) { _ in
-                    self.presentActivityController(items: [linkURL], sourceView: webView)
-                }
-
-                    actions.append(contentsOf: [openInNewTab, copyLink, share])
-                }
-
-                if let resource {
-                    if resource.kind == .image {
-                        actions.append(UIAction(title: ToolText.text("image_view_full"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { _ in
-                            self.viewModel.imagePreview = WebImagePreviewRequest(url: resource.url, webView: webView, frame: frame)
-                        })
-                        actions.append(UIAction(
-                            title: LanguageManager.shared.localizedString("image_extract_text"),
-                            image: UIImage(systemName: "text.viewfinder")
-                        ) { _ in
-                            self.extractText(from: resource, webView: webView, frame: frame)
-                        })
-                        if ["http", "https"].contains(resource.url.scheme ?? "") {
-                            actions.append(UIAction(
-                                title: LanguageManager.shared.localizedString("save_to_photos"),
-                                image: UIImage(systemName: "photo.badge.arrow.down")
-                            ) { _ in
-                                self.downloadContextResource(resource, webView: webView, saveToPhotos: true, pageURL: frame?.requestURL)
-                            })
-                        }
-                    }
-
-                    if resource.kind.allowsDirectDownload && ["http", "https"].contains(resource.url.scheme ?? "") {
-                        actions.append(UIAction(
-                            title: LanguageManager.shared.localizedString("download"),
-                            image: UIImage(systemName: "arrow.down.circle")
-                        ) { _ in
-                            self.downloadContextResource(resource, webView: webView, saveToPhotos: false, pageURL: frame?.requestURL)
-                        })
-                    }
-
-                    if resource.url != linkURL {
-                        actions.append(UIAction(
-                            title: LanguageManager.shared.localizedString("resource_copy_url"),
-                            image: UIImage(systemName: "doc.on.doc")
-                        ) { _ in
-                            UIPasteboard.general.url = resource.url
-                            HapticsManager.success()
-                            NotificationCenter.default.post(name: .linkCopied, object: nil)
-                        })
-                    }
-                }
-
-                return UIMenu(children: actions)
+                })
+                actions.append(.init(title: LanguageManager.shared.localizedString("share"), symbol: "square.and.arrow.up") { [weak self, weak webView] in
+                    guard let webView else { return }
+                    self?.presentActivityController(items: [linkURL], sourceView: webView)
+                })
             }
+            if let resource {
+                let canDownload = ["http", "https"].contains(resource.url.scheme ?? "")
+                if resource.kind == .image {
+                    actions.append(.init(title: ToolText.text("image_view_full"), symbol: "arrow.up.left.and.arrow.down.right") { [weak self, weak webView] in
+                        guard let webView else { return }
+                        self?.viewModel.imagePreview = WebImagePreviewRequest(url: resource.url, webView: webView, frame: frame)
+                    })
+                    actions.append(.init(title: LanguageManager.shared.localizedString("image_extract_text"), symbol: "text.viewfinder") { [weak self, weak webView] in
+                        guard let webView else { return }
+                        self?.extractText(from: resource, webView: webView, frame: frame)
+                    })
+                    if canDownload {
+                        actions.append(.init(title: LanguageManager.shared.localizedString("save_to_photos"), symbol: "photo.badge.arrow.down") { [weak self, weak webView] in
+                            guard let webView else { return }
+                            self?.downloadContextResource(resource.url, preferredFilename: resource.suggestedFilename,
+                                                          webView: webView, saveToPhotos: true, pageURL: frame?.requestURL)
+                        })
+                    }
+                }
+                if canDownload && resource.kind.allowsDirectDownload {
+                    actions.append(.init(title: LanguageManager.shared.localizedString("download"), symbol: "arrow.down.circle") { [weak self, weak webView] in
+                        guard let webView else { return }
+                        self?.downloadContextResource(resource.url, preferredFilename: resource.suggestedFilename,
+                                                      webView: webView, pageURL: frame?.requestURL)
+                    })
+                }
+                if resource.url != linkURL {
+                    actions.append(.init(title: LanguageManager.shared.localizedString("resource_copy_url"), symbol: "doc.on.doc") {
+                        UIPasteboard.general.url = resource.url
+                        HapticsManager.success()
+                        NotificationCenter.default.post(name: .linkCopied, object: nil)
+                    })
+                }
+            }
+            return actions
         }
 
         private func extractText(from resource: WebContextResource, webView: WKWebView, frame: WKFrameInfo? = nil) {
@@ -4929,9 +5044,10 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         private func downloadContextResource(
-            _ resource: WebContextResource,
+            _ url: URL,
+            preferredFilename: String? = nil,
             webView: WKWebView,
-            saveToPhotos: Bool,
+            saveToPhotos: Bool = false,
             pageURL: URL? = nil
         ) {
             Task { @MainActor [weak self, weak webView] in
@@ -4939,20 +5055,20 @@ struct WebViewRepresentable: UIViewRepresentable {
                 do {
                     if saveToPhotos {
                         try await WebResourceDownloadService.shared.saveImageToPhotos(
-                            resource.url,
-                            preferredFilename: resource.suggestedFilename,
+                            url,
+                            preferredFilename: preferredFilename,
                             pageURL: pageURL ?? webView.url,
                             webView: webView
                         )
                         HapticsManager.success()
                     } else {
                         let fileURL = try await WebResourceDownloadService.shared.download(
-                            resource.url,
-                            preferredFilename: resource.suggestedFilename,
+                            url,
+                            preferredFilename: preferredFilename,
                             pageURL: pageURL ?? webView.url,
                             webView: webView
                         )
-                        self.presentDownloadedFile(fileURL, sourceURL: resource.url)
+                        self.presentDownloadedFile(fileURL, sourceURL: url)
                     }
                 } catch {
                     NotificationCenter.default.post(
@@ -4972,6 +5088,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             completionHandler: @escaping (URL?) -> Void
         ) {
             let identifier = ObjectIdentifier(download)
+            let originatingPage = download.webView?.url ?? viewModel.currentURL
+            let startedInPrivate = (download.webView ?? viewModel.webView).map { !$0.configuration.websiteDataStore.isPersistent }
             if let existingID = downloadIDs[identifier],
                let existing = DownloadManagerService.shared.downloads.first(where: { $0.id == existingID }) {
                 activeDownloads[identifier] = download
@@ -4994,7 +5112,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                     ),
                     sourceURL: originalRequest.url,
                     transport: .background,
-                    backgroundUsesPersistentCookies: viewModel.webView?.configuration.websiteDataStore.isPersistent
+                    backgroundUsesPersistentCookies: viewModel.webView?.configuration.websiteDataStore.isPersistent,
+                    originatingPageURL: originatingPage,
+                    startedInPrivateBrowsing: startedInPrivate
                 )
                 // Declining WebKit's destination stops its transfer. The
                 // independent session keeps running when this tab is closed.
@@ -5031,7 +5151,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                     pageTitle: viewModel.pageTitle,
                     response: response
                 ),
-                sourceURL: response.url ?? download.originalRequest?.url ?? viewModel.currentURL
+                sourceURL: response.url ?? download.originalRequest?.url ?? viewModel.currentURL,
+                originatingPageURL: originatingPage,
+                startedInPrivateBrowsing: startedInPrivate
             )
             downloadIDs[identifier] = item.id
             activeDownloads[identifier] = download

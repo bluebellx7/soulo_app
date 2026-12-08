@@ -1265,7 +1265,7 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
             XCTAssertTrue(tools.waitForExistence(timeout: 10), app.debugDescription)
             tools.tap()
         }
-        let episodes = app.webViews.buttons["Episodes"].firstMatch
+        let episodes = app.buttons["Episodes"].firstMatch
         XCTAssertTrue(episodes.waitForExistence(timeout: timeout), app.debugDescription)
         episodes.tap()
         XCTAssertTrue(app.buttons["browser.episodes-order"].waitForExistence(timeout: 5), app.debugDescription)
@@ -1331,7 +1331,7 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
             XCTAssertTrue(app.webViews.buttons[title].firstMatch.exists, app.debugDescription)
         }
         let menu = XCTAttachment(screenshot:app.screenshot());menu.name="Compact video tools with icons";menu.lifetime = .keepAlways;add(menu)
-        app.webViews.buttons["Episodes"].firstMatch.tap()
+        app.buttons["Episodes"].firstMatch.tap()
         let order = app.buttons["browser.episodes-order"]
         XCTAssertTrue(order.waitForExistence(timeout: 5),app.debugDescription)
         XCTAssertFalse(app.textFields["browser.episodes-search"].exists)
@@ -1380,7 +1380,7 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         for _ in 0..<2 {
             tools.tap()
             for label in ["Download","Speed","Fullscreen"] { XCTAssertTrue(app.webViews.buttons[label].firstMatch.waitForExistence(timeout:5),app.debugDescription) }
-            XCTAssertFalse(app.webViews.buttons["Episodes"].firstMatch.exists)
+            XCTAssertFalse(app.buttons["Episodes"].firstMatch.exists)
             XCTAssertTrue(app.webViews.staticTexts["Icons only; node changes 0"].firstMatch.waitForExistence(timeout:5),app.debugDescription)
             app.webViews.buttons["Close"].firstMatch.tap()
             XCTAssertTrue(tools.waitForExistence(timeout:5))
@@ -1388,7 +1388,7 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         app.webViews.buttons["Add episodes"].firstMatch.tap()
         XCTAssertTrue(app.webViews.links["EP2"].firstMatch.waitForExistence(timeout:5))
         tools.tap()
-        let episodes=app.webViews.buttons["Episodes"].firstMatch
+        let episodes=app.buttons["Episodes"].firstMatch
         XCTAssertTrue(episodes.waitForExistence(timeout:5),app.debugDescription)
         let image=XCTAttachment(screenshot:app.screenshot());image.name="Compact icons with detected episodes";image.lifetime = .keepAlways;add(image)
         app.webViews.buttons["Close"].firstMatch.tap()
@@ -1400,6 +1400,49 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         let disappears=NSPredicate(format:"exists == false")
         let hidden=expectation(for:disappears,evaluatedWith:episodes)
         await fulfillment(of:[hidden],timeout:5)
+    }
+
+    @MainActor
+    func testEpisodeDockOpensAbovePageTouchOverlay() async throws {
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <h2>Series details</h2>
+        <button onclick="this.textContent='Page controls still work'">Page control</button>
+        <ul class="episode-list"><li><a href="/player/7-1-1.html">EP1</a></li></ul>
+        <style>
+          .page-cover { position:fixed; top:25%; bottom:50px; width:72px; z-index:2147483647; }
+        </style>
+        <div class="page-cover" style="left:0"
+             onclick="document.querySelector('h2').textContent='Page received the tap'"></div>
+        <div class="page-cover" style="right:0"
+             onclick="document.querySelector('h2').textContent='Page received the tap'"></div>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/detail.html": Data(html.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = launch(episodeDock: true)
+        defer { app.terminate() }
+        try open(root.appendingPathComponent("detail.html"), app: app)
+        let dock = app.buttons["Episodes"].firstMatch
+        XCTAssertTrue(dock.waitForExistence(timeout: 15))
+        let initialDockFrame = dock.frame
+        let destination = app.coordinate(withNormalizedOffset: CGVector(
+            dx: initialDockFrame.midX < app.frame.midX ? 0.88 : 0.12,
+            dy: initialDockFrame.midY < app.frame.midY ? 0.72 : 0.28
+        ))
+        dock.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.08, thenDragTo: destination, withVelocity: .slow, thenHoldForDuration: 0.15)
+        XCTAssertFalse(app.buttons["browser.episodes-order"].exists, "Dragging must not open the picker")
+        XCTAssertGreaterThan(abs(dock.frame.midX - initialDockFrame.midX), app.frame.width / 3)
+        XCTAssertGreaterThan(abs(dock.frame.midY - initialDockFrame.midY), 40)
+        dock.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["browser.episodes-order"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["EP1"].exists)
+        app.buttons["Done"].firstMatch.tap()
+        let control = app.webViews.buttons["Page control"].firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        control.tap()
+        XCTAssertTrue(app.webViews.buttons["Page controls still work"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -1518,7 +1561,7 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         let app = launch()
         defer { XCUIDevice.shared.orientation = .portrait }
         try open(root.appendingPathComponent("catalog"),app:app)
-        let dock = app.webViews.buttons["Episodes"].firstMatch
+        let dock = app.buttons["Episodes"].firstMatch
         XCTAssertTrue(dock.waitForExistence(timeout:10),app.debugDescription)
         XCTAssertEqual(dock.frame.width,48,accuracy:2)
         dock.tap()
@@ -1909,8 +1952,23 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         guard ProcessInfo.processInfo.environment["SOULO_LIVE_EPISODES_QA"] == "1" else {
             throw XCTSkip("Opt-in live website check")
         }
-        let app = launch()
-        try open(try XCTUnwrap(URL(string: "https://www.pbpbw.com/html/228208.html")), app: app)
+        let app = launch(episodeDock: true)
+        defer { app.terminate() }
+        // Use the reported route directly instead of relying on the old route's redirect.
+        try open(try XCTUnwrap(URL(string: "https://pbpbw.com/yingshi/html/228208.html")), app: app)
+        let dock = app.buttons["Episodes"].firstMatch
+        XCTAssertTrue(dock.waitForExistence(timeout: 30))
+        let web = app.webViews.firstMatch
+        if dock.frame.midX <= web.frame.midX {
+            dock.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.15, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.46)))
+            XCTAssertGreaterThan(dock.frame.midX, web.frame.midX)
+        }
+        if dock.frame.midX > web.frame.midX {
+            dock.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.15, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.77)))
+        }
+        XCTAssertLessThan(dock.frame.minX, web.frame.minX + 15)
         openEpisodes(app, timeout: 30)
         let order = app.buttons["browser.episodes-order"]
         if order.label.contains("Descending") { order.tap() }
@@ -1920,6 +1978,9 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         let next = app.webViews.links.matching(NSPredicate(format: "label CONTAINS %@", "下一集")).firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 30), app.debugDescription)
         app.buttons["Back"].firstMatch.tap()
+        openEpisodes(app, timeout: 30)
+        XCTAssertTrue(app.buttons["第01集"].firstMatch.exists, app.debugDescription)
+        app.buttons["Done"].firstMatch.tap()
         openEpisodes(app, timeout: 30)
         XCTAssertTrue(app.buttons["第01集"].firstMatch.exists, app.debugDescription)
         let image = XCTAttachment(screenshot: app.screenshot())
@@ -1968,11 +2029,22 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         let server=try DownloadPlaybackHTTPFixture(files:["/detail.html":Data(detail.utf8),"/ep1.html":Data(player.utf8),"/ep2.html":Data(player.utf8),"/clip.mp4":try Data(contentsOf:fixture)])
         let root=try await server.start();server.releaseDownloads();defer{server.stop()}
         let app=launch();try open(root.appendingPathComponent("detail.html"),app:app)
-        let dock=app.webViews.buttons["Episodes"].firstMatch
+        let dock=app.buttons["Episodes"].firstMatch
         XCTAssertTrue(dock.waitForExistence(timeout:20),app.debugDescription)
         let web=app.webViews.firstMatch
-        dock.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5)).press(forDuration:0.15,thenDragTo:web.coordinate(withNormalizedOffset:CGVector(dx:0.03,dy:0.35)))
-        XCTAssertLessThan(dock.frame.minX,15)
+        for right in [true, false] {
+            let target = web.coordinate(withNormalizedOffset: CGVector(dx: right ? 0.72 : 0.28, dy: 0.35))
+            dock.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.15, thenDragTo: target)
+            let snapped = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let distance = right ? dock.frame.maxX - web.frame.maxX : dock.frame.minX - web.frame.minX
+                return abs(distance) < 1.5
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [snapped], timeout: 5), .completed, app.debugDescription)
+        }
+        let snapped = XCTAttachment(screenshot: app.screenshot())
+        snapped.name = "Episode dock attached to left edge"
+        snapped.lifetime = .keepAlways
+        add(snapped)
         XCTAssertFalse(app.buttons["browser.episodes-order"].exists)
         dock.tap()
         XCTAssertTrue(app.buttons["browser.episodes-select"].waitForExistence(timeout:5))
@@ -2326,7 +2398,7 @@ extension WebEpisodeAndAdNavigationUITests {
             XCTAssertTrue(tools.waitForExistence(timeout: 15)); tools.tap()
             XCTAssertTrue(app.webViews.buttons["Fullscreen"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertEqual(app.webViews.buttons["Download"].firstMatch.exists, visible)
-            let episodes = app.webViews.buttons["Episodes"].firstMatch
+            let episodes = app.buttons["Episodes"].firstMatch
             XCTAssertTrue(episodes.waitForExistence(timeout: 5)); episodes.tap()
             XCTAssertTrue(app.buttons["browser.episodes-order"].waitForExistence(timeout: 5))
             XCTAssertEqual(app.buttons["browser.episodes-select"].exists, visible)
@@ -2388,7 +2460,7 @@ extension WebEpisodeAndAdNavigationUITests {
             XCUIDevice.shared.orientation = .portrait
             let app = launch(player: engine, episodeDock: true, grouped: false)
             try open(root.appendingPathComponent("detail.html"), app: app)
-            XCTAssertTrue(app.webViews.buttons["Episodes"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+            XCTAssertTrue(app.buttons["Episodes"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
             XCUIDevice.shared.orientation = .landscapeLeft
             await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 app.frame.width > app.frame.height

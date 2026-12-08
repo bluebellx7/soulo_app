@@ -50,8 +50,13 @@
 "media_unavailable" = "Detta media kunde inte spelas upp. Kontrollera anslutningen, inloggningen och mediaformatet.";
 "media_rate_unavailable" = "Detta media stöder upp till 2× uppspelning på den här enheten.";
 "wifi_transfer" = "Wi-Fi överföring";
-"wifi_hint" = "Anslut din dator till samma Wi-Fi och öppna adressen nedan. Håll den här sidan öppen. Sessionen går ut efter 15 minuter.";
-"pairing_code" = "Parningskod · giltig för denna session";
+"wifi_hint" = "Anslut din dator till samma Wi-Fi och öppna adressen nedan.";
+"wifi_session_duration" = "Sessionens längd";
+"pairing_code" = "Parningskod";
+"wifi_random_pairing_code" = "Slumpmässig kod varje gång";
+"wifi_share_album" = "Dela bilder";
+"wifi_share_entire_library" = "Dela hela bildbiblioteket";
+"wifi_share_library_hint" = "Enheter på samma wifi kan visa godkända bilder och videor via överföringsadressen.";
 "start_transfer" = "Starta överföringen";
 "wifi_required" = "Anslut först till Wi-Fi.";
 "transfer_expired" = "Sessionen löpte ut. Börja igen för att få en ny kod.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Mappnamn";
 "favorites_parent" = "Tillbaka till överordnad mapp";
 "favorites_remove_folder" = "Ta bort mapp?";
-"favorites_remove_note" = "Bokmärken och undermappar kommer att flyttas till den överordnade mappen. Inga bokmärken kommer att raderas.";
+"favorites_remove_note" = "Flytta bokmärken och undermappar en nivå upp eller radera dem tillsammans med den här mappen.";
+"favorites_keep_contents" = "Behåll innehåll";
+"favorites_delete_contents" = "Radera med innehåll";
 "favorites_empty" = "Spara en sida, skapa en mapp eller importera bokmärken från menyn ovan.";
 "favorites_format" = "Importera en HTML bokmärkesfil exporterad av Chrome, Edge eller annan webbläsare. Mappstrukturen är bevarad. Exporter använder samma HTML-format.";
 "favorites_processing" = "Ordnar bokmärken...";
@@ -435,6 +442,7 @@
 "media_player_system" = "System";
 "media_airplay_mirroring_hint" = "Detta format kan inte skickas direkt med systemspelaren. Öppna Control Center, välj Skärmspegling och välj sedan din TV eller Mac.";
 "userscript_check_updates" = "Kontrollera uppdateringar";
+"extensions_auto_update" = "Uppdatera tillägg automatiskt";
 "userscript_update_no_url" = "Ingen uppdateringsadress anges. Importera en nyare skriptfil för att uppdatera den.";
 "userscript_update_manual_hint" = "När Installerade öppnas kontrolleras upp till 4 skript per besök, vart och ett en gång per 24 timmar. Pausar vid privat surfning, strömsparläge eller hög värme. Uppdateringar måste granskas.";
 "userscript_update_latest" = "Uppdaterad";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Exportera MP4";
 "video_export_failed" = "Videon kunde inte exporteras som MP4. Originalfilen har behållits.";
+"video_export_converting" = "Konverterar video";
+"video_export_encoding" = "Kodar video";
+"video_export_writing" = "Skriver MP4";
+"video_export_busy" = "Videon exporteras. Avbryt exporten först.";
+"video_export_review" = "Behöver granskas";
+"video_export_playable_copy" = "En spelbar kopia sparades. Kontrollera längden och ljudet.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gester med två fingrar";
 "gesture_hint" = "Flytta två fingrar åt sidan tillsammans. Ledtråden följer fingrarna; flytta tillbaka för att avbryta. Navigering med ett finger och nypzoom fungerar fortfarande.";
 "gesture_swipe_right" = "Svep åt höger";
+"gesture_address_bar_swipe_up" = "Svep uppåt från adressfältet";
 "gesture_swipe_left" = "Svep åt vänster";
 "gesture_show_toolbar" = "Visa verktygsfält";
 "gesture_quick_menu" = "Snabbmeny";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Frostat glas";
 "wallpaper_blur_amount" = "Oskärpans styrka";
+"wallpaper_grain_amount" = "Kornstyrka";
 
 "home_quick_search_guide" = "Skriv ett sökord på startsidan, välj en plattform och tryck på Sök på tangentbordet.";
 "auto_hide_platform_bar_hint" = "Döljer fältet på webbplatser som inte finns i ”Dölj aldrig på” och visar det igen på webbplatser i listan.";

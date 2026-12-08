@@ -50,13 +50,14 @@ final class DefaultBrowserUITests: XCTestCase {
         let more = app.buttons["More"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 5), app.debugDescription)
         more.tap()
-        XCTAssertTrue(app.popovers.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        let panelAction = app.buttons["browser.moreMenu.pageTools"]
+        XCTAssertTrue(panelAction.waitForExistence(timeout: 5), app.debugDescription)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "restored-browser-real-documentation"
         screenshot.lifetime = .keepAlways
         add(screenshot)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2)).tap()
-        XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(panelAction.waitForNonExistence(timeout: 5), app.debugDescription)
         let tabs = app.buttons["browser.tabs"]
         XCTAssertTrue(tabs.isHittable, app.debugDescription)
     }

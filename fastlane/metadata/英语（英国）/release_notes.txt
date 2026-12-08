@@ -1,7 +1,3 @@
-Clear your entire video playback history in one tap.
+Touch and hold a web link to browse in its preview. You can now open an extension’s settings page directly from the installed extensions list.
 
-Added video playback history. Pick up where you left off or open the original page. Improved video titles and download filenames.
-
-Follow download progress on the Lock Screen and in the Dynamic Island. Fixed a crash that could occur when exporting large HLS videos to MP4.
-
-When you switch episodes, the current episode pauses immediately and the player shows that the new one is loading.
+Swipe the bottom toolbar to switch tabs with haptic feedback. Preview new app icons before applying them. Navigation in Settings is smoother, and sending feedback is simpler.

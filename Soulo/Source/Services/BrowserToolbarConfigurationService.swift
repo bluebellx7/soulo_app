@@ -102,7 +102,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .tabs: "square"
         case .newTab: "plus.square"
         case .platforms: "square.grid.2x2"
-        case .siteInformation: "lock"
+        case .siteInformation: "line.3.horizontal.decrease"
         case .more: "ellipsis"
         case .share: "square.and.arrow.up"
         case .bookmark: "bookmark"
@@ -166,6 +166,9 @@ final class BrowserToolbarConfigurationService: ObservableObject {
     static let addressActionKey = "browser_toolbar_address_action"
     static let leadingActionKey = "browser_toolbar_leading_action"
     static let moreActionsKey = "browser_more_menu_actions"
+    static let sizeKey = "browser_toolbar_size_scale"
+    static let sizeRange = 0.85...1.30
+    static let defaultSize = 1.0
     static let defaultMoreActions: [BrowserToolbarAction] = [
         .home, .reload, .back, .forward, .fullscreen, .desktopMode, .darkMode, .tabs,
         .share, .copyLink, .bookmark, .library
@@ -182,11 +185,13 @@ final class BrowserToolbarConfigurationService: ObservableObject {
     @Published private(set) var leadingAction: BrowserToolbarAction
     @Published private(set) var addressAction: BrowserToolbarAction
     @Published private(set) var moreActions: [BrowserToolbarAction]
+    @Published private(set) var size: Double
 
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        size = Self.readSize(from: defaults)
         moreActions = Self.decodedMoreActions(from: defaults)
         leadingAction = Self.normalizedLeadingAction(defaults.string(forKey: Self.leadingActionKey).flatMap(BrowserToolbarAction.init(rawValue:)))
         actions = Self.decodedActions(from: defaults) ?? Self.defaultActions
@@ -196,7 +201,9 @@ final class BrowserToolbarConfigurationService: ObservableObject {
         )
     }
 
-    func save(actions: [BrowserToolbarAction], addressAction: BrowserToolbarAction, moreActions: [BrowserToolbarAction]? = nil, leadingAction: BrowserToolbarAction? = nil) {
+    func save(actions: [BrowserToolbarAction], addressAction: BrowserToolbarAction,
+              moreActions: [BrowserToolbarAction]? = nil, leadingAction: BrowserToolbarAction? = nil,
+              size: Double? = nil) {
         let normalized = Self.normalized(actions)
         self.actions = normalized
         let normalizedAddressAction = Self.normalizedAddressAction(addressAction)
@@ -207,6 +214,10 @@ final class BrowserToolbarConfigurationService: ObservableObject {
         if let leadingAction {
             self.leadingAction = Self.normalizedLeadingAction(leadingAction)
             defaults.set(self.leadingAction.rawValue, forKey: Self.leadingActionKey)
+        }
+        if let size {
+            self.size = Self.normalizedSize(size)
+            defaults.set(self.size, forKey: Self.sizeKey)
         }
     }
 
@@ -233,10 +244,12 @@ final class BrowserToolbarConfigurationService: ObservableObject {
     }
 
     func reset() {
-        save(actions: Self.defaultActions, addressAction: Self.defaultAddressAction, leadingAction: Self.defaultLeadingAction)
+        save(actions: Self.defaultActions, addressAction: Self.defaultAddressAction,
+             leadingAction: Self.defaultLeadingAction, size: Self.defaultSize)
     }
 
     func reloadFromDefaults() {
+        size = Self.readSize(from: defaults)
         leadingAction = Self.normalizedLeadingAction(defaults.string(forKey: Self.leadingActionKey).flatMap(BrowserToolbarAction.init(rawValue:)))
         moreActions = Self.decodedMoreActions(from: defaults)
         actions = Self.decodedActions(from: defaults) ?? Self.defaultActions
@@ -244,6 +257,16 @@ final class BrowserToolbarConfigurationService: ObservableObject {
             defaults.string(forKey: Self.addressActionKey)
                 .flatMap(BrowserToolbarAction.init(rawValue:))
         )
+    }
+
+    private static func readSize(from defaults: UserDefaults) -> Double {
+        guard defaults.object(forKey: sizeKey) != nil else { return defaultSize }
+        return normalizedSize(defaults.double(forKey: sizeKey))
+    }
+
+    private static func normalizedSize(_ size: Double) -> Double {
+        guard size.isFinite, size > 0 else { return defaultSize }
+        return min(sizeRange.upperBound, max(sizeRange.lowerBound, size))
     }
 
     static func normalized(_ actions: [BrowserToolbarAction]) -> [BrowserToolbarAction] {

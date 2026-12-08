@@ -40,7 +40,7 @@ final class AuthenticatedHLSDownloadService {
     }
     private final class Job {
         let id: UUID
-        let context: VideoPlaybackRequestContext
+        var context: VideoPlaybackRequestContext
         let directory: URL
         let preferredName: String
         let continuation: CheckedContinuation<URL, Error>
@@ -54,6 +54,7 @@ final class AuthenticatedHLSDownloadService {
         var progress = Progress(totalUnitCount: 1000)
         var assertion: UIBackgroundTaskIdentifier = .invalid
         var resumeOnActivation = false
+        var triedAlternateLine = false
         init(id: UUID, context: VideoPlaybackRequestContext, directory: URL, preferredName: String,
              continuation: CheckedContinuation<URL, Error>) {
             self.id = id; self.context = context; self.directory = directory
@@ -95,16 +96,23 @@ final class AuthenticatedHLSDownloadService {
             pageURL: resource.sourcePageURL ?? pageURL, webView: webView)
         guard manager.activeDownload(for: sourceURL) == nil else { throw StreamingMediaDownloadError.alreadyInProgress }
         let (item, _) = manager.beginDownload(suggestedFilename: preferredName, sourceURL: sourceURL, transport: .hls,
-            hlsUsesPersistentCookies: webView.configuration.websiteDataStore.isPersistent)
+            hlsUsesPersistentCookies: webView.configuration.websiteDataStore.isPersistent,
+            originatingPageURL: WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL,
+            startedInPrivateBrowsing: !webView.configuration.websiteDataStore.isPersistent)
         let options = await WebResourceMediaService.networkAssetOptions(for: resource, webView: webView)
-        let playback = AVURLAsset(url: resource.url, options: options), descriptor = AVURLAsset(url: resource.url, options: options)
-        let loader = HLSKeyResourceLoader(context: context)
-        playback.resourceLoader.setDelegate(loader, queue: .main); descriptor.resourceLoader.setDelegate(loader, queue: .main)
-        manager.registerPlaybackSource(id: item.id, asset: playback,
-            pageURL: pageURL, webView: webView, downloadAsset: descriptor, resourceLease: loader)
+        registerPlayback(id: item.id, context: context, options: options, pageURL: pageURL, webView: webView)
         return try await withCheckedThrowingContinuation { continuation in
             adopt(id: item.id, context: context, preferredName: preferredName, continuation: continuation)
         }
+    }
+
+    private func registerPlayback(id: UUID, context: VideoPlaybackRequestContext, options: [String: Any],
+                                  pageURL: URL?, webView: WKWebView) {
+        let playback = AVURLAsset(url: context.url, options: options), descriptor = AVURLAsset(url: context.url, options: options)
+        let loader = HLSKeyResourceLoader(context: context)
+        playback.resourceLoader.setDelegate(loader, queue: .main); descriptor.resourceLoader.setDelegate(loader, queue: .main)
+        DownloadManagerService.shared.registerPlaybackSource(id: id, asset: playback,
+            pageURL: pageURL, webView: webView, downloadAsset: descriptor, resourceLease: loader)
     }
     func adopt(id: UUID, context: VideoPlaybackRequestContext, preferredName: String, continuation: CheckedContinuation<URL, Error>) {
         let job = Job(id: id, context: context, directory: root.appendingPathComponent(id.uuidString + ".hls", isDirectory: true),
@@ -147,7 +155,7 @@ final class AuthenticatedHLSDownloadService {
         job.operation = Task { [weak self] in
             guard let self else { return }
             do {
-                try await MediaExportBackgroundService.shared.perform(progress: job.progress) {
+                try await MediaExportBackgroundService.shared.perform(progress: job.progress, work: .hlsDownload(job.id)) {
                     try await self.run(job)
                 }
             } catch {
@@ -164,14 +172,21 @@ final class AuthenticatedHLSDownloadService {
         await startup.value
         try Task.checkCancellation()
         try await Task.detached(priority: .utility) { try FileManager.default.createDirectory(at: job.directory, withIntermediateDirectories: true) }.value
+        do {
+            try await downloadFragments(job)
+        } catch StreamingMediaDownloadError.sourceHTTPError(let status) where status == 404 || status == 410 {
+            try await downloadFromAlternateLine(job, after: StreamingMediaDownloadError.sourceHTTPError(status))
+        }
+        guard let plan = job.plan else { throw StreamingMediaDownloadError.unsupportedManifest }
+        try await finalize(job, plan: plan)
+    }
+
+    private func downloadFragments(_ job: Job) async throws {
         if job.plan == nil {
             var plan = Plan()
             _ = try await loadPlaylist(job.context.url, name: "index.m3u8", context: job.context, depth: 0, plan: &plan)
+            try await stage(plan, in: job.directory)
             job.plan = plan
-            for (name, data) in plan.playlists {
-                let url = job.directory.appendingPathComponent(name)
-                try await Task.detached(priority: .utility) { try data.write(to: url, options: .atomic) }.value
-            }
         }
         guard let plan = job.plan else { throw StreamingMediaDownloadError.unsupportedManifest }
         let resources = plan.resources.filter { !job.completed.contains($0.filename) }
@@ -202,12 +217,86 @@ final class AuthenticatedHLSDownloadService {
                 enqueue()
             }
         }
+    }
+
+    private func stage(_ plan: Plan, in directory: URL) async throws {
+        let playlists = plan.playlists
+        try await Task.detached(priority: .utility) {
+            for (name, data) in playlists {
+                try data.write(to: directory.appendingPathComponent(name), options: .atomic)
+            }
+        }.value
+    }
+
+    private func downloadFromAlternateLine(_ job: Job, after originalError: StreamingMediaDownloadError) async throws {
+        try Task.checkCancellation()
+        let manager = DownloadManagerService.shared
+        guard !job.triedAlternateLine, UIApplication.shared.applicationState == .active,
+              let page = manager.downloads.first(where: { $0.id == job.id })?.originatingPageURL,
+              let sourceView = manager.playbackSource(for: job.id)?.webView else { throw originalError }
+        let alternatives = await MTYYEpisodeDownloadSource.alternatePages(for: page, sourceView: sourceView)
+        let originalURL = job.context.url
+        let originalDuration = job.plan?.primaryDuration
+        job.triedAlternateLine = true
+        defer {
+            if Task.isCancelled, job.context.url == originalURL { job.triedAlternateLine = false }
+        }
+        for alternate in alternatives {
+            try Task.checkCancellation()
+            guard UIApplication.shared.applicationState == .active else { break }
+            let resolver = WebEpisodeMediaResolver(episode: .init(title: job.preferredName, url: alternate), sourceView: sourceView)
+            defer { resolver.invalidate() }
+            do {
+                let resource = try await resolver.resolve(timeout: 10)
+                guard resource.delivery == .hls, resource.url != originalURL, resource.url != job.context.url,
+                      let resolvedPage = resolver.webView.url, WebEpisodeList.matches(resolvedPage, alternate) else { continue }
+                let context = await VideoPlaybackRequestContext.load(url: resource.url,
+                    pageURL: resource.sourcePageURL ?? alternate, webView: resolver.webView)
+                var plan = Plan()
+                _ = try await loadPlaylist(context.url, name: "index.m3u8", context: context, depth: 0, plan: &plan)
+                if let originalDuration {
+                    guard let duration = plan.primaryDuration,
+                          abs(duration - originalDuration) <= max(12, originalDuration * 0.05) else { continue }
+                }
+                let options = await WebResourceMediaService.networkAssetOptions(for: resource, webView: resolver.webView)
+                try Task.checkCancellation()
+                // Start the substitute line from its own timeline. Never mix fragments across lines.
+                job.context = context
+                job.plan = nil
+                job.completed.removeAll()
+                job.received = 0
+                job.progress.completedUnitCount = 0
+                manager.updateHLSProgress(id: job.id, fraction: 0, receivedBytes: 0)
+                try await Task.detached(priority: .utility) { [directory = job.directory] in
+                    if FileManager.default.fileExists(atPath: directory.path) {
+                        try FileManager.default.removeItem(at: directory)
+                    }
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                }.value
+                try await stage(plan, in: job.directory)
+                job.plan = plan
+                registerPlayback(id: job.id, context: context, options: options, pageURL: alternate, webView: sourceView)
+                try await downloadFragments(job)
+                return
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        throw originalError
+    }
+
+    private func finalize(_ job: Job, plan: Plan) async throws {
         try Task.checkCancellation()
         let manager = DownloadManagerService.shared
         manager.setHLSFinalizing(true, for: job.id)
         defer { manager.setHLSFinalizing(false, for: job.id) }
         let result: URL
-        if plan.convertible {
+        var deferMP4 = false
+        // The completed HLS is usable as soon as it is committed. A conversion
+        // started by a background wakeup may outlive the available runtime.
+        if plan.convertible, UIApplication.shared.applicationState == .active {
             let index = job.directory.appendingPathComponent("index.m3u8")
             if let primary = plan.playlists[plan.primaryMedia] { try primary.write(to: index, options: .atomic) }
             do { result = try await OfflineVideoConversionService.exportMP4(from: job.directory, into: DownloadManagerService.downloadsDirectory,
@@ -215,10 +304,18 @@ final class AuthenticatedHLSDownloadService {
             catch is CancellationError { throw CancellationError() }
             catch {
                 try Task.checkCancellation()
+                if case OfflineVideoConversionError.requiresTranscoding = error {
+                    deferMP4 = true
+                } else {
+                    deferMP4 = error is MediaExportBackgroundError || UIApplication.shared.applicationState != .active
+                }
                 if let original = plan.playlists["index.m3u8"] { try original.write(to: index, options: .atomic) }
                 result = try await commitBundle(job)
             }
-        } else { result = try await commitBundle(job) }
+        } else {
+            deferMP4 = plan.convertible
+            result = try await commitBundle(job)
+        }
         let bytes = await Task.detached(priority: .utility, operation: { FileStorageSize.bytes(at: result) }).value
         if Task.isCancelled || job.canceled {
             try? FileManager.default.removeItem(at: result)
@@ -226,7 +323,8 @@ final class AuthenticatedHLSDownloadService {
         }
         job.progress.completedUnitCount = 1000
         job.progress.cancellationHandler = nil
-        manager.markFinished(id: job.id, savedURL: result, savedBytes: bytes)
+        manager.markFinished(id: job.id, savedURL: result, savedBytes: bytes, deferMP4: deferMP4)
+        if deferMP4 { OfflineVideoExportQueue.shared.resumeDeferredDownloads() }
         endAssertion(job)
         job.progress.cancellationHandler = nil
         jobs.removeValue(forKey: job.id); job.continuation.resume(returning: result)
@@ -265,7 +363,8 @@ final class AuthenticatedHLSDownloadService {
                         try await job.context.boundedData(for: resource.url,
                             referrer: job.context.referrer ?? job.context.url, maximumBytes: 16, session: session)
                     }
-                    guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), data.count == 16 else { throw StreamingMediaDownloadError.invalidChunk }
+                    try successfulResponse(response)
+                    guard data.count == 16 else { throw StreamingMediaDownloadError.invalidChunk }
                     let destination = job.directory.appendingPathComponent(resource.filename)
                     try await Task.detached(priority: .utility) { try data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }.value
                     return Int64(data.count)
@@ -277,7 +376,7 @@ final class AuthenticatedHLSDownloadService {
                         range: resource.range, session: session)
                 }
                 defer { try? FileManager.default.removeItem(at: temporary) }
-                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { throw WebResourceDownloadError.invalidResponse }
+                let http = try successfulResponse(response)
                 guard !["text/html", "application/json"].contains(http.mimeType?.lowercased() ?? "") else { throw StreamingMediaDownloadError.invalidChunk }
                 let bytes = Int64(try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
                 guard bytes > 0, !resource.key || bytes == 16 else { throw StreamingMediaDownloadError.invalidChunk }
@@ -299,6 +398,16 @@ final class AuthenticatedHLSDownloadService {
             catch { last = error; try await Task.sleep(for: .milliseconds(350 * (attempt + 1))) }
         }
         throw last
+    }
+
+    // 麦田影院 https://www.mtyy5.com/vodplay/189491-4-1.html (2026-12-07):
+    // The HLS playlist loaded, but a segment redirect to p.cldisk.com returned
+    // HTTP 404. Preserve the final HTTP status instead of a generic download error.
+    @discardableResult
+    private func successfulResponse(_ response: URLResponse) throws -> HTTPURLResponse {
+        guard let http = response as? HTTPURLResponse else { throw WebResourceDownloadError.invalidResponse }
+        guard (200...299).contains(http.statusCode) else { throw StreamingMediaDownloadError.sourceHTTPError(http.statusCode) }
+        return http
     }
 
     // Xigua Cartoon serves the playlist but can throttle its fragments with HTTP 429 and Retry-After.
@@ -360,7 +469,8 @@ final class AuthenticatedHLSDownloadService {
             try await context.boundedData(for: url,
                 referrer: context.referrer ?? context.url, maximumBytes: 4 * 1_024 * 1_024, session: session)
         }
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), data.count <= 4 * 1_024 * 1_024,
+        try successfulResponse(response)
+        guard data.count <= 4 * 1_024 * 1_024,
               let text = String(data: data, encoding: .utf8), text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") else { throw StreamingMediaDownloadError.unsupportedManifest }
         let base = response.url ?? url
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }

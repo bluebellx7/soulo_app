@@ -16,11 +16,11 @@ final class PhotoImportPreparationTests: XCTestCase {
         try data.write(to: url)
         return url
     }
-    private func png() -> Data {
+    private func png(size: CGSize = CGSize(width: 40, height: 30)) -> Data {
         let format = UIGraphicsImageRendererFormat(); format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: 40, height: 30), format: format).pngData { context in
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
             UIColor.red.withAlphaComponent(0.5).setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 40, height: 30))
+            context.fill(CGRect(origin: .zero, size: size))
         }
     }
     func testIncorrectSuffixUsesDetectedTypeAndPreservesOriginalBytes() throws {
@@ -61,5 +61,26 @@ final class PhotoImportPreparationTests: XCTestCase {
         let properties = CGImageSourceCopyPropertiesAtIndex(output, 1, nil) as? [CFString: Any]
         let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
         XCTAssertEqual((gif?[kCGImagePropertyGIFDelayTime] as? NSNumber)?.doubleValue ?? 0, 0.4, accuracy: 0.01)
+    }
+
+    func testMultiResolutionIconExportsLargestFrameAsPNG() throws {
+        let sizes: [UInt8] = [16, 32]
+        let images = sizes.map { size in png(size: CGSize(width: Int(size), height: Int(size))) }
+        var ico = Data([0, 0, 1, 0, UInt8(images.count), 0])
+        var offset = 6 + images.count * 16
+        for (size, image) in zip(sizes, images) {
+            ico.append(contentsOf: [size, size, 0, 0, 1, 0, 32, 0])
+            for value in [image.count, offset] {
+                var bytes = UInt32(value).littleEndian
+                withUnsafeBytes(of: &bytes) { ico.append(contentsOf: $0) }
+            }
+            offset += image.count
+        }
+        for image in images { ico.append(image) }
+
+        let prepared = try PhotoImportPreparation.prepare(sourceURL: source(ico), directory: directory, filename: "favicon.ico")
+        XCTAssertEqual(prepared.typeIdentifier, UTType.png.identifier)
+        let image = try XCTUnwrap(UIImage(contentsOfFile: prepared.url.path))
+        XCTAssertEqual(image.size, CGSize(width: 32, height: 32))
     }
 }

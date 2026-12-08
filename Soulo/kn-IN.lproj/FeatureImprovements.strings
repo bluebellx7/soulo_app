@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ಆ್ಯಪ್ ಗಾತ್ರವು ಸ್ಥಾಪಿತ ಪ್ರೋಗ್ರಾಂ ಮತ್ತು ಸಂಪನ್ಮೂಲಗಳ ಗಾತ್ರ; App Store ಡೌನ್‌ಲೋಡ್ ಗಾತ್ರವಲ್ಲ.";
 "App data is the total of the categories below." = "ಆ್ಯಪ್ ಡೇಟಾ ಕೆಳಗಿನ ವರ್ಗಗಳ ಒಟ್ಟು ಮೊತ್ತವಾಗಿದೆ.";
+
+"First tab" = "ಮೊದಲ ಟ್ಯಾಬ್";
+"Last tab" = "ಕೊನೆಯ ಟ್ಯಾಬ್";
+"Only one tab is open" = "ಒಂದೇ ಟ್ಯಾಬ್ ತೆರೆದಿದೆ";
+
+"wallpaper_effects" = "ಚಿತ್ರದ ಪರಿಣಾಮಗಳು";
+
+"new_tabs_use_home" = "ಮುಖಪುಟವನ್ನು ಬಳಸಿ";
+"new_tabs_use_home_description" = "ಹೊಸ ಟ್ಯಾಬ್‌ಗಳಲ್ಲಿ ಮುಖಪುಟದ ವಿನ್ಯಾಸ ಕಾಣಿಸುತ್ತದೆ. ಪ್ರತ್ಯೇಕವಾಗಿ ಕಸ್ಟಮೈಸ್ ಮಾಡಲು ಈ ಆಯ್ಕೆಯನ್ನು ಆಫ್ ಮಾಡಿ.";
+
+"wallpaper_vibe_nature" = "ಪ್ರಕೃತಿ";
+"wallpaper_vibe_forest" = "ಅರಣ್ಯ";
+"wallpaper_vibe_ocean" = "ಸಾಗರ";
+"wallpaper_vibe_mountains" = "ಪರ್ವತಗಳು";
+"wallpaper_vibe_sunset" = "ಸೂರ್ಯಾಸ್ತ";
+"wallpaper_vibe_minimal" = "ಸರಳ";
+
+"tab_swipe_illustrated_hint" = "ಪಕ್ಕದ ಟ್ಯಾಬ್‌ಗೆ ಬದಲಾಯಿಸಲು ಬ್ರೌಸರ್‌ನ ಕೆಳಗಿನ ಟೂಲ್‌ಬಾರ್‌ನಲ್ಲಿ ಎಡಕ್ಕೆ ಅಥವಾ ಬಲಕ್ಕೆ ಸ್ವೈಪ್ ಮಾಡಿ.";
+"wallpaper_hold_illustrated_hint" = "ವಾಲ್‌ಪೇಪರ್ ಅನ್ನು ಮೆಚ್ಚಿನವುಗಳಿಗೆ ಸೇರಿಸಲು ಅಥವಾ ಅಳಿಸಲು ಒತ್ತಿ ಹಿಡಿಯಿರಿ.";
+
+"browser_all_tabs" = "ಎಲ್ಲ ಟ್ಯಾಬ್‌ಗಳು";
+"browser_private_tab_switch_warning" = "ಖಾಸಗಿ ಬ್ರೌಸಿಂಗ್‌ಗೆ ಬದಲಿಸಿದಾಗ ತೆರೆದ ಟ್ಯಾಬ್‌ಗಳು ಮುಚ್ಚುತ್ತವೆ.";
+"browser_toolbar_size" = "ಟೂಲ್‌ಬಾರ್ ಗಾತ್ರ";
+"reset_app_scope_description" = "ಗೋಚರತೆ, ಮುಖಪುಟ, ಬ್ರೌಸಿಂಗ್, ಗೌಪ್ಯತೆ, ಟೂಲ್‌ಬಾರ್ ಮತ್ತು ಆ್ಯಪ್ ಐಕಾನ್.";
+"reset_platform_scope_description" = "ಡೀಫಾಲ್ಟ್ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ಗಳನ್ನು ಮರುಸ್ಥಾಪಿಸಿ ನೀವು ಸೇರಿಸಿದ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ಗುಂಪುಗಳನ್ನು ತೆಗೆದುಹಾಕುತ್ತದೆ.";

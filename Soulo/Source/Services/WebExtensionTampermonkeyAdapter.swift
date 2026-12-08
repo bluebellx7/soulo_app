@@ -1,8 +1,7 @@
 import Foundation
 import CryptoKit
 
-/// A narrow port of the publisher's existing Content Script mode. Do not expose
-/// a pretend chrome.userScripts API or run untrusted code in an app world.
+/// Integrates the verified publisher package with Soulo's extension runtime.
 enum WebExtensionTampermonkeyAdapter {
     static let javaScript = #"""
     (()=>{
@@ -89,6 +88,16 @@ enum WebExtensionTampermonkeyAdapter {
     """#
     private static let originalHash = "7377109daee3340f6f1f89d06f8099e92583229231b25d0f950653a63fb7dd32"
     private static let originalName = "__soulo_tampermonkey_background_original.js"
+    private static let originalEditorHash = "4de33a82e08870c32719de1a578320f50d52760fb219de9b6093fd4d3b4bc9aa"
+
+    static var supportsIsolatedMode: Bool {
+        if #available(iOS 27.2, *) { return true }
+        // Keep the content-script mode on the iOS 26 generation. Repeated
+        // GitHub translation runs can terminate its WebContent process.
+        if #available(iOS 26.0, *) { return false }
+        if #available(iOS 18.6, *) { return true }
+        return false
+    }
 
     static func isPrepared(in root: URL) -> Bool {
         guard let data = try? Data(contentsOf: root.appendingPathComponent("__soulo_tampermonkey_adapter.json")),
@@ -97,7 +106,7 @@ enum WebExtensionTampermonkeyAdapter {
     }
 
     @discardableResult
-    static func prepare(worker: URL, root: URL, manifest: inout [String: Any]) throws -> Bool {
+    static func prepare(worker: URL, root: URL, manifest: inout [String: Any], allowsUserScripts: Bool) throws -> Bool {
         guard manifest["version"] as? String == "5.5.1", manifest["name"] as? String == "__MSG_extName__",
               let commands = manifest["commands"] as? [String: Any], commands["open-dashboard"] != nil,
               commands["open-new-script"] != nil, worker.lastPathComponent == "background.js" else { return false }
@@ -107,10 +116,13 @@ enum WebExtensionTampermonkeyAdapter {
         let original = (try? Data(contentsOf: backup)) ?? current
         guard SHA256.hash(data: original).map({ String(format: "%02x", $0) }).joined() == originalHash,
               var source = String(data: original, encoding: .utf8) else { return false }
-        source = source.replacingOccurrences(of: #"runtime_content_mode:"userscripts""#, with: #"runtime_content_mode:"content""#)
-            .replacingOccurrences(of: "An=e=>{let t,n=", with: "An=e=>{if(e==='runtime_content_mode')return 'content';let t,n=")
+        let defaultRuntime = supportsIsolatedMode && allowsUserScripts ? "userscripts-dynamic" : "content"
+        source = source.replacingOccurrences(of: #"runtime_content_mode:"userscripts""#, with: "runtime_content_mode:\"\(defaultRuntime)\"")
             .replacingOccurrences(of: #"INTERNAL_PAGE_PROTOCOLS:["chrome-extension:"]"#,
                                   with: #"INTERNAL_PAGE_PROTOCOLS:[new URL(chrome.runtime.getURL("")).protocol]"#)
+            // WebKit rejects the publisher's local-file pattern for web menus.
+            .replacingOccurrences(of: #"Du=["http://*/*","https://*/*","file://*/*"]"#,
+                                  with: #"Du=["http://*/*","https://*/*"]"#)
             .replacingOccurrences(of: "if(!pt)throw new Error(", with: "if(!pt&&!globalThis.__souloWebExtensionStarting)throw new Error(")
             .replacingOccurrences(of: "sendBinary:async e=>{", with: "sendBinary:async e=>{if(typeof globalThis.__souloOffscreenBinary==='function')return (await globalThis.__souloOffscreenBinary(e)).result;")
             .replacingOccurrences(of: "addRules:e,removeRuleIds:t", with: "addRules:globalThis.__souloCompileTampermonkeyRules(e,()=>KA++),removeRuleIds:t")
@@ -120,18 +132,40 @@ enum WebExtensionTampermonkeyAdapter {
             // Normalize only this permission query; keep the actual request URL.
             .replacingOccurrences(of: "Hn(t,{\nnopath:!0})", with: "Hn(t,{\nnopath:!0,noport:!0})")
             .replacingOccurrences(of: "C.runtime.onInstalled.addListener(e)", with: "globalThis.__souloAddInstallationListener(e)")
-        // Keep the unsupported UserScripts choices out of this port's settings.
+        let contentOnly = #"select:[{name:Qr.getMessage("Content_Script"),value:"content"}]"#
+        let choices: String
+        if supportsIsolatedMode {
+            // Use the publisher's dynamic mode and its own isolated registrations.
+            choices = allowsUserScripts
+                ? #"select:[{name:Qr.getMessage("Content_Script"),value:"content"},{name:Qr.getMessage("UserScripts_API_Dynamic"),value:"userscripts-dynamic"}]"#
+                : contentOnly
+            // The Chrome static registration mode was never available in WebKit.
+            let migratedModes = allowsUserScripts ? "n[e]==='userscripts'" : "(n[e]==='userscripts'||n[e]==='userscripts-dynamic')"
+            source = source.replacingOccurrences(of: "return n instanceof Object||(n={}),void 0!==(t=n[e])?t:",
+                with: "return n instanceof Object||(n={}),e==='runtime_content_mode'&&\(migratedModes)?'\(defaultRuntime)':void 0!==(t=n[e])?t:")
+            if allowsUserScripts {
+                // Greasy Fork 435208 only needs the DOM and its granted GM APIs.
+                // Preserve page-world requests and the website's CSP.
+                source = source.replacingOccurrences(of: #"const a="raw"===t||null===t,c="JavaScript"===t"#,
+                    with: #"if(null===t&&e.script?.namespace==='https://github.com/maboloshi/github-chinese'&&wn.values.sandbox_mode==='default'&&wn.values.runtime_content_mode==='userscripts-dynamic'){r.push(e);return}const a="raw"===t||null===t,c="JavaScript"===t"#)
+                    .replacingOccurrences(of: #"4jtg2+${E()}"#, with: #"4jtg2+${E()}+soulo1"#)
+            }
+        } else {
+            choices = contentOnly
+            source = source.replacingOccurrences(of: "An=e=>{let t,n=",
+                with: "An=e=>{if(e==='runtime_content_mode')return 'content';let t,n=")
+        }
         let start = #"select:"content"!=wn.values.runtime_content_mode?"#
         if let first = source.range(of: start), let end = source.range(of: ",\nvalue:wn.values.runtime_content_mode", range: first.upperBound..<source.endIndex)
             ?? source.range(of: ",value:wn.values.runtime_content_mode", range: first.upperBound..<source.endIndex) {
-            source.replaceSubrange(first.lowerBound..<end.lowerBound,
-                with: #"select:[{name:Qr.getMessage("Content_Script"),value:"content"}]"#)
+            source.replaceSubrange(first.lowerBound..<end.lowerBound, with: choices)
         }
         let patched = Data(("globalThis.__souloWebExtensionStarting=true;try{\n" + source + "\n}finally{globalThis.__souloWebExtensionStarting=false;}\n").utf8)
         // Preserve an extension package that somebody has edited after preparation.
         let previous = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
         let currentHash = SHA256.hash(data: current).map({ String(format: "%02x", $0) }).joined()
         guard current == original || current == patched || previous?["preparedSHA256"] == currentHash else { return false }
+        try prepareEditor(in: root)
         if !FileManager.default.fileExists(atPath: backup.path) { try original.write(to: backup, options: .atomic) }
         try patched.write(to: worker, options: .atomic)
         try JSONEncoder().encode(["originalSHA256": originalHash,
@@ -143,6 +177,22 @@ enum WebExtensionTampermonkeyAdapter {
         }
         manifest["content_scripts"] = scripts
         manifest["permissions"] = (manifest["permissions"] as? [String] ?? []).filter { $0 != "userScripts" }
+        var optional = manifest["optional_permissions"] as? [String] ?? []
+        optional.removeAll { $0 == "userScripts" }
+        if supportsIsolatedMode { optional.append("userScripts") }
+        manifest["optional_permissions"] = optional
         return true
+    }
+
+    private static func prepareEditor(in root: URL) throws {
+        let url = root.appendingPathComponent("extension.js")
+        guard let data = try? Data(contentsOf: url),
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == originalEditorHash,
+              var source = String(data: data, encoding: .utf8),
+              let defaultVersion = source.range(of: "Ui=Li>=94?2022") else { return }
+        // The editor derives its ECMAScript version from the Chromium user agent.
+        // With WebKit, use the same default as current Chromium.
+        source.replaceSubrange(defaultVersion, with: "Ui=Li===void 0?2022:Li>=94?2022")
+        try Data(source.utf8).write(to: url, options: .atomic)
     }
 }

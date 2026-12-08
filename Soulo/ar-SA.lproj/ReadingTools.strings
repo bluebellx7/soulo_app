@@ -50,8 +50,13 @@
 "media_unavailable" = "لا يمكن تشغيل هذه الوسائط. تحقق من الاتصال وتسجيل الدخول وتنسيق الوسائط.";
 "media_rate_unavailable" = "تدعم هذه الوسائط تشغيل ما يصل إلى 2× على هذا الجهاز.";
 "wifi_transfer" = "نقل Wi-Fi";
-"wifi_hint" = "قم بتوصيل جهاز الكمبيوتر الخاص بك بنفس Wi-Fi وافتح العنوان أدناه. أبقِ هذه الصفحة مفتوحة. تنتهي الجلسة بعد 15 دقيقة.";
-"pairing_code" = "رمز الاقتران · صالح لهذه الجلسة";
+"wifi_hint" = "قم بتوصيل جهاز الكمبيوتر الخاص بك بنفس Wi-Fi وافتح العنوان أدناه.";
+"wifi_session_duration" = "مدة الاتصال";
+"pairing_code" = "رمز الاقتران";
+"wifi_random_pairing_code" = "رمز عشوائي في كل مرة";
+"wifi_share_album" = "مشاركة الصور";
+"wifi_share_entire_library" = "مشاركة مكتبة الصور بالكامل";
+"wifi_share_library_hint" = "يمكن للأجهزة على شبكة Wi-Fi نفسها عرض الصور ومقاطع الفيديو المصرح بها باستخدام عنوان النقل.";
 "start_transfer" = "ابدأ النقل";
 "wifi_required" = "اتصل بـ Wi-Fi أولاً.";
 "transfer_expired" = "انتهت الجلسة. ابدأ مرة أخرى للحصول على رمز جديد.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "اسم المجلد";
 "favorites_parent" = "العودة إلى المجلد الأصل";
 "favorites_remove_folder" = "هل تريد حذف المجلد؟";
-"favorites_remove_note" = "سيتم نقل الإشارات المرجعية والمجلدات الفرعية إلى المجلد الأصلي. لن يتم حذف أية إشارات مرجعية.";
+"favorites_remove_note" = "انقل الإشارات المرجعية والمجلدات الفرعية إلى المستوى الأعلى، أو احذفها مع هذا المجلد.";
+"favorites_keep_contents" = "الاحتفاظ بالمحتويات";
+"favorites_delete_contents" = "حذف المجلد ومحتوياته";
 "favorites_empty" = "احفظ صفحة، أو أنشئ مجلدًا، أو قم باستيراد الإشارات المرجعية من القائمة أعلاه.";
 "favorites_format" = "قم باستيراد ملف الإشارات المرجعية HTML الذي تم تصديره بواسطة Chrome أو Edge أو متصفح آخر. يتم الحفاظ على بنية المجلد. تستخدم عمليات التصدير نفس التنسيق HTML.";
 "favorites_processing" = "تنظيم الإشارات المرجعية...";
@@ -435,6 +442,7 @@
 "media_player_system" = "النظام";
 "media_airplay_mirroring_hint" = "لا يمكن إرسال هذا التنسيق مباشرة مع مشغل النظام. افتح Control Center، واختر Screen Mirroring، ثم حدد جهاز التلفزيون أو جهاز Mac الخاص بك.";
 "userscript_check_updates" = "التحقق من التحديثات";
+"extensions_auto_update" = "تحديث الإضافات تلقائيًا";
 "userscript_update_no_url" = "لم يتم توفير عنوان التحديث. قم باستيراد ملف نصي أحدث لتحديثه.";
 "userscript_update_manual_hint" = "يفحص فتح المثبتة حتى 4 نصوص في كل زيارة، مرة لكل نص خلال 24 ساعة. يتوقف في التصفح الخاص أو الطاقة المنخفضة أو الحرارة العالية. تتطلب التحديثات مراجعة.";
 "userscript_update_latest" = "حتى الآن";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "تصدير MP4";
 "video_export_failed" = "تعذّر تصدير هذا الفيديو بصيغة MP4. تم الاحتفاظ بالملف الأصلي.";
+"video_export_converting" = "تحويل الفيديو";
+"video_export_encoding" = "ترميز الفيديو";
+"video_export_writing" = "كتابة MP4";
+"video_export_busy" = "الفيديو قيد التصدير. ألغِ التصدير أولًا.";
+"video_export_review" = "للمراجعة";
+"video_export_playable_copy" = "حُفظت نسخة قابلة للتشغيل. تحقّق من المدة والصوت.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "إيماءات بإصبعين";
 "gesture_hint" = "حرّك إصبعين معاً جانبياً. يتبع التلميح إصبعيك؛ أعدهما للإلغاء. يظل التنقل بإصبع واحد والتكبير بالقرص متاحين.";
 "gesture_swipe_right" = "سحب لليمين";
+"gesture_address_bar_swipe_up" = "مرّر لأعلى من شريط العنوان";
 "gesture_swipe_left" = "سحب لليسار";
 "gesture_show_toolbar" = "إظهار شريط الأدوات";
 "gesture_quick_menu" = "قائمة سريعة";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "زجاج ضبابي";
 "wallpaper_blur_amount" = "قوة التمويه";
+"wallpaper_grain_amount" = "شدة التحبّب";
 
 "home_quick_search_guide" = "أدخل كلمة مفتاحية على الشاشة الرئيسية، واختر منصة، ثم اضغط على زر البحث في لوحة المفاتيح.";
 "auto_hide_platform_bar_hint" = "يُخفى الشريط عند فتح موقع غير مدرج في «مواقع لا يُخفى فيها الشريط»، ويظهر مجددًا عند العودة إلى موقع في القائمة.";

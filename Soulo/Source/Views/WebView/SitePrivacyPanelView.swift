@@ -43,6 +43,7 @@ struct SiteInformationPopoverView: View {
     var onManageAdBlock: () -> Void
     var onMarkAdvertisement: () -> Void
     var onPrivacySettings: () -> Void
+    var onBack: (() -> Void)? = nil
 
     @State private var connectionExpanded = false
     @State private var showQRCode = false
@@ -52,6 +53,8 @@ struct SiteInformationPopoverView: View {
     @State private var panelHeight: CGFloat = 330
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var protectionTitleHeight: CGFloat = 44
+
     private var host: String {
         PrivacyProtectionService.normalizedHost(currentURL?.host)
     }
@@ -83,20 +86,19 @@ struct SiteInformationPopoverView: View {
     var body: some View {
         ScrollView {
         VStack(spacing: 12) {
+            if let onBack {
+                Button(action: onBack) {
+                    Label(LanguageManager.shared.localizedString("site_information"), systemImage: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ToolText.text("browser_back"))
+                .accessibilityIdentifier("browser.moreMenu.siteInformation.back")
+            }
             connectionCard
-            Button { showUserAgent = true } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "globe").frame(width: 25)
-                    Text(ToolText.text("browser_identity")).font(.subheadline.weight(.semibold))
-                    Spacer(minLength: 8)
-                    Text(webViewModel.userAgentOverride == nil
-                         ? LanguageManager.shared.localizedString(webViewModel.isDesktopModeEnabled ? "desktop_mode" : "mobile_mode")
-                         : ToolText.text("custom_identity"))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                }.padding(14).sitePanelCard(cornerRadius: 16)
-            }.buttonStyle(.plain).accessibilityIdentifier("site.user-agent")
-
+            browserDisplayControls
             protectionControls
 
             HStack(spacing: 10) {
@@ -160,6 +162,7 @@ struct SiteInformationPopoverView: View {
                 }
             }
             .tint(.teal)
+            .accessibilityIdentifier("site.private-mode")
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 64)
             .sitePanelCard(cornerRadius: 16)
@@ -191,6 +194,90 @@ struct SiteInformationPopoverView: View {
         }
     }
 
+    private var browserDisplayControls: some View {
+        Group {
+            if WebsiteZoomStore.host(for: currentURL) != nil {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        pageZoomButtons
+                        Divider().frame(width: 1, height: 24)
+                        browserIdentityButton(showsIcon: false).fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Label(LanguageManager.shared.localizedString("web_zoom"), systemImage: "text.magnifyingglass")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 0)
+                            pageZoomButtons
+                        }
+                        Divider()
+                        browserIdentityButton()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                browserIdentityButton()
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .sitePanelCard(cornerRadius: 16)
+    }
+
+    private func browserIdentityButton(showsIcon: Bool = true) -> some View {
+        Button { showUserAgent = true } label: {
+            HStack(spacing: 7) {
+                if showsIcon {
+                    Image(systemName: "globe").accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ToolText.text("browser_identity")).font(.subheadline.weight(.semibold))
+                    Text(webViewModel.userAgentOverride == nil
+                         ? LanguageManager.shared.localizedString(webViewModel.isDesktopModeEnabled ? "desktop_mode" : "mobile_mode")
+                         : ToolText.text("custom_identity"))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("site.user-agent")
+    }
+
+    private var pageZoomButtons: some View {
+        HStack(spacing: 0) {
+            Button { webViewModel.decreasePageZoom() } label: {
+                Image(systemName: "minus").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .disabled(webViewModel.pageZoom <= 0.5)
+            .accessibilityLabel(LanguageManager.shared.localizedString("web_zoom_out"))
+            .accessibilityIdentifier("site.zoom-out")
+
+            Button { webViewModel.resetPageZoom() } label: {
+                Text(Double(webViewModel.pageZoom).formatted(.percent.precision(.fractionLength(0))))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: 50, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(LanguageManager.shared.localizedString("web_zoom_reset"))
+            .accessibilityValue(Double(webViewModel.pageZoom).formatted(.percent.precision(.fractionLength(0))))
+            .accessibilityIdentifier("site.zoom-percent")
+
+            Button { webViewModel.increasePageZoom() } label: {
+                Image(systemName: "plus").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .disabled(webViewModel.pageZoom >= 2)
+            .accessibilityLabel(LanguageManager.shared.localizedString("web_zoom_in"))
+            .accessibilityIdentifier("site.zoom-in")
+        }
+        .buttonStyle(.plain)
+    }
+
     private var connectionCard: some View {
         VStack(alignment: .leading, spacing: connectionExpanded ? 4 : 12) {
             HStack(spacing: 8) {
@@ -214,7 +301,7 @@ struct SiteInformationPopoverView: View {
                     Divider().frame(height: 24)
                     Button { showQRCode = true } label: {
                         Image(systemName: "qrcode")
-                            .font(.system(size: 21, weight: .regular))
+                            .font(.system(size: 18, weight: .regular))
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -329,11 +416,12 @@ struct SiteInformationPopoverView: View {
     ) -> some View {
         VStack(spacing: 0) {
             Button(action: toggle) {
-                HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(LanguageManager.shared.localizedString(titleKey))
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
                         .foregroundStyle(.primary)
                     Spacer(minLength: 0)
                     Image(systemName: isEnabled ? "checkmark.circle.fill" : "circle")
@@ -342,7 +430,9 @@ struct SiteInformationPopoverView: View {
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.top, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : protectionTitleHeight, alignment: .top)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -571,7 +661,7 @@ struct SitePrivacyPanelView: View {
         .navigationTitle(LanguageManager.shared.localizedString("site_privacy_details"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
+            ToolbarItem(placement: .navigationBarLeading) {
                 Button(LanguageManager.shared.localizedString("done")) { dismiss() }
             }
         }
@@ -641,7 +731,7 @@ private struct BrowserIdentityView: View {
             .navigationTitle(ToolText.text("browser_identity")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(ToolText.text("cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) {
                         guard viewModel.setUserAgentOverride(mode == "custom" ? custom : nil) else { return }
                         if mode == "mobile" || mode == "desktop" { onSetDesktopMode(mode == "desktop") }
@@ -660,6 +750,7 @@ private struct BrowserIdentityView: View {
 
 private struct SitePanelCard: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
@@ -667,7 +758,7 @@ private struct SitePanelCard: ViewModifier {
             let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             shape.fill(colorScheme == .light
                 ? Color.black.opacity(0.045)
-                : Color(uiColor: .secondarySystemBackground))
+                : Color(uiColor: .secondarySystemBackground).opacity(reduceTransparency ? 1 : 0.48))
                 .overlay { shape.strokeBorder(Color.primary.opacity(colorScheme == .light ? 0.055 : 0), lineWidth: 0.5) }
         }
     }

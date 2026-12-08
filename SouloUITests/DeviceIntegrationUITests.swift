@@ -308,11 +308,17 @@ final class DeviceIntegrationUITests: XCTestCase {
             XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
             let gridHome = app.buttons["browser.moreMenu.home"].firstMatch
             XCTAssertTrue(gridHome.waitForExistence(timeout: 5), app.debugDescription)
-            let panel = app.popovers.firstMatch
+            let panel = app.descendants(matching: .any)["soulo.toolbar-panel"].firstMatch
             XCTAssertTrue(panel.exists, app.debugDescription)
             XCTAssertLessThanOrEqual(abs(panel.frame.maxY - more.frame.minY), 36,
                 "The More popover must stay anchored to the bottom toolbar: \(panel.frame), \(more.frame)")
             XCTAssertGreaterThanOrEqual(panel.frame.minY, app.frame.minY)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                let lastAction = app.buttons["browser.moreMenu.library"].firstMatch
+                XCTAssertTrue(lastAction.exists)
+                XCTAssertLessThanOrEqual(panel.frame.maxY - lastAction.frame.maxY, 56,
+                    "The menu should end just below the shortcuts")
+            }
             let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             shot.name = "more-anchor-\(iteration)"; shot.lifetime = .keepAlways; add(shot)
             XCTAssertFalse(app.buttons["browser.moreMenu.scriptCommands"].exists)
@@ -320,6 +326,225 @@ final class DeviceIntegrationUITests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.15)).tap()
             XCTAssertTrue(gridHome.waitForNonExistence(timeout: 5))
         }
+    }
+
+    func testIPadAddressEditorKeepsBothFieldsAndThePageViewportVisible() async throws {
+        guard #available(iOS 16.4, *), UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("iPad address editor")
+        }
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let page = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Address editor fixture</title>
+        <style>
+        body{min-height:180vh;margin:0;background:linear-gradient(90deg,#b44b43 50%,#13768a 50%) fixed;color:white}
+        #banner{position:fixed;bottom:0;left:0;width:100%;height:46px;background:white;color:#111}
+        </style>
+        <h1>Address editor fixture</h1>
+        <script>
+        setTimeout(() => {
+          const action = document.createElement('button');
+          action.id = 'banner'; action.textContent = 'Fixed page banner';
+          document.body.append(action);
+        }, 250);
+        </script>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/address": Data(page.utf8)])
+        let root = try await server.start()
+        defer { server.stop(); XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "YES",
+            "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-keep_fullscreen_browsing", "NO", "-wallpaper_source", "gradient", "-privacy_https_upgrade_enabled", "NO",
+            "-keep_page_above_toolbar", "NO", "-extend_page_background", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("address").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.staticTexts["Address editor fixture"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            XCUIDevice.shared.orientation = orientation
+            let address = app.buttons["Edit Address or Search"].firstMatch
+            XCTAssertTrue(address.waitForExistence(timeout: 5))
+            let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let frame = web.frame
+                return frame.width > 0 && (frame.width > frame.height) == orientation.isLandscape
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 5), .completed)
+            XCTAssertEqual(web.frame.maxY, app.frame.maxY, accuracy: 8)
+            let banner = web.buttons["Fixed page banner"]
+            XCTAssertTrue(banner.waitForExistence(timeout: 5))
+            let clearedToolbar = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                banner.frame.maxY <= address.frame.minY + 1
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [clearedToolbar], timeout: 5), .completed,
+                "A fixed page banner should clear the toolbar without resizing the document")
+            let screenshot = XCUIScreen.main.screenshot().image
+            let pixels = try XCTUnwrap(screenshot.cgImage)
+            // The landscape-left capture can retain portrait pixel storage.
+            let rotatedPixels = orientation.isLandscape && pixels.width < pixels.height
+            let edgeDistance = Int(28 * screenshot.scale)
+            for (fraction, redDominant) in [(0.23, true), (0.77, false)] {
+                let x = rotatedPixels ? edgeDistance : Int(CGFloat(pixels.width) * fraction)
+                let y = rotatedPixels ? Int(CGFloat(pixels.height) * fraction) : pixels.height - edgeDistance
+                let sample = try XCTUnwrap(pixels.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
+                var color = [UInt8](repeating: 0, count: 4)
+                try color.withUnsafeMutableBytes { bytes in
+                    let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: 1, height: 1,
+                        bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                    context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                }
+                let redBlueDifference = Int(color[0]) - Int(color[2])
+                XCTAssertTrue(redDominant ? redBlueDifference > 40 : redBlueDifference < -40,
+                    "The page must show through below the content area, beside the centered toolbar")
+            }
+            let originalWebBottom = web.frame.maxY
+            address.tap()
+            let query = app.textFields["addressEditor.query"].firstMatch
+            let url = app.textFields["addressEditor.pageURL"].firstMatch
+            XCTAssertTrue(query.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(query.isHittable)
+            XCTAssertTrue(url.isHittable)
+            url.tap()
+            XCTAssertTrue(url.isHittable)
+            XCTAssertTrue(query.isHittable)
+            let queryTop = query.frame.minY
+            let gap = query.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+                .withOffset(CGVector(dx: 0, dy: 4))
+            gap.press(forDuration: 0.08, thenDragTo: gap.withOffset(CGVector(dx: 0, dy: -60)),
+                withVelocity: .slow, thenHoldForDuration: 0)
+            XCTAssertEqual(query.frame.minY, queryTop, accuracy: 2, "The editor fields should not scroll")
+            XCTAssertTrue(url.isHittable)
+            if web.exists { XCTAssertEqual(web.frame.maxY, originalWebBottom, accuracy: 8) }
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = "ipad-address-editor-\(orientation.rawValue)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.12)).tap()
+            XCTAssertTrue(query.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(web.frame.maxY, originalWebBottom, accuracy: 8)
+        }
+    }
+
+    func testIPadLandscapeAddressEditorClearsFloatingKeyboard() async throws {
+        guard #available(iOS 16.4, *), UIDevice.current.userInterfaceIdiom == .pad,
+              ProcessInfo.processInfo.environment["SOULO_FLOATING_KEYBOARD_QA"] == "1" else {
+            throw XCTSkip("Requires an iPad simulator with a software keyboard")
+        }
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/address": Data("<title>Floating keyboard fixture</title><h1>Floating keyboard fixture</h1>".utf8),
+            "/opened": Data("<title>Edited address opened</title><h1>Edited address opened</h1>".utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop(); XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "YES",
+            "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-keep_fullscreen_browsing", "NO", "-wallpaper_source", "gradient", "-privacy_https_upgrade_enabled", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        app.open(root.appendingPathComponent("address"))
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.staticTexts["Floating keyboard fixture"].firstMatch.waitForExistence(timeout: 15))
+        app.buttons["Edit Address or Search"].firstMatch.tap()
+        let query = app.textFields["addressEditor.query"].firstMatch
+        let url = app.textFields["addressEditor.pageURL"].firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let isFloating = NSPredicate { _, _ in keyboard.exists && keyboard.frame.width < app.frame.width * 0.55 }
+        if !isFloating.evaluate(with: nil) {
+            keyboard.pinch(withScale: 0.4, velocity: -1)
+        }
+        let floated = XCTNSPredicateExpectation(predicate: isFloating, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [floated], timeout: 5), .completed,
+            "The regression must exercise the native floating keyboard")
+        func moveKeyboard(to point: CGVector) {
+            keyboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+                .withOffset(CGVector(dx: 0, dy: 12))
+                .press(forDuration: 0.08, thenDragTo: app.coordinate(withNormalizedOffset: point),
+                    withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        // iPadOS restores the floating keyboard's last location between launches.
+        if abs(keyboard.frame.midX - app.frame.midX) < app.frame.width * 0.25 {
+            moveKeyboard(to: CGVector(dx: 0.20, dy: 0.58))
+        }
+        let beforeDrag = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        beforeDrag.name = "ipad-floating-keyboard-before-drag"
+        beforeDrag.lifetime = .keepAlways
+        add(beforeDrag)
+        XCTAssertTrue(query.isHittable && url.isHittable, "Both fields must remain visible when the keyboard undocks")
+        let keyboardStart = keyboard.frame
+        moveKeyboard(to: CGVector(dx: 0.50, dy: 0.90))
+        XCTAssertGreaterThan(abs(keyboard.frame.midX - keyboardStart.midX) + abs(keyboard.frame.midY - keyboardStart.midY), 20,
+            "Drag the floating keyboard to the address panel")
+
+        for field in [url, query, url] {
+            XCTAssertTrue(field.isHittable)
+            field.tap()
+            let unobstructed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                query.isHittable && url.isHittable &&
+                    !keyboard.frame.intersects(query.frame) && !keyboard.frame.intersects(url.frame)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [unobstructed], timeout: 5), .completed,
+                "Switching fields must keep both address inputs clear of the floating keyboard")
+        }
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "ipad-landscape-address-floating-keyboard"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        app.buttons["addressEditor.clearPageURL"].tap()
+        let destination = root.appendingPathComponent("opened").absoluteString
+        url.typeText(destination)
+        XCTAssertEqual(url.value as? String, destination)
+        app.buttons["addressEditor.openURL"].tap()
+        XCTAssertTrue(web.staticTexts["Edited address opened"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func testLiveIPadBaiduBannerClearsTheToolbar() throws {
+        guard #available(iOS 16.4, *), UIDevice.current.userInterfaceIdiom == .pad,
+              ProcessInfo.processInfo.environment["SOULO_LIVE_BAIDU_TOOLBAR_QA"] == "1" else {
+            throw XCTSkip("Opt-in Baidu page with a live, server-selected banner")
+        }
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "YES",
+            "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-keep_fullscreen_browsing", "NO", "-wallpaper_source", "gradient", "-ad_block_enabled", "NO",
+            "-keep_page_above_toolbar", "NO", "-extend_page_background", "NO"]
+        app.launch()
+        defer { app.terminate() }
+
+        var baidu = URLComponents(string: "https://www.baidu.com/s")!
+        baidu.queryItems = [URLQueryItem(name: "wd", value: "盐焗")]
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: try XCTUnwrap(baidu.url).absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        let web = app.webViews.firstMatch
+        let address = app.buttons["Edit Address or Search"].firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 20))
+        let promo = web.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["立即领取", "开药箱领红包！"])).firstMatch
+        for _ in 0..<3 where !promo.exists { web.swipeUp(velocity: .slow) }
+        try XCTSkipUnless(promo.waitForExistence(timeout: 8), "Baidu did not serve the reported promotion")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "ipad-live-baidu-toolbar"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let toolbar = address.exists ? address : app.buttons["browser.toolbar.compact"].firstMatch
+        XCTAssertLessThanOrEqual(promo.frame.maxY, toolbar.frame.minY + 1)
     }
 
     func testFullscreenUsesMoreMenuAndExitsByShortcutOrUpwardSwipe() async throws {
@@ -346,6 +571,8 @@ final class DeviceIntegrationUITests: XCTestCase {
         let fullscreen = app.buttons["browser.moreMenu.fullscreen"].firstMatch
         let library = app.buttons["browser.moreMenu.library"].firstMatch
         let appFrame = app.frame
+        // On edge-to-edge iPhones, exercise the band above the Home gesture area.
+        let swipeStartInset: CGFloat = UIDevice.current.userInterfaceIdiom == .phone && appFrame.height >= 780 ? 50 : 27
 
         func enterFullscreen() {
             XCTAssertTrue(more.waitForExistence(timeout: 5))
@@ -362,7 +589,9 @@ final class DeviceIntegrationUITests: XCTestCase {
         handle.tap()
         XCTAssertTrue(library.waitForExistence(timeout: 5))
         XCTAssertEqual(fullscreen.label, "Exit Full Screen")
-        XCTAssertLessThan(app.popovers.firstMatch.frame.maxY, handleFrame.midY)
+        let panel = app.descendants(matching: .any)["soulo.toolbar-panel"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        XCTAssertLessThan(panel.frame.maxY, handleFrame.midY)
         let menuScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         menuScreenshot.name = "fullscreen-more-menu"
         menuScreenshot.lifetime = .keepAlways
@@ -372,10 +601,18 @@ final class DeviceIntegrationUITests: XCTestCase {
 
         enterFullscreen()
         XCTAssertTrue(handle.waitForNonExistence(timeout: 5))
-        let lowerPage = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+        let lowerPage = bottom.withOffset(CGVector(dx: 0, dy: -88))
         lowerPage.press(forDuration: 0.05, thenDragTo: lowerPage.withOffset(CGVector(dx: 0, dy: -68)),
             withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(handle.exists)
+        XCTAssertFalse(handle.exists)
+        let swipeStart = bottom.withOffset(CGVector(dx: 0, dy: -swipeStartInset))
+        swipeStart.press(forDuration: 0.05, thenDragTo: swipeStart.withOffset(CGVector(dx: 0, dy: -24)),
+            withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertFalse(handle.exists)
+        swipeStart.press(forDuration: 0.05, thenDragTo: swipeStart.withOffset(CGVector(dx: 0, dy: -68)),
+            withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(handle.waitForExistence(timeout: 2))
         let start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -44)))
         XCTAssertTrue(more.waitForExistence(timeout: 5))

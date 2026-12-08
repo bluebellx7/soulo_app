@@ -7,6 +7,7 @@ class LiveActivityService {
     static let enabledKey = "live_activity_enabled"
 
     private var activityStorage: Any?
+    private var orphanCleanup: Task<Void, Never>?
     @available(iOS 16.1, *)
     private var currentActivity: Activity<SouloLiveActivityAttributes>? {
         get { activityStorage as? Activity<SouloLiveActivityAttributes> }
@@ -68,34 +69,37 @@ class LiveActivityService {
         }
     }
 
-    /// End any leftover activities from a previous app session
+    /// ActivityKit lookup can block. Keep it off the main actor and preserve
+    /// an activity started by the current session while cleanup was pending.
     func cleanupStaleActivities() {
-        guard isEnabled else {
-            endAllActivities()
-            return
+        guard #available(iOS 16.1, *), orphanCleanup == nil else { return }
+        orphanCleanup = Task.detached(priority: .utility) { [weak self] in
+            for activity in Activity<SouloLiveActivityAttributes>.activities {
+                let currentID = await self?.currentActivity?.id
+                if activity.id != currentID { await Self.dismiss(activity) }
+            }
+            await self?.finishOrphanCleanup()
         }
-        endAllActivities()
+    }
+
+    private func finishOrphanCleanup() {
+        orphanCleanup = nil
     }
 
     private func endAllActivities() {
         guard #available(iOS 16.1, *) else { return }
         // End tracked activity
         if let activity = currentActivity {
-            Task {
-                await dismiss(activity)
-            }
             currentActivity = nil
-        }
-        // Also end any orphaned activities
-        for activity in Activity<SouloLiveActivityAttributes>.activities {
             Task {
-                await dismiss(activity)
+                await Self.dismiss(activity)
             }
         }
+        cleanupStaleActivities()
     }
 
     @available(iOS 16.1, *)
-    private func dismiss(_ activity: Activity<SouloLiveActivityAttributes>) async {
+    nonisolated private static func dismiss(_ activity: Activity<SouloLiveActivityAttributes>) async {
         if #available(iOS 16.2, *) {
             await activity.end(ActivityContent(state: activity.content.state, staleDate: nil), dismissalPolicy: .immediate)
         } else {

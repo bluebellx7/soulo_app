@@ -11,6 +11,8 @@ final class WebExtensionURLDownload: NSObject, WKDownloadDelegate, WKNavigationD
     private(set) var itemID: UUID?
     private let url: URL
     private let filename: String?
+    private let isPrivate: Bool?
+    private var originatingPageURL: URL?
     private var item: BrowserDownloadItem?
     private var helper: WKWebView?
     private var container: UIView?
@@ -29,9 +31,10 @@ final class WebExtensionURLDownload: NSObject, WKDownloadDelegate, WKNavigationD
     private var temporaryCompletion: ((URL, String, Int64) -> Void)?
     private var mimeType = "application/octet-stream"
 
-    init(url: URL, filename: String?, accepted: @escaping (BrowserDownloadItem) -> Void,
+    init(url: URL, filename: String?, isPrivate: Bool? = nil, accepted: @escaping (BrowserDownloadItem) -> Void,
          rejected: @escaping (Error) -> Void, ended: @escaping () -> Void) {
         self.url = url; self.filename = filename
+        self.isPrivate = isPrivate
         self.accepted = accepted; self.rejected = rejected; self.ended = ended
         super.init()
     }
@@ -46,6 +49,7 @@ final class WebExtensionURLDownload: NSObject, WKDownloadDelegate, WKNavigationD
     }
 
     func start(context: WKWebExtensionContext, source: WKWebView?) {
+        originatingPageURL = source?.url
         BrowserStartupTrace.mark("extension_download_transport", detail: "scheme=\(url.scheme ?? "");source=\(source != nil)")
         deadline = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
@@ -115,7 +119,8 @@ final class WebExtensionURLDownload: NSObject, WKDownloadDelegate, WKNavigationD
         let historyURL = url.scheme == "data" ? URL(string: "data:" + (response.mimeType ?? "application/octet-stream")) : url
         let (created, destination) = DownloadManagerService.shared.beginDownload(
             suggestedFilename: filename.flatMap { $0.isEmpty ? nil : $0 } ?? suggestedFilename,
-            sourceURL: historyURL, transport: .webKit)
+            sourceURL: historyURL, transport: .webKit, originatingPageURL: originatingPageURL,
+            startedInPrivateBrowsing: isPrivate)
         item = created; itemID = created.id
         deadline?.cancel(); deadline = nil
         let ready = accepted; accepted = nil; rejected = nil

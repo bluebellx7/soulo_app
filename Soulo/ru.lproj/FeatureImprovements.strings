@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Размер приложения включает установленную программу и ресурсы, а не загрузку из App Store.";
 "App data is the total of the categories below." = "Данные приложения — сумма категорий ниже.";
+
+"First tab" = "Первая вкладка";
+"Last tab" = "Последняя вкладка";
+"Only one tab is open" = "Открыта только одна вкладка";
+
+"wallpaper_effects" = "Эффекты изображения";
+
+"new_tabs_use_home" = "Использовать главную страницу";
+"new_tabs_use_home_description" = "Новые вкладки используют оформление главной страницы. Отключите настройку, чтобы оформить их отдельно.";
+
+"wallpaper_vibe_nature" = "Природа";
+"wallpaper_vibe_forest" = "Лес";
+"wallpaper_vibe_ocean" = "Океан";
+"wallpaper_vibe_mountains" = "Горы";
+"wallpaper_vibe_sunset" = "Закат";
+"wallpaper_vibe_minimal" = "Минимализм";
+
+"tab_swipe_illustrated_hint" = "Проведите влево или вправо по нижней панели браузера, чтобы перейти на соседнюю вкладку.";
+"wallpaper_hold_illustrated_hint" = "Нажмите и удерживайте обои, чтобы добавить их в избранное или удалить.";
+
+"browser_all_tabs" = "Все вкладки";
+"browser_private_tab_switch_warning" = "При переходе в частный режим открытые вкладки закроются.";
+"browser_toolbar_size" = "Размер панели";
+"reset_app_scope_description" = "Оформление, главная страница, просмотр, конфиденциальность, панели и значок приложения.";
+"reset_platform_scope_description" = "Восстанавливает стандартные платформы и удаляет добавленные платформы и группы.";

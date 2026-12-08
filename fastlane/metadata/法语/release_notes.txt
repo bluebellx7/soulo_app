@@ -1,7 +1,3 @@
-Effacez tout l’historique de lecture des vidéos d’un seul geste.
+Maintenez le doigt sur un lien web pour naviguer dans son aperçu. Vous pouvez ouvrir la page de réglages d’une extension depuis la liste des extensions installées.
 
-L’historique de lecture des vidéos est désormais disponible. Reprenez la lecture là où vous l’avez laissée ou ouvrez la page d’origine. Nous avons amélioré les titres des vidéos et les noms des fichiers téléchargés.
-
-Suivez vos téléchargements sur l’écran verrouillé et dans la Dynamic Island. Correction d’un plantage qui pouvait survenir lors de l’exportation de vidéos HLS volumineuses en MP4.
-
-Lorsque vous changez d’épisode, la lecture de l’épisode en cours se met aussitôt en pause et le lecteur indique que le nouvel épisode se charge.
+Balayez la barre d’outils du bas pour changer d’onglet avec un retour haptique. Prévisualisez les nouvelles icônes de l’app avant de les appliquer. La navigation dans les réglages est plus fluide et l’envoi de commentaires plus simple.

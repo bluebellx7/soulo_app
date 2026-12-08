@@ -1,7 +1,3 @@
-Du kannst jetzt den gesamten Wiedergabeverlauf für Videos mit einem Tippen löschen.
+Halte einen Weblink gedrückt, um in der Vorschau zu surfen. Wenn eine Erweiterung eine Einstellungsseite hat, kannst du sie aus der Liste der installierten Erweiterungen öffnen.
 
-Der Wiedergabeverlauf für Videos ist jetzt verfügbar. Sieh an der letzten Stelle weiter oder öffne die ursprüngliche Seite. Videotitel und Dateinamen bei Downloads wurden verbessert.
-
-Verfolge den Downloadfortschritt auf dem Sperrbildschirm und in der Dynamic Island. Ein Absturz beim Export großer HLS-Videos als MP4 wurde behoben.
-
-Beim Wechsel einer Folge wird die aktuelle Folge sofort angehalten. Der Player zeigt an, dass die neue Folge geladen wird.
+Wische über die untere Symbolleiste, um Tabs mit haptischem Feedback zu wechseln. Sieh dir die neuen App-Symbole vor der Übernahme in der Vorschau an. Die Navigation in den Einstellungen ist flüssiger und Feedback lässt sich einfacher senden.

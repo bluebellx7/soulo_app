@@ -12,16 +12,8 @@ html[data-resolved-theme="dark"] .music-page { --violet: #f3a4c4; --violet-soft:
   .search-directory-page .category-link > span:first-of-type { white-space: normal; }
 }
 @media (max-width: 740px) {
-  .content-page main.wrap, .content-page footer.wrap { width: calc(100% - 36px); }
   .content-page .cinema-art { display: none; }
-  .content-page .category-sidebar { margin-inline: -18px; }
-  .content-page .category-sidebar nav { padding-inline: 18px; }
   .search-directory-intro { max-width: none; padding: 4px 0 0; }
   .search-directory-intro p { max-width: none; }
   .resources-page .directory-toolbar .directory-tabs:last-child { margin-left: auto; }
-}
-@media (max-width: 420px) {
-  .content-page main.wrap, .content-page footer.wrap { width: calc(100% - 20px); }
-  .content-page .category-sidebar { margin-inline: -10px; }
-  .content-page .category-sidebar nav { padding-inline: 10px; }
 }

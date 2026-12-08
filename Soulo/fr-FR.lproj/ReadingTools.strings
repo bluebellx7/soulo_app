@@ -50,8 +50,13 @@
 "media_unavailable" = "Ce média n'a pas pu être lu. Vérifiez la connexion, la connexion et le format multimédia.";
 "media_rate_unavailable" = "Ce support prend en charge jusqu'à 2 fois la lecture sur cet appareil.";
 "wifi_transfer" = "Wi-Fi transfert";
-"wifi_hint" = "Connectez votre ordinateur au même Wi-Fi et ouvrez l'adresse ci-dessous. Gardez cette page ouverte. La session expire après 15 minutes.";
-"pairing_code" = "Code d'appariement · valable pour cette session";
+"wifi_hint" = "Connectez votre ordinateur au même Wi-Fi et ouvrez l'adresse ci-dessous.";
+"wifi_session_duration" = "Durée de la session";
+"pairing_code" = "Code d'appariement";
+"wifi_random_pairing_code" = "Code aléatoire à chaque fois";
+"wifi_share_album" = "Partager des photos";
+"wifi_share_entire_library" = "Partager toute la photothèque";
+"wifi_share_library_hint" = "Les appareils sur le même réseau Wi-Fi peuvent voir les photos et vidéos autorisées via l’adresse de transfert.";
 "start_transfer" = "Démarrer le transfert";
 "wifi_required" = "Connectez-vous d'abord à Wi-Fi.";
 "transfer_expired" = "La session a expiré. Recommencez pour obtenir un nouveau code.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Nom du dossier";
 "favorites_parent" = "Retour au dossier parent";
 "favorites_remove_folder" = "Supprimer le dossier ?";
-"favorites_remove_note" = "Les signets et sous-dossiers seront déplacés vers le dossier parent. Aucun favori ne sera supprimé.";
+"favorites_remove_note" = "Déplacez les favoris et les sous-dossiers au niveau supérieur ou supprimez-les avec ce dossier.";
+"favorites_keep_contents" = "Conserver le contenu";
+"favorites_delete_contents" = "Supprimer avec le contenu";
 "favorites_empty" = "Enregistrez une page, créez un dossier ou importez des signets à partir du menu ci-dessus.";
 "favorites_format" = "Importez un fichier de favoris HTML exporté par Chrome, Edge ou un autre navigateur. La structure des dossiers est préservée. Les exportations utilisent le même format HTML.";
 "favorites_processing" = "Organisation des favoris…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Système";
 "media_airplay_mirroring_hint" = "Ce format ne peut pas être envoyé directement avec le lecteur système. Ouvrez Control Center, choisissez Screen Mirroring, puis sélectionnez votre téléviseur ou Mac.";
 "userscript_check_updates" = "Vérifier les mises à jour";
+"extensions_auto_update" = "Mettre à jour les extensions automatiquement";
 "userscript_update_no_url" = "Aucune adresse de mise à jour n'est fournie. Importez un fichier de script plus récent pour le mettre à jour.";
 "userscript_update_manual_hint" = "Ouvrir Installés vérifie jusqu’à 4 scripts par visite, chacun une fois par 24 heures. Pause en navigation privée, économie d’énergie ou forte chaleur. Les mises à jour doivent être examinées.";
 "userscript_update_latest" = "À jour";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Exporter en MP4";
 "video_export_failed" = "Impossible d’exporter cette vidéo en MP4. Le fichier original a été conservé.";
+"video_export_converting" = "Conversion de la vidéo";
+"video_export_encoding" = "Encodage de la vidéo";
+"video_export_writing" = "Écriture du MP4";
+"video_export_busy" = "L’exportation est en cours. Annulez-la d’abord.";
+"video_export_review" = "À vérifier";
+"video_export_playable_copy" = "Une copie lisible a été enregistrée. Vérifiez la durée et le son.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gestes à deux doigts";
 "gesture_hint" = "Déplacez deux doigts ensemble latéralement. L’indication suit vos doigts ; revenez en arrière pour annuler. La navigation à un doigt et le zoom par pincement restent disponibles.";
 "gesture_swipe_right" = "Balayer à droite";
+"gesture_address_bar_swipe_up" = "Balayer vers le haut depuis la barre d’adresse";
 "gesture_swipe_left" = "Balayer à gauche";
 "gesture_show_toolbar" = "Afficher la barre d’outils";
 "gesture_quick_menu" = "Menu rapide";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Verre dépoli";
 "wallpaper_blur_amount" = "Intensité du flou";
+"wallpaper_grain_amount" = "Intensité du grain";
 
 "home_quick_search_guide" = "Saisissez un mot-clé sur l’écran d’accueil, choisissez une plateforme, puis touchez Rechercher sur le clavier.";
 "auto_hide_platform_bar_hint" = "Masque la barre sur les sites absents de « Ne jamais masquer sur » et la réaffiche sur ceux de la liste.";

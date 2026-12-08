@@ -16,6 +16,7 @@ Használjon több lapot, hangalapú keresést, keresési előzményeket és plat
 • Hirdetések és adatvédelem: hirdetésszűrés, külső szabálylisták és kézzel kijelölt hirdetések elrejtése. Kezelje a szűrőket és a követésvédelmet webhelyenként. A privát böngészés nem ment előzményeket.
 • Hang és videó: sebesség, ismétlés, lebegő minilejátszó, kép a képben, háttérlejátszás és AirPlay. Mentsen videóképkockákat, tükrözze a képet, vagy tartsa nyomva az átmeneti gyorsításhoz.
 • Fájlok: keressen képeket, hangot, videót és dokumentumokat az oldalakon, és mentsen több képet egyszerre. Lista vagy borítórács, átnevezés, importálás a Fotókból és Wi-Fi-átvitel.
+• Wi-Fi-átvitel: tölts fel fájlokat és mappákat azonos hálózaton lévő számítógép böngészőjéből, töltsd le a kijelölést ZIP-ként, és nézd meg a könyvjelzőket és megosztott fotókat.
 • Tömörítés: ZIP, RAR és 7z kibontása; ZIP és 7z létrehozása választható jelszóvédelemmel.
 • Olvasás: TXT, PDF, EPUB és támogatott, DRM-mentes MOBI-, AZW- és AZW3-könyvek. Állítsa be a betűtípust, méretet, sorközt és hátteret. Az áttördelhető könyvek egyszerűsített vagy hagyományos kínai megjelenítést is kínálnak. Az olvasómód kiemeli a cikket, és lehetővé teszi a folytatást a következő oldalon.
 • Szkriptek és bővítmények: importáljon, szerkesszen és futtasson JavaScript-szkripteket. A kompatibilis WebExtensions bővítményekhez iOS 18.4 vagy újabb kell; a támogatás bővítményenként eltér.

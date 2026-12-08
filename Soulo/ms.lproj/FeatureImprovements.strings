@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Saiz app merangkumi program dan sumber yang dipasang, bukan muat turun App Store.";
 "App data is the total of the categories below." = "Data app ialah jumlah kategori di bawah.";
+
+"First tab" = "Tab pertama";
+"Last tab" = "Tab terakhir";
+"Only one tab is open" = "Hanya satu tab dibuka";
+
+"wallpaper_effects" = "Kesan Imej";
+
+"new_tabs_use_home" = "Guna Halaman Utama";
+"new_tabs_use_home_description" = "Tab baharu menggunakan susun atur halaman utama. Matikan tetapan ini untuk menyesuaikannya secara berasingan.";
+
+"wallpaper_vibe_nature" = "Alam";
+"wallpaper_vibe_forest" = "Hutan";
+"wallpaper_vibe_ocean" = "Lautan";
+"wallpaper_vibe_mountains" = "Gunung";
+"wallpaper_vibe_sunset" = "Matahari terbenam";
+"wallpaper_vibe_minimal" = "Minimalis";
+
+"tab_swipe_illustrated_hint" = "Leret ke kiri atau kanan pada bar alat bawah pelayar untuk beralih ke tab bersebelahan.";
+"wallpaper_hold_illustrated_hint" = "Sentuh dan tahan kertas dinding untuk menambahkannya pada kegemaran atau memadamkannya.";
+
+"browser_all_tabs" = "Semua Tab";
+"browser_private_tab_switch_warning" = "Beralih kepada Pelayaran Peribadi akan menutup tab yang terbuka.";
+"browser_toolbar_size" = "Saiz Bar Alat";
+"reset_app_scope_description" = "Penampilan, laman utama, pelayaran, privasi, bar alat dan ikon aplikasi.";
+"reset_platform_scope_description" = "Memulihkan platform lalai dan membuang platform serta kumpulan yang anda tambah.";

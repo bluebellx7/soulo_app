@@ -413,6 +413,7 @@ extension View {
         attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds), arrowEdge: Edge = .top,
         tracksSourceView: Bool = false, usesAppAppearance: Bool = false,
         backgroundColor: UIColor? = nil, usesSystemMaterial: Bool = false,
+        fitsContentHeight: Bool = false, animatesFromAnchor: Bool = false,
         @ViewBuilder content: @escaping () -> Panel) -> AnyView {
         func panel() -> AnyView {
             if usesAppAppearance { return AnyView(content().appPresentationAppearance()) }
@@ -421,7 +422,7 @@ extension View {
         // Keep both OS branches and the potentially large panel type out of
         // the caller's metadata. On device, resolving a deeply nested toolbar
         // type can exhaust the main stack before the popover is even opened.
-        if #available(iOS 16.4, *), !tracksSourceView, backgroundColor == nil {
+        if #available(iOS 16.4, *), !tracksSourceView, backgroundColor == nil, !fitsContentHeight, !animatesFromAnchor {
             return AnyView(popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
                 panel()
             })
@@ -431,7 +432,7 @@ extension View {
             // Build the panel only when shown, keeping the anchor mounted.
             return AnyView(background(LegacyContentPopover(isPresented: isPresented, arrowEdge: arrowEdge,
                 usesAppAppearance: usesAppAppearance, backgroundColor: backgroundColor,
-                usesSystemMaterial: usesSystemMaterial,
+                usesSystemMaterial: usesSystemMaterial, fitsContentHeight: fitsContentHeight, animatesFromAnchor: animatesFromAnchor,
                 panel: isPresented.wrappedValue ? panel() : AnyView(EmptyView()))))
         }
     }
@@ -443,6 +444,8 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
     let usesAppAppearance: Bool
     let backgroundColor: UIColor?
     let usesSystemMaterial: Bool
+    let fitsContentHeight: Bool
+    let animatesFromAnchor: Bool
     let panel: Panel
     func makeCoordinator() -> Coordinator { Coordinator() }
     final class Anchor: UIView {
@@ -461,9 +464,7 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let view = Anchor()
         view.ready = { [weak coordinator = context.coordinator] anchor in
-            DispatchQueue.main.async { [weak anchor, weak coordinator] in
-                if let anchor { coordinator?.update(anchor: anchor) }
-            }
+            coordinator?.scheduleUpdate(anchor: anchor)
         }
         return view
     }
@@ -477,61 +478,126 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
         } ?? .unspecified
         coordinator.backgroundColor = backgroundColor
         coordinator.usesSystemMaterial = usesSystemMaterial
+        coordinator.fitsContentHeight = fitsContentHeight
+        coordinator.animatesFromAnchor = animatesFromAnchor
         coordinator.edge = arrowEdge
-        DispatchQueue.main.async { [weak view, weak coordinator] in
-            if let view { coordinator?.update(anchor: view) }
-        }
+        coordinator.scheduleUpdate(anchor: view)
     }
-    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) { coordinator.close() }
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        coordinator.isPresented = nil
+        coordinator.close()
+    }
 
-    final class Coordinator: NSObject, UIPopoverPresentationControllerDelegate {
+    final class Coordinator: NSObject, UIPopoverPresentationControllerDelegate, UIViewControllerTransitioningDelegate {
         var isPresented: Binding<Bool>?
-        var panel = AnyView(EmptyView())
+        var panel = AnyView(EmptyView()) { didSet { panelNeedsUpdate = true } }
         var edge: Edge = .top
         var interfaceStyle: UIUserInterfaceStyle = .unspecified
         var backgroundColor: UIColor?
         var usesSystemMaterial = false
+        var fitsContentHeight = false
+        var animatesFromAnchor = false
         var host: UIHostingController<AnyView>?
-        func update(anchor: UIView) {
+        private weak var sourceView: UIView?
+        private var updateScheduled = false
+        private var panelNeedsUpdate = true
+        private var measuredWindowBounds = CGRect.null
+        private var measuredSafeArea = UIEdgeInsets.zero
+        private var isOpening = false
+        private var isClosing = false
+        private var usesSystemAnchorAnimation: Bool {
+            if #available(iOS 26.0, *) { return animatesFromAnchor }
+            return false
+        }
+
+        func scheduleUpdate(anchor: UIView) {
+            guard !updateScheduled else { return }
+            updateScheduled = true
+            DispatchQueue.main.async { [weak self, weak anchor] in
+                guard let self else { return }
+                updateScheduled = false
+                if let anchor { update(anchor: anchor) }
+            }
+        }
+
+        private func update(anchor: UIView) {
             guard isPresented?.wrappedValue == true else { close(); return }
-            guard let window = anchor.window else { return }
+            guard !isOpening, !isClosing, let window = anchor.window else { return }
             let controller: UIHostingController<AnyView>
-            if let host { controller = host; host.rootView = panel }
-            else {
+            let contentChanged = panelNeedsUpdate
+            if let host {
+                controller = host
+                if contentChanged {
+                    host.rootView = panel
+                    panelNeedsUpdate = false
+                }
+            } else {
                 controller = UIHostingController(rootView: panel)
                 controller.overrideUserInterfaceStyle = interfaceStyle
-                controller.modalPresentationStyle = .popover
-                controller.view.backgroundColor = .systemBackground
-                controller.view.accessibilityIdentifier = "soulo.legacy-popover"
-                controller.sizingOptions = .preferredContentSize
-                guard let popover = controller.popoverPresentationController else { return }
-                popover.sourceView = anchor; popover.sourceRect = anchor.bounds
-                switch edge {
-                case .top: popover.permittedArrowDirections = .up
-                case .bottom: popover.permittedArrowDirections = .down
-                case .leading: popover.permittedArrowDirections = .left
-                case .trailing: popover.permittedArrowDirections = .right
+                controller.sizingOptions = fitsContentHeight ? [] : .preferredContentSize
+                if animatesFromAnchor { sourceView = anchor }
+                if animatesFromAnchor && !usesSystemAnchorAnimation {
+                    controller.modalPresentationStyle = .custom
+                    controller.transitioningDelegate = self
+                    controller.view.backgroundColor = .clear
+                } else {
+                    controller.modalPresentationStyle = .popover
+                    controller.view.backgroundColor = .systemBackground
+                    controller.view.accessibilityIdentifier = "soulo.legacy-popover"
+                    guard let popover = controller.popoverPresentationController else { return }
+                    if usesSystemAnchorAnimation {
+                        popover.sourceItem = anchor
+                        popover.permittedArrowDirections = [.up, .down]
+                    } else {
+                        popover.sourceView = anchor
+                        popover.sourceRect = anchor.bounds
+                        switch edge {
+                        case .top: popover.permittedArrowDirections = .up
+                        case .bottom: popover.permittedArrowDirections = .down
+                        case .leading: popover.permittedArrowDirections = .left
+                        case .trailing: popover.permittedArrowDirections = .right
+                        }
+                    }
+                    popover.delegate = self
                 }
-                popover.delegate = self
                 var presenter = window.rootViewController
                 while let next = presenter?.presentedViewController, !next.isBeingDismissed { presenter = next }
                 guard let presenter, !presenter.isBeingDismissed else { return }
+                if animatesFromAnchor && (presenter.presentationController is ToolbarPanelPresentation
+                    || presenter.popoverPresentationController?.sourceItem != nil) { return }
                 host = controller
+                panelNeedsUpdate = false
                 applyBackground(to: controller, anchor: anchor)
-                controller.preferredContentSize = fittingSize(controller, window: window)
-                presenter.present(controller, animated: true)
+                measure(controller, in: window)
+                isOpening = animatesFromAnchor
+                presenter.present(controller, animated: true) { [self, weak anchor] in
+                    isOpening = false
+                    if isPresented?.wrappedValue != true { close() }
+                    else if let anchor { scheduleUpdate(anchor: anchor) }
+                }
+                return
             }
             if controller.overrideUserInterfaceStyle != interfaceStyle {
                 controller.overrideUserInterfaceStyle = interfaceStyle
             }
             applyBackground(to: controller, anchor: anchor)
-            controller.popoverPresentationController?.sourceRect = anchor.bounds
+            if !usesSystemAnchorAnimation { controller.popoverPresentationController?.sourceRect = anchor.bounds }
+            if contentChanged || measuredWindowBounds != window.bounds || measuredSafeArea != window.safeAreaInsets {
+                measure(controller, in: window)
+            }
+            (controller.presentationController as? ToolbarPanelPresentation)?.updateLayout()
+        }
+
+        private func measure(_ controller: UIHostingController<AnyView>, in window: UIWindow) {
+            measuredWindowBounds = window.bounds
+            measuredSafeArea = window.safeAreaInsets
             let size = fittingSize(controller, window: window)
             if controller.preferredContentSize != size { controller.preferredContentSize = size }
         }
 
         private func applyBackground(to controller: UIHostingController<AnyView>, anchor: UIView) {
-            guard usesSystemMaterial || backgroundColor != nil,
+            let usesMaterial = usesSystemMaterial || usesSystemAnchorAnimation
+            guard usesMaterial || backgroundColor != nil,
                   let popover = controller.popoverPresentationController else { return }
             // An opaque hosting view can be rounded separately from the popover on device.
             if controller.view.backgroundColor != .clear {
@@ -540,17 +606,52 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
             controller.view.isOpaque = false
             let traits = interfaceStyle == .unspecified ? anchor.traitCollection : UITraitCollection(
                 traitsFrom: [anchor.traitCollection, UITraitCollection(userInterfaceStyle: interfaceStyle)])
-            let color = usesSystemMaterial ? nil : backgroundColor?.resolvedColor(with: traits)
+            let color = usesMaterial ? nil : backgroundColor?.resolvedColor(with: traits)
             if popover.backgroundColor != color { popover.backgroundColor = color }
         }
 
         private func fittingSize(_ controller: UIHostingController<AnyView>, window: UIWindow) -> CGSize {
             let maximum = CGSize(width: min(400, max(240, window.bounds.width - 32)),
                                  height: max(160, window.bounds.height - window.safeAreaInsets.top - window.safeAreaInsets.bottom - 60))
-            let size = controller.sizeThatFits(in: maximum)
+            // The scroll fallback in ViewThatFits takes all available height.
+            // Measure the ideal menu first, then constrain it to the window.
+            let proposal = fitsContentHeight ? CGSize(width: maximum.width, height: .greatestFiniteMagnitude) : maximum
+            let size = controller.sizeThatFits(in: proposal)
             return CGSize(width: min(maximum.width, max(120, size.width)), height: min(maximum.height, max(44, size.height)))
         }
-        func close() { let previous = host; host = nil; previous?.dismiss(animated: true) }
+        func close() {
+            guard let previous = host else { return }
+            if !animatesFromAnchor {
+                host = nil
+                previous.dismiss(animated: true)
+                return
+            }
+            guard !isOpening, !isClosing, !previous.isBeingPresented else { return }
+            isClosing = true
+            previous.dismiss(animated: true) { [weak self] in
+                guard let self else { return }
+                host = nil
+                isClosing = false
+                if let sourceView, isPresented?.wrappedValue == true { scheduleUpdate(anchor: sourceView) }
+            }
+        }
+
+        func presentationController(forPresented presented: UIViewController, presenting: UIViewController?,
+                                    source: UIViewController) -> UIPresentationController? {
+            ToolbarPanelPresentation(presentedViewController: presented, presenting: presenting, anchor: sourceView) { [weak self] in
+                self?.isPresented?.wrappedValue = false
+                self?.close()
+            }
+        }
+
+        func animationController(forPresented presented: UIViewController, presenting: UIViewController,
+                                 source: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+            ToolbarPanelAnimator(opening: true)
+        }
+
+        func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+            ToolbarPanelAnimator(opening: false)
+        }
         func adaptivePresentationStyle(for controller: UIPresentationController) -> UIModalPresentationStyle { .none }
         func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
         func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
@@ -559,5 +660,234 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
         func popoverPresentationControllerDidDismissPopover(_ popoverPresentationController: UIPopoverPresentationController) {
             host = nil; isPresented?.wrappedValue = false
         }
+    }
+}
+
+/// Browser toolbar menus share a single presentation on all supported iOS
+/// versions. UIKit keeps ownership of focus, dismissal and nested presenters.
+private final class ToolbarPanelPresentation: UIPresentationController {
+    private let chrome = ToolbarPanelChrome()
+    private let curtain = UIControl()
+    private weak var anchor: UIView?
+    private var isDismissing = false
+
+    init(presentedViewController: UIViewController, presenting: UIViewController?,
+         anchor: UIView?, onDismiss: @escaping () -> Void) {
+        self.anchor = anchor
+        super.init(presentedViewController: presentedViewController, presenting: presenting)
+        chrome.onDismiss = onDismiss
+        curtain.backgroundColor = UIColor.black.withAlphaComponent(0.025)
+        curtain.addAction(UIAction { _ in onDismiss() }, for: .touchUpInside)
+        curtain.isAccessibilityElement = false
+    }
+
+    override var presentedView: UIView? { chrome }
+    override var shouldRemovePresentersView: Bool { false }
+
+    override func presentationTransitionWillBegin() {
+        guard let containerView else { return }
+        curtain.frame = containerView.bounds
+        curtain.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        containerView.insertSubview(curtain, at: 0)
+        curtain.alpha = 0
+        chrome.content.addSubview(presentedViewController.view)
+        presentedViewController.view.frame = chrome.content.bounds
+        presentedViewController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        updateLayout()
+        presentedViewController.transitionCoordinator?.animate(alongsideTransition: { _ in self.curtain.alpha = 1 })
+    }
+
+    override func dismissalTransitionWillBegin() {
+        isDismissing = true
+        presentedViewController.transitionCoordinator?.animate(alongsideTransition: { _ in self.curtain.alpha = 0 })
+    }
+
+    override func presentationTransitionDidEnd(_ completed: Bool) {
+        if !completed { curtain.removeFromSuperview() }
+    }
+
+    override func dismissalTransitionDidEnd(_ completed: Bool) {
+        if completed {
+            curtain.removeFromSuperview()
+        } else {
+            isDismissing = false
+            updateLayout()
+        }
+    }
+
+    override func containerViewWillLayoutSubviews() {
+        super.containerViewWillLayoutSubviews()
+        updateLayout()
+    }
+
+    override func preferredContentSizeDidChange(forChildContentContainer container: any UIContentContainer) {
+        super.preferredContentSizeDidChange(forChildContentContainer: container)
+        updateLayout()
+    }
+
+    func updateLayout() {
+        guard !isDismissing, let containerView, let anchor, anchor.window != nil else { return }
+        let safe = containerView.bounds.inset(by: containerView.safeAreaInsets).insetBy(dx: 8, dy: 6)
+        guard safe.width > 48, safe.height > 48 else { return }
+        let anchorFrame = anchor.convert(anchor.bounds, to: containerView)
+        let top = min(max(anchorFrame.minY - 2, safe.minY), safe.maxY)
+        let bottom = min(max(anchorFrame.maxY + 2, safe.minY), safe.maxY)
+        let above = top - safe.minY
+        let below = safe.maxY - bottom
+        let preferred = presentedViewController.preferredContentSize
+        let height = preferred.height + ToolbarPanelChrome.arrowHeight
+        let opensAbove = above >= height || above >= below
+        let size = CGSize(width: min(preferred.width, safe.width), height: min(height, opensAbove ? above : below))
+        guard size.width > 0, size.height > ToolbarPanelChrome.arrowHeight else { return }
+        let x = min(max(anchorFrame.midX - size.width / 2, safe.minX), safe.maxX - size.width)
+        let y = opensAbove ? top - size.height : bottom
+        let interfaceStyle = presentedViewController.overrideUserInterfaceStyle
+        if chrome.overrideUserInterfaceStyle != interfaceStyle { chrome.overrideUserInterfaceStyle = interfaceStyle }
+        if chrome.bounds.size != size { chrome.bounds.size = size }
+        let center = CGPoint(x: x + size.width / 2, y: y + size.height / 2)
+        if chrome.center != center { chrome.center = center }
+        chrome.position(arrowX: anchorFrame.midX - x, opensAbove: opensAbove, sourceWidth: anchorFrame.width)
+    }
+}
+
+private final class ToolbarPanelChrome: UIView {
+    static let arrowHeight: CGFloat = 10
+    private static let shadowOpacity: Float = 0.18
+    private static let materialStyle: UIBlurEffect.Style = .systemThinMaterial
+    private static let glassTint = UIColor { traits in
+        if traits.userInterfaceStyle == .dark {
+            return UIColor(red: 0.08, green: 0.10, blue: 0.14, alpha: 0.14)
+        }
+        return UIColor(red: 0.98, green: 0.99, blue: 1, alpha: 0.22)
+    }
+    let content = UIView()
+    var onDismiss: (() -> Void)?
+    private let surface = UIVisualEffectView(effect: UIBlurEffect(style: ToolbarPanelChrome.materialStyle))
+    private let surfaceMask = CAShapeLayer()
+    private var arrowX: CGFloat = 0
+    private var opensAbove = true
+    private var sourceWidth: CGFloat = 44
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        accessibilityIdentifier = "soulo.toolbar-panel"
+        accessibilityViewIsModal = true
+        content.clipsToBounds = true
+        surface.contentView.backgroundColor = Self.glassTint
+        addSubview(surface)
+        surface.layer.mask = surfaceMask
+        addSubview(content)
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = Self.shadowOpacity
+        layer.shadowRadius = 16
+        layer.shadowOffset = CGSize(width: 0, height: 5)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func accessibilityPerformEscape() -> Bool {
+        onDismiss?()
+        return true
+    }
+
+    func setMaterialVisible(_ visible: Bool) {
+        surface.effect = visible ? UIBlurEffect(style: Self.materialStyle) : nil
+        surface.contentView.backgroundColor = visible ? Self.glassTint : .clear
+        layer.shadowOpacity = visible ? Self.shadowOpacity : 0
+    }
+
+    func position(arrowX x: CGFloat, opensAbove: Bool, sourceWidth: CGFloat) {
+        self.sourceWidth = sourceWidth
+        let padding = min(30, bounds.width / 2)
+        let x = min(max(x, padding), bounds.width - padding)
+        guard arrowX != x || self.opensAbove != opensAbove else { return }
+        arrowX = x
+        self.opensAbove = opensAbove
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let height = Self.arrowHeight
+        let body = CGRect(x: 0, y: opensAbove ? 0 : height, width: bounds.width, height: max(0, bounds.height - height))
+        let radius = min(25, body.height / 2)
+        content.frame = body
+        content.layer.cornerRadius = radius
+        surface.frame = bounds
+        surfaceMask.frame = bounds
+        let silhouette = UIBezierPath(roundedRect: body, cornerRadius: radius)
+        let sign: CGFloat = opensAbove ? 1 : -1
+        let joint = opensAbove ? body.maxY : body.minY
+        silhouette.move(to: CGPoint(x: arrowX + sign * 12, y: joint - sign * 1.5))
+        silhouette.addQuadCurve(to: CGPoint(x: arrowX, y: joint + sign * height),
+                                controlPoint: CGPoint(x: arrowX + sign * 3, y: joint + sign * height))
+        silhouette.addQuadCurve(to: CGPoint(x: arrowX - sign * 12, y: joint - sign * 1.5),
+                                controlPoint: CGPoint(x: arrowX - sign * 3, y: joint + sign * height))
+        silhouette.close()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        surfaceMask.path = silhouette.cgPath
+        layer.shadowPath = silhouette.cgPath
+        CATransaction.commit()
+    }
+
+    var collapsedTransform: CGAffineTransform {
+        let scale = min(0.42, max(0.17, sourceWidth / max(1, bounds.width)))
+        let pivotY = opensAbove ? bounds.maxY : bounds.minY
+        return CGAffineTransform(translationX: (arrowX - bounds.midX) * (1 - scale),
+                                 y: (pivotY - bounds.midY) * (1 - scale))
+            .scaledBy(x: scale, y: scale)
+    }
+}
+
+private final class ToolbarPanelAnimator: NSObject, UIViewControllerAnimatedTransitioning {
+    let opening: Bool
+    init(opening: Bool) { self.opening = opening }
+
+    func transitionDuration(using context: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
+        if UIAccessibility.isReduceMotionEnabled { return 0.15 }
+        return opening ? 0.38 : 0.21
+    }
+
+    func animateTransition(using context: any UIViewControllerContextTransitioning) {
+        guard let panel = context.view(forKey: opening ? .to : .from) as? ToolbarPanelChrome else {
+            context.completeTransition(false)
+            return
+        }
+        if opening {
+            context.containerView.addSubview(panel)
+            panel.layoutIfNeeded()
+        }
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        let collapsed = reduceMotion ? .identity : panel.collapsedTransform
+        if opening {
+            panel.transform = collapsed
+            panel.content.alpha = 0
+            if reduceMotion { panel.setMaterialVisible(false) }
+        }
+        let duration = transitionDuration(using: context)
+        let animator = opening && !reduceMotion
+            ? UIViewPropertyAnimator(duration: duration, dampingRatio: 0.88)
+            : UIViewPropertyAnimator(duration: duration, curve: reduceMotion ? .easeInOut : .easeIn)
+        animator.addAnimations {
+            panel.transform = self.opening ? .identity : collapsed
+            if !self.opening || reduceMotion {
+                panel.content.alpha = self.opening ? 1 : 0
+                panel.setMaterialVisible(self.opening)
+            }
+        }
+        if opening && !reduceMotion {
+            animator.addAnimations({ panel.content.alpha = 1 }, delayFactor: 0.18)
+        }
+        animator.addCompletion { _ in
+            let completed = !context.transitionWasCancelled
+            if !completed {
+                panel.transform = .identity
+                panel.content.alpha = 1
+                panel.setMaterialVisible(true)
+            }
+            context.completeTransition(completed)
+        }
+        animator.startAnimation()
     }
 }

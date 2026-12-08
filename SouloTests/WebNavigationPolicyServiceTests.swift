@@ -81,6 +81,43 @@ final class WebNavigationPolicyServiceTests: XCTestCase {
         XCTAssertNil(WebExtensionStoreInstallService.officialUpdateSource(for: "https://soulo.dkluge.com/downloads/another-extension.zip"))
     }
 
+    func testStoreUpdatesUseOriginalStoreAndLinkBackToTheListing() throws {
+        let chromeID = "ddkjiahejlhfcafbddmgiahcphecmpfh"
+        let chrome = "https://chromewebstore.google.com/detail/ublock-origin-lite/" + chromeID
+        let edge = "https://microsoftedge.microsoft.com/addons/detail/floccus-bookmarks-sync/gjkddcofhiifldbllobcamllmanombji"
+        let firefox = "https://addons.mozilla.org/en-US/firefox/addon/floccus/?utm_source=test"
+        for source in [chrome, edge, firefox] {
+            XCTAssertEqual(WebExtensionStoreInstallService.storeUpdateSource(for: source), source)
+        }
+        XCTAssertEqual(WebExtensionStoreInstallService.updateDetailsURL(for: chromeID)?.absoluteString,
+                       "https://chromewebstore.google.com/detail/" + chromeID)
+        XCTAssertEqual(WebExtensionStoreInstallService.updateDetailsURL(for: chrome + "?hl=zh#test")?.absoluteString, chrome)
+        XCTAssertEqual(WebExtensionStoreInstallService.updateDetailsURL(for: edge)?.absoluteString, edge)
+        XCTAssertEqual(WebExtensionStoreInstallService.updateDetailsURL(for: firefox)?.absoluteString,
+                       "https://addons.mozilla.org/firefox/addon/floccus/")
+        XCTAssertNil(WebExtensionStoreInstallService.storeUpdateSource(for: "https://example.org/update.xpi"))
+    }
+
+    func testEdgeUpdateManifestRequiresMatchingExtensionAndSignedDownloadHash() throws {
+        let hash = String(repeating: "ab", count: 32)
+        func manifest(_ update: String) -> Data {
+            Data("""
+                <gupdate xmlns="http://www.google.com/update2/response">
+                  <app appid="fixture" status="ok"><updatecheck \(update)/></app>
+                </gupdate>
+                """.utf8)
+        }
+        let package = manifest("""
+            status="ok" version="2.1.0.0" codebase="http://msedgeextensions.f.tlu.dl.delivery.mp.microsoft.com/fixture.crx" hash_sha256="\(hash)"
+            """)
+        let update = try XCTUnwrap(EdgeExtensionUpdateManifest.read(package, identifier: "fixture"))
+        XCTAssertEqual(update.sha256, hash)
+        XCTAssertEqual(update.version, "2.1.0.0")
+        XCTAssertThrowsError(try EdgeExtensionUpdateManifest.read(package, identifier: "another"))
+        XCTAssertThrowsError(try EdgeExtensionUpdateManifest.read(manifest("status=\"ok\" version=\"2.1\" codebase=\"https://example.org/fixture.crx\""), identifier: "fixture"))
+        XCTAssertNil(try EdgeExtensionUpdateManifest.read(manifest("status=\"noupdate\""), identifier: "fixture"))
+    }
+
     func testChromeStoreLinkResolvesToNativeCRXDownload() throws {
         let package = try WebExtensionStoreLinkResolver.resolve(
             "https://chromewebstore.google.com/detail/example/cjpalhdlnbpafiamejdnhcphjbkeiagm"
@@ -90,6 +127,12 @@ final class WebNavigationPolicyServiceTests: XCTestCase {
         XCTAssertEqual(package.fileExtension, "crx")
         XCTAssertEqual(package.downloadURL.host, "clients2.google.com")
         XCTAssertTrue(package.downloadURL.absoluteString.contains("cjpalhdlnbpafiamejdnhcphjbkeiagm"))
+        let original = try XCTUnwrap(URLComponents(url: package.downloadURL, resolvingAgainstBaseURL: false)?.queryItems)
+        let retry = try XCTUnwrap(package.chromeCompatibilityRetryURL)
+        let updated = try XCTUnwrap(URLComponents(url: retry, resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertEqual(original.first(where: { $0.name == "prodversion" })?.value, "131.0.0.0")
+        XCTAssertEqual(updated.first(where: { $0.name == "prodversion" })?.value, "143.0.0.0")
+        XCTAssertEqual(updated.filter { $0.name != "prodversion" }, original.filter { $0.name != "prodversion" })
     }
 
     func testEdgeAndFirefoxStoreLinksResolveWithoutUsingStoreGetButton() throws {
@@ -102,6 +145,7 @@ final class WebNavigationPolicyServiceTests: XCTestCase {
 
         XCTAssertEqual(edge.store, .edge)
         XCTAssertEqual(edge.downloadURL.host, "edge.microsoft.com")
+        XCTAssertNil(edge.chromeCompatibilityRetryURL)
         XCTAssertEqual(firefox.store, .firefox)
         XCTAssertEqual(firefox.downloadURL.path, "/firefox/downloads/latest/ublock-origin/latest.xpi")
     }

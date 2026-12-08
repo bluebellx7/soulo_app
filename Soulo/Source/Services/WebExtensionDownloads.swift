@@ -289,11 +289,13 @@ final class WebExtensionDownloads {
             }
             let id = allocateDownloadID(owner: owner)
             let originalName = options["filename"] as? String
+            let isPrivate = UserDefaults.standard.bool(forKey: "is_incognito")
+                || webView?.configuration.websiteDataStore.isPersistent == false
             requestFilename(for: url, id: id, suggested: originalName ?? url.lastPathComponent, owner: owner) { result in
                 switch result {
                 case .success(let suggestion):
                     self.startDownload(url, options: options, filename: suggestion ?? originalName, id: id,
-                                       context: context, webView: webView, reply: reply)
+                                       context: context, webView: webView, isPrivate: isPrivate, reply: reply)
                 case .failure(let error):
                     reply(nil, error)
                 }
@@ -330,12 +332,12 @@ final class WebExtensionDownloads {
         }
     }
     private func startDownload(_ url: URL, options: [String: Any], filename: String?, id: Int,
-                               context: WKWebExtensionContext, webView: WKWebView?,
+                               context: WKWebExtensionContext, webView: WKWebView?, isPrivate: Bool,
                                reply: @escaping (Any?, Error?) -> Void) {
         let owner = context.uniqueIdentifier
         if ["blob", "data"].contains(url.scheme?.lowercased() ?? "") {
             let token = UUID()
-            let transfer = WebExtensionURLDownload(url: url, filename: filename,
+            let transfer = WebExtensionURLDownload(url: url, filename: filename, isPrivate: isPrivate,
                 accepted: { [weak self] item in
                     guard let self else { return }
                     _ = self.register(item, owner: owner, reservedID: id)
@@ -350,7 +352,9 @@ final class WebExtensionDownloads {
         guard ["GET", "POST"].contains(method), (options["body"] as? String)?.utf8.count ?? 0 <= 1_048_576 else {
             reply(nil, Self.failure("Unsupported download request.")); return
         }
-        let (item, _) = DownloadManagerService.shared.beginDownload(suggestedFilename: filename ?? url.lastPathComponent, sourceURL: url, transport: .background)
+        let (item, _) = DownloadManagerService.shared.beginDownload(
+            suggestedFilename: filename ?? url.lastPathComponent, sourceURL: url, transport: .background,
+            originatingPageURL: webView?.url, startedInPrivateBrowsing: isPrivate)
         _ = register(item, owner: owner, reservedID: id)
         self.created(item, id: id, owner: owner)
         reply(["id": id], nil)

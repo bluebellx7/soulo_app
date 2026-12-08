@@ -469,7 +469,7 @@ html[data-resolved-theme="dark"] .highlight-icon {
   .privacy-sidebar {
     z-index: 6;
     top: 0;
-    margin: 0 -20px 18px;
+    margin: 0 calc(-1 * var(--site-inline-gutter)) 18px;
     padding: 10px 0;
     border-block: 1px solid var(--privacy-line);
     background: var(--privacy-bg);
@@ -477,7 +477,7 @@ html[data-resolved-theme="dark"] .highlight-icon {
   .privacy-sidebar nav {
     display: flex;
     gap: 5px;
-    padding-inline: 20px;
+    padding-inline: var(--site-inline-gutter);
     overflow: auto;
     scrollbar-width: none;
   }

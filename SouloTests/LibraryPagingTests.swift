@@ -162,7 +162,28 @@ final class LibraryPagingTests: XCTestCase {
             attachment.name = "Library tab drag progress \(progress)"
             attachment.lifetime = .keepAlways; add(attachment)
         }
-        XCTAssertNotEqual(images[0].pngData(), images[1].pngData(), "A half drag must change the highlight before selection commits")
-        XCTAssertEqual(images[0].pngData(), images[2].pngData(), "Cancelling the drag must restore the original highlight")
+        func pixels(in image: UIImage) throws -> [UInt8] {
+            let image = try XCTUnwrap(image.cgImage)
+            let width = image.width, height = image.height
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            try pixels.withUnsafeMutableBytes { bytes in
+                let colorSpace = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+                let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: width, height: height,
+                    bitsPerComponent: 8, bytesPerRow: width * 4, space: colorSpace,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            return pixels
+        }
+        let initial = try pixels(in: images[0])
+        let dragged = try pixels(in: images[1])
+        let cancelled = try pixels(in: images[2])
+        XCTAssertEqual(initial.count, dragged.count)
+        XCTAssertEqual(initial.count, cancelled.count)
+        // Liquid Glass can differ by a few channel values across identical frames.
+        XCTAssertTrue(zip(initial, dragged).contains { abs(Int($0) - Int($1)) > 4 },
+                      "A half drag must change the highlight before selection commits")
+        XCTAssertFalse(zip(initial, cancelled).contains { abs(Int($0) - Int($1)) > 4 },
+                       "Cancelling the drag must restore the original highlight")
     }
 }

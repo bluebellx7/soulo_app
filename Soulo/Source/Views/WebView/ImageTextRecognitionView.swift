@@ -52,7 +52,7 @@ struct ImageTextRecognitionView: View {
             .navigationTitle(LanguageManager.shared.localizedString("image_extract_text"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(LanguageManager.shared.localizedString("done")) { dismiss() }
                 }
             }

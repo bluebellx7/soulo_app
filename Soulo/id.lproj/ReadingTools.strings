@@ -50,8 +50,13 @@
 "media_unavailable" = "Media ini tidak dapat diputar. Periksa koneksi, masuk dan format media.";
 "media_rate_unavailable" = "Media ini mendukung pemutaran hingga 2× pada perangkat ini.";
 "wifi_transfer" = "Wi-Fi transfer";
-"wifi_hint" = "Hubungkan komputer Anda ke Wi-Fi yang sama dan buka alamat di bawah. Biarkan halaman ini tetap terbuka. Sesi berakhir setelah 15 menit.";
-"pairing_code" = "Kode penyandingan · valid untuk sesi ini";
+"wifi_hint" = "Hubungkan komputer Anda ke Wi-Fi yang sama dan buka alamat di bawah.";
+"wifi_session_duration" = "Durasi sesi";
+"pairing_code" = "Kode penyandingan";
+"wifi_random_pairing_code" = "Kode acak setiap kali";
+"wifi_share_album" = "Bagikan foto";
+"wifi_share_entire_library" = "Bagikan Seluruh Pustaka Foto";
+"wifi_share_library_hint" = "Perangkat di Wi-Fi yang sama dapat melihat foto dan video yang diizinkan melalui alamat transfer.";
 "start_transfer" = "Mulai transfer";
 "wifi_required" = "Hubungkan ke Wi-Fi terlebih dahulu.";
 "transfer_expired" = "Sesi telah berakhir. Mulai lagi untuk mendapatkan kode baru.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Nama folder";
 "favorites_parent" = "Kembali ke Folder Induk";
 "favorites_remove_folder" = "Hapus Folder?";
-"favorites_remove_note" = "Bookmark dan subfolder akan dipindahkan ke folder induk. Tidak ada bookmark yang akan dihapus.";
+"favorites_remove_note" = "Pindahkan markah dan subfolder satu tingkat ke atas, atau hapus semuanya bersama folder ini.";
+"favorites_keep_contents" = "Simpan Isi";
+"favorites_delete_contents" = "Hapus Beserta Isi";
 "favorites_empty" = "Simpan halaman, buat folder, atau impor bookmark dari menu di atas.";
 "favorites_format" = "Impor file HTML bookmark yang diekspor oleh Chrome, Edge, atau browser lain. Struktur folder dipertahankan. Ekspor menggunakan format HTML yang sama.";
 "favorites_processing" = "Mengatur bookmark…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Format ini tidak dapat dikirim langsung dengan pemutar sistem. Buka Control Center, pilih Screen Mirroring, lalu pilih TV atau Mac Anda.";
 "userscript_check_updates" = "Periksa Pembaruan";
+"extensions_auto_update" = "Perbarui ekstensi otomatis";
 "userscript_update_no_url" = "Tidak ada alamat pembaruan yang diberikan. Impor file skrip yang lebih baru untuk memperbaruinya.";
 "userscript_update_manual_hint" = "Membuka Terpasang memeriksa hingga 4 skrip per kunjungan, masing-masing sekali tiap 24 jam. Dijeda saat privat, daya rendah, atau suhu tinggi. Pembaruan harus ditinjau.";
 "userscript_update_latest" = "Terkini";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Ekspor MP4";
 "video_export_failed" = "Video ini tidak dapat diekspor sebagai MP4. File asli tetap disimpan.";
+"video_export_converting" = "Mengonversi video";
+"video_export_encoding" = "Mengenkode video";
+"video_export_writing" = "Menulis MP4";
+"video_export_busy" = "Video sedang diekspor. Batalkan ekspor terlebih dahulu.";
+"video_export_review" = "Perlu diperiksa";
+"video_export_playable_copy" = "Salinan yang dapat diputar telah disimpan. Periksa durasi dan audionya.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gestur Dua Jari";
 "gesture_hint" = "Gerakkan dua jari bersama ke samping. Petunjuk mengikuti jari; geser kembali untuk membatalkan. Navigasi satu jari dan zoom cubit tetap tersedia.";
 "gesture_swipe_right" = "Geser ke Kanan";
+"gesture_address_bar_swipe_up" = "Usap ke atas dari bilah alamat";
 "gesture_swipe_left" = "Geser ke Kiri";
 "gesture_show_toolbar" = "Tampilkan Bilah Alat";
 "gesture_quick_menu" = "Menu Cepat";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Kaca Buram";
 "wallpaper_blur_amount" = "Kekuatan Buram";
+"wallpaper_grain_amount" = "Intensitas butiran";
 
 "home_quick_search_guide" = "Masukkan kata kunci di beranda, pilih platform, lalu ketuk Cari di papan ketik.";
 "auto_hide_platform_bar_hint" = "Bilah disembunyikan di situs yang tidak ada di “Jangan Sembunyikan di” dan muncul lagi di situs dalam daftar.";

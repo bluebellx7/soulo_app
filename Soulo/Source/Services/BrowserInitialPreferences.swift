@@ -235,9 +235,10 @@ enum BrowserLinkOpeningMode: String, CaseIterable {
     case website, currentTab, newTab
 
     static let preferenceKey = "browser_link_opening_mode"
+    static let defaultMode: Self = .currentTab
 
     static func selected(in defaults: UserDefaults = .standard) -> Self {
-        defaults.string(forKey: preferenceKey).flatMap(Self.init(rawValue:)) ?? .website
+        defaults.string(forKey: preferenceKey).flatMap(Self.init(rawValue:)) ?? defaultMode
     }
 
     var titleKey: String {
@@ -249,10 +250,43 @@ enum BrowserLinkOpeningMode: String, CaseIterable {
     }
 }
 
+enum WallpaperVibePreset: String, CaseIterable {
+    case nature = "Nature"
+    case forest = "Forest"
+    case ocean = "Ocean"
+    case mountains = "Mountains"
+    case sunset = "Sunset"
+    case minimal = "Minimal"
+
+    private var title: String {
+        switch self {
+        case .nature: FeatureText.text("wallpaper_vibe_nature")
+        case .forest: FeatureText.text("wallpaper_vibe_forest")
+        case .ocean: FeatureText.text("wallpaper_vibe_ocean")
+        case .mountains: FeatureText.text("wallpaper_vibe_mountains")
+        case .sunset: FeatureText.text("wallpaper_vibe_sunset")
+        case .minimal: FeatureText.text("wallpaper_vibe_minimal")
+        }
+    }
+
+    static func displayTitle(for query: String) -> String {
+        allCases.first { $0.rawValue.caseInsensitiveCompare(query) == .orderedSame }?.title ?? query
+    }
+
+    static func searchQuery(for input: String) -> String {
+        allCases.first { $0.title.caseInsensitiveCompare(input) == .orderedSame }?.rawValue ?? input
+    }
+}
+
 enum BrowserInitialPreferences {
     static let restoreLastPageKey = "restore_last_page_on_launch"
+    static let showsTopTabBarByDefault = false
+    static let newTabsUseHomeKey = "new_tabs_use_home"
     static let extendPageBackground = true
-    static let defaultWallpaperTopic = "Nature"
+    static let defaultWallpaperTopic = WallpaperVibePreset.nature.rawValue
+    static let defaultWallpaperVibeTags = WallpaperVibePreset.allCases.map(\.rawValue)
+    static let wallpaperVibeTagsKey = "wallpaper_vibe_tags"
+    static let wallpaperVibeTagsEditedKey = "wallpaper_vibe_tags_edited"
     static func extendsPageBackground(in defaults: UserDefaults = .standard) -> Bool {
         guard defaults.object(forKey: AppConstants.StorageKeys.extendPageBackground) != nil else {
             return extendPageBackground
@@ -266,6 +300,21 @@ enum BrowserInitialPreferences {
         defaults.string(forKey: "wallpaper_topic") ?? defaultWallpaperTopic
     }
     static func wallpaperVibeTags(in defaults: UserDefaults) -> [String] {
-        defaults.stringArray(forKey: "wallpaper_vibe_tags") ?? [defaultWallpaperTopic]
+        guard let saved = defaults.stringArray(forKey: wallpaperVibeTagsKey) else {
+            return defaultWallpaperVibeTags
+        }
+        // An older backup may contain only the former default. Once users edit
+        // the new list, preserve even an empty list or one with just Nature.
+        if saved == [defaultWallpaperTopic] && !defaults.bool(forKey: wallpaperVibeTagsEditedKey) {
+            return defaultWallpaperVibeTags
+        }
+        return saved
+    }
+
+    static func saveWallpaperVibeTags(_ tags: [String], in defaults: UserDefaults) {
+        if !defaults.bool(forKey: wallpaperVibeTagsEditedKey) {
+            defaults.set(true, forKey: wallpaperVibeTagsEditedKey)
+        }
+        defaults.set(tags, forKey: wallpaperVibeTagsKey)
     }
 }

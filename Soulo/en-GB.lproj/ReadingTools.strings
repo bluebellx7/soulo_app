@@ -50,8 +50,13 @@
 "media_unavailable" = "This media could not be played. Check the connection, sign-in and media format.";
 "media_rate_unavailable" = "This media supports up to 2× playback on this device.";
 "wifi_transfer" = "Wi-Fi transfer";
-"wifi_hint" = "Connect your computer to the same Wi-Fi and open the address below. Keep this page open. The session expires after 15 minutes.";
-"pairing_code" = "Pairing code · valid for this session";
+"wifi_hint" = "Connect your computer to the same Wi-Fi and open the address below.";
+"wifi_session_duration" = "Session duration";
+"pairing_code" = "Pairing code";
+"wifi_random_pairing_code" = "Random code each time";
+"wifi_share_album" = "Share Photos";
+"wifi_share_entire_library" = "Share Entire Photo Library";
+"wifi_share_library_hint" = "Devices on the same Wi-Fi can view your authorized photos and videos using the transfer address.";
 "start_transfer" = "Start transfer";
 "wifi_required" = "Connect to Wi-Fi first.";
 "transfer_expired" = "The session expired. Start again to get a new code.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Folder name";
 "favorites_parent" = "Back to Parent Folder";
 "favorites_remove_folder" = "Delete Folder?";
-"favorites_remove_note" = "Bookmarks and subfolders will be moved to the parent folder. No bookmarks will be deleted.";
+"favorites_remove_note" = "Move the bookmarks and subfolders up one level, or delete them with this folder.";
+"favorites_keep_contents" = "Keep Contents";
+"favorites_delete_contents" = "Delete with Contents";
 "favorites_empty" = "Save a page, create a folder, or import bookmarks from the menu above.";
 "favorites_format" = "Import a bookmarks HTML file exported by Chrome, Edge or another browser. Folder structure is preserved. Exports use the same HTML format.";
 "favorites_processing" = "Organizing bookmarks…";
@@ -435,6 +442,7 @@
 "media_player_system" = "System";
 "media_airplay_mirroring_hint" = "This format cannot be sent directly with the system player. Open Control Center, choose Screen Mirroring, then select your TV or Mac.";
 "userscript_check_updates" = "Check Updates";
+"extensions_auto_update" = "Auto-Update Extensions";
 "userscript_update_no_url" = "No update address is provided. Import a newer script file to update it.";
 "userscript_update_manual_hint" = "Opening Installed checks up to 4 scripts per visit, once per script every 24 hours. Pauses in Private Browsing, Low Power Mode or high heat. Updates require review.";
 "userscript_update_latest" = "Up to date";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Export MP4";
 "video_export_failed" = "This video couldn’t be exported as MP4. The original file was kept.";
+"video_export_converting" = "Converting video";
+"video_export_encoding" = "Encoding video";
+"video_export_writing" = "Writing MP4";
+"video_export_busy" = "The video is being exported. Cancel the export first.";
+"video_export_review" = "Needs review";
+"video_export_playable_copy" = "A playable copy was saved. Check its duration and audio.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Two-Finger Gestures";
 "gesture_hint" = "Move two fingers sideways together. The hint follows your fingers; move back to cancel. One-finger navigation and pinch zoom remain available.";
 "gesture_swipe_right" = "Swipe Right";
+"gesture_address_bar_swipe_up" = "Swipe up from the address bar";
 "gesture_swipe_left" = "Swipe Left";
 "gesture_show_toolbar" = "Show Toolbar";
 "gesture_quick_menu" = "Quick Menu";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Frosted Glass";
 "wallpaper_blur_amount" = "Blur Strength";
+"wallpaper_grain_amount" = "Grain Strength";
 
 "home_quick_search_guide" = "Enter a keyword on Home, choose a platform, then tap Search on the keyboard.";
 "auto_hide_platform_bar_hint" = "Hides the bar on sites that are not in “Never Hide On” and shows it again on sites in the list.";

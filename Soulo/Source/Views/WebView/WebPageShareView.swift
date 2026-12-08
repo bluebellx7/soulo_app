@@ -79,12 +79,11 @@ final class WebPageSharePreviewModel: ObservableObject, Identifiable {
         brand = ToolText.text("page_share_brand")
     }
 
-    // Start the WebKit request before presenting the preview sheet. Native
-    // menus/chrome are never part of the pixels, and the document isn't scrolled.
-    func capture() {
+    // Capture while the WebKit view is still composited, before presenting the sheet.
+    func captureWhilePageIsVisible(isCurrentDocument: () -> Bool = { true }) async {
         guard !isCapturing else { return }
         error = nil
-        guard let webView, webView.window != nil, webView.url == url else {
+        guard let webView, webView.url == url else {
             error = WebPageCaptureError.unavailable.localizedDescription
             return
         }
@@ -93,26 +92,15 @@ final class WebPageSharePreviewModel: ObservableObject, Identifiable {
             return
         }
         isCapturing = true
-        let configuration = WKSnapshotConfiguration()
-        configuration.rect = rect
-        configuration.snapshotWidth = NSNumber(value: Double(rect.width))
-        configuration.afterScreenUpdates = true
+        defer { isCapturing = false }
         let warm = WebAppearanceService.hasWarmOverlay(on: webView)
-        webView.takeSnapshot(with: configuration) { [weak self, weak webView] screenshot, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                self.isCapturing = false
-                guard let webView, webView.url == self.url else {
-                    self.error = WebPageCaptureError.unavailable.localizedDescription
-                    return
-                }
-                guard let screenshot else {
-                    self.error = WebPageCaptureError.captureFailed.localizedDescription
-                    return
-                }
-                self.image = WebPageShareImageRenderer.brandedImage(
-                    from: WebAppearanceService.applyingWarmColor(to: screenshot, enabled: warm), brand: self.brand)
-            }
+        do {
+            let screenshot = try await WebPageCaptureService.captureRenderedViewport(
+                webView, rect: rect, isCurrentDocument: isCurrentDocument)
+            image = WebPageShareImageRenderer.brandedImage(
+                from: WebAppearanceService.applyingWarmColor(to: screenshot, enabled: warm), brand: brand)
+        } catch let captureError {
+            error = captureError.localizedDescription
         }
     }
 }
@@ -129,6 +117,7 @@ enum WebPageShareItems {
 
 struct WebPageSharePreview: View {
     @ObservedObject var model: WebPageSharePreviewModel
+    let onRetry: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var activity: WebPageShareActivityPresentation?
     @State private var copied = false
@@ -158,7 +147,7 @@ struct WebPageSharePreview: View {
             .navigationTitle(ToolText.text("share"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) { dismiss() }
                         .accessibilityIdentifier("pageShare.close")
                 }
@@ -192,7 +181,7 @@ struct WebPageSharePreview: View {
                 Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
                 Text(model.error ?? WebPageCaptureError.captureFailed.localizedDescription)
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button(ToolText.text("retry")) { model.capture() }
+                Button(ToolText.text("retry"), action: onRetry)
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("pageShare.retry")
             }
@@ -202,45 +191,49 @@ struct WebPageSharePreview: View {
     }
 
     private var actions: some View {
-        VStack(spacing: 12) {
+        AdaptiveActionRow(spacing: 8) {
             Button {
                 guard let image = model.image else { return }
                 activity = WebPageShareActivityPresentation(items: [WebPageShareImageItem(image: image, title: model.title)])
             } label: {
                 Label(ToolText.text("page_share_image"), systemImage: "square.and.arrow.up")
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 28)
+                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
-            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .buttonStyle(CompactActionButtonStyle(prominent: true, fillsHeight: true, horizontalPadding: 6))
             .disabled(model.image == nil)
             .accessibilityIdentifier("pageShare.shareImage")
-            AdaptiveActionRow(spacing: 12) {
-                Button {
-                    UIPasteboard.general.url = model.url
-                    copied = true
-                    HapticsManager.success()
-                    AppAccessibility.announce(LanguageManager.shared.localizedString("link_copied"))
-                } label: {
-                    Label(copied ? ToolText.text("copied") : LanguageManager.shared.localizedString("copy_link"),
-                          systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                }
-                .accessibilityIdentifier("pageShare.copyLink")
-                Button {
-                    activity = WebPageShareActivityPresentation(items: WebPageShareItems.link(url: model.url, title: model.title))
-                } label: {
-                    Label(ToolText.text("page_share_link"), systemImage: "link")
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                }
-                .accessibilityIdentifier("pageShare.shareLink")
+            Button {
+                UIPasteboard.general.url = model.url
+                copied = true
+                HapticsManager.success()
+                AppAccessibility.announce(LanguageManager.shared.localizedString("link_copied"))
+            } label: {
+                Label(copied ? ToolText.text("copied") : LanguageManager.shared.localizedString("copy_link"),
+                      systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .frame(maxWidth: .infinity)
             }
-            .font(.subheadline.weight(.medium))
-            .buttonStyle(.bordered).controlSize(.large)
-            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .buttonStyle(CompactActionButtonStyle(fillsHeight: true, horizontalPadding: 6))
+            .accessibilityIdentifier("pageShare.copyLink")
+            Button {
+                activity = WebPageShareActivityPresentation(items: WebPageShareItems.link(url: model.url, title: model.title))
+            } label: {
+                Label(ToolText.text("page_share_link"), systemImage: "link")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(CompactActionButtonStyle(fillsHeight: true, horizontalPadding: 6))
+            .accessibilityIdentifier("pageShare.shareLink")
         }
-        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 12)
-        .frame(maxWidth: 600).frame(maxWidth: .infinity)
-        .background(.regularMaterial)
+        .labelStyle(ShareActionLabelStyle())
+        .pageActionFooter()
+    }
+}
+
+private struct ShareActionLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon
+            configuration.title
+        }
     }
 }
 

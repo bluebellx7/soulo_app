@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 private final class DraggableNativeMenuControl: UIButton {
     var onTap: (() -> Void)?
@@ -66,6 +67,157 @@ private final class DraggableNativeMenuControl: UIButton {
     }
 }
 
+struct BrowserQuickMenu<Rows: View>: View {
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            menuRows.fixedSize(horizontal: false, vertical: true)
+            ScrollView { menuRows }
+        }
+        .frame(idealWidth: 270, maxWidth: 270)
+    }
+
+    private var menuRows: some View {
+        VStack(spacing: 0) { rows }
+            .padding(10)
+    }
+}
+
+struct BrowserQuickMenuDivider: View {
+    var body: some View {
+        Divider().padding(.horizontal, 7).padding(.vertical, 6)
+    }
+}
+
+struct BrowserQuickMenuRow: View {
+    let title: String
+    let subtitle: String?
+    let symbol: String
+    let id: String
+    let action: () -> Void
+
+    init(_ title: String, subtitle: String? = nil, symbol: String, id: String, action: @escaping () -> Void) {
+        self.title = title
+        self.subtitle = subtitle
+        self.symbol = symbol
+        self.id = id
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.body.weight(.medium))
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body).lineLimit(subtitle == nil ? 1 : 2)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, subtitle == nil ? 5 : 8)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+}
+
+struct BrowserTabQuickMenu: View {
+    @ObservedObject var tabManager: TabManager
+    var onNewTab: (() -> Void)?
+    var onNewPrivateTab: (() -> Void)?
+    var onVoiceSearch: (() -> Void)?
+    var onScanQR: (() -> Void)?
+    var onShowAllTabs: (() -> Void)?
+    var onSelectTab: ((UUID) -> Void)?
+    var onCustomize: (() -> Void)?
+    var perform: (@escaping () -> Void) -> Void
+
+    private var recentTabs: [BrowserTab] {
+        let activeID = tabManager.activeTab?.id
+        return Array(tabManager.tabs
+            .filter { $0.id != activeID && !$0.isEmpty }
+            .sorted { $0.lastAccessedAt > $1.lastAccessedAt }
+            .prefix(3))
+    }
+
+    var body: some View {
+        BrowserQuickMenu {
+            if let onNewTab {
+                BrowserQuickMenuRow(LanguageManager.shared.localizedString("tab_new_tab"), symbol: "plus.app", id: "browser.tabs.new") {
+                    perform(onNewTab)
+                }
+            }
+            if let onNewPrivateTab {
+                BrowserQuickMenuRow(LanguageManager.shared.localizedString("quick_action_private_tab"), symbol: "eye.slash", id: "browser.tabs.private") {
+                    perform(onNewPrivateTab)
+                }
+            }
+            if let onVoiceSearch {
+                BrowserQuickMenuRow(CustomizationText.text("layout_option_voice"), symbol: "mic", id: "browser.tabs.voice") {
+                    perform(onVoiceSearch)
+                }
+            }
+            if let onScanQR {
+                BrowserQuickMenuRow(ToolText.text("scan_qr"), symbol: "qrcode", id: "browser.tabs.scan") {
+                    perform(onScanQR)
+                }
+            }
+            let tabs = recentTabs
+            if !tabs.isEmpty {
+                BrowserQuickMenuDivider()
+                ForEach(tabs) { tab in
+                    BrowserQuickMenuRow(tab.displayTitle, subtitle: tab.displayURL, symbol: "globe", id: "browser.tabs.recent") {
+                        perform {
+                            if let onSelectTab { onSelectTab(tab.id) }
+                            else { tabManager.switchToTab(id: tab.id) }
+                        }
+                    }
+                }
+            }
+            BrowserQuickMenuDivider()
+            BrowserQuickMenuRow(
+                "\(FeatureText.text("browser_all_tabs")) · \(tabManager.tabCount.formatted())",
+                symbol: "rectangle.stack",
+                id: "browser.tabs.all"
+            ) {
+                perform {
+                    if let onShowAllTabs { onShowAllTabs() }
+                    else { tabManager.showTabOverview = true }
+                }
+            }
+            if let onCustomize {
+                BrowserQuickMenuRow(ToolText.text("home_toolbar_customize"), symbol: "slider.horizontal.3", id: "browser.tabs.customize") {
+                    perform(onCustomize)
+                }
+            }
+        }
+    }
+}
+
+struct BrowserPrivateTabConfirmation: ViewModifier {
+    @Binding var isPresented: Bool
+    let openTab: () -> Void
+
+    func body(content: Content) -> some View {
+        let title = LanguageManager.shared.localizedString("quick_action_private_tab")
+        content.alert(title, isPresented: $isPresented) {
+            Button(title, role: .destructive, action: openTab)
+            Button(ToolText.text("cancel"), role: .cancel) {}
+        } message: {
+            Text(FeatureText.text("browser_private_tab_switch_warning"))
+        }
+    }
+}
+
 private struct NativeMoreMenuButton: UIViewRepresentable {
     let accessibilityLabel: String
     let onTap: () -> Void
@@ -92,7 +244,7 @@ private struct NativeMoreMenuButton: UIViewRepresentable {
 /// Run tool actions after the popover has finished disappearing. Starting a
 /// keyboard or another presentation while its native submenu is closing can
 /// leave an orphaned popover on screen.
-private struct MoreMenuDismissalObserver: UIViewControllerRepresentable {
+struct MoreMenuDismissalObserver: UIViewControllerRepresentable {
     let onDismiss: () -> Void
 
     final class Controller: UIViewController {
@@ -142,8 +294,122 @@ enum BrowserAddressDisplay {
     }
 }
 
+struct BrowserToolbarItemMotion: ViewModifier {
+    let progress: CGFloat
+    let direction: CGFloat
+    let position: CGFloat
+
+    func body(content: Content) -> some View {
+        let travel = 20 + 4 * position * direction
+        let scale = 1 - progress * (0.11 + 0.04 * abs(position))
+        content
+            .scaleEffect(scale)
+            .offset(x: progress * (travel * direction - 8 * position), y: 4 * progress * abs(position))
+    }
+}
+
+struct BrowserToolbarAddressLabel {
+    let url: URL?
+    let keyword: String?
+    let fallback: String
+
+    var host: String {
+        guard let host = url?.host, !host.isEmpty else { return fallback }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    var title: String {
+        BrowserAddressDisplay.text(keyword: keyword, host: host, maximumKeywordLength: 6)
+    }
+}
+
+struct BrowserToolbarAddressSwipe {
+    let direction: CGFloat
+    let progress: CGFloat
+    let destination: BrowserToolbarAddressLabel?
+}
+
+struct BrowserToolbarAddressMotion: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var addressWidth: CGFloat = 0
+    let swipe: BrowserToolbarAddressSwipe?
+    let tint: Color?
+    let isIncognito: Bool
+    let label: BrowserToolbarAddressLabel
+    let height: CGFloat
+    let compact: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        let progress = swipe?.progress ?? 0
+        let direction = swipe?.direction ?? 1
+        if let destination = swipe?.destination, addressWidth > 0 {
+            // Two material surfaces keep their edges separate inside the glass
+            // toolbar. A live glass control under the previews would merge and
+            // leave its text visible as the capsules trade places.
+            let total = addressWidth
+            let gap = min(8, total * 0.08) * min(1, 5 * min(progress, 1 - progress))
+            let available = max(0, total - gap)
+            let outgoing = available * (1 - progress)
+            let incoming = available * progress
+            let center = total / 2
+            let slotHeight = compact ? AppControlMetrics.minimumHitSize : height
+            ZStack {
+                previewPill(label, width: outgoing)
+                    .position(x: center + direction * (total - outgoing) / 2, y: slotHeight / 2)
+                previewPill(destination, width: incoming)
+                    .position(x: center - direction * (total - incoming) / 2, y: slotHeight / 2)
+            }
+            .frame(width: total, height: slotHeight)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        } else {
+            content
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                    if width > 0 { addressWidth = width }
+                }
+                .scaleEffect(x: 1 + 0.045 * progress, y: 1 - 0.04 * progress)
+                .offset(x: 16 * progress * direction)
+        }
+    }
+
+    private func previewPill(_ label: BrowserToolbarAddressLabel, width: CGFloat) -> some View {
+        let showsText = width >= 48
+        return HStack(spacing: 5) {
+            if width >= 24 {
+                BrowserChromeSymbol.icon(compact && isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage, size: 12)
+                    .foregroundStyle(isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(0.65))
+            }
+            if showsText {
+                Text(compact ? label.host : label.title)
+                    .lineLimit(1)
+                    .font(.system(size: compact ? 12 * height / BrowserChromeLayout.compactPillHeight : 11 * height / BrowserChromeLayout.controlHeight, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(0.9))
+            }
+            if !compact && width >= 116 {
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(0.68))
+            }
+        }
+        .padding(.horizontal, showsText ? 9 : 0)
+        .frame(width: width, height: height, alignment: compact || !showsText ? .center : .leading)
+        .background {
+            if reduceTransparency {
+                Capsule().fill(Color(uiColor: .secondarySystemBackground))
+            } else {
+                Capsule().fill(.thinMaterial)
+                    .overlay { if let tint { Capsule().fill(tint) } }
+            }
+        }
+        .overlay { Capsule().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.6) }
+        .opacity(min(1, width / (height * 0.8)))
+    }
+}
+
 struct WebViewToolbar: View {
-    private enum MoreMenuPage { case main, siteInformation, pageTools, scriptsAndExtensions }
+    private enum MoreMenuPage { case main, siteInformation, openPage, pageTools, scriptsAndExtensions }
+    private enum PanelAnchor: Equatable { case addressLeading, addressTrailing, addressText, toolbarSlot(Int) }
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -155,19 +421,23 @@ struct WebViewToolbar: View {
     @ObservedObject private var externalBrowser = ExternalBrowserService.shared
     @AppStorage(AppConstants.StorageKeys.isIncognito) private var isIncognito = false
     @AppStorage(AppConstants.StorageKeys.selectedLanguage) private var appLanguage = AppConstants.preferredLanguageCode()
-    @State private var showSiteInformation = false
+    @AppStorage(LibrarySection.orderKey) private var libraryOrder = ""
+    @State private var siteInformationSource: PanelAnchor?
+    @State private var quickMenuAnchor: PanelAnchor?
     @State private var pendingSiteAction: (() -> Void)?
     @State private var showZoomControls = false
     @State private var showWebsiteZoomSettings = false
     @State private var showMediaRateControls = false
     @State private var isChangingMediaRate = false
     @State private var showMoreMenu = false
+    @State private var moreMenuSlot: Int?
+    @State private var copiedMoreMenuLink = false
     @State private var showPlatformMenu = false
     @State private var showExtensionGrid = false
     @State private var expandedScriptGroups: Set<UUID> = []
     @State private var pendingAuxiliaryAction: (() -> Void)?
     @State private var presentPlatformsAfterKeyboard = false
-    @State private var presentSiteInformationAfterKeyboard = false
+    @State private var siteInformationSourceAfterKeyboard: PanelAnchor?
     @State private var presentExtensionsAfterKeyboard = false
     @State private var moreMenuPage: MoreMenuPage = .main
     @State private var pendingMoreMenuAction: (() -> Void)?
@@ -175,6 +445,8 @@ struct WebViewToolbar: View {
     @State private var presentMenuAfterKeyboard = false
     @State private var extensionActionRevision = 0
 
+    var addressSwipe: BrowserToolbarAddressSwipe? = nil
+    var swipeProgress: CGFloat = 0
     var platformPicker: BrowserPlatformPickerContext? = nil
     var tabManager: TabManager?
     var onShare: (() -> Void)?
@@ -190,6 +462,9 @@ struct WebViewToolbar: View {
     var onReorderExtensions: (() -> Void)?
     var onGoHome: (() -> Void)?
     var onNewTab: (() -> Void)?
+    var onNewPrivateTab: (() -> Void)?
+    var onVoiceSearch: (() -> Void)?
+    var onScanQR: (() -> Void)?
     var onEditAddress: (() -> Void)?
     var onAddressTranslation: (() -> Void)?
     var onHideToolbar: (() -> Void)?
@@ -203,7 +478,6 @@ struct WebViewToolbar: View {
     var onInspectResources: (() -> Void)?
     var onReadArticle: (() -> Void)?
     @State private var mediaRateMessage: String?
-    @State private var pageAvailability = WebPageToolsAvailability()
     @State private var webMediaRate = 1.0
     var onTranslatePage: (() -> Void)?
     var onMoreMenuPresentationChange: ((Bool) -> Void)?
@@ -222,7 +496,7 @@ struct WebViewToolbar: View {
                         NavigationStack {
                             WebsiteZoomSettingsView()
                                 .toolbar {
-                                    ToolbarItem(placement: .confirmationAction) {
+                                    ToolbarItem(placement: .navigationBarLeading) {
                                         Button(ToolText.text("done")) { showWebsiteZoomSettings = false }
                                     }
                                 }
@@ -241,12 +515,23 @@ struct WebViewToolbar: View {
                     .presentationDragIndicator(.visible)
                     .compatiblePresentationBackground(.ultraThinMaterial)
             }
-            .task(id: showMoreMenu || showMediaRateControls) { await updateVisiblePageTools() }
+            .task(id: showMediaRateControls) { await updateMediaRate() }
             .task(id: showMoreMenu) { externalBrowser.refreshDefaultStatus() }
             .onCompatibleChange(of: viewModel.currentURL) { _, _ in
-                pageAvailability = .init(); webMediaRate = 1; showMediaRateControls = false
+                webMediaRate = 1
+                showMediaRateControls = false
+                quickMenuAnchor = nil
             }
-            .onCompatibleChange(of: showMoreMenu) { _, _ in reportMoreMenuPresentationState() }
+            .onCompatibleChange(of: showMoreMenu) { _, isPresented in
+                if !isPresented { copiedMoreMenuLink = false }
+                reportMoreMenuPresentationState()
+            }
+            .task(id: copiedMoreMenuLink) {
+                guard copiedMoreMenuLink else { return }
+                do { try await Task.sleep(for: .seconds(2)) }
+                catch { return }
+                copiedMoreMenuLink = false
+            }
             .onCompatibleChange(of: showZoomControls) { _, _ in reportMoreMenuPresentationState() }
             .onCompatibleChange(of: showMediaRateControls) { _, _ in reportMoreMenuPresentationState() }
     }
@@ -254,11 +539,11 @@ struct WebViewToolbar: View {
     private var toolbarWithPopovers: some View {
         toolbarSurface
             .compatiblePopover(isPresented: Binding(
-                get: { showPlatformMenu || showSiteInformation || showExtensionGrid },
+                get: { showPlatformMenu || showExtensionGrid },
                 set: {
-                    if !$0 { showPlatformMenu = false; showSiteInformation = false; showExtensionGrid = false }
+                    if !$0 { showPlatformMenu = false; showExtensionGrid = false }
                 }
-            ), attachmentAnchor: .rect(.bounds), arrowEdge: .bottom, usesAppAppearance: true) {
+            ), attachmentAnchor: .rect(.bounds), arrowEdge: .bottom, usesAppAppearance: true, animatesFromAnchor: true) {
                 auxiliaryPopoverContent
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -266,16 +551,17 @@ struct WebViewToolbar: View {
                 // A script prompt can be presented from the panel itself.
                 guard !viewModel.isPresentingJavaScriptDialog else { return }
                 showMoreMenu = false; showPlatformMenu = false
-                showSiteInformation = false; showExtensionGrid = false
+                siteInformationSource = nil; showExtensionGrid = false
+                quickMenuAnchor = nil
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                 menuKeyboardVisible = false
                 if presentExtensionsAfterKeyboard {
                     presentExtensionsAfterKeyboard = false
                     DispatchQueue.main.async { showExtensionGrid = true }
-                } else if presentSiteInformationAfterKeyboard {
-                    presentSiteInformationAfterKeyboard = false
-                    DispatchQueue.main.async { showSiteInformation = true }
+                } else if let source = siteInformationSourceAfterKeyboard {
+                    siteInformationSourceAfterKeyboard = nil
+                    DispatchQueue.main.async { siteInformationSource = source }
                 } else if presentPlatformsAfterKeyboard {
                     presentPlatformsAfterKeyboard = false
                     DispatchQueue.main.async { showPlatformMenu = true }
@@ -285,12 +571,22 @@ struct WebViewToolbar: View {
                 }
             }
             .onCompatibleChange(of: showPlatformMenu) { _, _ in reportMoreMenuPresentationState() }
-            .onCompatibleChange(of: showSiteInformation) { _, _ in reportMoreMenuPresentationState() }
+            .onCompatibleChange(of: siteInformationSource) { _, _ in reportMoreMenuPresentationState() }
+            .onCompatibleChange(of: quickMenuAnchor) { _, _ in reportMoreMenuPresentationState() }
             .onCompatibleChange(of: showExtensionGrid) { _, _ in reportMoreMenuPresentationState() }
+            .onCompatibleChange(of: toolbarConfiguration.actions + [toolbarConfiguration.leadingAction, toolbarConfiguration.addressAction]) { _, _ in
+                siteInformationSource = nil
+                siteInformationSourceAfterKeyboard = nil
+                quickMenuAnchor = nil
+                if let moreMenuSlot, toolbarConfiguration.actions[moreMenuSlot] != .more {
+                    showMoreMenu = false
+                    presentMenuAfterKeyboard = false
+                }
+            }
     }
 
     private var toolbarSurface: AnyView {
-        if isFullscreen || showsOnlyMore { return moreMenu }
+        if isFullscreen || showsOnlyMore { return moreMenu() }
         if #available(iOS 26.0, *) {
             return AnyView(GlassEffectContainer(spacing: 4) { toolbarContent })
         }
@@ -305,7 +601,6 @@ struct WebViewToolbar: View {
                 .compatiblePresentationBackground(.regularMaterial)
                 .compatiblePresentationCornerRadius(26))
         }
-        if showSiteInformation { return AnyView(siteInformationPanel) }
         return platformPopoverContent
     }
 
@@ -330,18 +625,132 @@ struct WebViewToolbar: View {
         DispatchQueue.main.async(execute: action)
     }
 
-    private func presentSiteInformation() {
+    private func presentSiteInformation(from source: PanelAnchor) {
+        guard isToolbarActionEnabled(.siteInformation) else { return }
         presentExtensionsAfterKeyboard = false
         presentMenuAfterKeyboard = false; presentPlatformsAfterKeyboard = false
         if menuKeyboardVisible {
-            presentSiteInformationAfterKeyboard = true
+            siteInformationSourceAfterKeyboard = source
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        } else { showSiteInformation = true }
+        } else { siteInformationSource = source }
+    }
+
+    @ViewBuilder
+    private func toolbarPanelAnchor<Content: View>(
+        for action: BrowserToolbarAction,
+        at source: PanelAnchor,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        if action == .siteInformation {
+            content().compatiblePopover(isPresented: Binding(
+                get: { siteInformationSource == source },
+                set: { if !$0 && siteInformationSource == source { siteInformationSource = nil } }
+            ), attachmentAnchor: .rect(.bounds), arrowEdge: .bottom, usesAppAppearance: true, animatesFromAnchor: true) {
+                siteInformationPanel
+            }
+        } else if hasQuickMenu(action) {
+            let openMenu = {
+                guard quickMenuAnchor == nil else { return }
+                HapticsManager.selection()
+                quickMenuAnchor = source
+            }
+            content()
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45, maximumDistance: 12).onEnded { _ in openMenu() })
+                .accessibilityAction(named: Text(quickMenuTitle(action)), openMenu)
+                .compatiblePopover(isPresented: Binding(
+                    get: { quickMenuAnchor == source },
+                    set: { if !$0 && quickMenuAnchor == source { quickMenuAnchor = nil } }
+                ), arrowEdge: .bottom, usesAppAppearance: true, fitsContentHeight: true, animatesFromAnchor: true) {
+                    quickMenu(for: action)
+                        .background(MoreMenuDismissalObserver(onDismiss: completeAuxiliaryAction))
+                        .compatiblePopoverAdaptation()
+                        .compatiblePresentationBackground(.ultraThinMaterial)
+                        .compatiblePresentationCornerRadius(26)
+                }
+        } else {
+            content()
+        }
+    }
+
+    private func hasQuickMenu(_ action: BrowserToolbarAction) -> Bool {
+        switch action {
+        case .back, .library: onOpenLibrary != nil
+        case .tabs: tabManager != nil
+        default: false
+        }
+    }
+
+    private func quickMenuTitle(_ action: BrowserToolbarAction) -> String {
+        switch action {
+        case .back: LibrarySection.history.tabTitle
+        case .tabs: FeatureText.text("browser_all_tabs")
+        default: action.localizedTitle
+        }
+    }
+
+    @ViewBuilder
+    private func quickMenu(for action: BrowserToolbarAction) -> some View {
+        switch action {
+        case .back:
+            BrowserQuickMenu {
+                let items = viewModel.backHistoryItems
+                if !items.isEmpty {
+                    let entries = LazyVStack(spacing: 0) {
+                        ForEach(items, id: \.self) { item in
+                            BrowserQuickMenuRow(
+                                item.title.flatMap { $0.isEmpty ? nil : $0 } ?? item.url.host ?? item.url.absoluteString,
+                                subtitle: item.url.host,
+                                symbol: "globe",
+                                id: "browser.history.entry"
+                            ) {
+                                dismissQuickMenu { viewModel.goBack(to: item) }
+                            }
+                        }
+                    }
+                    if items.count > 5 {
+                        ScrollView { entries }
+                            .frame(height: 286)
+                    } else {
+                        entries
+                    }
+                    BrowserQuickMenuDivider()
+                }
+                BrowserQuickMenuRow(FeatureText.text("All history"), symbol: "clock", id: "browser.history.all") {
+                    dismissQuickMenu { onOpenLibrary?(.history) }
+                }
+            }
+        case .tabs:
+            if let tabManager {
+                BrowserTabQuickMenu(
+                    tabManager: tabManager,
+                    onNewTab: onNewTab,
+                    onNewPrivateTab: onNewPrivateTab,
+                    onVoiceSearch: onVoiceSearch,
+                    onScanQR: onScanQR,
+                    perform: dismissQuickMenu
+                )
+            }
+        case .library:
+            BrowserQuickMenu {
+                ForEach(LibrarySection.ordered(from: libraryOrder)) { section in
+                    BrowserQuickMenuRow(section.tabTitle, symbol: section.systemImage, id: "browser.library." + section.rawValue) {
+                        dismissQuickMenu { onOpenLibrary?(LibraryDestination(section: section)) }
+                    }
+                }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func dismissQuickMenu(then action: @escaping () -> Void) {
+        pendingAuxiliaryAction = action
+        quickMenuAnchor = nil
     }
 
     private func presentPlatforms() {
         presentExtensionsAfterKeyboard = false
-        presentSiteInformationAfterKeyboard = false
+        siteInformationSourceAfterKeyboard = nil
         presentMenuAfterKeyboard = false
         if menuKeyboardVisible {
             presentPlatformsAfterKeyboard = true
@@ -351,32 +760,49 @@ struct WebViewToolbar: View {
 
     private func presentExtensions() {
         expandedScriptGroups.removeAll()
-        presentSiteInformationAfterKeyboard = false; presentPlatformsAfterKeyboard = false; presentMenuAfterKeyboard = false
+        siteInformationSourceAfterKeyboard = nil; presentPlatformsAfterKeyboard = false; presentMenuAfterKeyboard = false
         if menuKeyboardVisible {
             presentExtensionsAfterKeyboard = true
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         } else { showExtensionGrid = true }
     }
 
+    private var toolbarScale: CGFloat { toolbarConfiguration.size }
+
     private var toolbarContent: some View {
         HStack(spacing: 4) {
             if toolbarConfiguration.actions[0] != .none {
-                toolbarAction(toolbarConfiguration.actions[0])
+                toolbarAction(toolbarConfiguration.actions[0], slot: 0)
+                    .modifier(toolbarMotion(at: -1))
             }
             if toolbarConfiguration.actions[1] != .none {
-                toolbarAction(toolbarConfiguration.actions[1])
+                toolbarAction(toolbarConfiguration.actions[1], slot: 1)
+                    .modifier(toolbarMotion(at: -0.55))
             }
 
             addressControl
+                .modifier(BrowserToolbarAddressMotion(
+                    swipe: addressSwipe, tint: toolbarGlassTint, isIncognito: isIncognito,
+                    label: BrowserToolbarAddressLabel(url: viewModel.currentURL, keyword: displayKeyword, fallback: displayHost),
+                    height: BrowserChromeLayout.controlHeight * toolbarScale, compact: false
+                ))
+                .layoutPriority(1)
 
             if toolbarConfiguration.actions[2] != .none {
-                toolbarAction(toolbarConfiguration.actions[2])
+                toolbarAction(toolbarConfiguration.actions[2], slot: 2)
+                    .modifier(toolbarMotion(at: 0.55))
             }
             if toolbarConfiguration.actions[3] != .none {
-                toolbarAction(toolbarConfiguration.actions[3])
+                toolbarAction(toolbarConfiguration.actions[3], slot: 3)
+                    .modifier(toolbarMotion(at: 1))
             }
         }
         .padding(.horizontal, 10)
+    }
+
+    private func toolbarMotion(at position: CGFloat) -> BrowserToolbarItemMotion {
+        let progress = addressSwipe?.destination == nil ? swipeProgress * 0.42 : swipeProgress
+        return BrowserToolbarItemMotion(progress: progress, direction: addressSwipe?.direction ?? 1, position: position)
     }
 
     private var addressControl: some View {
@@ -389,56 +815,23 @@ struct WebViewToolbar: View {
                     .accessibilityHidden(true)
             }
 
-            Button {
-                HapticsManager.light()
-                onEditAddress?()
-            } label: {
-                HStack(spacing: 5) {
-                    ViewThatFits(in: .horizontal) {
-                        compactAddressText(maximumKeywordLength: 6)
-                        compactAddressText(maximumKeywordLength: 4)
-                        compactAddressText(maximumKeywordLength: 2)
-
-                        Text(displayHost)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                    }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.primary.opacity(0.9))
-
-                    Spacer(minLength: 0)
-
-                    if viewModel.isLoading {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .tint(Color.primary.opacity(0.75))
-                    }
-                }
-                .padding(.leading, 7)
-                .padding(.trailing, 6)
-                .frame(maxWidth: .infinity, minHeight: BrowserChromeLayout.controlHeight)
-                .contentShape(Rectangle())
+            toolbarPanelAnchor(for: .siteInformation, at: .addressText) {
+                addressTextButton
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("browser.edit-address")
-            .accessibilityLabel(LanguageManager.shared.localizedString("browser_edit_address"))
-            .accessibilityValue(fullAddressDisplayText)
-            .accessibilityHint(LanguageManager.shared.localizedString("accessibility_edit_address_hint"))
 
             if showsAddressTranslationAction {
                 Button {
-                    HapticsManager.light()
                     onAddressTranslation?()
                 } label: {
                     Image(systemName: isAddressTranslationActive ? "character.bubble.fill" : "character.bubble")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12 * toolbarScale, weight: .semibold))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(
                             isAddressTranslationActive
                                 ? Color.themePrimary
                                 : Color.primary.opacity(0.68)
                         )
-                        .frame(width: 27, height: 32)
+                        .frame(width: 27 * toolbarScale, height: 32 * toolbarScale)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -457,13 +850,12 @@ struct WebViewToolbar: View {
 
             Button {
                 guard viewModel.currentURL != nil else { return }
-                HapticsManager.light()
                 viewModel.reload()
             } label: {
                 Image(systemName: viewModel.isLoading ? "xmark" : "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12 * toolbarScale, weight: .medium))
                     .foregroundStyle(Color.primary.opacity(viewModel.currentURL == nil ? 0.24 : 0.72))
-                    .frame(width: 29, height: 32)
+                    .frame(width: 29, height: 32 * toolbarScale)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -474,53 +866,97 @@ struct WebViewToolbar: View {
                 )
             )
 
-            if toolbarConfiguration.addressAction != .none {
+            let trailingAction = toolbarConfiguration.addressAction
+            if trailingAction != .none {
                 Rectangle()
                     .fill(Color.primary.opacity(0.12))
                     .frame(width: 0.5, height: 16)
                     .accessibilityHidden(true)
 
-                Button {
-                    performToolbarAction(toolbarConfiguration.addressAction)
-                } label: {
-                    Image(systemName: toolbarSymbol(for: toolbarConfiguration.addressAction))
-                        .font(.system(size: 12, weight: .medium))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(Color.primary.opacity(0.68))
-                        .frame(width: 27, height: 32)
-                        .contentShape(Rectangle())
+                toolbarPanelAnchor(for: trailingAction, at: .addressTrailing) {
+                    Button {
+                        performToolbarAction(trailingAction, siteInformationSource: .addressTrailing)
+                    } label: {
+                        BrowserChromeSymbol.icon(toolbarSymbol(for: trailingAction), size: 12 * toolbarScale, weight: .medium)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(Color.primary.opacity(0.68))
+                            .frame(width: 27 * toolbarScale, height: 32 * toolbarScale)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!isToolbarActionEnabled(trailingAction) && !hasQuickMenu(trailingAction))
+                    .accessibilityLabel(trailingAction.localizedTitle)
+                    .accessibilityIdentifier("browser.addressTrailing." + trailingAction.rawValue)
                 }
-                .buttonStyle(.plain)
-                .disabled(!isToolbarActionEnabled(toolbarConfiguration.addressAction))
-                .accessibilityLabel(
-                    toolbarConfiguration.addressAction.localizedTitle
-                )
             }
         }
         .frame(minWidth: 120, maxWidth: verticalSizeClass == .compact ? 420 : 190, minHeight: 32)
-        .frame(minHeight: 40)
+        .frame(minHeight: BrowserChromeLayout.controlHeight * toolbarScale)
         .browserToolbarCapsuleGlass(tint: toolbarGlassTint)
         .layoutPriority(1)
+    }
+
+    private var addressTextButton: some View {
+        Button {
+            guard siteInformationSource != .addressText, siteInformationSourceAfterKeyboard != .addressText else { return }
+            onEditAddress?()
+        } label: {
+            HStack(spacing: 5) {
+                ViewThatFits(in: .horizontal) {
+                    compactAddressText(maximumKeywordLength: 6)
+                    compactAddressText(maximumKeywordLength: 4)
+                    compactAddressText(maximumKeywordLength: 2)
+                    Text(displayHost)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                }
+                .font(.system(size: 11 * toolbarScale, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.9))
+                Spacer(minLength: 0)
+                if viewModel.isLoading {
+                    ProgressView().controlSize(.mini).tint(Color.primary.opacity(0.75))
+                }
+            }
+            .padding(.leading, 7)
+            .padding(.trailing, 6)
+            .frame(maxWidth: .infinity, minHeight: BrowserChromeLayout.controlHeight * toolbarScale)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45, maximumDistance: 12).onEnded { _ in openAddressSiteInformation() }
+        )
+        .accessibilityAction(named: Text(LanguageManager.shared.localizedString("site_information")), openAddressSiteInformation)
+        .accessibilityIdentifier("browser.edit-address")
+        .accessibilityLabel(LanguageManager.shared.localizedString("browser_edit_address"))
+        .accessibilityValue(fullAddressDisplayText)
+        .accessibilityHint(LanguageManager.shared.localizedString("accessibility_edit_address_hint"))
+        .anchorPreference(key: BrowserToolbarAddressBounds.self, value: .bounds) { $0 }
+    }
+
+    private func openAddressSiteInformation() {
+        guard isToolbarActionEnabled(.siteInformation) else { return }
+        HapticsManager.selection()
+        presentSiteInformation(from: .addressText)
     }
 
     private var addressLeadingAction: some View {
         let action = toolbarConfiguration.leadingAction
         let siteInfo = action == .siteInformation
-        return Button {
-            HapticsManager.light()
-            performToolbarAction(action)
-        } label: {
-            Image(systemName: siteInfo
-                ? (isIncognito ? "eye.slash.fill" : viewModel.currentURL?.scheme == "https" ? "lock.fill" : "globe")
-                : toolbarSymbol(for: action))
-                .font(.system(size: siteInfo ? 10 : 12, weight: .semibold))
-                .foregroundStyle(siteInfo && isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(isToolbarActionEnabled(action) ? 0.68 : 0.25))
-                .frame(width: 27, height: 32).contentShape(Rectangle())
+        return toolbarPanelAnchor(for: action, at: .addressLeading) {
+            Button {
+                performToolbarAction(action, siteInformationSource: .addressLeading)
+            } label: {
+                BrowserChromeSymbol.icon(toolbarSymbol(for: action), size: (siteInfo ? 15 : 12) * toolbarScale)
+                    .foregroundStyle(siteInfo && isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(isToolbarActionEnabled(action) ? 0.68 : 0.25))
+                    .frame(width: 27 * toolbarScale, height: 32 * toolbarScale).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!isToolbarActionEnabled(action) && !hasQuickMenu(action))
+            .accessibilityLabel(action.localizedTitle)
+            .accessibilityValue(siteInfo && isIncognito ? LanguageManager.shared.localizedString("privacy_incognito") : "")
+            .accessibilityIdentifier(siteInfo ? "browser.siteInformation" : "browser.addressLeading." + action.rawValue)
         }
-        .buttonStyle(.plain)
-        .disabled(!isToolbarActionEnabled(action))
-        .accessibilityLabel(siteInfo && isIncognito ? LanguageManager.shared.localizedString("privacy_incognito") : action.localizedTitle)
-        .accessibilityIdentifier(siteInfo ? "browser.siteInformation" : "browser.addressLeading." + action.rawValue)
     }
 
     private var toolbarGlassTint: Color? {
@@ -600,7 +1036,8 @@ struct WebViewToolbar: View {
             },
             onPrivacySettings: {
                 dismissSiteInformation { onPrivacySettings?() }
-            }
+            },
+            onBack: showMoreMenu && moreMenuPage == .siteInformation ? { moreMenuPage = .main } : nil
         )
         .onDisappear {
             guard let action = pendingSiteAction else { return }
@@ -614,41 +1051,10 @@ struct WebViewToolbar: View {
     private func dismissSiteInformation(then action: @escaping () -> Void) {
         if moreMenuPage == .siteInformation { performMoreMenuAction(action); return }
         pendingSiteAction = action
-        showSiteInformation = false
+        siteInformationSource = nil
     }
 
-    private func menuLabel(
-        _ key: String,
-        systemImage: String,
-        isActive: Bool? = nil,
-        activeColor: UIColor = AppTheme.uiAccent
-    ) -> some View {
-        Label {
-            Text(key == "open_in_default_browser" ? externalBrowser.openTitle : LanguageManager.shared.localizedString(key))
-                .foregroundStyle(.primary)
-        } icon: {
-            menuIcon(systemImage, isActive: isActive, activeColor: activeColor)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(
-            isActive.map {
-                LanguageManager.shared.localizedString(
-                    $0 ? "accessibility_enabled" : "accessibility_disabled"
-                )
-            } ?? ""
-        )
-    }
-
-    private func menuIcon(
-        _ systemName: String,
-        isActive: Bool?,
-        activeColor: UIColor
-    ) -> some View {
-        Image(systemName: systemName)
-            .foregroundStyle(isActive == true ? Color(uiColor: activeColor) : Color.primary)
-    }
-
-    private var moreMenuLauncher: AnyView {
+    private func moreMenuLauncher(slot: Int?) -> AnyView {
         AnyView(
             Group {
                 if isFullscreen {
@@ -658,7 +1064,7 @@ struct WebViewToolbar: View {
                    let onFloatingMoreDragEnded {
                     NativeMoreMenuButton(
                         accessibilityLabel: LanguageManager.shared.localizedString("show_more"),
-                        onTap: presentMoreMenu,
+                        onTap: { presentMoreMenu() },
                         onDragChanged: onFloatingMoreDragChanged,
                         onDragEnded: onFloatingMoreDragEnded
                     )
@@ -666,7 +1072,7 @@ struct WebViewToolbar: View {
                     .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
                     .contentShape(Circle())
                 } else {
-                    Button(action: presentMoreMenu) {
+                    Button { presentMoreMenu(from: slot) } label: {
                         moreMenuLauncherLabel
                     }
                     .buttonStyle(.plain)
@@ -677,7 +1083,7 @@ struct WebViewToolbar: View {
     }
 
     private var fullscreenMoreButton: some View {
-        Button(action: presentMoreMenu) {
+        Button { presentMoreMenu() } label: {
             VStack(spacing: 5) {
                 Capsule()
                     .fill(.white.opacity(showsFullscreenExitHint || showMoreMenu ? 0.94 : 0.72))
@@ -711,11 +1117,14 @@ struct WebViewToolbar: View {
         .accessibilityHint(LanguageManager.shared.localizedString("fullscreen_exit_hint"))
     }
 
-    private var moreMenu: AnyView {
-        AnyView(moreMenuLauncher
-            .compatiblePopover(isPresented: $showMoreMenu, attachmentAnchor: .rect(.bounds),
+    private func moreMenu(slot: Int? = nil) -> AnyView {
+        AnyView(moreMenuLauncher(slot: slot)
+            .compatiblePopover(isPresented: Binding(
+                get: { showMoreMenu && moreMenuSlot == slot },
+                set: { if !$0 && moreMenuSlot == slot { showMoreMenu = false } }
+            ), attachmentAnchor: .rect(.bounds),
                 arrowEdge: .bottom,
-                tracksSourceView: true, usesAppAppearance: true, usesSystemMaterial: true) {
+                tracksSourceView: true, usesAppAppearance: true, fitsContentHeight: true, animatesFromAnchor: true) {
                 moreMenuPopoverContent
             }
             .accessibilityIdentifier(isFullscreen ? "fullscreen.handle" : "browser.more")
@@ -729,27 +1138,30 @@ struct WebViewToolbar: View {
         } else if moreMenuPage == .scriptsAndExtensions {
             panel = AnyView(scriptsAndExtensionsPanel(showsBack: true))
         } else {
-            let content = moreMenuPage == .pageTools ? AnyView(pageToolsPanel) : AnyView(moreMenuPanel)
+            let content: AnyView
+            switch moreMenuPage {
+            case .openPage: content = AnyView(openPagePanel)
+            case .pageTools: content = AnyView(pageToolsPanel)
+            default: content = AnyView(moreMenuPanel)
+            }
             panel = AnyView(ViewThatFits(in: .vertical) {
                 content
                 ScrollView { content }
             })
         }
-        // The UIKit popover draws the background for both the panel and its arrow.
+        // The presentation draws one surface for the panel and its arrow.
         return AnyView(panel
             .background(MoreMenuDismissalObserver(onDismiss: completeMoreMenuAction)))
     }
 
-    private func updateVisiblePageTools() async {
-        guard showMoreMenu || showMediaRateControls else { return }
-        // Poll only while a tool panel is visible, so late SPA/video content appears.
+    private func updateMediaRate() async {
+        guard showMediaRateControls else { return }
         while !Task.isCancelled {
             if let web = viewModel.webView {
                 let url = web.url
-                let result = await WebPageToolsAvailability.inspect(web)
+                let result = await WebMediaPlaybackBridge.inspect(web)
                 if !Task.isCancelled && viewModel.webView === web && web.url == url {
-                    if pageAvailability != result { pageAvailability = result }
-                    if webMediaRate != result.mediaRate { webMediaRate = result.mediaRate }
+                    if webMediaRate != result.rate { webMediaRate = result.rate }
                 }
             }
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -758,11 +1170,11 @@ struct WebViewToolbar: View {
 
     private var moreMenuLauncherLabel: some View {
         Image(systemName: "ellipsis")
-            .font(.system(size: AppControlMetrics.iconSize, weight: .semibold))
+            .font(.system(size: AppControlMetrics.iconSize * toolbarScale, weight: .semibold))
             .foregroundStyle(Color.primary.opacity(0.85))
-            .frame(width: AppControlMetrics.iconDiameter, height: AppControlMetrics.iconDiameter)
+            .frame(width: AppControlMetrics.iconDiameter * toolbarScale, height: AppControlMetrics.iconDiameter * toolbarScale)
             .browserToolbarButtonGlass(tint: toolbarGlassTint)
-            .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
+            .frame(width: AppControlMetrics.minimumHitSize, height: BrowserChromeLayout.toolbarHitHeight(scale: toolbarScale))
             .contentShape(Circle())
     }
 
@@ -774,6 +1186,7 @@ struct WebViewToolbar: View {
             ) {
                 onOpenSettings?()
             }
+            .accessibilityIdentifier("browser.moreMenu.settings")
 
             if toolbarVisibilityAction != nil {
                 moreMenuActionRow(toolbarVisibilityTitleKey, systemImage: BrowserChromeSymbol.toolbarVisibility) {
@@ -828,12 +1241,10 @@ struct WebViewToolbar: View {
     }
 
     private var hiddenToolbarAddressRow: some View {
-        let isSecurePage = viewModel.currentURL?.scheme == "https"
         let urlText = viewModel.currentURL?.absoluteString
         return HStack(spacing: 4) {
-            Button { HapticsManager.light(); moreMenuPage = .siteInformation } label: {
-                Image(systemName: isIncognito ? "eye.slash.fill" : isSecurePage ? "lock.fill" : "globe")
-                    .font(.system(size: 14, weight: .semibold))
+            Button { moreMenuPage = .siteInformation } label: {
+                BrowserChromeSymbol.icon(isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage, size: 14)
                     .foregroundStyle(isIncognito ? Color.teal : Color.primary.opacity(0.72))
                     .frame(width: 44, height: 48).contentShape(Rectangle())
             }
@@ -886,9 +1297,8 @@ struct WebViewToolbar: View {
             .accessibilityIdentifier("browser.moreMenu.pageTools.back")
 
             moreMenuDivider
-            moreMenuActionRow("ad_block_management", systemImage: "shield.lefthalf.filled", isEnabled: onManageAdBlock != nil) { onManageAdBlock?() }
-                .accessibilityIdentifier("browser.ad-block-management")
             moreMenuActionRow("web_translate", systemImage: "character.bubble", isEnabled: onTranslatePage != nil) { onTranslatePage?() }
+                .accessibilityIdentifier("browser.moreMenu.translate")
             moreMenuActionRow("web_zoom", systemImage: "plus.magnifyingglass") { showZoomControls = true }
             if let tabManager {
                 moreMenuActionRow("find_in_page", systemImage: "doc.text.magnifyingglass") { tabManager.startFindInPage() }
@@ -897,11 +1307,6 @@ struct WebViewToolbar: View {
             moreMenuDivider
             if viewModel.episodeList != nil {
                 moreMenuActionRow("episodes", systemImage: "list.number", localizedTitle: ToolText.text("episodes")) { viewModel.showEpisodes = true }
-            }
-            if pageAvailability.shouldShowMediaRate(for: viewModel.currentURL) {
-                let rateTitle = ToolText.text("web_media_speed") + (pageAvailability.mediaCount > 0 ? " · " + webMediaRate.formatted() + "×" : "")
-                moreMenuActionRow("web_media_speed", systemImage: "speedometer", localizedTitle: rateTitle) { showMediaRateControls = true }
-                    .accessibilityIdentifier("browser.media-speed")
             }
             moreMenuActionRow("resource_inspector_title", systemImage: "dot.radiowaves.left.and.right", isEnabled: onInspectResources != nil) { onInspectResources?() }
             moreMenuActionRow("web_capture", systemImage: "camera.viewfinder", isEnabled: onCapturePage != nil) { onCapturePage?() }
@@ -1149,13 +1554,21 @@ struct WebViewToolbar: View {
                 let action = extensionService.webExtensionAction(for: record.id)
                 let hasOptions = tabManager != nil && extensionService.hasWebExtensionOptions(record.id)
                 Button {
-                    performAddonPanelAction {
-                        if let action, action.isEnabled {
-                            extensionService.performWebExtensionAction(record.id, in: tabManager)
-                        } else if let tabManager, extensionService.hasWebExtensionOptions(record.id) {
-                            extensionService.openWebExtensionOptions(record.id, in: tabManager)
+                    if let action, action.isEnabled {
+                        if action.presentsPopup {
+                            performAddonPanelAction {
+                                extensionService.performWebExtensionAction(record.id, in: tabManager)
+                            }
                         } else {
-                            onShowExtensions?()
+                            extensionService.performWebExtensionAction(record.id, in: tabManager)
+                        }
+                    } else {
+                        performAddonPanelAction {
+                            if let tabManager, extensionService.hasWebExtensionOptions(record.id) {
+                                extensionService.openWebExtensionOptions(record.id, in: tabManager)
+                            } else {
+                                onShowExtensions?()
+                            }
                         }
                     }
                 } label: {
@@ -1232,8 +1645,14 @@ struct WebViewToolbar: View {
                         ForEach(extensionActions, id: \.record.id) { item in
                             let isEnabled = item.action?.isEnabled == true || item.fallback != nil
                             Button {
-                                if item.action?.isEnabled == true {
-                                    performWebExtensionAction(item.record.id)
+                                if let action = item.action, action.isEnabled {
+                                    if action.presentsPopup {
+                                        performMoreMenuAction {
+                                            extensionService.performWebExtensionAction(item.record.id, in: tabManager)
+                                        }
+                                    } else {
+                                        extensionService.performWebExtensionAction(item.record.id, in: tabManager)
+                                    }
                                 } else if let fallback = item.fallback {
                                     performMoreMenuAction(fallback)
                                 }
@@ -1329,44 +1748,50 @@ struct WebViewToolbar: View {
     }
 
     private var openPageMenu: some View {
-        Menu {
-            if UIDevice.current.userInterfaceIdiom == .pad, let tabManager, let id = tabManager.activeTab?.id {
-                Button(FeatureText.text("Move tab to new window")) {
-                    performMoreMenuAction {
-                        if let configuration = BrowserWindowTransferService.shared.prepare(from: tabManager, tabID: id) {
-                            openWindow(value: configuration)
-                        }
-                    }
-                }
-            }
-            Button {
-                performMoreMenuAction {
-                    onOpenDefaultBrowser?()
-                }
-            } label: {
-                menuLabel("open_in_default_browser", systemImage: "arrow.up.right.square")
-            }
-
-            if WebNavigationPolicyService.shared.canUseSafariCompatibilityMode(
-                for: viewModel.currentURL
-            ) {
-                Button {
-                    performMoreMenuAction {
-                        onOpenSafariCompatibility?()
-                    }
-                } label: {
-                    menuLabel("safari_compatibility_mode", systemImage: "safari")
-                }
-            }
-        } label: {
-            moreMenuRowLabel(
-                "browser_open_page",
-                systemImage: "safari",
-                showsDisclosure: true
-            )
+        Button { moreMenuPage = .openPage } label: {
+            moreMenuRowLabel("browser_open_page", systemImage: "safari", showsDisclosure: true)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("browser.moreMenu.openPage")
+    }
+
+    private var openPagePanel: some View {
+        VStack(spacing: 1) {
+            Button { moreMenuPage = .main } label: {
+                moreMenuRowLabel("browser_open_page", systemImage: "chevron.left")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ToolText.text("browser_back"))
+            .accessibilityIdentifier("browser.moreMenu.openPage.back")
+
+            moreMenuDivider
+            if UIDevice.current.userInterfaceIdiom == .pad, let tabManager, let id = tabManager.activeTab?.id {
+                moreMenuActionRow("",
+                    systemImage: "macwindow",
+                    localizedTitle: FeatureText.text("Move tab to new window")
+                ) {
+                    if let configuration = BrowserWindowTransferService.shared.prepare(from: tabManager, tabID: id) {
+                        openWindow(value: configuration)
+                    }
+                }
+            }
+            moreMenuActionRow("settings_default_browser", systemImage: "arrow.up.right.square",
+                              localizedTitle: externalBrowser.isSouloDefault ? externalBrowser.openTitle : nil) {
+                onOpenDefaultBrowser?()
+            }
+            .accessibilityLabel(externalBrowser.openTitle)
+            .accessibilityIdentifier("browser.open-default-browser")
+
+            if WebNavigationPolicyService.shared.canUseSafariCompatibilityMode(for: viewModel.currentURL) {
+                moreMenuActionRow("safari_compatibility_mode", systemImage: "safari") {
+                    onOpenSafariCompatibility?()
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 10)
+        .frame(width: 320)
+        .fixedSize(horizontal: true, vertical: true)
     }
 
     private var moreMenuShortcutGrid: some View {
@@ -1374,18 +1799,40 @@ struct WebViewToolbar: View {
             ForEach(Array(toolbarConfiguration.moreActions.enumerated()).filter { $0.element != .none }, id: \.offset) { _, action in
                 moreMenuShortcut(
                     action.titleKey,
-                    systemImage: toolbarSymbol(for: action),
+                    systemImage: action == .copyLink && copiedMoreMenuLink ? "checkmark" : toolbarSymbol(for: action),
                     isEnabled: isToolbarActionEnabled(action),
                     isActive: toolbarActionIsActive(action),
                     activeColor: action == .bookmark ? .systemOrange : AppTheme.uiAccent,
                     localizedTitle: moreMenuShortcutTitle(for: action),
-                    displayTitle: action == .fullscreen && isFullscreen
-                        ? LanguageManager.shared.localizedString("exit_fullscreen_short") : nil
-                ) { performToolbarAction(action) }
+                    displayTitle: moreMenuShortcutDisplayTitle(for: action),
+                    status: action == .copyLink && copiedMoreMenuLink ? ToolText.text("copied") : nil
+                ) { performMoreShortcut(action) }
                 .accessibilityIdentifier("browser.moreMenu." + action.rawValue)
                 .accessibilityAddTraits(.isButton)
             }
         }.padding(.horizontal, 2)
+    }
+
+    private func performMoreShortcut(_ action: BrowserToolbarAction) {
+        switch action {
+        case .bookmark, .reload, .back, .forward, .desktopMode, .darkMode:
+            performToolbarAction(action)
+        case .copyLink:
+            performToolbarAction(action)
+            copiedMoreMenuLink = true
+        case .siteInformation:
+            moreMenuPage = .siteInformation
+        case .extensionGrid:
+            moreMenuPage = .scriptsAndExtensions
+        default:
+            performMoreMenuAction { performToolbarAction(action) }
+        }
+    }
+
+    private func moreMenuShortcutDisplayTitle(for action: BrowserToolbarAction) -> String? {
+        if action == .copyLink, copiedMoreMenuLink { return ToolText.text("copied") }
+        if action == .fullscreen, isFullscreen { return LanguageManager.shared.localizedString("exit_fullscreen_short") }
+        return nil
     }
 
     private var toolbarVisibilityTitleKey: String {
@@ -1481,12 +1928,11 @@ struct WebViewToolbar: View {
         activeColor: UIColor = AppTheme.uiAccent,
         localizedTitle: String? = nil,
         displayTitle: String? = nil,
+        status: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
         let title = localizedTitle ?? LanguageManager.shared.localizedString(titleKey)
-        return Button {
-            performMoreMenuAction(action)
-        } label: {
+        return Button(action: action) {
             BrowserMoreShortcutLabel(symbol: systemImage, title: displayTitle ?? title,
                 tabCount: titleKey == "browser_tabs" ? tabManager?.tabCount ?? 0 : nil,
                 tint: isActive ? Color(uiColor: activeColor) : .primary)
@@ -1498,9 +1944,9 @@ struct WebViewToolbar: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(
-            isActive
+            status ?? (isActive
                 ? LanguageManager.shared.localizedString("accessibility_enabled")
-                : ""
+                : "")
         )
     }
 
@@ -1510,11 +1956,12 @@ struct WebViewToolbar: View {
             .padding(.vertical, 5)
     }
 
-    private func presentMoreMenu() {
-        presentSiteInformationAfterKeyboard = false
+    private func presentMoreMenu(from slot: Int? = nil) {
+        guard !showMoreMenu, pendingMoreMenuAction == nil else { return }
+        moreMenuSlot = slot
+        siteInformationSourceAfterKeyboard = nil
         presentPlatformsAfterKeyboard = false
         presentExtensionsAfterKeyboard = false
-        HapticsManager.light()
         if menuKeyboardVisible {
             presentMenuAfterKeyboard = true
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -1542,29 +1989,21 @@ struct WebViewToolbar: View {
         DispatchQueue.main.async(execute: action)
     }
 
-    private func performWebExtensionAction(_ id: UUID) {
-        showMoreMenu = false
-        // Let the native More popover finish dismissing before an extension presents its popup.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            extensionService.performWebExtensionAction(id, in: tabManager)
-        }
-    }
-
     private func reportMoreMenuPresentationState() {
-        onMoreMenuPresentationChange?(showMoreMenu || showPlatformMenu || showSiteInformation
-            || showExtensionGrid || showZoomControls || showMediaRateControls)
+        onMoreMenuPresentationChange?(showMoreMenu || showPlatformMenu || siteInformationSource != nil
+            || quickMenuAnchor != nil || showExtensionGrid || showZoomControls || showMediaRateControls)
     }
 
     private var mediaRatePanel: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Label(ToolText.text("web_media_speed"), systemImage: "speedometer")
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                Spacer()
                 Button(ToolText.text("done")) { showMediaRateControls = false }
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: AppControlMetrics.minimumHitSize)
+                Spacer()
+                Label(ToolText.text("web_media_speed"), systemImage: "speedometer")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                 ForEach([0.5, 1, 1.5, 2, 4, 8, 16], id: \.self) { rate in
@@ -1697,16 +2136,15 @@ struct WebViewToolbar: View {
     // MARK: - Button
 
     @ViewBuilder
-    private func toolbarAction(_ action: BrowserToolbarAction) -> some View {
+    private func toolbarAction(_ action: BrowserToolbarAction, slot: Int) -> some View {
         switch action {
         case .none:
             EmptyView()
         case .tabs:
             if let tabManager {
-                TabCountBadge(count: tabManager.tabCount, glassTint: toolbarGlassTint) {
-                    HapticsManager.light()
-                    tabManager.refreshSnapshotsForSwitcher()
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                toolbarPanelAnchor(for: action, at: .toolbarSlot(slot)) {
+                    TabCountBadge(count: tabManager.tabCount, glassTint: toolbarGlassTint, scale: toolbarScale) {
+                        guard quickMenuAnchor == nil else { return }
                         tabManager.showTabOverview = true
                     }
                 }
@@ -1714,18 +2152,21 @@ struct WebViewToolbar: View {
                 btn(action.systemImage, labelKey: action.titleKey, enabled: false) {}
             }
         case .more:
-            moreMenu
+            moreMenu(slot: slot)
         default:
-            btn(
-                toolbarSymbol(for: action),
-                labelKey: action.titleKey,
-                enabled: isToolbarActionEnabled(action),
-                tint: toolbarTint(for: action)
-            ) {
-                performToolbarAction(action)
+            toolbarPanelAnchor(for: action, at: .toolbarSlot(slot)) {
+                btn(
+                    toolbarSymbol(for: action),
+                    labelKey: action.titleKey,
+                    enabled: isToolbarActionEnabled(action),
+                    allowsLongPress: hasQuickMenu(action),
+                    tint: toolbarTint(for: action)
+                ) {
+                    performToolbarAction(action, siteInformationSource: .toolbarSlot(slot))
+                }
+                .accessibilityLabel(action.localizedTitle)
+                .accessibilityIdentifier("browser.action." + action.rawValue)
             }
-            .accessibilityLabel(action.localizedTitle)
-            .accessibilityIdentifier("browser.action." + action.rawValue)
         }
     }
 
@@ -1790,8 +2231,8 @@ struct WebViewToolbar: View {
         }
     }
 
-    private func performToolbarAction(_ action: BrowserToolbarAction) {
-        guard isToolbarActionEnabled(action) else { return }
+    private func performToolbarAction(_ action: BrowserToolbarAction, siteInformationSource: PanelAnchor? = nil) {
+        guard quickMenuAnchor == nil, isToolbarActionEnabled(action) else { return }
         switch action {
         case .none:
             break
@@ -1805,12 +2246,11 @@ struct WebViewToolbar: View {
             viewModel.goForward()
         case .tabs:
             guard let tabManager else { return }
-            tabManager.refreshSnapshotsForSwitcher()
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) { tabManager.showTabOverview = true }
+            tabManager.showTabOverview = true
         case .platforms:
             presentPlatforms()
         case .siteInformation:
-            presentSiteInformation()
+            if let siteInformationSource { presentSiteInformation(from: siteInformationSource) }
         case .more:
             break
         case .share:
@@ -1820,7 +2260,6 @@ struct WebViewToolbar: View {
         case .copyLink:
             guard let url = viewModel.currentURL else { return }
             UIPasteboard.general.url = url
-            HapticsManager.success()
             NotificationCenter.default.post(name: .linkCopied, object: nil)
         case .fullscreen:
             onToggleFullscreen?()
@@ -1890,26 +2329,25 @@ struct WebViewToolbar: View {
         _ icon: String,
         labelKey: String,
         enabled: Bool,
+        allowsLongPress: Bool = false,
         tint: Color? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button {
             guard enabled else { return }
-            HapticsManager.light()
             action()
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: AppControlMetrics.iconSize, weight: .semibold))
+            BrowserChromeSymbol.icon(icon, size: AppControlMetrics.iconSize * toolbarScale)
                 .foregroundStyle(
                     !enabled ? Color.primary.opacity(0.35) :
                     tint ?? Color.primary.opacity(0.85)
                 )
-                .frame(width: AppControlMetrics.iconDiameter, height: AppControlMetrics.iconDiameter)
+                .frame(width: AppControlMetrics.iconDiameter * toolbarScale, height: AppControlMetrics.iconDiameter * toolbarScale)
                 .contentShape(Circle())
                 .browserToolbarButtonGlass(tint: toolbarGlassTint)
-                .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
+                .frame(width: AppControlMetrics.minimumHitSize, height: BrowserChromeLayout.toolbarHitHeight(scale: toolbarScale))
         }
-        .disabled(!enabled)
+        .disabled(!enabled && !allowsLongPress)
         .accessibilityLabel(LanguageManager.shared.localizedString(labelKey))
     }
 }

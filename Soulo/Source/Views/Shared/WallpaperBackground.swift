@@ -25,6 +25,7 @@ struct WallpaperBackground: View {
                             : min(1, wallpaperManager.imageOverlayOpacity / WallpaperContrast.defaultImageOverlayAmount))
                 }
             }
+            .overlay { WallpaperGrainOverlay(amount: wallpaperManager.grainAmount) }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onFrameChange?($0) }
         }
         .ignoresSafeArea()
@@ -55,7 +56,7 @@ struct WallpaperBackground: View {
                         .opacity(wallpaperManager.imageOverlayOpacity)
                 }
             } else {
-                DynamicGradientView.fallback(isPaused: !isAnimating)
+                Color("LaunchScreenColor")
             }
 
         case .bing, .pexels, .pixabay:
@@ -68,7 +69,7 @@ struct WallpaperBackground: View {
                         .opacity(wallpaperManager.imageOverlayOpacity)
                 }
             } else {
-                DynamicGradientView.fallback(isPaused: !isAnimating)
+                Color("LaunchScreenColor")
             }
         }
     }
@@ -82,6 +83,55 @@ struct WallpaperBackground: View {
             isLight: wallpaperManager.isCurrentWallpaperLight)
     }
 
+}
+
+struct WallpaperGrainOverlay: View {
+    let amount: Double
+
+    var body: some View {
+        if amount > 0, let tile = Self.tile {
+            Image(decorative: tile, scale: 2)
+                .resizable(resizingMode: .tile)
+                .interpolation(.low)
+                .opacity(amount)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
+    }
+
+    // Both bright and dark specks work over light and dark colors. A single
+    // static tile keeps the same texture during scroll, resize, and animation.
+    private static let tile: CGImage? = {
+        let side = 256
+        var state: UInt32 = 0x5EED_CAFE
+        var noise = [Double]()
+        noise.reserveCapacity(side * side)
+        for _ in 0..<(side * side) {
+            state ^= state << 13
+            state ^= state >> 17
+            state ^= state << 5
+            noise.append(Double(state & 0xFFFF) / 32767.5 - 1)
+        }
+        func sample(_ x: Int, _ y: Int) -> Double {
+            noise[(y & (side - 1)) * side + (x & (side - 1))]
+        }
+        var pixels = [UInt8]()
+        pixels.reserveCapacity(side * side * 4)
+        for y in 0..<side {
+            for x in 0..<side {
+                let nearby = sample(x - 1, y) + sample(x + 1, y) + sample(x, y - 1) + sample(x, y + 1)
+                let grain = sample(x, y) * 0.76 + nearby * 0.06
+                let alpha = UInt8((abs(grain) * 52).rounded())
+                let tint: UInt8 = grain >= 0 ? alpha : 0
+                pixels.append(contentsOf: [tint, tint, tint, alpha])
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }()
 }
 
 /// Shared by Home and settings thumbnails so the blur crop stays identical.
@@ -180,16 +230,8 @@ struct DynamicGradientView: View {
     @State private var isVisible = false
     @ObservedObject private var resources = BrowserResourcePolicy.shared
 
-    static func fallback(isPaused: Bool = false) -> DynamicGradientView {
-        DynamicGradientView(colors: [
-            Color(red: 0.05, green: 0.07, blue: 0.16),
-            Color(red: 0.08, green: 0.12, blue: 0.22),
-            Color(red: 0.15, green: 0.22, blue: 0.35),
-        ], isPaused: isPaused)
-    }
-
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0,
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0,
             paused: isPaused || !isVisible || scenePhase != .active || reduceMotion || !resources.allowsSpeculation)) { timeline in
             Canvas { ctx, size in
                 render(ctx: ctx, size: size, time: timeline.date.timeIntervalSinceReferenceDate)
@@ -224,22 +266,20 @@ struct DynamicGradientView: View {
             let y = h * s.by + cos(time * s.freq * 0.8 + s.ph) * h * 0.15
             let radius = min(w, h) * s.r
 
-            ctx.drawLayer { layerCtx in
-                let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
-                layerCtx.fill(
-                    Ellipse().path(in: rect),
-                    with: .radialGradient(
-                        Gradient(stops: [
-                            .init(color: s.color.opacity(s.op), location: 0.0),
-                            .init(color: s.color.opacity(s.op * 0.4), location: 0.4),
-                            .init(color: s.color.opacity(0), location: 1.0),
-                        ]),
-                        center: CGPoint(x: x, y: y),
-                        startRadius: 0,
-                        endRadius: radius
-                    )
+            let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+            ctx.fill(
+                Ellipse().path(in: rect),
+                with: .radialGradient(
+                    Gradient(stops: [
+                        .init(color: s.color.opacity(s.op), location: 0.0),
+                        .init(color: s.color.opacity(s.op * 0.4), location: 0.4),
+                        .init(color: s.color.opacity(0), location: 1.0),
+                    ]),
+                    center: CGPoint(x: x, y: y),
+                    startRadius: 0,
+                    endRadius: radius
                 )
-            }
+            )
         }
     }
 }

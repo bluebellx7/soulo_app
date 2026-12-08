@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Omogočite dnevno ozadje Bing za brskanje po čudovitih ozadjih z vrtnico.";
 "open_external_title" = "Želite odpreti zunanjo aplikacijo?";
 "open_external_failed" = "Zunanje aplikacije ni mogoče odpreti";
-"safari_compatibility_mode" = "Način združljivosti Safari";
+"safari_compatibility_mode" = "Način Safari";
 "open_in_default_browser" = "Odpri v privzetem brskalniku";
 "open_external_message" = "Ta povezava bo odprla drugo aplikacijo. Želite nadaljevati?";
 "ai_loading_page" = "Nalaganje platforme AI ...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Zavihki";
 "tab_close" = "Zapri zavihek";
 "tab_close_others" = "Zaprite druge zavihke";
+"tab_pin_one" = "Pripni zavihek";
+"tab_unpin_one" = "Odpni zavihek";
+"tab_pinned_tabs" = "Pripeti zavihki";
+"tab_unpinned_tabs" = "Drugi zavihki";
 "tab_close_all" = "Zapri vse zavihke";
 "tab_no_tabs" = "Brez zavihkov";
 "tab_duplicate" = "Podvojeni zavihek";
 "tab_open_new" = "Odpri v novem zavihku";
+"tab_open_background" = "Odpri v zavihku v ozadju";
 "popup_open_current_tab" = "Odpri v trenutnem zavihku";
 "browser_link_opening" = "Odpiranje povezav";
 "browser_link_opening_website" = "Po nastavitvah spletnega mesta";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Uspešno nameščeno";
 "extension_installed_success_desc" = "%@ je nameščen in omogočen. Za uporabo se bodo odprte strani znova naložile.";
 "browser_tabs" = "Zavihki";
-"web_capture" = "Zajemi stran";
+"web_capture" = "Shrani spletno stran";
+"web_capture_offline" = "Shrani stran za ogled brez povezave";
+"web_capture_offline_saved" = "Shranjeno. Stran odprite v razdelku »%1$@ → %2$@«.\n%3$@";
 "web_capture_viewport" = "Zajem trenutnega zaslona";
 "web_capture_full_page" = "Zajemite drsečo stran";
 "web_capture_full_page_limit_desc" = "Drseči zajemi imajo največjo višino za varno uporabo pomnilnika. Zelo dolge strani so samodejno obrezane.";

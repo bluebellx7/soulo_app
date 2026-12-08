@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Розмір застосунку охоплює встановлену програму та ресурси, а не завантаження з App Store.";
 "App data is the total of the categories below." = "Дані застосунку — сума категорій нижче.";
+
+"First tab" = "Перша вкладка";
+"Last tab" = "Остання вкладка";
+"Only one tab is open" = "Відкрито лише одну вкладку";
+
+"wallpaper_effects" = "Ефекти зображення";
+
+"new_tabs_use_home" = "Використовувати головну сторінку";
+"new_tabs_use_home_description" = "Нові вкладки використовують оформлення головної сторінки. Вимкніть цей параметр, щоб налаштовувати їх окремо.";
+
+"wallpaper_vibe_nature" = "Природа";
+"wallpaper_vibe_forest" = "Ліс";
+"wallpaper_vibe_ocean" = "Океан";
+"wallpaper_vibe_mountains" = "Гори";
+"wallpaper_vibe_sunset" = "Захід сонця";
+"wallpaper_vibe_minimal" = "Мінімалізм";
+
+"tab_swipe_illustrated_hint" = "Проведіть ліворуч або праворуч по нижній панелі браузера, щоб перейти до сусідньої вкладки.";
+"wallpaper_hold_illustrated_hint" = "Натисніть і утримуйте шпалери, щоб додати їх до вибраного або видалити.";
+
+"browser_all_tabs" = "Усі вкладки";
+"browser_private_tab_switch_warning" = "Після переходу в приватний режим відкриті вкладки закриються.";
+"browser_toolbar_size" = "Розмір панелі";
+"reset_app_scope_description" = "Вигляд, домашня сторінка, перегляд, приватність, панелі інструментів і піктограма програми.";
+"reset_platform_scope_description" = "Відновлює типові платформи та видаляє додані платформи й групи.";

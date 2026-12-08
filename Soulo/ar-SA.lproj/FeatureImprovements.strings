@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "حجم التطبيق هو حجم البرنامج والموارد المثبتة، وليس حجم التنزيل من App Store.";
 "App data is the total of the categories below." = "بيانات التطبيق هي مجموع الفئات أدناه.";
+
+"First tab" = "علامة التبويب الأولى";
+"Last tab" = "علامة التبويب الأخيرة";
+"Only one tab is open" = "علامة تبويب واحدة مفتوحة";
+
+"wallpaper_effects" = "تأثيرات الصورة";
+
+"new_tabs_use_home" = "استخدام الصفحة الرئيسية";
+"new_tabs_use_home_description" = "تستخدم علامات التبويب الجديدة تخطيط الصفحة الرئيسية. أوقف الخيار لتخصيصها بشكل منفصل.";
+
+"wallpaper_vibe_nature" = "الطبيعة";
+"wallpaper_vibe_forest" = "الغابات";
+"wallpaper_vibe_ocean" = "المحيط";
+"wallpaper_vibe_mountains" = "الجبال";
+"wallpaper_vibe_sunset" = "الغروب";
+"wallpaper_vibe_minimal" = "بساطة";
+
+"tab_swipe_illustrated_hint" = "مرّر يمينًا أو يسارًا على شريط أدوات المتصفح السفلي للتبديل بين علامات التبويب المتجاورة.";
+"wallpaper_hold_illustrated_hint" = "اضغط مطولًا على خلفية لإضافتها إلى المفضلة أو حذفها.";
+
+"browser_all_tabs" = "كل علامات التبويب";
+"browser_private_tab_switch_warning" = "سيؤدي التصفح الخاص إلى إغلاق علامات التبويب المفتوحة حاليًا.";
+"browser_toolbar_size" = "حجم شريط الأدوات";
+"reset_app_scope_description" = "المظهر والصفحة الرئيسية والتصفح والخصوصية وشريط الأدوات وأيقونة التطبيق.";
+"reset_platform_scope_description" = "تعود المنصات إلى الإعدادات الافتراضية. تُزال المنصات والمجموعات التي أضفتها.";

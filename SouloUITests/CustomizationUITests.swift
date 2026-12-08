@@ -335,6 +335,59 @@ final class CustomizationUITests: XCTestCase {
         capture("Standard new tab rendered as HTML")
     }
 
+    func testNewTabsCanUseHomeAndResumeTheirExistingTemplate() {
+        func openNewTabEditor() {
+            openCustomization()
+            let sidebar = app.descendants(matching: .any)["customization.workspace.module.newTab"].firstMatch
+            if UIDevice.current.userInterfaceIdiom == .pad && sidebar.waitForExistence(timeout: 3) {
+                sidebar.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)).tap()
+            } else {
+                openModule("newTab")
+            }
+        }
+        func leaveNewTabEditor() {
+            if app.descendants(matching: .any)["customization.workspace.module.newTab"].firstMatch.isHittable {
+                app.navigationBars["Customize"].buttons["Done"].tap()
+            } else {
+                back(); back()
+            }
+            app.navigationBars.buttons["Done"].firstMatch.tap()
+        }
+
+        openNewTabEditor()
+        let toggle = app.switches["customization.new-tab.use-home"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let switchHandle = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5))
+        if toggle.value as? String == "1" { switchHandle.tap() }
+        let example = app.buttons["customization.example"]
+        XCTAssertTrue(example.waitForExistence(timeout: 5))
+        if !example.isSelected { example.tap() }
+        let apply = app.buttons["customization.apply"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: apply)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+        apply.tap()
+        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 5))
+
+        switchHandle.tap()
+        let notice = app.staticTexts["customization.new-tab.home-notice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertFalse(apply.exists)
+        capture("New tabs follow Home")
+        leaveNewTabEditor()
+        let newTab = app.buttons["home.toolbar.1"]
+        XCTAssertTrue(newTab.waitForExistence(timeout: 5))
+        newTab.tap()
+        XCTAssertTrue(newTab.isHittable, "The new tab should show the actual Home toolbar")
+        XCTAssertFalse(app.buttons["browser.edit-address"].exists)
+
+        openNewTabEditor()
+        XCTAssertEqual(toggle.value as? String, "1")
+        switchHandle.tap()
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        leaveNewTabEditor()
+        XCTAssertTrue(app.webViews.staticTexts["New Tab"].firstMatch.waitForExistence(timeout: 10))
+    }
+
     func testIconQuickActionRestoresHomeAndKeepsSource() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone icon menu") }
         openCustomization()
@@ -665,28 +718,55 @@ final class CustomizationUITests: XCTestCase {
         XCTAssertTrue(customIconEntry.waitForExistence(timeout: 5), app.debugDescription)
         customIconEntry.tap()
 
-        let reading = app.buttons["app-icon.style.reading"]
-        XCTAssertTrue(reading.waitForExistence(timeout: 5), app.debugDescription)
-        reading.tap()
-        dismissIconConfirmationIfPresent()
-        app.activate()
-        let selectedReading = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: reading)
-        XCTAssertEqual(XCTWaiter.wait(for: [selectedReading], timeout: 8), .completed, app.debugDescription)
-
-        let cat = app.buttons["app-icon.style.cat"]
-        cat.tap()
-        dismissIconConfirmationIfPresent()
-        app.activate()
-        let selectedCat = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: cat)
-        XCTAssertEqual(XCTWaiter.wait(for: [selectedCat], timeout: 8), .completed, app.debugDescription)
-
+        let apply = app.buttons["app-icon.apply"]
+        let position = app.staticTexts["app-icon.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
         let restore = app.buttons["app-icon.restore-default"]
+        if restore.exists {
+            restore.tap()
+            dismissIconConfirmationIfPresent()
+            app.activate()
+        }
+        let next = app.buttons["app-icon.next"]
+        next.tap()
+        let dark = app.images["app-icon.style.dark"]
+        XCTAssertTrue(dark.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(position.label, "2 / 8")
+        XCTAssertFalse(dark.isSelected, "Previewing an icon must not change the installed icon")
+        apply.tap()
+        dismissIconConfirmationIfPresent()
+        app.activate()
+        let selectedDark = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: dark)
+        XCTAssertEqual(XCTWaiter.wait(for: [selectedDark], timeout: 8), .completed, app.debugDescription)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        capture("Dark Gold Glass app icon")
+
+        let galleryY = (dark.frame.midY - app.frame.minY) / app.frame.height
+        let galleryStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: galleryY))
+        let galleryEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: galleryY))
+        galleryStart.press(forDuration: 0.05, thenDragTo: galleryEnd,
+            withVelocity: .slow, thenHoldForDuration: 0)
+        let nextPage = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "3 / 8"), object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [nextPage], timeout: 5), .completed, app.debugDescription)
+        let goldGlass = app.images["app-icon.style.ink"]
+        let aurora = app.images["app-icon.style.aurora"]
+        XCTAssertTrue(goldGlass.waitForExistence(timeout: 5))
+        XCTAssertFalse(goldGlass.isSelected)
+        XCTAssertTrue(aurora.exists)
+        apply.tap()
+        dismissIconConfirmationIfPresent()
+        app.activate()
+        let selectedGoldGlass = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: goldGlass)
+        XCTAssertEqual(XCTWaiter.wait(for: [selectedGoldGlass], timeout: 8), .completed, app.debugDescription)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        capture("Gold Glass app icon")
+
         for _ in 0..<2 where !restore.isHittable { app.swipeUp() }
         XCTAssertTrue(restore.waitForExistence(timeout: 5), app.debugDescription)
         restore.tap()
         dismissIconConfirmationIfPresent()
         app.activate()
-        let soulo = app.buttons["app-icon.style.soulo"]
+        let soulo = app.images["app-icon.style.soulo"]
         let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: soulo)
         XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 8), .completed, app.debugDescription)
     }

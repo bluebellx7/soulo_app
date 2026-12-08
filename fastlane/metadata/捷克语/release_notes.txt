@@ -1,7 +1,3 @@
-Celou historii přehrávání videí teď můžeš vymazat jediným klepnutím.
+Podržením odkazu můžete procházet web přímo v náhledu. Pokud má rozšíření stránku nastavení, můžete ji otevřít ze seznamu nainstalovaných rozšíření.
 
-Přidali jsme historii přehrávání videí. Pokračujte ve sledování tam, kde jste skončili, nebo otevřete původní stránku. Vylepšili jsme názvy videí a stažených souborů.
-
-Sledujte průběh stahování na zamčené obrazovce a v Dynamic Islandu. Opravili jsme pád aplikace, ke kterému mohlo dojít při exportu velkých videí HLS do formátu MP4.
-
-Při přepnutí na jinou epizodu se aktuální epizoda ihned pozastaví a přehrávač ukáže, že se načítá nová.
+Přejetím po dolní liště přepnete kartu s hmatovou odezvou. Nové ikony aplikace si před použitím můžete prohlédnout. Pohyb v nastavení je plynulejší a odesílání zpětné vazby jednodušší.

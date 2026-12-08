@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Dimensiunea aplicației include programul și resursele instalate, nu descărcarea din App Store.";
 "App data is the total of the categories below." = "Datele aplicației reprezintă totalul categoriilor de mai jos.";
+
+"First tab" = "Prima filă";
+"Last tab" = "Ultima filă";
+"Only one tab is open" = "Este deschisă o singură filă";
+
+"wallpaper_effects" = "Efecte de imagine";
+
+"new_tabs_use_home" = "Folosește pagina principală";
+"new_tabs_use_home_description" = "Filele noi folosesc aspectul paginii principale. Dezactivează opțiunea pentru a le personaliza separat.";
+
+"wallpaper_vibe_nature" = "Natură";
+"wallpaper_vibe_forest" = "Pădure";
+"wallpaper_vibe_ocean" = "Ocean";
+"wallpaper_vibe_mountains" = "Munți";
+"wallpaper_vibe_sunset" = "Apus";
+"wallpaper_vibe_minimal" = "Minimalist";
+
+"tab_swipe_illustrated_hint" = "Glisează spre stânga sau spre dreapta pe bara de jos a browserului pentru a trece la fila alăturată.";
+"wallpaper_hold_illustrated_hint" = "Ține apăsat un fundal pentru a-l adăuga la favorite sau a-l șterge.";
+
+"browser_all_tabs" = "Toate filele";
+"browser_private_tab_switch_warning" = "Trecerea la navigarea privată va închide filele deschise.";
+"browser_toolbar_size" = "Dimensiunea barei";
+"reset_app_scope_description" = "Aspect, pagină de pornire, navigare, confidențialitate, bare de instrumente și pictograma aplicației.";
+"reset_platform_scope_description" = "Restabilește platformele implicite și elimină platformele și grupurile adăugate.";

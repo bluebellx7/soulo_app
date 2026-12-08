@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Az app mérete a telepített programot és erőforrásokat jelenti, nem az App Store-letöltést.";
 "App data is the total of the categories below." = "Az appadatok az alábbi kategóriák összege.";
+
+"First tab" = "Első lap";
+"Last tab" = "Utolsó lap";
+"Only one tab is open" = "Csak egy lap van nyitva";
+
+"wallpaper_effects" = "Képeffektusok";
+
+"new_tabs_use_home" = "Kezdőlap használata";
+"new_tabs_use_home_description" = "Az új lapok a kezdőlap elrendezését használják. Kapcsold ki a külön testreszabáshoz.";
+
+"wallpaper_vibe_nature" = "Természet";
+"wallpaper_vibe_forest" = "Erdő";
+"wallpaper_vibe_ocean" = "Óceán";
+"wallpaper_vibe_mountains" = "Hegyek";
+"wallpaper_vibe_sunset" = "Naplemente";
+"wallpaper_vibe_minimal" = "Minimalista";
+
+"tab_swipe_illustrated_hint" = "Húzd el az ujjad balra vagy jobbra a böngésző alsó eszköztárán a szomszédos lapra váltáshoz.";
+"wallpaper_hold_illustrated_hint" = "Tartsd lenyomva a háttérképet, ha a kedvencekhez szeretnéd adni vagy törölni.";
+
+"browser_all_tabs" = "Összes lap";
+"browser_private_tab_switch_warning" = "A privát böngészésre váltás bezárja a megnyitott lapokat.";
+"browser_toolbar_size" = "Eszköztár mérete";
+"reset_app_scope_description" = "Megjelenés, kezdőlap, böngészés, adatvédelem, eszköztárak és alkalmazásikon.";
+"reset_platform_scope_description" = "Visszaállítja az alapértelmezett platformokat, és eltávolítja a hozzáadott platformokat és csoportokat.";

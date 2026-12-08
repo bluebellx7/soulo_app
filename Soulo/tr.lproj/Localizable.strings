@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Rüzgar gülü ile güzel arka planları keşfetmek için Bing günlük duvar kağıdını etkinleştirin.";
 "open_external_title" = "Harici Uygulama Açılsın mı?";
 "open_external_failed" = "Harici uygulama açılamadı";
-"safari_compatibility_mode" = "Safari Uyumluluk Modu";
+"safari_compatibility_mode" = "Safari Modu";
 "open_in_default_browser" = "Varsayılan Tarayıcıda Aç";
 "open_external_message" = "Bu bağlantı başka bir uygulama açacak. Devam etmek istiyor musunuz?";
 "ai_loading_page" = "AI platformu yükleniyor...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Sekme";
 "tab_close" = "Sekmeyi kapat";
 "tab_close_others" = "Diğerlerini kapat";
+"tab_pin_one" = "Sekmeyi sabitle";
+"tab_unpin_one" = "Sekmeyi çöz";
+"tab_pinned_tabs" = "Sabitlenmiş sekmeler";
+"tab_unpinned_tabs" = "Diğer sekmeler";
 "tab_close_all" = "Tümünü kapat";
 "tab_no_tabs" = "Sekme yok";
 "tab_duplicate" = "Sekmeyi çoğalt";
 "tab_open_new" = "Yeni sekmede aç";
+"tab_open_background" = "Arka plandaki sekmede aç";
 "popup_open_current_tab" = "Geçerli sekmede aç";
 "browser_link_opening" = "Bağlantıları Aç";
 "browser_link_opening_website" = "Web Sitesine Göre";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Başarıyla Yüklendi";
 "extension_installed_success_desc" = "%@ yüklendi ve etkinleştirildi. Açık sayfalar, uygulamanın uygulanması için yeniden yüklenecektir.";
 "browser_tabs" = "Sekmeler";
-"web_capture" = "Sayfayı Yakala";
+"web_capture" = "Web Sayfasını Kaydet";
+"web_capture_offline" = "Web Sayfasını Çevrimdışı Kaydet";
+"web_capture_offline_saved" = "Kaydedildi. Sayfayı “%1$@ → %2$@” bölümünde açın.\n%3$@";
 "web_capture_viewport" = "Geçerli Ekranı Yakala";
 "web_capture_full_page" = "Kayan Sayfayı Yakala";
 "web_capture_full_page_limit_desc" = "Kaydırmalı yakalamaların, bellek kullanımını güvenli tutmak için maksimum yüksekliği vardır. Çok uzun sayfalar otomatik olarak kesilir.";

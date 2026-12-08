@@ -17,19 +17,32 @@ enum DownloadLiveActivityPresentation {
         } else {
             phase = .downloading
         }
-        let known = items.filter { item in
+        let knowsProgress = items.allSatisfy { item in
             item.progress.isFinite && (item.expectedBytes > 0 || item.progress > 0)
         }
         // Different transports report different units (bytes or media time).
         // Aggregate their fractions and only publish a percentage if all are known.
         let percent: Int?
-        if known.count == items.count {
-            let units = known.reduce(Double(completedCount)) { $0 + min(1, max(0, $1.progress)) }
+        if knowsProgress {
+            let units = items.reduce(Double(completedCount)) { $0 + min(1, max(0, $1.progress)) }
             percent = min(99, Int((units / Double(items.count + completedCount) * 100).rounded()))
         } else {
             percent = nil
         }
-        return State(phase: phase, taskCount: items.count, percent: phase == .saving ? nil : percent)
+        let receivedBytes: Int64?
+        if phase == .downloading, percent == nil {
+            let bytes = items.reduce(Int64(0)) { total, item in
+                let (sum, overflow) = total.addingReportingOverflow(max(0, item.receivedBytes))
+                return overflow ? Int64.max : sum
+            }
+            // Refresh at visible byte-count increments when a server omits its total.
+            let step: Int64 = bytes >= 1_048_576 ? 1_048_576 : 65_536
+            receivedBytes = bytes > 0 ? (bytes < step ? bytes : bytes / step * step) : nil
+        } else {
+            receivedBytes = nil
+        }
+        return State(phase: phase, taskCount: items.count, percent: phase == .saving ? nil : percent,
+                     receivedBytes: receivedBytes)
     }
 
     static func result(_ items: [BrowserDownloadItem]) -> State? {
@@ -78,7 +91,8 @@ final class DownloadLiveActivityService {
             manager.$finalizingHLSDownloadIDs.map { _ in () }
         )
         let notifications = NotificationCenter.default
-        changes.merge(with: notifications.publisher(for: UIApplication.didBecomeActiveNotification).map { _ in () })
+        changes.merge(with: MediaExportBackgroundService.shared.$systemDownloadIDs.map { _ in () })
+            .merge(with: notifications.publisher(for: UIApplication.didBecomeActiveNotification).map { _ in () })
             .merge(with: notifications.publisher(for: UIApplication.didEnterBackgroundNotification).map { _ in () })
             .sink { [weak self] in self?.scheduleUpdate() }
             .store(in: &subscriptions)
@@ -129,10 +143,12 @@ final class DownloadLiveActivityService {
     private func synchronize() async {
         let downloads = manager.downloads
         var running = downloads.filter { $0.status == .inProgress }
+        var systemIDs = MediaExportBackgroundService.shared.systemDownloadIDs
         if #available(iOS 27.0, *), running.contains(where: { $0.transport == .hls }) {
-            let systemIDs = StreamingMediaDownloadService.shared.nativeHLSLiveActivityIDs
-            running.removeAll { systemIDs.contains($0.id) }
+            systemIDs.formUnion(StreamingMediaDownloadService.shared.nativeHLSLiveActivityIDs)
         }
+        running.removeAll { systemIDs.contains($0.id) }
+        batchIDs.subtract(systemIDs)
         let ids = Set(running.map(\.id))
         pendingStart = !ids.subtracting(observedIDs).isEmpty || pendingStart
         observedIDs = ids

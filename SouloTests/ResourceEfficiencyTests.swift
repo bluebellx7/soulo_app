@@ -59,7 +59,7 @@ final class ResourceEfficiencyTests: XCTestCase {
                     stub.respond(json: #"{"hits":[{"id":"test-pixabay","largeImageURL":"https://wallpaper.test/pixabay.jpg"}]}"#)
                 } else { stub.respond(data: image, mime: "image/jpeg") }
             }
-            XCTAssertEqual(manager.vibeTags, ["Nature"])
+            XCTAssertEqual(manager.vibeTags, ["Nature", "Forest", "Ocean", "Mountains", "Sunset", "Minimal"])
             await manager.selectSource(.pexels)
             XCTAssertEqual(manager.currentImageID, "test-pexels")
             XCTAssertNotNil(manager.currentImage)
@@ -125,7 +125,8 @@ final class ResourceEfficiencyTests: XCTestCase {
 
     private func withWallpaperSession(_ check: (WallpaperManager, Data) async throws -> Void) async throws {
         let defaults = UserDefaults.standard
-        let keys = ["wallpaper_source", "wallpaper_topic", "wallpaper_vibe_tags", "wallpaper_refresh_interval",
+        let keys = ["wallpaper_source", "wallpaper_topic", BrowserInitialPreferences.wallpaperVibeTagsKey,
+                    BrowserInitialPreferences.wallpaperVibeTagsEditedKey, "wallpaper_refresh_interval",
                     "wallpaper_only_favorites", "wallpaper_favorites", "wallpaper_blocked",
                     "wallpaper_current_cache_file", "wallpaper_current_cache_id", "wallpaper_current_cache_url"]
         let saved = keys.map { defaults.object(forKey: $0) }

@@ -16,6 +16,7 @@ Majte stránky na viacerých kartách a používajte hlasové hľadanie, histór
 • Reklamy a súkromie: filtrovanie reklám, odber externých pravidiel a ručné označovanie reklám na skrytie. Spravujte filtre a ochranu pred sledovaním podľa webu. Súkromné prehliadanie neukladá históriu.
 • Zvuk a video: rýchlosť, opakovanie, plávajúci miniprehrávač, obraz v obraze, prehrávanie na pozadí a AirPlay. Uložte snímky videa, zrkadlite obraz a podržaním dočasne zrýchlite prehrávanie.
 • Súbory: nájdite obrázky, zvuk, video a dokumenty na stránkach a ukladajte obrázky hromadne. Zoznam či mriežka obálok, premenovanie, import z Fotiek a prenos cez Wi-Fi.
+• Prenos cez Wi-Fi: v prehliadači počítača v rovnakej sieti nahrajte súbory a priečinky, stiahnite výber ako ZIP a prezerajte záložky a zdieľané fotky.
 • Archívy: rozbalenie ZIP, RAR a 7z; vytváranie ZIP a 7z s voliteľným heslom.
 • Čítanie: TXT, PDF, EPUB a podporované MOBI, AZW a AZW3 bez DRM. Upravte písmo, veľkosť, riadkovanie a pozadie. Knihy s prispôsobivým rozložením umožňujú zjednodušené alebo tradičné čínske zobrazenie. Režim čítania získa text článku a umožní pokračovať na ďalšej stránke.
 • Skripty a rozšírenia: importujte, upravujte a spúšťajte používateľské skripty JavaScript. Kompatibilné WebExtensions vyžadujú iOS 18.4 alebo novší; podpora závisí od rozšírenia.

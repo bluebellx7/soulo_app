@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Rozmiar aplikacji obejmuje zainstalowany program i zasoby, nie pobieranie z App Store.";
 "App data is the total of the categories below." = "Dane aplikacji to suma poniższych kategorii.";
+
+"First tab" = "Pierwsza karta";
+"Last tab" = "Ostatnia karta";
+"Only one tab is open" = "Otwarta jest tylko jedna karta";
+
+"wallpaper_effects" = "Efekty obrazu";
+
+"new_tabs_use_home" = "Używaj strony głównej";
+"new_tabs_use_home_description" = "Nowe karty używają układu strony głównej. Wyłącz tę opcję, aby dostosować je osobno.";
+
+"wallpaper_vibe_nature" = "Przyroda";
+"wallpaper_vibe_forest" = "Las";
+"wallpaper_vibe_ocean" = "Ocean";
+"wallpaper_vibe_mountains" = "Góry";
+"wallpaper_vibe_sunset" = "Zachód słońca";
+"wallpaper_vibe_minimal" = "Minimalizm";
+
+"tab_swipe_illustrated_hint" = "Przesuń palcem w lewo lub w prawo po dolnym pasku przeglądarki, aby przełączyć się na sąsiednią kartę.";
+"wallpaper_hold_illustrated_hint" = "Dotknij i przytrzymaj tapetę, aby dodać ją do ulubionych lub usunąć.";
+
+"browser_all_tabs" = "Wszystkie karty";
+"browser_private_tab_switch_warning" = "Przełączenie na tryb prywatny zamknie otwarte karty.";
+"browser_toolbar_size" = "Rozmiar paska narzędzi";
+"reset_app_scope_description" = "Wygląd, strona główna, przeglądanie, prywatność, paski narzędzi i ikona aplikacji.";
+"reset_platform_scope_description" = "Przywraca domyślne platformy i usuwa dodane platformy i grupy.";

@@ -4,6 +4,7 @@ import SwiftUI
 struct BookmarkFaviconView: View {
     let urlString: String
     var size: CGFloat = 32
+    var fillsTile = false
     @State private var image: UIImage?
     @State private var loadedURL: URL?
     @State private var backplate: WebsiteFaviconService.Backplate = .automatic
@@ -12,7 +13,7 @@ struct BookmarkFaviconView: View {
         Group {
             if let image, loadedURL == WebsiteFaviconService.iconURL(for: urlString) {
                 Image(uiImage: image).resizable().scaledToFit()
-                    .padding(max(1, size * 0.05))
+                    .padding(fillsTile ? 0 : max(1, size * 0.05))
                     .frame(width: size, height: size)
                     .background(backplateColor)
             } else {

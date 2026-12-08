@@ -133,6 +133,7 @@ private struct SouloWindowRoot: View {
     @State private var activationTask: Task<Void, Never>?
     @State private var didHandleStartup = false
     @AppStorage("is_incognito") private var isIncognito = false
+    @AppStorage(WebExtensionStoreInstallService.automaticUpdatesKey) private var automaticallyUpdatesExtensions = false
     @AppStorage(ClipboardPromptPreference.enabledKey)
     private var clipboardPromptEnabled = ClipboardPromptPreference.defaultEnabled
 
@@ -151,6 +152,17 @@ private struct SouloWindowRoot: View {
             .dismissKeyboardOnBackgroundTap()
             .environmentObject(searchVM)
             .environmentObject(tabManager)
+            .task(id: canAutomaticallyUpdateExtensions) {
+                guard canAutomaticallyUpdateExtensions, #available(iOS 18.4, *),
+                      NSClassFromString("XCTestCase") == nil else { return }
+                do {
+                    try await Task.sleep(for: .seconds(8))
+                    while !Task.isCancelled && canAutomaticallyUpdateExtensions {
+                        await WebExtensionStoreInstallService.shared.checkAutomaticUpdates(service: BrowserExtensionService.shared)
+                        try await Task.sleep(for: .seconds(3_600))
+                    }
+                } catch { return }
+            }
             .task {
                 StorageAutomaticMaintenance.shared.register(tabManager)
                 if !didHandleStartup {
@@ -231,6 +243,10 @@ private struct SouloWindowRoot: View {
             }
     }
 
+    private var canAutomaticallyUpdateExtensions: Bool {
+        automaticallyUpdatesExtensions && scenePhase == .active && !isIncognito && !searchVM.isSearching && !searchVM.input.isEditing
+    }
+
     @MainActor
     private func handlePendingSharedAction(matchingID: UUID? = nil) {
         guard scenePhase == .active, let action = SouloSharedAction.consume(matchingID: matchingID) else { return }
@@ -275,6 +291,7 @@ private struct SouloWindowRoot: View {
         activationTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
+            OfflineVideoExportQueue.shared.resumeDeferredDownloads()
             if !isIncognito { BrowserExtensionService.prepareNewTabExtensionIfSelected() }
             // A new user may already be composing the first query. Defer
             // speculative rule preparation until the editor releases focus.

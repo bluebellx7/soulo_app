@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Activa el fons de pantalla diari de Bing per navegar per fons bonics amb el molinet.";
 "open_external_title" = "Obre l'aplicació externa?";
 "open_external_failed" = "No es pot obrir l'aplicació externa";
-"safari_compatibility_mode" = "Mode de compatibilitat amb Safari";
+"safari_compatibility_mode" = "Mode Safari";
 "open_in_default_browser" = "Obre al navegador predeterminat";
 "open_external_message" = "Aquest enllaç obrirà una altra aplicació. Vols continuar?";
 "ai_loading_page" = "S'està carregant la plataforma AI...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Pestanyes";
 "tab_close" = "Tanca la pestanya";
 "tab_close_others" = "Tanca les altres pestanyes";
+"tab_pin_one" = "Fixa la pestanya";
+"tab_unpin_one" = "Desfixa la pestanya";
+"tab_pinned_tabs" = "Pestanyes fixades";
+"tab_unpinned_tabs" = "Altres pestanyes";
 "tab_close_all" = "Tanca totes les pestanyes";
 "tab_no_tabs" = "Sense pestanyes";
 "tab_duplicate" = "Pestanya duplicada";
 "tab_open_new" = "Obre a una pestanya nova";
+"tab_open_background" = "Obre en una pestanya de fons";
 "popup_open_current_tab" = "Obre a la pestanya actual";
 "browser_link_opening" = "Obertura d’enllaços";
 "browser_link_opening_website" = "Segons el web";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Instal·lat correctament";
 "extension_installed_success_desc" = "%@ està instal·lat i habilitat. Les pàgines obertes es tornaran a carregar per aplicar-ho.";
 "browser_tabs" = "Pestanyes";
-"web_capture" = "Captura la pàgina";
+"web_capture" = "Desa la pàgina web";
+"web_capture_offline" = "Desa la pàgina web fora de línia";
+"web_capture_offline_saved" = "Desat. Obre’l des de «%1$@ → %2$@».\n%3$@";
 "web_capture_viewport" = "Captura la pantalla actual";
 "web_capture_full_page" = "Captura la pàgina de desplaçament";
 "web_capture_full_page_limit_desc" = "Les captures de desplaçament tenen una alçada màxima per protegir l'ús de la memòria. Les pàgines molt llargues es retallen automàticament.";

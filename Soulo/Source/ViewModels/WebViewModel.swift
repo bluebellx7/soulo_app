@@ -54,6 +54,7 @@ final class WebViewModel: ObservableObject {
 
     // MARK: - Published State
     @Published var pageEdgePalette: WebPageEdgePalette?
+    @Published var pageEndBackdropColor: UIColor?
     var pageEdgesHaveScrolled = false
 
     // The address bar can show a provisional request before WebKit commits a page.
@@ -91,13 +92,16 @@ final class WebViewModel: ObservableObject {
         didSet { mediaSession.historyEpisodes = episodeList }
     }
     @Published var showEpisodes = false
+    @Published var episodeDockVisible = false
     @Published private(set) var domainNavigationConfirmation: WebDomainNavigationConfirmation?
     private var domainNavigationDecision: ((Bool) -> Void)?
 
     var needsVideoViewportClearance: Bool {
         hasBottomVideoControls || WebCompatibilityService.isDouyinVideoSurface(currentURL)
     }
-    @Published var snapshot: UIImage?
+    @Published var snapshot: UIImage? {
+        didSet { snapshotPosition = nil }
+    }
     @Published var showSnapshotWhileRestoring: Bool = false
     @Published private(set) var historyPreview: WebHistoryPreview?
     @Published private(set) var pageZoom: CGFloat = 1
@@ -157,9 +161,10 @@ final class WebViewModel: ObservableObject {
     private var snapshotNeedsRefresh = false
     private var snapshotWaitsForScreenUpdates = false
     private var overviewSnapshotViewport: CGSize?
+    private var snapshotPosition: (document: UUID, scroll: SnapshotScrollPosition)?
     private var scheduledSnapshotTask: Task<Void, Never>?
     private var snapshotCompletions: [() -> Void] = []
-    private var snapshotDocumentGeneration = UUID()
+    private(set) var snapshotDocumentGeneration = UUID()
     private var allowsSnapshotPersistence = false
     private var memorySnapshotData: Data?
     private var pageLanguageDetectionID = UUID()
@@ -447,6 +452,11 @@ final class WebViewModel: ObservableObject {
         return webView.interactionState as? Data
     }
 
+    var backHistoryItems: [WKBackForwardListItem] {
+        guard let webView else { return [] }
+        return historyTransition.backItems(in: webView)
+    }
+
     func goBack() {
         guard canGoBack else { return }
         if webView?.canGoBack != true, let action = returnToSourceTab {
@@ -455,12 +465,24 @@ final class WebViewModel: ObservableObject {
         }
         resolveDomainNavigationConfirmation(allowed: false)
         guard let webView else { return }
+        prepareBackwardNavigation(in: webView)
+        historyTransition.goBack(in: webView)
+    }
+
+    func goBack(to item: WKBackForwardListItem) {
+        guard let webView, webView.backForwardList.backList.contains(where: { $0 === item }) else { return }
+        resolveDomainNavigationConfirmation(allowed: false)
+        prepareBackwardNavigation(in: webView)
+        historyTransition.cancel()
+        webView.go(to: item)
+    }
+
+    private func prepareBackwardNavigation(in webView: WKWebView) {
         errorMessage = nil
         updateCurrentURL(webView.url)
         finishHistoryPreview()
         mediaSession.allowUserNavigation()
         mediaSession.finishNavigation()
-        historyTransition.goBack(in: webView)
     }
 
     func willNavigateHistory(in webView: WKWebView, isMainFrame: Bool, frameURL: URL?) {
@@ -570,6 +592,7 @@ final class WebViewModel: ObservableObject {
         webView?.stopLoading()
         WebViewRepresentable.forgetContentRules(on: webView)
         webView = nil
+        if pageEndBackdropColor != nil { pageEndBackdropColor = nil }
         mediaFrameInfos.removeAll()
         pendingRequest = nil
         isWebViewRuntimeInstalled = false
@@ -601,6 +624,7 @@ final class WebViewModel: ObservableObject {
         webView?.stopLoading()
         WebViewRepresentable.forgetContentRules(on: webView)
         webView = nil
+        if pageEndBackdropColor != nil { pageEndBackdropColor = nil }
         mediaFrameInfos.removeAll()
         pendingRequest = nil
         isWebViewRuntimeInstalled = false
@@ -780,6 +804,7 @@ final class WebViewModel: ObservableObject {
         snapshotDocumentGeneration = UUID()
         if hasBottomVideoControls { hasBottomVideoControls = false }
         if episodeList != nil { episodeList = nil }
+        if episodeDockVisible { episodeDockVisible = false }
         if hasVisibleContent { hasVisibleContent = false }
         mediaFrameInfos.removeAll()
     }
@@ -1054,6 +1079,39 @@ final class WebViewModel: ObservableObject {
         }
     }
 
+    func waitForSnapshotCapture() async {
+        guard isCapturingSnapshot else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            snapshotCompletions.append { continuation.resume() }
+        }
+    }
+
+    /// A cover saved before a scroll or navigation can still identify the tab,
+    /// but must not replace the live page at the start or end of a transition.
+    func snapshotForOverviewTransition(in webView: WKWebView) -> UIImage? {
+        guard let position = snapshotPosition, position.document == snapshotDocumentGeneration,
+              position.scroll.matches(webView.scrollView) else { return nil }
+        return snapshot
+    }
+
+    private struct SnapshotScrollPosition {
+        let offset: CGPoint
+        let scale: CGFloat
+
+        @MainActor
+        init(_ scrollView: UIScrollView) {
+            offset = scrollView.contentOffset
+            scale = scrollView.zoomScale
+        }
+
+        @MainActor
+        func matches(_ scrollView: UIScrollView) -> Bool {
+            abs(offset.x - scrollView.contentOffset.x) < 4 &&
+                abs(offset.y - scrollView.contentOffset.y) < 4 &&
+                abs(scale - scrollView.zoomScale) < 0.01
+        }
+    }
+
     func webViewViewportDidChange(_ webView: WKWebView) {
         guard self.webView === webView, UIDevice.current.userInterfaceIdiom == .pad else { return }
         scheduleSnapshotCapture()
@@ -1132,6 +1190,7 @@ final class WebViewModel: ObservableObject {
         let persistenceID = snapshotPersistenceID
         let warm = WebAppearanceService.hasWarmOverlay(on: webView)
         let viewport = webView.bounds.size
+        let scrollPosition = SnapshotScrollPosition(webView.scrollView)
         config.rect = webView.bounds
         config.snapshotWidth = NSNumber(value: Double(TabSnapshotQuality.captureWidth(viewport: viewport,
             isPad: UIDevice.current.userInterfaceIdiom == .pad)))
@@ -1140,7 +1199,7 @@ final class WebViewModel: ObservableObject {
         webView.takeSnapshot(with: config) { [weak self, weak webView] image, _ in
             Task { @MainActor in
                 guard let self else { return }
-                guard let image, let webView, self.webView === webView,
+                guard let webView, self.webView === webView,
                       self.snapshotDocumentGeneration == documentGeneration,
                       self.currentURL == pageURL, self.snapshotPersistenceID == persistenceID,
                       self.errorMessage == nil else {
@@ -1150,12 +1209,15 @@ final class WebViewModel: ObservableObject {
                     self.snapshotNeedsRefresh = true; self.snapshotWaitsForScreenUpdates = true
                     self.finishSnapshotCapture(); return
                 }
-                self.saveCapturedSnapshot(image, from: webView, generation: generation, error: nil, warm: warm, viewport: viewport)
+                self.saveCapturedSnapshot(image, from: webView, generation: generation, error: nil, warm: warm,
+                                          viewport: viewport, scrollPosition: scrollPosition)
             }
         }
     }
 
-    private func saveCapturedSnapshot(_ image: UIImage, from webView: WKWebView?, generation: UUID, error: String?, warm: Bool, viewport: CGSize) {
+    private func saveCapturedSnapshot(_ image: UIImage?, from webView: WKWebView?, generation: UUID,
+                                      error: String?, warm: Bool, viewport: CGSize,
+                                      scrollPosition: SnapshotScrollPosition? = nil, allowsViewFallback: Bool = true) {
         let document = snapshotDocumentGeneration
         let url = currentURL
         let id = snapshotPersistenceID
@@ -1164,11 +1226,11 @@ final class WebViewModel: ObservableObject {
         Task { @MainActor [weak self, weak webView] in
             let data = await withCheckedContinuation { continuation in
                 Self.snapshotWriteQueue.async {
-                    continuation.resume(returning: Self.previewData(image, warm: warm, isPad: isPad))
+                    continuation.resume(returning: image.flatMap { Self.previewData($0, warm: warm, isPad: isPad) })
                 }
             }
             guard let self else { return }
-            guard let data, self.webView === webView, self.snapshotDocumentGeneration == document,
+            guard self.webView === webView, self.snapshotDocumentGeneration == document,
                   self.currentURL == url, self.snapshotPersistenceID == id, self.errorMessage == error else {
                 self.finishSnapshotCapture(); return
             }
@@ -1176,8 +1238,24 @@ final class WebViewModel: ObservableObject {
                 self.snapshotNeedsRefresh = true; self.snapshotWaitsForScreenUpdates = true
                 self.finishSnapshotCapture(); return
             }
+            guard let data else {
+                // WebKit can return an empty surface as a successful capture.
+                // Keep the last good preview and try the attached view once.
+                if allowsViewFallback, error == nil, let webView, webView.url == url,
+                   let fallback = WebPageCaptureService.drawVisibleRect(webView.bounds, from: webView) {
+                    self.saveCapturedSnapshot(fallback, from: webView, generation: generation,
+                                              error: nil, warm: warm, viewport: viewport,
+                                              scrollPosition: SnapshotScrollPosition(webView.scrollView), allowsViewFallback: false)
+                    return
+                }
+                self.finishSnapshotCapture()
+                return
+            }
             if !canPersist { self.memorySnapshotData = data }
-            if self.snapshotGeneration == generation { self.snapshot = UIImage(data: data) }
+            if self.snapshotGeneration == generation {
+                self.snapshot = UIImage(data: data)
+                if let scrollPosition { self.snapshotPosition = (document, scrollPosition) }
+            }
             if canPersist, let id { self.persistSnapshot(data, id: id) }
             if self.snapshotGeneration != generation { self.snapshotRevision &+= 1 }
             self.finishSnapshotCapture()
@@ -1258,7 +1336,8 @@ final class WebViewModel: ObservableObject {
     }
 
     nonisolated private static func previewData(_ image: UIImage, warm: Bool, isPad: Bool) -> Data? {
-        autoreleasepool {
+        guard WebPageCaptureService.containsPagePixels(image) else { return nil }
+        return autoreleasepool {
             let width = image.size.width * image.scale
             let height = image.size.height * image.scale
             let size = TabSnapshotQuality.pixelSize(CGSize(width: width, height: height), isPad: isPad)
@@ -1289,7 +1368,9 @@ final class WebViewModel: ObservableObject {
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: min(2048, max(128, maximumPixelSize))]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: thumbnail)
+        return WebPageCaptureService.containsPagePixels(image) ? image : nil
     }
 
     nonisolated private static func loadSnapshot(id: String, maximumPixelSize: Int) -> UIImage? {

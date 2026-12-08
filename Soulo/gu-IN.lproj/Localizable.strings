@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "પિનવ્હીલ સાથે સુંદર બેકગ્રાઉન્ડ બ્રાઉઝ કરવા માટે Bing દૈનિક વૉલપેપરને સક્ષમ કરો.";
 "open_external_title" = "બાહ્ય એપ્લિકેશન ખોલીએ?";
 "open_external_failed" = "બાહ્ય એપ્લિકેશન ખોલવામાં અસમર્થ";
-"safari_compatibility_mode" = "સફારી સુસંગતતા મોડ";
+"safari_compatibility_mode" = "Safari મોડ";
 "open_in_default_browser" = "ડિફૉલ્ટ બ્રાઉઝરમાં ખોલો";
 "open_external_message" = "આ લિંક બીજી એપ ખોલશે. શું તમે ચાલુ રાખવા માંગો છો?";
 "ai_loading_page" = "AI પ્લેટફોર્મ લોડ કરી રહ્યું છે...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "ટૅબ્સ";
 "tab_close" = "ટૅબ બંધ કરો";
 "tab_close_others" = "અન્ય ટૅબ્સ બંધ કરો";
+"tab_pin_one" = "ટૅબ પિન કરો";
+"tab_unpin_one" = "ટૅબ અનપિન કરો";
+"tab_pinned_tabs" = "પિન કરેલા ટૅબ";
+"tab_unpinned_tabs" = "અન્ય ટૅબ";
 "tab_close_all" = "બધી ટૅબ્સ બંધ કરો";
 "tab_no_tabs" = "કોઈ ટૅબ્સ નથી";
 "tab_duplicate" = "ડુપ્લિકેટ ટેબ";
 "tab_open_new" = "નવી ટેબમાં ખોલો";
+"tab_open_background" = "પૃષ્ઠભૂમિ ટૅબમાં ખોલો";
 "popup_open_current_tab" = "વર્તમાન ટૅબમાં ખોલો";
 "browser_link_opening" = "લિંક્સ ખોલો";
 "browser_link_opening_website" = "વેબસાઇટ અનુસાર";
@@ -761,7 +766,9 @@
 "extension_install_success" = "સફળતાપૂર્વક ઇન્સ્ટોલ કર્યું";
 "extension_installed_success_desc" = "%@ ઇન્સ્ટોલ અને સક્ષમ છે. તેને લાગુ કરવા માટે ખુલ્લા પૃષ્ઠો ફરીથી લોડ થશે.";
 "browser_tabs" = "ટૅબ્સ";
-"web_capture" = "કેપ્ચર પૃષ્ઠ";
+"web_capture" = "વેબપૃષ્ઠ સાચવો";
+"web_capture_offline" = "વેબપૃષ્ઠ ઑફલાઇન સાચવો";
+"web_capture_offline_saved" = "સાચવ્યું. «%1$@ → %2$@» માંથી ખોલો.\n%3$@";
 "web_capture_viewport" = "વર્તમાન સ્ક્રીન કેપ્ચર";
 "web_capture_full_page" = "સ્ક્રોલિંગ પૃષ્ઠને કેપ્ચર કરો";
 "web_capture_full_page_limit_desc" = "મેમરીનો ઉપયોગ સુરક્ષિત રાખવા માટે સ્ક્રોલિંગ કેપ્ચરની મહત્તમ ઊંચાઈ હોય છે. ખૂબ લાંબા પૃષ્ઠો આપમેળે સુવ્યવસ્થિત થાય છે.";

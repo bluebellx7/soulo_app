@@ -51,7 +51,7 @@ struct SiteCertificateView: View {
             }
             .navigationTitle(ToolText.text("certificate_title"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { dismiss() } } }
             .accessibilityIdentifier("site.certificate-details")
         }
         .task(id: copied) {

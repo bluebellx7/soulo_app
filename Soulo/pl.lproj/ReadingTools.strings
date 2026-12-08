@@ -50,8 +50,13 @@
 "media_unavailable" = "Nie można odtworzyć tego nośnika. Sprawdź połączenie, logowanie i format multimediów.";
 "media_rate_unavailable" = "Ten nośnik obsługuje odtwarzanie do 2× na tym urządzeniu.";
 "wifi_transfer" = "Wi-Fi przelew";
-"wifi_hint" = "Podłącz swój komputer do tego samego Wi-Fi i otwórz poniższy adres. Pozostaw tę stronę otwartą. Sesja wygasa po 15 minutach.";
-"pairing_code" = "Kod parowania · ważny dla tej sesji";
+"wifi_hint" = "Podłącz swój komputer do tego samego Wi-Fi i otwórz poniższy adres.";
+"wifi_session_duration" = "Czas trwania sesji";
+"pairing_code" = "Kod parowania";
+"wifi_random_pairing_code" = "Losowy kod za każdym razem";
+"wifi_share_album" = "Udostępnij zdjęcia";
+"wifi_share_entire_library" = "Udostępnij całą bibliotekę zdjęć";
+"wifi_share_library_hint" = "Urządzenia w tej samej sieci Wi-Fi mogą wyświetlać dozwolone zdjęcia i filmy za pomocą adresu transferu.";
 "start_transfer" = "Rozpocznij transfer";
 "wifi_required" = "Najpierw połącz się z Wi-Fi.";
 "transfer_expired" = "Sesja wygasła. Zacznij od nowa, aby otrzymać nowy kod.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Nazwa folderu";
 "favorites_parent" = "Powrót do folderu nadrzędnego";
 "favorites_remove_folder" = "Usunąć folder?";
-"favorites_remove_note" = "Zakładki i podfoldery zostaną przeniesione do folderu nadrzędnego. Żadne zakładki nie zostaną usunięte.";
+"favorites_remove_note" = "Przenieś zakładki i podfoldery poziom wyżej lub usuń je razem z tym folderem.";
+"favorites_keep_contents" = "Zachowaj zawartość";
+"favorites_delete_contents" = "Usuń z zawartością";
 "favorites_empty" = "Zapisz stronę, utwórz folder lub zaimportuj zakładki z menu powyżej.";
 "favorites_format" = "Zaimportuj plik zakładek HTML wyeksportowany przez Chrome, Edge lub inną przeglądarkę. Struktura folderów zostaje zachowana. Eksporty wykorzystują ten sam format HTML.";
 "favorites_processing" = "Porządkowanie zakładek…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Systemu";
 "media_airplay_mirroring_hint" = "Tego formatu nie można przesłać bezpośrednio za pomocą odtwarzacza systemowego. Otwórz Control Center, wybierz opcję Screen Mirroring, a następnie wybierz telewizor lub komputer Mac.";
 "userscript_check_updates" = "Sprawdź aktualizacje";
+"extensions_auto_update" = "Aktualizuj rozszerzenia automatycznie";
 "userscript_update_no_url" = "Nie podano adresu aktualizacji. Zaimportuj nowszy plik skryptu, aby go zaktualizować.";
 "userscript_update_manual_hint" = "Otwarcie Zainstalowanych sprawdza do 4 skryptów na wizytę, każdy raz na 24 godziny. Wstrzymuje w trybie prywatnym, oszczędzania energii lub przy wysokiej temperaturze. Aktualizacje wymagają sprawdzenia.";
 "userscript_update_latest" = "Aktualne";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Eksportuj MP4";
 "video_export_failed" = "Nie udało się wyeksportować tego filmu jako MP4. Oryginalny plik został zachowany.";
+"video_export_converting" = "Konwertowanie wideo";
+"video_export_encoding" = "Kodowanie wideo";
+"video_export_writing" = "Zapisywanie MP4";
+"video_export_busy" = "Trwa eksport filmu. Najpierw anuluj eksport.";
+"video_export_review" = "Do sprawdzenia";
+"video_export_playable_copy" = "Zapisano kopię, którą można odtworzyć. Sprawdź czas trwania i dźwięk.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gesty dwoma palcami";
 "gesture_hint" = "Przesuń dwa palce razem w bok. Wskazówka podąża za palcami; cofnij ruch, aby anulować. Nawigacja jednym palcem i zoom szczypaniem nadal działają.";
 "gesture_swipe_right" = "Przesuń w prawo";
+"gesture_address_bar_swipe_up" = "Przesuń w górę od paska adresu";
 "gesture_swipe_left" = "Przesuń w lewo";
 "gesture_show_toolbar" = "Pokaż pasek narzędzi";
 "gesture_quick_menu" = "Szybkie menu";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Matowe szkło";
 "wallpaper_blur_amount" = "Siła rozmycia";
+"wallpaper_grain_amount" = "Intensywność ziarna";
 
 "home_quick_search_guide" = "Wpisz słowo kluczowe na ekranie głównym, wybierz platformę i stuknij Szukaj na klawiaturze.";
 "auto_hide_platform_bar_hint" = "Pasek jest ukrywany na stronach, których nie ma na liście „Nie ukrywaj na”, i pojawia się ponownie na stronach z listy.";

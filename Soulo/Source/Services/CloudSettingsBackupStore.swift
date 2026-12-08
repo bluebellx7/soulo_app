@@ -14,7 +14,7 @@ struct CloudSettingsBackup: Codable, Identifiable {
 
 @MainActor
 final class CloudSettingsBackupStore {
-    static let maximumRecentBackups = 20
+    static let maximumRecentBackups = 10
     static let maximumPortableBackupSize = 16 * 1024 * 1024
     struct RecoveryDay: Identifiable {
         let id: Date
@@ -53,7 +53,37 @@ final class CloudSettingsBackupStore {
             .filter { $0.pathExtension == "json" }
             .compactMap { try? JSONDecoder().decode(CloudSettingsBackup.self, from: Data(contentsOf: $0)) }
             .filter { $0.version == 1 }
-            .sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString > $1.id.uuidString : $0.createdAt > $1.createdAt }
+            .sorted(by: Self.newestFirst)
+    }
+
+    func listRetainedBackups() throws -> [CloudSettingsBackup] {
+        pruneRecoveryBackups(from: try list())
+    }
+
+    private static func newestFirst(_ lhs: CloudSettingsBackup, _ rhs: CloudSettingsBackup) -> Bool {
+        lhs.createdAt == rhs.createdAt ? lhs.id.uuidString > rhs.id.uuidString : lhs.createdAt > rhs.createdAt
+    }
+
+    private func pruneRecoveryBackups(
+        from newestFirst: [CloudSettingsBackup],
+        keeping saved: CloudSettingsBackup? = nil
+    ) -> [CloudSettingsBackup] {
+        // A clock change can leave the backup being returned outside the
+        // timestamp window. It still needs to exist after save returns.
+        let savedRecoveryID: UUID? = saved.flatMap { $0.isInitial || $0.isManual == true ? nil : $0.id }
+        let retainedCount = Self.maximumRecentBackups - (savedRecoveryID == nil ? 0 : 1)
+        let expired = newestFirst.filter { !$0.isInitial && $0.isManual != true && $0.id != savedRecoveryID }
+            .dropFirst(retainedCount)
+        guard !expired.isEmpty else { return newestFirst }
+
+        var removed = Set<UUID>()
+        for backup in expired {
+            do {
+                try fileManager.removeItem(at: url(for: backup))
+                removed.insert(backup.id)
+            } catch { continue }
+        }
+        return newestFirst.filter { !removed.contains($0.id) }
     }
 
     static func recoveryDays(from newestFirst: [CloudSettingsBackup],
@@ -88,34 +118,33 @@ final class CloudSettingsBackupStore {
         let existing = try list()
         switch mode {
         case .initial:
-            if let pinned = existing.first(where: \.isInitial) { return pinned }
+            if let pinned = existing.first(where: \.isInitial) {
+                _ = pruneRecoveryBackups(from: existing)
+                return pinned
+            }
         case .daily:
             // Reuse a readable recovery copy for this local day, including
             // the initial copy on the day settings sync was first enabled.
             for backup in existing where backup.isManual != true && calendar.isDate(backup.createdAt, inSameDayAs: date) {
                 if (try? CloudSettingsSyncEngine.flattened(CloudSettingsSyncEngine.values(backup.propertyList))) != nil {
+                    _ = pruneRecoveryBackups(from: existing, keeping: backup)
                     return backup
                 }
             }
         case .manual, .checkpoint:
             if let latest = existing.first(where: { ($0.isManual == true) == (mode == .manual) }),
                let previous = try? CloudSettingsSyncEngine.values(latest.propertyList),
-               CloudSettingsSyncEngine.equal(previous, values) { return latest }
+               CloudSettingsSyncEngine.equal(previous, values) {
+                _ = pruneRecoveryBackups(from: existing, keeping: latest)
+                return latest
+            }
         }
         let backup = CloudSettingsBackup(id: UUID(), createdAt: date,
                                          propertyList: try CloudSettingsSyncEngine.propertyList(values),
                                          isInitial: mode == .initial, isManual: mode == .manual)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         try JSONEncoder().encode(backup).write(to: url(for: backup), options: .atomic)
-        // Historical duplicates share a retention slot. Keep the earlier
-        // recovery points within the retained days, plus the initial copy.
-        let savedRecoveryDay = mode == .daily || mode == .checkpoint ? calendar.startOfDay(for: date) : nil
-        let otherDays = Self.recoveryDays(from: existing.filter { !$0.isInitial }, calendar: calendar)
-            .filter { $0.id != savedRecoveryDay }
-        let retainedExisting = Self.maximumRecentBackups - (savedRecoveryDay == nil ? 0 : 1)
-        for day in otherDays.dropFirst(retainedExisting) {
-            for old in [day.latest] + day.earlier { try? fileManager.removeItem(at: url(for: old)) }
-        }
+        _ = pruneRecoveryBackups(from: (existing + [backup]).sorted(by: Self.newestFirst), keeping: backup)
         return backup
     }
 

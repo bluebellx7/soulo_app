@@ -18,6 +18,7 @@ struct BrowserToolbarSettingsView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var homeService = HomeToolbarConfigurationService.shared
     @ObservedObject private var customizations = CustomizationLibrary.shared
     @State private var draftHomeActions = Array(repeating: HomeToolbarAction.none, count: HomeToolbarConfigurationService.slotCount)
@@ -40,6 +41,7 @@ struct BrowserToolbarSettingsView: View {
     @State private var draftLeadingAction = BrowserToolbarConfigurationService.defaultLeadingAction
     @State private var draftAddressAction = BrowserToolbarConfigurationService.defaultAddressAction
     @State private var draftMoreActions = BrowserToolbarConfigurationService.defaultMoreActions
+    @State private var draftSize = BrowserToolbarConfigurationService.defaultSize
     @State private var selectedToolbarSlot = 0
     @State private var selectedMoreSlot = 0
     @State private var saveFeedback: SaveFeedback?
@@ -100,6 +102,7 @@ struct BrowserToolbarSettingsView: View {
             draftActions = service.actions
             draftAddressAction = service.addressAction
             draftLeadingAction = service.leadingAction
+            draftSize = service.size
             draftMoreActions = service.moreActions
             selectedToolbarSlot = 0
             selectedMoreSlot = 0
@@ -186,7 +189,24 @@ struct BrowserToolbarSettingsView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func editorPage(isMore: Bool) -> some View {
+    @ViewBuilder private func editorPage(isMore: Bool) -> some View {
+        if horizontalSizeClass == .compact {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    editorPreview(isMore: isMore, compact: false)
+                    actionEditor(isMore: isMore)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 16)
+            }
+            .accessibilityIdentifier(isMore ? "browser-toolbar.more-actions" : "browser-toolbar.browsing-actions")
+        } else {
+            regularEditorPage(isMore: isMore)
+        }
+    }
+
+    private func regularEditorPage(isMore: Bool) -> some View {
         GeometryReader { geometry in
             let compact = geometry.size.height < 350
             VStack(alignment: .leading, spacing: 12) {
@@ -226,13 +246,17 @@ struct BrowserToolbarSettingsView: View {
             if !isMore {
                 Text(LanguageManager.shared.localizedString("toolbar_customize_hint"))
                     .font(.footnote).foregroundStyle(.secondary)
-                Menu {
-                    Button(FeatureText.text("Standard")) { applyPreset([.home, .back, .tabs, .more], address: .darkMode) }
-                    Button(FeatureText.text("Browsing")) { applyPreset([.back, .forward, .tabs, .more], address: .reload) }
-                    Button(FeatureText.text("Reading")) { applyPreset([.back, .readerMode, .bookmark, .more], address: .darkMode) }
-                    Button(FeatureText.text("Media")) { applyPreset([.back, .resources, .downloads, .more], address: .reload) }
-                } label: { Label(FeatureText.text("Toolbar presets"), systemImage: "rectangle.3.group") }
-                .accessibilityIdentifier("browser-toolbar.presets")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        toolbarPresets.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 0)
+                        toolbarSizeSlider.frame(minWidth: 132, maxWidth: 200)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        toolbarPresets
+                        toolbarSizeSlider
+                    }
+                }
             }
 
             HStack {
@@ -248,6 +272,47 @@ struct BrowserToolbarSettingsView: View {
                     actionChoice(action, isMore: isMore)
                 }
             }
+            if !isMore {
+                Divider().padding(.top, 8)
+                IllustratedFeatureIntro(
+                    scene: .tabSwipe,
+                    message: FeatureText.text("tab_swipe_illustrated_hint"),
+                    accessibilityID: "gesture-guide.IllustrationTabSwipe",
+                    height: 178
+                )
+                .padding(.top, 6)
+            }
+        }
+    }
+
+    private var toolbarPresets: some View {
+        Menu {
+            Button(FeatureText.text("Standard")) { applyPreset([.home, .back, .tabs, .more], address: .darkMode) }
+            Button(FeatureText.text("Browsing")) { applyPreset([.back, .forward, .tabs, .more], address: .reload) }
+            Button(FeatureText.text("Reading")) { applyPreset([.back, .readerMode, .bookmark, .more], address: .darkMode) }
+            Button(FeatureText.text("Media")) { applyPreset([.back, .resources, .downloads, .more], address: .reload) }
+        } label: { Label(FeatureText.text("Toolbar presets"), systemImage: "rectangle.3.group") }
+        .accessibilityIdentifier("browser-toolbar.presets")
+    }
+
+    private var toolbarSizeSlider: some View {
+        let title = FeatureText.text("browser_toolbar_size")
+        let percent = draftSize.formatted(.percent.precision(.fractionLength(0)))
+        return VStack(spacing: 1) {
+            HStack(spacing: 6) {
+                Text(title)
+                Spacer(minLength: 0)
+                Text(percent).monospacedDigit()
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+            Slider(value: $draftSize, in: BrowserToolbarConfigurationService.sizeRange, step: 0.05) {
+                Text(title)
+            }
+            .tint(.themePrimary)
+            .accessibilityValue(percent)
+            .accessibilityIdentifier("browser-toolbar.size")
         }
     }
 
@@ -265,7 +330,9 @@ struct BrowserToolbarSettingsView: View {
                 // Saving one section must not persist pending edits in another.
                 switch selection {
                 case .home: saveHomeDraft()
-                case .browsing: service.save(actions: draftActions, addressAction: draftAddressAction, leadingAction: draftLeadingAction)
+                case .browsing:
+                    service.save(actions: draftActions, addressAction: draftAddressAction,
+                                 leadingAction: draftLeadingAction, size: draftSize)
                 case .more: service.saveMoreActions(draftMoreActions)
                 }
                 saveFeedback = SaveFeedback(section: selection)
@@ -277,7 +344,6 @@ struct BrowserToolbarSettingsView: View {
                     .contentTransition(.opacity)
             }
             .buttonStyle(CompactActionButtonStyle(prominent: true, fillsHeight: true))
-            .tint(showsSaveFeedback ? Color(red: 0.04, green: 0.44, blue: 0.29) : nil)
             .accessibilityIdentifier(selection == .home ? "home-toolbar.save" : "browser-toolbar.save")
         }
         .padding(.horizontal, 16)
@@ -291,7 +357,7 @@ struct BrowserToolbarSettingsView: View {
         Label {
             Text(saveMessage)
         } icon: {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Image(systemName: "checkmark.circle.fill")
         }
             .font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
@@ -338,6 +404,7 @@ struct BrowserToolbarSettingsView: View {
             draftActions = service.actions
             draftAddressAction = service.addressAction
             draftLeadingAction = service.leadingAction
+            draftSize = service.size
             selectedToolbarSlot = 0
         case .more:
             service.resetMoreActions()
@@ -354,9 +421,11 @@ struct BrowserToolbarSettingsView: View {
                 Button { selectedMoreSlot = index; HapticsManager.selection() } label: {
                     Group {
                         if compact {
-                            Image(systemName: action.systemImage)
-                                .font(.subheadline)
-                                .frame(maxWidth: .infinity, minHeight: 32)
+                            Group {
+                                if action == .siteInformation { BrowserChromeSymbol.icon(action.systemImage, size: 15) }
+                                else { Image(systemName: action.systemImage).font(.subheadline) }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 32)
                         } else {
                             BrowserMoreShortcutLabel(symbol: action.systemImage, title: action.localizedTitle,
                                 tabCount: action == .tabs ? 2 : nil)
@@ -394,9 +463,8 @@ struct BrowserToolbarSettingsView: View {
                 Button {
                     selectedToolbarSlot = 5; HapticsManager.selection()
                 } label: {
-                    Image(systemName: draftLeadingAction.systemImage)
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 30, height: 36)
+                    BrowserChromeSymbol.icon(draftLeadingAction.systemImage, size: (draftLeadingAction == .siteInformation ? 15 : 11) * draftSize)
+                        .frame(width: 30 * draftSize, height: 36 * draftSize)
                         .foregroundStyle(selectedToolbarSlot == 5 ? Color.themePrimary : .secondary)
                         .background(selectedToolbarSlot == 5 ? Color.themePrimary.opacity(0.12) : .clear, in: Capsule())
                 }
@@ -406,13 +474,13 @@ struct BrowserToolbarSettingsView: View {
                     selectedToolbarSlot = 4; HapticsManager.selection()
                 } label: {
                     HStack(spacing: 4) {
-                        Text("soulo.dkluge.com").font(.caption.weight(.medium)).lineLimit(1)
+                        Text("soulo.dkluge.com").font(.system(size: 12 * draftSize, weight: .medium)).lineLimit(1)
                         Spacer(minLength: 0)
                         if draftAddressAction != .none {
-                            Image(systemName: draftAddressAction.systemImage).font(.system(size: 11, weight: .semibold))
+                            BrowserChromeSymbol.icon(draftAddressAction.systemImage, size: 11 * draftSize)
                         }
                     }
-                    .padding(.trailing, 10).frame(maxWidth: .infinity, minHeight: 36)
+                    .padding(.trailing, 10).frame(maxWidth: .infinity, minHeight: 36 * draftSize)
                     .contentShape(Capsule())
                 }
                 .accessibilityLabel(draftAddressAction.localizedTitle)
@@ -448,8 +516,7 @@ struct BrowserToolbarSettingsView: View {
                     selectedToolbarSlot = index
                     HapticsManager.selection()
                 } label: {
-                    Image(systemName: index == 5 ? "lock" : index == 4 ? "link" : "\(index + 1).circle")
-                        .font(.system(size: 13, weight: .semibold))
+                    BrowserChromeSymbol.icon(index == 5 ? BrowserToolbarAction.siteInformation.systemImage : index == 4 ? "link" : "\(index + 1).circle", size: 13)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                         .foregroundStyle(selectedToolbarSlot == index ? Color.themePrimary : .secondary)
@@ -478,11 +545,11 @@ struct BrowserToolbarSettingsView: View {
         } label: {
             ZStack {
                 if action != .none {
-                    if action == .tabs { TabCountSymbol(count: 2) }
-                    else { Image(systemName: action.systemImage).font(.system(size: AppControlMetrics.iconSize, weight: .semibold)) }
+                    if action == .tabs { TabCountSymbol(count: 2).scaleEffect(draftSize) }
+                    else { BrowserChromeSymbol.icon(action.systemImage, size: AppControlMetrics.iconSize * draftSize) }
                 }
             }
-                .frame(width: AppControlMetrics.iconDiameter, height: AppControlMetrics.iconDiameter)
+                .frame(width: AppControlMetrics.iconDiameter * draftSize, height: AppControlMetrics.iconDiameter * draftSize)
                 .background(
                     selectedToolbarSlot == slot
                         ? Color.themePrimary.opacity(0.16)
@@ -492,7 +559,7 @@ struct BrowserToolbarSettingsView: View {
                 .overlay {
                     Circle().stroke(selectedToolbarSlot == slot ? Color.themePrimary : .clear, lineWidth: 1.5)
                 }
-                .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
+                .frame(width: AppControlMetrics.minimumHitSize, height: BrowserChromeLayout.toolbarHitHeight(scale: draftSize))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(action.localizedTitle)
@@ -587,7 +654,7 @@ struct ToolbarActionChoiceLabel: View {
         VStack(spacing: 7) {
             Group {
                 if let tabCount { TabCountSymbol(count: tabCount) }
-                else { Image(systemName: symbol).font(.system(size: 17, weight: .semibold)) }
+                else { BrowserChromeSymbol.icon(symbol, size: 17) }
             }.frame(height: 22)
             Text(title)
                 .font(.caption.weight(.medium))
@@ -622,7 +689,7 @@ struct BrowserMoreShortcutLabel: View {
         VStack(spacing: 5) {
             Group {
                 if let tabCount { TabCountSymbol(count: tabCount) }
-                else { Image(systemName: symbol).font(.system(size: 19, weight: .regular)) }
+                else { BrowserChromeSymbol.icon(symbol, size: 19, weight: .regular) }
             }
             .foregroundStyle(tint).frame(height: 23)
             Text(title).font(.system(size: 10, weight: .medium))

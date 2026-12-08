@@ -218,6 +218,9 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
         XCTAssertGreaterThan(palette.top[2].green, 0.5)
         XCTAssertGreaterThan(palette.bottom[0].green, 0.4)
         XCTAssertGreaterThan(palette.bottom[2].blue, 0.7)
+        web.scrollView.contentInset.bottom = BrowserChromeLayout.pageEndSpacing + 64
+        let paletteWithExtraScrollRange = await sampler.capture(web)
+        XCTAssertEqual(paletteWithExtraScrollRange, palette, "Added scroll range must not move rendered edge sampling")
         _ = try await web.evaluateJavaScript("document.querySelector('header').style.background='#111111';document.querySelector('footer').style.background='#eeeeee';true")
         let changedCapture = await sampler.capture(web)
         let changed = try XCTUnwrap(changedCapture)

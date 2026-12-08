@@ -58,6 +58,40 @@ final class CloudSyncSafetyTests: XCTestCase {
         try JSONDecoder().decode([SearchPlatform].self, from: XCTUnwrap(defaults.data(forKey: "platform_config")))
     }
 
+    func testResetSettingsBacksUpPreferencesAndKeepsUserDataLocal() async throws {
+        let local = defaults(), cloud = TestCloudSettingsStore()
+        let sync = service(local, cloud: cloud, id: "reset")
+        let site = platform("Custom search before reset")
+        local.set("Custom title", forKey: "home_title")
+        local.set(true, forKey: "show_top_tab_bar")
+        local.set(true, forKey: BrowserInitialPreferences.newTabsUseHomeKey)
+        local.set(true, forKey: AppConstants.StorageKeys.browserToolbarHidden)
+        local.set(true, forKey: WebExtensionStoreInstallService.automaticUpdatesKey)
+        local.set(Data([1, 2, 3]), forKey: "wallpaper_favorites")
+        try setPlatforms([site], in: local)
+        sync.setEnabled(true)
+        sync.flushUpload()
+        let originalWrites = cloud.writes
+
+        try await sync.resetSettings()
+
+        XCTAssertNil(local.object(forKey: "home_title"))
+        XCTAssertNil(local.object(forKey: "show_top_tab_bar"))
+        XCTAssertFalse(local.bool(forKey: BrowserInitialPreferences.newTabsUseHomeKey))
+        XCTAssertFalse(local.bool(forKey: AppConstants.StorageKeys.browserToolbarHidden))
+        XCTAssertFalse(local.bool(forKey: WebExtensionStoreInstallService.automaticUpdatesKey))
+        XCTAssertFalse(local.bool(forKey: AppConstants.StorageKeys.iCloudSyncEnabled))
+        XCTAssertNil(local.data(forKey: "platform_config"))
+        XCTAssertEqual(local.data(forKey: "wallpaper_favorites"), Data([1, 2, 3]))
+        XCTAssertEqual(cloud.writes, originalWrites)
+        let backup = try XCTUnwrap(sync.listBackups().first(where: { $0.isManual == true }))
+        try sync.restoreBackup(backup)
+        XCTAssertEqual(local.string(forKey: "home_title"), "Custom title")
+        XCTAssertTrue(local.bool(forKey: "show_top_tab_bar"))
+        XCTAssertFalse(local.bool(forKey: WebExtensionStoreInstallService.automaticUpdatesKey))
+        XCTAssertEqual(try platforms(in: local).map(\.id), [site.id])
+    }
+
     func testFreshInstallBeforeInitialDownloadDoesNotReplaceLegacyOrDeleteOldData() throws {
         let old = defaults(), fresh = defaults(), cloud = TestCloudSettingsStore()
         let site = platform("My custom search")
@@ -83,6 +117,35 @@ final class CloudSyncSafetyTests: XCTestCase {
         XCTAssertEqual(old.string(forKey: "home_title"), "My title")
         XCTAssertEqual(try platforms(in: old).map(\.id), [site.id])
         XCTAssertEqual(cloud.dictionaryRepresentation[CloudSyncService.legacyPayloadKey] as? Data, legacy)
+    }
+
+    func testResetScopePreservesUnselectedSettingsAndBacksUpPlatforms() async throws {
+        let local = defaults(), cloud = TestCloudSettingsStore()
+        let sync = service(local, cloud: cloud, id: "partial-reset")
+        let site = platform("Custom search")
+        try setPlatforms([site], in: local)
+        let groups = try JSONEncoder().encode([CustomGroup(name: "My searches", platformIDs: [site.id])])
+        local.set(groups, forKey: "custom_groups")
+        local.set("My Home", forKey: "home_title")
+        local.set(1.25, forKey: BrowserToolbarConfigurationService.sizeKey)
+
+        try await sync.resetSettings(scope: .app)
+
+        XCTAssertNil(local.object(forKey: "home_title"))
+        XCTAssertNil(local.object(forKey: BrowserToolbarConfigurationService.sizeKey))
+        XCTAssertEqual(local.data(forKey: "custom_groups"), groups)
+        XCTAssertEqual(try platforms(in: local).map(\.id), [site.id])
+
+        local.set("New Home", forKey: "home_title")
+        local.set(0.9, forKey: BrowserToolbarConfigurationService.sizeKey)
+        try await sync.resetSettings(scope: .platforms)
+
+        XCTAssertNil(local.object(forKey: "platform_config"))
+        XCTAssertNil(local.object(forKey: "custom_groups"))
+        XCTAssertEqual(local.string(forKey: "home_title"), "New Home")
+        XCTAssertEqual(local.double(forKey: BrowserToolbarConfigurationService.sizeKey), 0.9)
+        XCTAssertEqual(try sync.listBackups().filter { $0.isManual == true }.count, 2)
+        XCTAssertTrue(cloud.writes.isEmpty)
     }
 
     func testLegacyDefaultSnapshotCannotClearExistingSitesGroupsOrCustomSettings() throws {
@@ -264,7 +327,7 @@ final class CloudSyncSafetyTests: XCTestCase {
             try backups.saveDaily(["home_title": "Change \(index)"], date: day)
         }
         let retained = try backups.list()
-        XCTAssertEqual(retained.count, 21)
+        XCTAssertEqual(retained.count, 11)
         XCTAssertTrue(retained.contains { $0.id == original.id })
         XCTAssertEqual(try backups.values(for: original)["home_title"] as? String, "Original")
     }

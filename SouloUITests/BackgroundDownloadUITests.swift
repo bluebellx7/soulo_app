@@ -7,9 +7,14 @@ final class BackgroundDownloadUITests: XCTestCase {
         let video = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4"))
         let filename = "settings-download-\(UUID().uuidString.prefix(8)).mp4"
         let path = "/" + filename
-        let html = "<meta name='viewport' content='width=device-width,initial-scale=1'><a href='\(path)' download>Download video</a>"
+        let html = """
+        <meta name='viewport' content='width=device-width,initial-scale=1'>
+        <p><a href='\(path)' download>Download video</a></p>
+        <p><a href='/second.html' target='_blank'>Open another tab</a></p>
+        """
+        let secondPage = "<meta name='viewport' content='width=device-width,initial-scale=1'><body style='min-height:240vh'><h1>Another browser tab</h1></body>"
         let server = try DownloadPlaybackHTTPFixture(
-            files: ["/page.html": Data(html.utf8), path: try Data(contentsOf: video)],
+            files: ["/page.html": Data(html.utf8), "/second.html": Data(secondPage.utf8), path: try Data(contentsOf: video)],
             responseHeaders: [path: ["Content-Disposition": "attachment; filename=\(filename)"]],
             slowChunkSize: 128
         )
@@ -17,7 +22,9 @@ final class BackgroundDownloadUITests: XCTestCase {
         defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
         app.launchArguments = ["-app_language", "en-US", "-privacy_https_upgrade_enabled", "NO",
-            "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO"]
+            "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO",
+            "-browser_link_opening_mode", "website", "-is_incognito", "NO",
+            "-restore_last_page_on_launch", "NO"]
         app.launch()
         defer { app.terminate() }
         var route = URLComponents()
@@ -27,12 +34,40 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.open(try XCTUnwrap(route.url))
         let link = app.webViews.links["Download video"]
         XCTAssertTrue(link.waitForExistence(timeout: 20), app.debugDescription)
-        link.tap()
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let status = app.buttons["browser.downloadStatus"]
         XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        let progressIsVisible = NSPredicate { _, _ in (status.value as? String)?.contains("%") == true }
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: progressIsVisible, object: nil)], timeout: 8)
+        let statusTitle = status.label
+        let tabCount = app.buttons["browser.tabs"].label
+        app.webViews.links["Open another tab"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["Another browser tab"].waitForExistence(timeout: 10))
+        XCTAssertNotEqual(app.buttons["browser.tabs"].label, tabCount)
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertEqual(status.label, statusTitle, "The download summary must survive a tab switch")
+        let progressScreenshot = XCTAttachment(screenshot: app.screenshot())
+        progressScreenshot.name = "Download progress after switching tabs"
+        progressScreenshot.lifetime = .keepAlways
+        add(progressScreenshot)
 
+        let page = app.webViews.firstMatch
+        page.swipeUp()
+        let compactToolbar = app.buttons["browser.toolbar.compact"]
+        XCTAssertTrue(compactToolbar.waitForExistence(timeout: 5))
+        XCTAssertTrue(status.isHittable)
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: progressIsVisible, object: nil)], timeout: 5)
+        XCTAssertEqual(compactToolbar.frame.height, status.frame.height, accuracy: 1)
+        XCTAssertEqual(compactToolbar.frame.midY, status.frame.midY, accuracy: 1)
+        let compactScreenshot = XCTAttachment(screenshot: app.screenshot())
+        compactScreenshot.name = "Download progress alongside the collapsed toolbar"
+        compactScreenshot.lifetime = .keepAlways
+        add(compactScreenshot)
+        compactToolbar.tap()
         app.buttons["browser.more"].tap()
-        app.buttons["Settings"].firstMatch.tap()
+        let settings = app.buttons["browser.moreMenu.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
         XCTAssertTrue(app.buttons["settings.wallpaper"].waitForExistence(timeout: 8), app.debugDescription)
         let receivedInSettings = server.downloadedBytes
         let transferAdvanced = NSPredicate { _, _ in server.downloadedBytes > receivedInSettings }

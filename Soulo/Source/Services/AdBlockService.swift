@@ -79,8 +79,13 @@ struct AdBlockService {
         // This first-party loader fetches an obfuscated mobile click-through ad
         // script. Keep the rule scoped to the verified host and exact path.
         rules.append(BuiltInAdRule(id: "pbpbw-click-ad-loader", kind: .network,
-            pattern: #"^https?://(www\.)?pbpbw\.com/assets/chunks/site-config\.js([?]|$)"#,
+            pattern: #"^https?://(www\.)?pbpbw\.com/assets/chunks/site-config\.js([?].*)?$"#,
             resourceTypes: ["script"]))
+        // https://pbpbw.com/yingshi/html/228208.html now loads the mobile click-through
+        // ad from this CDN. The first-party playlist and player scripts remain separate.
+        rules.append(BuiltInAdRule(id: "pbpbw-cdn-click-ad-loader", kind: .network,
+            pattern: #"^https://static\.wafen\.ccwu\.cc/assets/chunks/site-config\.js([?].*)?$"#,
+            domains: ["pbpbw.com"], resourceTypes: ["script"]))
         // PBKan paints the overlay with tiles whose tag names change on reload.
         rules.append(BuiltInAdRule(id: "pbkan-tiled-overlay", kind: .cosmetic,
             pattern: #"[style*="2147483646"][style*="position"][style*="fixed"][style*="background-position"][style*="background-size"]:not([id]):not([class]):is(body > *)"#,
@@ -656,7 +661,8 @@ struct AdBlockService {
             .appendingPathComponent("AdBlock/merged-rules.json")
         let attributes = archive.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) }
         let fields = [
-            "startup-cache-v12", startupBuildIdentity, String(nativeCosmeticFiltering),
+            cosmetic == nil ? "startup-cache-v12" : "startup-cache-v13",
+            startupBuildIdentity, String(nativeCosmeticFiltering),
             normalizedAllowlist(allowlistedHosts).joined(separator: ","),
             cosmetic.map(String.init) ?? "native", AdBlockSubscriptionService.rulesSignature(),
             BuiltInAdRuleStore.signature(),
@@ -724,8 +730,13 @@ struct AdBlockService {
         literalEncoder.outputFormatting = .withoutEscapingSlashes
         let subscriptionCosmeticRulesLiteral = (try? literalEncoder.encode(subscriptionCosmeticRulesJSON))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "\"[]\""
-        let pageExceptionsJSON = (try? JSONEncoder().encode(cachedRules.networkRules.filter { $0.isException && $0.exceptionScope != "network" }))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        let pageExceptionScopes: Set<String> = ["document", "elemhide", "generichide"]
+        var pageExceptionPatterns: [String: [String]] = [:]
+        for rule in cachedRules.networkRules where rule.isException && pageExceptionScopes.contains(rule.exceptionScope) {
+            pageExceptionPatterns[rule.exceptionScope, default: []].append(rule.urlFilter)
+        }
+        let pageExceptionsJSON = (try? JSONEncoder().encode(pageExceptionPatterns))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         let cosmeticExceptionsJSON = (try? JSONEncoder().encode(cachedRules.cosmeticExceptions))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         let allowlistJSON = (try? JSONSerialization.data(withJSONObject: normalizedAllowlist(allowlistedHosts)))
@@ -783,15 +794,31 @@ struct AdBlockService {
                 });
             }
 
-            function pageExceptionMatches(scopes) {
-                return (adBlockConfig().pageExceptions || []).some(function(rule) {
-                    if (scopes.indexOf(rule.exceptionScope) < 0) return false;
-                    try { return new RegExp(rule.urlFilter, 'i').test(location.href); } catch (_) { return false; }
-                });
+            var exceptionConfig, compiledExceptions, exceptionURL, matchedExceptions;
+            function pageExceptionMatches(scope) {
+                var config = adBlockConfig(), href = location.href;
+                if (exceptionConfig !== config) {
+                    exceptionConfig = config;
+                    compiledExceptions = Object.create(null);
+                    exceptionURL = null;
+                }
+                if (exceptionURL !== href) {
+                    exceptionURL = href;
+                    matchedExceptions = Object.create(null);
+                }
+                if (scope in matchedExceptions) return matchedExceptions[scope];
+                if (!(scope in compiledExceptions)) {
+                    compiledExceptions[scope] = (config.pageExceptions?.[scope] || []).flatMap(function(pattern) {
+                        try { return [new RegExp(pattern, 'i')]; } catch (_) { return []; }
+                    });
+                }
+                var matched = compiledExceptions[scope].some(function(expression) { return expression.test(href); });
+                matchedExceptions[scope] = matched;
+                return matched;
             }
 
             function shouldDisableAdBlock() {
-                return isSensitiveChallengePage() || isSouloAllowlisted() || pageExceptionMatches(['document']);
+                return isSensitiveChallengePage() || isSouloAllowlisted() || pageExceptionMatches('document');
             }
 
             // Allowlisted and challenge documents must not allocate/scan the
@@ -819,8 +846,8 @@ struct AdBlockService {
                 var config = adBlockConfig();
                 if (config === matchedConfig && host === matchedHost && matchedURL === location.href) return matchedSelectors;
                 var selectors = [];
-                var hideDisabled = pageExceptionMatches(['document', 'elemhide']);
-                var genericDisabled = pageExceptionMatches(['generichide']);
+                var hideDisabled = pageExceptionMatches('document') || pageExceptionMatches('elemhide');
+                var genericDisabled = pageExceptionMatches('generichide');
                 var excepted = new Set((adBlockConfig().cosmeticExceptions || []).filter(function(rule) {
                     return (!(rule.ifDomains || []).length || rule.ifDomains.some(function(domain) { return domainMatches(domain, host); }))
                         && !(rule.unlessDomains || []).some(function(domain) { return domainMatches(domain, host); });
@@ -1055,7 +1082,7 @@ struct AdBlockService {
             }
             function refreshMosaics() {
                 window.__souloImageBanners.all().forEach(window.__souloImageBanners.mark);
-                if (!adBlockConfig().cosmeticEnabled || !adBlockConfig().tiledBanners || shouldDisableAdBlock() || pageExceptionMatches(['elemhide'])) {
+                if (!adBlockConfig().cosmeticEnabled || !adBlockConfig().tiledBanners || shouldDisableAdBlock() || pageExceptionMatches('elemhide')) {
                     if (mosaicSheet) { mosaicSheet.replaceSync(''); mosaicCSS = ''; }
                     return;
                 }

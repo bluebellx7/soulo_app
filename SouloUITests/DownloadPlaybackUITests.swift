@@ -6,13 +6,103 @@ final class DownloadPlaybackUITests: XCTestCase {
     private let liveAdSample = "https://v.fengbao14.com/video/baxian/051adb922c24/index.m3u8"
 
     @MainActor
+    func testFailedWebDownloadOpensItsSourcePage() async throws {
+        continueAfterFailure = false
+        let name = "Failed-QA-\(UUID().uuidString.prefix(8)).mp4"
+        let filePath = "/" + name
+        let firstRequest = OSAllocatedUnfairLock(initialState: true)
+        let page = "<meta name='viewport' content='width=device-width'><h1>Download source page</h1><a href='\(filePath)' download>Start failing download</a>"
+        let episodes = (1...3).map { "<li><a href='/ep\($0).html'>EP\($0)</a></li>" }.joined()
+        let otherPage = "<meta name='viewport' content='width=device-width'><h1>Series details</h1><ul class='episode-list'>\(episodes)</ul>"
+        let server = try DownloadPlaybackHTTPFixture(files: ["/watch.html": Data(page.utf8), "/detail.html": Data(otherPage.utf8),
+                                                               filePath: Data(repeating: 0, count: 2048)],
+            responseHeaders: [filePath: ["Content-Disposition": "attachment; filename=\"\(name)\"", "Content-Type": "video/mp4"]],
+            errorResponse: { request in
+                guard request.path == filePath else { return nil }
+                return firstRequest.withLock { first in
+                    defer { first = false }
+                    return first ? nil : 404
+                }
+            })
+        let origin = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "en-US", "-restore_last_page_on_launch", "NO", "-is_incognito", "NO",
+                               "-privacy_https_upgrade_enabled", "NO", "-review.requestedOnce", "YES", "-icloud_sync_enabled", "NO",
+                               "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO",
+                               "-browser_toolbar_actions", "(home,back,address,more)", "-browser_more_menu_actions", "(library)",
+                               "-video.showsWebTools", "YES", "-video.showsWebDownloadControls", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        func openPage(_ path: String) throws {
+            var route = URLComponents(string: "soulo://open")
+            route?.queryItems = [URLQueryItem(name: "url", value: origin.appendingPathComponent(path).absoluteString)]
+            app.open(try XCTUnwrap(route?.url))
+        }
+
+        try openPage("watch.html")
+        let link = app.webViews.links["Start failing download"]
+        XCTAssertTrue(link.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(link.isHittable, app.debugDescription)
+        link.tap()
+        let deadline = ContinuousClock.now + .seconds(15)
+        while server.receivedRequests.filter({ $0.path == filePath }).count < 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let downloadRequests = server.receivedRequests.filter { $0.path == filePath }
+        XCTAssertGreaterThanOrEqual(downloadRequests.count, 2, "The fixture must receive both the WebKit request and the failing background transfer")
+
+        let downloadSection = app.buttons["library.section.downloads"]
+        let detailHeading = app.webViews.staticTexts["Series details"]
+        let episodesDownloads = app.buttons["browser.episodes-downloads"]
+        let failurePrefix = "downloads.failure."
+        let failedRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", failurePrefix, name)).firstMatch
+        func expectSourcePageAfterClosingDownloads() async {
+            XCTAssertTrue(failedRow.waitForExistence(timeout: 10), app.debugDescription)
+            let source = app.buttons["downloads.open-original." + failedRow.identifier.dropFirst(failurePrefix.count)]
+            XCTAssertTrue(source.isHittable, app.debugDescription)
+            source.tap()
+            let visibleBrowser = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                !failedRow.exists && !downloadSection.exists && !episodesDownloads.exists && link.isHittable && !detailHeading.exists
+            }, object: nil)
+            await fulfillment(of: [visibleBrowser], timeout: 12)
+        }
+
+        try openPage("detail.html")
+        XCTAssertTrue(detailHeading.waitForExistence(timeout: 10), app.debugDescription)
+        app.open(try XCTUnwrap(URL(string: "soulo://downloads")))
+        await expectSourcePageAfterClosingDownloads()
+
+        try openPage("detail.html")
+        XCTAssertTrue(detailHeading.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["browser.more"].firstMatch.tap()
+        let library = app.buttons["browser.moreMenu.library"].firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 5), app.debugDescription)
+        library.tap()
+        XCTAssertTrue(downloadSection.waitForExistence(timeout: 5), app.debugDescription)
+        downloadSection.tap()
+        await expectSourcePageAfterClosingDownloads()
+
+        try openPage("detail.html")
+        let episodeDock = app.buttons["Episodes"].firstMatch
+        XCTAssertTrue(episodeDock.waitForExistence(timeout: 15), app.debugDescription)
+        episodeDock.tap()
+        XCTAssertTrue(episodesDownloads.waitForExistence(timeout: 5), app.debugDescription)
+        episodesDownloads.tap()
+        await expectSourcePageAfterClosingDownloads()
+    }
+
+    @MainActor
     func testDownloadActivityContinuesOnHomeScreenAndReopensDownloads() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_DOWNLOAD_ACTIVITY_VISUAL_QA"] == "1",
                           "Requires an iPhone simulator with Dynamic Island")
         continueAfterFailure = false
         let sample = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4"))
         let name = "Activity-QA-\(UUID().uuidString).mp4"
-        let server = try DownloadPlaybackHTTPFixture(files: ["/" + name: Data(contentsOf: sample)])
+        let path = "/" + name
+        let server = try DownloadPlaybackHTTPFixture(files: [path: Data(contentsOf: sample)], slowChunkSize: 512)
         let origin = try await server.start()
         defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
@@ -32,15 +122,29 @@ final class DownloadPlaybackUITests: XCTestCase {
         island.name = "Download Live Activity on the Home Screen"
         island.lifetime = .keepAlways
         add(island)
-        XCTAssertFalse(server.completedResponsePaths.contains("/" + name))
+
+        // Cover Sheet uses the same Live Activity configuration as the lock screen.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.002))
+        let middle = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.72))
+        top.press(forDuration: 0.05, thenDragTo: middle)
+        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "允许"])).firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        let card = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        card.name = "Download Live Activity on the Lock Screen"
+        card.lifetime = .keepAlways
+        add(card)
+
+        XCTAssertFalse(server.completedResponsePaths.contains(path))
         server.releaseDownloads()
         let deadline = ContinuousClock.now + .seconds(15)
-        while !server.completedResponsePaths.contains("/" + name), ContinuousClock.now < deadline {
+        while !server.completedResponsePaths.contains(path), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(200))
         }
-        XCTAssertTrue(server.completedResponsePaths.contains("/" + name))
+        XCTAssertTrue(server.completedResponsePaths.contains(path))
         XCTAssertTrue([.runningBackground, .runningBackgroundSuspended].contains(app.state))
 
+        XCUIDevice.shared.press(.home)
         app.open(try XCTUnwrap(URL(string: "soulo://downloads")))
         XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Finished"].firstMatch.waitForExistence(timeout: 10))
@@ -326,7 +430,13 @@ final class DownloadPlaybackUITests: XCTestCase {
         XCTAssertTrue(mp4.waitForExistence(timeout: 5), app.debugDescription)
         let menuShot = XCTAttachment(screenshot: app.screenshot()); menuShot.name = "HLS export menu"; menuShot.lifetime = .keepAlways; add(menuShot)
         mp4.tap()
+        let converted = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "downloads.open.", convertedName + ",")).firstMatch
+        XCTAssertTrue(converted.waitForExistence(timeout: 20), app.debugDescription)
         let share = app.otherElements["ActivityListView"].firstMatch
+        XCTAssertFalse(share.exists, "A completed export should not interrupt the user with a share sheet")
+        let shareButton = app.buttons[converted.identifier.replacingOccurrences(of: "downloads.open.", with: "downloads.share.")]
+        XCTAssertTrue(shareButton.waitForExistence(timeout: 5), app.debugDescription)
+        shareButton.tap()
         guard share.waitForExistence(timeout: 10) else { XCTFail(app.debugDescription); return }
         let caption = app.otherElements["LP.CaptionBar.TopCaption"].firstMatch
         XCTAssertTrue(caption.waitForExistence(timeout: 10), app.debugDescription)
@@ -341,7 +451,6 @@ final class DownloadPlaybackUITests: XCTestCase {
         }
         XCTAssertTrue(share.waitForNonExistence(timeout: 10))
         XCTAssertTrue(original.waitForExistence(timeout: 5), "The original HLS remains in Downloads")
-        let converted = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "downloads.open.", convertedName + ",")).firstMatch
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in converted.isHittable }, object: nil)
         await fulfillment(of: [visible], timeout: 10)
         converted.tap()
@@ -353,6 +462,44 @@ final class DownloadPlaybackUITests: XCTestCase {
         await fulfillment(of: [playbackAdvanced], timeout: 10)
         let playerShot = XCTAttachment(screenshot: app.screenshot()); playerShot.name = "Exported MP4 plays offline"; playerShot.lifetime = .keepAlways; add(playerShot)
     }
+
+    @MainActor
+    func testLongHLSExportShowsInlineProgressAndSurvivesLeavingApp() async throws {
+        continueAfterFailure = false
+        guard let name = ProcessInfo.processInfo.environment["SOULO_QA_HLS_FILES_SAMPLE"] else {
+            throw XCTSkip("Prepare a completed, long HLS download")
+        }
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light"]
+        app.launch()
+        defer { app.terminate() }
+        app.open(try XCTUnwrap(URL(string: "soulo://downloads")))
+        func file(_ fileExtension: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
+                                            "downloads.open.", name, "." + fileExtension)).firstMatch
+        }
+        let source = file("hls")
+        XCTAssertTrue(source.waitForExistence(timeout: 10))
+        let menu = app.buttons[source.identifier.replacingOccurrences(of: "downloads.open.", with: "downloads.export.")]
+        menu.tap()
+        let export = app.buttons["Export MP4"].firstMatch
+        XCTAssertTrue(export.waitForExistence(timeout: 5))
+        export.tap()
+        let cancel = app.buttons.matching(NSPredicate(format: "identifier CONTAINS %@", "video.export.cancel")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertGreaterThan(cancel.frame.midY, source.frame.midY)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "HLS export progress under source file"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        XCUIDevice.shared.press(.home)
+        try await Task.sleep(for: .seconds(2))
+        app.activate()
+        XCTAssertTrue(file("mp4").waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(source.exists)
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+    }
+
     @MainActor
     func testFilteredFirstPageLoadsAndRespondsBeforeOpeningThePlayer() async throws {
         continueAfterFailure = false

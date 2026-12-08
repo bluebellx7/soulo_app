@@ -9,6 +9,18 @@ enum LibrarySection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    static let orderKey = "library.sectionOrder"
+
+    static func ordered(from saved: String) -> [Self] {
+        var seen = Set<Self>()
+        return (saved.split(separator: ",").compactMap { Self(rawValue: String($0)) } + allCases)
+            .filter { seen.insert($0).inserted }
+    }
+
+    @MainActor var tabTitle: String {
+        LanguageManager.shared.localizedString(self == .history ? "library_history_tab" : self == .files ? "library_files_tab" : titleKey)
+    }
+
     var titleKey: String {
         switch self {
         case .bookmarks: "bookmarks"
@@ -46,18 +58,27 @@ struct LibraryView: View {
     @Environment(\.managedObjectContext) private var modelContext
     @EnvironmentObject private var tabManager: TabManager
     @ObservedObject var searchVM: SearchViewModel
+    private let onClose: (() -> Void)?
+    @AppStorage(LibrarySection.orderKey) private var sectionOrder = ""
     @State private var selectedSection: LibrarySection
     @State private var pageProgress: CGFloat
     @State private var showsPlaybackHistory: Bool
     @State private var pendingVideoSource: WebVideoHistoryEntry?
+    @State private var sectionSwitcherHeight: CGFloat = 0
+    @State private var showsSectionOrder = false
+
+    private var sections: [LibrarySection] { LibrarySection.ordered(from: sectionOrder) }
 
     init(
         destination: LibraryDestination = .bookmarks,
-        searchVM: SearchViewModel
+        searchVM: SearchViewModel,
+        onClose: (() -> Void)? = nil
     ) {
         self.searchVM = searchVM
+        self.onClose = onClose
         _selectedSection = State(initialValue: destination.section)
-        _pageProgress = State(initialValue: CGFloat(LibrarySection.allCases.firstIndex(of: destination.section) ?? 0))
+        let saved = UserDefaults.standard.string(forKey: LibrarySection.orderKey) ?? ""
+        _pageProgress = State(initialValue: CGFloat(LibrarySection.ordered(from: saved).firstIndex(of: destination.section) ?? 0))
         _showsPlaybackHistory = State(initialValue: destination.showsPlaybackHistory)
     }
 
@@ -66,15 +87,23 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            LibrarySectionSwitcher(selectedSection: $selectedSection, progress: pageProgress)
-
-            libraryPager
-        }
+        libraryPager
+            .overlay(alignment: .bottom) {
+                LibrarySectionSwitcher(selectedSection: $selectedSection, progress: pageProgress, sections: sections) {
+                    showsSectionOrder = true
+                }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sectionSwitcherHeight = $0 }
+            }
         .navigationTitle(LanguageManager.shared.localizedString("library"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .mediaPlayerNavigation()
+        .sheet(isPresented: $showsSectionOrder) {
+            LibrarySectionOrderEditor(sections: sections) { order in
+                pageProgress = CGFloat(order.firstIndex(of: selectedSection) ?? 0)
+                sectionOrder = order.map(\.rawValue).joined(separator: ",")
+            }
+        }
         .onDisappear {
             guard let entry = pendingVideoSource else { return }
             pendingVideoSource = nil
@@ -89,7 +118,8 @@ struct LibraryView: View {
 
     @ViewBuilder private var libraryPager: some View {
         if #available(iOS 17.0, *) {
-            LibraryPager(selectedSection: $selectedSection, progress: $pageProgress) { section in
+            LibraryPager(selectedSection: $selectedSection, progress: $pageProgress,
+                         bottomClearance: sectionSwitcherHeight, sections: sections) { section in
                 page(section)
             }
         } else {
@@ -102,10 +132,12 @@ struct LibraryView: View {
                 }
             }
             let onOpenVideoSource = openVideoSource
-            LibraryPager(selectedSection: $selectedSection, progress: $pageProgress) {
-                [searchVM, onOpen, onOpenVideoSource, showsPlayback = $showsPlaybackHistory] section in
+            let onClose = closeForDownloadSource
+            LibraryPager(selectedSection: $selectedSection, progress: $pageProgress,
+                         bottomClearance: sectionSwitcherHeight, sections: sections) {
+                [searchVM, onOpen, onOpenVideoSource, onClose, showsPlayback = $showsPlaybackHistory] section in
                 LegacyLibraryPage(section: section, searchVM: searchVM, onOpen: onOpen,
-                                  onOpenVideoSource: onOpenVideoSource, showsPlayback: showsPlayback)
+                                  onOpenVideoSource: onOpenVideoSource, onClose: onClose, showsPlayback: showsPlayback)
             }
         }
     }
@@ -117,9 +149,13 @@ struct LibraryView: View {
         case .history:
             LibraryHistoryContentView(searchVM: searchVM, onOpen: openSelection, onOpenVideoSource: openVideoSource,
                                       embeddedInLibrary: true, showsPlayback: $showsPlaybackHistory)
-        case .downloads: DownloadManagerContentView(embeddedInLibrary: true)
+        case .downloads: DownloadManagerContentView(embeddedInLibrary: true, onCloseForSourcePage: closeForDownloadSource)
         case .files: LibraryFilesView(embeddedInLibrary: true)
         }
+    }
+
+    private var closeForDownloadSource: () -> Void {
+        onClose ?? { [dismiss] in dismiss() }
     }
 
     private var openVideoSource: (WebVideoHistoryEntry) -> Void {
@@ -141,11 +177,104 @@ struct LibraryView: View {
 
 }
 
+private struct LibrarySectionOrderEditor: View {
+    private struct ReorderDrag {
+        let section: LibrarySection
+        let offset: CGFloat
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 52
+    @State private var order: [LibrarySection]
+    @GestureState private var drag: ReorderDrag?
+    let onSave: ([LibrarySection]) -> Void
+
+    init(sections: [LibrarySection], onSave: @escaping ([LibrarySection]) -> Void) {
+        _order = State(initialValue: sections)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(order) { section in row(section) }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+                .padding(.horizontal, LibraryPageLayout.horizontalMargin)
+                .padding(.vertical, 16)
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle(LanguageManager.shared.localizedString("platform_sort_options"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(LanguageManager.shared.localizedString("cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(LanguageManager.shared.localizedString("done")) {
+                        onSave(order)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.height(360), .large])
+    }
+
+    private func row(_ section: LibrarySection) -> some View {
+        let index = order.firstIndex(of: section) ?? 0
+        return HStack {
+            Label(section.tabTitle, systemImage: section.systemImage)
+                .accessibilityIdentifier("library.sort.\(section.rawValue)")
+            Spacer()
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .accessibilityLabel(LanguageManager.shared.localizedString("platform_sort_options"))
+                .accessibilityIdentifier("library.sort.handle.\(section.rawValue)")
+                .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                    .updating($drag) { value, drag, _ in
+                        let limit = rowHeight * CGFloat(order.count - 1)
+                        drag = ReorderDrag(section: section, offset: max(-limit, min(limit, value.translation.height)))
+                    }
+                    .onEnded { value in
+                        let displacement = Int((value.translation.height / rowHeight).rounded())
+                        move(from: index, to: min(max(index + displacement, 0), order.count - 1))
+                    })
+        }
+        .padding(.horizontal, 16)
+        .frame(height: rowHeight)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .overlay(alignment: .bottom) {
+            if index < order.count - 1 { Divider().padding(.leading, 16) }
+        }
+        .offset(y: drag?.section == section ? drag?.offset ?? 0 : 0)
+        .zIndex(drag?.section == section ? 1 : 0)
+        .accessibilityActions {
+            if index > 0 { Button(ToolText.text("quick_actions_up")) { move(from: index, to: index - 1) } }
+            if index < order.count - 1 { Button(ToolText.text("quick_actions_down")) { move(from: index, to: index + 1) } }
+        }
+    }
+
+    private func move(from source: Int, to target: Int) {
+        guard source != target else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            let section = order.remove(at: source)
+            order.insert(section, at: target)
+        }
+        HapticsManager.selection()
+    }
+}
+
 private struct LegacyLibraryPage: View {
     let section: LibrarySection
     let searchVM: SearchViewModel
     let onOpen: (String) -> Void
     let onOpenVideoSource: (WebVideoHistoryEntry) -> Void
+    let onClose: () -> Void
     let showsPlayback: Binding<Bool>
 
     @ViewBuilder var body: some View {
@@ -154,7 +283,7 @@ private struct LegacyLibraryPage: View {
         case .history:
             LibraryHistoryContentView(searchVM: searchVM, onOpen: onOpen, onOpenVideoSource: onOpenVideoSource,
                                       showsPlayback: showsPlayback)
-        case .downloads: DownloadManagerContentView(embeddedInLibrary: true)
+        case .downloads: DownloadManagerContentView(embeddedInLibrary: true, onCloseForSourcePage: onClose)
         case .files: LibraryFilesView(embeddedInLibrary: true)
         }
     }
@@ -163,6 +292,8 @@ private struct LegacyLibraryPage: View {
 struct LibraryPager<Content: View>: View {
     @Binding var selectedSection: LibrarySection
     @Binding var progress: CGFloat
+    var bottomClearance: CGFloat = 0
+    var sections: [LibrarySection] = LibrarySection.allCases
     @Environment(\.layoutDirection) private var layoutDirection
     @StateObject private var gestures = LibraryPagingGestures()
     @State private var loadedSections: Set<LibrarySection> = []
@@ -176,8 +307,8 @@ struct LibraryPager<Content: View>: View {
             // sibling pages hosted in one horizontal ScrollView. PageTabView
             // gives each page its own hosting boundary while retaining state.
             TabView(selection: $selectedSection) {
-                ForEach(LibrarySection.allCases) { section in
-                    content(section)
+                ForEach(sections) { section in
+                    pageContent(section)
                         .environment(\.libraryPageIsActive, selectedSection == section)
                         .accessibilityHidden(selectedSection != section)
                         .tag(section)
@@ -188,9 +319,9 @@ struct LibraryPager<Content: View>: View {
                 progress: $progress, usesPageController: true))
             .environment(\.libraryPagingGestures, gestures)
             .accessibilityIdentifier("library.pages")
-            .onAppear { progress = CGFloat(LibrarySection.allCases.firstIndex(of: selectedSection) ?? 0) }
+            .onAppear { progress = CGFloat(sections.firstIndex(of: selectedSection) ?? 0) }
             .onCompatibleChange(of: selectedSection) { _, section in
-                progress = CGFloat(LibrarySection.allCases.firstIndex(of: section) ?? 0)
+                progress = CGFloat(sections.firstIndex(of: section) ?? 0)
             }
         }
     }
@@ -201,9 +332,9 @@ struct LibraryPager<Content: View>: View {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
-                        ForEach(LibrarySection.allCases, id: \.self) { section in
+                        ForEach(sections, id: \.self) { section in
                             Group {
-                                if section == selectedSection || loadedSections.contains(section) { content(section) }
+                                if section == selectedSection || loadedSections.contains(section) { pageContent(section) }
                                 else { Color.clear }
                             }
                                 .environment(\.libraryPageIsActive, selectedSection == section)
@@ -214,7 +345,7 @@ struct LibraryPager<Content: View>: View {
                     }
                     .scrollTargetLayout()
                     .background(LibraryPagingGesturePriority(gestures: gestures,
-                        direction: layoutDirection, progress: $progress))
+                        direction: layoutDirection, progress: $progress, legacySelection: scrollSelectionFallback, sections: sections))
                 }
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(.paging)
@@ -225,14 +356,15 @@ struct LibraryPager<Content: View>: View {
                 .environment(\.libraryPagingGestures, gestures)
                 .accessibilityIdentifier("library.pages")
                 .onAppear { loadedSections.insert(selectedSection); proxy.scrollTo(selectedSection, anchor: .center) }
+                .onCompatibleChange(of: sections) { _, _ in proxy.scrollTo(selectedSection, anchor: .center) }
                 .onCompatibleChange(of: selectedSection) { _, section in loadedSections.insert(section) }
                 .onCompatibleChange(of: progress) { _, value in
                     // Materialize only pages reached by a swipe, then retain
                     // their state. Navigation destinations stay in a regular
                     // container rather than an unsupported lazy ancestor.
                     guard value.isFinite else { return }
-                    for index in [Int(floor(value)), Int(ceil(value))] where LibrarySection.allCases.indices.contains(index) {
-                        loadedSections.insert(LibrarySection.allCases[index])
+                    for index in [Int(floor(value)), Int(ceil(value))] where sections.indices.contains(index) {
+                        loadedSections.insert(sections[index])
                     }
                 }
                 .onCompatibleChange(of: viewport.size.width) { _, width in
@@ -242,15 +374,33 @@ struct LibraryPager<Content: View>: View {
             }
         }
     }
+
+    private func pageContent(_ section: LibrarySection) -> some View {
+        content(section)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: bottomClearance)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private var scrollSelectionFallback: Binding<LibrarySection>? {
+        if #available(iOS 18.0, *) { return nil }
+        // On iOS 17 the observed page can settle without updating scrollPosition.
+        return $selectedSection
+    }
 }
 
 struct LibrarySectionSwitcher: View {
     @Binding var selectedSection: LibrarySection
     var progress: CGFloat? = nil
+    var sections: [LibrarySection] = LibrarySection.allCases
+    var onReorder: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ScaledMetric(relativeTo: .caption) private var captionSize: CGFloat = 11
 
-    var body: some View {
+    private var switcher: some View {
         ViewThatFits(in: .horizontal) {
             sectionButtons
             ScrollViewReader { proxy in
@@ -265,54 +415,61 @@ struct LibrarySectionSwitcher: View {
                 }
             }
         }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
+        .frame(maxWidth: 520)
+    }
+
+    var body: some View {
+        Group {
+            if reduceTransparency {
+                switcher.background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+            } else if #available(iOS 26.0, *) {
+                switcher.glassEffect(.regular, in: Capsule())
+            } else {
+                switcher.background(.regularMaterial, in: Capsule())
+                    .overlay { Capsule().strokeBorder(.primary.opacity(0.08)).allowsHitTesting(false) }
+            }
+        }
         .padding(.horizontal, LibraryPageLayout.horizontalMargin)
-        .padding(.bottom, 4)
-        .background(Color(uiColor: .systemBackground))
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 
     private var sectionButtons: some View {
         HStack(alignment: .top, spacing: 0) {
-            ForEach(LibrarySection.allCases) { section in
+            ForEach(sections) { section in
                 let selected = selectedSection == section
-                let titleKey = section == .history ? "library_history_tab" : section == .files ? "library_files_tab" : section.titleKey
-                let title = LanguageManager.shared.localizedString(titleKey)
-                Button {
-                    guard !selected else { return }
-                    HapticsManager.selection()
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { selectedSection = section }
-                } label: {
-                    let index = CGFloat(LibrarySection.allCases.firstIndex(of: section) ?? 0)
-                    let emphasis = max(0, 1 - abs(displayProgress - index))
-                    caption(section, title: title)
-                        .foregroundStyle(.secondary)
-                        .overlay {
-                            caption(section, title: title)
-                                .foregroundStyle(Color.themePrimary)
-                                .opacity(Double(emphasis))
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
-                        .frame(minWidth: 48, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .fixedSize(horizontal: true, vertical: false)
-                .anchorPreference(key: LibraryTabFramesKey.self, value: .bounds) { [section: $0] }
-                .accessibilityLabel(title)
-                .accessibilityIdentifier("library.section.\(section.rawValue)")
-                .id(section)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                if section != .files { Spacer(minLength: 6) }
+                let title = section.tabTitle
+                let index = CGFloat(sections.firstIndex(of: section) ?? 0)
+                let emphasis = max(0, 1 - abs(displayProgress - index))
+                caption(section, title: title)
+                    .foregroundStyle(.secondary)
+                    .overlay {
+                        caption(section, title: title).foregroundStyle(Color.themePrimary).opacity(Double(emphasis))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .frame(minWidth: 48, maxWidth: .infinity, minHeight: 48)
+                    .accessibilityHidden(true)
+                    .overlay {
+                        LibrarySectionControl(section: section, title: title, selected: selected, onSelect: {
+                            guard !selected else { return }
+                            HapticsManager.selection()
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { selectedSection = section }
+                        }, onReorder: onReorder)
+                    }
+                    .anchorPreference(key: LibraryTabFramesKey.self, value: .bounds) { [section: $0] }
+                    .id(section)
             }
         }
         .frame(maxWidth: .infinity)
         .backgroundPreferenceValue(LibraryTabFramesKey.self) { anchors in
             GeometryReader { geometry in
-                let frames = LibrarySection.allCases.compactMap { anchors[$0].map { geometry[$0] } }
-                if frames.count == LibrarySection.allCases.count,
+                let frames = sections.compactMap { anchors[$0].map { geometry[$0] } }
+                if frames.count == sections.count,
                    let frame = LibraryPageGeometry.indicator(progress: displayProgress, frames: frames) {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    Capsule()
                         .fill(Color.themePrimary.opacity(0.1))
                         .frame(width: frame.width, height: max(0, frame.height - 8))
                         .position(x: frame.midX, y: frame.midY)
@@ -323,11 +480,11 @@ struct LibrarySectionSwitcher: View {
     }
 
     private var displayProgress: CGFloat {
-        progress ?? CGFloat(LibrarySection.allCases.firstIndex(of: selectedSection) ?? 0)
+        progress ?? CGFloat(sections.firstIndex(of: selectedSection) ?? 0)
     }
 
     private func caption(_ section: LibrarySection, title: String) -> some View {
-        HStack(spacing: 5) {
+        VStack(spacing: 3) {
             Image(systemName: section.systemImage)
                 .font(.system(size: 17, weight: .medium))
                 .frame(height: 20)
@@ -335,6 +492,51 @@ struct LibrarySectionSwitcher: View {
                 .font(.system(size: captionSize, weight: .medium))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: true, vertical: true)
+        }
+    }
+}
+
+private struct LibrarySectionControl: UIViewRepresentable {
+    let section: LibrarySection
+    let title: String
+    let selected: Bool
+    let onSelect: () -> Void
+    let onReorder: (() -> Void)?
+
+    func makeUIView(context: Context) -> Control {
+        let control = Control(frame: .zero)
+        control.addTarget(control, action: #selector(Control.selectSection), for: .touchUpInside)
+        let hold = UILongPressGestureRecognizer(target: control, action: #selector(Control.holdSection(_:)))
+        hold.cancelsTouchesInView = true
+        control.addGestureRecognizer(hold)
+        return control
+    }
+
+    func updateUIView(_ control: Control, context: Context) {
+        control.onSelect = onSelect
+        control.onReorder = onReorder
+        control.gestureRecognizers?.first?.isEnabled = onReorder != nil
+        control.isSelected = selected
+        control.isAccessibilityElement = true
+        control.accessibilityIdentifier = "library.section.\(section.rawValue)"
+        control.accessibilityLabel = title
+        control.accessibilityTraits = selected ? [.button, .selected] : .button
+        control.accessibilityCustomActions = onReorder.map { action in
+            [UIAccessibilityCustomAction(name: LanguageManager.shared.localizedString("platform_sort_options")) { _ in
+                action()
+                return true
+            }]
+        }
+    }
+
+    final class Control: UIButton {
+        var onSelect: (() -> Void)?
+        var onReorder: (() -> Void)?
+
+        @objc func selectSection() { onSelect?() }
+
+        @objc func holdSection(_ gesture: UILongPressGestureRecognizer) {
+            if gesture.state == .began { onReorder?() }
         }
     }
 }
@@ -612,6 +814,7 @@ private struct LibraryPagingGesturePriority: UIViewRepresentable {
     @Binding var progress: CGFloat
     var legacySelection: Binding<LibrarySection>? = nil
     var usesPageController = false
+    var sections: [LibrarySection] = LibrarySection.allCases
     func makeUIView(context: Context) -> Host { Host(gestures: gestures) }
     func updateUIView(_ view: Host, context: Context) {
         gestures.direction = direction
@@ -626,9 +829,8 @@ private struct LibraryPagingGesturePriority: UIViewRepresentable {
             let index = Int(value.rounded())
             if let legacySelection, !gestures.isDragging,
                abs(value - value.rounded()) < 0.001,
-               LibrarySection.allCases.indices.contains(index),
-               legacySelection.wrappedValue != LibrarySection.allCases[index] {
-                legacySelection.wrappedValue = LibrarySection.allCases[index]
+               sections.indices.contains(index), legacySelection.wrappedValue != sections[index] {
+                legacySelection.wrappedValue = sections[index]
             }
         }
         view.setNeedsLayout()

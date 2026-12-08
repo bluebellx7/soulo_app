@@ -50,8 +50,13 @@
 "media_unavailable" = "Esta mídia não pôde ser reproduzida. Verifique a conexão, login e formato de mídia.";
 "media_rate_unavailable" = "Esta mídia suporta reprodução de até 2× neste dispositivo.";
 "wifi_transfer" = "Wi-Fi transferência";
-"wifi_hint" = "Conecte seu computador ao mesmo Wi-Fi e abra o endereço abaixo. Mantenha esta página aberta. A sessão expira após 15 minutos.";
-"pairing_code" = "Código de emparelhamento · válido para esta sessão";
+"wifi_hint" = "Conecte seu computador ao mesmo Wi-Fi e abra o endereço abaixo.";
+"wifi_session_duration" = "Duração da sessão";
+"pairing_code" = "Código de emparelhamento";
+"wifi_random_pairing_code" = "Código aleatório de cada vez";
+"wifi_share_album" = "Partilhar fotografias";
+"wifi_share_entire_library" = "Partilhar toda a biblioteca de fotografias";
+"wifi_share_library_hint" = "Os dispositivos na mesma rede Wi-Fi podem ver as fotografias e os vídeos autorizados pelo endereço de transferência.";
 "start_transfer" = "Iniciar transferência";
 "wifi_required" = "Conecte-se a Wi-Fi primeiro.";
 "transfer_expired" = "A sessão expirou. Comece novamente para obter um novo código.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Nome da pasta";
 "favorites_parent" = "Voltar para a pasta pai";
 "favorites_remove_folder" = "Excluir pasta?";
-"favorites_remove_note" = "Os marcadores e subpastas serão movidos para a pasta pai. Nenhum favorito será excluído.";
+"favorites_remove_note" = "Mova os marcadores e as subpastas um nível acima ou apague-os juntamente com esta pasta.";
+"favorites_keep_contents" = "Manter conteúdo";
+"favorites_delete_contents" = "Apagar com conteúdo";
 "favorites_empty" = "Salve uma página, crie uma pasta ou importe favoritos do menu acima.";
 "favorites_format" = "Importe um arquivo de favoritos HTML exportado pelo Chrome, Edge ou outro navegador. A estrutura da pasta é preservada. As exportações usam o mesmo formato HTML.";
 "favorites_processing" = "Organizando marcadores…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Sistema";
 "media_airplay_mirroring_hint" = "Este formato não pode ser enviado diretamente com o player do sistema. Abra Control Center, escolha Screen Mirroring e selecione sua TV ou Mac.";
 "userscript_check_updates" = "Verifique as atualizações";
+"extensions_auto_update" = "Atualizar extensões automaticamente";
 "userscript_update_no_url" = "Nenhum endereço de atualização é fornecido. Importe um arquivo de script mais recente para atualizá-lo.";
 "userscript_update_manual_hint" = "Abrir Instalados verifica até 4 scripts por visita, cada um uma vez em 24 horas. Pausa na navegação privada, poupança de energia ou calor elevado. As atualizações exigem revisão.";
 "userscript_update_latest" = "Atualizado";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Exportar MP4";
 "video_export_failed" = "Não foi possível exportar este vídeo como MP4. O ficheiro original foi mantido.";
+"video_export_converting" = "A converter o vídeo";
+"video_export_encoding" = "A codificar o vídeo";
+"video_export_writing" = "A gravar MP4";
+"video_export_busy" = "O vídeo está a ser exportado. Cancele primeiro a exportação.";
+"video_export_review" = "A verificar";
+"video_export_playable_copy" = "Foi guardada uma cópia reproduzível. Verifique a duração e o áudio.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gestos com dois dedos";
 "gesture_hint" = "Mova dois dedos juntos para os lados. A indicação segue os dedos; recue para cancelar. A navegação com um dedo e o zoom por pinça continuam disponíveis.";
 "gesture_swipe_right" = "Deslizar à direita";
+"gesture_address_bar_swipe_up" = "Deslizar para cima a partir da barra de endereços";
 "gesture_swipe_left" = "Deslizar à esquerda";
 "gesture_show_toolbar" = "Mostrar barra de ferramentas";
 "gesture_quick_menu" = "Menu rápido";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Vidro fosco";
 "wallpaper_blur_amount" = "Intensidade do desfoque";
+"wallpaper_grain_amount" = "Intensidade do grão";
 
 "home_quick_search_guide" = "Introduza uma palavra-chave no ecrã inicial, escolha uma plataforma e toque em Pesquisar no teclado.";
 "auto_hide_platform_bar_hint" = "Oculta a barra em sites que não estão em “Nunca ocultar em” e volta a mostrá-la nos sites da lista.";

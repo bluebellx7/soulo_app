@@ -1,7 +1,3 @@
-Ahora puedes borrar todo el historial de reproducción de vídeos con un solo toque.
+Mantén pulsado un enlace para navegar en la vista previa. Si una extensión tiene una página de configuración, puedes abrirla desde la lista de extensiones instaladas.
 
-Hemos añadido el historial de reproducción de vídeos. Sigue viendo desde donde lo dejaste o abre la página original. Hemos mejorado los títulos de los vídeos y los nombres de los archivos descargados.
-
-Consulta el progreso de las descargas en la pantalla bloqueada y en Dynamic Island. Hemos corregido un fallo que podía cerrar la app al exportar vídeos HLS de gran tamaño a MP4.
-
-Al cambiar de episodio, el episodio actual se pone en pausa de inmediato y el reproductor indica que se está cargando el nuevo.
+Desliza sobre la barra de herramientas inferior para cambiar de pestaña con respuesta háptica. Previsualiza los nuevos iconos de la app antes de aplicarlos. Navegar por los ajustes es más fluido y enviar comentarios es más fácil.

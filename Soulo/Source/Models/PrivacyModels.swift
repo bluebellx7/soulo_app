@@ -179,6 +179,10 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
     /// Only regular browsing may consult persistent web cookies after relaunch.
     var hlsUsesPersistentCookies: Bool?
     var backgroundUsesPersistentCookies: Bool?
+    var startedInPrivateBrowsing: Bool?
+    var originatingPageHost: String?
+    var originatingPageURL: URL?
+    var pendingForegroundMP4: Bool?
 
     init(
         id: UUID,
@@ -195,7 +199,11 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
         transport: Transport = .webKit,
         userScriptPolicy: UserScriptDownloadPolicy? = nil,
         hlsUsesPersistentCookies: Bool? = nil,
-        backgroundUsesPersistentCookies: Bool? = nil
+        backgroundUsesPersistentCookies: Bool? = nil,
+        startedInPrivateBrowsing: Bool? = nil,
+        originatingPageHost: String? = nil,
+        originatingPageURL: URL? = nil,
+        pendingForegroundMP4: Bool? = nil
     ) {
         self.id = id
         self.fileName = fileName
@@ -212,12 +220,16 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
         self.userScriptPolicy = userScriptPolicy
         self.hlsUsesPersistentCookies = hlsUsesPersistentCookies
         self.backgroundUsesPersistentCookies = backgroundUsesPersistentCookies
+        self.startedInPrivateBrowsing = startedInPrivateBrowsing
+        self.originatingPageHost = originatingPageHost
+        self.originatingPageURL = originatingPageURL
+        self.pendingForegroundMP4 = pendingForegroundMP4
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, fileName, sourceURLString, localPath, startedAt, completedAt, status
         case errorMessage, progress, receivedBytes, expectedBytes, transport, userScriptPolicy, hlsUsesPersistentCookies
-        case backgroundUsesPersistentCookies
+        case backgroundUsesPersistentCookies, startedInPrivateBrowsing, originatingPageHost, originatingPageURL, pendingForegroundMP4
     }
 
     init(from decoder: Decoder) throws {
@@ -237,9 +249,23 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
         userScriptPolicy = try container.decodeIfPresent(UserScriptDownloadPolicy.self, forKey: .userScriptPolicy)
         hlsUsesPersistentCookies = try container.decodeIfPresent(Bool.self, forKey: .hlsUsesPersistentCookies)
         backgroundUsesPersistentCookies = try container.decodeIfPresent(Bool.self, forKey: .backgroundUsesPersistentCookies)
+        startedInPrivateBrowsing = try container.decodeIfPresent(Bool.self, forKey: .startedInPrivateBrowsing)
+        originatingPageHost = try container.decodeIfPresent(String.self, forKey: .originatingPageHost)
+        originatingPageURL = try container.decodeIfPresent(URL.self, forKey: .originatingPageURL)
+        pendingForegroundMP4 = try container.decodeIfPresent(Bool.self, forKey: .pendingForegroundMP4)
     }
 
     var localURL: URL {
         URL(fileURLWithPath: localPath)
+    }
+
+    var failedSourcePageURL: URL? {
+        guard status == .failed, startedInPrivateBrowsing == false else { return nil }
+        let resource = WebVideoHistoryEntry.webURL(URL(string: sourceURLString))
+        if let page = WebVideoHistoryEntry.webURL(originatingPageURL), page != resource { return page }
+        // Older streaming records can contain a canonical YouTube watch URL
+        // as their source. Other missing origins cannot be recovered from a file URL.
+        guard transport == .streaming || transport == .hls, let resource else { return nil }
+        return WebResourceMediaService.youtubeCanonicalURL(for: resource)
     }
 }

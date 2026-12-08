@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Dung lượng ứng dụng là chương trình và tài nguyên đã cài, không phải bản tải từ App Store.";
 "App data is the total of the categories below." = "Dữ liệu ứng dụng là tổng các mục bên dưới.";
+
+"First tab" = "Tab đầu tiên";
+"Last tab" = "Tab cuối cùng";
+"Only one tab is open" = "Chỉ có một tab đang mở";
+
+"wallpaper_effects" = "Hiệu ứng ảnh";
+
+"new_tabs_use_home" = "Dùng trang chủ";
+"new_tabs_use_home_description" = "Tab mới dùng bố cục trang chủ. Tắt cài đặt này để tùy chỉnh riêng.";
+
+"wallpaper_vibe_nature" = "Thiên nhiên";
+"wallpaper_vibe_forest" = "Rừng";
+"wallpaper_vibe_ocean" = "Đại dương";
+"wallpaper_vibe_mountains" = "Núi";
+"wallpaper_vibe_sunset" = "Hoàng hôn";
+"wallpaper_vibe_minimal" = "Tối giản";
+
+"tab_swipe_illustrated_hint" = "Vuốt sang trái hoặc phải trên thanh công cụ dưới cùng của trình duyệt để chuyển sang tab liền kề.";
+"wallpaper_hold_illustrated_hint" = "Chạm và giữ hình nền để thêm vào mục yêu thích hoặc xóa.";
+
+"browser_all_tabs" = "Tất cả thẻ";
+"browser_private_tab_switch_warning" = "Chuyển sang duyệt riêng tư sẽ đóng các thẻ đang mở.";
+"browser_toolbar_size" = "Cỡ thanh công cụ";
+"reset_app_scope_description" = "Giao diện, trang chủ, duyệt web, quyền riêng tư, thanh công cụ và biểu tượng ứng dụng.";
+"reset_platform_scope_description" = "Khôi phục nền tảng mặc định và xóa các nền tảng, nhóm bạn đã thêm.";

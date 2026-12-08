@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "La taille de l’app comprend le programme et les ressources installés, pas le téléchargement de l’App Store.";
 "App data is the total of the categories below." = "Les données de l’app totalisent les catégories ci-dessous.";
+
+"First tab" = "Premier onglet";
+"Last tab" = "Dernier onglet";
+"Only one tab is open" = "Un seul onglet est ouvert";
+
+"wallpaper_effects" = "Effets d’image";
+
+"new_tabs_use_home" = "Utiliser la page d’accueil";
+"new_tabs_use_home_description" = "Les nouveaux onglets utilisent la disposition de la page d’accueil. Désactivez cette option pour les personnaliser séparément.";
+
+"wallpaper_vibe_nature" = "Nature";
+"wallpaper_vibe_forest" = "Forêt";
+"wallpaper_vibe_ocean" = "Océan";
+"wallpaper_vibe_mountains" = "Montagnes";
+"wallpaper_vibe_sunset" = "Coucher de soleil";
+"wallpaper_vibe_minimal" = "Minimaliste";
+
+"tab_swipe_illustrated_hint" = "Balayez la barre inférieure du navigateur vers la gauche ou la droite pour passer à l’onglet voisin.";
+"wallpaper_hold_illustrated_hint" = "Appuyez longuement sur un fond d’écran pour l’ajouter aux favoris ou le supprimer.";
+
+"browser_all_tabs" = "Tous les onglets";
+"browser_private_tab_switch_warning" = "Le passage à la navigation privée ferme les onglets ouverts.";
+"browser_toolbar_size" = "Taille de la barre";
+"reset_app_scope_description" = "Apparence, accueil, navigation, confidentialité, barres d’outils et icône.";
+"reset_platform_scope_description" = "Rétablit les plateformes par défaut et retire les plateformes et groupes ajoutés.";

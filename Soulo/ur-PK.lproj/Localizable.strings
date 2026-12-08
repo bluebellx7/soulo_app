@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "پن وہیل کے ساتھ خوبصورت پس منظر کو براؤز کرنے کے لیے Bing روزانہ وال پیپر کو فعال کریں۔";
 "open_external_title" = "بیرونی ایپ کھولیں؟";
 "open_external_failed" = "بیرونی ایپ کھولنے سے قاصر";
-"safari_compatibility_mode" = "سفاری مطابقت موڈ";
+"safari_compatibility_mode" = "Safari موڈ";
 "open_in_default_browser" = "ڈیفالٹ براؤزر میں کھولیں۔";
 "open_external_message" = "یہ لنک ایک اور ایپ کھولے گا۔ کیا آپ جاری رکھنا چاہتے ہیں؟";
 "ai_loading_page" = "AI پلیٹ فارم لوڈ ہو رہا ہے...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "ٹیبز";
 "tab_close" = "ٹیب بند کریں۔";
 "tab_close_others" = "دیگر ٹیبز کو بند کریں۔";
+"tab_pin_one" = "ٹیب پن کریں";
+"tab_unpin_one" = "ٹیب اَن پن کریں";
+"tab_pinned_tabs" = "پن کردہ ٹیبز";
+"tab_unpinned_tabs" = "دیگر ٹیبز";
 "tab_close_all" = "تمام ٹیبز کو بند کریں۔";
 "tab_no_tabs" = "کوئی ٹیبز نہیں۔";
 "tab_duplicate" = "ڈپلیکیٹ ٹیب";
 "tab_open_new" = "نئے ٹیب میں کھولیں۔";
+"tab_open_background" = "پس منظر کے ٹیب میں کھولیں";
 "popup_open_current_tab" = "موجودہ ٹیب میں کھولیں۔";
 "browser_link_opening" = "لنکس کھولیں";
 "browser_link_opening_website" = "ویب سائٹ کے مطابق";
@@ -761,7 +766,9 @@
 "extension_install_success" = "کامیابی سے انسٹال ہو گیا۔";
 "extension_installed_success_desc" = "%@ انسٹال اور فعال ہے۔ اسے لاگو کرنے کے لیے کھلے صفحات دوبارہ لوڈ ہوں گے۔";
 "browser_tabs" = "ٹیبز";
-"web_capture" = "صفحے کا اسکرین شاٹ";
+"web_capture" = "ویب صفحہ محفوظ کریں";
+"web_capture_offline" = "ویب صفحہ آف لائن محفوظ کریں";
+"web_capture_offline_saved" = "محفوظ ہوگیا۔ اسے «%1$@ ← %2$@» میں کھولیں۔\n%3$@";
 "web_capture_viewport" = "موجودہ اسکرین پر قبضہ کریں۔";
 "web_capture_full_page" = "اسکرولنگ پیج کیپچر کریں۔";
 "web_capture_full_page_limit_desc" = "میموری کے استعمال کو محفوظ رکھنے کے لیے سکرولنگ کیپچرز کی زیادہ سے زیادہ اونچائی ہوتی ہے۔ بہت طویل صفحات خود بخود تراشے جاتے ہیں۔";

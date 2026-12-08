@@ -130,10 +130,10 @@ struct HomeToolbarEditor: View {
             .navigationTitle(field.label)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button(LText("cancel")) { headingEditor = nil }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(LText("done")) { finishHeadingEdit(editingHeadingText, for: field) }
                         .accessibilityIdentifier("home-toolbar.heading.done")
                 }
@@ -208,7 +208,8 @@ struct HomeToolbarEditor: View {
                 .padding(.vertical, 8)
                 .allowsHitTesting(false)
                 SearchLandingLayout(viewportHeight: landingHeight,
-                    headingGap: headingGap, detailsGap: detailsGap, searchOffsetRatio: -0.5,
+                    headingGap: headingGap, detailsGap: detailsGap,
+                    searchOffsetRatio: HomeLandingSpacing.searchOffsetRatio(atBottom: searchAtBottom),
                     searchAtBottom: searchAtBottom, centeredDetailsBottomInset: detailsBottomInset) {
                     previewHeading
                         .anchorPreference(key: HomeToolbarContentBounds.self, value: .bounds) { [$0] }
@@ -623,7 +624,7 @@ struct HomeToolbarEditor: View {
 
     private func visibilityGroup(_ heading: String, elements: [HomePageElement], hint: String?,
                                  includesLiveActivity: Bool = false) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 6),
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10),
                             count: dynamicTypeSize.isAccessibilitySize ? 2 : 4)
         return VStack(alignment: .leading, spacing: 4) {
             Text(ToolText.text(heading))
@@ -639,6 +640,7 @@ struct HomeToolbarEditor: View {
                 }
                 if includesLiveActivity { liveActivityControl }
             }
+            .padding(.top, elements.contains(.title) ? 8 : 0)
 
             if let hint {
                 Text(ToolText.text(hint))
@@ -675,16 +677,18 @@ struct HomeToolbarEditor: View {
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(Color.themePrimary)
                         .frame(width: 18, height: 18)
-                        .background(Color.themePrimary.opacity(0.1), in: Circle())
-                        .frame(width: 28, height: 28, alignment: .topLeading)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+                        .overlay { Circle().strokeBorder(Color.themePrimary.opacity(0.22), lineWidth: 1) }
+                        .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(4)
+                .offset(x: -13, y: -13)
                 .accessibilityLabel(field.label)
                 .accessibilityIdentifier("home-toolbar.heading.edit." + field.rawValue)
             }
         }
+        .zIndex(HeadingField(rawValue: element.rawValue) == nil ? 0 : 1)
     }
 
     private func visibilityTileLabel<Symbol: View>(_ label: String, shown: Bool,
@@ -820,7 +824,8 @@ private struct HomePreviewExamples: View {
                         Image(bookmark.icon)
                             .resizable().scaledToFit()
                             .frame(width: HomeLandingSpacing.bookmarkIconSize, height: HomeLandingSpacing.bookmarkIconSize)
-                            .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 5))
+                            .background(.white.opacity(0.92))
+                            .clipShape(RoundedRectangle(cornerRadius: HomeLandingSpacing.bookmarkIconSize * 0.25, style: .continuous))
                             .accessibilityHidden(true)
                     }
                 }

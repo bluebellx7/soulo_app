@@ -11,6 +11,7 @@ import WidgetKit
         let image: ObjectIdentifier?
         let overlay: Double
         let blur: CGFloat
+        let grain: Double
     }
 
     private var updateTask: Task<Void, Never>?
@@ -31,7 +32,7 @@ import WidgetKit
         let colorID = manager.source == .solid ? manager.solidColor(for: appearance) : manager.gradientID(for: appearance)
         let style = Style(source: manager.source, appearance: appearance, colorID: colorID,
                           image: image.map(ObjectIdentifier.init), overlay: manager.imageOverlayEnabled ? manager.imageOverlayOpacity : 0,
-                          blur: manager.imageBlurRadius)
+                          blur: manager.imageBlurRadius, grain: manager.grainAmount)
         guard style != publishedStyle, let url = SouloWidgetWallpaper.fileURL else { return }
         let artwork = WallpaperBackground(isAnimating: false, appearanceOverride: appearance,
                                           reportsAppearance: false, wallpaperManager: manager)

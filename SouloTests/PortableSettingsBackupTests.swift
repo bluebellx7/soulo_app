@@ -66,10 +66,37 @@ final class PortableSettingsBackupTests: XCTestCase {
             let day = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: index + 1, to: initial.createdAt))
             try backups.saveDaily(["home_title": "Auto \(index)"], date: day)
         }
+        let recentDay = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 30, to: initial.createdAt))
+        for index in 1...3 {
+            try backups.save(["home_title": "Same day \(index)"], date: recentDay.addingTimeInterval(Double(index)))
+        }
         let stored = try backups.list()
         XCTAssertTrue(stored.contains { $0.id == initial.id })
         XCTAssertTrue(stored.contains { $0.id == manual.id && $0.isManual == true })
-        XCTAssertEqual(stored.filter { !$0.isInitial && $0.isManual != true }.count, CloudSettingsBackupStore.maximumRecentBackups)
+        let automatic = stored.filter { !$0.isInitial && $0.isManual != true }
+        let titles = try automatic.map { try XCTUnwrap(backups.values(for: $0)["home_title"] as? String) }
+        XCTAssertEqual(automatic.count, 10)
+        XCTAssertEqual(titles, ["Same day 3", "Same day 2", "Same day 1"] + (23...29).reversed().map { "Auto \($0)" })
+    }
+
+    func testOpeningBackupsPrunesOlderRecoveryCopiesFromPreviousVersions() throws {
+        let backups = store()
+        defer { try? FileManager.default.removeItem(at: backups.directory) }
+        let start = Date(timeIntervalSince1970: 0)
+        let initial = try backups.save(["home_title": "Initial"], initial: true, date: start)
+        let manual = try backups.save(["home_title": "Manual"], manual: true, date: start)
+        let data = try CloudSettingsSyncEngine.propertyList(["home_title": "Legacy"])
+        let legacy = try (1...20).map { index in
+            let backup = CloudSettingsBackup(id: UUID(), createdAt: start.addingTimeInterval(Double(index)),
+                                             propertyList: data, isInitial: false)
+            try JSONEncoder().encode(backup)
+                .write(to: backups.directory.appendingPathComponent(backup.id.uuidString + ".json"))
+            return backup
+        }
+
+        let retained = Set(legacy.suffix(10).map(\.id) + [initial.id, manual.id])
+        XCTAssertEqual(Set(try backups.listRetainedBackups().map(\.id)), retained)
+        XCTAssertEqual(Set(try backups.list().map(\.id)), retained)
     }
 
     func testOlderScopePreservesNewSettingsButHonorsExplicitMissingKeys() throws {

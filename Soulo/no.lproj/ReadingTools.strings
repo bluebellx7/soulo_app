@@ -50,8 +50,13 @@
 "media_unavailable" = "Dette mediet kunne ikke spilles av. Sjekk tilkoblingen, påloggingen og medieformatet.";
 "media_rate_unavailable" = "Dette mediet støtter opptil 2× avspilling på denne enheten.";
 "wifi_transfer" = "Wi-Fi overføring";
-"wifi_hint" = "Koble datamaskinen til den samme Wi-Fi og åpne adressen nedenfor. Hold denne siden åpen. Økten utløper etter 15 minutter.";
-"pairing_code" = "Paringskode · gyldig for denne økten";
+"wifi_hint" = "Koble datamaskinen til den samme Wi-Fi og åpne adressen nedenfor.";
+"wifi_session_duration" = "Øktens varighet";
+"pairing_code" = "Paringskode";
+"wifi_random_pairing_code" = "Tilfeldig kode hver gang";
+"wifi_share_album" = "Del bilder";
+"wifi_share_entire_library" = "Del hele bildebiblioteket";
+"wifi_share_library_hint" = "Enheter på samme Wi-Fi kan se godkjente bilder og videoer via overføringsadressen.";
 "start_transfer" = "Start overføringen";
 "wifi_required" = "Koble til Wi-Fi først.";
 "transfer_expired" = "Økten gikk ut. Start på nytt for å få en ny kode.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Mappenavn";
 "favorites_parent" = "Tilbake til overordnet mappe";
 "favorites_remove_folder" = "Vil du slette mappen?";
-"favorites_remove_note" = "Bokmerker og undermapper vil bli flyttet til den overordnede mappen. Ingen bokmerker vil bli slettet.";
+"favorites_remove_note" = "Flytt bokmerker og undermapper ett nivå opp, eller slett dem sammen med denne mappen.";
+"favorites_keep_contents" = "Behold innhold";
+"favorites_delete_contents" = "Slett med innhold";
 "favorites_empty" = "Lagre en side, opprett en mappe eller importer bokmerker fra menyen ovenfor.";
 "favorites_format" = "Importer en HTML bokmerkefil eksportert av Chrome, Edge eller en annen nettleser. Mappestrukturen er bevart. Eksporter bruker det samme HTML-formatet.";
 "favorites_processing" = "Organiserer bokmerker …";
@@ -435,6 +442,7 @@
 "media_player_system" = "System";
 "media_airplay_mirroring_hint" = "Dette formatet kan ikke sendes direkte med systemspilleren. Åpne Control Center, velg Skjermspeiling, og velg deretter TV-en eller Mac-en.";
 "userscript_check_updates" = "Sjekk oppdateringer";
+"extensions_auto_update" = "Oppdater utvidelser automatisk";
 "userscript_update_no_url" = "Ingen oppdateringsadresse er oppgitt. Importer en nyere skriptfil for å oppdatere den.";
 "userscript_update_manual_hint" = "Åpning av Installert sjekker opptil 4 skript per besøk, hvert én gang i døgnet. Pauser ved privat nettlesing, lav strøm eller høy varme. Oppdateringer må gjennomgås.";
 "userscript_update_latest" = "Oppdatert";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Eksporter MP4";
 "video_export_failed" = "Videoen kunne ikke eksporteres som MP4. Originalfilen er beholdt.";
+"video_export_converting" = "Konverterer video";
+"video_export_encoding" = "Koder video";
+"video_export_writing" = "Skriver MP4";
+"video_export_busy" = "Videoen eksporteres. Avbryt eksporten først.";
+"video_export_review" = "Til kontroll";
+"video_export_playable_copy" = "En avspillbar kopi ble lagret. Sjekk lengden og lyden.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Bevegelser med to fingre";
 "gesture_hint" = "Beveg to fingre sidelengs sammen. Hintet følger fingrene; beveg tilbake for å avbryte. Navigering med én finger og knipezoom er fortsatt tilgjengelig.";
 "gesture_swipe_right" = "Sveip til høyre";
+"gesture_address_bar_swipe_up" = "Sveip opp fra adressefeltet";
 "gesture_swipe_left" = "Sveip til venstre";
 "gesture_show_toolbar" = "Vis verktøylinje";
 "gesture_quick_menu" = "Hurtigmeny";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Frostet glass";
 "wallpaper_blur_amount" = "Uskarphetsstyrke";
+"wallpaper_grain_amount" = "Kornstyrke";
 
 "home_quick_search_guide" = "Skriv et søkeord på startsiden, velg en plattform og trykk på Søk på tastaturet.";
 "auto_hide_platform_bar_hint" = "Skjuler linjen på nettsteder som ikke står i «Skjul aldri på», og viser den igjen på nettsteder i listen.";

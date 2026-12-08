@@ -8,10 +8,26 @@ import SwiftUI
 
 @MainActor final class ExtensionLifecycleTests: XCTestCase {
     func testFloccusEdgePackageReadsAndUpdatesSouloBookmarks() async throws {
+        try await verifyFloccusBookmarks(
+            packageName: "floccus-edge-qa.crx",
+            storeURL: "https://microsoftedge.microsoft.com/addons/detail/floccus-bookmarks-sync/gjkddcofhiifldbllobcamllmanombji",
+            identifier: "gjkddcofhiifldbllobcamllmanombji"
+        )
+    }
+
+    func testFloccusChromePackageReadsAndUpdatesSouloBookmarks() async throws {
+        try await verifyFloccusBookmarks(
+            packageName: "floccus-chrome-qa.crx",
+            storeURL: "https://chromewebstore.google.com/detail/floccus-bookmarks-sync/fnaicdffflnofjppbagibeoednhnbjhg",
+            identifier: "fnaicdffflnofjppbagibeoednhnbjhg"
+        )
+    }
+
+    private func verifyFloccusBookmarks(packageName: String, storeURL: String, identifier: String) async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let package = documents.appendingPathComponent("floccus-edge-qa.crx")
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: package.path), "Original Microsoft Edge package")
+        let package = documents.appendingPathComponent(packageName)
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: package.path), "Original store package")
         let library = try LibraryStore(inMemory: true)
         let previousContext = BrowserIntentLibrary.shared.context
         BrowserIntentLibrary.shared.context = library.mainContext
@@ -25,9 +41,9 @@ import SwiftUI
         let bookmark = BookmarkRecord(title: "Existing Soulo bookmark", urlString: "https://example.org/existing")
         library.mainContext.insert(bookmark)
         try library.mainContext.save()
-        let source = try XCTUnwrap(URL(string: "https://microsoftedge.microsoft.com/addons/detail/floccus-bookmarks-sync/gjkddcofhiifldbllobcamllmanombji"))
+        let source = try XCTUnwrap(URL(string: storeURL))
         let preview = try await service.previewWebExtension(from: package, sourceURL: source,
-                                                            verifiedStoreIdentifier: "gjkddcofhiifldbllobcamllmanombji")
+                                                            verifiedStoreIdentifier: identifier)
         defer { service.discardWebExtensionPreview(preview) }
         let record = try await service.installWebExtension(preview, access: preview.access)
         XCTAssertEqual(record.name, "floccus bookmarks sync")
@@ -73,8 +89,8 @@ import SwiftUI
         XCTAssertEqual(details["folder"] as? Bool, true)
         XCTAssertEqual(details["title"] as? String, "Renamed bookmark")
         XCTAssertEqual(details["identity"] as? String, "function")
-        XCTAssertEqual(details["redirect"] as? String, "https://gjkddcofhiifldbllobcamllmanombji.chromiumapp.org/")
-        XCTAssertEqual(details["identityPath"] as? String, "https://gjkddcofhiifldbllobcamllmanombji.chromiumapp.org/oauth/return")
+        XCTAssertEqual(details["redirect"] as? String, "https://\(identifier).chromiumapp.org/")
+        XCTAssertEqual(details["identityPath"] as? String, "https://\(identifier).chromiumapp.org/oauth/return")
         let rejectedRedirect = try await peer.callAsyncJavaScript("""
         try {
           await browser.identity.launchWebAuthFlow({interactive:true,
@@ -2065,6 +2081,105 @@ import SwiftUI
         try await exerciseFastStreamRealPackage(forceManaged:false,includeLive:true)
     }
 
+    func testFastStreamOnMTYYReportedEpisode() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_MTY_FASTSTREAM"] == "1",
+                          "Opt-in live FastStream check for the reported episode")
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let package = documents.appendingPathComponent("faststream-compatibility-qa.crx")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: package.path), "Requires the original FastStream package")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = UserDefaults.standard
+        let privacy = defaults.object(forKey: "is_incognito")
+        defaults.set(false, forKey: "is_incognito")
+        defer { defaults.set(privacy, forKey: "is_incognito") }
+        let service = BrowserExtensionService(extensionRoot: root)
+        let runtime = NativeWebExtensionRuntime.shared
+        let storageKey = "faststream-mtyy-qa-" + UUID().uuidString
+        let manager = TabManager(storageKey: storageKey)
+        runtime.attach(tabManager: manager)
+        defer {
+            for tab in manager.tabs { tab.webViewModel.releaseWebViewRuntime() }
+            defaults.removeObject(forKey: storageKey)
+        }
+        let preview = try await service.previewWebExtension(from: package)
+        defer { service.discardWebExtensionPreview(preview) }
+        let record = try await service.installWebExtension(preview, access: preview.access)
+        defer { service.deleteWebExtension(record.id) }
+        let hook = try XCTUnwrap(runtime.controller.extensionContexts.first { $0.uniqueIdentifier == record.id.uuidString })
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+        let dataStoreID = UUID()
+        let dataStore = WKWebsiteDataStore(forIdentifier: dataStoreID)
+        defer {
+            Task { try? await WKWebsiteDataStore.remove(forIdentifier: dataStoreID) }
+        }
+
+        // Reopen the playable line in a new tab with the same website data
+        // store. WebKit may satisfy its media requests from the warmed cache.
+        for (attempt, line) in [4, 1, 1].enumerated() {
+            let page = try XCTUnwrap(URL(string: "https://www.mtyy5.com/vodplay/189491-\(line)-1.html"))
+            let tab = manager.createTab()
+            let model = tab.webViewModel
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = dataStore
+            configuration.webExtensionController = runtime.controller
+            configuration.allowsInlineMediaPlayback = true
+            configuration.mediaTypesRequiringUserActionForPlayback = []
+            let mediaProbe = ExtensionFrameMediaProbe()
+            configuration.userContentController.add(mediaProbe, name: "qaExtensionFrame")
+            configuration.userContentController.addUserScript(WKUserScript(source: ExtensionFrameMediaProbe.source,
+                injectionTime: .atDocumentStart, forMainFrameOnly: false))
+            defer { configuration.userContentController.removeScriptMessageHandler(forName: "qaExtensionFrame") }
+            let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: configuration)
+            model.webView = browser
+            window.rootViewController = UIHostingController(rootView: WebViewRepresentable(viewModel: model).frame(width: 390, height: 700))
+            defer { model.releaseWebViewRuntime() }
+            model.loadURL(page)
+            for _ in 0..<80 where browser.url != page || browser.isLoading {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            for _ in 0..<40 {
+                if line != 1 || mediaProbe.frame != nil { break }
+                let frames = model.mediaFrameInfos
+                var buffered = false
+                for frame in frames {
+                    if (try? await browser.evaluateCompatibleJavaScript(
+                        "Array.from(document.querySelectorAll('video')).some(v=>v.readyState>=2)",
+                        in: frame, contentWorld: .page)) as? Bool == true {
+                        buffered = true
+                        break
+                    }
+                }
+                if buffered { break }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            if mediaProbe.frame == nil {
+                manager.switchToTab(id: tab.id)
+                runtime.activate(browser)
+                XCTAssertTrue(runtime.performAction(id: record.id))
+            }
+            for _ in 0..<120 {
+                if (mediaProbe.latest["readyState"] as? Int ?? 0) >= 2 { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let source = (mediaProbe.latest["source"] as? String).flatMap { URL(string: $0)?.host } ?? ""
+            let ready = mediaProbe.latest["readyState"] as? Int ?? 0
+            let owned = manager.tabs.compactMap { $0.webViewModel.currentURL }
+                .filter { $0.scheme == hook.baseURL.scheme }.map(\.lastPathComponent)
+            let badge = runtime.actionPresentation(id: record.id)?.badgeText ?? ""
+            print("MTYY_FASTSTREAM|attempt=\(attempt + 1)|line=\(line)|extensionPlayer=\(mediaProbe.frame != nil)|sourceHost=\(source)|ready=\(ready)|badge=\(badge)|pages=\(owned)")
+            if line == 1 {
+                XCTAssertNotNil(mediaProbe.frame, "The playable line must activate the actual extension player")
+                XCTAssertGreaterThanOrEqual(ready, 2, "The playable line must buffer in FastStream")
+            }
+        }
+    }
+
     func testFastStreamUsesNativeManagedMediaSourceWhenMediaSourceIsUnavailable() async throws {
         try await exerciseFastStreamRealPackage(forceManaged:true,includeLive:false)
     }
@@ -2867,6 +2982,52 @@ import SwiftUI
         await Task.yield(); task.cancel()
         do { try await task.value; XCTFail("Cancellation must settle startup") } catch { XCTAssertTrue(error is CancellationError) }
         completion?(nil)
+    }
+
+    func testRapidPopupReplacementOnlyCreatesTheLatestExtensionView() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let presenter = UIViewController()
+        window.rootViewController = presenter
+        window.makeKeyAndVisible()
+        defer {
+            WebExtensionPopupPresenter.dismissCurrentPopup {}
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+
+        let firstShown = expectation(description: "First popup shown")
+        WebExtensionPopupPresenter.present(UIViewController(), ownerID: UUID()) { error in
+            XCTAssertNil(error)
+            firstShown.fulfill()
+        }
+        await fulfillment(of: [firstShown], timeout: 5)
+        let firstHost = try XCTUnwrap(presenter.presentedViewController)
+
+        var creations: [String] = []
+        func makePopup(_ name: String) -> UIViewController {
+            creations.append(name)
+            XCTAssertNil(firstHost.presentingViewController)
+            let view = UIViewController()
+            view.title = name
+            return view
+        }
+
+        let superseded = expectation(description: "Superseded popup completed")
+        let lastShown = expectation(description: "Latest popup shown")
+        WebExtensionPopupPresenter.present(makePopup("second"), ownerID: UUID()) { error in
+            XCTAssertNotNil(error)
+            superseded.fulfill()
+        }
+        WebExtensionPopupPresenter.present(makePopup("third"), ownerID: UUID(), title: "third") { error in
+            XCTAssertNil(error)
+            lastShown.fulfill()
+        }
+        await fulfillment(of: [superseded, lastShown], timeout: 5)
+        XCTAssertEqual(creations, ["third"])
+        XCTAssertEqual((presenter.presentedViewController as? UINavigationController)?.topViewController?.title, "third")
     }
 
     func testPopupHasCloseControlAndDisablingOnlyDismissesItsOwnPopup() async throws {

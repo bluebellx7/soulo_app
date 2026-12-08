@@ -50,8 +50,13 @@
 "media_unavailable" = "Bu medya oynatılamadı. Bağlantıyı, oturum açmayı ve medya biçimini kontrol edin.";
 "media_rate_unavailable" = "Bu medya, bu cihazda 2x'e kadar oynatmayı destekler.";
 "wifi_transfer" = "Wi-Fi aktarma";
-"wifi_hint" = "Bilgisayarınızı aynı Wi-Fi'ye bağlayın ve aşağıdaki adresi açın. Bu sayfayı açık tutun. Oturum 15 dakika sonra sona erer.";
-"pairing_code" = "Eşleştirme kodu · bu oturum için geçerli";
+"wifi_hint" = "Bilgisayarınızı aynı Wi-Fi'ye bağlayın ve aşağıdaki adresi açın.";
+"wifi_session_duration" = "Oturum süresi";
+"pairing_code" = "Eşleştirme kodu";
+"wifi_random_pairing_code" = "Her seferinde rastgele kod";
+"wifi_share_album" = "Fotoğrafları paylaş";
+"wifi_share_entire_library" = "Tüm fotoğraf arşivini paylaş";
+"wifi_share_library_hint" = "Aynı Wi-Fi ağındaki cihazlar aktarım adresi üzerinden izin verilen fotoğraf ve videoları görebilir.";
 "start_transfer" = "Aktarımı başlat";
 "wifi_required" = "Önce Wi-Fi'ye bağlanın.";
 "transfer_expired" = "Oturumun süresi doldu. Yeni bir kod almak için yeniden başlayın.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Klasör adı";
 "favorites_parent" = "Ana Klasöre Geri Dön";
 "favorites_remove_folder" = "Klasör Silinsin mi?";
-"favorites_remove_note" = "Yer işaretleri ve alt klasörler ana klasöre taşınacaktır. Hiçbir yer işareti silinmeyecek.";
+"favorites_remove_note" = "Yer işaretlerini ve alt klasörleri bir üst düzeye taşıyın veya bu klasörle birlikte silin.";
+"favorites_keep_contents" = "İçeriği Tut";
+"favorites_delete_contents" = "İçeriğiyle Sil";
 "favorites_empty" = "Yukarıdaki menüden bir sayfayı kaydedin, bir klasör oluşturun veya yer işaretlerini içe aktarın.";
 "favorites_format" = "Chrome, Edge veya başka bir tarayıcı tarafından dışa aktarılan yer işaretleri HTML dosyasını içe aktarın. Klasör yapısı korunur. Dışa aktarma işlemleri aynı HTML biçimini kullanır.";
 "favorites_processing" = "Yer işaretleri düzenleniyor…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Bu format doğrudan sistem oynatıcısıyla gönderilemez. Control Center uygulamasını açın, Ekran Aynalama'yı seçin, ardından TV'nizi veya Mac'inizi seçin.";
 "userscript_check_updates" = "Güncellemeleri Kontrol Et";
+"extensions_auto_update" = "Uzantıları otomatik güncelle";
 "userscript_update_no_url" = "Güncelleme adresi sağlanmadı. Güncellemek için daha yeni bir komut dosyasını içe aktarın.";
 "userscript_update_manual_hint" = "Yüklüler açıldığında ziyaret başına en çok 4 betik, her biri 24 saatte bir denetlenir. Gizli tarama, düşük güç veya yüksek sıcaklıkta duraklar. Güncellemeler inceleme gerektirir.";
 "userscript_update_latest" = "güncel";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "MP4 dışa aktar";
 "video_export_failed" = "Bu video MP4 olarak dışa aktarılamadı. Orijinal dosya korundu.";
+"video_export_converting" = "Video dönüştürülüyor";
+"video_export_encoding" = "Video kodlanıyor";
+"video_export_writing" = "MP4 yazılıyor";
+"video_export_busy" = "Video dışa aktarılıyor. Önce dışa aktarmayı iptal edin.";
+"video_export_review" = "Kontrol gerekli";
+"video_export_playable_copy" = "Oynatılabilir bir kopya kaydedildi. Süreyi ve sesi kontrol edin.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "İki Parmak Hareketleri";
 "gesture_hint" = "İki parmağı birlikte yana hareket ettirin. İpucu parmakları izler; iptal etmek için geri kaydırın. Tek parmakla gezinme ve sıkıştırarak yakınlaştırma kullanılabilir.";
 "gesture_swipe_right" = "Sağa Kaydır";
+"gesture_address_bar_swipe_up" = "Adres çubuğundan yukarı kaydır";
 "gesture_swipe_left" = "Sola Kaydır";
 "gesture_show_toolbar" = "Araç Çubuğunu Göster";
 "gesture_quick_menu" = "Hızlı Menü";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Buzlu Cam";
 "wallpaper_blur_amount" = "Bulanıklık Gücü";
+"wallpaper_grain_amount" = "Gren yoğunluğu";
 
 "home_quick_search_guide" = "Ana ekranda bir anahtar kelime girin, bir platform seçin ve klavyedeki Ara düğmesine dokunun.";
 "auto_hide_platform_bar_hint" = "“Gizlenmeyecek siteler” listesinde olmayan sitelerde çubuğu gizler, listedeki sitelerde yeniden gösterir.";

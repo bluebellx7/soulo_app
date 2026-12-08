@@ -162,6 +162,34 @@ struct SearchHistoryService {
         return item.timestamp >= referenceDate.addingTimeInterval(-browsingHistoryLifetime)
     }
 
+    struct DisplayPage {
+        var hasHistory = false
+        var hasMore = false
+        var entries: [SearchHistoryRecord] = []
+    }
+
+    /// The input is newest first. Deduplicate before matching the query so an
+    /// older title or spelling cannot bring back a superseded entry.
+    static func displayPage(
+        in history: some Sequence<SearchHistoryRecord>,
+        limit: Int,
+        referenceDate: Date,
+        matching includes: (SearchHistoryRecord) -> Bool
+    ) -> DisplayPage {
+        var page = DisplayPage()
+        var seen = Set<EntryIdentity>()
+        for item in history where isVisibleInHistory(item, referenceDate: referenceDate) {
+            page.hasHistory = true
+            guard seen.insert(identity(of: item)).inserted, includes(item) else { continue }
+            if page.entries.count == limit {
+                page.hasMore = true
+                break
+            }
+            page.entries.append(item)
+        }
+        return page
+    }
+
     enum EntryIdentity: Hashable {
         case page(String)
         case search(String, UUID?)

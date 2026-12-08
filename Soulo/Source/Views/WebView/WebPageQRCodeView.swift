@@ -107,18 +107,22 @@ struct WebPageQRCodeView: View {
                             .font(.footnote).foregroundStyle(.red)
                             .accessibilityIdentifier("pageQR.error")
                     }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { saveButton; copyButton; shareButton }
-                        VStack(spacing: 10) { saveButton; copyButton; shareButton }
-                    }
                 }
                 .frame(maxWidth: 440).padding(20).frame(maxWidth: .infinity)
             }
             .background(Color(uiColor: .systemGroupedBackground))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                AdaptiveActionRow(spacing: 8) {
+                    saveButton
+                    copyButton
+                    shareButton
+                }
+                .pageActionFooter()
+            }
             .navigationTitle(ToolText.text("page_qr_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) { dismiss() }.disabled(saving)
                 }
             }
@@ -160,15 +164,13 @@ struct WebPageQRCodeView: View {
                 } catch { self.error = error.localizedDescription }
             }
         } label: {
-            VStack(spacing: 7) {
-                if saving { ProgressView().frame(height: 22) }
-                else { Image(systemName: saved ? "checkmark" : "square.and.arrow.down").font(.system(size: 21)) }
+            HStack(spacing: 6) {
+                if saving { ProgressView().controlSize(.small) }
+                else { Image(systemName: saved ? "checkmark" : "square.and.arrow.down") }
                 Text(saved ? ToolText.text("page_qr_saved_short") : LanguageManager.shared.localizedString("save"))
-                    .font(.subheadline.weight(.medium))
             }
-            .frame(maxWidth: .infinity, minHeight: 52)
         }
-        .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 14))
+        .buttonStyle(CompactActionButtonStyle(fillsHeight: true))
         .disabled(image == nil || saving || saved)
         .accessibilityIdentifier("pageQR.save")
         .accessibilityLabel(saved ? ToolText.text("page_qr_saved") : LanguageManager.shared.localizedString("save_to_photos"))
@@ -181,27 +183,19 @@ struct WebPageQRCodeView: View {
             copied = true
             HapticsManager.success()
         } label: {
-            actionLabel(copied ? ToolText.text("copied") : ToolText.text("page_qr_copy_image"),
-                        symbol: copied ? "checkmark" : "doc.on.doc")
+            Label(copied ? ToolText.text("copied") : ToolText.text("page_qr_copy_image"),
+                  systemImage: copied ? "checkmark" : "doc.on.doc")
         }
-        .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 14))
+        .buttonStyle(CompactActionButtonStyle(fillsHeight: true))
         .disabled(image == nil || saving)
         .accessibilityIdentifier("pageQR.copy")
     }
 
-    private func actionLabel(_ title: String, symbol: String) -> some View {
-        VStack(spacing: 7) {
-            Image(systemName: symbol).font(.system(size: 21))
-            Text(title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, minHeight: 52)
-    }
-
     private var shareButton: some View {
         Button { showShare = true } label: {
-            actionLabel(ToolText.text("share"), symbol: "square.and.arrow.up")
+            Label(ToolText.text("share"), systemImage: "square.and.arrow.up")
         }
-        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 14))
+        .buttonStyle(CompactActionButtonStyle(prominent: true, fillsHeight: true))
         .disabled(image == nil || saving)
         .accessibilityIdentifier("pageQR.share")
     }

@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Povoľte dennú tapetu Bing na prehliadanie krásnych pozadí pomocou veterníka.";
 "open_external_title" = "Otvoriť externú aplikáciu?";
 "open_external_failed" = "Nie je možné otvoriť externú aplikáciu";
-"safari_compatibility_mode" = "Režim kompatibility Safari";
+"safari_compatibility_mode" = "Režim Safari";
 "open_in_default_browser" = "Otvoriť v predvolenom prehliadači";
 "open_external_message" = "Tento odkaz otvorí ďalšiu aplikáciu. Chcete pokračovať?";
 "ai_loading_page" = "Načítava sa platforma AI...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Karty";
 "tab_close" = "Zavrieť kartu";
 "tab_close_others" = "Zatvorte ďalšie karty";
+"tab_pin_one" = "Pripnúť kartu";
+"tab_unpin_one" = "Odopnúť kartu";
+"tab_pinned_tabs" = "Pripnuté karty";
+"tab_unpinned_tabs" = "Ostatné karty";
 "tab_close_all" = "Zatvorte všetky karty";
 "tab_no_tabs" = "Žiadne karty";
 "tab_duplicate" = "Duplikovať kartu";
 "tab_open_new" = "Otvoriť na novej karte";
+"tab_open_background" = "Otvoriť na karte na pozadí";
 "popup_open_current_tab" = "Otvoriť na aktuálnej karte";
 "browser_link_opening" = "Otváranie odkazov";
 "browser_link_opening_website" = "Podľa webu";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Úspešne nainštalované";
 "extension_installed_success_desc" = "%@ je nainštalovaný a povolený. Otvorené stránky sa znova načítajú, aby sa použilo.";
 "browser_tabs" = "Karty";
-"web_capture" = "Zachytiť stránku";
+"web_capture" = "Uložiť webovú stránku";
+"web_capture_offline" = "Uložiť stránku na použitie offline";
+"web_capture_offline_saved" = "Uložené. Otvorte stránku v časti „%1$@ → %2$@“.\n%3$@";
 "web_capture_viewport" = "Zachytiť aktuálnu obrazovku";
 "web_capture_full_page" = "Zachytiť rolovaciu stránku";
 "web_capture_full_page_limit_desc" = "Rolovacie snímky majú maximálnu výšku, aby bolo používanie pamäte bezpečné. Veľmi dlhé strany sú automaticky orezané.";

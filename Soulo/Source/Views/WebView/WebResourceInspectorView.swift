@@ -1692,7 +1692,7 @@ struct WebResourceMediaPlayerView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     mediaActions
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(LanguageManager.shared.localizedString("done")) { episodeTask?.cancel(); dismiss() }
                         .accessibilityIdentifier("media.web.close")
                 }
@@ -1768,10 +1768,12 @@ struct WebResourceMediaPlayerView: View {
             }
             .sheet(item: Binding(get: { resource.kind == .video && !embedded ? selectedDownloadedItem : nil }, set: { selectedDownloadedItem = $0 })) { item in
                 NavigationStack {
-                    DownloadManagerContentView(highlightedItemID: item.id)
+                    DownloadManagerContentView(highlightedItemID: item.id, onCloseForSourcePage: { [download = $selectedDownloadedItem] in
+                        download.wrappedValue = nil
+                    })
                         .navigationTitle(LanguageManager.shared.localizedString("downloads"))
                         .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
+                            ToolbarItem(placement: .navigationBarLeading) {
                                 Button(ToolText.text("done")) { selectedDownloadedItem = nil }
                             }
                         }
@@ -1894,7 +1896,8 @@ struct WebResourceMediaPlayerView: View {
                 selectedEpisodeID = episode.id
                 downloadedPlaybackURL = nil; playbackError = ""
                 storePlaybackContext()
-                if MediaSession.shared.soulo == nil {
+                if MediaSession.shared.soulo == nil
+                    || (VideoPlaybackPreferences.skipsHLSAds() && HLSPlaybackBridge.adInspection(for: asset) != nil) {
                     MediaSession.shared.open(url: media.url, title: media.title,
                         pageURL: media.sourcePageURL ?? episode.url, asset: asset, webView: sourceWebView,
                         downloadSource: sourceForPlayback(asset: asset, pageURL: media.sourcePageURL ?? episode.url), startAt: 0)
@@ -1981,7 +1984,7 @@ struct WebResourceMediaPlayerView: View {
         let resolvedPage = refreshedPlayback != nil ? currentResource.sourcePageURL ?? pageURL : pageURL
         let source = sourceForPlayback(asset: asset, pageURL: resolvedPage)
         startsInAdFilteringPlayer = currentResource.kind == .video && VideoPlaybackPreferences.skipsHLSAds()
-            && HLSPlaybackBridge.adTimeline(for: asset) != nil
+            && HLSPlaybackBridge.adInspection(for: asset) != nil
         if startsInAdFilteringPlayer {
             // Web playback normally starts in the compatibility decoder, which
             // does not receive AVPlayer's ad boundary callbacks.

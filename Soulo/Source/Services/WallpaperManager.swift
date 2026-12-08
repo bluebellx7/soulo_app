@@ -74,6 +74,16 @@ class WallpaperManager: ObservableObject {
     private static func boundedBlurAmount(_ amount: Double) -> Double {
         amount.isFinite ? min(1, max(0, amount)) : 0.35
     }
+    @Published var grainAmount: Double {
+        didSet {
+            let bounded = Self.boundedGrainAmount(grainAmount)
+            if bounded != grainAmount { grainAmount = bounded }
+            UserDefaults.standard.set(bounded, forKey: "wallpaper_grain_amount")
+        }
+    }
+    private static func boundedGrainAmount(_ amount: Double) -> Double {
+        amount.isFinite ? min(1, max(0, amount)) : 0
+    }
     var showsWallpaperOverlay: Bool {
         source == .gradient || imageOverlayOpacity > 0
     }
@@ -86,7 +96,7 @@ class WallpaperManager: ObservableObject {
         didSet { UserDefaults.standard.set(searchTopic, forKey: "wallpaper_topic") }
     }
     @Published var vibeTags: [String] = [] {
-        didSet { UserDefaults.standard.set(vibeTags, forKey: "wallpaper_vibe_tags") }
+        didSet { BrowserInitialPreferences.saveWallpaperVibeTags(vibeTags, in: .standard) }
     }
     @Published var autoRefreshInterval: WallpaperRefreshInterval {
         didSet {
@@ -213,6 +223,7 @@ class WallpaperManager: ObservableObject {
             ? WallpaperContrast.defaultImageOverlayAmount : defaults.double(forKey: "wallpaper_image_overlay_amount"))
         self.imageBlurEnabled = defaults.bool(forKey: "wallpaper_image_blur")
         self.imageBlurAmount = Self.boundedBlurAmount(defaults.object(forKey: "wallpaper_image_blur_amount") == nil ? 0.35 : defaults.double(forKey: "wallpaper_image_blur_amount"))
+        self.grainAmount = Self.boundedGrainAmount(defaults.double(forKey: "wallpaper_grain_amount"))
         self.searchTopic = BrowserInitialPreferences.wallpaperTopic(in: .standard)
         self.vibeTags = BrowserInitialPreferences.wallpaperVibeTags(in: .standard)
         let savedInterval = UserDefaults.standard.object(forKey: "wallpaper_refresh_interval") as? Int
@@ -267,6 +278,8 @@ class WallpaperManager: ObservableObject {
         let nextBlurAmount = Self.boundedBlurAmount(defaults.object(forKey: "wallpaper_image_blur_amount") == nil ? 0.35 : defaults.double(forKey: "wallpaper_image_blur_amount"))
         if imageBlurEnabled != nextBlur { imageBlurEnabled = nextBlur }
         if imageBlurAmount != nextBlurAmount { imageBlurAmount = nextBlurAmount }
+        let nextGrainAmount = Self.boundedGrainAmount(defaults.double(forKey: "wallpaper_grain_amount"))
+        if grainAmount != nextGrainAmount { grainAmount = nextGrainAmount }
         let nextPresets = Self.readAppearancePresets()
         if appearancePresets != nextPresets { appearancePresets = nextPresets }
         if searchTopic != nextTopic { searchTopic = nextTopic }

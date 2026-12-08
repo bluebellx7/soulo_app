@@ -16,6 +16,7 @@ Păstrează paginile în mai multe file și folosește căutarea vocală, istori
 • Reclame și confidențialitate: filtrează reclame, abonează-te la reguli externe și marchează reclame pentru ascundere. Gestionează filtrele și protecția împotriva urmăririi pentru fiecare site. Navigarea privată nu salvează istoricul.
 • Audio și video: viteză, repetare, miniplayer flotant, imagine în imagine, redare în fundal și AirPlay. Salvează cadre, oglindește imaginea și ține apăsat pentru accelerare temporară.
 • Fișiere: găsește imagini, audio, videoclipuri și documente în pagini și salvează imagini în lot. Listă sau grilă de coperte, redenumire, import din Poze și transfer Wi-Fi.
+• Transfer prin Wi-Fi: din browserul unui computer din aceeași rețea, încarcă fișiere și dosare, descarcă selecția ca ZIP și consultă marcajele și fotografiile partajate.
 • Arhive: extrage ZIP, RAR și 7z. Creează ZIP și 7z cu protecție opțională prin parolă.
 • Lectură: TXT, PDF, EPUB și cărți MOBI, AZW, AZW3 compatibile fără DRM. Ajustează fontul, mărimea, spațierea și fundalul. Cărțile cu aspect adaptabil permit afișare în chineză simplificată sau tradițională. Modul de lectură extrage articolul și permite continuarea pe pagina următoare.
 • Scripturi și extensii: importă, editează și rulează scripturi JavaScript. WebExtensions compatibile necesită iOS 18.4 sau ulterior; funcțiile acceptate diferă în funcție de extensie.

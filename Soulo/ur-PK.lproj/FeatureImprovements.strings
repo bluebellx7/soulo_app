@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ایپ کا سائز انسٹال شدہ پروگرام اور وسائل کا ہے، App Store ڈاؤن لوڈ کا نہیں۔";
 "App data is the total of the categories below." = "ایپ ڈیٹا نیچے دی گئی اقسام کا مجموعہ ہے۔";
+
+"First tab" = "پہلا ٹیب";
+"Last tab" = "آخری ٹیب";
+"Only one tab is open" = "صرف ایک ٹیب کھلا ہے";
+
+"wallpaper_effects" = "تصویری اثرات";
+
+"new_tabs_use_home" = "ہوم پیج استعمال کریں";
+"new_tabs_use_home_description" = "نئے ٹیبز میں ہوم پیج کی ترتیب دکھائی دے گی۔ علیحدہ ترتیب دینے کے لیے یہ اختیار بند کریں۔";
+
+"wallpaper_vibe_nature" = "قدرت";
+"wallpaper_vibe_forest" = "جنگل";
+"wallpaper_vibe_ocean" = "سمندر";
+"wallpaper_vibe_mountains" = "پہاڑ";
+"wallpaper_vibe_sunset" = "غروب آفتاب";
+"wallpaper_vibe_minimal" = "سادگی";
+
+"tab_swipe_illustrated_hint" = "ساتھ والے ٹیب پر جانے کے لیے براؤزر کی نیچے والی ٹول بار پر بائیں یا دائیں سوائپ کریں۔";
+"wallpaper_hold_illustrated_hint" = "وال پیپر کو پسندیدہ میں شامل کرنے یا حذف کرنے کے لیے اسے دبا کر رکھیں۔";
+
+"browser_all_tabs" = "تمام ٹیبز";
+"browser_private_tab_switch_warning" = "نجی براؤزنگ پر جانے سے کھلے ٹیبز بند ہو جائیں گے۔";
+"browser_toolbar_size" = "ٹول بار کا سائز";
+"reset_app_scope_description" = "ظاہری شکل، ہوم، براؤزنگ، رازداری، ٹول بار اور ایپ آئیکن۔";
+"reset_platform_scope_description" = "ڈیفالٹ پلیٹ فارم بحال ہوں گے اور آپ کے شامل کردہ پلیٹ فارم اور گروپ ہٹ جائیں گے۔";

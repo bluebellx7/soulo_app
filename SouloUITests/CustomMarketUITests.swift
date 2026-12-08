@@ -60,8 +60,7 @@ final class CustomMarketUITests: XCTestCase {
     }
 
     private func openCustomization(_ app: XCUIApplication) {
-        let settings = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@",
-            "home.toolbar.0", "Settings")).firstMatch
+        let settings = app.buttons["home.toolbar.0"]
         XCTAssertTrue(settings.waitForExistence(timeout: 15), app.debugDescription)
         settings.tap()
         let entry = app.buttons["settings.customization"]

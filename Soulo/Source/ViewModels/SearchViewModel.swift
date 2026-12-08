@@ -408,9 +408,9 @@ class SearchViewModel: ObservableObject {
         return true
     }
 
-    func clearSearch() {
+    func clearSearch(keepBrowsing: Bool = false) {
         searchText = ""
-        isSearching = false
+        if !keepBrowsing { isSearching = false }
         currentKeyword = ""
         isSelectionSearch = false
         // F6: End Live Activity

@@ -31,3 +31,19 @@
 | 优酷、腾讯视频 | 页面主要引导打开 App 或小程序，未暴露可用媒体地址 |
 
 本轮没有完成真机 HLS 离线下载验证，也不能据此承诺上述网站的视频均可下载。带登录权限、短期签名、分段传输或 DRM 的资源需要分别验证；过期 CDN 地址不能作为下载能力回归的证据。
+
+## 麦田影院《书卷一梦》第 1 集（2026-12-07）
+
+第 4 线路的网页及播放清单返回 HTTP 200。网页播放器反复请求同一个分片，重定向后的 CDN 返回 HTTP 404。在该页面发起下载时，Soulo 会尝试站点列出的同一集 HLS 线路，并在同一条下载记录中从替代线路重新下载分片。启用这项恢复需要 Soulo 保持前台且原网页仍然打开。[第 4 线路](https://www.mtyy5.com/vodplay/189491-4-1.html)
+
+iOS 27.2 模拟器从第 4 线路启动，成功换线并保存 634,279,905 字节的 HLS。清单包含 695 个分片，时长 2,780.36 秒。独立解码验证了第 1、348、695 个分片的 H.264 视频和 AAC 音频。自动 MP4 封装失败后保留了完整 HLS，单独的 MP4 验证在整集导出期间超时。[第 1 线路](https://www.mtyy5.com/vodplay/189491-1-1.html)
+
+FastStream 1.3.78 在第 4 线路显示已启用，但它没有将无常规 m3u8 扩展名的清单请求登记成视频源。首次排查时，第 1 线路在独立网站数据存储中能接管播放器并缓冲视频，复用已有网站缓存时观察到了已启用但未接管，刷新和再次启停的测试也未通过。[第 4 线路](https://www.mtyy5.com/vodplay/189491-4-1.html)
+
+可离线运行 `DownloadPlaybackTests/testHLSMissingRedirectedSegmentPreservesSourceHTTPStatus` 和 `DownloadPlaybackTests/testMTYYAlternateSourcesOnlyUseSiteLinksForTheSameEpisode`。设定 `TEST_RUNNER_SOULO_LIVE_MTY_RECOVERY=1` 可用 `DownloadPlaybackTests/testLiveMTYYUnavailableLineRecoversInSameDownload` 复测实际换线，收到替代线路分片后测试会取消下载。
+
+设定 `TEST_RUNNER_SOULO_LIVE_MTY_FASTSTREAM=1`，在模拟器的 Soulo 文稿目录放入 `faststream-compatibility-qa.crx`，可用 `ExtensionLifecycleTests/testFastStreamOnMTYYReportedEpisode` 复测第 1 线路在独立网站数据存储中的接管。
+
+本轮复查确认第 1 线路在清单标记的分段边界切换了画面尺寸和 AAC 采样率。直接封装检测到格式变化时，Soulo 先保存 HLS，再用现有的前台转换队列处理。只有校验完整时长、轨道和抽样画面通过后才替换下载文件。混合格式的回归样本验证了自动转换，原站跨越两次格式边界的三个分片也成功导出为 MP4。整集的重新编码时长尚未实测。
+
+FastStream 在缓存里找到当前播放器的媒体来源时，会在站点和媒体地址均已授权的情况下补报给扩展。第 1 线路首次打开和复用网站数据后再次打开均成功接管。第 4 线路的上游分片仍返回 404。

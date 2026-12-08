@@ -50,8 +50,13 @@
 "media_unavailable" = "Acest conținut media nu a putut fi redat. Verificați conexiunea, conectarea și formatul media.";
 "media_rate_unavailable" = "Acest media acceptă redare de până la 2× pe acest dispozitiv.";
 "wifi_transfer" = "Wi-Fi transfer";
-"wifi_hint" = "Conectați-vă computerul la același Wi-Fi și deschideți adresa de mai jos. Păstrați această pagină deschisă. Sesiunea expiră după 15 minute.";
-"pairing_code" = "Cod de împerechere · valabil pentru această sesiune";
+"wifi_hint" = "Conectați-vă computerul la același Wi-Fi și deschideți adresa de mai jos.";
+"wifi_session_duration" = "Durata sesiunii";
+"pairing_code" = "Cod de împerechere";
+"wifi_random_pairing_code" = "Cod aleatoriu de fiecare dată";
+"wifi_share_album" = "Partajează fotografii";
+"wifi_share_entire_library" = "Partajează întreaga bibliotecă foto";
+"wifi_share_library_hint" = "Dispozitivele din aceeași rețea Wi-Fi pot vedea fotografiile și videoclipurile permise la adresa de transfer.";
 "start_transfer" = "Începeți transferul";
 "wifi_required" = "Conectați-vă mai întâi la Wi-Fi.";
 "transfer_expired" = "Sesiunea a expirat. Începeți din nou pentru a obține un cod nou.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Numele dosarului";
 "favorites_parent" = "Înapoi la dosarul părinte";
 "favorites_remove_folder" = "Ștergeți dosarul?";
-"favorites_remove_note" = "Marcajele și subfolderele vor fi mutate în dosarul părinte. Niciun marcaj nu va fi șters.";
+"favorites_remove_note" = "Mută marcajele și subdosarele cu un nivel mai sus sau șterge-le împreună cu acest dosar.";
+"favorites_keep_contents" = "Păstrează conținutul";
+"favorites_delete_contents" = "Șterge cu tot conținutul";
 "favorites_empty" = "Salvați o pagină, creați un dosar sau importați marcaje din meniul de mai sus.";
 "favorites_format" = "Importați un fișier de marcaje HTML exportat de Chrome, Edge sau alt browser. Structura folderului este păstrată. Exporturile folosesc același format HTML.";
 "favorites_processing" = "Se organizează marcaje...";
@@ -435,6 +442,7 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Acest format nu poate fi trimis direct cu playerul de sistem. Deschide Control Center, alege Screen Mirroring, apoi selectează televizorul sau Mac.";
 "userscript_check_updates" = "Verificați actualizările";
+"extensions_auto_update" = "Actualizează automat extensiile";
 "userscript_update_no_url" = "Nu este furnizată nicio adresă de actualizare. Importați un fișier script mai nou pentru a-l actualiza.";
 "userscript_update_manual_hint" = "Deschiderea listei Instalate verifică până la 4 scripturi per vizită, fiecare o dată la 24 de ore. Pauză în privat, la consum redus sau temperaturi ridicate. Actualizările necesită examinare.";
 "userscript_update_latest" = "La zi";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Exportă MP4";
 "video_export_failed" = "Acest videoclip nu a putut fi exportat ca MP4. Fișierul original a fost păstrat.";
+"video_export_converting" = "Se convertește videoclipul";
+"video_export_encoding" = "Se codifică videoclipul";
+"video_export_writing" = "Se scrie fișierul MP4";
+"video_export_busy" = "Videoclipul se exportă. Anulează mai întâi exportul.";
+"video_export_review" = "De verificat";
+"video_export_playable_copy" = "A fost salvată o copie care poate fi redată. Verifică durata și sunetul.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gesturi cu două degete";
 "gesture_hint" = "Mișcă două degete împreună lateral. Indicația urmărește degetele; revino pentru anulare. Navigarea cu un deget și zoomul prin apropiere rămân disponibile.";
 "gesture_swipe_right" = "Glisare la dreapta";
+"gesture_address_bar_swipe_up" = "Glisează în sus de pe bara de adrese";
 "gesture_swipe_left" = "Glisare la stânga";
 "gesture_show_toolbar" = "Arată bara de instrumente";
 "gesture_quick_menu" = "Meniu rapid";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Sticlă mată";
 "wallpaper_blur_amount" = "Intensitatea estompării";
+"wallpaper_grain_amount" = "Intensitatea granulației";
 
 "home_quick_search_guide" = "Introdu un cuvânt-cheie pe ecranul principal, alege o platformă, apoi atinge Caută pe tastatură.";
 "auto_hide_platform_bar_hint" = "Ascunde bara pe site-urile care nu sunt în „Nu ascunde pe” și o afișează din nou pe cele din listă.";

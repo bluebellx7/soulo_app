@@ -50,8 +50,13 @@
 "media_unavailable" = "Toto médium nebolo možné prehrať. Skontrolujte pripojenie, prihlásenie a formát médií.";
 "media_rate_unavailable" = "Toto médium podporuje až 2× prehrávanie na tomto zariadení.";
 "wifi_transfer" = "Wi-Fi prevod";
-"wifi_hint" = "Pripojte svoj počítač k rovnakému Wi-Fi a otvorte adresu nižšie. Nechajte túto stránku otvorenú. Relácia vyprší po 15 minútach.";
-"pairing_code" = "Párovací kód · platný pre túto reláciu";
+"wifi_hint" = "Pripojte svoj počítač k rovnakému Wi-Fi a otvorte adresu nižšie.";
+"wifi_session_duration" = "Trvanie pripojenia";
+"pairing_code" = "Párovací kód";
+"wifi_random_pairing_code" = "Vždy náhodný kód";
+"wifi_share_album" = "Zdieľať fotky";
+"wifi_share_entire_library" = "Zdieľať celú knižnicu fotiek";
+"wifi_share_library_hint" = "Zariadenia v rovnakej Wi-Fi sieti môžu cez adresu prenosu zobraziť povolené fotky a videá.";
 "start_transfer" = "Spustite prenos";
 "wifi_required" = "Najprv sa pripojte k Wi-Fi.";
 "transfer_expired" = "Platnosť relácie vypršala. Ak chcete získať nový kód, začnite znova.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Názov priečinka";
 "favorites_parent" = "Späť do nadradeného priečinka";
 "favorites_remove_folder" = "Odstrániť priečinok?";
-"favorites_remove_note" = "Záložky a podpriečinky sa presunú do nadradeného priečinka. Nebudú odstránené žiadne záložky.";
+"favorites_remove_note" = "Presuňte záložky a podpriečinky o úroveň vyššie alebo ich odstráňte spolu s týmto priečinkom.";
+"favorites_keep_contents" = "Ponechať obsah";
+"favorites_delete_contents" = "Odstrániť aj obsah";
 "favorites_empty" = "Uložte stránku, vytvorte priečinok alebo importujte záložky z ponuky vyššie.";
 "favorites_format" = "Importujte súbor záložiek HTML exportovaný prehliadačom Chrome, Edge alebo iným prehliadačom. Štruktúra priečinkov je zachovaná. Exporty používajú rovnaký formát HTML.";
 "favorites_processing" = "Usporadúvajú sa záložky…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Systém";
 "media_airplay_mirroring_hint" = "Tento formát nie je možné odoslať priamo pomocou systémového prehrávača. Otvorte Control Center, vyberte Screen Mirroring a potom vyberte svoj TV alebo Mac.";
 "userscript_check_updates" = "Skontrolujte aktualizácie";
+"extensions_auto_update" = "Automaticky aktualizovať rozšírenia";
 "userscript_update_no_url" = "Nie je uvedená žiadna aktualizačná adresa. Importujte novší súbor skriptu a aktualizujte ho.";
 "userscript_update_manual_hint" = "Otvorenie Nainštalovaných skontroluje najviac 4 skripty, každý raz za 24 hodín. Pozastaví sa v súkromnom režime, pri nízkej spotrebe alebo vysokej teplote. Aktualizácie vyžadujú kontrolu.";
 "userscript_update_latest" = "Aktuálne";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Exportovať MP4";
 "video_export_failed" = "Toto video sa nepodarilo exportovať ako MP4. Pôvodný súbor bol zachovaný.";
+"video_export_converting" = "Konverzia videa";
+"video_export_encoding" = "Kódovanie videa";
+"video_export_writing" = "Zápis MP4";
+"video_export_busy" = "Video sa exportuje. Najskôr zrušte export.";
+"video_export_review" = "Na kontrolu";
+"video_export_playable_copy" = "Bola uložená prehrateľná kópia. Skontrolujte dĺžku a zvuk.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gestá dvoma prstami";
 "gesture_hint" = "Pohybujte dvoma prstami spolu do strany. Pokyn sleduje prsty; pohybom späť zrušíte. Navigácia jedným prstom aj priblíženie zovretím zostávajú dostupné.";
 "gesture_swipe_right" = "Potiahnuť doprava";
+"gesture_address_bar_swipe_up" = "Potiahnutie nahor z panela s adresou";
 "gesture_swipe_left" = "Potiahnuť doľava";
 "gesture_show_toolbar" = "Zobraziť panel nástrojov";
 "gesture_quick_menu" = "Rýchla ponuka";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Matné sklo";
 "wallpaper_blur_amount" = "Intenzita rozmazania";
+"wallpaper_grain_amount" = "Intenzita zrna";
 
 "home_quick_search_guide" = "Na domovskej obrazovke zadajte kľúčové slovo, vyberte platformu a ťuknite na Hľadať na klávesnici.";
 "auto_hide_platform_bar_hint" = "Na weboch, ktoré nie sú v zozname „Neskrývať na weboch“, sa panel skryje. Na weboch zo zoznamu sa znova zobrazí.";

@@ -278,18 +278,31 @@ enum WebExtensionBlobScript {
 /// Restore a capture when WebKit presents the result in another data partition.
 enum WebExtensionGoFullPageAdapter {
     static let manifestKey = "__soulo_go_full_page_capture_handoff"
-    private static let module = "popup.88c38d4b.js"
-    private static let moduleHash = "f070000932c31767f578e26a808c39ab761d76193b148176646cb06f07f60515"
-    private static let insertionPoint = "const m=new WeakMap,y=new WeakMap,"
-    private static let adapterStart = "const m=new WeakMap,y=new WeakMap;\n/* Soulo capture handoff */\n"
-    private static let adapterEnd = "\n/* End Soulo capture handoff */\nconst "
 
     static func prepare(in root: URL, manifest: inout [String: Any]) throws {
         manifest.removeValue(forKey: manifestKey)
-        guard manifest["version"] as? String == "8.11",
-              let popup = (manifest["action"] as? [String: Any])?["default_popup"] as? String,
-              popup == "popup.html",
+        guard (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup.html",
               (manifest["permissions"] as? [String])?.contains("unlimitedStorage") == true else { return }
+        let module: String, moduleHash: String, declaration: String, arguments: String, nextDeclaration: String
+        switch manifest["version"] as? String {
+        case "8.11":
+            module = "popup.88c38d4b.js"
+            moduleHash = "f070000932c31767f578e26a808c39ab761d76193b148176646cb06f07f60515"
+            declaration = "const m=new WeakMap,y=new WeakMap"
+            arguments = "p,d,m,y"
+            nextDeclaration = "const "
+        case "8.12":
+            module = "assets/events-Hp5K40Ct.js"
+            moduleHash = "3a4d8087481809c0d6ee317afaae217c3b7418d474e00fc0652bfd522e332438"
+            declaration = "var Yn=new WeakMap,Xn=new WeakMap"
+            arguments = "Jn,Z,Yn,Xn"
+            nextDeclaration = "var "
+        default:
+            return
+        }
+        let insertionPoint = declaration + ","
+        let adapterStart = declaration + ";\n/* Soulo capture handoff */\n"
+        let adapterEnd = "\n/* End Soulo capture handoff */\n" + nextDeclaration
         let url = root.appendingPathComponent(module)
         guard let current = try? String(contentsOf: url, encoding: .utf8) else { return }
         var publisher = current
@@ -300,7 +313,7 @@ enum WebExtensionGoFullPageAdapter {
         guard SHA256.hash(data: Data(publisher.utf8)).map({ String(format: "%02x", $0) }).joined() == moduleHash,
               let marker = publisher.range(of: insertionPoint) else { return }
         var prepared = publisher
-        prepared.replaceSubrange(marker, with: adapterStart + script + adapterEnd)
+        prepared.replaceSubrange(marker, with: adapterStart + script + ")(\(arguments));" + adapterEnd)
         if current != prepared {
             try Data(prepared.utf8).write(to: url, options: .atomic)
         }
@@ -308,7 +321,7 @@ enum WebExtensionGoFullPageAdapter {
     }
 
     private static let script = #"""
-    (() => {
+    ((Capture, database, newImages, savedImages) => {
       const isPopup = location.pathname === '/popup.html';
       const isCapture = location.pathname === '/capture.html';
       if (!isPopup && !isCapture) return;
@@ -346,9 +359,9 @@ enum WebExtensionGoFullPageAdapter {
         return new Blob(parts, {type: file.type});
       }
       if (isPopup) {
-        const save = p.prototype.save;
-        const display = Object.getOwnPropertyDescriptor(p.prototype, 'displayURL');
-        Object.defineProperty(p.prototype, 'displayURL', {...display, get() {
+        const save = Capture.prototype.save;
+        const display = Object.getOwnPropertyDescriptor(Capture.prototype, 'displayURL');
+        Object.defineProperty(Capture.prototype, 'displayURL', {...display, get() {
           const source = display.get.call(this);
           const ticket = tickets.get(this);
           if (!ticket) return source;
@@ -356,10 +369,10 @@ enum WebExtensionGoFullPageAdapter {
           url.searchParams.set(parameter, ticket);
           return url.href;
         }});
-        p.prototype.save = async function(...arguments_) {
-          const hasNewImages = m.has(this);
+        Capture.prototype.save = async function(...arguments_) {
+          const hasNewImages = newImages.has(this);
           const result = await save.apply(this, arguments_);
-          const images = hasNewImages ? y.get(this) : null;
+          const images = hasNewImages ? savedImages.get(this) : null;
           if (!images?.length || images.reduce((total, blob) => total + blob.size, 0) > 96 * 1024 * 1024) return result;
           const files = [];
           try {
@@ -381,8 +394,8 @@ enum WebExtensionGoFullPageAdapter {
         };
         return;
       }
-      const lookup = p.lookup;
-      p.lookup = async function(id) {
+      const lookup = Capture.lookup;
+      Capture.lookup = async function(id) {
         const ticket = new URLSearchParams(location.search).get(parameter);
         if (!ticket || !/^[0-9a-f-]{36}$/i.test(ticket)) return lookup.call(this, id);
         if (pending.has(ticket)) return pending.get(ticket);
@@ -397,9 +410,9 @@ enum WebExtensionGoFullPageAdapter {
                 (await existing._indexeddb_getBlobs(true)).length === stored.files.length) return existing;
             if (existing && (existing.url !== capture.url || existing.time?.getTime() !== capture.time.getTime())) delete capture.id;
             const blobs = await Promise.all(stored.files.map(read));
-            const key = await d.transaction('rw', d.captures, d.captureBlobs, async () => {
-              const key = await d.captures.put(capture);
-              await d.captureBlobs.bulkPut(blobs.map((blob, index) => ({captureId: key, index, blob, size: blob.size})));
+            const key = await database.transaction('rw', database.captures, database.captureBlobs, async () => {
+              const key = await database.captures.put(capture);
+              await database.captureBlobs.bulkPut(blobs.map((blob, index) => ({captureId: key, index, blob, size: blob.size})));
               return key;
             });
             if (key !== Number(id)) {
@@ -419,7 +432,7 @@ enum WebExtensionGoFullPageAdapter {
         pending.set(ticket, promise);
         return promise;
       };
-    })();
+    }
     """#
 }
 

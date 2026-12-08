@@ -407,10 +407,15 @@
 "tab_tabs" = "个标签页";
 "tab_close" = "关闭标签页";
 "tab_close_others" = "关闭其他标签页";
+"tab_pin_one" = "固定标签页";
+"tab_unpin_one" = "取消固定标签页";
+"tab_pinned_tabs" = "已固定";
+"tab_unpinned_tabs" = "其他标签页";
 "tab_close_all" = "关闭所有标签页";
 "tab_no_tabs" = "暂无标签页";
 "tab_duplicate" = "复制标签页";
 "tab_open_new" = "在新标签页中打开";
+"tab_open_background" = "在后台标签页打开";
 "popup_open_current_tab" = "在当前标签页打开";
 "browser_link_opening" = "链接打开方式";
 "browser_link_opening_website" = "跟随网站";
@@ -769,7 +774,9 @@
 "extension_install_success" = "安装成功";
 "extension_installed_success_desc" = "%@ 已安装并启用，已打开的网页会重新加载以应用。";
 "browser_tabs" = "标签页";
-"web_capture" = "截取网页";
+"web_capture" = "保存网页";
+"web_capture_offline" = "保存离线网页";
+"web_capture_offline_saved" = "已保存，可在「%1$@ → %2$@」中查看。\n%3$@";
 "web_capture_viewport" = "截取当前屏幕";
 "web_capture_full_page" = "滚动截取长图";
 "web_capture_full_page_limit_desc" = "为避免占用过多内存，滚动截屏设有最大高度；特别长的网页会自动截取到上限。";

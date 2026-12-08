@@ -6,6 +6,7 @@ struct CustomizationEditorView: View {
     var initialSavedCopy: SavedCustomization? = nil
     var marketEditContext: CustomMarketEditContext? = nil
 
+    @AppStorage(BrowserInitialPreferences.newTabsUseHomeKey) private var usesHomeForNewTabs = false
     @EnvironmentObject private var tabManager: TabManager
     @ObservedObject private var library = CustomizationLibrary.shared
     @ObservedObject private var installStore = CustomMarketInstallStore.shared
@@ -101,7 +102,9 @@ struct CustomizationEditorView: View {
         return nil
     }
 
-    var body: some View {
+    private var showsHomeNotice: Bool { module == .newTab && usesHomeForNewTabs }
+
+    private var editorContent: some View {
         GeometryReader { viewport in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -136,7 +139,29 @@ struct CustomizationEditorView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+    }
+
+    var body: some View {
+        Group {
+            if showsHomeNotice { newTabHomeNotice }
+            else { editorContent }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if module == .newTab {
+                Toggle(isOn: $usesHomeForNewTabs) {
+                    Label(FeatureText.text("new_tabs_use_home"), systemImage: "house")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .tint(.themePrimary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.themeCard, in: RoundedRectangle(cornerRadius: 18))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .accessibilityIdentifier("customization.new-tab.use-home")
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !showsHomeNotice { footer } }
         .overlay(alignment: .top) {
             if let message {
                 Label(message, systemImage: "checkmark.circle.fill")
@@ -163,46 +188,48 @@ struct CustomizationEditorView: View {
         .navigationTitle(module.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    if module.isLanding {
-                        Button { showsHTMLInterfaces = true } label: {
-                            Label(CustomizationText.text("html_api"), systemImage: "curlybraces")
-                        }
-                    }
-                    Button { saveDraft() } label: {
-                        Label(CustomizationText.text("save_draft"), systemImage: "doc")
-                    }
-                    .disabled(inputBytes == nil)
-                    .accessibilityIdentifier("customization.save-draft")
-                    if library.drafts.contains(module) {
-                        Button {
-                            if let data = library.draft(for: module), let draft = String(data: data, encoding: .utf8) {
-                                accept(draft)
+            if !showsHomeNotice {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        if module.isLanding {
+                            Button { showsHTMLInterfaces = true } label: {
+                                Label(CustomizationText.text("html_api"), systemImage: "curlybraces")
                             }
-                        } label: {
-                            Label(CustomizationText.text("open_draft"), systemImage: "doc.text")
                         }
-                        .accessibilityIdentifier("customization.open-draft")
-                        Button(role: .destructive) { confirmingDelete = true } label: {
-                            Label(CustomizationText.text("delete_draft"), systemImage: "trash")
+                        Button { saveDraft() } label: {
+                            Label(CustomizationText.text("save_draft"), systemImage: "doc")
                         }
-                    }
-                    if library.layouts[module] != nil || (module == .widget && library.widget != nil) {
-                        Button(role: .destructive) { confirmingRestore = true } label: {
-                            Label(CustomizationText.text("restore"), systemImage: "arrow.counterclockwise")
+                        .disabled(inputBytes == nil)
+                        .accessibilityIdentifier("customization.save-draft")
+                        if library.drafts.contains(module) {
+                            Button {
+                                if let data = library.draft(for: module), let draft = String(data: data, encoding: .utf8) {
+                                    accept(draft)
+                                }
+                            } label: {
+                                Label(CustomizationText.text("open_draft"), systemImage: "doc.text")
+                            }
+                            .accessibilityIdentifier("customization.open-draft")
+                            Button(role: .destructive) { confirmingDelete = true } label: {
+                                Label(CustomizationText.text("delete_draft"), systemImage: "trash")
+                            }
                         }
-                        .accessibilityIdentifier("customization.restore")
-                    }
-                } label: { Image(systemName: "ellipsis.circle").accessibilityLabel(AppLocalization.string("show_more")) }
-                .accessibilityIdentifier("customization.editor.menu")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showsGuide = true } label: {
-                    Image(systemName: "questionmark.circle")
+                        if library.layouts[module] != nil || (module == .widget && library.widget != nil) {
+                            Button(role: .destructive) { confirmingRestore = true } label: {
+                                Label(CustomizationText.text("restore"), systemImage: "arrow.counterclockwise")
+                            }
+                            .accessibilityIdentifier("customization.restore")
+                        }
+                    } label: { Image(systemName: "ellipsis.circle").accessibilityLabel(AppLocalization.string("show_more")) }
+                    .accessibilityIdentifier("customization.editor.menu")
                 }
-                .accessibilityLabel(CustomizationText.text("guide"))
-                .accessibilityIdentifier("customization.guide")
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showsGuide = true } label: {
+                        Image(systemName: "questionmark.circle")
+                    }
+                    .accessibilityLabel(CustomizationText.text("guide"))
+                    .accessibilityIdentifier("customization.guide")
+                }
             }
         }
         .onAppear(perform: load)
@@ -275,7 +302,7 @@ struct CustomizationEditorView: View {
             NavigationStack {
                 CustomizationGuideView(module: module)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
+                        ToolbarItem(placement: .navigationBarLeading) {
                             Button(AppLocalization.string("done")) { showsGuide = false }
                         }
                     }
@@ -417,6 +444,40 @@ struct CustomizationEditorView: View {
         .alert(AppLocalization.string("error"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(AppLocalization.string("done"), role: .cancel) { error = nil }
         } message: { Text(error ?? "") }
+    }
+
+    private var newTabHomeNotice: some View {
+        GeometryReader { viewport in
+            ScrollView {
+                VStack(spacing: 12) {
+                    Image(systemName: "house")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(Color.themePrimary)
+                        .frame(width: 54, height: 54)
+                        .background(Color.themePrimary.opacity(0.13), in: RoundedRectangle(cornerRadius: 17))
+                        .accessibilityHidden(true)
+                    Text(AppLocalization.string("home_screen"))
+                        .font(.title3.bold())
+                    Text(FeatureText.text("new_tabs_use_home_description"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("customization.new-tab.home-notice")
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 360)
+                .padding(22)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: viewport.size.height)
+            }
+            .compatibleSizeBasedBounce()
+        }
+        .background {
+            WallpaperBackground(isAnimating: false, reportsAppearance: false)
+                .overlay(.ultraThinMaterial)
+                .accessibilityHidden(true)
+        }
     }
 
     private func marketStatusBanner(_ banner: (workID: String, version: Int, status: MarketVersionStatus, name: String, rejectReason: String?, revokedReason: String?)) -> some View {
@@ -889,7 +950,7 @@ struct CustomizationEditorView: View {
             .navigationTitle(CustomizationText.text("dock_saved"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(AppLocalization.string("done")) { showsSavedCopies = false }
                 }
             }
@@ -1545,7 +1606,7 @@ private struct CustomizationSourceEditor: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(AppLocalization.string("cancel")) { dismiss() }
                 }
-                ToolbarItemGroup(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         do { sourceShare = try CustomizationSourceShareFile(source: source, module: module) }
                         catch { shareError = error.localizedDescription }
@@ -1555,6 +1616,8 @@ private struct CustomizationSourceEditor: View {
                     .disabled(source.nonEmpty == nil)
                     .accessibilityLabel(AppLocalization.string("share"))
                     .accessibilityIdentifier("customization.source.fullscreen-share")
+                }
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(AppLocalization.string("done")) { onDone(source); dismiss() }
                         .disabled(source.utf8.count > module.byteLimit)
                         .accessibilityIdentifier("customization.source.done")

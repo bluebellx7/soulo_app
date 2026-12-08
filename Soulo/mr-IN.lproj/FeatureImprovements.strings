@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ॲपचा आकार म्हणजे स्थापित प्रोग्राम आणि संसाधने, App Store डाउनलोडचा आकार नाही.";
 "App data is the total of the categories below." = "ॲप डेटा म्हणजे खालील श्रेणींची एकूण बेरीज.";
+
+"First tab" = "पहिला टॅब";
+"Last tab" = "शेवटचा टॅब";
+"Only one tab is open" = "फक्त एक टॅब उघडा आहे";
+
+"wallpaper_effects" = "प्रतिमेचे इफेक्ट";
+
+"new_tabs_use_home" = "मुख्यपृष्ठ वापरा";
+"new_tabs_use_home_description" = "नवीन टॅबमध्ये मुख्यपृष्ठाची मांडणी दिसेल. ती वेगळी बदलण्यासाठी हा पर्याय बंद करा.";
+
+"wallpaper_vibe_nature" = "निसर्ग";
+"wallpaper_vibe_forest" = "जंगल";
+"wallpaper_vibe_ocean" = "समुद्र";
+"wallpaper_vibe_mountains" = "पर्वत";
+"wallpaper_vibe_sunset" = "सूर्यास्त";
+"wallpaper_vibe_minimal" = "साधेपणा";
+
+"tab_swipe_illustrated_hint" = "शेजारच्या टॅबवर जाण्यासाठी ब्राउझरच्या खालच्या टूलबारवर डावीकडे किंवा उजवीकडे स्वाइप करा.";
+"wallpaper_hold_illustrated_hint" = "वॉलपेपर आवडींमध्ये जोडण्यासाठी किंवा हटवण्यासाठी तो दाबून ठेवा.";
+
+"browser_all_tabs" = "सर्व टॅब";
+"browser_private_tab_switch_warning" = "खाजगी ब्राउझिंग सुरू केल्यावर उघडे टॅब बंद होतील.";
+"browser_toolbar_size" = "टूलबारचा आकार";
+"reset_app_scope_description" = "स्वरूप, होम, ब्राउझिंग, गोपनीयता, टूलबार आणि अ‍ॅप चिन्ह.";
+"reset_platform_scope_description" = "मूळ प्लॅटफॉर्म पुनर्संचयित होतील आणि तुम्ही जोडलेले प्लॅटफॉर्म व गट काढले जातील.";

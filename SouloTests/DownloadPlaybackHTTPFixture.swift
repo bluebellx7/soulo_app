@@ -20,6 +20,7 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
     private let holdAfterRequestCount: [String: Int]
     private let holdRequest: @Sendable (ReceivedRequest) -> Bool
     private let errorResponse: @Sendable (ReceivedRequest) -> Int?
+    private let errorBodies: [String: Data]
     private let rejectsRange: @Sendable (String) -> Bool
     private let slowsRange: @Sendable (String) -> Bool
     private let initialServiceFailures: [String: Int]
@@ -52,6 +53,7 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
          rejectsRange: @escaping @Sendable (String) -> Bool = { _ in false },
          slowsRange: @escaping @Sendable (String) -> Bool = { _ in false },
          errorResponse: @escaping @Sendable (ReceivedRequest) -> Int? = { _ in nil },
+         errorBodies: [String: Data] = [:],
          holdRequest: @escaping @Sendable (ReceivedRequest) -> Bool = { _ in false }) throws {
         precondition(slowChunkSize > 0)
         precondition(maximumRangeLength.map { $0 > 0 } ?? true)
@@ -59,6 +61,7 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
         self.holdAfterRequestCount = holdAfterRequestCount
         self.holdRequest = holdRequest
         self.errorResponse = errorResponse
+        self.errorBodies = errorBodies
         self.initialServiceFailures = initialServiceFailures
         self.initialRateLimits = initialRateLimits
         self.responseHeaders = responseHeaders
@@ -128,7 +131,7 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
                 body: Data(bytes[headerEnd.upperBound..<(headerEnd.upperBound + bodyLength)]))
             self.requests.append(request)
             if let status = self.errorResponse(request) {
-                self.sendError(connection, code: status); return
+                self.sendError(connection, code: status, body: self.errorBodies[path] ?? Data()); return
             }
             if let cookie = self.requiredCookie, headers["cookie"]?.contains(cookie) != true {
                 self.sendError(connection, code: 403); return
@@ -149,9 +152,11 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
         }
     }
 
-    private func sendError(_ connection: NWConnection, code: Int, retryAfter: Int? = nil) {
+    private func sendError(_ connection: NWConnection, code: Int, retryAfter: Int? = nil, body: Data = Data()) {
         let retry = retryAfter.map { "Retry-After: \($0)\r\n" } ?? ""
-        connection.send(content: Data("HTTP/1.1 \(code) Error\r\n\(retry)Content-Length: 0\r\nConnection: close\r\n\r\n".utf8),
+        let type = body.isEmpty ? "" : "Content-Type: text/html\r\n"
+        let headers = "HTTP/1.1 \(code) Error\r\n\(retry)\(type)Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        connection.send(content: Data(headers.utf8) + body,
             contentContext: .finalMessage, completion: .contentProcessed { error in if error != nil { connection.cancel() } })
     }
 

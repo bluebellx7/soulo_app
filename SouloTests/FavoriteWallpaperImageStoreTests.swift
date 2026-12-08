@@ -107,9 +107,10 @@ final class FavoriteWallpaperImageStoreTests: XCTestCase {
             UIColor.black.setFill()
             for x in stride(from: 0, to: 256, by: 16) { context.fill(CGRect(x: x, y: 0, width: 8, height: 192)) }
         }
-        func render(_ source: WallpaperSource, mask: Double, blur: CGFloat, color: String = "#FFFFFF") throws -> [Double] {
+        func render(_ source: WallpaperSource, mask: Double, blur: CGFloat, color: String = "#FFFFFF",
+                    grain: Double = 0) throws -> [Double] {
             let view = WallpaperSourceSample(source: source, appearance: .light, image: pattern,
-                gradient: GradientPreset.presets[0], solidColor: color, overlayOpacity: mask, blurRadius: blur)
+                gradient: GradientPreset.presets[0], solidColor: color, overlayOpacity: mask, blurRadius: blur, grainAmount: grain)
                 .frame(width: 160, height: 120)
             let renderer = ImageRenderer(content: view); renderer.scale = 1
             let image = try XCTUnwrap(renderer.uiImage?.cgImage)
@@ -128,6 +129,11 @@ final class FavoriteWallpaperImageStoreTests: XCTestCase {
         XCTAssertLessThan(variance(try render(.photo, mask: 0, blur: 30)), variance(raw) * 0.5)
         XCTAssertGreaterThan(mean(try render(.solid, mask: 0.8, blur: 30)), 0.98)
         XCTAssertLessThan(mean(try render(.solid, mask: 0.8, blur: 30, color: "#000000")), 0.02)
+        let flat = try render(.solid, mask: 0, blur: 0, color: "#A8BDE8")
+        let grain = try render(.solid, mask: 0, blur: 0, color: "#A8BDE8", grain: 1)
+        XCTAssertGreaterThan(variance(grain), 0.0001)
+        XCTAssertEqual(mean(grain), mean(flat), accuracy: 0.025)
+        XCTAssertNotEqual(try render(.photo, mask: 0, blur: 0, grain: 1), raw)
     }
     private var root: URL!
     private var support: URL { root.appendingPathComponent("ApplicationSupport") }
@@ -487,6 +493,23 @@ final class FavoriteWallpaperImageStoreTests: XCTestCase {
         }
     }
 
+    func testGrainPersistsInWallpaperSettingsAndDefaultsToOff() async throws {
+        try await withLocalManager { manager in
+            XCTAssertEqual(manager.grainAmount, 0)
+            manager.grainAmount = 0.6
+            let saved = try CloudSettingsSyncEngine.values(CloudSettingsSyncEngine.propertyList(CloudSettingsSyncEngine.snapshot(.standard)))
+            XCTAssertEqual(saved["wallpaper_grain_amount"] as? Double, 0.6)
+            let restored = WallpaperManager(resources: BrowserResourcePolicy(readAllowance: { false }), photoDirectory: root)
+            defer { restored.suspendAutomaticRefresh() }
+            XCTAssertEqual(restored.grainAmount, 0.6)
+            manager.grainAmount = 2
+            XCTAssertEqual(manager.grainAmount, 1)
+            UserDefaults.standard.removeObject(forKey: "wallpaper_grain_amount")
+            manager.reloadPreferencesFromDefaults()
+            XCTAssertEqual(manager.grainAmount, 0)
+        }
+    }
+
     func testPhotoWallpaperIsVisibleSynchronouslyOnColdRestoreAndThemeSwitch() async throws {
         try await withLocalManager { manager in
             let defaults = UserDefaults.standard
@@ -576,7 +599,7 @@ final class FavoriteWallpaperImageStoreTests: XCTestCase {
         let defaults = UserDefaults.standard
         let keys = ["wallpaper_source", "wallpaper_refresh_interval", "wallpaper_only_favorites", "wallpaper_favorites",
             "wallpaper_gradient_id", "wallpaper_solid_color", "wallpaper_gradient_id_light", "wallpaper_gradient_id_dark",
-            "wallpaper_solid_color_light", "wallpaper_solid_color_dark", "wallpaper_last_auto_refresh_at", "wallpaper_image_overlay", "wallpaper_image_overlay_amount", "wallpaper_image_blur", "wallpaper_image_blur_amount", "wallpaper_blocked", "wallpaper_auto_random_sources"]
+            "wallpaper_solid_color_light", "wallpaper_solid_color_dark", "wallpaper_last_auto_refresh_at", "wallpaper_image_overlay", "wallpaper_image_overlay_amount", "wallpaper_image_blur", "wallpaper_image_blur_amount", "wallpaper_grain_amount", "wallpaper_blocked", "wallpaper_auto_random_sources"]
         let previous = keys.map { defaults.object(forKey: $0) }
         defer { for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) } }
         for key in keys { defaults.removeObject(forKey: key) }

@@ -12,7 +12,7 @@ struct SearchHistoryView: View {
                 .navigationTitle(LanguageManager.shared.localizedString("library_history_tab"))
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    ToolbarItem(placement: .navigationBarLeading) {
                         Button(LanguageManager.shared.localizedString("done")) { dismiss() }
                     }
                 }
@@ -21,15 +21,22 @@ struct SearchHistoryView: View {
 }
 
 struct SearchHistoryContentView: View {
+    private static let pageSize = 100
+
+    private static var historyRequest: NSFetchRequest<SearchHistoryRecord> {
+        let request = SearchHistoryRecord.request(sortBy: [NSSortDescriptor(key: "timestamp", ascending: false)])
+        request.fetchBatchSize = 64
+        return request
+    }
+
     private enum Filter {
-        case all, searches, pages, videoTools
+        case all, searches, pages
 
         func includes(_ entry: SearchHistoryRecord) -> Bool {
             switch self {
             case .all: true
             case .searches: !entry.isWebVisit
             case .pages: entry.isWebVisit
-            case .videoTools: entry.isWebVisit && entry.usedVideoTools
             }
         }
     }
@@ -37,7 +44,7 @@ struct SearchHistoryContentView: View {
     @Environment(\.libraryPageIsActive) private var libraryPageIsActive
     @Environment(\.managedObjectContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "timestamp", ascending: false)]) private var allHistory: FetchedResults<SearchHistoryRecord>
+    @FetchRequest(fetchRequest: Self.historyRequest) private var allHistory: FetchedResults<SearchHistoryRecord>
 
     @ObservedObject var searchVM: SearchViewModel
     var onOpen: ((String) -> Void)? = nil
@@ -46,27 +53,19 @@ struct SearchHistoryContentView: View {
     @State private var filterText = ""
     @State private var showClearAlert = false
     @State private var kind: Filter = .all
+    @State private var entryLimit = Self.pageSize
 
-    private var latestHistory: [SearchHistoryRecord] {
-        let now = Date()
-        var seen = Set<SearchHistoryService.EntryIdentity>()
-        return allHistory.filter {
-            SearchHistoryService.isVisibleInHistory($0, referenceDate: now)
-                && seen.insert(SearchHistoryService.identity(of: $0)).inserted
-        }
-    }
-
-    private func grouped(_ history: [SearchHistoryRecord]) -> [(title: String, items: [SearchHistoryRecord])] {
+    private func grouped(_ history: [SearchHistoryRecord], referenceDate: Date) -> [(title: String, items: [SearchHistoryRecord])] {
         let calendar = Calendar.current
-        let todayStart = calendar.startOfDay(for: Date())
-        let yesterdayStart = calendar.date(byAdding: .day, value: -1, to: todayStart)!
+        let todayStart = calendar.startOfDay(for: referenceDate)
+        let yesterdayStart = calendar.date(byAdding: .day, value: -1, to: todayStart) ?? todayStart
 
         var today: [SearchHistoryRecord] = []
         var yesterday: [SearchHistoryRecord] = []
         var earlier: [SearchHistoryRecord] = []
 
         for item in history {
-            let date = calendar.startOfDay(for: item.timestamp)
+            let date = item.timestamp
             if date >= todayStart { today.append(item) }
             else if date >= yesterdayStart { yesterday.append(item) }
             else { earlier.append(item) }
@@ -80,48 +79,40 @@ struct SearchHistoryContentView: View {
     }
 
     var body: some View {
-        let history = latestHistory
+        let now = Date()
+        let limit = entryLimit
         let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let results = history.filter {
+        let page = SearchHistoryService.displayPage(in: allHistory, limit: limit, referenceDate: now) {
             kind.includes($0) && (query.isEmpty || $0.keyword.localizedCaseInsensitiveContains(query)
                 || $0.visitedURLString?.localizedCaseInsensitiveContains(query) == true)
         }
-        List {
+        let loadMoreAfter = page.hasMore ? page.entries.last?.id : nil
+        return List {
             Section {
-                LibrarySearchControls(search: $filterText, identifier: "history.search") {
-                    Button {
-                        kind = kind == .videoTools ? .all : .videoTools
-                        HapticsManager.selection()
-                    } label: {
-                        Image(systemName: kind == .videoTools ? "play.rectangle.fill" : "play.rectangle")
-                            .foregroundStyle(kind == .videoTools ? Color.themePrimary : .secondary)
-                            .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(ToolText.text("video_tools"))
-                    .accessibilityIdentifier("history.video-filter")
-                    .accessibilityAddTraits(kind == .videoTools ? .isSelected : [])
-                }
+                LibrarySearchControls(search: $filterText, identifier: "history.search") { EmptyView() }
                 .listRowInsets(LibraryPageLayout.searchRowInsets)
             }
 
-            if history.isEmpty {
+            if !page.hasHistory {
                 IllustratedToolEmptyState(
                     scene: .history,
                     title: LanguageManager.shared.localizedString("no_history"),
                     message: LanguageManager.shared.localizedString("no_history_desc")
                 )
-            } else if results.isEmpty {
+            } else if page.entries.isEmpty {
                 CompatibleUnavailableView(
                     LanguageManager.shared.localizedString("no_results"),
                     systemImage: "magnifyingglass",
                     description: Text("")
                 )
             } else {
-                ForEach(grouped(results), id: \.title) { section in
+                ForEach(grouped(page.entries, referenceDate: now), id: \.title) { section in
                     Section(section.title) {
                         ForEach(section.items) { item in
                             historyRow(item)
+                                .onAppear {
+                                    if item.id == loadMoreAfter, entryLimit == limit { entryLimit += Self.pageSize }
+                                }
                         }
                     }
                 }
@@ -137,7 +128,6 @@ struct SearchHistoryContentView: View {
                             Text(FeatureText.text("All history")).tag(Filter.all)
                             Text(FeatureText.text("Searches")).tag(Filter.searches)
                             Text(FeatureText.text("Visited pages")).tag(Filter.pages)
-                            Text(ToolText.text("video_tools")).tag(Filter.videoTools)
                         }
                     } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
                     .accessibilityLabel(FeatureText.text("Filter history"))
@@ -146,7 +136,7 @@ struct SearchHistoryContentView: View {
                     Button(role: .destructive) { showClearAlert = true } label: {
                         Image(systemName: "trash").font(.system(size: AppControlMetrics.iconSize, weight: .semibold))
                     }
-                    .disabled(history.isEmpty)
+                    .disabled(!page.hasHistory)
                     .accessibilityLabel(LanguageManager.shared.localizedString("clear_all"))
                 }
             }
@@ -158,16 +148,18 @@ struct SearchHistoryContentView: View {
             }
             Button(LanguageManager.shared.localizedString("cancel"), role: .cancel) {}
         }
-        .onAppear {
-            if libraryPageIsActive { SearchHistoryService.purgeExpiredBrowsingHistory(context: modelContext) }
-        }
-        .onCompatibleChange(of: libraryPageIsActive) { _, active in
-            if active { SearchHistoryService.purgeExpiredBrowsingHistory(context: modelContext) }
+        .onCompatibleChange(of: filterText) { _, _ in entryLimit = Self.pageSize }
+        .onCompatibleChange(of: kind) { _, _ in entryLimit = Self.pageSize }
+        .task(id: libraryPageIsActive) {
+            guard libraryPageIsActive else { return }
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+            SearchHistoryService.purgeExpiredBrowsingHistory(context: modelContext)
         }
     }
 
     private func historyRow(_ item: SearchHistoryRecord) -> some View {
-        Button {
+        let time = formatTime(item.timestamp)
+        return Button {
             let value = item.visitedURLString ?? item.keyword
             if let onOpen {
                 onOpen(value)
@@ -211,7 +203,7 @@ struct SearchHistoryContentView: View {
 
                 Spacer()
 
-                Text(formatTime(item.timestamp))
+                Text(time)
                     .font(.system(size: 11))
                     .foregroundStyle(.quaternary)
 
@@ -224,7 +216,7 @@ struct SearchHistoryContentView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.keyword)
-        .accessibilityValue(formatTime(item.timestamp))
+        .accessibilityValue(time)
         .accessibilityHint(
             LanguageManager.shared.localizedString(
                 item.isWebVisit ? "current_page_link" : "accessibility_search_history_hint"

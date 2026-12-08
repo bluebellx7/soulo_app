@@ -1,7 +1,3 @@
-Voit nyt tyhjentää videoiden koko toistohistorian yhdellä napautuksella.
+Selaa sivua esikatselussa painamalla verkkolinkkiä pitkään. Jos laajennuksella on asetussivu, voit avata sen asennettujen laajennusten luettelosta.
 
-Lisäsimme videoiden toistohistorian. Jatka katselua siitä, mihin jäit, tai avaa alkuperäinen sivu. Paransimme videoiden otsikoita ja ladattujen tiedostojen nimiä.
-
-Seuraa latausten edistymistä lukitusnäytöllä ja Dynamic Islandissa. Korjasimme virheen, joka saattoi kaataa sovelluksen vietäessä suuria HLS-videoita MP4-muotoon.
-
-Kun vaihdat jaksoa, nykyinen jakso pysähtyy heti ja soitin näyttää, että uutta jaksoa ladataan.
+Vaihda välilehteä pyyhkäisemällä alatyökaluriviä ja saat tuntopalautteen. Esikatsele uusia appikuvakkeita ennen käyttöönottoa. Asetuksissa liikkuminen on sujuvampaa ja palautteen lähettäminen helpompaa.

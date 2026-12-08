@@ -262,7 +262,7 @@
 /* External URL */
 "open_external_title" = "¿Abrir aplicación externa?";
 "open_external_failed" = "No se pudo abrir la aplicación externa";
-"safari_compatibility_mode" = "Modo de compatibilidad con Safari";
+"safari_compatibility_mode" = "Modo Safari";
 "open_in_default_browser" = "Abrir en el navegador predeterminado";
 "open_external_message" = "Este enlace abrirá otra aplicación. ¿Deseas continuar?";
 
@@ -429,10 +429,15 @@ Cuentanos:
 "tab_tabs" = "Pestañas";
 "tab_close" = "Cerrar pestaña";
 "tab_close_others" = "Cerrar otras pestañas";
+"tab_pin_one" = "Fijar pestaña";
+"tab_unpin_one" = "Desfijar pestaña";
+"tab_pinned_tabs" = "Pestañas fijadas";
+"tab_unpinned_tabs" = "Otras pestañas";
 "tab_close_all" = "Cerrar todas";
 "tab_no_tabs" = "Sin pestañas";
 "tab_duplicate" = "Duplicar pestaña";
 "tab_open_new" = "Abrir en nueva pestaña";
+"tab_open_background" = "Abrir en pestaña en segundo plano";
 "popup_open_current_tab" = "Abrir en la pestaña actual";
 "browser_link_opening" = "Abrir enlaces";
 "browser_link_opening_website" = "Según el sitio web";

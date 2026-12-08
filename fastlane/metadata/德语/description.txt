@@ -16,6 +16,7 @@ Mit mehreren Tabs, Spracheingabe, Suchverlauf und Plattformgruppen bleiben Sie o
 • Werbung und Datenschutz: Werbung filtern, externe Filterlisten abonnieren und störende Werbung selbst markieren. Filter und Tracking-Schutz pro Website verwalten. Privates Surfen speichert keinen Verlauf.
 • Audio und Video: Wiedergabetempo, Wiederholung, schwebender Mini-Player, Bild-in-Bild, Hintergrundwiedergabe und AirPlay. Videobilder aufnehmen, das Bild spiegeln und per langem Drücken vorübergehend beschleunigen.
 • Dateien: Bilder, Audio, Videos und Dokumente auf Webseiten finden und mehrere Bilder speichern. Dateien als Liste oder Cover-Raster anzeigen, umbenennen, aus Fotos importieren und per WLAN übertragen.
+• WLAN-Übertragung: Übertrage Dateien und Ordner per Desktop-Browser und lade ausgewählte Elemente als ZIP herunter.
 • Archive: ZIP, RAR und 7z entpacken. ZIP- und 7z-Archive mit optionalem Passwortschutz erstellen.
 • Lesen: TXT, PDF, EPUB sowie unterstützte DRM-freie MOBI-, AZW- und AZW3-Bücher. Schrift, Textgröße, Zeilenabstand und Hintergrund anpassen. Bücher mit flexiblem Layout lassen sich in vereinfachtem oder traditionellem Chinesisch anzeigen. Der Webseiten-Lesemodus extrahiert Artikel und ermöglicht das Weiterlesen auf der nächsten Seite.
 • Skripte und Erweiterungen: JavaScript-Benutzerskripte importieren, bearbeiten und ausführen. Kompatible WebExtensions erfordern iOS 18.4 oder neuer; die Unterstützung hängt von der Erweiterung ab.

@@ -10,49 +10,77 @@ struct SearchSuggestionsView: View {
     @EnvironmentObject var languageManager: LanguageManager
     @ObservedObject var wallpaperManager = WallpaperManager.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("home_recent_searches_collapsed") private var isCollapsed = false
     @State private var showAll = false
 
     private var isLight: Bool { wallpaperManager.prefersDarkForeground(for: WallpaperAppearance(colorScheme)) }
+    private var showsTerms: Bool { onTap == nil || !isCollapsed }
 
     var body: some View {
         if !recentSearches.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                // Header
-                HStack {
-                    wallpaperLabel(languageManager.localizedString("recent_searches"), size: 13)
-                        .accessibilityIdentifier("home.recent.title")
+            VStack(alignment: .leading, spacing: 4) {
+                header
+                    .padding(.horizontal, horizontalInset)
 
-                    Spacer()
-
-                    if recentSearches.count > 6, onTap != nil {
-                        Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                showAll.toggle()
+                if showsTerms {
+                    FlowLayout(spacing: 8) {
+                        ForEach(displayedSearches, id: \.self) { keyword in
+                            if let onTap, let onDelete {
+                                SuggestionChip(text: keyword, lightWallpaper: isLight, contrast: contrast,
+                                    onTap: { onTap(keyword) }, onDelete: { onDelete(keyword) })
+                            } else {
+                                SuggestionChipLabel(text: keyword, lightWallpaper: isLight, contrast: contrast)
                             }
-                        } label: {
-                            wallpaperLabel(languageManager.localizedString(showAll ? "show_less" : "show_more"), size: 12)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("home.recent.terms")
+                    .padding(.horizontal, horizontalInset)
                 }
-                .padding(.horizontal, horizontalInset)
-
-                // Tags
-                FlowLayout(spacing: 8) {
-                    ForEach(displayedSearches, id: \.self) { keyword in
-                        if let onTap, let onDelete {
-                            SuggestionChip(text: keyword, lightWallpaper: isLight, contrast: contrast,
-                                onTap: { onTap(keyword) }, onDelete: { onDelete(keyword) })
-                        } else {
-                            SuggestionChipLabel(text: keyword, lightWallpaper: isLight, contrast: contrast)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("home.recent.terms")
-                .padding(.horizontal, horizontalInset)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            if onTap != nil {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                        isCollapsed.toggle()
+                        if isCollapsed { showAll = false }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        wallpaperLabel(languageManager.localizedString("recent_searches"), size: 13)
+                        WallpaperForegroundRegion(contrast: contrast, fallbackDarkInk: isLight) { darkInk in
+                            Image(systemName: isCollapsed ? "chevron.forward" : "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(darkInk ? Color(hex: "2E2A47") : .white)
+                        }
+                        .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(languageManager.localizedString(isCollapsed ? "show_more" : "show_less"))
+                .accessibilityIdentifier("home.recent.collapse")
+            } else {
+                wallpaperLabel(languageManager.localizedString("recent_searches"), size: 13)
+            }
+            Spacer(minLength: 0)
+            if showsTerms, onTap != nil, recentSearches.count > 6 {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { showAll.toggle() }
+                } label: {
+                    wallpaperLabel(languageManager.localizedString(showAll ? "show_less" : "show_more"), size: 12)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -123,7 +151,7 @@ private struct SuggestionChipLabel: View {
                     .font(.system(size: 10))
                     .accessibilityHidden(true)
                 Text(text)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: 150)

@@ -56,7 +56,7 @@ enum CustomizationText {
 }
 
 enum CustomizationInputError: LocalizedError {
-    case field(String), format, tooLarge, icon, path(String), unsupportedHTML
+    case field(String), format, tooLarge, icon, path(String), unsupportedHTML, newTabsUseHome
 
     var errorDescription: String? {
         switch self {
@@ -66,6 +66,7 @@ enum CustomizationInputError: LocalizedError {
         case .icon: CustomizationText.text("invalid_icon")
         case .path(let name): CustomizationText.format("invalid_path", name)
         case .unsupportedHTML: CustomizationText.text("html_unsupported")
+        case .newTabsUseHome: FeatureText.text("new_tabs_use_home_description")
         }
     }
 }
@@ -494,6 +495,9 @@ final class CustomizationLibrary: ObservableObject {
     func apply(_ layout: CustomizationLanding, for module: CustomizationModule, artwork preview: CustomizationHTMLArtwork? = nil,
                preservingDraft: Bool = false) throws {
         precondition(module.isLanding)
+        if module == .newTab, UserDefaults.standard.bool(forKey: BrowserInitialPreferences.newTabsUseHomeKey) {
+            throw CustomizationInputError.newTabsUseHome
+        }
         let data = try layout.html.map { Data($0.source.utf8) } ?? formattedData(layout)
         guard data.count <= module.byteLimit else { throw CustomizationInputError.tooLarge }
         let previous = layouts[module]?.html

@@ -11,7 +11,7 @@ final class ExternalBrowserService: ObservableObject {
     private let now: () -> Date
     private var pending: Request?
     private var expiry: Task<Void, Never>?
-    @Published private(set) var isSouloDefault = false
+    @Published private(set) var isSouloDefault: Bool
     private var nextStatusCheck: Date?
     private let isSystemService: Bool
 
@@ -30,8 +30,8 @@ final class ExternalBrowserService: ObservableObject {
         self.openURL = openURL
         self.now = now
         isSystemService = usesSystemStatus
+        isSouloDefault = usesSystemStatus && UserDefaults.standard.bool(forKey: Self.statusKey)
         if usesSystemStatus {
-            isSouloDefault = UserDefaults.standard.bool(forKey: Self.statusKey)
             nextStatusCheck = UserDefaults.standard.object(forKey: Self.checkKey) as? Date
         }
     }

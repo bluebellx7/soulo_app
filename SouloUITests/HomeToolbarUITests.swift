@@ -2,6 +2,39 @@ import XCTest
 
 @MainActor
 final class HomeToolbarUITests: XCTestCase {
+    func testSettingsNavigationAndIllustratedGestureGuides() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launchArguments += ["-wallpaper_source", "pixabay", "-wallpaper_collapsed_sections", ""]
+        app.launch(); defer { app.terminate() }
+        openCompactSettings(app)
+        XCTAssertTrue(app.buttons["settings.close"].isHittable)
+        compactSettingsCapture(app, name: "Settings close control")
+
+        compactSettingsTap("settings.wallpaper", app: app)
+        let wallpaperBar = app.navigationBars["Wallpaper"]
+        XCTAssertTrue(wallpaperBar.waitForExistence(timeout: 5))
+        compactSettingsCapture(app, name: "Settings back control")
+        compactSettingsReveal(app.staticTexts["gesture-guide.IllustrationWallpaperHold"], app: app)
+        compactSettingsCapture(app, name: "Illustrated wallpaper long press")
+        wallpaperBar.buttons.firstMatch.tap()
+
+        compactSettingsTap("settings.toolbar", app: app)
+        let slider = app.sliders["browser-toolbar.size"]
+        app.segmentedControls["browser-toolbar.section"].buttons["Browsing"].tap()
+        compactSettingsReveal(slider, app: app)
+        let preview = app.buttons["browser-toolbar.preview-slot.0"]
+        slider.adjust(toNormalizedSliderPosition: 0)
+        XCTAssertEqual(slider.value as? String, "85%")
+        let compactHeight = preview.frame.height
+        slider.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertTrue(["125%", "130%"].contains(slider.value as? String ?? ""))
+        XCTAssertGreaterThan(preview.frame.height, compactHeight)
+        compactSettingsCapture(app, name: "Browser toolbar size control")
+        compactSettingsReveal(app.staticTexts["gesture-guide.IllustrationTabSwipe"], app: app)
+        compactSettingsCapture(app, name: "Illustrated bottom toolbar swipe")
+    }
+
     func testWebVideoDownloadExtensionTogglePersistsAndSharesItsDetailSetting() {
         continueAfterFailure = false
         let app = compactSettingsApp()
@@ -44,15 +77,23 @@ final class HomeToolbarUITests: XCTestCase {
         let app = compactSettingsApp()
         app.launch(); defer { app.terminate() }
         openCompactSettings(app)
+        let close = app.navigationBars["Settings"].buttons["settings.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        let closeX = close.frame.midX
+        XCTAssertLessThan(closeX, app.frame.midX)
         XCTAssertFalse(app.buttons["settings.homeDisplay.title"].exists)
         XCTAssertFalse(app.switches["settings.homeDisplay.bookmarks"].exists)
         XCTAssertFalse(app.switches["settings.browsingDisplay.topSearchBar"].exists)
         XCTAssertFalse(app.switches["settings.icloud-sync"].exists)
         compactSettingsTap("settings.wallpaper", app: app)
         XCTAssertTrue(app.navigationBars["Wallpaper"].waitForExistence(timeout: 5))
+        let back = app.navigationBars["Wallpaper"].buttons.firstMatch
+        XCTAssertTrue(back.exists)
+        XCTAssertEqual(back.frame.midX, closeX, accuracy: 18)
         XCTAssertTrue(app.descendants(matching: .any)["wallpaper.sources"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.segmentedControls["settings.personalization.section"].exists)
         app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
         compactSettingsTap("settings.browsingDisplay", app: app)
         XCTAssertFalse(app.switches["settings.browsingDisplay.topSearchBar"].exists)
         XCTAssertFalse(app.switches["settings.browsingDisplay.platformBar"].exists)
@@ -92,6 +133,7 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertEqual(app.switches["settings.icloud-sync"].value as? String, "0")
         XCTAssertTrue(app.switches["settings.icloud-bookmarks"].exists)
         let backupActions = ["save", "import", "export"].map { app.buttons["settings.backups." + $0] }
+        compactSettingsReveal(backupActions[0], app: app)
         for action in backupActions {
             XCTAssertTrue(action.exists)
             XCTAssertGreaterThanOrEqual(action.frame.height, 44)
@@ -99,6 +141,24 @@ final class HomeToolbarUITests: XCTestCase {
             XCTAssertEqual(action.frame.midY, backupActions[0].frame.midY, accuracy: 1)
         }
         compactSettingsCapture(app, name: "compact-settings-backups-with-sync")
+        let reset = app.buttons["settings.backups.reset-defaults"]
+        compactSettingsReveal(reset, app: app)
+        XCTAssertTrue(reset.isHittable)
+        for earlier in [backupActions[0], app.staticTexts["settings.backups.retention"]] where earlier.exists {
+            XCTAssertGreaterThan(reset.frame.midY, earlier.frame.midY)
+        }
+        reset.tap()
+        let resetApp = app.switches["settings.reset.app"]
+        let resetPlatforms = app.switches["settings.reset.platforms"]
+        XCTAssertTrue(resetApp.waitForExistence(timeout: 5))
+        XCTAssertEqual(resetApp.value as? String, "1")
+        XCTAssertEqual(resetPlatforms.value as? String, "0")
+        resetApp.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertFalse(app.buttons["settings.reset.apply"].isEnabled)
+        resetPlatforms.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["settings.reset.apply"].isEnabled)
+        compactSettingsCapture(app, name: "Settings reset scope")
+        app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
         let storage = app.buttons["settings.storage"]
         compactSettingsReveal(storage, app: app)
@@ -107,6 +167,7 @@ final class HomeToolbarUITests: XCTestCase {
         let footer = app.staticTexts["settings.footer.version"]
         compactSettingsReveal(footer, app: app)
         XCTAssertNotNil(footer.label.range(of: "^Soulo [0-9]+\\.[0-9]+", options: .regularExpression))
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Made with")).firstMatch.exists)
         let telegram = app.descendants(matching: .any)["settings.telegram"].firstMatch
         XCTAssertTrue(telegram.exists && telegram.isHittable)
         XCTAssertGreaterThan(telegram.frame.midY, app.buttons["settings.version"].frame.midY)
@@ -136,6 +197,8 @@ final class HomeToolbarUITests: XCTestCase {
         compactSettingsTap("settings.feedback", app: app)
         let content = app.textViews["feedback.content"]
         XCTAssertTrue(content.waitForExistence(timeout: 5)); content.tap(); content.typeText("Required contact UI fixture")
+        XCTAssertFalse(app.switches["feedback.include-diagnostics"].exists)
+        XCTAssertFalse(app.staticTexts["Type"].exists)
         app.buttons["feedback.keyboard.done"].tap()
         let submit = app.buttons["feedback.submit"]
         XCTAssertTrue(submit.exists)
@@ -147,15 +210,82 @@ final class HomeToolbarUITests: XCTestCase {
         compactSettingsReveal(submit, app: app)
         XCTAssertTrue(submit.isEnabled)
         compactSettingsCapture(app, name: "feedback-contact-required-valid")
-        contact.tap()
-        contact.press(forDuration: 1.2)
-        let selectAll = app.menuItems.matching(NSPredicate(format: "label IN %@", ["Select All", "全选", "全選"])).firstMatch
-        XCTAssertTrue(selectAll.waitForExistence(timeout: 3), app.debugDescription)
-        selectAll.tap()
-        contact.typeText(XCUIKeyboardKey.delete.rawValue)
+        contact.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        contact.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "qa@example.test".count))
         app.buttons["feedback.keyboard.done"].tap()
         XCTAssertTrue(submit.exists)
         XCTAssertFalse(submit.isEnabled, "Contact must be empty: \(String(describing: contact.value))")
+    }
+
+    func testLanguageSearchFindsLocalizedNamesAndCanBeCleared() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launch()
+        defer { app.terminate() }
+        openCompactSettings(app)
+        compactSettingsTap("settings.language", app: app)
+        let screen = app.navigationBars["Language"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 5), app.debugDescription)
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.isHittable, app.debugDescription)
+        search.tap()
+        search.typeText("German")
+        let german = app.buttons["settings.language.option.de-DE"]
+        XCTAssertTrue(german.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["settings.language.option.ar-SA"].exists)
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "German".count))
+        search.typeText("DE_de")
+        XCTAssertTrue(german.waitForExistence(timeout: 5), app.debugDescription)
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "DE_de".count))
+        search.typeText("NoMatchingLanguage123")
+        let empty = app.descendants(matching: .any)["settings.language.no-results"].firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5), app.debugDescription)
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "NoMatchingLanguage123".count))
+        XCTAssertTrue(app.buttons["settings.language.option.ar-SA"].waitForExistence(timeout: 5))
+    }
+
+    func testChangingLanguageImmediatelyUpdatesTheAppearanceRow() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launch()
+        defer { app.terminate() }
+        openCompactSettings(app)
+
+        let system = app.buttons["settings.appearance.system"]
+        let light = app.buttons["settings.appearance.light"]
+        let dark = app.buttons["settings.appearance.dark"]
+        XCTAssertEqual(light.label, "Light")
+        XCTAssertTrue(light.isSelected)
+
+        compactSettingsTap("settings.language", app: app)
+        compactSettingsTap("settings.language.option.zh-Hans", app: app)
+        let language = app.navigationBars["语言"]
+        XCTAssertTrue(language.waitForExistence(timeout: 5), app.debugDescription)
+        language.buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["外观"].exists)
+        XCTAssertEqual(system.label, "系统")
+        XCTAssertEqual(light.label, "浅色")
+        XCTAssertEqual(dark.label, "深色")
+        XCTAssertTrue(light.isSelected)
+    }
+
+    func testPullDownDismissesOnlyAtTheTopOfFullScreenSettings() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launch()
+        defer { app.terminate() }
+        openCompactSettings(app)
+        let screen = app.navigationBars["Settings"]
+        app.swipeUp()
+        XCTAssertTrue(screen.exists)
+        app.swipeDown()
+        XCTAssertTrue(screen.exists, "Returning to the top should leave Settings open")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue(screen.waitForNonExistence(timeout: 5), app.debugDescription)
     }
 
     func testSettingsSearchFindsWebpageBackgroundExtension() {
@@ -229,7 +359,7 @@ final class HomeToolbarUITests: XCTestCase {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             let done = app.buttons["browsing-guide.done"]
             XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
-            XCTAssertEqual(app.switches["browsing-guide.enabled"].firstMatch.value as? String, "1")
+            XCTAssertTrue(app.buttons["browsing-guide.enabled"].firstMatch.isSelected)
             compactSettingsCapture(app, name: "browsing-example-" + name)
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: 3))
@@ -684,7 +814,9 @@ final class HomeToolbarUITests: XCTestCase {
     func testWallpaperImageOverlayPersistsAndIsOnlyOfferedForImages() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
-        app.launchArguments = ["-app_language", "en-US", "-wallpaper_source", "photo", "-wallpaper_refresh_interval", "0", "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES"]
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-wallpaper_source", "photo",
+                               "-wallpaper_solid_color_light", "#A8BDE8", "-wallpaper_collapsed_sections", "favorites",
+                               "-wallpaper_refresh_interval", "0", "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES"]
         func settings() {
             let menu = app.buttons["home.menu"]
             XCTAssertTrue(menu.waitForExistence(timeout: 10)); menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -724,8 +856,19 @@ final class HomeToolbarUITests: XCTestCase {
         app.scrollViews["wallpaper.sources"].swipeLeft()
         app.buttons["wallpaper.source.solid"].tap()
         XCTAssertFalse(overlay.exists); XCTAssertFalse(overlaySlider.exists); XCTAssertFalse(blur.exists); XCTAssertFalse(slider.exists)
+        let grain = app.sliders["wallpaper.grain-amount"]
+        XCTAssertTrue(grain.waitForExistence(timeout: 5))
+        grain.adjust(toNormalizedSliderPosition: 0.75)
+        let grainAmount = try XCTUnwrap(grain.value as? String)
+        XCTAssertNotEqual(grainAmount, "0%")
+        let grainPreview = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        grainPreview.name = "wallpaper-grain-solid"
+        grainPreview.lifetime = .keepAlways
+        add(grainPreview)
         app.buttons["wallpaper.source.gradient"].tap()
         XCTAssertFalse(overlay.exists); XCTAssertFalse(overlaySlider.exists); XCTAssertFalse(blur.exists); XCTAssertFalse(slider.exists)
+        XCTAssertEqual(grain.value as? String, grainAmount)
+        grain.adjust(toNormalizedSliderPosition: 0)
     }
 
     func testRemoteWallpaperSourceThumbnailCentersAndLabelsRemainSelectable() {
@@ -751,6 +894,61 @@ final class HomeToolbarUITests: XCTestCase {
         }
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "wallpaper-remote-sources-thumbnail-hit-regions"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    func testWallpaperSectionsCollapseAndLongPressDeletesOnlyThePressedVibe() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launchArguments += [
+            "-appearance", "dark", "-wallpaper_source", "pixabay", "-wallpaper_refresh_interval", "0",
+            "-wallpaper_topic", "Nature", "-wallpaper_vibe_tags", "(Nature)",
+            "-wallpaper_vibe_tags_edited", "NO"
+        ]
+        app.launch(); defer { app.terminate() }
+        openCompactSettings(app)
+        compactSettingsTap("settings.wallpaper", app: app)
+
+        for (section, child) in [("sources", "wallpaper.source.pixabay"), ("effects", "wallpaper.image-overlay"),
+                                 ("refresh", "wallpaper.only-favorites"), ("discover", "wallpaper.discover.search")] {
+            let header = app.buttons["wallpaper.section." + section]
+            let control = app.descendants(matching: .any)[child].firstMatch
+            compactSettingsReveal(header, app: app)
+            XCTAssertTrue(header.isHittable, section)
+            if control.exists { header.tap() }
+            XCTAssertTrue(control.waitForNonExistence(timeout: 4), section)
+            header.tap()
+            XCTAssertTrue(control.waitForExistence(timeout: 4), section)
+        }
+        let nature = app.buttons["wallpaper.vibe.Nature"]
+        let ocean = app.buttons["wallpaper.vibe.Ocean"]
+        let forest = app.buttons["wallpaper.vibe.Forest"]
+        compactSettingsReveal(ocean, app: app)
+        XCTAssertTrue(ocean.isHittable)
+        XCTAssertTrue(nature.isSelected)
+        ocean.press(forDuration: 0.8)
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 4))
+        let contextualShot = XCTAttachment(screenshot: app.screenshot())
+        contextualShot.name = "Long press on the Ocean chip"; contextualShot.lifetime = .keepAlways; add(contextualShot)
+        delete.tap()
+        XCTAssertTrue(ocean.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(nature.exists && forest.exists)
+        forest.tap()
+        XCTAssertTrue(forest.isSelected)
+        let galleryShot = XCTAttachment(screenshot: app.screenshot())
+        galleryShot.name = "Unified wallpaper discovery section"; galleryShot.lifetime = .keepAlways; add(galleryShot)
+
+        let sources = app.buttons["wallpaper.section.sources"]
+        for _ in 0..<5 where !sources.isHittable { app.swipeDown() }
+        sources.tap()
+        let effects = app.buttons["wallpaper.section.effects"]
+        XCTAssertTrue(effects.isHittable)
+        effects.tap()
+        let pitch = effects.frame.midY - sources.frame.midY
+        XCTAssertGreaterThanOrEqual(pitch, 44)
+        XCTAssertLessThanOrEqual(pitch, 56, "Folded sections should fit together like compact rows")
+        let collapsedShot = XCTAttachment(screenshot: app.screenshot())
+        collapsedShot.name = "Compact folded wallpaper sections"; collapsedShot.lifetime = .keepAlways; add(collapsedShot)
     }
 
     func testWallpaperSettingsSwitchSourcesAndApplyGradient() throws {
@@ -891,6 +1089,14 @@ final class HomeToolbarUITests: XCTestCase {
         app.open(URL(string: "soulo://")!)
         XCTAssertTrue(app.buttons["home.menu"].waitForExistence(timeout: 5))
         let recent = app.buttons["Recent search, \(query)"]
+        let recentHeader = app.buttons["home.recent.collapse"]
+        XCTAssertTrue(recentHeader.waitForExistence(timeout: 5))
+        if !recent.exists { recentHeader.tap() }
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        recentHeader.tap()
+        XCTAssertTrue(recent.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(recentHeader.isHittable)
+        recentHeader.tap()
         XCTAssertTrue(recent.waitForExistence(timeout: 5))
         recent.tap()
         XCTAssertTrue(app.buttons["Edit Address or Search"].firstMatch.waitForExistence(timeout: 10), "A short tap must still search")
@@ -946,6 +1152,12 @@ final class HomeToolbarUITests: XCTestCase {
             XCTAssertTrue(open.isHittable, "The page must offer an explicit external app action")
             let image = XCTAttachment(screenshot: app.screenshot())
             image.name = "telegram-feedback-\(appearance)"; image.lifetime = .keepAlways; add(image)
+            let copy = app.buttons["settings.telegram.copy"]
+            XCTAssertTrue(copy.isHittable)
+            XCTAssertLessThan(copy.frame.midY, open.frame.midY)
+            copy.tap()
+            let copied = language == "zh-Hans" ? "已复制！" : language == "zh-Hant" ? "已複製！" : "Copied!"
+            XCTAssertEqual(copy.label, copied)
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(entry.waitForExistence(timeout: 5), "Back must return to the bottom of Settings")
             app.terminate()
@@ -1028,27 +1240,51 @@ final class HomeToolbarUITests: XCTestCase {
         }
     }
 
-    func testHiddenToolbarLockOpensTheSharedSitePanel() async throws {
+    func testHiddenToolbarSiteMenuOpensTheSharedSitePanel() async throws {
         continueAfterFailure = false
         let server = try DownloadPlaybackHTTPFixture(files: ["/page": Data("<meta name='viewport' content='width=device-width,initial-scale=1'><h1>Site panel fixture</h1>".utf8)])
         let root = try await server.start(); defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
-        app.launchArguments = ["-app_language", "en-US", "-browser_toolbar_hidden", "YES", "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO"]
+        let appearance = ProcessInfo.processInfo.environment["SOULO_SITE_PANEL_APPEARANCE"] ?? "light"
+        app.launchArguments = ["-app_language", "en-US", "-appearance", appearance, "-is_incognito", "NO",
+                               "-browser_toolbar_hidden", "YES", "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO"]
         app.launch(); defer { app.terminate() }
         var route = URLComponents(); route.scheme = "soulo"; route.host = "open"
         route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("page").absoluteString)]
         app.open(try XCTUnwrap(route.url))
         XCTAssertTrue(app.webViews.staticTexts["Site panel fixture"].waitForExistence(timeout: 10))
         app.buttons["More"].firstMatch.tap()
-        let lock = app.buttons["browser.hiddenSiteInformation"]
-        XCTAssertTrue(lock.waitForExistence(timeout: 5), app.debugDescription)
-        lock.tap()
+        let siteMenu = app.buttons["browser.hiddenSiteInformation"]
+        XCTAssertTrue(siteMenu.waitForExistence(timeout: 5), app.debugDescription)
+        siteMenu.tap()
         XCTAssertTrue(app.buttons["site.connection"].waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(app.buttons["site.user-agent"].exists)
+        let browserIdentity = app.buttons["site.user-agent"]
+        XCTAssertTrue(browserIdentity.exists)
+        let zoom = app.buttons["site.zoom-percent"]
+        XCTAssertTrue(zoom.waitForExistence(timeout: 5))
+        XCTAssertEqual(zoom.frame.midY, browserIdentity.frame.midY, accuracy: 2)
+        zoom.tap()
+        XCTAssertEqual(zoom.value as? String, "100%")
+        app.buttons["site.zoom-in"].tap()
+        XCTAssertEqual(zoom.value as? String, "105%")
+        zoom.tap()
+        XCTAssertEqual(zoom.value as? String, "100%")
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "Shared site information from the hidden toolbar lock"; shot.lifetime = .keepAlways; add(shot)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        XCTAssertTrue(app.buttons["site.user-agent"].waitForNonExistence(timeout: 3))
+        shot.name = "Shared site information and zoom"; shot.lifetime = .keepAlways; add(shot)
+        XCTAssertFalse(app.buttons["site.downloads"].exists)
+        app.buttons["site.qr-code"].tap()
+        let qr = app.images["pageQR.image"]
+        XCTAssertTrue(qr.waitForExistence(timeout: 8), app.debugDescription)
+        let save = app.buttons["pageQR.save"]
+        let copy = app.buttons["pageQR.copy"]
+        let share = app.buttons["pageQR.share"]
+        XCTAssertTrue(save.isHittable && copy.isHittable && share.isHittable)
+        XCTAssertEqual(save.frame.midY, copy.frame.midY, accuracy: 1)
+        XCTAssertEqual(copy.frame.midY, share.frame.midY, accuracy: 1)
+        let qrPage = app.navigationBars["Page QR Code"]
+        XCTAssertGreaterThan(qrPage.buttons["Done"].frame.midX, qrPage.frame.midX)
+        qrPage.buttons["Done"].tap()
+        XCTAssertTrue(qr.waitForNonExistence(timeout: 5))
     }
 
     func testVideoSettingsAndTelegramFeedbackEntry() throws {
@@ -1151,7 +1387,7 @@ final class HomeToolbarUITests: XCTestCase {
         try await checkLibrarySelectionUsesSeparateTab(section: "history", returnHome: false)
     }
 
-    func testHistoryFiltersForPagesWhereVideoToolsWereUsed() async throws {
+    func testHistoryKeepsOneEntryPerVisitedPageAfterVideoToolUse() async throws {
         continueAfterFailure = false
         let token = UUID().uuidString.prefix(8)
         let marked = "Marked \(token)"
@@ -1205,12 +1441,7 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertTrue(otherRow.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(markRows.count, 1, "Revisiting the same page must keep only the latest row")
         let videoFilter = app.buttons["history.video-filter"]
-        XCTAssertTrue(videoFilter.isHittable)
-        videoFilter.tap()
-        XCTAssertTrue(otherRow.waitForNonExistence(timeout: 4))
-        XCTAssertEqual(markRows.count, 1)
-        videoFilter.tap()
-        XCTAssertTrue(otherRow.waitForExistence(timeout: 4))
+        XCTAssertFalse(videoFilter.exists)
     }
 
     func testBookmarkFromHomeReusesTheExplicitBlankTab() async throws {
@@ -1245,8 +1476,9 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertTrue(app.webViews.staticTexts[savedTitle].waitForExistence(timeout: 15), app.debugDescription)
         let tabs = app.buttons["browser.tabs"]
         if section == "bookmarks" {
-            app.buttons["Bookmarks"].firstMatch.tap()
-            XCTAssertTrue(app.buttons["bookmark.fill"].waitForExistence(timeout: 5))
+            let bookmark = app.buttons["browser.action.bookmark"]
+            XCTAssertTrue(bookmark.waitForExistence(timeout: 5))
+            bookmark.tap()
         }
         app.buttons["Edit Address or Search"].firstMatch.tap()
         let address = app.textFields["addressEditor.query"].firstMatch
@@ -1532,6 +1764,14 @@ final class HomeToolbarUITests: XCTestCase {
         let searchHeading = list.staticTexts["home_toolbar_visibility_search_area"]
         XCTAssertEqual(pageHeading.label, "Home Elements")
         XCTAssertEqual(searchHeading.label, "Search Area")
+        let titleTile = app.buttons["home-toolbar.visibility.title"]
+        let titleEdit = app.buttons["home-toolbar.heading.edit.title"]
+        XCTAssertTrue(titleEdit.isHittable)
+        XCTAssertEqual(titleEdit.frame.midX, titleTile.frame.minX, accuracy: 3)
+        XCTAssertEqual(titleEdit.frame.midY, titleTile.frame.minY, accuracy: 3)
+        titleEdit.tap()
+        XCTAssertTrue(app.textFields["home-toolbar.heading.input"].waitForExistence(timeout: 5))
+        app.buttons["home-toolbar.heading.done"].tap()
         compactSettingsCapture(app, name: "home-toolbar-visibility-page")
         let listTop = list.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.32))
         let listBottom = list.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.72))

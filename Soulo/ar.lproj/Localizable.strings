@@ -331,7 +331,7 @@
 
 "open_external_title" = "فتح تطبيق خارجي؟";
 "open_external_failed" = "تعذر فتح التطبيق الخارجي";
-"safari_compatibility_mode" = "وضع التوافق مع Safari";
+"safari_compatibility_mode" = "وضع Safari";
 "open_in_default_browser" = "فتح في المتصفح الافتراضي";
 "open_external_message" = "سيفتح هذا الرابط تطبيقاً آخر. هل تريد المتابعة؟";
 
@@ -460,10 +460,15 @@
 "tab_tabs" = "علامات التبويب";
 "tab_close" = "إغلاق علامة التبويب";
 "tab_close_others" = "إغلاق الأخرى";
+"tab_pin_one" = "تثبيت علامة التبويب";
+"tab_unpin_one" = "إلغاء تثبيت علامة التبويب";
+"tab_pinned_tabs" = "علامات التبويب المثبتة";
+"tab_unpinned_tabs" = "علامات التبويب الأخرى";
 "tab_close_all" = "إغلاق الكل";
 "tab_no_tabs" = "لا توجد علامات تبويب";
 "tab_duplicate" = "تكرار علامة التبويب";
 "tab_open_new" = "فتح في علامة تبويب جديدة";
+"tab_open_background" = "فتح في تبويب بالخلفية";
 "popup_open_current_tab" = "فتح في علامة التبويب الحالية";
 "browser_link_opening" = "فتح الروابط";
 "browser_link_opening_website" = "حسب الموقع";

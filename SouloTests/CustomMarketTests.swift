@@ -74,10 +74,10 @@ final class CustomMarketConfigurationTests: XCTestCase {
         }
     }
 
-    func testBuiltInAppIconsHaveNineBundledStylesWithPreviewImages() {
-        XCTAssertEqual(SouloAppIconStyle.allCases.count, 9)
+    func testBuiltInAppIconsHaveBundledStylesWithPreviewImages() {
+        XCTAssertEqual(SouloAppIconStyle.selectableStyles, [.soulo, .dark, .ink, .aurora, .ember, .portrait, .reading, .cat])
         XCTAssertNil(SouloAppIconStyle.soulo.systemName)
-        for style in SouloAppIconStyle.allCases {
+        for style in SouloAppIconStyle.selectableStyles {
             XCTAssertNotNil(UIImage(named: style.previewAssetName), "Missing preview asset for \(style.rawValue)")
         }
     }

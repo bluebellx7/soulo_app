@@ -50,8 +50,13 @@
 "media_unavailable" = "Không thể phát phương tiện này. Kiểm tra kết nối, đăng nhập và định dạng phương tiện.";
 "media_rate_unavailable" = "Phương tiện này hỗ trợ phát lại tối đa 2× trên thiết bị này.";
 "wifi_transfer" = "chuyển Wi-Fi";
-"wifi_hint" = "Kết nối máy tính của bạn với cùng Wi-Fi và mở địa chỉ bên dưới. Giữ trang này mở. Phiên kết thúc sau 15 phút.";
-"pairing_code" = "Mã ghép nối · hợp lệ cho phiên này";
+"wifi_hint" = "Kết nối máy tính của bạn với cùng Wi-Fi và mở địa chỉ bên dưới.";
+"wifi_session_duration" = "Thời hạn kết nối";
+"pairing_code" = "Mã ghép nối";
+"wifi_random_pairing_code" = "Mã ngẫu nhiên mỗi lần";
+"wifi_share_album" = "Chia sẻ ảnh";
+"wifi_share_entire_library" = "Chia sẻ toàn bộ thư viện ảnh";
+"wifi_share_library_hint" = "Các thiết bị cùng Wi-Fi có thể xem ảnh và video được cấp quyền qua địa chỉ truyền.";
 "start_transfer" = "Bắt đầu chuyển";
 "wifi_required" = "Trước tiên hãy kết nối với Wi-Fi.";
 "transfer_expired" = "Phiên đã hết hạn. Bắt đầu lại để nhận mã mới.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Tên thư mục";
 "favorites_parent" = "Quay lại thư mục gốc";
 "favorites_remove_folder" = "Xóa thư mục?";
-"favorites_remove_note" = "Dấu trang và thư mục con sẽ được chuyển vào thư mục mẹ. Không có dấu trang nào sẽ bị xóa.";
+"favorites_remove_note" = "Chuyển dấu trang và thư mục con lên một cấp hoặc xóa cùng thư mục này.";
+"favorites_keep_contents" = "Giữ nội dung";
+"favorites_delete_contents" = "Xóa cả nội dung";
 "favorites_empty" = "Lưu trang, tạo thư mục hoặc nhập dấu trang từ menu bên trên.";
 "favorites_format" = "Nhập tệp dấu trang HTML được xuất bởi Chrome, Edge hoặc trình duyệt khác. Cấu trúc thư mục được bảo tồn. Các bản xuất sử dụng cùng định dạng HTML.";
 "favorites_processing" = "Sắp xếp dấu trang…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Hệ thống";
 "media_airplay_mirroring_hint" = "Định dạng này không thể được gửi trực tiếp bằng trình phát hệ thống. Mở Control Center, chọn Phản chiếu màn hình, sau đó chọn TV hoặc máy Mac của bạn.";
 "userscript_check_updates" = "Kiểm tra cập nhật";
+"extensions_auto_update" = "Tự động cập nhật tiện ích";
 "userscript_update_no_url" = "Không có địa chỉ cập nhật được cung cấp. Nhập tệp tập lệnh mới hơn để cập nhật nó.";
 "userscript_update_manual_hint" = "Mở Đã cài đặt kiểm tra tối đa 4 tập lệnh mỗi lượt, mỗi tập lệnh một lần trong 24 giờ. Tạm dừng khi riêng tư, ít nguồn điện hoặc quá nóng. Bản cập nhật cần xem xét.";
 "userscript_update_latest" = "Cập nhật";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Xuất MP4";
 "video_export_failed" = "Không thể xuất video này dưới dạng MP4. Tệp gốc vẫn được giữ lại.";
+"video_export_converting" = "Đang chuyển đổi video";
+"video_export_encoding" = "Đang mã hóa video";
+"video_export_writing" = "Đang ghi MP4";
+"video_export_busy" = "Video đang được xuất. Hãy hủy xuất trước.";
+"video_export_review" = "Cần kiểm tra";
+"video_export_playable_copy" = "Đã lưu bản sao có thể phát. Hãy kiểm tra thời lượng và âm thanh.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Cử chỉ hai ngón tay";
 "gesture_hint" = "Di chuyển hai ngón tay cùng sang ngang. Gợi ý đi theo ngón tay; đưa trở lại để hủy. Điều hướng một ngón và chụm để thu phóng vẫn dùng được.";
 "gesture_swipe_right" = "Vuốt sang phải";
+"gesture_address_bar_swipe_up" = "Vuốt lên từ thanh địa chỉ";
 "gesture_swipe_left" = "Vuốt sang trái";
 "gesture_show_toolbar" = "Hiện thanh công cụ";
 "gesture_quick_menu" = "Menu nhanh";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Kính mờ";
 "wallpaper_blur_amount" = "Mức độ làm mờ";
+"wallpaper_grain_amount" = "Cường độ hạt";
 
 "home_quick_search_guide" = "Nhập từ khóa trên màn hình chính, chọn một nền tảng, rồi chạm Tìm kiếm trên bàn phím.";
 "auto_hide_platform_bar_hint" = "Ẩn thanh trên các trang web không có trong “Không ẩn trên” và hiện lại trên các trang trong danh sách.";

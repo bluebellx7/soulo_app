@@ -20,7 +20,10 @@ enum PhotoImportPreparation {
         }
         let originalType = identifier as String
         let frames = CGImageSourceGetCount(source)
-        let outputType = convert ? (frames > 1 ? UTType.gif : UTType.png) : UTType(originalType)
+        let icon = ["com.microsoft.ico", "com.apple.icns"].contains(originalType)
+        let convert = convert || icon
+        let outputFrames = icon ? 1 : frames
+        let outputType = convert ? (outputFrames > 1 ? UTType.gif : UTType.png) : UTType(originalType)
         guard let outputType, let ext = outputType.preferredFilenameExtension else {
             throw WebResourceDownloadError.invalidImage
         }
@@ -35,6 +38,8 @@ enum PhotoImportPreparation {
         // Keep decoding off the main thread and bound pathological images/animations.
         guard frames <= 500 else { throw WebResourceDownloadError.imageTooLarge }
         var pixelCount = 0.0
+        var largestIconFrame = 0
+        var largestIconPixels = 0.0
         for index in 0..<frames {
             guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
                   let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
@@ -46,10 +51,14 @@ enum PhotoImportPreparation {
             guard pixels > 0, pixels <= 40_000_000, pixelCount <= 120_000_000 else {
                 throw WebResourceDownloadError.imageTooLarge
             }
+            if icon, pixels > largestIconPixels {
+                largestIconFrame = index
+                largestIconPixels = pixels
+            }
         }
         guard let destination = CGImageDestinationCreateWithURL(output as CFURL,
-            outputType.identifier as CFString, frames, nil) else { throw WebResourceDownloadError.invalidImage }
-        if frames > 1 {
+            outputType.identifier as CFString, outputFrames, nil) else { throw WebResourceDownloadError.invalidImage }
+        if outputFrames > 1 {
             let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any]
             let webp = properties?[kCGImagePropertyWebPDictionary] as? [CFString: Any]
             let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
@@ -57,7 +66,8 @@ enum PhotoImportPreparation {
             CGImageDestinationSetProperties(destination,
                 [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loop]] as CFDictionary)
         }
-        for index in 0..<frames {
+        let frameIndices = icon ? largestIconFrame..<(largestIconFrame + 1) : 0..<frames
+        for index in frameIndices {
             try Task.checkCancellation()
             try autoreleasepool {
                 guard let image = CGImageSourceCreateImageAtIndex(source, index,
@@ -67,7 +77,7 @@ enum PhotoImportPreparation {
                 if let orientation = properties[kCGImagePropertyOrientation] {
                     outputProperties[kCGImagePropertyOrientation] = orientation
                 }
-                if frames > 1 {
+                if outputFrames > 1 {
                     let webp = properties[kCGImagePropertyWebPDictionary] as? [CFString: Any]
                     let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any]
                     let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]

@@ -102,7 +102,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
 
     private func checkMoreAndTabs() {
         let more = app.buttons["More"].firstMatch
-        let panel = app.popovers.firstMatch
+        let panel = app.buttons["browser.moreMenu.pageTools"]
         for _ in 0..<3 {
             tap(more)
             XCTAssertTrue(panel.waitForExistence(timeout: 5), app.debugDescription)
@@ -180,8 +180,17 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         try checkToolbarWithFixedPageControl(path: "nested-scroll-control")
     }
 
+    func testResizedToolbarKeepsFixedWebControlsReachable() throws {
+        let initialArguments = app.launchArguments
+        for scale in ["0.85", "1.30"] {
+            app.launchArguments = initialArguments + ["-browser_toolbar_size_scale", scale]
+            try checkToolbarWithFixedPageControl(path: "fixed-bottom-control")
+        }
+    }
+
     func testDefaultToolbarKeepsFixedBannerAboveExpandedAndCompactChrome() throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Requires native obscured content insets") }
+        guard UIDevice.current.userInterfaceIdiom != .pad else { throw XCTSkip("iPad overlays the toolbar when avoidance is off") }
         app.launchArguments += ["-appearance", "light", "-extend_page_background", "YES"]
         try checkToolbarWithFixedPageControl(path: "fixed-banner", keepPageAboveToolbar: false)
         let backdropSettles = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -401,14 +410,15 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
 
         let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2))
         for iteration in 0..<2 {
-            for (page, item) in [("openPage", "Open in Default Browser"),
-                                  ("pageTools", "browser.ad-block-management"),
+            for (page, item) in [("openPage", "browser.open-default-browser"),
+                                  ("pageTools", "browser.moreMenu.translate"),
                                   ("scriptCommands", "browser.reader-command")] {
                 tap(app.buttons["More"].firstMatch)
                 tap(app.buttons["browser.moreMenu.\(page)"])
                 let action = app.buttons[item].firstMatch
+                if page == "scriptCommands", !action.exists { tap(app.buttons["Reader"].firstMatch) }
                 XCTAssertTrue(action.waitForExistence(timeout: 5), app.debugDescription)
-                // Keep the tools visible across a page-availability poll.
+                // Let any pending presentation and page updates settle.
                 Thread.sleep(forTimeInterval: 1.2)
                 XCTAssertTrue(action.isHittable, app.debugDescription)
                 if iteration == 0 {
@@ -418,12 +428,14 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
                     add(screenshot)
                 }
                 if page == "pageTools" {
+                    XCTAssertFalse(app.buttons["browser.ad-block-management"].exists)
+                    XCTAssertFalse(app.buttons["browser.media-speed"].exists)
                     tap(app.buttons["browser.moreMenu.pageTools.back"])
                     tap(app.buttons["browser.moreMenu.pageTools"])
                     XCTAssertTrue(action.isHittable, app.debugDescription)
                 }
                 outside.tap()
-                let panel = app.popovers.firstMatch
+                let panel = app.buttons["browser.moreMenu.pageTools"]
                 if !panel.waitForNonExistence(timeout: 2) { outside.tap() }
                 XCTAssertTrue(panel.waitForNonExistence(timeout: 5), app.debugDescription)
             }
@@ -435,6 +447,188 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Zoom In"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "more-dropdown-zoom-action"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    func testMoreButtonsStayReachableAtEachToolbarSizeAndOpenFromTheirOwnSlots() throws {
+        let initialArguments = app.launchArguments
+        let configurations = [
+            ("0.85", "(more,home,tabs,more)", 2),
+            ("1.0", "(home,back,tabs,more)", 1),
+            ("1.30", "(home,more,tabs,mediaSpeed)", 1)
+        ]
+        for (scale, actions, moreCount) in configurations {
+            app.terminate()
+            app.launchArguments = initialArguments + ["-appearance", "dark", "-browser_toolbar_size_scale", scale,
+                                                      "-browser_toolbar_actions", actions]
+            app.launch()
+            try open("toolbar-glass")
+            XCTAssertTrue(app.webViews.staticTexts["Toolbar glass fixture"].firstMatch.waitForExistence(timeout: 10))
+
+            let moreButtons = app.buttons.matching(identifier: "browser.more")
+            XCTAssertEqual(moreButtons.count, moreCount)
+            let home = app.buttons["browser.action.home"]
+            let tabs = app.buttons["browser.tabs"]
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "toolbar-size-\(scale)"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+            for index in 0..<moreCount {
+                let more = moreButtons.element(boundBy: index)
+                let moreFrame = more.frame
+                XCTAssertGreaterThanOrEqual(moreFrame.width, 44)
+                XCTAssertGreaterThanOrEqual(moreFrame.height, 44)
+                XCTAssertEqual(moreFrame.midY, home.frame.midY, accuracy: 1)
+                XCTAssertFalse(moreFrame.intersects(home.frame))
+                XCTAssertFalse(moreFrame.intersects(tabs.frame))
+                let opensOnLeft = moreFrame.midX < app.frame.midX
+                XCTAssertTrue(more.isHittable)
+                more.coordinate(withNormalizedOffset: CGVector(dx: index == 0 ? 0.09 : 0.91, dy: 0.5)).tap()
+                let tools = app.buttons["browser.moreMenu.pageTools"]
+                XCTAssertTrue(tools.waitForExistence(timeout: 5), app.debugDescription)
+                XCTAssertEqual(tools.frame.midX < app.frame.midX, opensOnLeft)
+                if #available(iOS 26.0, *) {
+                    let panel = app.popovers.firstMatch
+                    XCTAssertTrue(panel.exists)
+                    XCTAssertGreaterThanOrEqual(panel.frame.minX, app.frame.minX + 8)
+                    XCTAssertLessThanOrEqual(panel.frame.maxX, app.frame.maxX - 8)
+                    XCTAssertLessThanOrEqual(panel.frame.maxY, moreFrame.minY + 1)
+                }
+                let openScreenshot = XCTAttachment(screenshot: app.screenshot())
+                openScreenshot.name = "toolbar-menu-\(scale)-\(index)"
+                openScreenshot.lifetime = .keepAlways
+                add(openScreenshot)
+                tap(tools)
+                XCTAssertTrue(app.buttons["browser.moreMenu.translate"].waitForExistence(timeout: 5))
+                XCTAssertFalse(app.buttons["browser.ad-block-management"].exists)
+                XCTAssertFalse(app.buttons["browser.media-speed"].exists)
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+                XCTAssertTrue(app.buttons["browser.moreMenu.translate"].waitForNonExistence(timeout: 5))
+            }
+            if scale == "1.30" {
+                tap(app.buttons["browser.action.mediaSpeed"])
+                XCTAssertTrue(app.buttons["1.5×"].waitForExistence(timeout: 5), app.debugDescription)
+            }
+        }
+    }
+
+    func testConfiguredMoreShortcutsKeepThePanelForPageActions() throws {
+        app.terminate()
+        app.launchArguments += ["-browser_more_menu_actions", "(reload, back, copyLink, siteInformation, library, none, none, none, none, none, none, none)"]
+        app.launch()
+        try open("second")
+        XCTAssertTrue(app.webViews.staticTexts["Second page"].firstMatch.waitForExistence(timeout: 15))
+
+        tap(app.buttons["browser.more"].firstMatch)
+        let reload = app.buttons["browser.moreMenu.reload"]
+        let copy = app.buttons["browser.moreMenu.copyLink"]
+        tap(reload)
+        XCTAssertTrue(copy.isHittable)
+        tap(copy)
+        XCTAssertTrue(copy.isHittable)
+        XCTAssertEqual(copy.value as? String, "Copied")
+
+        tap(app.buttons["browser.moreMenu.siteInformation"])
+        let zoom = app.buttons["site.zoom-in"]
+        tap(zoom)
+        XCTAssertTrue(zoom.isHittable)
+        tap(app.buttons["browser.moreMenu.siteInformation.back"])
+        XCTAssertTrue(reload.isHittable)
+
+        tap(app.buttons["browser.moreMenu.library"])
+        XCTAssertTrue(app.buttons["library.section.bookmarks"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(reload.isHittable)
+    }
+
+    func testSiteInformationOpensFromEachConfiguredToolbarButton() throws {
+        app.terminate()
+        app.launchArguments += [
+            "-appearance", "system", "-browser_toolbar_actions", "(home,siteInformation,tabs,more)",
+            "-browser_toolbar_leading_action", "siteInformation", "-browser_toolbar_address_action", "siteInformation"
+        ]
+        app.launch()
+        try open("toolbar-glass")
+        XCTAssertTrue(app.webViews.staticTexts["Toolbar glass fixture"].firstMatch.waitForExistence(timeout: 10))
+        for id in ["browser.action.siteInformation", "browser.siteInformation", "browser.addressTrailing.siteInformation"] {
+            tap(app.buttons[id])
+            let zoom = app.buttons["site.zoom-in"]
+            XCTAssertTrue(zoom.waitForExistence(timeout: 5), id)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = id; shot.lifetime = .keepAlways; add(shot)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+            XCTAssertTrue(zoom.waitForNonExistence(timeout: 5), id)
+        }
+    }
+
+    func testBrowserToolbarLongPressMenusPreserveTapActions() throws {
+        app.terminate()
+        app.launchArguments += ["-browser_toolbar_actions", "(library,back,tabs,more)"]
+        app.launch()
+        try open("toolbar-history-first")
+        let firstLink = app.webViews.links["Next history page"].firstMatch
+        tap(firstLink)
+        tap(app.webViews.links["Last history page"].firstMatch)
+        XCTAssertTrue(app.webViews.staticTexts["History last"].firstMatch.waitForExistence(timeout: 10))
+
+        let back = app.buttons["browser.action.back"]
+        back.press(forDuration: 0.65)
+        let entries = app.buttons.matching(identifier: "browser.history.entry")
+        XCTAssertTrue(app.buttons["browser.history.all"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(entries.element(boundBy: 0).label.contains("History second"))
+        XCTAssertTrue(entries.element(boundBy: 1).label.contains("History first"))
+        tap(entries.element(boundBy: 1))
+        XCTAssertTrue(firstLink.waitForExistence(timeout: 10))
+
+        let address = app.buttons["browser.edit-address"]
+        address.press(forDuration: 0.65)
+        let zoom = app.buttons["site.zoom-in"]
+        XCTAssertTrue(zoom.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.textFields["addressEditor.query"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.08)).tap()
+        XCTAssertTrue(zoom.waitForNonExistence(timeout: 5))
+        tap(address)
+        let query = app.textFields["addressEditor.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.08)).tap()
+        XCTAssertTrue(query.waitForNonExistence(timeout: 5))
+
+        let tabs = app.buttons["browser.tabs"]
+        tabs.press(forDuration: 0.65)
+        let allTabs = app.buttons["browser.tabs.all"]
+        XCTAssertTrue(allTabs.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["tabs.done"].exists)
+        tap(app.buttons["browser.tabs.private"])
+        let confirmation = app.alerts["New Private Tab"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        tap(confirmation.buttons["Cancel"])
+        XCTAssertTrue(firstLink.waitForExistence(timeout: 5))
+
+        tabs.press(forDuration: 0.65)
+        tap(app.buttons["browser.tabs.new"])
+        XCTAssertTrue(app.buttons["browser.tabs"].waitForExistence(timeout: 8))
+        tabs.press(forDuration: 0.65)
+        let recent = app.buttons["browser.tabs.recent"].firstMatch
+        tap(recent)
+        XCTAssertTrue(firstLink.waitForExistence(timeout: 8))
+        tap(tabs)
+        tap(app.buttons["tabs.done"])
+
+        app.buttons["browser.action.library"].press(forDuration: 0.65)
+        tap(app.buttons["browser.library.downloads"])
+        XCTAssertTrue(app.buttons["library.section.downloads"].waitForExistence(timeout: 8))
+    }
+
+    func testHomeTabButtonLongPressOpensTabShortcuts() throws {
+        app.terminate()
+        app.launchArguments += ["-home_toolbar_actions", "(tabs)"]
+        app.launch()
+        try open("toolbar-history-first")
+        tap(app.buttons["browser.action.home"])
+        let homeTabs = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(homeTabs.waitForExistence(timeout: 8), app.debugDescription)
+        homeTabs.press(forDuration: 0.65)
+        XCTAssertTrue(app.buttons["browser.tabs.scan"].waitForExistence(timeout: 5))
+        tap(app.buttons["browser.tabs.all"])
+        tap(app.buttons["tabs.done"])
     }
 
     func testPageToolsCanReturnToMoreOnIQiyi() throws {
@@ -453,7 +647,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
                 tap(back)
             }
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.15)).tap()
-            XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(tools.waitForNonExistence(timeout: 5), app.debugDescription)
             XCTAssertEqual(app.state, .runningForeground)
         }
         tap(more)
@@ -479,7 +673,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
             let field = app.searchFields["find.searchField"]
             XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
-            XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(app.buttons["browser.moreMenu.pageTools.back"].waitForNonExistence(timeout: 5), app.debugDescription)
             return field
         }
         let field = openFind()
@@ -532,10 +726,20 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         let preview = app.buttons.matching(identifier: "tabs.card.preview").matching(
             NSPredicate(format: "label BEGINSWITH %@", "Refined fixture,")).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
+        preview.press(forDuration: 0.8)
+        let pin = app.buttons["Pin Tab"].firstMatch
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
         let before = XCTAttachment(screenshot: app.screenshot())
         before.name = "overview-saved-screenshot"; before.lifetime = .keepAlways; add(before)
         app.terminate(); app.launch()
         tap(tabOverviewButton)
+        let filter = app.buttons["tabs.pin-filter"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        filter.tap()
+        let pinned = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Pinned Tabs", "tabs.pin-filter")).firstMatch
+        XCTAssertTrue(pinned.waitForExistence(timeout: 5))
+        pinned.tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
         let after = XCTAttachment(screenshot: app.screenshot())
         after.name = "overview-restored-screenshot"; after.lifetime = .keepAlways; add(after)
@@ -691,7 +895,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
 
     func testWholeGroupCloseRequiresConfirmationAndKeepsOtherGroups() throws {
         app.terminate()
-        app.launchArguments += ["-tab_overview_grouped", "YES"]
+        app.launchArguments += ["-tab_overview_grouped", "YES", "-soulo_primary_browser_window_id", UUID().uuidString]
         app.launch()
         try open("recent/1")
         XCTAssertTrue(app.webViews.staticTexts["Recent page 1"].firstMatch.waitForExistence(timeout: 20))
@@ -709,7 +913,10 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
             XCTAssertTrue(app.webViews.staticTexts["Recent page \(number)"].firstMatch.waitForExistence(timeout: 20))
         }
         tap(app.buttons["browser.tabs"])
+        let groupOptions = app.buttons["tabs.group.options.host:localhost"].firstMatch
         let closeGroup = app.buttons["tabs.group.close.host:localhost"].firstMatch
+        XCTAssertFalse(closeGroup.exists)
+        tap(groupOptions)
         tap(closeGroup)
         let dialog = app.sheets.firstMatch
         XCTAssertTrue(dialog.waitForExistence(timeout: 5), app.debugDescription)
@@ -723,6 +930,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         let target = app.descendants(matching: .any).matching(identifier: "tabs.group.host:localhost").firstMatch
         let other = app.descendants(matching: .any).matching(identifier: "tabs.group.host:127.0.0.1").firstMatch
         XCTAssertTrue(target.exists && other.exists, "Cancel must keep both groups")
+        tap(groupOptions)
         tap(closeGroup)
         XCTAssertTrue(dialog.waitForExistence(timeout: 5))
         tap(dialog.buttons["Close Group"].firstMatch)
@@ -731,7 +939,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         let remaining = XCTAttachment(screenshot: app.screenshot())
         remaining.name = "whole-group-close-preserves-other-site"; remaining.lifetime = .keepAlways; add(remaining)
         tap(app.buttons["tabs.done"])
-        XCTAssertTrue(app.webViews.staticTexts["Recent page 1"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.webViews.staticTexts["Recent page 1"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(["1 Tab", "1 Tabs"].contains(app.buttons["browser.tabs"].label))
     }
 
@@ -981,6 +1189,24 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
                     <p id='status'>Ready</p></body>
                     """ }
                 else if path == "/second" { body = "<html><body><p>Second page</p></body></html>" }
+                else if path == "/toolbar-glass" {
+                    body = """
+                    <!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'>
+                    <style>
+                        body { min-height: 100vh; margin: 0; background: linear-gradient(145deg, #922c59 20%, #23375d 52%, #078d99 82%); color: white; }
+                        h1 { margin: 0; padding: 24px; font: 20px system-ui; }
+                    </style>
+                    <h1>Toolbar glass fixture</h1>
+                    <video preload='none' src='/unused-video.mp4' hidden></video>
+                    """
+                }
+                else if path == "/toolbar-history-first" {
+                    body = "<title>History first</title><h1>History first</h1><a href='/toolbar-history-second'>Next history page</a>"
+                }
+                else if path == "/toolbar-history-second" {
+                    body = "<title>History second</title><h1>History second</h1><a href='/toolbar-history-last'>Last history page</a>"
+                }
+                else if path == "/toolbar-history-last" { body = "<title>History last</title><h1>History last</h1>" }
                 else if ["/fixed-bottom-control", "/nested-scroll-control", "/fixed-banner"].contains(path) { body = """
                     <!doctype html><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>
                     <style>

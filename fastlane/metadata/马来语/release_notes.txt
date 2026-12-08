@@ -1,7 +1,3 @@
-Kini anda boleh memadam semua sejarah main balik video dengan satu ketikan.
+Sentuh dan tahan pautan web untuk menyemak imbas dalam pratonton. Jika sambungan mempunyai halaman tetapan, anda boleh membukanya daripada senarai sambungan yang dipasang.
 
-Sejarah main balik video kini tersedia. Sambung tontonan dari tempat anda berhenti atau buka halaman asal. Tajuk video dan nama fail yang dimuat turun turut ditambah baik.
-
-Lihat kemajuan muat turun pada Skrin Kunci dan Dynamic Island. Kami membetulkan masalah yang boleh menyebabkan app tertutup ketika mengeksport video HLS bersaiz besar ke MP4.
-
-Apabila beralih ke episod lain, episod semasa dijeda serta-merta dan pemain menunjukkan bahawa episod baharu sedang dimuatkan.
+Leret bar alat bawah untuk bertukar tab dengan maklum balas haptik. Pratonton ikon aplikasi baharu sebelum menggunakannya. Navigasi dalam Tetapan lebih lancar dan maklum balas lebih mudah dihantar.

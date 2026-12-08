@@ -1,7 +1,3 @@
-Ora puoi cancellare tutta la cronologia di riproduzione dei video con un solo tocco.
+Tieni premuto un link web per navigare nell’anteprima. Se un’estensione ha una pagina di impostazioni, puoi aprirla dall’elenco delle estensioni installate.
 
-Abbiamo aggiunto la cronologia di riproduzione dei video. Riprendi da dove avevi interrotto o apri la pagina originale. Abbiamo migliorato i titoli dei video e i nomi dei file scaricati.
-
-Segui l’avanzamento dei download sulla schermata di blocco e nella Dynamic Island. Abbiamo risolto un problema che poteva causare la chiusura dell’app durante l’esportazione di video HLS di grandi dimensioni in MP4.
-
-Quando cambi episodio, quello in riproduzione va subito in pausa e il lettore indica che il nuovo episodio si sta caricando.
+Scorri sulla barra degli strumenti in basso per cambiare scheda con feedback aptico. Visualizza in anteprima le nuove icone dell’app prima di applicarle. Navigare nelle impostazioni è più fluido e inviare feedback è più semplice.

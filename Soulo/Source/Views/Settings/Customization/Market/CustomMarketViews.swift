@@ -13,29 +13,37 @@ final class CustomMarketWorkModel: ObservableObject {
     }
     @Published private(set) var phase = Phase.loading
     private let api: any CustomMarketAPI
+    private var currentRequest: UUID?
 
     init(api: any CustomMarketAPI = CustomMarketClient()) { self.api = api }
 
     func load(_ id: String) async {
+        let request = UUID()
+        currentRequest = request
         phase = .loading
         do {
             let work = try await api.work(id: id)
+            guard currentRequest == request, !Task.isCancelled else { return }
             try CustomMarketInstaller.verifyIntegrity(of: work)
             phase = .loaded(work)
         } catch is CancellationError {
         } catch CustomMarketError.revoked(let reason) {
+            guard currentRequest == request, !Task.isCancelled else { return }
             if let installed = CustomMarketInstallStore.shared[id] {
                 let query = MarketStatusCheckItem(workId: id, version: installed.version)
                 if let status = try? await api.checkStatuses([query]).first, status.revoked {
                     CustomMarketInstaller().applyRevocation(workID: id, version: status.version, reason: status.revokedReason)
                 }
             }
+            guard currentRequest == request, !Task.isCancelled else { return }
             phase = .revoked(reason)
         } catch CustomMarketError.integrityMismatch {
             phase = .failed(CustomizationText.text("market_integrity_failed"))
         } catch let error as CustomMarketError {
+            guard currentRequest == request, !Task.isCancelled else { return }
             phase = error.isNotFound ? .unavailable : .failed(error.localizedMessage)
         } catch {
+            guard currentRequest == request, !Task.isCancelled else { return }
             phase = .failed(CustomizationText.text("market_error"))
         }
     }

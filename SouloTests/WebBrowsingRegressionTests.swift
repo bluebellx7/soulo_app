@@ -7,6 +7,48 @@ import Combine
 
 /// Real HTTP navigation through the production representable and its delegates.
 @MainActor final class WebBrowsingRegressionTests: XCTestCase {
+    private final class ContentProcessProbe: NSObject, WKNavigationDelegate {
+        var terminated = false
+        var failure: Error?
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { terminated = true }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { failure = error }
+        }
+    }
+
+    func testLiveSoujuLoadsInPlainWebKit() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_CAPTURE_QA"] == "1", "Opt-in live WebKit comparison")
+        let page = try XCTUnwrap(URL(string: "https://souju.ai/"))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = WKWebView(frame: scene.coordinateSpace.bounds, configuration: configuration)
+        webView.customUserAgent = AppConstants.mobileWebViewUserAgent
+        let probe = ContentProcessProbe()
+        webView.navigationDelegate = probe
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        host.view = webView
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            webView.stopLoading()
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+
+        webView.load(URLRequest(url: page))
+        try await Task.sleep(for: .seconds(10))
+        XCTAssertFalse(probe.terminated, "Unmodified WebKit content process terminated")
+        XCTAssertNil(probe.failure)
+        let hasContent = try await webView.evaluateJavaScript("!!document.body?.innerText.trim()") as? Bool
+        XCTAssertEqual(hasContent, true)
+    }
+
     private final class ZoomChromeState: ObservableObject { @Published var hidden = false }
     private struct ZoomPage: View {
         @ObservedObject var chrome: ZoomChromeState
@@ -96,7 +138,7 @@ import Combine
         """
         var renderedCount = 0
         for url in urls {
-            let host = url.host ?? "unknown"
+            let host = URLComponents(url: url, resolvingAgainstBaseURL: true)?.host ?? url.absoluteString
             model.loadURL(url)
             let deadline = ContinuousClock.now + .seconds(18)
             var bottom: Double?
@@ -134,6 +176,128 @@ import Combine
             web.evaluateJavaScript(script) { result, _ in finish(result as? Double) }
             // A hung content process must not keep the rest of the matrix waiting.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(nil) }
+        }
+    }
+
+    func testLivePageEndAcrossBrowsingDisplaySettings() async throws {
+        guard #available(iOS 17.0, *), let addresses = ProcessInfo.processInfo.environment["SOULO_PAGE_END_AUDIT_URLS"] else {
+            throw XCTSkip("Opt-in live page end audit on iOS 17 or later")
+        }
+        // xcodebuild collapses consecutive slashes in xctestrun environment
+        // values. Pass HTTPS host/path pairs and construct their URLs here.
+        let urls = try addresses.split(separator: "|").map { try XCTUnwrap(URL(string: "https://\($0)")) }
+        let defaults = UserDefaults.standard
+        let keys = [AppConstants.StorageKeys.extendPageBackground, AppConstants.StorageKeys.keepPageAboveToolbar]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        let store = WKWebsiteDataStore.default()
+        let proxies = store.proxyConfigurations
+        store.proxyConfigurations = []
+        defer { store.proxyConfigurations = proxies }
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.keyWindow
+        let library = try LibraryStore(inMemory: true)
+        let suite = "Soulo.PageEndAudit." + UUID().uuidString
+        let zoomDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { zoomDefaults.removePersistentDomain(forName: suite) }
+
+        let configurations = [(false, false), (false, true), (true, false), (true, true)]
+        for (extend, avoid) in configurations {
+            defaults.set(extend, forKey: keys[0])
+            defaults.set(avoid, forKey: keys[1])
+            let model = WebViewModel(zoomStore: WebsiteZoomStore(defaults: zoomDefaults))
+            let chrome = ZoomChromeState(), window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: NavigationStack {
+                ZoomPage(chrome: chrome, model: model)
+                    .environment(\.managedObjectContext, library.mainContext)
+            })
+            window.makeKeyAndVisible()
+            defer { close(model, window, previous) }
+            var renderedCount = 0
+
+            for url in urls {
+                let host = try XCTUnwrap(url.host)
+                let domain = host.hasPrefix("www.") || host.hasPrefix("m.")
+                    ? String(host.split(separator: ".", maxSplits: 1)[1]) : host
+                let label = "\(host)\(url.path)|background=\(extend)|avoid=\(avoid)"
+                model.loadURL(url)
+                let deadline = ContinuousClock.now + .seconds(12)
+                var rendered = false
+                while model.errorMessage == nil && ContinuousClock.now < deadline {
+                    let probe = """
+                    document.readyState === 'loading'
+                    || /just a moment|access denied|verification required|安全验证|访问受限/i.test(document.title)
+                        ? 0 : document.body?.innerText.trim().length ?? 0
+                    """
+                    if model.hasVisibleContent, let web = model.webView,
+                       let loadedHost = web.url?.host, loadedHost == domain || loadedHost.hasSuffix("." + domain),
+                       let length = await toolbarAuditProbe(probe, in: web), length >= 25 {
+                        rendered = true
+                        break
+                    }
+                    try await Task.sleep(for: .milliseconds(150))
+                }
+                guard rendered, let web = model.webView else {
+                    print("PAGE_END_AUDIT|unavailable|\(label)")
+                    continue
+                }
+                renderedCount += 1
+                let scroll = web.scrollView
+                try await Task.sleep(for: .milliseconds(200))
+                let obstruction: CGFloat
+                if #available(iOS 26.0, *) { obstruction = web.obscuredContentInsets.bottom }
+                else { obstruction = 0 }
+                if model.needsVideoViewportClearance {
+                    XCTAssertEqual(scroll.contentInset.bottom, 0, label)
+                    print("PAGE_END_AUDIT|video|\(label)")
+                    continue
+                }
+                let viewportHeight = scroll.bounds.height - obstruction
+                for _ in 0..<3 where web.isLoading && scroll.contentSize.height <= viewportHeight + 1 {
+                    try await Task.sleep(for: .milliseconds(250))
+                }
+                if scroll.contentSize.height <= viewportHeight + 1 {
+                    XCTAssertEqual(scroll.contentInset.bottom, 0, label)
+                    print("PAGE_END_AUDIT|short|\(label)")
+                    continue
+                }
+                let spacing = BrowserChromeLayout.pageEndSpacing
+                XCTAssertGreaterThanOrEqual(scroll.contentInset.bottom, spacing, label)
+                var settled = false
+                for _ in 0..<4 {
+                    let size = scroll.contentSize
+                    let end = size.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+                    scroll.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+                    try await Task.sleep(for: .milliseconds(250))
+                    if abs(scroll.contentSize.height - size.height) < 1 {
+                        // Native WebKit can round the final offset on fractional
+                        // viewports. Verify the full added range within that rounding.
+                        XCTAssertEqual(scroll.contentOffset.y, end, accuracy: 4, label)
+                        guard let color = model.pageEndBackdropColor else {
+                            XCTFail("Missing page end color: \(label)")
+                            break
+                        }
+                        scroll.setContentOffset(CGPoint(x: 0, y: end - spacing - 12), animated: false)
+                        try await Task.sleep(for: .milliseconds(80))
+                        if abs(scroll.contentSize.height - size.height) < 1 {
+                            XCTAssertEqual(model.pageEndBackdropColor, color, label)
+                        }
+                        settled = true
+                        break
+                    }
+                }
+                scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+                try await Task.sleep(for: .milliseconds(150))
+                let visibleBottom = scroll.bounds.height - max(0, scroll.contentInset.bottom - spacing)
+                let distanceFromEnd = scroll.contentSize.height - scroll.contentOffset.y - visibleBottom
+                if distanceFromEnd > 2 * spacing {
+                    XCTAssertNil(model.pageEndBackdropColor, "\(label)|distanceFromEnd=\(distanceFromEnd)")
+                }
+                if !extend { XCTAssertNil(model.pageEdgePalette, label) }
+                print("PAGE_END_AUDIT|\(settled ? "pass" : "moving-end")|\(label)")
+            }
+            XCTAssertGreaterThan(renderedCount, 0, "No pages loaded for background=\(extend), avoid=\(avoid)")
         }
     }
 
@@ -558,6 +722,130 @@ import Combine
         }
     }
 
+    func testToolbarAllowsScrollingPastTheDocumentEndWithoutRelayout() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [AppConstants.StorageKeys.keepPageAboveToolbar, AppConstants.StorageKeys.extendPageBackground]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        for key in keys { defaults.set(false, forKey: key) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        let html = """
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>body{margin:0;background:#f6f7fa;font:18px sans-serif}main{height:2200px}
+        footer{height:48px;background:#152e40}aside{position:fixed;top:0;right:0}</style>
+        <main>Scrollable page</main><footer id="footer">Last line of page</footer><aside>Fixed control</aside>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/long": Data(html.utf8),
+            "/short": Data("<meta name='viewport' content='width=device-width, initial-scale=1'><p id='short'>Short page</p>".utf8),
+        ])
+        let root = try await server.start(); defer { server.stop() }
+        let model = WebViewModel(), chrome = ZoomChromeState()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        let library = try LibraryStore(inMemory: true)
+        // Match SearchResultsView, which extends the browser into the bottom safe area.
+        window.rootViewController = UIHostingController(rootView: GeometryReader { geometry in
+            ZoomPage(chrome: chrome, model: model)
+                .clipped()
+                .padding(.bottom, -geometry.safeAreaInsets.bottom)
+        }.environment(\.managedObjectContext, library.mainContext))
+        window.makeKeyAndVisible(); defer { close(model, window, previous) }
+
+        model.loadURL(root.appendingPathComponent("long"))
+        try await wait(model, for: "!!document.getElementById('footer') && document.readyState === 'complete'")
+        let web = try XCTUnwrap(model.webView)
+        let scroll = web.scrollView
+        for _ in 0..<40 where scroll.contentInset.bottom == 0 {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertGreaterThanOrEqual(scroll.contentInset.bottom,
+                                    BrowserChromeLayout.controlHeight + BrowserChromeLayout.pageEndSpacing)
+        let footerPosition = try await web.evaluateJavaScript("document.querySelector('footer').offsetTop") as? Double
+        XCTAssertEqual(footerPosition, 2200)
+        let pageHeight = scroll.contentSize.height
+        let maximum = pageHeight - scroll.bounds.height + scroll.adjustedContentInset.bottom
+        scroll.setContentOffset(CGPoint(x: 0, y: maximum), animated: false)
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertEqual(scroll.contentOffset.y, maximum, accuracy: 1)
+        XCTAssertEqual(scroll.contentSize.height, pageHeight, accuracy: 1)
+
+        let documentEnd = pageHeight - maximum
+        let gap = web.convert(CGPoint(x: 20, y: documentEnd + 20), to: window)
+        let toolbarPoint = web.convert(CGPoint(x: 5, y: documentEnd + BrowserChromeLayout.pageEndSpacing + 14), to: window)
+        let safeAreaPoint = CGPoint(x: 20, y: window.bounds.maxY - 6)
+        func pixels(at point: CGPoint, in image: UIImage) throws -> [UInt8] {
+            let cg = try XCTUnwrap(image.cgImage)
+            let pixel = try XCTUnwrap(cg.cropping(to: CGRect(
+                x: floor(point.x * image.scale), y: floor(point.y * image.scale), width: 1, height: 1)))
+            var rgba = [UInt8](repeating: 0, count: 4)
+            try rgba.withUnsafeMutableBytes { bytes in
+                let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                    bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return rgba
+        }
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+        var image = renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        for _ in 0..<15 {
+            if try pixels(at: gap, in: image)[0] < 60 && pixels(at: toolbarPoint, in: image)[0] < 60 { break }
+            try await Task.sleep(for: .milliseconds(100))
+            image = renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        }
+        for point in [gap, toolbarPoint, safeAreaPoint] {
+            for (component, expected) in zip(try pixels(at: point, in: image), [21, 46, 64]) {
+                XCTAssertEqual(Double(component), Double(expected), accuracy: 12,
+                               "The page end and the surface behind the toolbar should share a color")
+            }
+        }
+        XCTAssertNil(model.pageEdgePalette)
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "Dark page end continues behind the toolbar"; attachment.lifetime = .keepAlways; add(attachment)
+
+        let endColor = try XCTUnwrap(model.pageEndBackdropColor)
+        let reverseOffset = maximum - BrowserChromeLayout.pageEndSpacing - 24
+        scroll.setContentOffset(CGPoint(x: 0, y: reverseOffset), animated: false)
+        try await Task.sleep(for: .milliseconds(220))
+        XCTAssertEqual(scroll.contentOffset.y, reverseOffset, accuracy: 1)
+        XCTAssertEqual(model.pageEndBackdropColor, endColor, "A short scroll away from the end must preserve the toolbar backdrop")
+        image = renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        for (component, expected) in zip(try pixels(at: safeAreaPoint, in: image), [21, 46, 64]) {
+            XCTAssertEqual(Double(component), Double(expected), accuracy: 12)
+        }
+        _ = try await web.evaluateJavaScript("document.querySelector('main').style.height = '2216px'; null")
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertEqual(model.pageEndBackdropColor, endColor, "A small layout change near the end must not flash the toolbar")
+        _ = try await web.evaluateJavaScript("document.querySelector('main').style.height = '2200px'; null")
+
+        scroll.setContentOffset(CGPoint(x: 0, y: maximum - 300), animated: false)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertNil(model.pageEndBackdropColor, "Scrolling away from the footer must restore the regular toolbar backdrop")
+        scroll.setContentOffset(CGPoint(x: 0, y: maximum), animated: false)
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertEqual(model.pageEndBackdropColor, endColor)
+
+        var backdropUpdates = 0
+        let observation = model.$pageEndBackdropColor.dropFirst().sink { _ in backdropUpdates += 1 }
+        defer { observation.cancel() }
+        for step in 0..<60 {
+            scroll.setContentOffset(CGPoint(x: 0, y: maximum - CGFloat(step % 18)), animated: false)
+            await Task.yield()
+        }
+        XCTAssertEqual(backdropUpdates, 0, "Scroll steps inside the page end must reuse the same backdrop")
+
+        chrome.hidden = true
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertEqual(scroll.contentInset.bottom, 0)
+        XCTAssertNil(model.pageEndBackdropColor)
+        chrome.hidden = false
+        model.loadURL(root.appendingPathComponent("short"))
+        try await wait(model, for: "!!document.getElementById('short') && document.readyState === 'complete'")
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertEqual(scroll.contentInset.bottom, 0, "A short document must not gain a new scroll range")
+        XCTAssertNil(model.pageEndBackdropColor)
+    }
+
     func testZoomedPageKeepsItsBottomViewportAndHiddenToolbarClearance() async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Requires native viewport insets") }
         let defaults = UserDefaults.standard
@@ -754,10 +1042,9 @@ import Combine
                 .environmentObject(SearchViewModel()).environment(\.managedObjectContext, library.mainContext))
         window.makeKeyAndVisible()
         defer { close(model, window, previous) }
-        try await wait(model, for: "true")
-        let web = try XCTUnwrap(model.webView)
         model.loadURL(root.appendingPathComponent("history-without-video"))
         try await wait(model, for: "!!document.getElementById('history-source') && document.readyState === 'complete'")
+        let web = try XCTUnwrap(model.webView)
         try await Task.sleep(for: .milliseconds(400))
         let resultsSize = web.bounds.size
         let resultsBottomInset = web.obscuredContentInsets.bottom
@@ -1418,6 +1705,11 @@ import Combine
     }
 
     private func clickNewWindowLink(_ id: String, in web: WKWebView, target: URL) async throws {
+        let defaults = UserDefaults.standard
+        let key = BrowserLinkOpeningMode.preferenceKey
+        let saved = defaults.object(forKey: key)
+        defaults.set(BrowserLinkOpeningMode.website.rawValue, forKey: key)
+        defer { defaults.set(saved, forKey: key) }
         let opened = expectation(description: "New-window link reaches the native tab router")
         let observer = NotificationCenter.default.addObserver(forName: .openInNewTab, object: nil, queue: .main) { note in
             guard note.userInfo?["url"] as? URL == target else { return }

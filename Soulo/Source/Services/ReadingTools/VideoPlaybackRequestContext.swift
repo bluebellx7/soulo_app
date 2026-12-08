@@ -85,6 +85,70 @@ private enum BoundedMediaHTTP {
     }
 }
 
+enum HLSAdInspection: Sendable {
+    case confirmed(HLSAdTimeline)
+    case fingerprint(HLSAdFingerprintCandidate, VideoPlaybackRequestContext)
+
+    init?(lines: [String], source: URL, response: URL, context: VideoPlaybackRequestContext) {
+        if let timeline = HLSAdTimeline.parse(lines, source: source, response: response) {
+            self = .confirmed(timeline)
+        } else if let candidate = HLSAdTimeline.fingerprintCandidate(lines, source: source, response: response) {
+            self = .fingerprint(candidate, context)
+        } else {
+            return nil
+        }
+    }
+
+    var duration: Double {
+        switch self {
+        case .confirmed(let timeline): return timeline.duration
+        case .fingerprint(let candidate, _): return candidate.duration
+        }
+    }
+
+    @MainActor func verifyFingerprint() async -> HLSAdTimeline? {
+        guard case .fingerprint(let candidate, let context) = self else { return nil }
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForResource = 2
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.httpMaximumConnectionsPerHost = candidate.segments.count
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        return await candidate.verify { url in
+            try await Self.readFingerprintSample(for: url, context: context, session: session)
+        }
+    }
+
+    @MainActor private static func readFingerprintSample(for url: URL, context: VideoPlaybackRequestContext,
+                                                         session: URLSession) async throws -> Data {
+        let range = HLSAdFingerprintCandidate.sampleRange
+        let bounds = "\(range.lowerBound)-\(range.upperBound - 1)"
+        var request = context.resourceRequest(for: url, referrer: context.referrer ?? context.url)
+        request.timeoutInterval = 2
+        request.setValue("bytes=" + bounds, forHTTPHeaderField: "Range")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let (data, response) = try await BoundedMediaHTTP.read(request, session: session,
+            delegate: HLSAdSampleRedirectPolicy(), limit: range.count)
+        let prefix = "bytes " + bounds + "/"
+        guard let http = response as? HTTPURLResponse, http.statusCode == 206, http.url == url,
+              let contentRange = http.value(forHTTPHeaderField: "Content-Range"), contentRange.hasPrefix(prefix),
+              let total = Int(contentRange.dropFirst(prefix.count)), total >= range.upperBound else {
+            throw URLError(.badServerResponse)
+        }
+        return data
+    }
+}
+
+private final class HLSAdSampleRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 /// Rebuild headers for every destination; a manually attached Cookie header
 /// must never follow a redirect to an unrelated host or path.
 private final class VideoResourceRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -347,6 +411,9 @@ final class HLSKeyResourceLoader: NSObject, @preconcurrency AVAssetResourceLoade
 /// Require a recognized image and five consecutive valid packet headers. HTML,
 /// encrypted payloads and ordinary images are never accepted as video.
 enum HLSTransportPrefix {
+    private static let packetSize = 188
+    private static let whitespaceTrailer = Data([0x0d, 0x0a, 0x20])
+
     static func offset(in data: Data) -> Int? {
         let bytes = [UInt8](data.prefix(65_536))
         let image = bytes.starts(with: [137,80,78,71,13,10,26,10])
@@ -365,15 +432,33 @@ enum HLSTransportPrefix {
         defer { try? input.close() }
         guard let header = try input.read(upToCount: 65_536), let offset = offset(in: header) else { return false }
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size > offset, (size - offset) % 188 == 0 else { throw URLError(.cannotDecodeContentData) }
+        let payloadSize = size - offset
+        guard payloadSize >= packetSize else { throw URLError(.cannotDecodeContentData) }
+        let trailerSize = payloadSize % packetSize
+        if trailerSize != 0 {
+            // Some image-wrapped segments end with CRLF and a space.
+            // Verify the complete final packet before removing that trailer.
+            guard trailerSize == whitespaceTrailer.count else { throw URLError(.cannotDecodeContentData) }
+            try input.seek(toOffset: UInt64(size - trailerSize - packetSize))
+            guard let tail = try input.read(upToCount: packetSize + trailerSize),
+                  tail.count == packetSize + trailerSize,
+                  tail[0] == 0x47, tail[1] & 0x80 == 0, tail[3] & 0x30 != 0,
+                  tail.suffix(trailerSize) == whitespaceTrailer else { throw URLError(.cannotDecodeContentData) }
+        }
         let output = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
         FileManager.default.createFile(atPath: output.path, contents: nil)
         defer { try? FileManager.default.removeItem(at: output) }
         let writer = try FileHandle(forWritingTo: output)
         do {
             try input.seek(toOffset: UInt64(offset))
-            while let part = try input.read(upToCount: 128 * 1024), !part.isEmpty {
-                try Task.checkCancellation(); try writer.write(contentsOf: part)
+            var remaining = payloadSize - trailerSize
+            while remaining > 0 {
+                try Task.checkCancellation()
+                guard let part = try input.read(upToCount: min(remaining, 128 * 1024)), !part.isEmpty else {
+                    throw URLError(.cannotDecodeContentData)
+                }
+                try writer.write(contentsOf: part)
+                remaining -= part.count
             }
             try writer.close()
             _ = try FileManager.default.replaceItemAt(file, withItemAt: output)
@@ -398,7 +483,7 @@ private actor DecoratedHLSResources {
     private let diskLease: VideoPlaybackCacheDirectory?
     private let downloadPackage: URL?
     private let detectsAdRanges: Bool
-    private(set) var adTimeline: HLSAdTimeline?
+    private(set) var adInspection: HLSAdInspection?
     var resources: [String: Resource] = [:]
     var names: [URL: String] = [:]
     var ready: [String: URL] = [:]
@@ -494,7 +579,7 @@ private actor DecoratedHLSResources {
             guard lines.contains("#EXT-X-ENDLIST") else { return false }
             if detectsAdRanges, probe == adPlaylist {
                 // Read only. Caching and playback still consume the original timeline.
-                adTimeline = HLSAdTimeline.parse(lines, source: probe, response: base)
+                adInspection = HLSAdInspection(lines: lines, source: probe, response: base, context: context)
             }
             // Inspect timing above so AVPlayer can use the original encrypted playlist and keys.
             // Only normalize clear TS through the local bridge.
@@ -930,17 +1015,17 @@ private final class DecoratedHLSLease: @unchecked Sendable {
     let resources: DecoratedHLSResources
     let server: TorrentStreamServer
     let canCacheEntireVideo: Bool
-    let adTimeline: HLSAdTimeline?
-    init(resources: DecoratedHLSResources, server: TorrentStreamServer, canCacheEntireVideo: Bool, adTimeline: HLSAdTimeline?) {
+    let adInspection: HLSAdInspection?
+    init(resources: DecoratedHLSResources, server: TorrentStreamServer, canCacheEntireVideo: Bool, adInspection: HLSAdInspection?) {
         self.resources = resources; self.server = server; self.canCacheEntireVideo = canCacheEntireVideo
-        self.adTimeline = adTimeline
+        self.adInspection = adInspection
     }
     deinit { server.stop(); let resources = resources; Task { await resources.stop() } }
 }
 
 @MainActor enum HLSPlaybackBridge {
     private static var leaseKey: UInt8 = 0
-    private static var directAdTimelineKey: UInt8 = 0
+    private static var directAdInspectionKey: UInt8 = 0
     static func usesLocalBridge(_ asset: AVURLAsset) -> Bool {
         objc_getAssociatedObject(asset, &leaseKey) != nil
     }
@@ -954,8 +1039,12 @@ private final class DecoratedHLSLease: @unchecked Sendable {
         (objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease)?.resources.transfer
     }
     static func adTimeline(for asset: AVURLAsset) -> HLSAdTimeline? {
-        (objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease)?.adTimeline
-            ?? (objc_getAssociatedObject(asset, &directAdTimelineKey) as? HLSAdTimeline)
+        guard case .confirmed(let timeline) = adInspection(for: asset) else { return nil }
+        return timeline
+    }
+    static func adInspection(for asset: AVURLAsset) -> HLSAdInspection? {
+        (objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease)?.adInspection
+            ?? (objc_getAssociatedObject(asset, &directAdInspectionKey) as? HLSAdInspection)
     }
 
     static func directAssetWithAdRanges(for resource: WebMediaResource, webView: WKWebView?) async -> AVURLAsset? {
@@ -981,21 +1070,21 @@ private final class DecoratedHLSLease: @unchecked Sendable {
             source = variant
             playlist = media
         }
-        guard let timeline = HLSAdTimeline.parse(playlist.lines, source: source, response: playlist.responseURL),
+        guard let inspection = HLSAdInspection(lines: playlist.lines, source: source, response: playlist.responseURL, context: context),
               !Task.isCancelled else { return nil }
-        let asset = directAdAsset(for: resource, context: context, timeline: timeline)
+        let asset = directAdAsset(for: resource, context: context, inspection: inspection)
         guard let (playable, duration) = try? await asset.load(.isPlayable, .duration), playable,
-              abs(duration.seconds - timeline.duration) < 0.75, !Task.isCancelled else { return nil }
+              abs(duration.seconds - inspection.duration) < 0.75, !Task.isCancelled else { return nil }
         return asset
     }
 
-    private static func directAdAsset(for resource: WebMediaResource, context: VideoPlaybackRequestContext,
-                                      timeline: HLSAdTimeline) -> AVURLAsset {
+    static func directAdAsset(for resource: WebMediaResource, context: VideoPlaybackRequestContext,
+                              inspection: HLSAdInspection) -> AVURLAsset {
         var options = WebResourceMediaService.assetOptions(for: resource)
         options[AVURLAssetHTTPUserAgentKey] = context.userAgent
         if !context.cookies.isEmpty { options[AVURLAssetHTTPCookiesKey] = context.cookies }
         let asset = AVURLAsset(url: resource.url, options: options)
-        objc_setAssociatedObject(asset, &directAdTimelineKey, timeline, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(asset, &directAdInspectionKey, inspection, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return asset
     }
     static func prefersSegmentDownload(resource: WebMediaResource, webView: WKWebView?) async -> Bool {
@@ -1020,8 +1109,8 @@ private final class DecoratedHLSLease: @unchecked Sendable {
         if let bridged = await makeAsset(resources: resources, url: resource.url) { return bridged }
         // Private browsing and regular unwrapped TS can use AVPlayer directly.
         // Keep the ranges from the list already read by the bridge's probe.
-        guard let timeline = await resources.adTimeline, !Task.isCancelled else { return nil }
-        return directAdAsset(for: resource, context: context, timeline: timeline)
+        guard let inspection = await resources.adInspection, !Task.isCancelled else { return nil }
+        return directAdAsset(for: resource, context: context, inspection: inspection)
     }
 
     private static func makeAsset(resources: DecoratedHLSResources, url: URL) async -> AVURLAsset? {
@@ -1031,7 +1120,7 @@ private final class DecoratedHLSLease: @unchecked Sendable {
             let server = try await TorrentStreamServer.startHLSResources { [weak resources] name in try await resources?.file(name) }
             let asset = AVURLAsset(url: server.url)
             let lease = await DecoratedHLSLease(resources: resources, server: server,
-                                               canCacheEntireVideo: resources.canCacheEntireVideo, adTimeline: resources.adTimeline)
+                                               canCacheEntireVideo: resources.canCacheEntireVideo, adInspection: resources.adInspection)
             objc_setAssociatedObject(asset, &leaseKey, lease, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             return asset
         } catch {

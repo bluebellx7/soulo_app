@@ -177,6 +177,11 @@ html[data-resolved-theme="dark"] .custom-market-page .market-cat[aria-selected="
 }
 .market-detail-actions { display:flex; flex-wrap:wrap; align-items:stretch; gap:6px; }
 .market-detail-actions .catalog-button { flex:1 0 auto; white-space:nowrap; padding-inline:10px; font-size:13px; }
+.market-card-facts { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; color:var(--catalog-muted); font-size:12px; }
+@media (max-width:400px) {
+  .market-meta-list { grid-template-columns:minmax(0,2fr) minmax(0,3fr); column-gap:10px; }
+  .market-meta-list dt { overflow-wrap:anywhere; }
+}
 .market-copy-buffer { position:fixed; inset:0 auto auto 0; opacity:0; pointer-events:none; }
 .market-copy-field {
   width:100%; min-height:140px; max-height:40dvh; padding:10px; background:var(--catalog-paper);

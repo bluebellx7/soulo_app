@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ઍપનું કદ ઇન્સ્ટોલ કરેલા પ્રોગ્રામ અને સંસાધનોનું છે, App Store ડાઉનલોડનું નહીં.";
 "App data is the total of the categories below." = "ઍપ ડેટા નીચેની શ્રેણીઓનો સરવાળો છે.";
+
+"First tab" = "પહેલી ટૅબ";
+"Last tab" = "છેલ્લી ટૅબ";
+"Only one tab is open" = "માત્ર એક ટૅબ ખુલ્લી છે";
+
+"wallpaper_effects" = "છબીની અસરો";
+
+"new_tabs_use_home" = "હોમ પેજ વાપરો";
+"new_tabs_use_home_description" = "નવી ટૅબમાં હોમ પેજનું લેઆઉટ દેખાશે. તેને અલગથી કસ્ટમાઇઝ કરવા આ વિકલ્પ બંધ કરો.";
+
+"wallpaper_vibe_nature" = "પ્રકૃતિ";
+"wallpaper_vibe_forest" = "જંગલ";
+"wallpaper_vibe_ocean" = "સમુદ્ર";
+"wallpaper_vibe_mountains" = "પર્વતો";
+"wallpaper_vibe_sunset" = "સૂર્યાસ્ત";
+"wallpaper_vibe_minimal" = "સરળ";
+
+"tab_swipe_illustrated_hint" = "બાજુની ટૅબ પર જવા બ્રાઉઝરના નીચેના ટૂલબાર પર ડાબે અથવા જમણે સ્વાઇપ કરો.";
+"wallpaper_hold_illustrated_hint" = "વૉલપેપરને મનપસંદમાં ઉમેરવા કે કાઢી નાખવા તેને દબાવી રાખો.";
+
+"browser_all_tabs" = "બધા ટૅબ";
+"browser_private_tab_switch_warning" = "ખાનગી બ્રાઉઝિંગ ચાલુ કરતાં ખુલેલા ટૅબ બંધ થશે.";
+"browser_toolbar_size" = "ટૂલબારનું કદ";
+"reset_app_scope_description" = "દેખાવ, હોમ, બ્રાઉઝિંગ, ગોપનીયતા, ટૂલબાર અને ઍપ આઇકન.";
+"reset_platform_scope_description" = "મૂળ પ્લેટફોર્મ પાછાં લાવે છે અને તમે ઉમેરેલાં પ્લેટફોર્મ અને જૂથો દૂર કરે છે.";

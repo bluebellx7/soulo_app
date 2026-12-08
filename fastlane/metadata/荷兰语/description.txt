@@ -16,6 +16,7 @@ Behoud je plek met meerdere tabbladen, spraakgestuurd zoeken, zoekgeschiedenis e
 • Advertenties en privacy: filter advertenties, abonneer je op externe filterregels en markeer advertenties om ze te verbergen. Beheer filters en trackingbescherming per site. Privénavigatie bewaart geen geschiedenis.
 • Audio en video: afspeelsnelheid, herhalen, zwevende minispeler, beeld-in-beeld, afspelen op de achtergrond en AirPlay. Leg videobeelden vast, spiegel het beeld en houd ingedrukt om tijdelijk te versnellen.
 • Bestanden: vind afbeeldingen, audio, video's en documenten op pagina's en sla meerdere afbeeldingen op. Bekijk bestanden als lijst of omslagraster, hernoem ze, importeer uit Foto's en verstuur via wifi.
+• Wifi-overdracht: upload bestanden en mappen vanuit een computerbrowser op hetzelfde netwerk, download een selectie als ZIP en bekijk bladwijzers en gedeelde foto’s.
 • Archieven: pak ZIP, RAR en 7z uit. Maak ZIP- en 7z-archieven met optionele wachtwoordbeveiliging.
 • Lezen: TXT, PDF, EPUB en ondersteunde DRM-vrije MOBI-, AZW- en AZW3-boeken. Pas lettertype, grootte, regelafstand en achtergrond aan. Boeken met aanpasbare opmaak bieden vereenvoudigde/traditionele Chinese weergave. De leesmodus haalt artikelen uit webpagina's en laat je op de volgende pagina verder lezen.
 • Scripts en extensies: importeer, bewerk en gebruik JavaScript-gebruikersscripts. Compatibele WebExtensions vereisen iOS 18.4 of nieuwer; de ondersteuning verschilt per extensie.

@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Die App-Größe umfasst das installierte Programm und Ressourcen, nicht den App-Store-Download.";
 "App data is the total of the categories below." = "App-Daten sind die Summe der folgenden Kategorien.";
+
+"First tab" = "Erster Tab";
+"Last tab" = "Letzter Tab";
+"Only one tab is open" = "Nur ein Tab ist geöffnet";
+
+"wallpaper_effects" = "Bildeffekte";
+
+"new_tabs_use_home" = "Startseite verwenden";
+"new_tabs_use_home_description" = "Neue Tabs nutzen das Layout der Startseite. Deaktiviere die Option, um sie separat anzupassen.";
+
+"wallpaper_vibe_nature" = "Natur";
+"wallpaper_vibe_forest" = "Wald";
+"wallpaper_vibe_ocean" = "Ozean";
+"wallpaper_vibe_mountains" = "Berge";
+"wallpaper_vibe_sunset" = "Sonnenuntergang";
+"wallpaper_vibe_minimal" = "Minimalistisch";
+
+"tab_swipe_illustrated_hint" = "Wische auf der unteren Browserleiste nach links oder rechts, um zum benachbarten Tab zu wechseln.";
+"wallpaper_hold_illustrated_hint" = "Halte ein Hintergrundbild gedrückt, um es zu den Favoriten hinzuzufügen oder zu löschen.";
+
+"browser_all_tabs" = "Alle Tabs";
+"browser_private_tab_switch_warning" = "Beim Wechsel zum privaten Surfen werden geöffnete Tabs geschlossen.";
+"browser_toolbar_size" = "Leistengröße";
+"reset_app_scope_description" = "Darstellung, Startseite, Surfen, Datenschutz, Symbolleiste und App-Symbol.";
+"reset_platform_scope_description" = "Setzt die Plattformen zurück und entfernt selbst hinzugefügte Plattformen und Gruppen.";

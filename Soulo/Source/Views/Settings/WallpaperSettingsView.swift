@@ -3,9 +3,14 @@ import PhotosUI
 
 @MainActor
 struct WallpaperSettingsView: View {
+    private enum Group: String {
+        case sources, effects, refresh, appearance, favorites, discover, bing, gradient, photo, solid
+    }
+
     @ObservedObject var wallpaperManager = WallpaperManager.shared
     var showsFavoritesOnly = false
     @AppStorage("fav_section_collapsed") private var isFavCollapsed = false
+    @AppStorage("wallpaper_collapsed_sections") private var collapsedSections = ""
     
     @Environment(\.colorScheme) private var colorScheme
     @State private var editingAppearance: WallpaperAppearance = .light
@@ -26,122 +31,36 @@ struct WallpaperSettingsView: View {
     var body: some View {
         List {
             if !showsFavoritesOnly {
-            // 1. Source Picker
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(WallpaperSource.allCases, id: \.self) { src in sourceTile(src) }
-                    }.padding(.vertical, 10).padding(.horizontal, 4)
-                }.accessibilityIdentifier("wallpaper.sources")
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-            } header: { Label(LText("wallpaper_source"), systemImage: HomeToolbarAction.wallpaper.listSymbol) }
-
-            if wallpaperManager.source.isRemote || wallpaperManager.source == .photo {
-                Section {
-                    Toggle(ToolText.text("wallpaper_image_overlay"), isOn: $wallpaperManager.imageOverlayEnabled)
-                        .accessibilityIdentifier("wallpaper.image-overlay")
-                    if wallpaperManager.imageOverlayEnabled {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(ToolText.text("wallpaper_overlay_amount"))
-                                Spacer()
-                                Text(wallpaperManager.imageOverlayAmount, format: .percent.precision(.fractionLength(0)))
-                                    .foregroundStyle(.secondary).monospacedDigit()
-                            }
-                            Slider(value: $wallpaperManager.imageOverlayAmount, in: 0...1)
-                                .accessibilityLabel(ToolText.text("wallpaper_overlay_amount"))
-                                .accessibilityIdentifier("wallpaper.overlay-amount")
-                        }.padding(.vertical, 4)
-                    }
-                    Toggle(ToolText.text("wallpaper_image_blur"), isOn: $wallpaperManager.imageBlurEnabled)
-                        .accessibilityIdentifier("wallpaper.image-blur")
-                    if wallpaperManager.imageBlurEnabled {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(ToolText.text("wallpaper_blur_amount"))
-                                Spacer()
-                                Text(wallpaperManager.imageBlurAmount, format: .percent.precision(.fractionLength(0)))
-                                    .foregroundStyle(.secondary).monospacedDigit()
-                            }
-                            Slider(value: $wallpaperManager.imageBlurAmount, in: 0...1)
-                                .accessibilityLabel(ToolText.text("wallpaper_blur_amount"))
-                                .accessibilityIdentifier("wallpaper.blur-amount")
-                        }.padding(.vertical, 4)
-                    }
-                }
-            }
-
-            if wallpaperManager.source.isRemote {
-            // 2. Auto Refresh
-            Section {
-                Picker(LText("wallpaper_auto_refresh"), selection: $wallpaperManager.autoRefreshInterval) {
-                    ForEach(WallpaperRefreshInterval.allCases, id: \.self) { interval in
-                        Text(interval.localizedName).tag(interval)
-                    }
+                collapsibleSection(.sources, title: LText("wallpaper_source"), symbol: HomeToolbarAction.wallpaper.listSymbol) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(WallpaperSource.allCases, id: \.self) { src in sourceTile(src) }
+                        }.padding(.vertical, 10).padding(.horizontal, 4)
+                    }.accessibilityIdentifier("wallpaper.sources")
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 }
 
-                Toggle(
-                    LText("wallpaper_only_favorites"),
-                    isOn: $wallpaperManager.onlyUseFavoriteWallpapers
-                )
-                .disabled(wallpaperManager.favorites.isEmpty)
-                .accessibilityIdentifier("wallpaper.only-favorites")
-                Text(LText("wallpaper_only_favorites_desc"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if !wallpaperManager.onlyUseFavoriteWallpapers {
-                    Toggle(LText("wallpaper_random_sources"), isOn: $wallpaperManager.autoRandomizeRemoteSources)
-                        .accessibilityIdentifier("wallpaper.randomSources")
-
-                    if wallpaperManager.autoRandomizeRemoteSources {
-                        ForEach([WallpaperSource.pexels, .pixabay, .bing], id: \.self) { src in
-                            Toggle(src.localizedName, isOn: Binding(
-                                get: { wallpaperManager.autoRemoteSources.contains(src) },
-                                set: { wallpaperManager.setAutoRemoteSource(src, enabled: $0) }
-                            ))
-                        }
-                        Text(LText("wallpaper_random_sources_desc"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Toggle(LText("wallpaper_random_topics"), isOn: $wallpaperManager.autoRandomizeTopics)
+                imageEffectsSection
+                if wallpaperManager.source.isRemote {
+                    autoRefreshSection
+                } else {
+                    appearanceSection
                 }
-                Text(LText("wallpaper_auto_refresh_desc"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } header: { Label(LText("wallpaper_auto_refresh_header"), systemImage: "clock.arrow.2.circlepath") }
-
-            } else {
-                appearanceSection
             }
-            }
-            // Storage management can reach favorites without changing the
-            // currently selected wallpaper source or starting a remote search.
+            // Storage management can reach favorites without changing the source.
             if (showsFavoritesOnly || wallpaperManager.source.isRemote) && !wallpaperManager.favorites.isEmpty {
-                Section {
-                    if showsFavoritesOnly || !isFavCollapsed {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(wallpaperManager.favorites) { wall in favoriteTile(wall) }
-                            }
-                            .padding(.vertical, 8)
-                            .transition(.move(edge: .top).combined(with: .opacity))
+                collapsibleSection(
+                    .favorites,
+                    title: "\(LText("wallpaper_favorites")) (\(wallpaperManager.favorites.count))",
+                    symbol: "heart.fill",
+                    tint: .pink
+                ) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(wallpaperManager.favorites) { wall in wallpaperTile(wall, fromFavorites: true) }
                         }
+                        .padding(.vertical, 8)
                     }
-                } header: {
-                    Button { withAnimation(.spring()) { isFavCollapsed.toggle() } } label: {
-                        HStack {
-                            Label("\(LText("wallpaper_favorites")) (\(wallpaperManager.favorites.count))", systemImage: "heart.fill").foregroundStyle(.pink)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .bold))
-                                .rotationEffect(.degrees(isFavCollapsed ? 0 : 90))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
                 }
             }
 
@@ -150,14 +69,6 @@ struct WallpaperSettingsView: View {
                     CompatibleUnavailableView(LText("wallpaper_favorites"), systemImage: "heart")
                 }
             } else {
-                if wallpaperManager.source == .pexels || wallpaperManager.source == .pixabay {
-                    Section {
-                        VStack(alignment: .leading, spacing: 12) {
-                            searchBarView
-                            vibeTagsCloud
-                        }.padding(.vertical, 4)
-                    } header: { Label(LText("wallpaper_discover"), systemImage: "sparkles") }
-                }
                 sourceOptions
             }
         }
@@ -198,12 +109,173 @@ struct WallpaperSettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private func collapsibleSection<Content: View>(
+        _ group: Group,
+        title: String,
+        symbol: String,
+        tint: Color = .secondary,
+        footnote: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let collapsed = group == .favorites
+            ? isFavCollapsed
+            : collapsedSections.split(separator: ",").contains(Substring(group.rawValue))
+        let header = Button {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                if group == .favorites {
+                    isFavCollapsed.toggle()
+                } else {
+                    var keys = Set(collapsedSections.split(separator: ",").map(String.init))
+                    if keys.remove(group.rawValue) == nil { keys.insert(group.rawValue) }
+                    collapsedSections = keys.sorted().joined(separator: ",")
+                }
+            }
+        } label: {
+            HStack {
+                Label(title, systemImage: symbol)
+                    .foregroundStyle(tint)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .rotationEffect(.degrees(collapsed ? 0 : 90))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 4)
+            .frame(minHeight: collapsed ? 44 : 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("wallpaper.section.\(group.rawValue)")
+
+        if collapsed {
+            header
+                .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        } else {
+            Section {
+                content()
+            } header: {
+                header
+            } footer: {
+                if let footnote { Text(footnote) }
+            }
+        }
+    }
+
+    private var imageEffectsSection: some View {
+        collapsibleSection(.effects, title: FeatureText.text("wallpaper_effects"), symbol: "slider.horizontal.3") {
+            if wallpaperManager.source.isRemote || wallpaperManager.source == .photo {
+                photoEffects
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(ToolText.text("wallpaper_grain_amount"))
+                    Spacer()
+                    Text(wallpaperManager.grainAmount, format: .percent.precision(.fractionLength(0)))
+                        .foregroundStyle(.secondary).monospacedDigit()
+                }
+                Slider(value: $wallpaperManager.grainAmount, in: 0...1)
+                    .accessibilityLabel(ToolText.text("wallpaper_grain_amount"))
+                    .accessibilityIdentifier("wallpaper.grain-amount")
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder
+    private var photoEffects: some View {
+        Toggle(ToolText.text("wallpaper_image_overlay"), isOn: $wallpaperManager.imageOverlayEnabled)
+            .accessibilityIdentifier("wallpaper.image-overlay")
+        if wallpaperManager.imageOverlayEnabled {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(ToolText.text("wallpaper_overlay_amount"))
+                    Spacer()
+                    Text(wallpaperManager.imageOverlayAmount, format: .percent.precision(.fractionLength(0)))
+                        .foregroundStyle(.secondary).monospacedDigit()
+                }
+                Slider(value: $wallpaperManager.imageOverlayAmount, in: 0...1)
+                    .accessibilityLabel(ToolText.text("wallpaper_overlay_amount"))
+                    .accessibilityIdentifier("wallpaper.overlay-amount")
+            }.padding(.vertical, 4)
+        }
+        Toggle(ToolText.text("wallpaper_image_blur"), isOn: $wallpaperManager.imageBlurEnabled)
+            .accessibilityIdentifier("wallpaper.image-blur")
+        if wallpaperManager.imageBlurEnabled {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(ToolText.text("wallpaper_blur_amount"))
+                    Spacer()
+                    Text(wallpaperManager.imageBlurAmount, format: .percent.precision(.fractionLength(0)))
+                        .foregroundStyle(.secondary).monospacedDigit()
+                }
+                Slider(value: $wallpaperManager.imageBlurAmount, in: 0...1)
+                    .accessibilityLabel(ToolText.text("wallpaper_blur_amount"))
+                    .accessibilityIdentifier("wallpaper.blur-amount")
+            }.padding(.vertical, 4)
+        }
+    }
+
+    private var autoRefreshSection: some View {
+        collapsibleSection(.refresh, title: LText("wallpaper_auto_refresh_header"), symbol: "clock.arrow.2.circlepath") {
+            Picker(LText("wallpaper_auto_refresh"), selection: $wallpaperManager.autoRefreshInterval) {
+                ForEach(WallpaperRefreshInterval.allCases, id: \.self) { interval in
+                    Text(interval.localizedName).tag(interval)
+                }
+            }
+
+            Toggle(
+                LText("wallpaper_only_favorites"),
+                isOn: $wallpaperManager.onlyUseFavoriteWallpapers
+            )
+            .disabled(wallpaperManager.favorites.isEmpty)
+            .accessibilityIdentifier("wallpaper.only-favorites")
+            Text(LText("wallpaper_only_favorites_desc"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if !wallpaperManager.onlyUseFavoriteWallpapers {
+                Toggle(LText("wallpaper_random_sources"), isOn: $wallpaperManager.autoRandomizeRemoteSources)
+                    .accessibilityIdentifier("wallpaper.randomSources")
+
+                if wallpaperManager.autoRandomizeRemoteSources {
+                    ForEach([WallpaperSource.pexels, .pixabay, .bing], id: \.self) { src in
+                        Toggle(src.localizedName, isOn: Binding(
+                            get: { wallpaperManager.autoRemoteSources.contains(src) },
+                            set: { wallpaperManager.setAutoRemoteSource(src, enabled: $0) }
+                        ))
+                    }
+                    Text(LText("wallpaper_random_sources_desc"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Toggle(LText("wallpaper_random_topics"), isOn: $wallpaperManager.autoRandomizeTopics)
+            }
+            Text(LText("wallpaper_auto_refresh_desc"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     // MARK: - Components
     private var searchBarView: some View {
         HStack {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(LText("wallpaper_search_placeholder"), text: $searchText).submitLabel(.search).onSubmit { performSearch() }
-            if !searchText.isEmpty { Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) } }
+            TextField(LText("wallpaper_search_placeholder"), text: $searchText)
+                .submitLabel(.search)
+                .onSubmit { performSearch() }
+                .accessibilityIdentifier("wallpaper.discover.search")
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
         }.padding(8).background(Color(uiColor: .secondarySystemFill)).cornerRadius(10)
     }
 
@@ -211,34 +283,64 @@ struct WallpaperSettingsView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(wallpaperManager.vibeTags, id: \.self) { tag in
-                    let isSelected = wallpaperManager.searchTopic.lowercased() == tag.lowercased()
-                    Button { searchText = tag; performSearch(); HapticsManager.selection() } label: {
-                        HStack(spacing: 4) {
-                            Text(tag).font(.system(size: 12, weight: isSelected ? .bold : .medium))
-                            if isSelected { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)) }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(isSelected ? Color.themePrimary : Color(uiColor: .tertiarySystemFill))
-                        .foregroundStyle(isSelected ? .white : .primary)
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(Capsule())
-                    .contextMenu {
-                        Button(role: .destructive) {
-                            withAnimation { wallpaperManager.removeVibeTag(tag) }
-                        } label: {
-                            Label(LText("delete"), systemImage: "trash")
-                        }
+                    vibeTag(tag)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .accessibilityIdentifier("wallpaper.discover.tags")
+    }
+
+    private func vibeTag(_ tag: String) -> some View {
+        let title = WallpaperVibePreset.displayTitle(for: tag)
+        let isSelected = wallpaperManager.searchTopic.caseInsensitiveCompare(tag) == .orderedSame
+        let select = {
+            searchText = title
+            performSearch(query: tag)
+            HapticsManager.selection()
+        }
+        let delete = { withAnimation { wallpaperManager.removeVibeTag(tag) } }
+
+        return vibeTagLabel(title, isSelected: isSelected)
+            .overlay {
+                WallpaperItemInteraction(onTap: select) { size in
+                    UIContextMenuConfiguration(identifier: tag as NSString) {
+                        let preview = UIHostingController(rootView: vibeTagLabel(title, isSelected: isSelected)
+                            .environment(\.colorScheme, colorScheme))
+                        preview.preferredContentSize = size
+                        preview.view.backgroundColor = .clear
+                        return preview
+                    } actionProvider: { _ in
+                        UIMenu(children: [
+                            UIAction(title: LText("delete"), image: UIImage(systemName: "trash"),
+                                     attributes: .destructive) { _ in delete() }
+                        ])
                     }
                 }
-            }.padding(.horizontal, 4)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityLabel(title)
+            .accessibilityIdentifier("wallpaper.vibe.\(tag)")
+            .accessibilityAction { select() }
+            .accessibilityAction(named: Text(LText("delete"))) { delete() }
+    }
+
+    private func vibeTagLabel(_ tag: String, isSelected: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(tag).font(.footnote.weight(isSelected ? .bold : .medium))
+            if isSelected { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
         }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 32)
+        .background(isSelected ? Color.themePrimary : Color(uiColor: .tertiarySystemFill), in: Capsule())
+        .foregroundStyle(isSelected ? .white : .primary)
+        .fixedSize()
     }
 
     private func sourceTile(_ src: WallpaperSource) -> some View {
         let selected = wallpaperManager.source == src
+        let shape = RoundedRectangle(cornerRadius: 12)
         return Button {
             HapticsManager.selection()
             Task { await wallpaperManager.selectSource(src) }
@@ -246,8 +348,8 @@ struct WallpaperSettingsView: View {
             VStack(spacing: 8) {
                 sourceSample(src, appearance: wallpaperManager.source.isRemote ? WallpaperAppearance(colorScheme) : editingAppearance)
                     .frame(width: 70, height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.themePrimary : Color.primary.opacity(0.12), lineWidth: selected ? 2 : 0.5))
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(selected ? Color.themePrimary : Color.primary.opacity(0.12), lineWidth: selected ? 2 : 0.5) }
                     .accessibilityHidden(true)
                 Text(src.localizedName).font(.system(size: 10, weight: selected ? .bold : .medium)).foregroundStyle(selected ? .primary : .secondary)
             }
@@ -260,11 +362,12 @@ struct WallpaperSettingsView: View {
     }
 
     private func sourceSample(_ source: WallpaperSource, appearance: WallpaperAppearance) -> some View {
-        WallpaperSourceSample(source: source, appearance: appearance,
-            image: source == .photo ? photoPreviews[appearance] : wallpaperManager.sourcePreviewImage(for: source),
+        let image = source == .photo ? photoPreviews[appearance] : wallpaperManager.sourcePreviewImage(for: source)
+        return WallpaperSourceSample(source: source, appearance: appearance, image: image,
             gradient: wallpaperManager.gradient(for: appearance), solidColor: wallpaperManager.solidColor(for: appearance),
             overlayOpacity: wallpaperManager.imageOverlayEnabled ? wallpaperManager.imageOverlayAmount : 0,
             blurRadius: wallpaperManager.imageBlurEnabled ? CGFloat(wallpaperManager.imageBlurAmount * 30) : 0,
+            grainAmount: wallpaperManager.grainAmount,
             placeholderSymbol: sourceIcon(source))
     }
 
@@ -273,27 +376,48 @@ struct WallpaperSettingsView: View {
         switch wallpaperManager.source {
         case .gradient: gradientSection
         case .bing:     bingSection
-        case .pexels:   remoteGridSection { await wallpaperManager.searchPexels(query: searchText.isEmpty ? wallpaperManager.searchTopic : searchText) }
-        case .pixabay:  remoteGridSection { await wallpaperManager.searchPixabay(query: searchText.isEmpty ? wallpaperManager.searchTopic : searchText) }
+        case .pexels:   remoteGridSection { await wallpaperManager.searchPexels(query: remoteRefreshQuery) }
+        case .pixabay:  remoteGridSection { await wallpaperManager.searchPixabay(query: remoteRefreshQuery) }
         case .photo:    photoSection
         case .solid:    solidSection
         }
     }
 
     private func remoteGridSection(fetchAction: @escaping () async -> Void) -> some View {
-        Section {
+        collapsibleSection(.discover, title: LText("wallpaper_discover"), symbol: "sparkles") {
+            VStack(alignment: .leading, spacing: 10) {
+                searchBarView
+                if !wallpaperManager.vibeTags.isEmpty { vibeTagsCloud }
+            }
+            .padding(.vertical, 4)
             HStack {
                 Text(LText("wallpaper_current_vibe")).font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
-                Text(wallpaperManager.searchTopic).font(.system(size: 12, weight: .bold)).padding(.horizontal, 8).padding(.vertical, 2).background(Color.themePrimary.opacity(0.2)).foregroundStyle(Color.themePrimary).cornerRadius(4)
+                Text(WallpaperVibePreset.displayTitle(for: wallpaperManager.searchTopic))
+                    .font(.system(size: 12, weight: .bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Color.themePrimary.opacity(0.2))
+                    .foregroundStyle(Color.themePrimary)
+                    .cornerRadius(4)
                 Spacer()
                 if wallpaperManager.networkLoading {
                     ProgressView().controlSize(.small)
                 } else {
                     Button { Task { await fetchAction() } } label: {
                         Image(systemName: "arrow.clockwise").font(.system(size: 14, weight: .semibold))
-                    }
+                    }.buttonStyle(.plain)
                 }
             }.padding(.top, 4)
+            HStack(spacing: 12) {
+                ToolIllustration(scene: .wallpaperHold, height: 78)
+                    .frame(width: 104)
+                Text(FeatureText.text("wallpaper_hold_illustrated_hint"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("gesture-guide.IllustrationWallpaperHold")
+            }
+            .listRowSeparator(.hidden, edges: .bottom)
             if !wallpaperManager.lastRemoteError.isEmpty {
                 Label(wallpaperManager.lastRemoteError, systemImage: "exclamationmark.triangle")
                     .font(.caption)
@@ -310,7 +434,7 @@ struct WallpaperSettingsView: View {
     }
 
     private var bingSection: some View {
-        Section {
+        collapsibleSection(.bing, title: LText("wallpaper_bing"), symbol: "globe.americas.fill") {
             HStack {
                 Spacer()
                 Button { Task { await wallpaperManager.fetchBingWallpaper(random: true) } } label: {
@@ -327,7 +451,12 @@ struct WallpaperSettingsView: View {
     }
 
     private var appearanceSection: some View {
-        Section {
+        collapsibleSection(
+            .appearance,
+            title: LText("appearance"),
+            symbol: "circle.lefthalf.filled",
+            footnote: ToolText.text("wallpaper_appearance_hint")
+        ) {
             HStack(spacing: 12) {
                 ForEach(WallpaperAppearance.allCases) { appearance in
                     Button {
@@ -359,8 +488,7 @@ struct WallpaperSettingsView: View {
             }
             .listRowInsets(EdgeInsets(top: 6, leading: 2, bottom: 6, trailing: 2))
             .listRowBackground(Color.clear)
-        } header: { Text(LText("appearance")) }
-        footer: { Text(ToolText.text("wallpaper_appearance_hint")) }
+        }
     }
 
     private func appearanceSample(_ appearance: WallpaperAppearance) -> some View {
@@ -368,7 +496,7 @@ struct WallpaperSettingsView: View {
     }
 
     private var gradientSection: some View {
-        Section {
+        collapsibleSection(.gradient, title: editingAppearance.localizedName, symbol: "paintpalette.fill") {
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(GradientPreset.presets) { preset in
                     let selected = wallpaperManager.gradientID(for: editingAppearance) == preset.id
@@ -386,13 +514,13 @@ struct WallpaperSettingsView: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }.padding(.vertical, 4)
-        } header: { Text(editingAppearance.localizedName) }
+        }
     }
 
     private var photoSection: some View {
         let choosePhotoTitle = LText("wallpaper_choose_photo")
         let savingPhoto = isSavingPhoto
-        return Section {
+        return collapsibleSection(.photo, title: editingAppearance.localizedName, symbol: "photo.on.rectangle") {
             PhotosPicker(selection: $selectedPhoto, matching: .images) {
                 HStack {
                     Label(choosePhotoTitle, systemImage: "photo.on.rectangle")
@@ -420,11 +548,11 @@ struct WallpaperSettingsView: View {
                 Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 280)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-        } header: { Text(editingAppearance.localizedName) }
+        }
     }
 
     private var solidSection: some View {
-        Section {
+        collapsibleSection(.solid, title: editingAppearance.localizedName, symbol: "circle.fill") {
             ColorPicker(LText("wallpaper_color"), selection: Binding(get: { Color(hex: wallpaperManager.solidColor(for: editingAppearance)) }, set: { color in
                 let uiColor = UIColor(color)
                 var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
@@ -432,131 +560,122 @@ struct WallpaperSettingsView: View {
                 wallpaperManager.setSolidColor(String(format: "#%02X%02X%02X", Int((r*255).rounded()), Int((g*255).rounded()), Int((b*255).rounded())), for: editingAppearance)
             }), supportsOpacity: false)
             .accessibilityIdentifier("wallpaper.color")
-        } header: { Text(editingAppearance.localizedName) }
+        }
     }
 
-    private func wallpaperTile(_ wall: RemoteWallpaper, isLarge: Bool = false) -> some View {
-        let isFav = wallpaperManager.favorites.contains(where: { $0.id == wall.id })
-        return Color.clear
-            .frame(height: isLarge ? 200 : 120)
-            .overlay(
-                AsyncImage(url: URL(string: wall.previewURL)) { phase in
-                    if let img = phase.image {
-                        img.resizable().scaledToFill()
-                    } else {
-                        Color.gray.opacity(0.1)
-                    }
-                }
+    private func wallpaperTile(
+        _ wall: RemoteWallpaper,
+        isLarge: Bool = false,
+        fromFavorites: Bool = false
+    ) -> some View {
+        let isFavorite = wallpaperManager.favorites.contains { $0.id == wall.id }
+        let favoriteLabel = LText(isFavorite ? "accessibility_remove_favorite" : "accessibility_add_favorite")
+        let open = {
+            HapticsManager.light()
+            fullScreenContext = FullScreenContext(
+                wallpapers: fromFavorites ? wallpaperManager.favorites : wallpaperManager.candidateWallpapers,
+                initialSelection: wall.id
             )
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
-            .onTapGesture {
-                HapticsManager.light()
-                fullScreenContext = FullScreenContext(wallpapers: wallpaperManager.candidateWallpapers, initialSelection: wall.id)
-            }
-            .overlay(alignment: .topTrailing) {
-                VStack(spacing: 8) {
-                    Image(systemName: isFav ? "heart.fill" : "heart")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(isFav ? .pink : .white)
-                        .frame(width: 34, height: 34)
-                        .background(.black.opacity(0.3))
-                        .clipShape(Circle())
-                        .contentShape(Circle())
-                        .onTapGesture { wallpaperManager.toggleFavorite(wall) }
+        }
+        let toggleFavorite = { wallpaperManager.toggleFavorite(wall) }
+        let delete = {
+            wallpaperToDelete = wall
+            showDeleteConfirm = true
+        }
+        let cornerRadius: CGFloat = fromFavorites ? 10 : 12
 
-                    Image(systemName: "trash")
-                        .font(.system(size: 14, weight: .bold))
+        return wallpaperThumbnail(wall, height: isLarge ? 200 : 120, cornerRadius: cornerRadius)
+            .frame(width: fromFavorites ? 80 : nil)
+            .overlay(alignment: .topTrailing) {
+                if isFavorite {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(.black.opacity(0.3))
-                        .clipShape(Circle())
-                        .contentShape(Circle())
-                        .onTapGesture { wallpaperToDelete = wall; showDeleteConfirm = true }
+                        .frame(width: 22, height: 22)
+                        .background(.black.opacity(0.48), in: Circle())
+                        .padding(6)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
-                .padding(6)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(wall.topic), \(wall.source)")
-            .accessibilityHint(
-                LanguageManager.shared.localizedString("accessibility_wallpaper_open_hint")
-            )
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction {
-                fullScreenContext = FullScreenContext(
-                    wallpapers: wallpaperManager.candidateWallpapers,
-                    initialSelection: wall.id
-                )
-            }
-            .accessibilityAction(
-                named: Text(
-                    LanguageManager.shared.localizedString(
-                        isFav ? "accessibility_remove_favorite" : "accessibility_add_favorite"
-                    )
-                )
-            ) {
-                wallpaperManager.toggleFavorite(wall)
-            }
-            .accessibilityAction(named: Text(LanguageManager.shared.localizedString("delete"))) {
-                wallpaperToDelete = wall
-                showDeleteConfirm = true
-            }
-    }
-
-    private func favoriteTile(_ wall: RemoteWallpaper) -> some View {
-        Color.clear
-            .frame(width: 80, height: 120)
-            .overlay(
-                AsyncImage(url: URL(string: wall.previewURL)) { phase in
-                    if let img = phase.image {
-                        img.resizable().scaledToFill()
-                    } else {
-                        Color.gray.opacity(0.1)
+            .overlay {
+                WallpaperItemInteraction(onTap: open) { _ in
+                    UIContextMenuConfiguration(identifier: wall.id as NSString) {
+                        let preview = UIHostingController(
+                            rootView: wallpaperThumbnail(wall, height: 216, cornerRadius: 12)
+                                .frame(width: 160)
+                                .environment(\.colorScheme, colorScheme)
+                        )
+                        preview.preferredContentSize = CGSize(width: 160, height: 216)
+                        preview.view.backgroundColor = .clear
+                        return preview
+                    } actionProvider: { _ in
+                        var actions = [
+                            UIAction(
+                                title: favoriteLabel,
+                                image: UIImage(systemName: isFavorite ? "heart.slash" : "heart")
+                            ) { _ in toggleFavorite() }
+                        ]
+                        if !fromFavorites {
+                            actions.append(UIAction(
+                                title: LText("delete"),
+                                image: UIImage(systemName: "trash"),
+                                attributes: .destructive
+                            ) { _ in delete() })
+                        }
+                        return UIMenu(children: actions)
                     }
                 }
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .contentShape(RoundedRectangle(cornerRadius: 10))
-            .onTapGesture {
-                HapticsManager.light()
-                fullScreenContext = FullScreenContext(wallpapers: wallpaperManager.favorites, initialSelection: wall.id)
-            }
-            .overlay(alignment: .topTrailing) {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(4)
-                    .background(.pink.opacity(0.8))
-                    .clipShape(Circle())
-                    .shadow(radius: 2)
-                    .frame(width: 34, height: 34)
-                    .contentShape(Circle())
-                    .onTapGesture { wallpaperManager.toggleFavorite(wall) }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(wall.topic), \(wall.source)")
-            .accessibilityHint(
-                LanguageManager.shared.localizedString("accessibility_wallpaper_open_hint")
-            )
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction {
-                fullScreenContext = FullScreenContext(
-                    wallpapers: wallpaperManager.favorites,
-                    initialSelection: wall.id
-                )
-            }
-            .accessibilityAction(
-                named: Text(LanguageManager.shared.localizedString("accessibility_remove_favorite"))
-            ) {
-                wallpaperManager.toggleFavorite(wall)
+            .accessibilityLabel("\(wall.topic), \(wall.source)")
+            .accessibilityIdentifier("wallpaper.\(fromFavorites ? "favorite" : "gallery").\(wall.id)")
+            .accessibilityValue(isFavorite ? LText("wallpaper_favorites") : "")
+            .accessibilityHint(LText("accessibility_wallpaper_open_hint"))
+            .accessibilityAction { open() }
+            .accessibilityAction(named: Text(favoriteLabel)) { toggleFavorite() }
+            .accessibilityActions {
+                if !fromFavorites {
+                    Button(LText("delete"), action: delete)
+                }
             }
     }
 
-    private func performSearch() {
-        guard !searchText.isEmpty else { return }
+    private func wallpaperThumbnail(_ wallpaper: RemoteWallpaper, height: CGFloat, cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        return GeometryReader { geometry in
+            AsyncImage(url: URL(string: wallpaper.previewURL)) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    Color.gray.opacity(0.1)
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipShape(shape)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .frame(height: height)
+        .contentShape(shape)
+    }
+
+    private var enteredVibeQuery: String {
+        WallpaperVibePreset.searchQuery(for: searchText.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private var remoteRefreshQuery: String {
+        let query = enteredVibeQuery
+        return query.isEmpty ? wallpaperManager.searchTopic : query
+    }
+
+    private func performSearch(query: String? = nil) {
+        let query = query ?? enteredVibeQuery
+        guard !query.isEmpty else { return }
         Task {
-            if wallpaperManager.source == .pexels { await wallpaperManager.searchPexels(query: searchText) }
-            else if wallpaperManager.source == .pixabay { await wallpaperManager.searchPixabay(query: searchText) }
+            if wallpaperManager.source == .pexels { await wallpaperManager.searchPexels(query: query) }
+            else if wallpaperManager.source == .pixabay { await wallpaperManager.searchPixabay(query: query) }
         }
     }
 
@@ -572,6 +691,50 @@ struct WallpaperSettingsView: View {
     }
 }
 
+// Anchor menus to the individual items within the List's composite rows.
+private struct WallpaperItemInteraction: UIViewRepresentable {
+    let onTap: () -> Void
+    let configuration: (CGSize) -> UIContextMenuConfiguration
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(interaction: self)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.accessibilityElementsHidden = true
+        view.addInteraction(UIContextMenuInteraction(delegate: context.coordinator))
+        view.addGestureRecognizer(UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.open)
+        ))
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.interaction = self
+    }
+
+    final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
+        var interaction: WallpaperItemInteraction
+
+        init(interaction: WallpaperItemInteraction) {
+            self.interaction = interaction
+        }
+
+        @objc func open() {
+            interaction.onTap()
+        }
+
+        func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction,
+            configurationForMenuAtLocation location: CGPoint
+        ) -> UIContextMenuConfiguration? {
+            self.interaction.configuration(interaction.view?.bounds.size ?? .zero)
+        }
+    }
+}
+
 // MARK: - FullScreen Context
 /// A static miniature of the configured background, with the same image
 /// effects as Home. Rendering a tile never changes the app's appearance.
@@ -583,6 +746,7 @@ struct WallpaperSourceSample: View {
     let solidColor: String
     let overlayOpacity: Double
     let blurRadius: CGFloat
+    var grainAmount = 0.0
     var placeholderSymbol = "photo"
 
     var body: some View {
@@ -612,6 +776,7 @@ struct WallpaperSourceSample: View {
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            .overlay { WallpaperGrainOverlay(amount: grainAmount) }
             .clipped()
         }
         .environment(\.colorScheme, appearance == .dark ? .dark : .light)
@@ -786,7 +951,7 @@ struct WallpaperExportPreview: View {
             .navigationTitle(LText("accessibility_wallpaper_preview"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) { dismiss() }.disabled(model.isSaving)
                         .accessibilityIdentifier("wallpaper.export.close")
                 }

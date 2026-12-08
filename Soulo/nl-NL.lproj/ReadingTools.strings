@@ -50,8 +50,13 @@
 "media_unavailable" = "Dit medium kan niet worden afgespeeld. Controleer de verbinding, aanmelding en mediaformaat.";
 "media_rate_unavailable" = "Dit medium ondersteunt maximaal 2x afspelen op dit apparaat.";
 "wifi_transfer" = "Wi-Fi overdracht";
-"wifi_hint" = "Sluit uw computer aan op dezelfde Wi-Fi en open het onderstaande adres. Houd deze pagina open. De sessie eindigt na 15 minuten.";
-"pairing_code" = "Koppelcode · geldig voor deze sessie";
+"wifi_hint" = "Sluit uw computer aan op dezelfde Wi-Fi en open het onderstaande adres.";
+"wifi_session_duration" = "Sessieduur";
+"pairing_code" = "Koppelcode";
+"wifi_random_pairing_code" = "Telkens een willekeurige code";
+"wifi_share_album" = "Deel foto’s";
+"wifi_share_entire_library" = "Deel de hele fotobibliotheek";
+"wifi_share_library_hint" = "Apparaten op hetzelfde wifinetwerk kunnen via het overdrachtsadres de toegestane foto’s en video’s bekijken.";
 "start_transfer" = "Overdracht starten";
 "wifi_required" = "Maak eerst verbinding met Wi-Fi.";
 "transfer_expired" = "De sessie is verlopen. Begin opnieuw om een ​​nieuwe code te krijgen.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Mapnaam";
 "favorites_parent" = "Terug naar bovenliggende map";
 "favorites_remove_folder" = "Map verwijderen?";
-"favorites_remove_note" = "Bladwijzers en submappen worden naar de bovenliggende map verplaatst. Er worden geen bladwijzers verwijderd.";
+"favorites_remove_note" = "Verplaats bladwijzers en submappen één niveau omhoog of verwijder ze samen met deze map.";
+"favorites_keep_contents" = "Inhoud behouden";
+"favorites_delete_contents" = "Met inhoud verwijderen";
 "favorites_empty" = "Sla een pagina op, maak een map of importeer bladwijzers vanuit het bovenstaande menu.";
 "favorites_format" = "Importeer een bladwijzerbestand HTML dat is geëxporteerd door Chrome, Edge of een andere browser. De mappenstructuur blijft behouden. Exporten gebruiken hetzelfde HTML-formaat.";
 "favorites_processing" = "Bladwijzers ordenen...";
@@ -435,6 +442,7 @@
 "media_player_system" = "Systeem";
 "media_airplay_mirroring_hint" = "Dit formaat kan niet rechtstreeks met de systeemspeler worden verzonden. Open Control Center, kies Screen Mirroring en selecteer vervolgens uw tv of Mac.";
 "userscript_check_updates" = "Controleer Updates";
+"extensions_auto_update" = "Extensies automatisch bijwerken";
 "userscript_update_no_url" = "Er is geen updateadres opgegeven. Importeer een nieuwer scriptbestand om het bij te werken.";
 "userscript_update_manual_hint" = "Geïnstalleerd openen controleert maximaal 4 scripts per bezoek, elk eens per 24 uur. Pauzeert bij privébrowsen, energiebesparing of hoge temperatuur. Updates moeten worden beoordeeld.";
 "userscript_update_latest" = "Up-to-date";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "MP4 exporteren";
 "video_export_failed" = "Deze video kon niet als MP4 worden geëxporteerd. Het oorspronkelijke bestand is behouden.";
+"video_export_converting" = "Video converteren";
+"video_export_encoding" = "Video coderen";
+"video_export_writing" = "MP4 schrijven";
+"video_export_busy" = "De video wordt geëxporteerd. Annuleer eerst het exporteren.";
+"video_export_review" = "Te controleren";
+"video_export_playable_copy" = "Een afspeelbare kopie is opgeslagen. Controleer de duur en het geluid.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gebaren met twee vingers";
 "gesture_hint" = "Beweeg twee vingers samen opzij. De aanwijzing volgt je vingers; beweeg terug om te annuleren. Navigeren met één vinger en knijpen om te zoomen blijven beschikbaar.";
 "gesture_swipe_right" = "Veeg naar rechts";
+"gesture_address_bar_swipe_up" = "Omhoog vegen vanaf de adresbalk";
 "gesture_swipe_left" = "Veeg naar links";
 "gesture_show_toolbar" = "Toon werkbalk";
 "gesture_quick_menu" = "Snelmenu";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Matglas";
 "wallpaper_blur_amount" = "Vervagingssterkte";
+"wallpaper_grain_amount" = "Korrelsterkte";
 
 "home_quick_search_guide" = "Typ een zoekterm op het beginscherm, kies een platform en tik op Zoek op het toetsenbord.";
 "auto_hide_platform_bar_hint" = "Verbergt de balk op websites die niet in “Nooit verbergen op” staan en toont hem weer op websites uit de lijst.";

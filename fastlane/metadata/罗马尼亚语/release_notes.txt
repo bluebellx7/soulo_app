@@ -1,7 +1,3 @@
-Acum poți șterge tot istoricul de redare a videoclipurilor cu o singură atingere.
+Țineți apăsat un link web pentru a naviga în previzualizare. Dacă o extensie are o pagină de setări, o puteți deschide din lista extensiilor instalate.
 
-Am adăugat istoricul redării videoclipurilor. Continuă vizionarea de unde ai rămas sau deschide pagina originală. Am îmbunătățit titlurile videoclipurilor și numele fișierelor descărcate.
-
-Urmărește progresul descărcărilor pe ecranul de blocare și în Dynamic Island. Am remediat o problemă care putea închide aplicația la exportul videoclipurilor HLS de mari dimensiuni în format MP4.
-
-Când schimbi episodul, cel în curs se întrerupe imediat, iar playerul indică faptul că se încarcă noul episod.
+Glisați pe bara de instrumente de jos pentru a schimba filele cu răspuns haptic. Previzualizați noile pictograme ale aplicației înainte de a le aplica. Navigarea prin setări este mai fluidă, iar trimiterea feedbackului, mai simplă.

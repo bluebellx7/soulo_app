@@ -205,6 +205,16 @@ final class BrowserGestureUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         if toggle.value as? String == "1" { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
         capture(app, "webpage-gestures-two-finger-default-off")
+        let addressUp = app.buttons["settings.gestures.addressUp"]
+        reveal(addressUp, in: app)
+        for (choice, title) in [("tabs", "All Tabs"), ("none", "None"), ("closeTab", "Close Tab")] {
+            addressUp.tap()
+            let item = app.buttons["settings.gestures.addressUp.\(choice)"]
+            XCTAssertTrue(item.waitForExistence(timeout: 4))
+            item.tap()
+            XCTAssertEqual(addressUp.value as? String, title)
+        }
+        reveal(toggle, in: app, upward: false)
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["settings.gestures.right"].isEnabled)
         app.buttons["settings.gestures.right"].tap(); app.buttons["Close Tab"].firstMatch.tap()

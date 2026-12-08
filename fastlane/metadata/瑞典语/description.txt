@@ -16,6 +16,7 @@ Behåll dina sidor med flera flikar, röstsökning, sökhistorik och grupper av 
 • Annonser och integritet: filtrera annonser, prenumerera på externa regler och markera annonser att dölja. Hantera filter och spårningsskydd per webbplats. Privat surfning sparar ingen historik.
 • Ljud och video: hastighet, upprepning, flytande minispelare, bild-i-bild, bakgrundsuppspelning och AirPlay. Ta videobilder, spegelvänd bilden och håll ned för tillfällig hastighetsökning.
 • Filer: hitta bilder, ljud, video och dokument på webbsidor och spara flera bilder samtidigt. Visa filer som lista eller omslagsrutnät, byt namn, importera från Bilder och överför via wifi.
+• Wi-Fi-överföring: ladda upp filer och mappar från en webbläsare på samma nätverk, ladda ned ett urval som ZIP och visa bokmärken och delade bilder.
 • Arkiv: packa upp ZIP, RAR och 7z. Skapa ZIP- och 7z-arkiv med valfritt lösenordsskydd.
 • Läsning: TXT, PDF, EPUB och kompatibla DRM-fria MOBI-, AZW- och AZW3-böcker. Justera typsnitt, storlek, radavstånd och bakgrund. Böcker med flödande layout kan visas på förenklad eller traditionell kinesiska. Läsläget extraherar artiklar och låter dig fortsätta till nästa sida.
 • Skript och tillägg: Importera, redigera och kör JavaScript-användarskript. Kompatibla WebExtensions kräver iOS 18.4 eller senare; stödet varierar mellan tillägg.

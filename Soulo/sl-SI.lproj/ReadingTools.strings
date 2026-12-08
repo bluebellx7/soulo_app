@@ -50,8 +50,13 @@
 "media_unavailable" = "Tega medija ni bilo mogoče predvajati. Preverite povezavo, prijavo in format medija.";
 "media_rate_unavailable" = "Ta medij podpira do 2× predvajanje na tej napravi.";
 "wifi_transfer" = "Wi-Fi prenos";
-"wifi_hint" = "Povežite svoj računalnik z istim Wi-Fi in odprite spodnji naslov. Naj bo ta stran odprta. Seja se izteče po 15 minutah.";
-"pairing_code" = "Koda za seznanjanje · velja za to sejo";
+"wifi_hint" = "Povežite svoj računalnik z istim Wi-Fi in odprite spodnji naslov.";
+"wifi_session_duration" = "Trajanje seje";
+"pairing_code" = "Koda za seznanjanje";
+"wifi_random_pairing_code" = "Vsakič naključna koda";
+"wifi_share_album" = "Deli fotografije";
+"wifi_share_entire_library" = "Deli celotno knjižnico fotografij";
+"wifi_share_library_hint" = "Naprave v istem omrežju Wi-Fi si lahko prek naslova za prenos ogledajo dovoljene fotografije in videoposnetke.";
 "start_transfer" = "Začni prenos";
 "wifi_required" = "Najprej se povežite z Wi-Fi.";
 "transfer_expired" = "Seja je potekla. Začnite znova, da dobite novo kodo.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Ime mape";
 "favorites_parent" = "Nazaj v nadrejeno mapo";
 "favorites_remove_folder" = "Izbrisati mapo?";
-"favorites_remove_note" = "Zaznamki in podmape bodo premaknjeni v nadrejeno mapo. Noben zaznamek ne bo izbrisan.";
+"favorites_remove_note" = "Premaknite zaznamke in podmape eno raven višje ali jih izbrišite skupaj s to mapo.";
+"favorites_keep_contents" = "Obdrži vsebino";
+"favorites_delete_contents" = "Izbriši z vsebino";
 "favorites_empty" = "Shranite stran, ustvarite mapo ali uvozite zaznamke iz zgornjega menija.";
 "favorites_format" = "Uvozi datoteko z zaznamki HTML, ki jo izvozi Chrome, Edge ali drug brskalnik. Struktura mape je ohranjena. Izvozi uporabljajo isti format HTML.";
 "favorites_processing" = "Organiziranje zaznamkov …";
@@ -435,6 +442,7 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Te oblike ni mogoče poslati neposredno s sistemskim predvajalnikom. Odprite Control Center, izberite Screen Mirroring, nato izberite svoj TV ali Mac.";
 "userscript_check_updates" = "Preverite posodobitve";
+"extensions_auto_update" = "Samodejno posodabljaj razširitve";
 "userscript_update_no_url" = "Naslov za posodobitev ni naveden. Uvozite novejšo skriptno datoteko, da jo posodobite.";
 "userscript_update_manual_hint" = "Odpiranje Nameščenih preveri do 4 skripte na obisk, vsakega enkrat v 24 urah. Premor pri zasebnem brskanju, nizki porabi ali visoki temperaturi. Posodobitve zahtevajo pregled.";
 "userscript_update_latest" = "Ažurno";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Izvozi MP4";
 "video_export_failed" = "Tega videoposnetka ni bilo mogoče izvoziti kot MP4. Izvirna datoteka je ohranjena.";
+"video_export_converting" = "Pretvarjanje videa";
+"video_export_encoding" = "Kodiranje videa";
+"video_export_writing" = "Zapisovanje MP4";
+"video_export_busy" = "Video se izvaža. Najprej prekličite izvoz.";
+"video_export_review" = "Za pregled";
+"video_export_playable_copy" = "Shranjena je kopija za predvajanje. Preverite trajanje in zvok.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Poteze z dvema prstoma";
 "gesture_hint" = "Premaknite dva prsta skupaj vstran. Namig sledi prstoma; premaknite nazaj za preklic. Krmarjenje z enim prstom in povečava s ščipanjem ostaneta na voljo.";
 "gesture_swipe_right" = "Podrsaj desno";
+"gesture_address_bar_swipe_up" = "Podrsajte navzgor od naslovne vrstice";
 "gesture_swipe_left" = "Podrsaj levo";
 "gesture_show_toolbar" = "Prikaži orodno vrstico";
 "gesture_quick_menu" = "Hitri meni";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Motno steklo";
 "wallpaper_blur_amount" = "Moč zameglitve";
+"wallpaper_grain_amount" = "Jakost zrnatosti";
 
 "home_quick_search_guide" = "Na začetnem zaslonu vnesite ključno besedo, izberite platformo in tapnite Išči na tipkovnici.";
 "auto_hide_platform_bar_hint" = "Vrstica se skrije na spletnih mestih, ki niso na seznamu »Ne skrij na«, in se znova prikaže na mestih s seznama.";

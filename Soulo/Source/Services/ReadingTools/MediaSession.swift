@@ -105,6 +105,8 @@ final class MediaSession: ObservableObject {
     private var observedNativeTime = 0.0
     private var latestSeekID: UUID?
     private var hlsAdSkipState: HLSAdSkipState?
+    private var pendingHLSAdInspection: HLSAdInspection?
+    private var hlsAdFingerprintTask: Task<Void, Never>?
     private var hlsAdBoundaryObserver: Any?
     private var hlsAdLoadingDelay: Task<Void, Never>?
     @Published private(set) var defersAdSeekSpinner = false
@@ -351,8 +353,11 @@ final class MediaSession: ObservableObject {
         // avoids the observed time-domain clock stall when starting at 0.5×.
         item.audioTimePitchAlgorithm = .spectral
         player.replaceCurrentItem(with: item)
-        if let timeline = HLSPlaybackBridge.adTimeline(for: playbackAsset) {
-            configureHLSAdSkipping(timeline, item: item)
+        if let inspection = HLSPlaybackBridge.adInspection(for: playbackAsset) {
+            switch inspection {
+            case .confirmed(let timeline): configureHLSAdSkipping(timeline, item: item)
+            case .fingerprint: pendingHLSAdInspection = inspection
+            }
         }
         retainedDownloadSource = downloadSource
         let cacheTransfer = HLSPlaybackBridge.transfer(for: playbackAsset) ?? ProgressiveVideoPlaybackBridge.transfer(for: playbackAsset)
@@ -803,6 +808,7 @@ final class MediaSession: ObservableObject {
             lastSavedSecond = Int(elapsed) / 5; savePosition(); updateNowPlaying()
         }
         if latestSeekID == nil, player.timeControlStatus == .playing {
+            verifyPendingHLSAd(item: item)
             updateAdForwardBuffer(at: actual, item: item)
         }
         skipHLSAd(at: actual, item: item)
@@ -821,10 +827,28 @@ final class MediaSession: ObservableObject {
     }
 
     private func clearHLSAdSkipping() {
+        pendingHLSAdInspection = nil
+        hlsAdFingerprintTask?.cancel()
+        hlsAdFingerprintTask = nil
         if let hlsAdBoundaryObserver { player.removeTimeObserver(hlsAdBoundaryObserver) }
         hlsAdBoundaryObserver = nil
         hlsAdSkipState = nil
         endAdSeekLoadingDelay()
+    }
+
+    private func verifyPendingHLSAd(item: AVPlayerItem) {
+        guard let inspection = pendingHLSAdInspection, !isInBackground,
+              VideoPlaybackPreferences.skipsHLSAds(),
+              abs(item.duration.seconds - inspection.duration) < 0.75 else { return }
+        pendingHLSAdInspection = nil
+        hlsAdFingerprintTask = Task { @MainActor [weak self, weak item] in
+            let timeline = await inspection.verifyFingerprint()
+            guard !Task.isCancelled, let self, let item, self.player.currentItem === item else { return }
+            self.hlsAdFingerprintTask = nil
+            if let timeline, VideoPlaybackPreferences.skipsHLSAds() {
+                self.configureHLSAdSkipping(timeline, item: item)
+            }
+        }
     }
 
     private func updateAdForwardBuffer(at time: Double, item: AVPlayerItem) {
@@ -914,6 +938,7 @@ final class MediaSession: ObservableObject {
     func adoptSoulo(_ playback: MatroskaPlayback, url: URL, title: String?, source: DownloadPlaybackSource?,
                     pageURL: URL?, systemAvailable: Bool, systemAvailabilityPending: Bool = false) {
         finishWebHistoryProgress()
+        clearHLSAdSkipping()
         cancelSouloCompatibilityCheck()
         configureIfNeeded()
         if let old = soulo, old !== playback { soulo = nil; old.stop(deactivateAudioSession: false) }

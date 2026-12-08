@@ -144,7 +144,7 @@ struct CustomizationWidgetSettingsView: View {
                 ToolbarItem(placement: .primaryAction) {
                     if !shortcuts.isEmpty { EditButton() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(AppLocalization.string("done")) {
                         onSave(configuration)
                         dismiss()

@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Enable Bing daily wallpaper to browse beautiful backgrounds with the pinwheel.";
 "open_external_title" = "Open External App?";
 "open_external_failed" = "Unable to Open External App";
-"safari_compatibility_mode" = "Safari Compatibility Mode";
+"safari_compatibility_mode" = "Safari Mode";
 "open_in_default_browser" = "Open in Default Browser";
 "open_external_message" = "This link will open another app. Do you want to continue?";
 "ai_loading_page" = "Loading AI platform...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Tabs";
 "tab_close" = "Close Tab";
 "tab_close_others" = "Close Other Tabs";
+"tab_pin_one" = "Pin Tab";
+"tab_unpin_one" = "Unpin Tab";
+"tab_pinned_tabs" = "Pinned Tabs";
+"tab_unpinned_tabs" = "Other Tabs";
 "tab_close_all" = "Close All Tabs";
 "tab_no_tabs" = "No Tabs";
 "tab_duplicate" = "Duplicate Tab";
 "tab_open_new" = "Open in New Tab";
+"tab_open_background" = "Open in Background Tab";
 "popup_open_current_tab" = "Open in Current Tab";
 "browser_link_opening" = "Open Links";
 "browser_link_opening_website" = "Follow Website";
@@ -739,7 +744,7 @@
 "userscript_page_marker_name" = "Area Text Extractor";
 "userscript_page_marker_desc" = "Tap the movable button, then tap any page area to extract and copy its visible text.";
 "userscript_builtin_readonly_desc" = "Built-in examples are read-only and remain disabled until you turn them on.";
-"site_connection_secure" = "Connection is secure";
+"site_connection_secure" = "Secure connection";
 "site_connection_not_secure" = "Connection is not secure";
 "site_https_verified_desc" = "This page uses encrypted HTTPS. iOS verifies the website certificate.";
 "site_http_warning_desc" = "This page does not use a secure HTTPS connection. Avoid entering passwords or sensitive information.";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Installed Successfully";
 "extension_installed_success_desc" = "%@ is installed and enabled. Open pages will reload to apply it.";
 "browser_tabs" = "Tabs";
-"web_capture" = "Capture Page";
+"web_capture" = "Save Webpage";
+"web_capture_offline" = "Save Offline Webpage";
+"web_capture_offline_saved" = "Saved. Open it in %1$@ → %2$@.\n%3$@";
 "web_capture_viewport" = "Capture Current Screen";
 "web_capture_full_page" = "Capture Scrolling Page";
 "web_capture_full_page_limit_desc" = "Scrolling captures have a maximum height to keep memory use safe. Very long pages are automatically trimmed.";

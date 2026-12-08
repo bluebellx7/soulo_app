@@ -5,6 +5,35 @@ import WebKit
 
 final class TabManagerTests: XCTestCase {
     @MainActor
+    func testTabPinSurvivesRelaunchAndRestoringAClosedTab() throws {
+        let key = "pinned-tabs-" + UUID().uuidString
+        let previousPrivacy = UserDefaults.standard.object(forKey: "is_incognito")
+        UserDefaults.standard.set(false, forKey: "is_incognito")
+        defer {
+            UserDefaults.standard.removeObject(forKey: key)
+            UserDefaults.standard.set(previousPrivacy, forKey: "is_incognito")
+        }
+        let manager = TabManager(storageKey: key)
+        let pinned = try XCTUnwrap(manager.activeTab)
+        let unpinned = manager.createTab(switchTo: false)
+        manager.togglePin(for: pinned.id)
+        manager.saveToDisk()
+
+        let restored = TabManager(storageKey: key)
+        XCTAssertEqual(restored.tabs.map(\.id), [pinned.id, unpinned.id])
+        XCTAssertEqual(restored.tabs.filter(\.isPinned).map(\.id), [pinned.id])
+        restored.closeTab(id: pinned.id)
+        let closed = try XCTUnwrap(restored.recentlyClosed.first)
+        XCTAssertTrue(closed.isPinned)
+        restored.restoreClosedTab(closed)
+        let reopened = try XCTUnwrap(restored.activeTab)
+        XCTAssertTrue(reopened.isPinned)
+        restored.togglePin(for: reopened.id)
+        restored.saveToDisk()
+        XCTAssertFalse(TabManager(storageKey: key).tabs.contains(where: \.isPinned))
+    }
+
+    @MainActor
     func testExtensionChangesRefreshVisiblePageAndDeferOtherWebViews() async throws {
         let storageKey = "extension-refresh-" + UUID().uuidString
         defer { UserDefaults.standard.removeObject(forKey: storageKey) }
@@ -734,6 +763,23 @@ final class TabManagerTests: XCTestCase {
         manager.releaseInactiveTabsForMemoryPressure()
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertNil(model.webView)
+    }
+
+    @MainActor
+    func testSelectingAPendingEvictionKeepsTheOriginalRuntime() async throws {
+        let manager = TabManager()
+        let original = try XCTUnwrap(manager.activeTab)
+        original.webViewModel.loadCachedURL(try XCTUnwrap(URL(string: "https://example.com/keep")))
+        let web = WKWebView()
+        original.webViewModel.webView = web
+        manager.createTab()
+
+        manager.releaseInactiveTabsForMemoryPressure()
+        manager.switchToTab(id: original.id)
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(manager.activeTab?.id, original.id)
+        XCTAssertTrue(original.webViewModel.webView === web)
     }
 
     @MainActor

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct LanguageSettingsView: View {
+    @Environment(\.locale) private var locale
+    @State private var searchText = ""
     @State private var selectedLanguageCode: String = {
         let saved = UserDefaults.standard.string(forKey: AppConstants.StorageKeys.selectedLanguage)
         return AppConstants.canonicalLanguageCode(
@@ -10,6 +12,8 @@ struct LanguageSettingsView: View {
     @State private var animatingCode: String? = nil
 
     var body: some View {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let languages = matchingLanguages(for: query)
         ZStack {
             LinearGradient(
                 colors: [
@@ -21,33 +25,53 @@ struct LanguageSettingsView: View {
             )
             .ignoresSafeArea()
 
-            List {
-                Section {
-                    ForEach(AppConstants.supportedLanguages, id: \.code) { language in
-                        LanguageRowView(
-                            language: language,
-                            isSelected: selectedLanguageCode == language.code,
-                            isAnimating: animatingCode == language.code
-                        ) {
-                            selectLanguage(language.code)
+            if languages.isEmpty {
+                CompatibleUnavailableView.search(text: query)
+                    .accessibilityIdentifier("settings.language.no-results")
+            } else {
+                List {
+                    Section {
+                        ForEach(languages, id: \.code) { language in
+                            LanguageRowView(
+                                language: language,
+                                isSelected: selectedLanguageCode == language.code,
+                                isAnimating: animatingCode == language.code
+                            ) {
+                                selectLanguage(language.code)
+                            }
+                            .accessibilityIdentifier("settings.language.option.\(language.code)")
                         }
+                    } header: {
+                        SectionHeader(title: LanguageManager.shared.localizedString("language_select_title"))
+                    } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(LanguageManager.shared.localizedString("language_footer"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 4)
                     }
-                } header: {
-                    SectionHeader(title: LanguageManager.shared.localizedString("language_select_title"))
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(LanguageManager.shared.localizedString("language_footer"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.top, 4)
                 }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
         }
         .navigationTitle(LanguageManager.shared.localizedString("settings_language"))
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: LanguageManager.shared.localizedString("search"))
+    }
+
+    private func matchingLanguages(for query: String) -> [(code: String, name: String, flag: String)] {
+        guard !query.isEmpty else { return AppConstants.supportedLanguages }
+        let codeQuery = query.replacingOccurrences(of: "_", with: "-").lowercased()
+        return AppConstants.supportedLanguages.filter { language in
+            if language.code.lowercased().contains(codeQuery) { return true }
+            let localizedName = locale.localizedString(forIdentifier: language.code) ?? language.name
+            return [language.name, localizedName].contains {
+                $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: locale) != nil
+            }
+        }
     }
 
     private func selectLanguage(_ code: String) {

@@ -16,6 +16,7 @@ Selaa useilla välilehdillä ja käytä puhehakua, hakuhistoriaa sekä palvelury
 • Mainokset ja yksityisyys: suodata mainoksia, tilaa ulkopuolisia sääntölistoja ja merkitse piilotettavat mainokset itse. Hallitse suodatusta ja seurannan estoa sivustoittain. Yksityinen selaus ei tallenna historiaa.
 • Ääni ja video: nopeudensäätö, toisto silmukassa, kelluva minisoitin, kuva kuvassa, taustatoisto ja AirPlay. Tallenna videon ruutuja, peilaa kuva ja nopeuta toistoa tilapäisesti pitkällä painalluksella.
 • Tiedostot: löydä sivujen kuvat, ääni, videot ja asiakirjat ja tallenna useita kuvia kerralla. Selaa luettelona tai kansiruudukkona, nimeä uudelleen, tuo Kuvista ja siirrä Wi-Fi-yhteydellä.
+• Wi-Fi-siirto: lähetä tiedostoja ja kansioita samassa verkossa olevan tietokoneen selaimesta, lataa valitut ZIP-pakettina ja selaa kirjanmerkkejä ja jaettuja kuvia.
 • Pakkaus: pura ZIP-, RAR- ja 7z-tiedostoja. Luo ZIP- ja 7z-paketteja halutessasi salasanasuojauksella.
 • Lukeminen: TXT, PDF, EPUB ja tuetut DRM-vapaat MOBI-, AZW- ja AZW3-kirjat. Säädä fonttia, kokoa, riviväliä ja taustaa. Mukautuvan asettelun kirjoissa voit vaihtaa kiinan yksinkertaistetun ja perinteisen kirjoitusasun välillä. Lukutila poimii artikkelin ja antaa jatkaa seuraavalle sivulle.
 • Skriptit ja laajennukset: Tuo, muokkaa ja suorita JavaScript-käyttäjäskriptejä. Yhteensopivat WebExtensions-laajennukset vaativat iOS 18.4:n tai uudemman; tuki vaihtelee laajennuksittain.

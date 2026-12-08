@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Veličina aplikacije uključuje instalirani program i resurse, a ne preuzimanje iz App Storea.";
 "App data is the total of the categories below." = "Podaci aplikacije zbroj su kategorija u nastavku.";
+
+"First tab" = "Prva kartica";
+"Last tab" = "Zadnja kartica";
+"Only one tab is open" = "Otvorena je samo jedna kartica";
+
+"wallpaper_effects" = "Efekti slike";
+
+"new_tabs_use_home" = "Koristi početnu stranicu";
+"new_tabs_use_home_description" = "Nove kartice koriste izgled početne stranice. Isključite ovu opciju za zasebnu prilagodbu.";
+
+"wallpaper_vibe_nature" = "Priroda";
+"wallpaper_vibe_forest" = "Šuma";
+"wallpaper_vibe_ocean" = "Ocean";
+"wallpaper_vibe_mountains" = "Planine";
+"wallpaper_vibe_sunset" = "Zalazak sunca";
+"wallpaper_vibe_minimal" = "Minimalistički";
+
+"tab_swipe_illustrated_hint" = "Prijeđite prstom lijevo ili desno po donjoj alatnoj traci preglednika za prelazak na susjednu karticu.";
+"wallpaper_hold_illustrated_hint" = "Dodirnite i držite pozadinu da biste je dodali u favorite ili izbrisali.";
+
+"browser_all_tabs" = "Sve kartice";
+"browser_private_tab_switch_warning" = "Privatno pregledavanje zatvorit će otvorene kartice.";
+"browser_toolbar_size" = "Veličina alatne trake";
+"reset_app_scope_description" = "Izgled, početna stranica, pregledavanje, privatnost, alatne trake i ikona aplikacije.";
+"reset_platform_scope_description" = "Vraća zadane platforme i uklanja platforme i grupe koje ste dodali.";

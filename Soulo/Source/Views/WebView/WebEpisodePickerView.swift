@@ -137,7 +137,7 @@ struct WebEpisodePickerView: View {
                     .accessibilityIdentifier("browser.episodes-select")
                 }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {

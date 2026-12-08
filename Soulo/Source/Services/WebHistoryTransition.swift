@@ -50,6 +50,10 @@ struct WebHistoryPreview {
         preview(for: pageTarget(in: Array(webView.backForwardList.backList.reversed())))
     }
 
+    func backItems(in webView: WKWebView) -> [WKBackForwardListItem] {
+        webView.backForwardList.backList.reversed().filter { !automaticRedirectEntries.contains($0) }
+    }
+
     func preview(to url: URL, in webView: WKWebView) -> WebHistoryPreview {
         let entries = webView.backForwardList.backList
             + (webView.backForwardList.currentItem.map { [$0] } ?? [])

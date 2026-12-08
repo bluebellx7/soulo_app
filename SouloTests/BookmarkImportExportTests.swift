@@ -123,6 +123,33 @@ final class BookmarkImportExportTests: XCTestCase {
     }
 
     @MainActor
+    func testFolderDeletionRemovesAllDescendantsAndKeepsOtherBookmarks() throws {
+        let container = try LibraryStore(inMemory: true)
+        let context = container.mainContext
+        let parent = BookmarkFolderRecord(title: "Parent")
+        let removed = BookmarkFolderRecord(title: "Delete", parentID: parent.id)
+        let child = BookmarkFolderRecord(title: "Child", parentID: removed.id)
+        let grandchild = BookmarkFolderRecord(title: "Grandchild", parentID: child.id)
+        let sibling = BookmarkFolderRecord(title: "Keep", parentID: parent.id)
+        [parent, removed, child, grandchild, sibling].forEach(context.insert)
+        for folder in [nil, parent, removed, child, grandchild, sibling] {
+            let bookmark = BookmarkRecord(title: folder?.title ?? "Root", urlString: "https://example.com")
+            bookmark.folderID = folder?.id
+            bookmark.isFavorite = true
+            context.insert(bookmark)
+        }
+
+        try BookmarkLibraryService.removeFolder(removed, contents: .delete, context: context)
+
+        let archive = try BookmarkLibraryService.archive(context: context)
+        XCTAssertEqual(Set(archive.folders.map(\.id)), [parent.id, sibling.id])
+        XCTAssertEqual(archive.folders.first { $0.id == sibling.id }?.parentID, parent.id)
+        XCTAssertEqual(Set(archive.links.map(\.folderID)), [nil, parent.id, sibling.id])
+        XCTAssertEqual(archive.links.count, 3)
+        XCTAssertTrue(archive.links.allSatisfy(\.isFavorite))
+    }
+
+    @MainActor
     func testImportIntoSelectedFolderAndSameURLInDifferentFolders() throws {
         let container = try LibraryStore(inMemory: true)
         let context = container.mainContext

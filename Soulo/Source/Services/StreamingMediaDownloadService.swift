@@ -13,6 +13,7 @@ enum StreamingMediaDownloadError: LocalizedError {
     case unavailable
     case alreadyInProgress
     case unsupportedManifest
+    case sourceHTTPError(Int)
     case invalidChunk
     case missingTrack
     case youtubeVerificationRequired
@@ -26,6 +27,10 @@ enum StreamingMediaDownloadError: LocalizedError {
             return AppLocalization.string("downloading")
         case .unsupportedManifest:
             return AppLocalization.string("resource_stream_download_unsupported")
+        case .sourceHTTPError(let status):
+            let message = AppLocalization.string(status == 404 || status == 410
+                ? "resource_stream_download_unavailable" : "resource_download_invalid_response")
+            return "\(message) (HTTP \(status))"
         case .invalidChunk:
             return AppLocalization.string("resource_stream_download_invalid_chunk")
         case .missingTrack:
@@ -152,6 +157,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         var keyLoader: HLSKeyResourceLoader?
         var playbackAsset: AVURLAsset?
         var finalizationTask: Task<Void, Never>?
+        var deferMP4 = false
         var backgroundAssertion: UIBackgroundTaskIdentifier = .invalid
         var loadedFraction: Double = 0
         var receivedBytes: Int64?
@@ -421,7 +427,9 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         let (item, destinationURL) = manager.beginDownload(
             suggestedFilename: filename,
             sourceURL: sourceURL,
-            transport: .streaming
+            transport: .streaming,
+            originatingPageURL: sourceURL,
+            startedInPrivateBrowsing: !webView.configuration.websiteDataStore.isPersistent
         )
         let sourceWebView = webView as? AccessibleWebView
         sourceWebView?.activePageDownloadIDs.insert(item.id)
@@ -595,7 +603,9 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         await service.prepare()
         let manager = DownloadManagerService.shared
         let (item, _) = manager.beginDownload(
-            suggestedFilename: filename, sourceURL: resource.url, transport: .separated
+            suggestedFilename: filename, sourceURL: resource.url, transport: .separated,
+            originatingPageURL: WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL,
+            startedInPrivateBrowsing: !webView.configuration.websiteDataStore.isPersistent
         )
         do {
             let videoRequest = await WebResourceDownloadService.shared.resourceRequest(
@@ -652,7 +662,9 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             suggestedFilename: filename,
             sourceURL: resource.url,
             transport: .hls,
-            hlsUsesPersistentCookies: webView.configuration.websiteDataStore.isPersistent
+            hlsUsesPersistentCookies: webView.configuration.websiteDataStore.isPersistent,
+            originatingPageURL: WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL,
+            startedInPrivateBrowsing: !webView.configuration.websiteDataStore.isPersistent
         )
         let asset = AVURLAsset(url: resource.url, options: options)
         let requestContext = VideoPlaybackRequestContext(
@@ -905,11 +917,9 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         }
         transfer.backgroundAssertion = UIApplication.shared.beginBackgroundTask(withName: "Finish HLS download") {
             Task { @MainActor in
-                // The expiration callback can arrive after the app returns
-                // to the foreground. Let that active finalization finish.
-                if UIApplication.shared.applicationState == .background, !MediaExportBackgroundService.shared.isRunning {
-                    transfer.finalizationTask?.cancel()
-                }
+                // The optional export has its own background lifetime. Expiring
+                // this assertion must not cancel finalization and delete the HLS.
+                self.endHLSFinalizationAssertion(transfer)
             }
         }
         transfer.finalizationTask = Task { @MainActor in
@@ -931,16 +941,20 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
                 let bytes = await Task.detached(priority: .utility, operation: { FileStorageSize.bytes(at: completedURL) }).value
                 try Task.checkCancellation()
                 guard !transfer.isCanceled else { throw CancellationError() }
-                if completedURL == transfer.destinationURL {
+                if completedURL.pathExtension.lowercased() != OfflineHLSReference.fileExtension {
                     // The player may still read the task's local segment cache.
                     // Release it when that player source is replaced or stopped.
                     if playbackAsset.map({ MediaSession.shared.deferDownloadPackageRemoval(for: $0, at: managedAssetURL) }) != true {
                         try? FileManager.default.removeItem(at: managedAssetURL)
                     }
-                } else {
+                }
+                if completedURL != transfer.destinationURL {
                     try? FileManager.default.removeItem(at: transfer.destinationURL)
                 }
-                manager.markFinished(id: transfer.itemID, savedURL: completedURL, savedBytes: bytes)
+                let deferMP4 = OfflineVideoConversionService.supports(completedURL)
+                    && (transfer.deferMP4 || UIApplication.shared.applicationState != .active)
+                manager.markFinished(id: transfer.itemID, savedURL: completedURL, savedBytes: bytes, deferMP4: deferMP4)
+                if deferMP4 { OfflineVideoExportQueue.shared.resumeDeferredDownloads() }
                 transfer.continuation?.resume(returning: completedURL)
             } catch {
                 if let finalizedURL { try? FileManager.default.removeItem(at: finalizedURL) }
@@ -1338,12 +1352,15 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         transfer.byteSampleTask?.cancel(); transfer.byteSampleTask = nil
         if let key = hlsTransfers.first(where: { $0.value === transfer })?.key { hlsTransfers.removeValue(forKey: key) }
         transfer.finalizationTask = nil
-        if transfer.backgroundAssertion != .invalid {
-            UIApplication.shared.endBackgroundTask(transfer.backgroundAssertion)
-            transfer.backgroundAssertion = .invalid
-        }
+        endHLSFinalizationAssertion(transfer)
         try? FileManager.default.removeItem(at: transfer.stagingDirectoryURL)
         finishHLSEventsIfPossible()
+    }
+
+    private func endHLSFinalizationAssertion(_ transfer: HLSTransfer) {
+        guard transfer.backgroundAssertion != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(transfer.backgroundAssertion)
+        transfer.backgroundAssertion = .invalid
     }
 
     private func uniqueHLSReferenceURL(for destinationURL: URL) -> URL {
@@ -1405,46 +1422,78 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
     }
 
     private func finalizeHLSAsset(at packageURL: URL, transfer: HLSTransfer) async throws -> URL {
-        do {
-            try await exportHLSAsset(at: packageURL, destinationURL: transfer.destinationURL)
-            return transfer.destinationURL
-        } catch {
-            try Task.checkCancellation()
+        transfer.deferMP4 = UIApplication.shared.applicationState != .active
+        if UIApplication.shared.applicationState == .active {
+            do {
+                try await exportHLSAsset(at: packageURL, destinationURL: transfer.destinationURL)
+                return transfer.destinationURL
+            } catch {
+                try Task.checkCancellation()
+                transfer.deferMP4 = error is MediaExportBackgroundError
+            }
         }
 
+        let encryption: PortableHLSBundle.EncryptionMaterial?
+        do {
+            encryption = try await PortableHLSBundle.encryptionMaterial(
+                packageURL: packageURL, sourceURL: transfer.sourceURL, requestContext: transfer.requestContext
+            )
+        } catch {
+            try Task.checkCancellation()
+            // Managed packages can be playable even if they have multiple
+            // renditions or formats that the portable HLS exporter cannot parse.
+            guard await canRetainManagedHLS(at: packageURL, transfer: transfer) else { throw error }
+            try Task.checkCancellation()
+            let destination = uniqueHLSReferenceURL(for: transfer.destinationURL)
+            try OfflineHLSReference.write(packageURL: packageURL, sourceURL: transfer.sourceURL, to: destination)
+            return destination
+        }
         let reference = transfer.stagingDirectoryURL.appendingPathComponent("Cached.soulohls")
-        let encryption = try await PortableHLSBundle.encryptionMaterial(
-            packageURL: packageURL, sourceURL: transfer.sourceURL, requestContext: transfer.requestContext
-        )
         try OfflineHLSReference.write(packageURL: packageURL, sourceURL: transfer.sourceURL,
                                       encryption: encryption, to: reference)
-        var conversionError: Error?
-        if encryption == nil {
+        if encryption == nil, UIApplication.shared.applicationState == .active {
             do {
                 try await Self.convertCachedHLS(reference: reference, to: transfer.destinationURL)
                 return transfer.destinationURL
             } catch {
                 try Task.checkCancellation()
-                conversionError = error
+                if error is MediaExportBackgroundError { transfer.deferMP4 = true }
             }
         }
-        let asset = AVURLAsset(url: packageURL)
-        asset.resourceLoader.setDelegate(transfer.keyLoader, queue: .main)
-        if asset.assetCache?.isPlayableOffline == true,
-           (try? await asset.load(.isPlayable)) == true,
-           await offlineHLSHasVideo(asset) {
+        if await canRetainManagedHLS(at: packageURL, transfer: transfer) {
             try Task.checkCancellation()
             let destination = uniqueHLSReferenceURL(for: transfer.destinationURL)
             try FileManager.default.moveItem(at: reference, to: destination)
             return destination
         }
         try Task.checkCancellation()
-        // An ordinary AES-128 package can have complete segments and a verified
-        // key even when AVFoundation cannot reopen its managed offline asset.
-        // Use the same validated cached conversion as the explicit MP4 export.
-        guard encryption != nil else { throw conversionError ?? StreamingMediaDownloadError.exportFailed("") }
-        try await Self.convertCachedHLS(reference: reference, to: transfer.destinationURL)
-        return transfer.destinationURL
+        if encryption != nil, UIApplication.shared.applicationState == .active {
+            do {
+                try await Self.convertCachedHLS(reference: reference, to: transfer.destinationURL)
+                return transfer.destinationURL
+            } catch {
+                try Task.checkCancellation()
+                if error is MediaExportBackgroundError { transfer.deferMP4 = true }
+            }
+        }
+        // A verified portable playlist can reuse the downloaded fragments
+        // without reading and writing the entire media again.
+        return try await PortableHLSBundle.export(
+            packageURL: packageURL, name: transfer.destinationURL.deletingPathExtension().lastPathComponent,
+            into: transfer.destinationURL.deletingLastPathComponent(), sourceURL: transfer.sourceURL,
+            linkFragments: true, encryption: encryption
+        )
+    }
+
+    private func canRetainManagedHLS(at packageURL: URL, transfer: HLSTransfer) async -> Bool {
+        let asset = AVURLAsset(url: packageURL)
+        asset.resourceLoader.setDelegate(transfer.keyLoader, queue: .main)
+        guard asset.assetCache?.isPlayableOffline == true, (try? await asset.load(.isPlayable)) == true else { return false }
+        if UIApplication.shared.applicationState == .background {
+            let tracks = try? await asset.loadTracks(withMediaType: .video)
+            return tracks?.isEmpty == false
+        }
+        return await offlineHLSHasVideo(asset)
     }
 
     static func convertCachedHLS(reference: URL, to destination: URL) async throws {

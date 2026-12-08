@@ -148,6 +148,13 @@ final class DownloadManagerService: ObservableObject {
     @Published private(set) var finalizingHLSDownloadIDs: Set<UUID> = []
     let didFinishDownload = PassthroughSubject<BrowserDownloadItem, Never>()
 
+    // The browser chrome receives a coalesced sample independently of the full
+    // download list. Transport callbacks still record their actual progress.
+    lazy var browserActivityUpdates = $downloads
+        .combineLatest($finalizingHLSDownloadIDs, $foregroundRequiredDownloadIDs)
+        .throttle(for: .milliseconds(160), scheduler: RunLoop.main, latest: true)
+        .eraseToAnyPublisher()
+
     private let userDefaults: UserDefaults
     private let storageKey: String
     private let storageDirectory: URL
@@ -206,11 +213,15 @@ final class DownloadManagerService: ObservableObject {
         transport: BrowserDownloadItem.Transport = .webKit,
         userScriptPolicy: UserScriptDownloadPolicy? = nil,
         hlsUsesPersistentCookies: Bool? = nil,
-        backgroundUsesPersistentCookies: Bool? = nil
+        backgroundUsesPersistentCookies: Bool? = nil,
+        originatingPageURL: URL? = nil,
+        startedInPrivateBrowsing: Bool? = nil
     ) -> (BrowserDownloadItem, URL) {
         let fileName = uniqueFilename(for: DownloadFilenameSanitizer.sanitize(suggestedFilename))
         let destination = storageDirectory.appendingPathComponent(fileName)
         try? FileManager.default.removeItem(at: destination)
+        let isPrivate = startedInPrivateBrowsing ?? UserDefaults.standard.bool(forKey: "is_incognito")
+        let page = isPrivate ? nil : WebVideoHistoryEntry.webURL(originatingPageURL)
 
         let item = BrowserDownloadItem(
             id: UUID(),
@@ -227,7 +238,10 @@ final class DownloadManagerService: ObservableObject {
             transport: transport,
             userScriptPolicy: userScriptPolicy,
             hlsUsesPersistentCookies: hlsUsesPersistentCookies,
-            backgroundUsesPersistentCookies: backgroundUsesPersistentCookies
+            backgroundUsesPersistentCookies: backgroundUsesPersistentCookies,
+            startedInPrivateBrowsing: isPrivate,
+            originatingPageHost: isPrivate ? nil : WebsiteZoomStore.host(for: originatingPageURL),
+            originatingPageURL: page
         )
         downloads.insert(item, at: 0)
         save()
@@ -240,7 +254,7 @@ final class DownloadManagerService: ObservableObject {
         save()
     }
 
-    func markFinished(id: UUID, savedURL: URL? = nil, savedBytes: Int64? = nil) {
+    func markFinished(id: UUID, savedURL: URL? = nil, savedBytes: Int64? = nil, deferMP4: Bool = false) {
         guard let index = downloads.firstIndex(where: { $0.id == id }),
               downloads[index].status == .inProgress else { return }
         playbackSources.removeValue(forKey: id)
@@ -256,6 +270,7 @@ final class DownloadManagerService: ObservableObject {
         downloads[index].completedAt = Date()
         downloads[index].errorMessage = ""
         downloads[index].progress = 1
+        downloads[index].pendingForegroundMP4 = deferMP4 ? true : nil
         save()
         if finalizingHLSDownloadIDs.contains(id) { finalizingHLSDownloadIDs.remove(id) }
         didFinishDownload.send(downloads[index])
@@ -268,22 +283,60 @@ final class DownloadManagerService: ObservableObject {
 
     /// Adopt a validated conversion as a separate file and record. Original
     /// downloads, their references and their resume positions remain untouched.
-    func addConvertedVideo(from temporaryURL: URL, original: BrowserDownloadItem) throws -> BrowserDownloadItem {
+    func addConvertedVideo(from temporaryURL: URL, original: BrowserDownloadItem, keepExportedName: Bool = false) throws -> BrowserDownloadItem {
+        let proposedName = keepExportedName ? temporaryURL.lastPathComponent
+            : original.localURL.deletingPathExtension().lastPathComponent + ".mp4"
+        let (target, size) = try placeConvertedVideo(temporaryURL, named: proposedName)
+        let item = BrowserDownloadItem(id: UUID(), fileName: target.lastPathComponent, sourceURLString: original.sourceURLString,
+            localPath: target.path, startedAt: Date(), completedAt: Date(), status: .finished, errorMessage: "",
+            progress: 1, receivedBytes: size, expectedBytes: size, transport: .streaming)
+        downloads.insert(item, at: 0)
+        save()
+        didFinishDownload.send(item)
+        return item
+    }
+
+    func clearPendingMP4(for original: BrowserDownloadItem) {
+        guard let index = downloads.firstIndex(where: {
+            $0.id == original.id && $0.localPath == original.localPath && $0.pendingForegroundMP4 == true
+        }) else { return }
+        downloads[index].pendingForegroundMP4 = nil
+        save()
+    }
+
+    func adoptDeferredMP4(from temporaryURL: URL, original: BrowserDownloadItem) throws -> URL? {
+        guard let index = downloads.firstIndex(where: {
+            $0.id == original.id && $0.localPath == original.localPath && $0.pendingForegroundMP4 == true
+        }), FileManager.default.fileExists(atPath: original.localPath) else { throw ReadingToolError.canceled }
+        let source = original.localURL
+        guard MediaSession.shared.url.map({ !LibraryFileActions.contains($0, in: [source]) }) ?? true else { return nil }
+        let (target, size) = try placeConvertedVideo(temporaryURL, named: source.deletingPathExtension().lastPathComponent + ".mp4")
+        downloads[index].fileName = target.lastPathComponent
+        downloads[index].localPath = target.path
+        downloads[index].receivedBytes = size
+        downloads[index].expectedBytes = size
+        downloads[index].pendingForegroundMP4 = nil
+        save()
+        recentPlaybackStore.relocate(from: source, to: target)
+
+        // Retire the old entry only after the validated file and record exist.
+        // Moving into export staging keeps the rename atomic on this volume.
+        let old = temporaryURL.deletingLastPathComponent().appendingPathComponent(source.lastPathComponent)
+        // Managed packages can be shared by other saved references. Their
+        // assets are reclaimed by the existing storage maintenance sweep.
+        try? FileManager.default.moveItem(at: source, to: old)
+        return target
+    }
+
+    private func placeConvertedVideo(_ temporaryURL: URL, named name: String) throws -> (URL, Int64) {
         let info = try temporaryURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard temporaryURL.isFileURL, temporaryURL.pathExtension.lowercased() == "mp4",
               info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize, size > 0 else {
             throw ReadingToolError.invalid
         }
-        let name = uniqueFilename(for: DownloadFilenameSanitizer.sanitize(original.localURL.deletingPathExtension().lastPathComponent + ".mp4"))
-        let target = storageDirectory.appendingPathComponent(name)
+        let target = storageDirectory.appendingPathComponent(uniqueFilename(for: DownloadFilenameSanitizer.sanitize(name)))
         try FileManager.default.moveItem(at: temporaryURL, to: target)
-        let item = BrowserDownloadItem(id: UUID(), fileName: name, sourceURLString: original.sourceURLString,
-            localPath: target.path, startedAt: Date(), completedAt: Date(), status: .finished, errorMessage: "",
-            progress: 1, receivedBytes: Int64(size), expectedBytes: Int64(size), transport: .streaming)
-        downloads.insert(item, at: 0)
-        save()
-        didFinishDownload.send(item)
-        return item
+        return (target, Int64(size))
     }
 
     func updateProgress(id: UUID, completed: Int64, total: Int64) {

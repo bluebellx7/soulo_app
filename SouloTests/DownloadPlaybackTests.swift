@@ -106,6 +106,53 @@ final class DownloadPlaybackTests: XCTestCase {
         XCTAssertEqual(confirmed, false)
     }
 
+    func testLiveMTYYUnavailableLineRecoversInSameDownload() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_MTY_RECOVERY"] == "1",
+                          "Opt-in check for the reported live HLS failure")
+        let page = try XCTUnwrap(URL(string: "https://www.mtyy5.com/vodplay/189491-4-1.html"))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        let model = WebViewModel()
+        window.rootViewController = UIHostingController(rootView: WebViewRepresentable(viewModel: model))
+        window.makeKeyAndVisible()
+        defer { window.rootViewController = nil; window.isHidden = true; previous?.makeKeyAndVisible() }
+        model.loadURL(page)
+        let source = try await movieDownloadSource(model, inspectOnly: false)
+        let (web, resource, _) = try XCTUnwrap(source)
+        let manager = DownloadManagerService.shared
+        let name = "MTYY recovery \(UUID().uuidString)"
+        let transfer = Task {
+            try await WebResourceDownloadService.shared.download(resource, preferredFilename: name + ".mp4",
+                                                                 pageURL: page, webView: web)
+        }
+        defer {
+            for item in manager.downloads where item.fileName.hasPrefix(name) {
+                StreamingMediaDownloadService.shared.cancel(itemID: item.id)
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        try await waitFor("The original line should fail or the replacement should start receiving fragments", attempts: 300) {
+            guard let item = manager.downloads.first(where: { $0.fileName.hasPrefix(name) }) else { return false }
+            if item.status == .failed { return true }
+            return item.receivedBytes > 0 && manager.playbackSource(for: item.id)?.asset.url != resource.url
+        }
+        let item = try XCTUnwrap(manager.downloads.first { $0.fileName.hasPrefix(name) })
+        if item.status == .failed {
+            _ = try await transfer.value
+            return XCTFail(item.errorMessage)
+        }
+        XCTAssertEqual(item.originatingPageURL, page)
+        XCTAssertEqual(manager.downloads.filter { $0.fileName.hasPrefix(name) }.count, 1)
+        let replacement = try XCTUnwrap(manager.playbackSource(for: item.id)?.asset.url)
+        XCTAssertNotEqual(replacement, resource.url)
+        print("MTYY_QA|recovered|mediaHost=\(replacement.host ?? "")|bytes=\(item.receivedBytes)")
+        StreamingMediaDownloadService.shared.cancel(itemID: item.id)
+        do {
+            _ = try await transfer.value
+        } catch is CancellationError { }
+    }
+
     /// Runs an opt-in cohort through the normal browser and video downloader.
     /// Entries are public page URLs, never cached media URLs or session tokens.
     func testLiveMovieDirectoryDownloadCohort() async throws {
@@ -422,6 +469,10 @@ final class DownloadPlaybackTests: XCTestCase {
         return "duration=\(duration)|expected=\(expected ?? 0)|video=\(video.count)|audio=\(audio.count)|format=\(file.pathExtension)"
     }
 
+    // Reported samples: https://supjav.com/zh/473474.html,
+    // https://supjav.com/zh/420511.html and https://supjav.com/zh/418755.html
+    // The download completed, but manual MP4 export failed at about 85%.
+    // Recheck with the original saved HLS when available.
     func testPreviouslySavedHLSBundleExportsAndDecodes() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let name = environment["SOULO_QA_HLS_BUNDLE"], !name.contains("/"),
@@ -430,8 +481,25 @@ final class DownloadPlaybackTests: XCTestCase {
         let bundle = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { if FileManager.default.fileExists(atPath: directory.path) { try? FileManager.default.removeItem(at: directory) } }
-        let exported = try await OfflineVideoConversionService.exportMP4(from: bundle, into: directory)
+        let queue = OfflineVideoExportQueue.shared
+        queue.enqueue(bundle, to: .folder(directory))
+        defer { queue.cancel(bundle) }
+        try await waitFor("The saved HLS export did not finish", attempts: 9_000) { !queue.isExporting(bundle) }
+        if case .failed(let error) = queue.status(for: bundle) { return XCTFail(error) }
+        let exported = directory.appendingPathComponent(bundle.deletingPathExtension().lastPathComponent + ".mp4")
         let details = try await verifyDownloadedMovie(exported, expected: expected)
+        if let frames = environment["SOULO_QA_HLS_BUNDLE_VIDEO_SAMPLES"].flatMap(Int.init) {
+            let asset = AVURLAsset(url: exported)
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            let reader = try AVAssetReader(asset: asset)
+            let samples = AVAssetReaderTrackOutput(track: try XCTUnwrap(tracks.first), outputSettings: nil)
+            reader.add(samples)
+            XCTAssertTrue(reader.startReading())
+            var count = 0
+            while let sample = samples.copyNextSampleBuffer() { count += CMSampleBufferGetNumSamples(sample) }
+            XCTAssertEqual(reader.status, .completed)
+            XCTAssertEqual(count, frames, "Only duplicate compressed samples should be removed")
+        }
         if let sample = environment["SOULO_QA_HLS_BUNDLE_SAMPLE"] {
             print("MOVIE_QA|\(sample)|saved|\(details)")
         }
@@ -590,8 +658,8 @@ final class DownloadPlaybackTests: XCTestCase {
         """.write(to: bundle.appendingPathComponent("index.m3u8"), atomically: true, encoding: .utf8)
         do {
             _ = try await OfflineVideoConversionService.exportMP4(from: bundle, into: root, allowTranscoding: false)
-            XCTFail("Automatic download finalization must keep this format-changing HLS bundle")
-        } catch {
+            XCTFail("Lossless export must not discard a detected format change")
+        } catch OfflineVideoConversionError.requiresTranscoding {
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["mixed.hls"])
             XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent("000000.ts")), first)
             XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent("000001.ts")), second)
@@ -612,6 +680,35 @@ final class DownloadPlaybackTests: XCTestCase {
         XCTAssertNotEqual(lead.dataProvider?.data as Data?, tail.dataProvider?.data as Data?)
         XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent("000000.ts")), first)
         XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent("000001.ts")), second)
+
+        let manifest = try Data(contentsOf: bundle.appendingPathComponent("index.m3u8"))
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/index.m3u8": manifest, "/000000.ts": first, "/000001.ts": second
+        ])
+        let origin = try await server.start()
+        defer { server.stop() }
+        let source = origin.appendingPathComponent("index.m3u8")
+        let resource = WebMediaResource(kind: .video, url: source, title: "Mixed HLS", posterURL: nil, delivery: .hls)
+        let browser = WKWebView(frame: .zero)
+        let manager = DownloadManagerService.shared
+        defer {
+            if let item = manager.downloads.first(where: { $0.sourceURLString == source.absoluteString }) {
+                OfflineVideoExportQueue.shared.cancel(item.localURL)
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        let saved = try await AuthenticatedHLSDownloadService.shared.download(resource: resource,
+            preferredName: "Mixed HLS \(UUID().uuidString).mp4", pageURL: nil, webView: browser)
+        XCTAssertEqual(saved.pathExtension, "hls")
+        let original = try XCTUnwrap(manager.downloads.first { $0.sourceURLString == source.absoluteString })
+        XCTAssertEqual(original.pendingForegroundMP4, true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: saved.path))
+        try await waitFor("A validated MP4 should replace the playable HLS") {
+            manager.downloads.first(where: { $0.id == original.id })?.localURL.pathExtension == "mp4"
+        }
+        let converted = try XCTUnwrap(manager.downloads.first { $0.id == original.id })
+        XCTAssertNil(converted.pendingForegroundMP4)
+        _ = try await verifyDownloadedMovie(converted.localURL, expected: 3)
     }
 
     func testYouTubeDownloadSavesBothTracksAndReportsAnInterruptedPausedTransfer() async throws {
@@ -1008,59 +1105,60 @@ final class DownloadPlaybackTests: XCTestCase {
     }
 
     func testLiveMtyySampleDownloadsIntoPlayableMP4() async throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_MTY_QA"] == "1", "Opt-in user-reported live download")
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.connectionProxyDictionary = [:]
-        configuration.timeoutIntervalForRequest = 20
-        let network = URLSession(configuration: configuration); defer { network.invalidateAndCancel() }
-        func get(_ url: URL) async throws -> Data {
-            var request = URLRequest(url: url)
-            request.setValue(AppConstants.mobileWebViewUserAgent, forHTTPHeaderField: "User-Agent")
-            let (data, response) = try await network.data(for: request)
+        let environment = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(environment["SOULO_LIVE_MTY_QA"] == "1", "Opt-in user-reported live download")
+        let address = environment["SOULO_LIVE_MTY_PAGE"] ?? "https://www.mtyy5.com/vodplay/191170-4-30.html"
+        let page = try XCTUnwrap(URL(string: address))
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        web.customUserAgent = AppConstants.mobileWebViewUserAgent
+        let resolver = WebEpisodeMediaResolver(episode: .init(title: "MTYY download sample", url: page), sourceView: web)
+        defer { resolver.invalidate() }
+        let resource = try await resolver.resolve(timeout: 30)
+        XCTAssertEqual(resource.delivery, .hls)
+        let stream = resource.url
+        print("MTYY_QA|resolved|mediaHost=\(stream.host ?? "")")
+        XCTAssertTrue(WebMediaManifestCache.omitsReferrer(for: stream, webView: web))
+        let context = await VideoPlaybackRequestContext.load(url: stream, pageURL: resource.sourcePageURL ?? page, webView: web)
+        func loadManifest(_ url: URL) async throws -> (text: String, baseURL: URL) {
+            let (data, response) = try await context.boundedData(for: url, referrer: resource.sourcePageURL ?? page,
+                maximumBytes: 4 * 1_024 * 1_024, session: .shared)
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
-            return data
+            let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            XCTAssertTrue(text.hasPrefix("#EXTM3U"))
+            return (text, response.url ?? url)
         }
-        let page = URL(string: "https://www.mtyy5.com/vodplay/155698-4-1.html")!
-        let html = String(decoding: try await get(page), as: UTF8.self)
-        let start = try XCTUnwrap(html.range(of: "player_data="))
-        let end = try XCTUnwrap(html.range(of: "</script>", range: start.upperBound..<html.endIndex))
-        let raw = String(html[start.upperBound..<end.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-        let player = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
-        let token = try XCTUnwrap(player["url"] as? String)
-        let endpoint = URL(string: "https://www.mtyy5.com/static/player/art.php")!
-        var signed = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
-        signed.queryItems = [.init(name: "get_signed_url", value: "1"), .init(name: "url", value: token)]
-        let signedData = try await get(signed.url!)
-        let first = try XCTUnwrap(JSONSerialization.jsonObject(with: signedData) as? [String: Any])
-        let signedURL = try XCTUnwrap(URL(string: try XCTUnwrap(first["signed_url"] as? String), relativeTo: endpoint)?.absoluteURL)
-        let metadataData = try await get(signedURL)
-        let metadata = try XCTUnwrap(JSONSerialization.jsonObject(with: metadataData) as? [String: Any])
-        let stream = try XCTUnwrap(URL(string: try XCTUnwrap(metadata["jmurl"] as? String)))
-        let text = String(decoding: try await get(stream), as: UTF8.self)
-        XCTAssertTrue(text.hasPrefix("#EXTM3U"))
+        var (text, baseURL) = try await loadManifest(stream)
+        let lines = text.components(separatedBy: .newlines)
+        if let variant = lines.firstIndex(where: { $0.hasPrefix("#EXT-X-STREAM-INF:") }) {
+            let entry = try XCTUnwrap(lines.dropFirst(variant + 1).first { !$0.isEmpty && !$0.hasPrefix("#") })
+            let media = try XCTUnwrap(URL(string: entry, relativeTo: baseURL)?.absoluteURL)
+            (text, baseURL) = try await loadManifest(media)
+        }
         // Fetch two real segments only; do not download the whole episode in QA.
         var sample = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:30", "#EXT-X-PLAYLIST-TYPE:VOD"]
         var duration = "", count = 0
         for line in text.components(separatedBy: .newlines) {
             if line.hasPrefix("#EXTINF:") { duration = line }
             else if !line.isEmpty && !line.hasPrefix("#"), !duration.isEmpty {
-                sample += [duration, try XCTUnwrap(URL(string: line, relativeTo: stream)?.absoluteURL.absoluteString)]
+                sample += [duration, try XCTUnwrap(URL(string: line, relativeTo: baseURL)?.absoluteURL.absoluteString)]
                 count += 1; duration = ""
                 if count == 2 { break }
             }
         }
         XCTAssertEqual(count, 2); sample.append("#EXT-X-ENDLIST")
-        let web = WKWebView()
+        print("MTYY_QA|bounded sample|segments=\(count)")
         WebMediaManifestCache.remember([stream.absoluteString: sample.joined(separator: "\n")], webView: web)
-        WebMediaManifestCache.rememberPolicy("no-referrer", urls: [stream], webView: web)
-        let resource = WebMediaResource(kind: .video, url: stream, title: "MTYY real sample", posterURL: nil, delivery: .hls, sourcePageURL: endpoint)
         let manager = DownloadManagerService.shared
         defer { if let item = manager.downloads.first(where: { $0.sourceURLString == stream.absoluteString }) { removeGeneratedDownload(item, manager: manager) } }
-        let file = try await StreamingMediaDownloadService.shared.downloadHLS(resource: resource, preferredFilename: "MTYY real sample.mp4", pageURL: endpoint, webView: web)
+        let file = try await AuthenticatedHLSDownloadService.shared.download(resource: resource,
+            preferredName: "MTYY real sample.mp4", pageURL: page, webView: web)
         let asset = AVURLAsset(url: file)
         let length = try await asset.load(.duration)
         let tracks = try await asset.loadTracks(withMediaType: .video)
         XCTAssertEqual(file.pathExtension, "mp4"); XCTAssertGreaterThan(length.seconds, 3); XCTAssertFalse(tracks.isEmpty)
+        print("MTYY_QA|saved|duration=\(length.seconds)")
         let attachment = XCTAttachment(string: "Downloaded two real remote segments into MP4: duration=\(length.seconds), bytes=\((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)")
         attachment.name = "mtyy-real-sample-download"; attachment.lifetime = .keepAlways; add(attachment)
     }
@@ -1069,7 +1167,7 @@ final class DownloadPlaybackTests: XCTestCase {
         let segment = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment0", withExtension: "ts", subdirectory: "ReadingFixtures/HLSFragments"))
         let bytes = try Data(contentsOf: segment)
         let prefix = Data([137,80,78,71,13,10,26,10]) + Data(repeating: 0, count: 61)
-        let payload = prefix + bytes
+        let payload = prefix + bytes + Data([0x0d, 0x0a, 0x20])
         XCTAssertEqual(HLSTransportPrefix.offset(in: payload), prefix.count)
         XCTAssertNil(HLSTransportPrefix.offset(in: bytes))
         XCTAssertNil(HLSTransportPrefix.offset(in: Data("<html>failure</html>".utf8)))
@@ -1079,6 +1177,21 @@ final class DownloadPlaybackTests: XCTestCase {
         let root = try await server.start(); server.releaseDownloads()
         let resource = WebMediaResource(kind: .video, url: root.appendingPathComponent("video.m3u8"), title: "Decorated TS", posterURL: nil, delivery: .hls)
         return (server, resource)
+    }
+
+    func testDecoratedHLSTransportRejectsTruncatedPackets() throws {
+        let segment = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment0", withExtension: "ts", subdirectory: "ReadingFixtures/HLSFragments"))
+        let bytes = try Data(contentsOf: segment)
+        let prefix = Data([137, 80, 78, 71, 13, 10, 26, 10]) + Data(repeating: 0, count: 61)
+        let packetCount = bytes.count / 188
+        let truncated = prefix + bytes.prefix((packetCount - 1) * 188 + 3)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try truncated.write(to: file)
+        XCTAssertThrowsError(try HLSTransportPrefix.normalizeFile(file)) {
+            XCTAssertEqual(($0 as? URLError)?.code, .cannotDecodeContentData)
+        }
+        XCTAssertEqual(try Data(contentsOf: file), truncated)
     }
 
     func testHLSPlaybackMeasuresOriginTransfer() async throws {
@@ -1436,8 +1549,52 @@ final class DownloadPlaybackTests: XCTestCase {
         try await verifyLiveMidroll(url, expected: 298.92..<324.68, encrypted: false)
     }
 
-    private func verifyLiveMidroll(_ url: URL, expected: Range<Double>, encrypted: Bool) async throws {
-        let resource = WebMediaResource(kind: .video, url: url, title: "HLS midroll", posterURL: nil, delivery: .hls)
+    func testLivePBKanSkipsTheAdNearFiveMinutes() async throws {
+        try await verifyLivePBKanMidroll(episode: 1, stream: "15941_5717711e", expected: 297.72..<316.786666)
+    }
+
+    func testLivePBKanSecondEpisodeSkipsTheAdNearFiveMinutes() async throws {
+        try await verifyLivePBKanMidroll(episode: 2, stream: "15940_53fdb13a", expected: 298.24..<317.306666)
+    }
+
+    func testLivePBKanFingerprintSkipsAfterPlaybackStarts() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_PBKAN_HLS_AD_QA"] == "1",
+                          "Opt-in reported PBKan stream")
+        let page = try XCTUnwrap(URL(string: "https://www.pbkan.com/yun/275298-2-2.html"))
+        let url = try XCTUnwrap(URL(string: "https://vip.dytt-kan.com/20261126/15940_53fdb13a/index.m3u8"))
+        let mediaURL = try XCTUnwrap(URL(string: "3000k/hls/mixed.m3u8", relativeTo: url)?.absoluteURL)
+        let resource = WebMediaResource(kind: .video, url: url, title: "PBKan fingerprint QA", posterURL: nil,
+                                        delivery: .hls, sourcePageURL: page)
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: page, webView: nil)
+        let (data, response) = try await context.boundedData(for: mediaURL, referrer: page,
+                                                             maximumBytes: 64 * 1024, session: .shared)
+        let text = try XCTUnwrap(String(data: data, encoding: .utf8))
+        let candidate = try XCTUnwrap(HLSAdTimeline.fingerprintCandidate(text.components(separatedBy: .newlines),
+                                        source: mediaURL, response: try XCTUnwrap(response.url)))
+        let defaults = UserDefaults.standard
+        let key = VideoPlaybackPreferences.skipsHLSAdsKey
+        let previous = defaults.object(forKey: key)
+        defaults.set(true, forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+
+        // Force the fingerprint path even though this URL has a verified fast path.
+        let asset = HLSPlaybackBridge.directAdAsset(for: resource, context: context, inspection: .fingerprint(candidate, context))
+        XCTAssertNil(HLSPlaybackBridge.adTimeline(for: asset))
+        try await verifyPlaybackSkipsMidroll(asset, url: url, ad: 298.24..<317.306666,
+                                             duration: candidate.duration, startPaused: true)
+    }
+
+    private func verifyLivePBKanMidroll(episode: Int, stream: String, expected: Range<Double>) async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_PBKAN_HLS_AD_QA"] == "1",
+                          "Opt-in reported PBKan stream")
+        let page = try XCTUnwrap(URL(string: "https://www.pbkan.com/yun/275298-2-\(episode).html"))
+        let url = try XCTUnwrap(URL(string: "https://vip.dytt-kan.com/20261126/\(stream)/index.m3u8"))
+        try await verifyLiveMidroll(url, expected: expected, encrypted: false, page: page)
+    }
+
+    private func verifyLiveMidroll(_ url: URL, expected: Range<Double>, encrypted: Bool, page: URL? = nil) async throws {
+        let resource = WebMediaResource(kind: .video, url: url, title: "HLS midroll", posterURL: nil, delivery: .hls,
+                                        sourcePageURL: page)
         let defaults = UserDefaults.standard
         let key = VideoPlaybackPreferences.skipsHLSAdsKey
         let previous = defaults.object(forKey: key)
@@ -1456,18 +1613,36 @@ final class DownloadPlaybackTests: XCTestCase {
 
         let directAsset = await HLSPlaybackBridge.directAssetWithAdRanges(for: resource, webView: nil)
         XCTAssertEqual(try XCTUnwrap(directAsset).url, url)
+        try await verifyPlaybackSkipsMidroll(asset, url: url, ad: ad, duration: timeline.duration)
+    }
+
+    private func verifyPlaybackSkipsMidroll(_ asset: AVURLAsset, url: URL, ad: Range<Double>, duration: Double,
+                                            startPaused: Bool = false) async throws {
         let media = MediaSession()
         defer { media.stop() }
-        media.open(url: url, asset: asset, persistPosition: false, startAt: ad.lowerBound - 1.5)
+        let leadIn = startPaused ? 5.0 : 1.5
+        media.open(url: url, asset: asset, persistPosition: false, startAt: ad.lowerBound - leadIn, autoplay: !startPaused)
         let item = try XCTUnwrap(media.player.currentItem)
         let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
         item.add(output)
+        if startPaused {
+            try await waitFor("The native player is ready before starting playback") { item.status == .readyToPlay }
+            media.play()
+        }
+        var previousTime = 0.0
+        var skippedAd = false
         try await waitFor("The clock advances after the ad and program frames resume") {
+            let currentTime = media.player.currentTime().seconds
+            if (ad.lowerBound - 2..<ad.upperBound).contains(previousTime),
+               currentTime >= ad.upperBound, currentTime - previousTime > 1 {
+                skippedAd = true
+            }
+            previousTime = currentTime
             let time = output.itemTime(forHostTime: CACurrentMediaTime())
-            return media.player.currentTime().seconds > ad.upperBound + 0.5
+            return skippedAd && currentTime > ad.upperBound + 0.5
                 && output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) != nil
         }
-        XCTAssertEqual(media.duration, timeline.duration, accuracy: 0.75)
+        XCTAssertEqual(media.duration, duration, accuracy: 0.75)
         XCTAssertTrue(media.player.currentItem === item)
     }
 
@@ -1744,9 +1919,41 @@ final class DownloadPlaybackTests: XCTestCase {
             throw error
         }
         XCTAssertEqual(manager.downloads.first { $0.localURL == reference }?.status, .finished)
+        if let sampleName = ProcessInfo.processInfo.environment["SOULO_QA_HLS_FILES_SAMPLE"] {
+            let source = BookLibrary.directory.appendingPathComponent(sampleName + ".hls")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+            if !manager.downloads.contains(where: { $0.localPath == source.path }) {
+                let (sample, _) = manager.beginDownload(suggestedFilename: "Long HLS QA", sourceURL: nil, transport: .hls)
+                manager.markFinished(id: sample.id, savedURL: source)
+            }
+        }
         // The UI runner launches a separate app process immediately after this test exits.
         XCTAssertTrue(UserDefaults.standard.synchronize())
     }
+
+    func testManualHLSExportsRunTwoAtATimeAndCancelQueuedItemsIndependently() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let queue = OfflineVideoExportQueue.shared
+        let sources = try ["First", "Second", "Canceled", "Next"].map { name in
+            try writeConversionReference(fixture, at: fixture.root.appendingPathComponent("\(name).soulohls"))
+        }
+        for source in sources { queue.enqueue(source, to: .folder(fixture.root)) }
+        queue.enqueue(sources[0], to: .folder(fixture.root))
+        for source in sources.prefix(2) {
+            guard case .exporting = queue.status(for: source) else { return XCTFail("Two exports should start") }
+        }
+        for source in sources.suffix(2) {
+            guard case .queued = queue.status(for: source) else { return XCTFail("Extra exports should wait") }
+        }
+        queue.cancel(sources[2])
+        try await waitFor("The export queue did not drain") { sources.allSatisfy { !queue.isExporting($0) } }
+        let outputs = try FileManager.default.contentsOfDirectory(atPath: fixture.root.path)
+        XCTAssertEqual(Set(outputs.filter { $0.hasSuffix(".mp4") }), ["First.mp4", "Second.mp4", "Next.mp4"])
+        for source in sources { XCTAssertTrue(FileManager.default.fileExists(atPath: source.path)) }
+        XCTAssertNil(queue.status(for: sources[2]))
+    }
+
     func testEncryptedHLSExportsOfflineMP4WithEveryVideoFrameAndOriginalPreserved() async throws {
         let fixture = try encryptedPackage()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -1881,6 +2088,17 @@ final class DownloadPlaybackTests: XCTestCase {
         } catch OfflineVideoConversionError.failed { }
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("incomplete.mp4").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: reference.path))
+        let original = try packageSnapshot(fixture.package)
+        let queue = OfflineVideoExportQueue.shared
+        queue.enqueue(reference, to: .folder(fixture.root))
+        try await waitFor("A readable partial export should finish") { !queue.isExporting(reference) }
+        guard case .savedWithWarning = queue.status(for: reference) else {
+            return XCTFail("A partial export needs a visible warning")
+        }
+        let output = fixture.root.appendingPathComponent("[\(ToolText.text("video_export_review"))] incomplete.mp4")
+        _ = try await verifyDownloadedMovie(output, expected: 8)
+        XCTAssertEqual(try packageSnapshot(fixture.package), original)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: reference.path))
     }
 
     func testConvertedDownloadIsSeparateAndDoesNotCollideWithAnActiveDownload() async throws {
@@ -1909,6 +2127,78 @@ final class DownloadPlaybackTests: XCTestCase {
         XCTAssertEqual(restored.downloads.first(where: { $0.id == converted.id }), converted)
         XCTAssertEqual(restored.downloads.first(where: { $0.id == original.id }), original)
         XCTAssertEqual(try Data(contentsOf: reference), bytes)
+    }
+
+    func testDeferredMP4OnlyReplacesHLSAfterAPlayableExport() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let suite = "DeferredConversionQA-\(UUID())"
+        let storage = fixture.root.appendingPathComponent("Downloads")
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = DownloadManagerService(userDefaults: defaults, storageDirectory: storage)
+        let (pending, reference) = manager.beginDownload(suggestedFilename: "Movie.soulohls", sourceURL: nil, transport: .hls)
+        _ = try writeConversionReference(fixture, at: reference)
+        manager.markFinished(id: pending.id, deferMP4: true)
+        let restored = DownloadManagerService(userDefaults: defaults, storageDirectory: storage)
+        let original = try XCTUnwrap(restored.downloads.first)
+        XCTAssertEqual(original.pendingForegroundMP4, true)
+        XCTAssertEqual(original.status, .finished)
+
+        let staging = fixture.root.appendingPathComponent("Staged")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let missing = staging.appendingPathComponent("missing.mp4")
+        XCTAssertThrowsError(try restored.adoptDeferredMP4(from: missing, original: original))
+        XCTAssertEqual(restored.downloads, [original])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: reference.path))
+
+        let movie = try await OfflineVideoConversionService.exportMP4(from: reference, into: staging)
+        let target = try XCTUnwrap(restored.adoptDeferredMP4(from: movie, original: original))
+        XCTAssertEqual(restored.downloads.map(\.id), [pending.id])
+        XCTAssertEqual(restored.downloads.first?.localURL, target)
+        XCTAssertNil(restored.downloads.first?.pendingForegroundMP4)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: reference.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.package.path))
+        let committed = DownloadManagerService(userDefaults: defaults, storageDirectory: storage)
+        XCTAssertEqual(committed.downloads, restored.downloads)
+        _ = try await verifyDownloadedMovie(target, expected: 8)
+    }
+
+    func testForegroundQueueResumesSavedHLSAndRetainsAFailedSource() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let manager = DownloadManagerService.shared
+        let queue = OfflineVideoExportQueue.shared
+        let prefix = "Deferred-\(UUID().uuidString)"
+        let (broken, brokenURL) = manager.beginDownload(suggestedFilename: prefix + "-broken.hls", sourceURL: nil, transport: .hls)
+        let (valid, validURL) = manager.beginDownload(suggestedFilename: prefix + ".soulohls", sourceURL: nil, transport: .hls)
+        defer {
+            queue.cancel(brokenURL)
+            queue.cancel(validURL)
+            for item in manager.downloads where [broken.id, valid.id].contains(item.id) {
+                manager.delete(item)
+                try? FileManager.default.removeItem(at: item.localURL)
+            }
+        }
+        try FileManager.default.createDirectory(at: brokenURL, withIntermediateDirectories: true)
+        _ = try writeConversionReference(fixture, at: validURL)
+        manager.markFinished(id: broken.id, deferMP4: true)
+        manager.markFinished(id: valid.id, deferMP4: true)
+
+        try await waitFor("Soulo did not become active") { UIApplication.shared.applicationState == .active }
+        queue.resumeDeferredDownloads()
+        try await waitFor("The saved jobs did not run to completion") {
+            manager.downloads.filter { [broken.id, valid.id].contains($0.id) }.allSatisfy { $0.pendingForegroundMP4 == nil }
+        }
+        let failed = try XCTUnwrap(manager.downloads.first { $0.id == broken.id })
+        XCTAssertEqual(failed.status, .finished)
+        XCTAssertEqual(failed.localURL.standardizedFileURL.path, brokenURL.standardizedFileURL.path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: brokenURL.path))
+        guard case .failed = queue.status(for: brokenURL) else { return XCTFail("A conversion failure should remain visible") }
+        let finished = try XCTUnwrap(manager.downloads.first { $0.id == valid.id })
+        XCTAssertEqual(finished.localURL.pathExtension, "mp4")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: validURL.path))
+        _ = try await verifyDownloadedMovie(finished.localURL, expected: 8)
     }
 
     private func writeConversionReference(_ fixture: (root: URL, package: URL, files: [String: Data]), at url: URL) throws -> URL {
@@ -1990,8 +2280,8 @@ final class DownloadPlaybackTests: XCTestCase {
         }
     }
 
-    private func waitFor(_ message: String, _ condition: () -> Bool) async throws {
-        for _ in 0..<250 {
+    private func waitFor(_ message: String, attempts: Int = 250, _ condition: () -> Bool) async throws {
+        for _ in 0..<attempts {
             if condition() { return }
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -2353,6 +2643,71 @@ final class DownloadPlaybackTests: XCTestCase {
             if failing { XCTAssertEqual(server.receivedRequests.filter { $0.path == "/last.ts" }.count, 3, "Error pages must be retried within the fixed bound") }
             server.stop()
         }
+    }
+
+    func testHLSMissingRedirectedSegmentPreservesSourceHTTPStatus() async throws {
+        // Reported on https://www.mtyy5.com/vodplay/189491-4-1.html, route 4.
+        let manifest = """
+        #EXTM3U
+        #EXT-X-TARGETDURATION:3
+        #EXTINF:2.022,
+        /segment/first
+        #EXTINF:2.022,
+        /segment/missing
+        #EXT-X-ENDLIST
+        """
+        let fragment = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment0", withExtension: "ts",
+            subdirectory: "ReadingFixtures/HLSFragments"))
+        let server = try DownloadPlaybackHTTPFixture(
+            files: ["/index.m3u8": Data(manifest.utf8), "/segment/first": Data(contentsOf: fragment)],
+            responseHeaders: ["/segment/first": ["Content-Type": "video/mp2t"]],
+            redirects: ["/segment/missing": (host: "127.0.0.1", path: "/cdn/origin.png")],
+            errorResponse: { $0.path == "/cdn/origin.png" ? 404 : nil },
+            errorBodies: ["/cdn/origin.png": Data("<html>Fragment unavailable</html>".utf8)])
+        let origin = try await server.start()
+        defer { server.stop() }
+        let source = origin.appendingPathComponent("index.m3u8")
+        let resource = WebMediaResource(kind: .video, url: source, title: "HLS redirect fixture", posterURL: nil,
+                                        delivery: .hls)
+        let manager = DownloadManagerService.shared
+        defer {
+            if let item = manager.downloads.first(where: { $0.sourceURLString == source.absoluteString }) {
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        let web = WKWebView(frame: .zero)
+        do {
+            _ = try await AuthenticatedHLSDownloadService.shared.download(resource: resource,
+                preferredName: "HLS missing segment.mp4", pageURL: nil, webView: web)
+            XCTFail("A missing fragment must not produce a completed file")
+        } catch StreamingMediaDownloadError.sourceHTTPError(let status) {
+            XCTAssertEqual(status, 404)
+        } catch {
+            let failure = error as NSError
+            XCTFail("Expected HTTP 404, got \(failure.domain) \(failure.code) after \(server.receivedRequests.map(\.path))")
+        }
+        let failed = try XCTUnwrap(manager.downloads.first { $0.sourceURLString == source.absoluteString })
+        XCTAssertEqual(failed.status, .failed)
+        XCTAssertTrue(failed.errorMessage.contains("HTTP 404"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: failed.localPath))
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/cdn/origin.png" }.count, 3)
+    }
+
+    func testMTYYAlternateSourcesOnlyUseSiteLinksForTheSameEpisode() throws {
+        let page = try XCTUnwrap(URL(string: "https://www.mtyy5.com/vodplay/189491-4-1.html"))
+        let listed = [
+            "https://www.mtyy5.com/vodplay/189491-4-1.html",
+            "https://www.mtyy5.com/vodplay/189491-1-2.html",
+            "https://www.mtyy5.com/vodplay/189490-1-1.html",
+            "https://www.mtyy5.com.example.test/vodplay/189491-1-1.html",
+            "https://www.mtyy5.com/vodplay/189491-3-1.html",
+            "https://www.mtyy5.com/vodplay/189491-1-1.html",
+            "https://www.mtyy5.com/vodplay/189491-1-1.html",
+            "http://www.mtyy5.com/vodplay/189491-2-1.html"
+        ].compactMap { URL(string: $0) }
+        XCTAssertEqual(MTYYEpisodeDownloadSource.alternatePages(for: page, listedLinks: listed).map(\.lastPathComponent),
+                       ["189491-1-1.html", "189491-3-1.html"])
+        XCTAssertEqual(MTYYEpisodeDownloadSource.alternatePages(for: page, listedLinks: []), [])
     }
 
     func testAuthenticatedHLSHonorsOriginRetryAfterForManifestAndSegments() async throws {

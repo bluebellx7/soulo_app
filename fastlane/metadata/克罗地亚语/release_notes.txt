@@ -1,7 +1,3 @@
-Sada možeš jednim dodirom izbrisati cijelu povijest reprodukcije videozapisa.
+Pritisnite i držite poveznicu da biste pregledavali stranicu u pretpregledu. Postavke proširenja koja ih imaju možete otvoriti iz popisa instaliranih proširenja.
 
-Dodali smo povijest reprodukcije videozapisa. Nastavite gledati od mjesta na kojem ste stali ili otvorite izvornu stranicu. Poboljšali smo naslove videozapisa i nazive preuzetih datoteka.
-
-Pratite napredak preuzimanja na zaključanom zaslonu i u Dynamic Islandu. Ispravljena je pogreška zbog koje se aplikacija mogla zatvoriti pri izvozu velikih HLS videozapisa u MP4.
-
-Pri prelasku na drugu epizodu reprodukcija trenutne epizode odmah se zaustavlja, a reproduktor prikazuje da se nova epizoda učitava.
+Prijeđite prstom preko donje alatne trake za promjenu kartica uz dodirnu povratnu informaciju. Pregledajte nove ikone aplikacije prije primjene. Kretanje kroz postavke je uglađenije, a slanje povratnih informacija lakše.

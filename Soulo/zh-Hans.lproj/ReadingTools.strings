@@ -48,8 +48,13 @@
 "media_unavailable" = "无法播放此媒体，请检查网络、登录状态和媒体格式。";
 "media_rate_unavailable" = "此媒体在当前设备上最高支持 2 倍播放。";
 "wifi_transfer" = "Wi-Fi 传输";
-"wifi_hint" = "电脑连接同一 Wi-Fi，打开下方地址。请保持此页面打开，连接在 15 分钟后失效。";
-"pairing_code" = "配对码 · 仅本次连接有效";
+"wifi_hint" = "电脑连接同一 Wi-Fi，打开下方地址。";
+"wifi_session_duration" = "连接有效期";
+"pairing_code" = "配对码";
+"wifi_random_pairing_code" = "每次随机生成配对码";
+"wifi_share_album" = "共享相册";
+"wifi_share_entire_library" = "共享整个相册";
+"wifi_share_library_hint" = "同一 Wi-Fi 内的设备可以通过传输地址查看已授权的照片和视频。";
 "start_transfer" = "开启传输";
 "wifi_required" = "请先连接 Wi-Fi。";
 "transfer_expired" = "连接已过期，请重新开启获取新配对码。";
@@ -254,7 +259,9 @@
 "favorites_folder_name" = "文件夹名称";
 "favorites_parent" = "返回上一级";
 "favorites_remove_folder" = "删除文件夹？";
-"favorites_remove_note" = "其中的收藏和子文件夹会移到上一级，不会删除收藏。";
+"favorites_remove_note" = "可将收藏和子文件夹移到上一级，或连同这个文件夹一并删除。";
+"favorites_keep_contents" = "保留内容";
+"favorites_delete_contents" = "一并删除";
 "favorites_empty" = "可以收藏网页，也可以从右上角菜单新建文件夹或导入收藏。";
 "favorites_format" = "支持 Chrome、Edge 等浏览器导出的书签 HTML 文件，保留文件夹层级，导出也使用相同格式。";
 "favorites_processing" = "正在整理收藏…";
@@ -499,6 +506,7 @@
 "media_airplay_mirroring_hint" = "此格式无法通过系统播放器直接投放。请打开控制中心，选择“屏幕镜像”，再选择电视或 Mac。";
 
 "userscript_check_updates" = "检查更新";
+"extensions_auto_update" = "自动更新扩展";
 "userscript_update_no_url" = "此脚本未提供更新地址，可重新导入新版文件。";
 "userscript_update_manual_hint" = "进入已安装列表后自动检查，每次最多 4 个脚本、每个脚本每 24 小时最多一次；隐私浏览、低电量或高温时暂停。更新安装前仍需确认。";
 "userscript_update_latest" = "已是最新版本";
@@ -539,11 +547,18 @@
 
 "video_export_mp4" = "导出 MP4";
 "video_export_failed" = "无法将此视频导出为 MP4。原文件已保留。";
+"video_export_converting" = "正在转换";
+"video_export_encoding" = "正在重新编码";
+"video_export_writing" = "正在写入 MP4";
+"video_export_busy" = "视频正在导出，请先取消导出。";
+"video_export_review" = "待检查";
+"video_export_playable_copy" = "已保存可播放的副本，请检查时长和声音。";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "双指手势";
 "gesture_hint" = "双指同向左右滑动，提示跟随手指移动，回滑可取消。单指导航和捏合缩放保持不变。";
 "gesture_swipe_right" = "向右滑动";
+"gesture_address_bar_swipe_up" = "地址栏上滑";
 "gesture_swipe_left" = "向左滑动";
 "gesture_show_toolbar" = "显示工具栏";
 "gesture_quick_menu" = "快捷菜单";
@@ -592,6 +607,7 @@
 
 "wallpaper_image_blur" = "毛玻璃";
 "wallpaper_blur_amount" = "模糊强度";
+"wallpaper_grain_amount" = "颗粒强度";
 
 "home_quick_search_guide" = "在首页输入关键词，选中一个平台，再点键盘上的「搜索」。";
 "auto_hide_platform_bar_hint" = "打开不在“不隐藏的网站”名单内的网站时隐藏平台栏，回到名单内的网站时重新显示。";

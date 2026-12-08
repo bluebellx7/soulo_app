@@ -6,6 +6,11 @@ import Vision
 
 @MainActor final class TabOverviewLifecycleTests: XCTestCase {
     func testRapidGroupedScrollingKeepsLargeSnapshotDecodingBoundedAndResponsive() async throws {
+        let app = UIApplication.shared
+        for _ in 0..<40 where app.connectedScenes.isEmpty {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let scene = try XCTUnwrap(app.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let defaults = UserDefaults.standard
         let oldMode = defaults.object(forKey: "tab_overview_grouped"), oldPrivate = defaults.object(forKey: "is_incognito")
         defaults.set(true, forKey: "tab_overview_grouped"); defaults.set(false, forKey: "is_incognito")
@@ -26,7 +31,7 @@ import Vision
             try data.write(to: directory.appendingPathComponent(tab.id.uuidString + ".jpg"))
             return tab
         }
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let firstGroup = try XCTUnwrap(TabOverviewDomainGroup.make(from: manager.tabsForOverview).first)
         let previous = scene.windows.first(where: \.isKeyWindow), window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: TabSwitcherOverlay(tabManager: manager,
             onSelectTab: { _ in }, onGoHome: {}, onDismiss: {}))
@@ -51,9 +56,13 @@ import Vision
             let now = CACurrentMediaTime(); largestDelay = max(largestDelay, now - previousTick); previousTick = now
         }
         scroll.setContentOffset(.zero, animated: false)
-        try await Task.sleep(for: .milliseconds(350))
+        // Wait for pending offscreen reads to cancel and visible previews to decode.
+        for _ in 0..<40 where firstGroup.tabs.allSatisfy({ $0.webViewModel.snapshot == nil }) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         let decoded = manager.tabs.compactMap { $0.webViewModel.snapshot }
-        XCTAssertFalse(decoded.isEmpty)
+        XCTAssertTrue(firstGroup.tabs.contains { $0.webViewModel.snapshot != nil },
+                      "The visible cards must recover their previews after a rapid scroll")
         XCTAssertLessThan(decoded.count, 30, "Offscreen previews must be evicted during repeated scrolling")
         XCTAssertTrue(decoded.allSatisfy { max($0.size.width * $0.scale, $0.size.height * $0.scale) <= 512 })
         XCTAssertLessThan(largestDelay, 1, "The main actor must keep processing scrolls and taps")
@@ -266,6 +275,44 @@ import Vision
         XCTAssertTrue(model.showSnapshotWhileRestoring, "The active restored page keeps its preview until content appears")
     }
 
+    func testBlankWebKitCaptureDoesNotReplaceTheCoverAndAnOldBlankCacheIsIgnored() async throws {
+        let savedMode = UserDefaults.standard.object(forKey: "is_incognito")
+        UserDefaults.standard.set(false, forKey: "is_incognito")
+        defer { UserDefaults.standard.set(savedMode, forKey: "is_incognito") }
+
+        let id = UUID()
+        let fixture = try await snapshotFixture(id: id, privateMode: false)
+        let (model, web, _, _) = fixture
+        defer { closeSnapshotFixture(fixture); model.deletePersistedSnapshot() }
+        await model.captureSnapshot(afterScreenUpdates: true)
+        let previous = try XCTUnwrap(model.snapshot)
+
+        let snapshotWeb = try XCTUnwrap(web as? TabSnapshotFixtureWebView)
+        let blank = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 500)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 500))
+        }
+        snapshotWeb.blankSnapshot = blank
+        let completed = expectation(description: "Blank callback was handled")
+        model.takeSnapshot { completed.fulfill() }
+        web.removeFromSuperview()
+        await fulfillment(of: [completed], timeout: 5)
+        XCTAssertTrue(model.snapshot === previous)
+
+        model.releaseSnapshotMemory()
+        await model.loadSnapshotIfNeeded()
+        XCTAssertTrue(try WebPageCaptureService.containsPagePixels(XCTUnwrap(model.snapshot)))
+
+        let blankID = UUID()
+        let oldModel = WebViewModel()
+        oldModel.configureSnapshotPersistence(id: blankID)
+        defer { oldModel.deletePersistedSnapshot() }
+        let oldFile = WebViewModel.snapshotDirectory.appendingPathComponent("\(blankID.uuidString).jpg")
+        try XCTUnwrap(blank.jpegData(compressionQuality: 0.8)).write(to: oldFile, options: .atomic)
+        await oldModel.loadSnapshotIfNeeded()
+        XCTAssertNil(oldModel.snapshot)
+    }
+
     func testVisitedTabPreviewSurvivesRuntimeEvictionAndRestart() async throws {
         let savedMode = UserDefaults.standard.object(forKey: "is_incognito")
         UserDefaults.standard.set(false, forKey: "is_incognito")
@@ -449,7 +496,7 @@ import Vision
         let config = WKWebViewConfiguration()
         config.websiteDataStore = privateMode ? .nonPersistent() : .default()
         config.setURLSchemeHandler(SnapshotFixtureSchemeHandler(), forURLScheme: "soulo-snapshot")
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
+        let web = TabSnapshotFixtureWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene); window.rootViewController = UIViewController()
@@ -607,6 +654,19 @@ private final class SnapshotFixtureSchemeHandler: NSObject, WKURLSchemeHandler {
 }
 
 
+private final class TabSnapshotFixtureWebView: WKWebView {
+    var blankSnapshot: UIImage?
+
+    override func takeSnapshot(with snapshotConfiguration: WKSnapshotConfiguration?,
+                               completionHandler: @escaping @MainActor (UIImage?, (any Error)?) -> Void) {
+        if let blankSnapshot {
+            DispatchQueue.main.async { completionHandler(blankSnapshot, nil) }
+        } else {
+            super.takeSnapshot(with: snapshotConfiguration, completionHandler: completionHandler)
+        }
+    }
+}
+
 extension TabOverviewLifecycleTests {
     func testIPadSnapshotKeepsRetinaDetailAndRefreshesViewportWithoutReload() async throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad preview budget") }
@@ -645,6 +705,36 @@ extension TabOverviewLifecycleTests {
 }
 
 extension TabOverviewLifecycleTests {
+    func testNearlyMatchingPortraitScreenshotsCanFillTheCardWidth() {
+        let card = CGSize(width: 260, height: 400)
+        XCTAssertTrue(TabPreviewLayout.canFillWidth(snapshot: CGSize(width: 300, height: 500), card: card))
+        XCTAssertFalse(TabPreviewLayout.canFillWidth(snapshot: CGSize(width: 300, height: 680), card: card))
+        XCTAssertTrue(TabPreviewLayout.canFillWidth(snapshot: CGSize(width: 300, height: 680), card: card,
+                                                     allowsLargerBottomCrop: true))
+        XCTAssertFalse(TabPreviewLayout.canFillWidth(snapshot: CGSize(width: 500, height: 300), card: card))
+    }
+
+    func testCompactSnapshotShowsTheTopAtFullWidth() throws {
+        let original = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 300)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 300))
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 150))
+        }
+        let renderer = ImageRenderer(content: TabSnapshotPreview(image: original, prefersFullWidth: true,
+                                                                 allowsLargerBottomCrop: true)
+            .frame(width: 90, height: 120))
+        let rendered = try XCTUnwrap(renderer.uiImage)
+        var color = [UInt8](repeating: 0, count: 4)
+        try color.withUnsafeMutableBytes { storage in
+            let context = try XCTUnwrap(CGContext(data: storage.baseAddress, width: 1, height: 1,
+                bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(try XCTUnwrap(rendered.cgImage), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        XCTAssertEqual(color, [0, 0, 255, 255])
+    }
+
     func testSnapshotPreviewPreservesBothEdgesAcrossOppositeOrientations() throws {
         for portrait in [false, true] {
             let size = portrait ? CGSize(width: 120, height: 240) : CGSize(width: 240, height: 120)

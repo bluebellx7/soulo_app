@@ -53,6 +53,17 @@ private actor SuggestionRequests {
         XCTAssertNil(SearchAutocompleteView.highlightedParts("A suggestion", query: "missing"))
     }
 
+    func testHomeAutocompleteBlendsMatchingHistoryAndSuggestions() {
+        let history = ["Swift package", "Cooking", "Try SwiftUI", "SWIFT PACKAGE"]
+        let remote = ["swift package", "swift concurrency", "swift language"]
+        let empty = SearchAutocompleteView.Item.results(query: "", history: history, suggestions: remote, limit: 2)
+        XCTAssertEqual(empty.map(\.term), ["Swift package", "Cooking"])
+        XCTAssertTrue(empty.allSatisfy(\.isHistory))
+        let matches = SearchAutocompleteView.Item.results(query: " swift ", history: history, suggestions: remote, limit: 3)
+        XCTAssertEqual(matches.map(\.term), ["Swift package", "Try SwiftUI", "swift concurrency"])
+        XCTAssertEqual(matches.map(\.isHistory), [true, true, false])
+    }
+
     func testMarkedSyllablesNeverFetchSuggestionsAndCommittingFetchesOnce() async throws {
         let requests = SuggestionRequests()
         let model = SearchViewModel(suggestionProvider: { await requests.fetch($0, $1) })

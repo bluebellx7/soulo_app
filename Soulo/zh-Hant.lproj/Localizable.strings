@@ -407,10 +407,15 @@
 "tab_tabs" = "個標籤頁";
 "tab_close" = "關閉標籤頁";
 "tab_close_others" = "關閉其他標籤頁";
+"tab_pin_one" = "固定分頁";
+"tab_unpin_one" = "取消固定分頁";
+"tab_pinned_tabs" = "已固定";
+"tab_unpinned_tabs" = "其他分頁";
 "tab_close_all" = "關閉所有標籤頁";
 "tab_no_tabs" = "暫無標籤頁";
 "tab_duplicate" = "複製標籤頁";
 "tab_open_new" = "在新標籤頁中打開";
+"tab_open_background" = "在背景分頁開啟";
 "popup_open_current_tab" = "在目前標籤頁中打開";
 "browser_link_opening" = "連結開啟方式";
 "browser_link_opening_website" = "依網站設定";
@@ -769,7 +774,9 @@
 "extension_install_success" = "安裝成功";
 "extension_installed_success_desc" = "%@ 已安裝並啟用。打開的頁面將重新加載以應用它。";
 "browser_tabs" = "選項卡";
-"web_capture" = "擷取網頁";
+"web_capture" = "儲存網頁";
+"web_capture_offline" = "儲存離線網頁";
+"web_capture_offline_saved" = "已儲存，可在「%1$@ → %2$@」中查看。\n%3$@";
 "web_capture_viewport" = "捕獲當前螢幕";
 "web_capture_full_page" = "捕獲滾動頁面";
 "web_capture_full_page_limit_desc" = "滾動捕獲具有最大高度，以確保記憶體使用安全。非常長的頁面會被自動修剪。";

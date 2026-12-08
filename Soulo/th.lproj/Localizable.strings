@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "เปิดใช้วอลล์เปเปอร์ Bing ประจำวันเพื่อเรียกดูพื้นหลังสวยงามด้วยกังหันลม";
 "open_external_title" = "เปิดแอปภายนอก?";
 "open_external_failed" = "ไม่สามารถเปิดแอปภายนอกได้";
-"safari_compatibility_mode" = "โหมดความเข้ากันได้ของ Safari";
+"safari_compatibility_mode" = "โหมด Safari";
 "open_in_default_browser" = "เปิดในเบราว์เซอร์เริ่มต้น";
 "open_external_message" = "ลิงก์นี้จะเปิดแอปอื่น คุณต้องการดำเนินการต่อหรือไม่?";
 "ai_loading_page" = "กำลังโหลดแพลตฟอร์ม AI...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "แท็บ";
 "tab_close" = "ปิดแท็บ";
 "tab_close_others" = "ปิดแท็บอื่น";
+"tab_pin_one" = "ปักหมุดแท็บ";
+"tab_unpin_one" = "เลิกปักหมุดแท็บ";
+"tab_pinned_tabs" = "แท็บที่ปักหมุด";
+"tab_unpinned_tabs" = "แท็บอื่น";
 "tab_close_all" = "ปิดแท็บทั้งหมด";
 "tab_no_tabs" = "ไม่มีแท็บ";
 "tab_duplicate" = "ทำซ้ำแท็บ";
 "tab_open_new" = "เปิดในแท็บใหม่";
+"tab_open_background" = "เปิดในแท็บเบื้องหลัง";
 "popup_open_current_tab" = "เปิดในแท็บปัจจุบัน";
 "browser_link_opening" = "เปิดลิงก์";
 "browser_link_opening_website" = "ตามเว็บไซต์";
@@ -761,7 +766,9 @@
 "extension_install_success" = "ติดตั้งสำเร็จแล้ว";
 "extension_installed_success_desc" = "%@ ได้รับการติดตั้งและเปิดใช้งานแล้ว หน้าเว็บที่เปิดอยู่จะโหลดซ้ำเพื่อใช้งาน";
 "browser_tabs" = "แท็บ";
-"web_capture" = "จับภาพหน้า";
+"web_capture" = "บันทึกหน้าเว็บ";
+"web_capture_offline" = "บันทึกหน้าเว็บแบบออฟไลน์";
+"web_capture_offline_saved" = "บันทึกแล้ว เปิดได้ที่ «%1$@ → %2$@»\n%3$@";
 "web_capture_viewport" = "จับภาพหน้าจอปัจจุบัน";
 "web_capture_full_page" = "จับภาพหน้าเลื่อน";
 "web_capture_full_page_limit_desc" = "การจับภาพแบบเลื่อนมีความสูงสูงสุดเพื่อรักษาการใช้หน่วยความจำให้ปลอดภัย หน้าที่ยาวมากจะถูกตัดโดยอัตโนมัติ";

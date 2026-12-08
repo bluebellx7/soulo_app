@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Velikost aplikace zahrnuje nainstalovaný program a prostředky, nikoli stažení z App Storu.";
 "App data is the total of the categories below." = "Data aplikace jsou součtem kategorií níže.";
+
+"First tab" = "První karta";
+"Last tab" = "Poslední karta";
+"Only one tab is open" = "Je otevřená jen jedna karta";
+
+"wallpaper_effects" = "Efekty obrázku";
+
+"new_tabs_use_home" = "Použít domovskou stránku";
+"new_tabs_use_home_description" = "Nové panely používají rozvržení domovské stránky. Vypnutím je můžete přizpůsobit samostatně.";
+
+"wallpaper_vibe_nature" = "Příroda";
+"wallpaper_vibe_forest" = "Les";
+"wallpaper_vibe_ocean" = "Oceán";
+"wallpaper_vibe_mountains" = "Hory";
+"wallpaper_vibe_sunset" = "Západ slunce";
+"wallpaper_vibe_minimal" = "Minimalismus";
+
+"tab_swipe_illustrated_hint" = "Přejeďte prstem doleva nebo doprava po dolní liště prohlížeče a přepněte na sousední panel.";
+"wallpaper_hold_illustrated_hint" = "Podržte tapetu, chcete-li ji přidat k oblíbeným nebo odstranit.";
+
+"browser_all_tabs" = "Všechny panely";
+"browser_private_tab_switch_warning" = "Přechod do anonymního režimu zavře otevřené panely.";
+"browser_toolbar_size" = "Velikost panelu nástrojů";
+"reset_app_scope_description" = "Vzhled, domovská stránka, procházení, soukromí, panel nástrojů a ikona aplikace.";
+"reset_platform_scope_description" = "Obnoví výchozí platformy a odebere vlastní platformy a skupiny.";

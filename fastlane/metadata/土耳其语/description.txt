@@ -16,6 +16,7 @@ Birden çok sekme, sesli arama, arama geçmişi ve platform gruplarıyla gezinin
 • Reklamlar ve gizlilik: reklamları filtreleyin, üçüncü taraf kurallara abone olun ve gizlenecek reklamları elle işaretleyin. Filtreleri ve izleme korumasını site bazında yönetin. Özel dolaşma geçmişi kaydetmez.
 • Ses ve video: hız, tekrar, yüzen mini oynatıcı, resim içinde resim, arka planda oynatma ve AirPlay. Video karelerini kaydedin, görüntüyü aynalayın ve geçici hız artışı için basılı tutun.
 • Dosyalar: sayfalardaki resim, ses, video ve belgeleri bulun; resimleri topluca kaydedin. Liste veya kapak ızgarası, yeniden adlandırma, Fotoğraflar’dan içe aktarma ve Wi-Fi aktarımı.
+• Wi-Fi aktarımı: aynı ağdaki bir bilgisayarın tarayıcısından dosya ve klasör yükleyin, seçtiklerinizi ZIP olarak indirin, yer işaretlerini ve paylaşılan fotoğrafları görün.
 • Arşivler: ZIP, RAR ve 7z açın. İsteğe bağlı parola korumalı ZIP ve 7z arşivleri oluşturun.
 • Okuma: TXT, PDF, EPUB ve desteklenen DRM’siz MOBI, AZW, AZW3 kitaplar. Yazı tipi, boyut, satır aralığı ve arka planı ayarlayın. Akışkan düzenli kitaplarda basitleştirilmiş/geleneksel Çince görünümü seçin. Okuma modu makale metnini çıkarır ve sonraki sayfada devam etmenizi sağlar.
 • Betikler ve uzantılar: JavaScript kullanıcı betiklerini içe aktarın, düzenleyin ve çalıştırın. Uyumlu WebExtensions için iOS 18.4 veya sonrası gerekir; destek uzantıya göre değişir.

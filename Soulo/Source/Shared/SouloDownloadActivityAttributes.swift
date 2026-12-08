@@ -11,6 +11,7 @@ struct SouloDownloadActivityAttributes: ActivityAttributes {
         let phase: Phase
         let taskCount: Int
         let percent: Int?
+        var receivedBytes: Int64? = nil
     }
 
     let startedAt: Date

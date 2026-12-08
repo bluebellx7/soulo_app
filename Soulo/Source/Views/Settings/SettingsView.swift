@@ -3,18 +3,21 @@ import CoreData
 import PhotosUI
 
 struct SettingsView: View {
+    var allowsPullToDismiss = false
     private let neutralIconColor = Color(uiColor: .secondaryLabel)
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @EnvironmentObject var languageManager: LanguageManager
     @EnvironmentObject var themeManager: ThemeManager
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var tabManager: TabManager
     @EnvironmentObject var searchVM: SearchViewModel
     @Environment(\.managedObjectContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var settingsQuery = ""
+    @State private var settingsPath = NavigationPath()
+    @AppStorage(BrowserLinkOpeningMode.preferenceKey) private var linkOpeningMode = BrowserLinkOpeningMode.defaultMode
     @ObservedObject private var quickCleanup = StorageQuickCleanupService.shared
     @ObservedObject private var marketSubmissions = CustomMarketSubmissionLinkStore.shared
     @State private var quickClearNotice: String?
@@ -30,7 +33,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $settingsPath) {
             ZStack {
                 Color.themeGroupedBg.ignoresSafeArea()
 
@@ -68,12 +71,20 @@ struct SettingsView: View {
                                 description: BrowserToolbarSettingsView.Section.allCases.map(\.title).joined(separator: " · "))
                             settingsLink(.customization, title: CustomizationText.text("title"), icon: "square.grid.2x2",
                                          id: "customization", description: marketSubmissions.returnedSummary)
-                        } header: { SectionHeader(title: ToolText.text("settings_personalization")) }
+                        } header: {
+                            SectionHeader(title: ToolText.text("settings_personalization"))
+                                .background {
+                                    if allowsPullToDismiss {
+                                        SettingsPullToDismiss { dismiss() }
+                                    }
+                                }
+                        }
 
                         Section {
                             settingsLink(.platforms, title: LanguageManager.shared.localizedString("platform_management"), icon: "square.grid.2x2", id: "platforms")
                             settingsLink(.browsingDisplay, title: ToolText.text("browsing_display_settings"), icon: "rectangle.topthird.inset.filled", id: "browsingDisplay",
-                                description: ["browsing_startup_tabs", "browsing_interface", "browsing_web_display"].map { ToolText.text($0) }.joined(separator: " · "))
+                                description: LanguageManager.shared.localizedString("browser_link_opening") + " · "
+                                    + LanguageManager.shared.localizedString(linkOpeningMode.titleKey))
                             settingsLink(.video, title: ToolText.text("video_settings"), icon: "play.rectangle", id: "video")
                             settingsLink(.interaction, title: ToolText.text("gestures_shortcuts_settings"), icon: "hand.draw", id: "interaction")
                             settingsLink(.adBlock, title: ToolText.text("settings_ads_and_privacy"), icon: "shield.lefthalf.filled", id: "protection")
@@ -92,12 +103,9 @@ struct SettingsView: View {
                         } header: {
                             SectionHeader(title: LanguageManager.shared.localizedString("settings_section_support"))
                         } footer: {
-                            VStack(spacing: 4) {
-                                Text("Soulo \(appVersion)").font(.caption.weight(.semibold))
-                                    .accessibilityIdentifier("settings.footer.version")
-                                Text("Made with \u{2764}\u{FE0F}").font(.caption2)
-                            }
-                            .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 8)
+                            Text("Soulo \(appVersion)").font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 8)
+                                .accessibilityIdentifier("settings.footer.version")
                         }
                     }
                 }
@@ -111,19 +119,29 @@ struct SettingsView: View {
             )) {
                 Button(ToolText.text("done")) { quickClearNotice = nil }
             } message: { Text(quickClearNotice ?? "") }
-            .searchable(text: $settingsQuery, prompt: LanguageManager.shared.localizedString("search"))
+            .searchable(text: $settingsQuery, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: LanguageManager.shared.localizedString("search"))
             .task { await quickCleanup.refreshSize() }
             .navigationDestination(for: Destination.self) { [tabManager, searchVM, dismiss, appVersion] destination in
                 SettingsDestinationView(destination: destination, tabManager: tabManager,
                     searchVM: searchVM, dismiss: dismiss, appVersion: appVersion)
             }
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(LanguageManager.shared.localizedString("done")) {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
                         dismiss()
+                    } label: {
+                        Image(uiImage: SettingsNavigationAppearance.placeholder).renderingMode(.original)
+                            .background { SettingsNavigationAnchor() }
                     }
-                    .fontWeight(.semibold)
+                    .tint(Color(uiColor: .label))
+                    .accessibilityLabel(LanguageManager.shared.localizedString("done"))
+                    .accessibilityIdentifier("settings.close")
                 }
+            }
+            .background {
+                SettingsNavigationAppearance(showsBack: !settingsPath.isEmpty, permitsAnimation: !reduceMotion)
+                    .frame(width: 0, height: 0)
             }
             .task(id: scenePhase) {
                 if scenePhase == .active {
@@ -293,6 +311,233 @@ struct SettingsView: View {
 
 }
 
+/// Keep one glyph on the navigation bar while UIKit handles taps and the
+/// interactive back gesture. The two strokes change shape in place.
+private struct SettingsNavigationAppearance: UIViewControllerRepresentable {
+    let showsBack: Bool
+    let permitsAnimation: Bool
+    static let placeholder = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 18))
+        .image { _ in }.withRenderingMode(.alwaysOriginal)
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.permitsAnimation = permitsAnimation
+        controller.styleBar()
+        controller.setShowsBack(showsBack)
+    }
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.glyph.removeFromSuperview()
+    }
+
+    final class Controller: UIViewController {
+        let glyph = SettingsNavigationGlyph()
+        var permitsAnimation = true
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            styleBar()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            styleBar()
+        }
+
+        func styleBar() {
+            guard let navigationController else { return }
+            let bar = navigationController.navigationBar
+            bar.tintColor = .label
+            navigationController.viewControllers.first?.navigationItem.backButtonDisplayMode = .minimal
+            guard glyph.superview !== bar else { return }
+            bar.backIndicatorImage = SettingsNavigationAppearance.placeholder
+            bar.backIndicatorTransitionMaskImage = SettingsNavigationAppearance.placeholder
+            glyph.translatesAutoresizingMaskIntoConstraints = false
+            bar.addSubview(glyph)
+            glyph.constrain(to: bar)
+        }
+
+        func setShowsBack(_ showsBack: Bool) {
+            let coordinator = navigationController?.transitionCoordinator
+            glyph.setBack(showsBack, duration: permitsAnimation ? min(0.32, coordinator?.transitionDuration ?? 0.28) : 0)
+        }
+    }
+}
+
+/// Measures the close button's image, whose center is set by the system's
+/// toolbar layout. The same leading control position is used for Back.
+private struct SettingsNavigationAnchor: UIViewRepresentable {
+    func makeUIView(context: Context) -> AnchorView {
+        let view = AnchorView()
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        return view
+    }
+    func updateUIView(_ view: AnchorView, context: Context) { view.setNeedsLayout() }
+
+    final class AnchorView: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.alignGlyph() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            alignGlyph()
+        }
+
+        private func alignGlyph() {
+            guard window != nil, !bounds.isEmpty else { return }
+            var ancestor = superview
+            while let view = ancestor {
+                if let bar = view as? UINavigationBar {
+                    let center = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: bar)
+                    guard bar.bounds.contains(center) else { return }
+                    for case let glyph as SettingsNavigationGlyph in bar.subviews {
+                        glyph.align(to: center)
+                    }
+                    return
+                }
+                ancestor = view.superview
+            }
+        }
+    }
+}
+
+private final class SettingsNavigationGlyph: UIView {
+    private let strokes = CAShapeLayer()
+    private var showsBack = false
+    private var horizontalPosition: NSLayoutConstraint?
+    private var verticalPosition: NSLayoutConstraint?
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        strokes.fillColor = nil
+        strokes.lineWidth = 1.9
+        strokes.lineCap = .round
+        strokes.path = path(back: false)
+        layer.addSublayer(strokes)
+        updateColor()
+        if #available(iOS 17, *) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+                (view: SettingsNavigationGlyph, _) in view.updateColor()
+            }
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func constrain(to bar: UINavigationBar) {
+        let inset: CGFloat
+        if #available(iOS 26, *) { inset = UIDevice.current.userInterfaceIdiom == .pad ? 32 : 38 }
+        else { inset = 23 }
+        let rtl = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let horizontal = centerXAnchor.constraint(equalTo: rtl ? bar.rightAnchor : bar.leftAnchor,
+                                                  constant: rtl ? -inset : inset)
+        let vertical = centerYAnchor.constraint(equalTo: bar.topAnchor, constant: 22)
+        horizontalPosition = horizontal
+        verticalPosition = vertical
+        NSLayoutConstraint.activate([
+            horizontal, vertical, widthAnchor.constraint(equalToConstant: 20), heightAnchor.constraint(equalToConstant: 20)
+        ])
+    }
+
+    func align(to center: CGPoint) {
+        guard let bar = superview as? UINavigationBar else { return }
+        // Once measured, keep the native leading inset when the bar changes width.
+        let horizontal = horizontalPosition?.secondAttribute == .right
+            ? center.x - bar.bounds.maxX : center.x - bar.bounds.minX
+        let vertical = center.y - bar.bounds.minY
+        if let constraint = horizontalPosition, abs(constraint.constant - horizontal) > 0.25 {
+            constraint.constant = horizontal
+        }
+        if let constraint = verticalPosition, abs(constraint.constant - vertical) > 0.25 {
+            constraint.constant = vertical
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateColor()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let horizontalScale: CGFloat = effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1
+        strokes.setAffineTransform(CGAffineTransform(translationX: bounds.midX, y: bounds.midY)
+            .scaledBy(x: horizontalScale, y: 1).translatedBy(x: -bounds.midX, y: -bounds.midY))
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #unavailable(iOS 17) { updateColor() }
+    }
+
+    private func updateColor() {
+        strokes.strokeColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
+    }
+
+    func setBack(_ value: Bool, duration: TimeInterval) {
+        guard showsBack != value else { return }
+        showsBack = value
+        let start = strokes.presentation()?.path ?? strokes.path
+        let end = path(back: value)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        strokes.path = end
+        CATransaction.commit()
+        guard duration > 0, window != nil else { return }
+        let motion = CABasicAnimation(keyPath: "path")
+        motion.fromValue = start
+        motion.toValue = end
+        motion.duration = duration
+        motion.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.75, 0.30, 1)
+        strokes.add(motion, forKey: "settingsGlyph")
+    }
+
+    private func path(back: Bool) -> CGPath {
+        let path = CGMutablePath()
+        if back {
+            path.move(to: CGPoint(x: 13.5, y: 4.3))
+            path.addLine(to: CGPoint(x: 7.4, y: 10))
+            path.move(to: CGPoint(x: 7.4, y: 10))
+            path.addLine(to: CGPoint(x: 13.5, y: 15.7))
+        } else {
+            path.move(to: CGPoint(x: 14.6, y: 5.4))
+            path.addLine(to: CGPoint(x: 5.4, y: 14.6))
+            path.move(to: CGPoint(x: 5.4, y: 5.4))
+            path.addLine(to: CGPoint(x: 14.6, y: 14.6))
+        }
+        return path
+    }
+}
+
+extension View {
+    @ViewBuilder func presentsSettings(isPresented: Binding<Bool>) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            fullScreenCover(isPresented: isPresented) { SettingsView(allowsPullToDismiss: true) }
+        } else {
+            sheet(isPresented: isPresented) { SettingsView() }
+        }
+    }
+}
+
+private struct SettingsPullToDismiss: View {
+    @Environment(\.isSearching) private var isSearching
+    let dismiss: () -> Void
+
+    var body: some View {
+        ScrollEdgeSwipeObserver(minimumDistance: 100) { direction, startedAtEdge in
+            if direction == .down, startedAtEdge, !isSearching { dismiss() }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Destination identity depends on its route and stable dependencies, not
 /// settings search, cache-size scans, appearance controls or other local state.
 private struct SettingsDestinationView: View {
@@ -305,8 +550,6 @@ private struct SettingsDestinationView: View {
         switch destination {
         case .appearance:
             AppAppearanceSettingsView()
-                .navigationTitle(LanguageManager.shared.localizedString("settings_appearance"))
-                .navigationBarTitleDisplayMode(.inline)
         case .defaultBrowser: BrowsingDisplaySettingsView()
         case .platforms: PlatformManagementView()
         case .language: LanguageSettingsView()
@@ -353,11 +596,12 @@ private struct SettingsDestinationView: View {
 }
 
 private struct AppAppearanceSettingsRow: View {
+    @EnvironmentObject private var languageManager: LanguageManager
     @ObservedObject private var themeManager = ThemeManager.shared
 
     private var label: some View {
         SettingsNavigationLabel(icon: "circle.lefthalf.filled", color: Color(uiColor: .secondaryLabel),
-            title: LanguageManager.shared.localizedString("settings_appearance"))
+            title: languageManager.localizedString("settings_appearance"))
     }
 
     var body: some View {
@@ -382,7 +626,7 @@ private struct AppAppearanceSettingsRow: View {
                     HapticsManager.selection()
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { themeManager.setAppearance(mode) }
                 } label: {
-                    Text(LanguageManager.shared.localizedString("theme_" + mode))
+                    Text(languageManager.localizedString("theme_" + mode))
                         .font(.caption.weight(.semibold))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: fixedWidth, vertical: true)
@@ -402,6 +646,7 @@ private struct AppAppearanceSettingsRow: View {
 }
 
 struct AppAppearanceSettingsView: View {
+    @EnvironmentObject private var languageManager: LanguageManager
     @ObservedObject private var themeManager = ThemeManager.shared
     var body: some View {
         List {
@@ -416,7 +661,7 @@ struct AppAppearanceSettingsView: View {
                             VStack(spacing: 12) {
                                 Image(systemName: mode == "system" ? "circle.lefthalf.filled" : mode == "light" ? "sun.max.fill" : "moon.fill")
                                     .font(.system(size: 24, weight: .medium)).frame(height: 30)
-                                Text(LanguageManager.shared.localizedString("theme_" + mode))
+                                Text(languageManager.localizedString("theme_" + mode))
                                     .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
                             }
                             .foregroundStyle(selected ? Color.themePrimary : Color.primary)
@@ -430,8 +675,11 @@ struct AppAppearanceSettingsView: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }.padding(.vertical, 4)
-            } header: { Text(LanguageManager.shared.localizedString("dynamic_theme")) }
-        }.listStyle(.insetGrouped)
+            } header: { Text(languageManager.localizedString("dynamic_theme")) }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(languageManager.localizedString("settings_appearance"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -444,7 +692,7 @@ struct BrowsingDisplaySettingsView: View {
     @State private var example: BrowsingDisplayExample?
     private let neutralIconColor = Color(uiColor: .secondaryLabel)
     @AppStorage(BrowserInitialPreferences.restoreLastPageKey) private var restoreLastPage = false
-    @AppStorage(BrowserLinkOpeningMode.preferenceKey) private var linkOpeningMode = BrowserLinkOpeningMode.website
+    @AppStorage(BrowserLinkOpeningMode.preferenceKey) private var linkOpeningMode = BrowserLinkOpeningMode.defaultMode
     @AppStorage(AppConstants.StorageKeys.keepFullscreenBrowsing) private var keepFullscreenBrowsing = false
     @AppStorage(AppConstants.StorageKeys.keepPageAboveToolbar) private var keepPageAboveToolbar = false
 

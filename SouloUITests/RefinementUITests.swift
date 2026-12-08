@@ -58,6 +58,32 @@ final class RefinementUITests: XCTestCase {
         screenshot(app, "empty-favorites-cannot-enable-favorites-only")
     }
 
+    func testFavoriteWallpaperThumbnailShowsItsSavedStatus() async throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 180)).image { context in
+            UIColor.systemIndigo.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 120, height: 180))
+        }
+        let server = try DownloadPlaybackHTTPFixture(files: ["/favorite.png": try XCTUnwrap(image.pngData())])
+        let url = try await server.start().appendingPathComponent("favorite.png").absoluteString
+        defer { server.stop() }
+        let favorites = try JSONSerialization.data(withJSONObject: [
+            ["id": "favorite-heart-fixture", "url": url, "previewURL": url, "source": "pixabay", "topic": "Favorite fixture"]
+        ])
+        let argument = "<" + favorites.map { String(format: "%02x", $0) }.joined() + ">"
+        let app = launch(extra: ["-wallpaper_favorites", argument])
+        defer { app.terminate() }
+        settings(app)
+        let storage = app.buttons["settings.storage"]
+        for _ in 0..<3 where !storage.isHittable { app.swipeUp() }
+        storage.tap()
+        app.buttons["storage.group.saved"].tap()
+        app.buttons["storage.manage.wallpapers"].tap()
+        let tile = app.buttons["wallpaper.favorite.favorite-heart-fixture"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(tile.value as? String, "My Favorites")
+        screenshot(app, "wallpaper-favorite-with-heart")
+    }
+
     func testLibrarySearchAndFiltersKeepTheActivePage() throws {
         let app = launch(); defer { app.terminate() }
         app.open(try XCTUnwrap(URL(string: "soulo://downloads")))

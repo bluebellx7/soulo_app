@@ -1034,12 +1034,11 @@ final class SettingsNavigationUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 8)); button.tap()
             let item = app.buttons[child].firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
-            if #unavailable(iOS 16.4) {
-                let host = app.descendants(matching: .any).matching(identifier: "soulo.legacy-popover").firstMatch
-                XCTAssertTrue(host.waitForExistence(timeout: 5)); XCTAssertLessThan(host.frame.height, app.frame.height * 0.82)
-            }
+            XCTAssertLessThan(item.frame.maxY, button.frame.midY)
+            XCTAssertTrue(app.frame.contains(item.frame))
             let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "compact-popover-" + name; shot.lifetime = .keepAlways; add(shot)
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.15)).tap()
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5), app.debugDescription)
         }
     }
 

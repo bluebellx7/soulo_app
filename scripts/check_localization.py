@@ -13,6 +13,8 @@ FILES=("name.txt","subtitle.txt","promotional_text.txt","description.txt","relea
 LIMITS={"name.txt":30,"subtitle.txt":30,"promotional_text.txt":170,"description.txt":4000,"release_notes.txt":4000,"keywords.txt":100}
 FEATURE_TERMS=("Soulo", "Apple", "iPad", "HTML", "Command-L", "Command-T", "Command-W",
                "Command-Shift-T", "Command-R", "Command-F", "Command-N")
+INFO_PLIST_KEYS={"CFBundleDisplayName", "NSCameraUsageDescription", "NSMicrophoneUsageDescription",
+                 "NSSpeechRecognitionUsageDescription", "NSPhotoLibraryAddUsageDescription"}
 def load(path): return dict(PATTERN.findall(path.read_text(encoding="utf-8"))) if path.exists() else {}
 def main():
     errors=[]; english=load(RESOURCES/"en.lproj"/"Localizable.strings")
@@ -56,7 +58,7 @@ def main():
         if set(features)!=set(feature_english): errors.append(f"{locale}: FeatureImprovements coverage {len(features)}/{len(feature_english)}")
         for key,source in english.items():
             if PLACEHOLDER.findall(values.get(key,""))!=PLACEHOLDER.findall(source): errors.append(f"{locale}:{key}: placeholders")
-        if len(load(RESOURCES/f"{locale}.lproj"/"InfoPlist.strings"))!=5: errors.append(f"{locale}: InfoPlist")
+        if set(load(RESOURCES/f"{locale}.lproj"/"InfoPlist.strings"))!=INFO_PLIST_KEYS: errors.append(f"{locale}: InfoPlist")
         for filename in FILES:
             path=METADATA/label/filename
             if not path.exists() or not path.read_text(encoding="utf-8").strip(): errors.append(f"{label}/{filename}: missing"); continue

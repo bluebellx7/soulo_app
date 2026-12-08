@@ -7,6 +7,24 @@ import SwiftUI
 
 @MainActor
 final class ExtensionAuditTests: XCTestCase {
+    func testChromeStoreDownloadsPackagesWithNewerBrowserRequirements() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_CURATED_CHROME_DOWNLOAD_QA"] == "1",
+                          "Opt-in official Chrome store downloads")
+        let sources = [
+            "https://chromewebstore.google.com/detail/violentmonkey/jinjaccalgkegednnccohejagnlnfdag",
+            "https://chromewebstore.google.com/detail/1password/aeblfdkhhhdcdjpifhhbdiojplfjncoa",
+            "https://chromewebstore.google.com/detail/bitwarden/nngceckbapebfimnlniiiahkandclblb",
+        ]
+        for source in sources {
+            let archive = try await WebExtensionStoreInstallService.shared.downloadPackage(from: source)
+            defer { try? FileManager.default.removeItem(at: archive) }
+            let stream = try FileHandle(forReadingFrom: archive)
+            defer { try? stream.close() }
+            let header = try stream.read(upToCount: 4)
+            XCTAssertEqual(header, Data("Cr24".utf8), source)
+        }
+    }
+
     func testOfficialMarketExtensionsInstallFromTheirStoreSources() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Native WebExtensions") }
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_MARKET_EXTENSIONS_QA"] == "1",
@@ -63,6 +81,206 @@ final class ExtensionAuditTests: XCTestCase {
         let response=try await page.callAsyncJavaScript("return await chrome.runtime.sendMessage({method:'saveScript',uuid:'qa-stock',new_script:true,code,reload:false,origin:'options'});",arguments:["code":code],in:nil,contentWorld:.page) as? [String:Any]
         XCTAssertEqual(response?["installed"] as? Bool,true,"An actual publisher request must succeed without logging instrumentation")
         let diagnostics=XCTAttachment(string:context.errors.map(\.localizedDescription).joined(separator:";"));diagnostics.name="stock-background-capability-probes";diagnostics.lifetime = .keepAlways;add(diagnostics)
+    }
+
+    // Reported script: https://greasyfork.org/zh-CN/scripts/435208
+    // The script was enabled in the extension menu on the repository below.
+    @MainActor
+    func testTampermonkeyTranslatesGitHubInItsIsolatedUserScriptMode() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Native WebExtensions") }
+        try XCTSkipUnless(WebExtensionTampermonkeyAdapter.supportsIsolatedMode, "Supported WebKit isolated mode")
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let package = documents.appendingPathComponent("tampermonkey-compatibility-qa.crx")
+        let script = documents.appendingPathComponent("github-translation-qa.user.js")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: package.path) &&
+            FileManager.default.fileExists(atPath: script.path), "Opt-in real publisher package and Greasy Fork script")
+        let code = try String(contentsOf: script, encoding: .utf8)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("tm-github-" + UUID().uuidString)
+        let service = BrowserExtensionService(extensionRoot: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let preview = try await service.previewWebExtension(from: package)
+        defer { service.discardWebExtensionPreview(preview) }
+        XCTAssertTrue(preview.permissions.contains("userScripts"))
+        var access = preview.access
+        XCTAssertFalse(access.allowsPermission("userScripts"))
+        access.sites = ["https://github.com/*": .distantFuture, "https://greasyfork.org/*": .distantFuture,
+            "https://update.greasyfork.org/*": .distantFuture]
+
+        let defaults = UserDefaults.standard
+        let wasPrivate = defaults.object(forKey: "is_incognito")
+        defaults.set(false, forKey: "is_incognito")
+        defer { defaults.set(wasPrivate, forKey: "is_incognito") }
+        let record = try await service.installWebExtension(preview, access: access)
+        defer { service.deleteWebExtension(record.id) }
+        let runtime = NativeWebExtensionRuntime.shared
+        let initialContext = try XCTUnwrap(runtime.controller.extensionContexts.first {
+            $0.uniqueIdentifier == record.id.uuidString
+        })
+        access.setPermission("userScripts", allowed: true)
+        try service.setWebExtensionAccess(access, id: record.id)
+        for _ in 0..<120 where service.loadingWebExtensions.contains(record.id) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertFalse(service.loadingWebExtensions.contains(record.id))
+        let context = try XCTUnwrap(runtime.controller.extensionContexts.first {
+            $0.uniqueIdentifier == record.id.uuidString
+        }, service.webExtensionErrors[record.id] ?? "Tampermonkey did not reload after permission changed")
+        XCTAssertFalse(context === initialContext)
+        let options = WKWebView(frame: CGRect(x: 0, y: 0, width: 600, height: 600),
+            configuration: try XCTUnwrap(context.webViewConfiguration))
+        options.load(URLRequest(url: context.baseURL.appendingPathComponent("options.html")))
+        defer { options.stopLoading() }
+        for _ in 0..<100 {
+            if (try? await options.evaluateJavaScript("document.readyState === 'complete' && !!chrome.runtime")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let result = try await options.callAsyncJavaScript("""
+        return await chrome.runtime.sendMessage({method:'saveScript',uuid:'qa-github',new_script:true,code,reload:false,origin:'options'});
+        """, arguments: ["code": code], in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(result?["installed"] as? Bool, true)
+        let matchedRegistrations = """
+        return (await chrome.userScripts.getScripts())
+            .map(script=>({id:script.id,world:script.world,matches:script.matches}));
+        """
+        var registrations: [[String: Any]] = []
+        for _ in 0..<100 {
+            registrations = (try? await options.callAsyncJavaScript(matchedRegistrations, arguments: [:],
+                in: nil, contentWorld: .page) as? [[String: Any]]) ?? []
+            if registrations.contains(where: { ($0["matches"] as? [String])?.contains("https://github.com/*") == true }) { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(registrations.contains { ($0["matches"] as? [String])?.contains("https://github.com/*") == true },
+            "Tampermonkey should register the script with the browser: \(registrations)")
+        XCTAssertTrue(registrations.allSatisfy { $0["world"] as? String == "USER_SCRIPT" })
+
+        // The reported red marker was a fatal ES5 parse error at the first const.
+        let scriptID = try XCTUnwrap(result?["uuid"] as? String)
+        var editorURL = try XCTUnwrap(URLComponents(
+            url: context.baseURL.appendingPathComponent("options.html"), resolvingAgainstBaseURL: false))
+        editorURL.fragment = "nav=\(scriptID)+editor"
+        let editorPage = WKWebView(frame: options.frame, configuration: try XCTUnwrap(context.webViewConfiguration))
+        editorPage.load(URLRequest(url: try XCTUnwrap(editorURL.url)))
+        defer { editorPage.stopLoading() }
+        let editorExpression = "Array.from(document.querySelectorAll('.CodeMirror'), element => element.CodeMirror)"
+            + ".find(editor => editor?.getValue().includes('const lang = I18N.zh'))"
+        var openedEditor = false
+        for _ in 0..<100 {
+            openedEditor = (try? await editorPage.evaluateJavaScript("Boolean((\(editorExpression))?.state.lint)")) as? Bool == true
+            if openedEditor { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard openedEditor else {
+            let status = try await editorPage.evaluateJavaScript("""
+            JSON.stringify({hash: location.hash, editorCount: document.querySelectorAll('.CodeMirror').length,
+              page: document.body?.innerText.slice(0, 500)})
+            """)
+            XCTFail("The publisher's editor did not open with linting enabled: \(String(describing: status))")
+            return
+        }
+        let syntaxIssues = try await editorPage.callAsyncJavaScript("""
+        const editor = \(editorExpression);
+        const lint = editor.state.lint.options;
+        return await new Promise((resolve, reject) => {
+          const previous = lint.onUpdateLinting;
+          const finish = () => { clearTimeout(timeout); lint.onUpdateLinting = previous; };
+          const timeout = setTimeout(() => { finish(); reject(new Error('Editor lint timed out')); }, 8000);
+          lint.onUpdateLinting = annotations => {
+            finish();
+            resolve(annotations.filter(issue => /Parsing error:/i.test(issue.message)).map(issue => issue.message));
+          };
+          editor.performLint(true);
+        });
+        """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(try XCTUnwrap(syntaxIssues as? [String]), [])
+
+        let key = "tampermonkey-github-qa-" + UUID().uuidString
+        let manager = TabManager(storageKey: key)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: StorePackageAuditBrowser(manager: manager))
+        window.makeKeyAndVisible()
+        defer {
+            window.rootViewController = nil
+            window.isHidden = true
+            previous?.makeKeyAndVisible()
+            for tab in manager.tabs { tab.webViewModel.releaseWebViewRuntime() }
+            defaults.removeObject(forKey: key)
+        }
+        let address = try XCTUnwrap(URL(string: "https://github.com/maboloshi/github-chinese"))
+        let tab = try XCTUnwrap(manager.openURLFromBrowserControls(address))
+        var label: String?
+        for _ in 0..<220 {
+            label = (try? await tab.webViewModel.webView?.evaluateJavaScript(
+                "document.querySelector('[data-content=\"Code\"]')?.textContent.trim()")) as? String
+            if label == "代码" { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(label, "代码")
+
+        access.setPermission("userScripts", allowed: false)
+        try service.setWebExtensionAccess(access, id: record.id)
+        for _ in 0..<120 where service.loadingWebExtensions.contains(record.id) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let revokedContext = try XCTUnwrap(runtime.controller.extensionContexts.first {
+            $0.uniqueIdentifier == record.id.uuidString
+        })
+        XCTAssertFalse(revokedContext === context)
+        XCTAssertFalse(revokedContext.hasPermission(.init(rawValue: "userScripts")))
+        XCTAssertFalse(service.webExtensionAccess(record.id).allowsPermission("userScripts"))
+    }
+
+    @MainActor
+    func testPublishedGitHubTranslationRunsAsASouloUserScript() async throws {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let scriptURL = documents.appendingPathComponent("github-translation-qa.user.js")
+        let dictionaryURL = documents.appendingPathComponent("github-translation-dictionary-qa.js")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: scriptURL.path) &&
+            FileManager.default.fileExists(atPath: dictionaryURL.path), "Opt-in unmodified Greasy Fork script and dictionary")
+
+        let source = try String(contentsOf: scriptURL, encoding: .utf8)
+        let metadata = BrowserExtensionService.parseMetadata(from: source)
+        let requirement = try XCTUnwrap(metadata.requiredURLs.first)
+        let dictionary = try String(contentsOf: dictionaryURL, encoding: .utf8)
+        let service = BrowserExtensionService.shared
+        try XCTSkipIf(service.userScripts.contains { $0.namespace == metadata.namespace }, "Requires a clean test profile")
+        let record = try service.saveUserScript(id: nil, fallbackName: "GitHub 中文化插件", source: source,
+            explicitPatterns: nil, injectionTime: nil, requiredSources: [requirement: dictionary])
+        defer { service.deleteUserScript(record.id) }
+
+        let defaults = UserDefaults.standard
+        let wasPrivate = defaults.object(forKey: "is_incognito")
+        defaults.set(false, forKey: "is_incognito")
+        defer { defaults.set(wasPrivate, forKey: "is_incognito") }
+        let key = "github-translation-qa-" + UUID().uuidString
+        let manager = TabManager(storageKey: key)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: StorePackageAuditBrowser(manager: manager))
+        window.makeKeyAndVisible()
+        defer {
+            window.rootViewController = nil
+            window.isHidden = true
+            previous?.makeKeyAndVisible()
+            for tab in manager.tabs { tab.webViewModel.releaseWebViewRuntime() }
+            defaults.removeObject(forKey: key)
+        }
+
+        let address = try XCTUnwrap(URL(string: "https://github.com/maboloshi/github-chinese"))
+        let tab = try XCTUnwrap(manager.openURLFromBrowserControls(address))
+        for _ in 0..<100 where tab.webViewModel.webView == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let page = try XCTUnwrap(tab.webViewModel.webView)
+        var codeLabel: String?
+        for _ in 0..<160 {
+            codeLabel = (try? await page.evaluateJavaScript("document.querySelector('[data-content=\"Code\"]')?.textContent.trim() ?? ''")) as? String
+            if codeLabel == "代码" { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(codeLabel, "代码", "The published script should translate the GitHub repository tab in Soulo")
     }
 
     @MainActor
@@ -289,6 +507,44 @@ final class ExtensionAuditTests: XCTestCase {
         XCTAssertEqual(context.evaluateScript("missing")?.toString(), "")
         context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
         XCTAssertTrue(context.evaluateScript("api.getMessage===first")!.toBool(), "Re-preparing an installed extension must not nest wrappers")
+    }
+
+    func testManagedStorageReadsDefaultsAndPreservesNativePolicy() async throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("""
+        var location={protocol:'webkit-extension:'};
+        const runtime={getManifest:()=>({storage:{managed_schema:'policy.json'}})};
+        const native={get:()=>({native:true})};
+        var chrome={runtime,storage:{}};
+        var browser={runtime,storage:{managed:native}};
+        """)
+        context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
+        context.evaluateScript("""
+        var passed=false, failed;
+        (async()=>{
+          const storage=chrome.storage.managed;
+          const listener=()=>{};
+          storage.onChanged.addListener(listener);
+          const registered=storage.onChanged.hasListener(listener);
+          storage.onChanged.removeListener(listener);
+          const empty=await storage.get('policy');
+          const defaults=await storage.get({policy:false});
+          const callback=await new Promise(resolve=>storage.get(resolve));
+          passed=registered&&!storage.onChanged.hasListeners()&&Object.keys(empty).length===0&&
+            defaults.policy===false&&Object.keys(callback).length===0&&
+            storage.set===undefined&&browser.storage.managed===native;
+        })().catch(error=>failed=String(error));
+        """)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertNil(context.exception)
+        XCTAssertTrue(context.evaluateScript("failed")!.isUndefined)
+        XCTAssertTrue(context.evaluateScript("passed")!.toBool())
+        XCTAssertTrue(context.evaluateScript("""
+        globalThis.chrome={storage:{},runtime:{getManifest:()=>({})}};
+        true
+        """)!.toBool())
+        context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
+        XCTAssertTrue(context.evaluateScript("chrome.storage.managed === undefined")!.toBool())
     }
 
     func testManagementGetSelfReportsOnlyTheCallingExtension() async throws {
@@ -1660,6 +1916,10 @@ extension ExtensionAuditTests {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let package = documents.appendingPathComponent("tampermonkey-compatibility-qa.crx")
         guard FileManager.default.fileExists(atPath: package.path) else { throw XCTSkip("Opt-in real Tampermonkey package") }
+        let defaults = UserDefaults.standard
+        let wasPrivate = defaults.object(forKey: "is_incognito")
+        defaults.set(false, forKey: "is_incognito")
+        defer { defaults.set(wasPrivate, forKey: "is_incognito") }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tm-lifecycle-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let service = BrowserExtensionService(extensionRoot: root)
@@ -1668,6 +1928,8 @@ extension ExtensionAuditTests {
         let pathPrefix = "tm-" + UUID().uuidString.lowercased()
         let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: preview.resourceURL.appendingPathComponent("manifest.json"))) as? [String: Any])
         XCTAssertFalse((manifest["permissions"] as? [String] ?? []).contains("userScripts"))
+        XCTAssertEqual((manifest["optional_permissions"] as? [String] ?? []).contains("userScripts"),
+            WebExtensionTampermonkeyAdapter.supportsIsolatedMode)
         let background = try XCTUnwrap(manifest["background"] as? [String: Any])
         XCTAssertEqual(background["scripts"] as? [String], ["__soulo_blob_background.js", "__soulo_webextension_compatibility.js", "background.js"])
         XCTAssertEqual(background["persistent"] as? Bool, false)
@@ -2684,7 +2946,13 @@ extension ExtensionAuditTests {
     func testOptInStorePackageCompatibilityMatrix() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let fixtures = documents.appendingPathComponent("store-extension-matrix", isDirectory: true)
+        let localFixtures = documents.appendingPathComponent("store-extension-matrix", isDirectory: true)
+        #if targetEnvironment(simulator)
+        let fixtures = ProcessInfo.processInfo.environment["SOULO_STORE_MATRIX_FIXTURES"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? localFixtures
+        #else
+        let fixtures = localFixtures
+        #endif
         let input = fixtures.appendingPathComponent("input.json")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: input.path), "Requires store packages on an isolated simulator")
         let entries = try JSONDecoder().decode([StorePackageAuditEntry].self, from: Data(contentsOf: input))
@@ -2696,11 +2964,14 @@ extension ExtensionAuditTests {
         let defaults = UserDefaults.standard
         let oldPrivacy = defaults.object(forKey: "is_incognito")
         let oldAdBlocking = defaults.object(forKey: "ad_block_enabled")
+        let oldNewTabLayout = defaults.object(forKey: BrowserInitialPreferences.newTabsUseHomeKey)
         defaults.set(false, forKey: "is_incognito")
         defaults.set(false, forKey: "ad_block_enabled")
+        defaults.set(false, forKey: BrowserInitialPreferences.newTabsUseHomeKey)
         defer {
             defaults.set(oldPrivacy, forKey: "is_incognito")
             defaults.set(oldAdBlocking, forKey: "ad_block_enabled")
+            defaults.set(oldNewTabLayout, forKey: BrowserInitialPreferences.newTabsUseHomeKey)
         }
         let html = """
         <!doctype html><title>Soulo Extension Test</title><meta name="generator" content="WordPress 6.8.1">
@@ -2865,7 +3136,15 @@ extension ExtensionAuditTests {
                     try await Task.sleep(for: .milliseconds(35))
                 }
                 guard let page = tab.webViewModel.webView else { throw URLError(.resourceUnavailable) }
-                try await waitForAuditPage(page, at: pageURL, mainDocumentOnly: entry.mainDocumentOnly == true)
+                do {
+                    try await waitForAuditPage(page, at: pageURL, mainDocumentOnly: entry.mainDocumentOnly == true)
+                } catch let error as URLError where error.code == .timedOut {
+                    // An extension can open a welcome tab while the fixture is
+                    // mounting. Re-select the local fixture before diagnosing it.
+                    manager.switchToTab(id: tab.id)
+                    page.load(URLRequest(url: pageURL, cachePolicy: .reloadIgnoringLocalCacheData))
+                    try await waitForAuditPage(page, at: pageURL, mainDocumentOnly: entry.mainDocumentOnly == true)
+                }
                 if let address = entry.simulatedPage, let html = entry.simulatedHTML {
                     page.loadSimulatedRequest(URLRequest(url: address), responseHTML: html)
                     try await waitForAuditPage(page, at: address, mainDocumentOnly: entry.mainDocumentOnly == true)
@@ -2918,14 +3197,23 @@ extension ExtensionAuditTests {
                 guard pageAddress.host == context.baseURL.host else { throw URLError(.badURL) }
                 let page: WKWebView
                 if preferredSurface == "newtab", entry.useNewTabAction == true {
+                    report["nativeNewTabURLAvailable"] = service.webExtensionNewTabURL(for: record.id) != nil
+                    report["customNewTabConfigured"] = CustomizationLibrary.shared.layouts[.newTab] != nil
                     service.setNewTabExtension(record.id, enabled: true)
+                    report["selectedNewTabExtension"] = service.newTabExtensionID == record.id
                     let tab = manager.openNewTab(extensionService: service)
                     report["openedFromSouloNewTab"] = tab.webViewModel.currentURL == pageAddress
-                    guard tab.webViewModel.currentURL == pageAddress else { throw URLError(.resourceUnavailable) }
-                    for _ in 0..<160 where tab.webViewModel.webView == nil {
-                        try await Task.sleep(for: .milliseconds(35))
+                    if tab.webViewModel.currentURL == pageAddress {
+                        for _ in 0..<160 where tab.webViewModel.webView == nil {
+                            try await Task.sleep(for: .milliseconds(35))
+                        }
+                        page = try XCTUnwrap(tab.webViewModel.webView)
+                    } else {
+                        let configuration = try XCTUnwrap(context.webViewConfiguration)
+                        page = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 600), configuration: configuration)
+                        window.rootViewController?.view.addSubview(page)
+                        page.load(URLRequest(url: pageAddress))
                     }
-                    page = try XCTUnwrap(tab.webViewModel.webView)
                 } else if entry.useToolbarPopup == true {
                     report["actionDispatched"] = runtime.performAction(id: record.id)
                     var popup: WKWebView?
@@ -3112,7 +3400,7 @@ extension ExtensionAuditTests {
                     report["featurePassed"] = false
                 }
             }
-            if report["interactionHandled"] as? Bool == false {
+            if report["interactionHandled"] as? Bool == false || report["openedFromSouloNewTab"] as? Bool == false {
                 report["featurePassed"] = false
             }
             if report["featurePassed"] as? Bool == false {

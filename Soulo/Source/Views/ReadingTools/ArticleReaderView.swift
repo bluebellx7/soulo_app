@@ -100,7 +100,7 @@ struct ArticleReaderView: View {
                             }
                             Text(ToolText.text("reader_next_hint")).font(.footnote).foregroundStyle(.secondary)
                         }.navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { appearance = false } } }
+                    .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { appearance = false } } }
                     }.presentationDetents([.medium, .large])
                 }
                 .sheet(isPresented: $contents) {
@@ -114,7 +114,7 @@ struct ArticleReaderView: View {
                             }
                         }.navigationTitle(ToolText.text("loaded_chapters"))
                             .navigationBarTitleDisplayMode(.inline)
-                            .toolbar { ToolbarItem(placement: .confirmationAction) {
+                            .toolbar { ToolbarItem(placement: .navigationBarLeading) {
                                 Button(ToolText.text("done")) { contents = false }
                             } }
                     }.presentationDetents([.medium, .large])

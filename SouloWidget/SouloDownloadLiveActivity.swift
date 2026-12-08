@@ -18,11 +18,11 @@ struct SouloDownloadLiveActivity: Widget {
                     DownloadActivityProgress(context: context).padding(.horizontal, 4)
                 }
             } compactLeading: {
-                if context.state.phase == .downloading {
+                if context.state.phase == .downloading, let percent = context.state.percent, !context.isStale {
                     ZStack {
                         Circle()
                             .strokeBorder(.blue.opacity(0.28), lineWidth: 1.6)
-                        if let percent = context.state.percent, percent > 0, !context.isStale {
+                        if percent > 0 {
                             Circle()
                                 .trim(from: 0, to: CGFloat(percent) / 100)
                                 .stroke(.blue, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
@@ -87,12 +87,15 @@ private struct DownloadActivityProgress: View {
                             .font(.caption.weight(.semibold).monospacedDigit())
                     }
                 }
-                if state.phase == .downloading || state.phase == .saving {
+                if state.phase == .downloading, !context.isStale {
                     if let percent = state.percent {
                         ProgressView(value: Double(percent), total: 100)
-                            .tint(context.isStale ? .secondary : .blue)
-                    } else if !context.isStale {
-                        ProgressView().controlSize(.small)
+                            .progressViewStyle(.linear)
+                            .tint(.blue)
+                    } else if let bytes = state.receivedBytes {
+                        Text(bytes, format: .byteCount(style: .file))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

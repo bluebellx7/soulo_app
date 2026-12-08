@@ -5,6 +5,12 @@ import CoreSpotlight
 struct BookmarkService {
     static var sortDescriptors: [NSSortDescriptor] { [NSSortDescriptor(key: "sortOrder", ascending: true), NSSortDescriptor(key: "dateAdded", ascending: false), NSSortDescriptor(key: "id", ascending: true)] }
 
+    static func displayRequest(batchSize: Int = 64) -> NSFetchRequest<BookmarkRecord> {
+        let request = BookmarkRecord.request(sortBy: sortDescriptors)
+        request.fetchBatchSize = batchSize
+        return request
+    }
+
     /// A filtered grid reorders only its own slots in the full bookmark order.
     /// Persist once on drop, rather than saving repeatedly while the finger moves.
     static func reorder(_ ids: [UUID], context: NSManagedObjectContext) throws {
@@ -19,7 +25,7 @@ struct BookmarkService {
     }
     /// Starred bookmarks from any folder win; otherwise use the newest saved
     /// pages. Do not show duplicate URLs or non-web links on the landing page.
-    static func quickLinks(from bookmarks: [BookmarkRecord], limit: Int = 8) -> [BookmarkRecord] {
+    static func quickLinks(from bookmarks: some Collection<BookmarkRecord>, limit: Int = 8) -> [BookmarkRecord] {
         guard limit > 0 else { return [] }
         var seen = Set<String>()
         var result: [BookmarkRecord] = []

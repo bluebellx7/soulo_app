@@ -9,7 +9,15 @@ struct SouloHLSMux {
     JSValue transmuxer;
     SouloHLSMuxWrite writer;
     void *writer_context;
+    bool format_changed;
 };
+
+static JSValue reject_format_change(JSContext *context, JSValueConst receiver,
+                                    int count, JSValueConst *arguments) {
+    SouloHLSMux *mux = JS_GetContextOpaque(context);
+    mux->format_changed = true;
+    return JS_ThrowInternalError(context, "Media format changed");
+}
 
 static JSValue write_fragment(JSContext *context, JSValueConst receiver,
                               int count, JSValueConst *arguments) {
@@ -49,6 +57,8 @@ SouloHLSMux *soulo_hls_mux_create(const char *library, size_t library_length,
     JSValue global = JS_GetGlobalObject(context);
     JSValue handler = JS_NewCFunction(context, write_fragment, "souloWrite", 1);
     if (JS_IsException(handler) || JS_SetPropertyStr(context, global, "souloWrite", handler) < 0 ||
+        JS_SetPropertyStr(context, global, "souloRejectFormatChange",
+                          JS_NewCFunction(context, reject_format_change, "souloRejectFormatChange", 0)) < 0 ||
         !evaluate(context, library, library_length, "mux.js") ||
         !evaluate(context, setup, setup_length, "soulo-mux.js")) {
         JS_FreeValue(context, global);
@@ -90,6 +100,10 @@ bool soulo_hls_mux_push(SouloHLSMux *mux, const uint8_t *bytes, size_t count) {
 
 bool soulo_hls_mux_flush(SouloHLSMux *mux) {
     return call(mux, "flush", 0, NULL);
+}
+
+bool soulo_hls_mux_format_changed(const SouloHLSMux *mux) {
+    return mux->format_changed;
 }
 
 bool soulo_hls_mux_set_decode_time(SouloHLSMux *mux, double ticks) {

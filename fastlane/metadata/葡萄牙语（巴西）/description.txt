@@ -16,6 +16,7 @@ Organize a navegação com várias abas, busca por voz, histórico e grupos de p
 • Anúncios e privacidade: filtre anúncios, assine listas de terceiros e marque anúncios para ocultar. Gerencie filtros e proteção contra rastreamento por site. A navegação privada não salva o histórico.
 • Áudio e vídeo: velocidade ajustável, repetição, miniplayer flutuante, Picture in Picture, reprodução em segundo plano e AirPlay. Capture quadros, espelhe a imagem e mantenha pressionado para acelerar temporariamente.
 • Arquivos: encontre imagens, áudio, vídeos e documentos nas páginas e salve imagens em lote. Navegue por lista ou grade de capas, renomeie, importe do Fotos e transfira por Wi-Fi.
+• Transferência por Wi-Fi: no navegador de um computador na mesma rede, envie arquivos e pastas, baixe itens selecionados em ZIP e veja favoritos e fotos compartilhadas.
 • Compactação: extraia ZIP, RAR e 7z. Crie arquivos ZIP e 7z com proteção opcional por senha.
 • Leitura: TXT, PDF, EPUB e livros MOBI, AZW e AZW3 compatíveis sem DRM. Ajuste fonte, tamanho, espaçamento e fundo. Livros de layout fluido permitem alternar a exibição entre chinês simplificado e tradicional. O modo de leitura extrai artigos e permite continuar na próxima página.
 • Scripts e extensões: importe, edite e execute scripts JavaScript. WebExtensions compatíveis exigem iOS 18.4 ou posterior; o suporte varia por extensão.

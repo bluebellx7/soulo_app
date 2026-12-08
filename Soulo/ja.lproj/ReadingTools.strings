@@ -50,8 +50,13 @@
 "media_unavailable" = "このメディアは再生できませんでした。接続、サインイン、メディア形式を確認してください。";
 "media_rate_unavailable" = "このメディアは、このデバイスで最大 2 倍速の再生をサポートします。";
 "wifi_transfer" = "Wi-Fi 転送";
-"wifi_hint" = "コンピュータを同じ Wi-Fi に接続し、以下のアドレスを開きます。このページを開いたままにしておいてください。セッションは 15 分後に期限切れになります。";
-"pairing_code" = "ペアリング コード · このセッションで有効です";
+"wifi_hint" = "コンピュータを同じ Wi-Fi に接続し、以下のアドレスを開きます。";
+"wifi_session_duration" = "接続の有効期間";
+"pairing_code" = "ペアリング コード";
+"wifi_random_pairing_code" = "毎回ランダムなコード";
+"wifi_share_album" = "写真を共有";
+"wifi_share_entire_library" = "写真ライブラリ全体を共有";
+"wifi_share_library_hint" = "同じWi-Fiのデバイスは、転送用アドレスから許可された写真やビデオを閲覧できます。";
 "start_transfer" = "転送を開始する";
 "wifi_required" = "まず Wi-Fi に接続します。";
 "transfer_expired" = "セッションの有効期限が切れました。新しいコードを取得するには、もう一度やり直してください。";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "フォルダ名";
 "favorites_parent" = "親フォルダーに戻る";
 "favorites_remove_folder" = "フォルダを削除しますか?";
-"favorites_remove_note" = "ブックマークとサブフォルダーは親フォルダーに移動されます。ブックマークは削除されません。";
+"favorites_remove_note" = "ブックマークとサブフォルダを1つ上の階層に移すか、このフォルダと一緒に削除できます。";
+"favorites_keep_contents" = "内容を残す";
+"favorites_delete_contents" = "内容も削除";
 "favorites_empty" = "上のメニューからページを保存したり、フォルダーを作成したり、ブックマークをインポートしたりできます。";
 "favorites_format" = "Chrome、Edge、または別のブラウザによってエクスポートされたブックマーク HTML ファイルをインポートします。フォルダー構造は保持されます。エクスポートでは同じ HTML 形式が使用されます。";
 "favorites_processing" = "ブックマークを整理中…";
@@ -435,6 +442,7 @@
 "media_player_system" = "システム";
 "media_airplay_mirroring_hint" = "この形式はシステム プレーヤーでは直接送信できません。 Control Center を開き、[画面ミラーリング] を選択して、TV または Mac を選択します。";
 "userscript_check_updates" = "アップデートを確認する";
+"extensions_auto_update" = "拡張機能を自動更新";
 "userscript_update_no_url" = "更新アドレスは提供されません。新しいスクリプト ファイルをインポートして更新します。";
 "userscript_update_manual_hint" = "インストール済みを開くと、1 回につき最大 4 本、各スクリプトを 24 時間に 1 回確認します。プライベートブラウズ、低電力、高温時は停止します。更新前の確認は必要です。";
 "userscript_update_latest" = "最新の状態";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "MP4を書き出す";
 "video_export_failed" = "この動画をMP4として書き出せませんでした。元のファイルは保持されています。";
+"video_export_converting" = "動画を変換中";
+"video_export_encoding" = "動画をエンコード中";
+"video_export_writing" = "MP4を書き込み中";
+"video_export_busy" = "動画を書き出し中です。先に書き出しをキャンセルしてください。";
+"video_export_review" = "要確認";
+"video_export_playable_copy" = "再生可能なコピーを保存しました。再生時間と音声を確認してください。";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "2本指のジェスチャ";
 "gesture_hint" = "2本指で左右に動かすとヒントが指に追従します。戻すとキャンセルします。1本指の移動やピンチズームも使えます。";
 "gesture_swipe_right" = "右にスワイプ";
+"gesture_address_bar_swipe_up" = "アドレスバーから上にスワイプ";
 "gesture_swipe_left" = "左にスワイプ";
 "gesture_show_toolbar" = "ツールバーを表示";
 "gesture_quick_menu" = "クイックメニュー";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "すりガラス";
 "wallpaper_blur_amount" = "ぼかしの強さ";
+"wallpaper_grain_amount" = "粒子の強さ";
 
 "home_quick_search_guide" = "ホーム画面でキーワードを入力し、プラットフォームを選んでから、キーボードの「検索」をタップします。";
 "auto_hide_platform_bar_hint" = "「非表示にしないサイト」に含まれないサイトではバーを非表示にし、リスト内のサイトでは再表示します。";

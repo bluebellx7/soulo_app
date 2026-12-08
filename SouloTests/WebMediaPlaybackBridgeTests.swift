@@ -259,11 +259,14 @@ import UIKit
             try await Task.sleep(for:.milliseconds(300))
             let dimensions = try await web.evaluateCompatibleJavaScript("""
             (()=>{const button=document.querySelector('[data-video-toggle]'),r=button.getBoundingClientRect(),s=visualViewport.scale;
-              const icon=button.querySelector('svg').getBoundingClientRect();return {width:r.width*s,height:r.height*s,icon:icon.width*s}})()
+              const icon=button.querySelector('svg').getBoundingClientRect();
+              const radius=parseFloat(getComputedStyle(button.closest('[data-soulo-video-rotate]')).borderTopLeftRadius);
+              return {width:r.width*s,height:r.height*s,icon:icon.width*s,radius}})()
             """,in:nil,contentWorld:WebVideoOrientationRuntime.world) as? [String:Double]
             XCTAssertEqual(try XCTUnwrap(dimensions?["width"]),40,accuracy:0.8,viewport)
             XCTAssertEqual(try XCTUnwrap(dimensions?["height"]),40,accuracy:0.8,viewport)
             XCTAssertEqual(try XCTUnwrap(dimensions?["icon"]),20,accuracy:0.8,viewport)
+            XCTAssertEqual(try XCTUnwrap(dimensions?["radius"]),20,accuracy:0.8,viewport)
             _ = try await web.evaluateJavaScript("document.getElementById('v').hidden=true;null")
             try await Task.sleep(for:.milliseconds(400))
             let dockWidth = try await web.evaluateCompatibleJavaScript("document.getElementById('soulo-episode-dock').getBoundingClientRect().width*visualViewport.scale",

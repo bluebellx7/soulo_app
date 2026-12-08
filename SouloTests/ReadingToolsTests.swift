@@ -4,6 +4,7 @@ import CoreData
 import WebKit
 import PDFKit
 import AVFoundation
+import Network
 import ZipArchive
 @testable import Soulo
 
@@ -98,12 +99,93 @@ final class ReadingToolsTests: XCTestCase {
     func testHTTPFramingRejectsAmbiguousRequests() throws {
         let good = try TransferHTTPHead.parse(Data("PUT /file?name=a.txt HTTP/1.1\r\nHost: localhost\r\nContent-Length: 42\r\n".utf8))
         XCTAssertEqual(good.length, 42)
-        for headers in ["Content-Length: -1", "Content-Length: 1\r\nContent-Length: 2", "Transfer-Encoding: chunked", "Content-Length: invalid", "Content-Length: 999999999"] {
+        let large = try TransferHTTPHead.parse(Data("PUT /file?name=large.mp4 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5368709120\r\n".utf8))
+        XCTAssertEqual(large.length, 5_368_709_120)
+        for headers in ["Content-Length: -1", "Content-Length: 1\r\nContent-Length: 2", "Transfer-Encoding: chunked", "Content-Length: invalid", "Content-Length: 999999999999999999999999"] {
             XCTAssertThrowsError(try TransferHTTPHead.parse(Data("PUT /file HTTP/1.1\r\nHost: localhost\r\n\(headers)\r\n".utf8)))
         }
     }
+
+    @MainActor func testWiFiTransferPrefersMemorablePortsAndFallsBackIfOccupied() async throws {
+        let servers = (0..<3).map { _ in WiFiTransferServer(directory: root) }
+        defer { servers.forEach { $0.stop() } }
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+
+        var ports: [UInt16] = []
+        for server in servers {
+            let started = expectation(description: "transfer listener is ready")
+            let portBox = TransferPortBox()
+            server.onState = { port, _ in
+                guard let port else { return }
+                portBox.set(port)
+                started.fulfill()
+            }
+            try server.start(wifiOnly: false)
+            await fulfillment(of: [started], timeout: 5)
+            ports.append(portBox.get())
+        }
+
+        XCTAssertEqual(Array(ports.prefix(2)), [12345, 54321])
+        XCTAssertEqual(Set(ports).count, 3)
+        for port in ports {
+            let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/session"))
+            let (_, response) = try await session.data(for: URLRequest(url: url, timeoutInterval: 5))
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        }
+    }
+
+    @MainActor func testWiFiTransferAcceptsFilesLargerThanTheArchiveLimit() async throws {
+        let server = WiFiTransferServer(directory: root, requiresPairing: false)
+        let started = expectation(description: "server starts")
+        let portBox = TransferPortBox()
+        server.onState = { value, _ in if let value { portBox.set(value); started.fulfill() } }
+        try server.start(wifiOnly: false)
+        defer { server.stop() }
+        await fulfillment(of: [started], timeout: 5)
+
+        let source = root.appendingPathComponent("large-source.bin")
+        let destination = root.appendingPathComponent("large-upload.bin")
+        let size = ArchiveService.maximumFileSize + 2
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: nil))
+        let writer = try FileHandle(forWritingTo: source)
+        try writer.seek(toOffset: size - 1)
+        try writer.write(contentsOf: Data([0xa5]))
+        try writer.close()
+
+        let base = try XCTUnwrap(URL(string: "http://127.0.0.1:\(portBox.get())"))
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        var pair = URLRequest(url: base.appendingPathComponent("pair"))
+        pair.httpMethod = "POST"
+        pair.httpBody = Data()
+        let (_, response) = try await session.data(for: pair)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        var upload = URLRequest(url: try XCTUnwrap(URL(string: "/file?name=large-upload.bin", relativeTo: base)), timeoutInterval: 60)
+        upload.httpMethod = "PUT"
+        upload.setValue(UUID().uuidString, forHTTPHeaderField: "X-Soulo-Upload-ID")
+        upload.setValue(String(size), forHTTPHeaderField: "X-Soulo-Upload-Size")
+        upload.setValue("0", forHTTPHeaderField: "X-Soulo-Upload-Offset")
+        let (_, sent) = try await session.upload(for: upload, fromFile: source)
+        XCTAssertEqual((sent as? HTTPURLResponse)?.statusCode, 201)
+
+        let reader = try FileHandle(forReadingFrom: destination)
+        defer { try? reader.close() }
+        XCTAssertEqual(try reader.seekToEnd(), size)
+        try reader.seek(toOffset: size - 1)
+        XCTAssertEqual(try reader.read(upToCount: 1), Data([0xa5]))
+    }
+
     @MainActor func testWiFiPairUploadDownloadConflictAndTraversal() async throws {
-        let server = WiFiTransferServer(directory: root, code: "123456")
+        let date = Date()
+        let folderID = UUID()
+        let nestedID = UUID()
+        let bookmarkURL = "https://example.com/article"
+        let bookmarks = BookmarkArchive(folders: [
+            .init(id: folderID, title: "Reading", dateAdded: date),
+            .init(id: nestedID, parentID: folderID, title: "Research", dateAdded: date)
+        ], links: [.init(folderID: nestedID, title: "Saved Article", url: bookmarkURL, dateAdded: date, isFavorite: true)])
+        let server = WiFiTransferServer(directory: root, code: "123456", bookmarks: bookmarks)
         let started = expectation(description: "server starts")
         let portBox = TransferPortBox()
         server.onState = { value, _ in if let value { portBox.set(value); started.fulfill() } }
@@ -116,20 +198,93 @@ final class ReadingToolsTests: XCTestCase {
         func request(_ path: String, _ method: String = "GET", _ body: Data? = nil, cookie: String? = nil) async throws -> (Data, HTTPURLResponse) {
             var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)" + path)!)
             req.httpMethod = method; req.httpBody = body; req.timeoutInterval = 5
+            if path == "/batch" { req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type") }
             if let cookie { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
             let result = try await session.data(for: req)
             return (result.0, try XCTUnwrap(result.1 as? HTTPURLResponse))
         }
         let unauthorized = try await request("/files"); XCTAssertEqual(unauthorized.1.statusCode, 401)
+        let discovery = try await request("/session")
+        let capabilities = try XCTUnwrap(JSONSerialization.jsonObject(with: discovery.0) as? [String: Bool])
+        XCTAssertEqual(capabilities["bookmarksAvailable"], true)
+        let privateBookmarks = try await request("/bookmarks")
+        XCTAssertEqual(privateBookmarks.1.statusCode, 401)
+        XCTAssertTrue(privateBookmarks.0.isEmpty)
         let wrong = try await request("/pair", "POST", Data("000000".utf8)); XCTAssertEqual(wrong.1.statusCode, 403)
         let paired = try await request("/pair", "POST", Data("123456".utf8)); XCTAssertEqual(paired.1.statusCode, 200)
         let cookie = try XCTUnwrap(paired.1.value(forHTTPHeaderField: "Set-Cookie")?.components(separatedBy: ";").first)
+        let sharedBookmarks = try await request("/bookmarks", cookie: cookie)
+        XCTAssertEqual(sharedBookmarks.1.statusCode, 200)
+        XCTAssertEqual(sharedBookmarks.1.value(forHTTPHeaderField: "Cache-Control"), "no-store")
+        let snapshot = try XCTUnwrap(JSONSerialization.jsonObject(with: sharedBookmarks.0) as? [String: [[String: Any]]])
+        XCTAssertEqual(snapshot["folders"]?.last?["parentID"] as? String, folderID.uuidString)
+        XCTAssertEqual(snapshot["links"]?.first?["folderID"] as? String, nestedID.uuidString)
+        XCTAssertEqual(snapshot["links"]?.first?["url"] as? String, bookmarkURL)
+        XCTAssertEqual(snapshot["links"]?.first?["isFavorite"] as? Bool, true)
+        let writeBookmark = try await request("/bookmarks", "POST", Data(), cookie: cookie)
+        XCTAssertEqual(writeBookmark.1.statusCode, 404)
         let data = Data((0..<262144).map { UInt8($0 % 251) })
         let upload = try await request("/file?name=hello.txt", "PUT", data, cookie: cookie); XCTAssertEqual(upload.1.statusCode, 201)
         let download = try await request("/file?name=hello.txt", cookie: cookie); XCTAssertEqual(download.0, data)
         let conflict = try await request("/file?name=hello.txt", "PUT", data, cookie: cookie); XCTAssertEqual(conflict.1.statusCode, 409)
         let traversal = try await request("/file?name=..%2Foutside.txt", "PUT", Data(), cookie: cookie); XCTAssertEqual(traversal.1.statusCode, 400)
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("hello.txt")), data)
+
+        let uploadFolder = try await request("/folder?name=Folder", "PUT", Data(), cookie: cookie)
+        XCTAssertEqual(uploadFolder.1.statusCode, 201)
+        let repeatedFolder = try await request("/folder?name=Folder", "PUT", Data(), cookie: cookie)
+        XCTAssertEqual(repeatedFolder.1.statusCode, 200)
+        let childFolder = try await request("/folder?name=Folder%2FNested", "PUT", Data(), cookie: cookie)
+        XCTAssertEqual(childFolder.1.statusCode, 201)
+        let emptyFolder = try await request("/folder?name=Folder%2FEmpty", "PUT", Data(), cookie: cookie)
+        XCTAssertEqual(emptyFolder.1.statusCode, 201)
+        let nestedUpload = try await request("/file?name=Folder%2FNested%2Fhello.txt", "PUT", data, cookie: cookie)
+        XCTAssertEqual(nestedUpload.1.statusCode, 201)
+        let folderCollision = try await request("/folder?name=hello.txt", "PUT", Data(), cookie: cookie)
+        XCTAssertEqual(folderCollision.1.statusCode, 409)
+        let unsafeFolder = try await request("/folder?name=..%2Foutside", "PUT", Data(), cookie: cookie)
+        XCTAssertEqual(unsafeFolder.1.statusCode, 400)
+        let downloadedFolder = try await request("/file?name=Folder", cookie: cookie)
+        XCTAssertEqual(downloadedFolder.1.statusCode, 200)
+        let folderEntries = try ArchiveService.zipEntries(downloadedFolder.0)
+        XCTAssertTrue(folderEntries.contains { $0.path == "Folder/Nested/hello.txt" })
+        XCTAssertTrue(folderEntries.contains { $0.directory && $0.path == "Folder/Empty/" })
+
+        let batchBody = Data("file=hello.txt&file=Folder&file=hello.txt".utf8)
+        let batch = try await request("/batch", "POST", batchBody, cookie: cookie)
+        XCTAssertEqual(batch.1.statusCode, 200)
+        XCTAssertTrue(batch.1.value(forHTTPHeaderField: "Content-Disposition")?.contains("Soulo%20Files%2Ezip") == true)
+        let batchEntries = try ArchiveService.zipEntries(batch.0)
+        XCTAssertEqual(batchEntries.filter { $0.path == "hello.txt" }.count, 1)
+        XCTAssertTrue(batchEntries.contains { $0.path == "Folder/Nested/hello.txt" })
+        let unsafeBatch = try await request("/batch", "POST", Data("file=hello.txt&file=..%2Foutside".utf8), cookie: cookie)
+        XCTAssertEqual(unsafeBatch.1.statusCode, 400)
+
+        let folder = root.appendingPathComponent("Videos", isDirectory: true)
+        let package = folder.appendingPathComponent("Video.hls", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try Data("#EXTM3U\n".utf8).write(to: package.appendingPathComponent("index.m3u8"))
+        try data.write(to: package.appendingPathComponent("000000.ts"))
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("HiddenAlias"), withDestinationURL: root)
+        let listed = try await request("/files?name=Videos", cookie: cookie)
+        XCTAssertEqual(listed.1.statusCode, 200)
+        let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: listed.0) as? [[String: Any]])
+        XCTAssertEqual(entries.compactMap { $0["name"] as? String }, ["Video.hls"])
+        XCTAssertEqual(entries.first?["archive"] as? Bool, true)
+        let forbidden = try await request("/files?name=Videos%2FHiddenAlias", cookie: cookie)
+        XCTAssertEqual(forbidden.1.statusCode, 400)
+        let archive = try await request("/file?name=Videos%2FVideo.hls", cookie: cookie)
+        XCTAssertEqual(archive.1.statusCode, 200)
+        XCTAssertTrue(archive.1.value(forHTTPHeaderField: "Content-Disposition")?.contains("UTF-8''Video%2Ehls%2Ezip") == true)
+        let entriesInArchive = try ArchiveService.zipEntries(archive.0)
+        XCTAssertEqual(Set(entriesInArchive.filter { !$0.directory }.map(\.path)), ["Video.hls/index.m3u8", "Video.hls/000000.ts"])
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("Legacy.soulohls"))
+        let legacy = try await request("/file?name=Videos%2FLegacy.soulohls", cookie: cookie)
+        XCTAssertEqual(legacy.1.statusCode, 200)
+        XCTAssertEqual(try ArchiveService.zipEntries(legacy.0).map(\.path), ["Legacy.soulohls"])
+        let nested = try await request("/file?name=Videos%2Freadme.txt", "PUT", data, cookie: cookie)
+        XCTAssertEqual(nested.1.statusCode, 201)
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("readme.txt")), data)
 
         // Photos uses this same staging and commit path before the library serves the file.
         let image = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 12)).image { context in
@@ -159,6 +314,251 @@ final class ReadingToolsTests: XCTestCase {
         XCTAssertTrue(files.contains { $0["name"] as? String == "album-photo.jpg" && $0["kind"] as? String == "image" })
         XCTAssertTrue(files.contains { $0["name"] as? String == "album-video.mp4" && $0["kind"] as? String == "video" })
     }
+    func testBrowserDoesNotRequestReadAccessToThePhotoLibrary() {
+        XCTAssertNil(Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription"))
+        XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryAddUsageDescription"))
+    }
+
+    @MainActor func testWiFiNoCodeSharesAlbumAndBookmarks() async throws {
+        let bookmarkURL = try XCTUnwrap(URL(string: "https://soulo-wifi-test.example/favicon.ico"))
+        let iconURL = try XCTUnwrap(WebsiteFaviconService.iconURL(for: bookmarkURL.absoluteString))
+        let icon = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { context in
+            UIColor.systemIndigo.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let cache = WebsiteFaviconService.responseCache
+        let iconRequest = URLRequest(url: iconURL)
+        let response = try XCTUnwrap(HTTPURLResponse(url: iconURL, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "image/png", "X-Soulo-Icon-Version": WebsiteFaviconService.cacheVersion,
+                           "X-Soulo-Icon-Date": String(Date().timeIntervalSince1970)]))
+        cache.storeCachedResponse(CachedURLResponse(response: response, data: try XCTUnwrap(icon.pngData())), for: iconRequest)
+        defer { cache.removeCachedResponse(for: iconRequest) }
+        let archive = BookmarkArchive(links: [
+            .init(title: "Saved website", url: bookmarkURL.absoluteString, dateAdded: .now)
+        ])
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let sourcePhoto = UIGraphicsImageRenderer(size: CGSize(width: 720, height: 540), format: format).image { context in
+            UIColor.systemIndigo.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 720, height: 540))
+        }
+        let photoBytes = try XCTUnwrap(sourcePhoto.pngData())
+        let stagedPhoto = try LibraryFileImport.stage(file("album-photo.png", photoBytes))
+        defer { LibraryFileImport.discard(stagedPhoto) }
+        let photo = try WiFiTransferPhoto(file: stagedPhoto)
+        let server = WiFiTransferServer(directory: root, code: "123456", requiresPairing: false, bookmarks: archive, album: [photo])
+        let started = expectation(description: "server starts")
+        let portBox = TransferPortBox()
+        server.onState = { value, _ in if let value { portBox.set(value); started.fulfill() } }
+        try server.start(wifiOnly: false)
+        defer { server.stop() }
+        await fulfillment(of: [started], timeout: 5)
+        let base = try XCTUnwrap(URL(string: "http://127.0.0.1:\(portBox.get())"))
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+
+        let (favicon, faviconResponse) = try await session.data(from: base.appendingPathComponent("favicon.ico"))
+        XCTAssertEqual((faviconResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(faviconResponse.mimeType, "image/png")
+        XCTAssertEqual(try XCTUnwrap(UIImage(data: favicon)).size, CGSize(width: 64, height: 64))
+        let (logo, logoResponse) = try await session.data(from: base.appendingPathComponent("soulo-logo.png"))
+        XCTAssertEqual((logoResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(logoResponse.mimeType, "image/png")
+        XCTAssertEqual(logo, favicon)
+        let (discovery, _) = try await session.data(from: base.appendingPathComponent("session"))
+        let capabilities = try XCTUnwrap(JSONSerialization.jsonObject(with: discovery) as? [String: Bool])
+        XCTAssertEqual(capabilities["bookmarksAvailable"], true)
+        let bookmarkEndpoint = base.appendingPathComponent("bookmarks")
+        let photoEndpoint = base.appendingPathComponent("photos")
+        for endpoint in [bookmarkEndpoint, photoEndpoint] {
+            let (_, beforeSession) = try await session.data(from: endpoint)
+            XCTAssertEqual((beforeSession as? HTTPURLResponse)?.statusCode, 401)
+        }
+        var request = URLRequest(url: base.appendingPathComponent("pair"))
+        request.httpMethod = "POST"
+        let (_, connection) = try await session.data(for: request)
+        XCTAssertEqual((connection as? HTTPURLResponse)?.statusCode, 200)
+        let (_, files) = try await session.data(from: base.appendingPathComponent("files"))
+        XCTAssertEqual((files as? HTTPURLResponse)?.statusCode, 200)
+        let (album, albumResponse) = try await session.data(from: photoEndpoint)
+        XCTAssertEqual((albumResponse as? HTTPURLResponse)?.statusCode, 200)
+        let page = try XCTUnwrap(JSONSerialization.jsonObject(with: album) as? [String: Any])
+        let items = try XCTUnwrap(page["items"] as? [[String: Any]])
+        XCTAssertEqual(items.first?["name"] as? String, "album-photo.png")
+        XCTAssertEqual(items.first?["id"] as? String, photo.id.uuidString)
+        XCTAssertNil(items.first?["file"])
+        let (data, bookmarks) = try await session.data(from: bookmarkEndpoint)
+        XCTAssertEqual((bookmarks as? HTTPURLResponse)?.statusCode, 200)
+        let content = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: [[String: Any]]])
+        let iconID = try XCTUnwrap(content["links"]?.first?["iconID"] as? String)
+        let iconEndpoint = try XCTUnwrap(URL(string: "bookmark-icon?id=\(iconID)", relativeTo: base))
+
+        let (image, servedIcon) = try await session.data(from: iconEndpoint)
+        XCTAssertEqual((servedIcon as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(servedIcon.mimeType, "image/png")
+        XCTAssertNotNil(UIImage(data: image))
+
+        let download = try XCTUnwrap(URL(string: "/photo?id=\(photo.id)", relativeTo: base))
+        let (photoData, photoResponse) = try await session.data(from: download)
+        XCTAssertEqual((photoResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(photoData, photoBytes)
+        let preview = try XCTUnwrap(URL(string: "/photo-preview?id=\(photo.id)", relativeTo: base))
+        let (previewData, previewResponse) = try await session.data(from: preview)
+        XCTAssertEqual(previewResponse.mimeType, "image/png")
+        XCTAssertEqual(try XCTUnwrap(UIImage(data: previewData)).size.width, 420)
+        let expanded = try XCTUnwrap(URL(string: "/photo-preview?id=\(photo.id)&size=large", relativeTo: base))
+        let (expandedData, expandedResponse) = try await session.data(from: expanded)
+        XCTAssertEqual((expandedResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(try XCTUnwrap(UIImage(data: expandedData)).size, sourcePhoto.size)
+        var batch = URLRequest(url: base.appendingPathComponent("batch"), timeoutInterval: 5)
+        batch.httpMethod = "POST"
+        batch.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        batch.httpBody = Data("photo=\(photo.id)".utf8)
+        let (photoArchive, photoArchiveResponse) = try await session.data(for: batch)
+        XCTAssertEqual((photoArchiveResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(try ArchiveService.zipEntries(photoArchive).map(\.path), ["album-photo.png"])
+    }
+
+    @MainActor func testWiFiSessionExpiresAtTheConfiguredDeadline() async throws {
+        let server = WiFiTransferServer(directory: root, requiresPairing: false, duration: 3)
+        let started = expectation(description: "server starts")
+        let extended = expectation(description: "session extends on the same port")
+        let expired = expectation(description: "configured session expires")
+        let portBox = TransferPortBox()
+        server.onState = { port, error in
+            if let port {
+                if portBox.get() == port { extended.fulfill() }
+                else { portBox.set(port); started.fulfill() }
+            } else if error != nil {
+                expired.fulfill()
+            }
+        }
+        try server.start(wifiOnly: false)
+        defer { server.stop() }
+        await fulfillment(of: [started], timeout: 5)
+        let expiry = try XCTUnwrap(server.expirationDate)
+        XCTAssertGreaterThan(expiry.timeIntervalSinceNow, 0)
+        XCTAssertLessThanOrEqual(expiry.timeIntervalSinceNow, 3)
+
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let base = try XCTUnwrap(URL(string: "http://127.0.0.1:\(portBox.get())"))
+        var request = URLRequest(url: base.appendingPathComponent("pair"), timeoutInterval: 5)
+        request.httpMethod = "POST"
+        request.httpBody = Data()
+        let (_, response) = try await session.data(for: request)
+        let cookie = try XCTUnwrap((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"))
+        XCTAssertTrue(cookie.contains("HttpOnly"))
+        server.extend(by: 2)
+        await fulfillment(of: [extended], timeout: 2)
+        XCTAssertEqual(try XCTUnwrap(server.expirationDate).timeIntervalSince(expiry), 2, accuracy: 0.1)
+        try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow) + 0.2))
+        let (_, files) = try await session.data(from: base.appendingPathComponent("files"))
+        XCTAssertEqual((files as? HTTPURLResponse)?.statusCode, 200)
+        await fulfillment(of: [expired], timeout: 4)
+        XCTAssertNil(server.expirationDate)
+    }
+
+    @MainActor func testWiFiResumesInterruptedUploadAndServesDownloadRanges() async throws {
+        let server = WiFiTransferServer(directory: root, requiresPairing: false)
+        let started = expectation(description: "server starts")
+        let portBox = TransferPortBox()
+        server.onState = { port, _ in if let port { portBox.set(port); started.fulfill() } }
+        try server.start(wifiOnly: false)
+        defer { server.stop() }
+        await fulfillment(of: [started], timeout: 5)
+        let port = portBox.get()
+        var base = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)"))
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        func request(_ path: String, method: String = "GET", body: Data? = nil, headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
+            let url = try XCTUnwrap(URL(string: path, relativeTo: base))
+            var request = URLRequest(url: url, timeoutInterval: 5)
+            request.httpMethod = method
+            request.httpBody = body
+            for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+            let (data, response) = try await session.data(for: request)
+            return (data, try XCTUnwrap(response as? HTTPURLResponse))
+        }
+        let (_, pairing) = try await request("/pair", method: "POST", body: Data())
+        let cookie = try XCTUnwrap(pairing.value(forHTTPHeaderField: "Set-Cookie")?.components(separatedBy: ";").first)
+        let id = UUID()
+        let uploadPath = "/file?name=resume.bin"
+        let statusPath = "/upload?name=resume.bin&id=\(id)&size=10"
+        let raw = NWConnection(host: "127.0.0.1", port: try XCTUnwrap(NWEndpoint.Port(rawValue: port)), using: .tcp)
+        defer { raw.cancel() }
+        raw.start(queue: DispatchQueue(label: "soulo.transfer.test"))
+        let partialRequest = [
+            "PUT \(uploadPath) HTTP/1.1", "Host: 127.0.0.1:\(port)", "Cookie: \(cookie)", "Content-Length: 10",
+            "X-Soulo-Upload-ID: \(id)", "X-Soulo-Upload-Size: 10", "X-Soulo-Upload-Offset: 0", "", "0123"
+        ].joined(separator: "\r\n")
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            raw.send(content: Data(partialRequest.utf8), completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            })
+        }
+        var offset = 0
+        for _ in 0..<30 where offset != 4 {
+            let (body, _) = try await request(statusPath)
+            offset = (try JSONSerialization.jsonObject(with: body) as? [String: Any])?["offset"] as? Int ?? -1
+            if offset != 4 { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        XCTAssertEqual(offset, 4)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("resume.bin").path))
+        raw.cancel()
+        server.stop()
+        let replacement = WiFiTransferServer(directory: root, requiresPairing: false)
+        let replacedSession = expectation(description: "new transfer session starts")
+        replacement.onState = { port, _ in if let port { portBox.set(port); replacedSession.fulfill() } }
+        try replacement.start(wifiOnly: false)
+        defer { replacement.stop() }
+        await fulfillment(of: [replacedSession], timeout: 5)
+        base = try XCTUnwrap(URL(string: "http://127.0.0.1:\(portBox.get())"))
+        let (_, joined) = try await request("/pair", method: "POST", body: Data())
+        XCTAssertEqual(joined.statusCode, 200)
+        let headers = ["X-Soulo-Upload-ID": id.uuidString, "X-Soulo-Upload-Size": "10", "X-Soulo-Upload-Offset": "4"]
+        let (_, uploaded) = try await request(uploadPath, method: "PUT", body: Data("456789".utf8), headers: headers)
+        XCTAssertEqual(uploaded.statusCode, 201)
+        let (receipt, _) = try await request(statusPath)
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: receipt) as? [String: Any])?["completedPath"] as? String, "resume.bin")
+        let (whole, initial) = try await request(uploadPath)
+        XCTAssertEqual(whole, Data("0123456789".utf8))
+        let validator = try XCTUnwrap(initial.value(forHTTPHeaderField: "ETag"))
+        let (part, ranged) = try await request(uploadPath, headers: ["Range": "bytes=4-", "If-Range": validator])
+        XCTAssertEqual(ranged.statusCode, 206)
+        XCTAssertEqual(ranged.value(forHTTPHeaderField: "Content-Range"), "bytes 4-9/10")
+        XCTAssertEqual(part, Data("456789".utf8))
+        let (_, invalid) = try await request(uploadPath, headers: ["Range": "bytes=20-"])
+        XCTAssertEqual(invalid.statusCode, 416)
+        let (fallback, replaced) = try await request(uploadPath, headers: ["Range": "bytes=4-", "If-Range": "\"obsolete\""])
+        XCTAssertEqual(replaced.statusCode, 200)
+        XCTAssertEqual(fallback, whole)
+        var duplicateHeaders = ["X-Soulo-Upload-ID": UUID().uuidString, "X-Soulo-Upload-Size": "3", "X-Soulo-Upload-Offset": "0"]
+        let (_, duplicate) = try await request(uploadPath, method: "PUT", body: Data("new".utf8), headers: duplicateHeaders)
+        XCTAssertEqual(duplicate.statusCode, 409)
+        XCTAssertEqual(duplicate.value(forHTTPHeaderField: "X-Soulo-Conflict"), "duplicate")
+        duplicateHeaders["X-Soulo-Conflict"] = "copy"
+        let (_, copy) = try await request(uploadPath, method: "PUT", body: Data("new".utf8), headers: duplicateHeaders)
+        XCTAssertEqual(copy.statusCode, 201)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("resume.bin")), whole)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("resume (2).bin")), Data("new".utf8))
+
+        let batchID = UUID()
+        let (_, prepared) = try await request("/batch?job=\(batchID)", method: "POST", body: Data("file=resume.bin".utf8),
+                                               headers: ["Content-Type": "application/x-www-form-urlencoded"])
+        XCTAssertEqual(prepared.statusCode, 200)
+        let (zip, archived) = try await request("/batch-download?id=\(batchID)")
+        XCTAssertEqual(archived.statusCode, 200)
+        XCTAssertEqual(try ArchiveService.zipEntries(zip).map(\.path), ["resume.bin"])
+        let (zipTail, archiveRange) = try await request("/batch-download?id=\(batchID)", headers: ["Range": "bytes=8-"])
+        XCTAssertEqual(archiveRange.statusCode, 206)
+        XCTAssertEqual(zipTail, zip.dropFirst(8))
+        let (queue, _) = try await request("/transfers")
+        let tasks = try JSONDecoder().decode([WiFiTransferProgress].self, from: queue)
+        XCTAssertTrue(tasks.contains { $0.id == id && $0.phase == .completed && $0.bytes == 10 })
+        XCTAssertTrue(tasks.contains { $0.id == batchID && $0.direction == .sent && $0.total == Int64(zip.count) })
+    }
+
     @MainActor func testNovelNavigationRestrictsOriginAndLoops() {
         let source = URL(string: "https://example.com/chapter1")!
         XCTAssertNotNil(ArticleReader.validNext(URL(string: "https://example.com/chapter2"), from: source))

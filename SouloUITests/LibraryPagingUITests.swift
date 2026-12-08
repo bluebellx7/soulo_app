@@ -5,6 +5,24 @@ import UIKit
 final class LibraryPagingUITests: XCTestCase {
     private let sections = ["bookmarks", "history", "downloads", "files"]
 
+    func testLocalHTMLRendersWithAdjacentAssets() throws {
+        let app = launch(); defer { app.terminate() }
+        try open("files", app: app)
+        let folder = app.buttons["files.item.HTML-Preview-QA"].firstMatch
+        guard folder.waitForExistence(timeout: 5) else { throw XCTSkip("Requires the HTML preview fixture in Downloads") }
+        folder.tap()
+        let file = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "files.item.preview.html")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 5), app.debugDescription)
+        file.tap()
+
+        let page = app.webViews.containing(.staticText, identifier: "Local HTML preview").firstMatch
+        let heading = page.staticTexts["Local HTML preview"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(page.staticTexts["Stylesheet did not load"].exists)
+        page.buttons["Run local script"].tap()
+        XCTAssertTrue(page.staticTexts["Local script ran"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testImportsPhotoAndVideoFromTheSystemPicker() throws {
         guard ProcessInfo.processInfo.environment["SOULO_ALBUM_IMPORT_FIXTURE"] == "1" else {
             throw XCTSkip("Requires a JPEG and a video seeded as the two newest assets")
@@ -44,23 +62,20 @@ final class LibraryPagingUITests: XCTestCase {
             throw XCTSkip("Requires the imported album fixtures and a Wi-Fi interface")
         }
         continueAfterFailure = false
-        let app = launch(); defer { app.terminate() }
+        let app = launch(extra: ["-wifi.requiresPairing", "NO"]); defer { app.terminate() }
         try open("files", app: app)
         app.buttons["files.wifi"].tap()
         let start = app.buttons["Start transfer"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 5), app.debugDescription)
         start.tap()
         let address = app.buttons["Copy address"].firstMatch
-        let pairingCode = app.buttons["Copy pairing code"].firstMatch
         XCTAssertTrue(address.waitForExistence(timeout: 10), app.debugDescription)
         let base = try XCTUnwrap(URL(string: try XCTUnwrap(address.value as? String)))
-        let code = try XCTUnwrap(pairingCode.value as? String)
 
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         var pairing = URLRequest(url: base.appendingPathComponent("pair"), timeoutInterval: 5)
         pairing.httpMethod = "POST"
-        pairing.httpBody = Data(code.utf8)
         let (_, authorization) = try await session.data(for: pairing)
         XCTAssertEqual((authorization as? HTTPURLResponse)?.statusCode, 200)
         for (name, path) in [("album-fixture-photo.jpeg", photoPath), ("album-fixture-video.mp4", videoPath)] {
@@ -73,6 +88,76 @@ final class LibraryPagingUITests: XCTestCase {
         }
     }
 
+    func testWiFiSharesOnlyPhotosChosenInTheSystemPickerWithoutPairingByDefault() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SOULO_WIFI_LIBRARY_FIXTURE"] else {
+            throw XCTSkip("Requires a simulator with a seeded photo as the newest asset")
+        }
+        let fixture = URL(fileURLWithPath: path)
+        let app = launch(); defer { app.terminate() }
+        try open("files", app: app)
+        app.buttons["files.wifi"].tap()
+        let pairing = app.switches["wifi.requires-pairing"].firstMatch
+        let shareAlbum = app.buttons["wifi.share-album"].firstMatch
+        XCTAssertTrue(pairing.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(pairing.value as? String, "0")
+
+        let duration = app.descendants(matching: .any)["wifi.session-duration"].firstMatch
+        let initialDuration = try XCTUnwrap(duration.value as? String)
+        duration.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.5)).tap()
+        XCTAssertNotEqual(duration.value as? String, initialDuration)
+        duration.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.5)).tap()
+        XCTAssertEqual(duration.value as? String, initialDuration)
+
+        if !shareAlbum.isHittable { app.swipeUp() }
+        shareAlbum.tap()
+        let newestAsset = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+        XCTAssertTrue(newestAsset.waitForExistence(timeout: 10), app.debugDescription)
+        newestAsset.tap()
+        let addPhoto = app.buttons.matching(NSPredicate(format: "identifier == %@", "Add")).firstMatch
+        XCTAssertTrue(addPhoto.waitForExistence(timeout: 5), app.debugDescription)
+        addPhoto.tap()
+        XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 8), app.debugDescription)
+
+        let start = app.buttons["Start transfer"].firstMatch
+        if !start.isHittable { app.swipeUp() }
+        start.tap()
+        let address = app.buttons["Copy address"].firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Copy pairing code"].exists)
+        let base = try XCTUnwrap(URL(string: try XCTUnwrap(address.value as? String)))
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        var connect = URLRequest(url: base.appendingPathComponent("pair"), timeoutInterval: 5)
+        connect.httpMethod = "POST"
+        let (_, activation) = try await session.data(for: connect)
+        XCTAssertEqual((activation as? HTTPURLResponse)?.statusCode, 200)
+        let (_, beforeExtension) = try await session.data(from: base.appendingPathComponent("session"))
+        let timeBefore = try XCTUnwrap((beforeExtension as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Soulo-Session-Seconds").flatMap(Int.init))
+        let extend = app.buttons["wifi.extend-session"].firstMatch
+        XCTAssertTrue(extend.waitForExistence(timeout: 5), app.debugDescription)
+        extend.tap()
+        let (_, afterExtension) = try await session.data(from: base.appendingPathComponent("session"))
+        let timeAfter = try XCTUnwrap((afterExtension as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Soulo-Session-Seconds").flatMap(Int.init))
+        XCTAssertGreaterThan(timeAfter - timeBefore, 850)
+        let (listing, response) = try await session.data(from: base.appendingPathComponent("photos"))
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        let page = try XCTUnwrap(JSONSerialization.jsonObject(with: listing) as? [String: Any])
+        let items = try XCTUnwrap(page["items"] as? [[String: Any]])
+        XCTAssertEqual(items.count, 1, "The transfer exposes only the photo chosen in the picker")
+        let item = try XCTUnwrap(items.first)
+        let id = try XCTUnwrap(item["id"] as? String)
+        for (endpoint, large) in [("photo-preview", false), ("photo-preview", true), ("photo", false)] {
+            var components = try XCTUnwrap(URLComponents(url: base.appendingPathComponent(endpoint), resolvingAgainstBaseURL: false))
+            components.queryItems = [URLQueryItem(name: "id", value: id)]
+            if large { components.queryItems?.append(URLQueryItem(name: "size", value: "large")) }
+            let request = try URLRequest(url: XCTUnwrap(components.url), timeoutInterval: 10)
+            let (data, response) = try await session.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+            XCTAssertNotNil(UIImage(data: data))
+            if endpoint == "photo" { XCTAssertEqual(data, try Data(contentsOf: fixture)) }
+        }
+    }
+
     func testBookmarksMenuOmitsOfflineReading() throws {
         let app = launch(); defer { app.terminate() }
         app.open(try XCTUnwrap(URL(string: "soulo://bookmarks")))
@@ -80,6 +165,93 @@ final class LibraryPagingUITests: XCTestCase {
         XCTAssertTrue(manage.waitForExistence(timeout: 10)); manage.tap()
         XCTAssertTrue(app.buttons["New Folder"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Reading list"].exists)
+    }
+
+    func testBookmarkFolderDeletionOffersKeepDeleteAndCancel() throws {
+        let app = launch(); defer { app.terminate() }
+        app.open(try XCTUnwrap(URL(string: "soulo://bookmarks")))
+        let manage = app.buttons["favorites.manage"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 10))
+        let suffix = UUID().uuidString.prefix(8)
+        let parentName = "Parent-\(suffix)", childName = "Child-\(suffix)", leafName = "Leaf-\(suffix)"
+
+        func folder(_ name: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        }
+        func createFolder(_ name: String) {
+            manage.tap()
+            app.buttons["New Folder"].firstMatch.tap()
+            let prompt = app.alerts.firstMatch
+            let field = prompt.textFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(name)
+            let save = prompt.buttons["Done"]
+            save.tap()
+            if !prompt.waitForNonExistence(timeout: 2) { save.tap() }
+            XCTAssertTrue(folder(name).waitForExistence(timeout: 5), app.debugDescription)
+        }
+        func showDeleteAlert(for name: String) -> XCUIElement {
+            folder(name).swipeLeft()
+            app.buttons["Delete"].firstMatch.tap()
+            let alert = app.alerts["Delete Folder?"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 5))
+            return alert
+        }
+
+        createFolder(parentName)
+        folder(parentName).tap()
+        createFolder(childName)
+        folder(childName).tap()
+        createFolder(leafName)
+        app.buttons["favorites.parent"].tap()
+        app.buttons["favorites.parent"].tap()
+
+        showDeleteAlert(for: parentName).buttons["Cancel"].tap()
+        XCTAssertTrue(folder(parentName).exists)
+        showDeleteAlert(for: parentName).buttons["Keep Contents"].tap()
+        XCTAssertTrue(folder(parentName).waitForNonExistence(timeout: 5))
+        XCTAssertTrue(folder(childName).waitForExistence(timeout: 5))
+
+        showDeleteAlert(for: childName).buttons["Delete with Contents"].tap()
+        XCTAssertTrue(folder(childName).waitForNonExistence(timeout: 5))
+        let search = app.textFields["favorites.search"]
+        search.tap()
+        search.typeText(leafName)
+        XCTAssertFalse(folder(leafName).exists)
+    }
+
+    func testLongPressLibraryTabOpensTheOrderEditor() throws {
+        let app = launch(); defer { app.terminate() }
+        try open("bookmarks", app: app)
+        let filesTab = app.buttons["library.section.files"]
+        filesTab.press(forDuration: 0.8)
+        let row = app.descendants(matching: .any)["library.sort.files"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+        assertSelected("bookmarks", app: app)
+
+        filesTab.press(forDuration: 0.8)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let bookmarks = app.descendants(matching: .any)["library.sort.bookmarks"].firstMatch
+        let handle = app.descendants(matching: .any)["library.sort.handle.files"].firstMatch
+        XCTAssertTrue(handle.exists, app.debugDescription)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let source = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let target = origin.withOffset(CGVector(dx: handle.frame.midX, dy: bookmarks.frame.midY - 8))
+        source.press(forDuration: 0.12, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertLessThan(row.frame.midY, bookmarks.frame.midY, app.debugDescription)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+        assertSelected("bookmarks", app: app)
+        let bookmarksTab = app.buttons["library.section.bookmarks"]
+        XCTAssertLessThan(filesTab.frame.midX, bookmarksTab.frame.midX)
+        app.terminate(); app.launch()
+        try open("bookmarks", app: app)
+        XCTAssertLessThan(filesTab.frame.midX, bookmarksTab.frame.midX)
+        filesTab.tap()
+        assertSelected("files", app: app)
     }
 
     func testFolderSwipeActionsTakePriorityOverPagingAndCanDelete() throws {
@@ -197,14 +369,14 @@ final class LibraryPagingUITests: XCTestCase {
         XCTAssertTrue(pause.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
     }
 
-    private func launch() -> XCUIApplication {
+    private func launch(appearance: String = "light", extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
-        app.launchArguments = ["-app_language", "en-US", "-appearance", "light",
+        app.launchArguments = ["-app_language", "en-US", "-appearance", appearance,
             "-wallpaper_source", "gradient", "-wallpaper_gradient_id", "dawn",
             "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-files.gridView", "NO",
-            "-icloud_sync_enabled", "NO", "-icloud_bookmarks_sync_enabled", "NO", "-review.requestedOnce", "YES"]
+            "-icloud_sync_enabled", "NO", "-icloud_bookmarks_sync_enabled", "NO", "-review.requestedOnce", "YES"] + extra
         app.launch()
         return app
     }
@@ -298,6 +470,9 @@ final class LibraryPagingUITests: XCTestCase {
         try open("history", app: app)
         let picker = app.segmentedControls["library.history.kind"]
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        let historyTab = app.buttons["library.section.history"]
+        XCTAssertGreaterThan(historyTab.frame.midY, app.frame.height * 0.8)
+        XCTAssertEqual(historyTab.frame.midY, app.buttons["library.section.files"].frame.midY, accuracy: 1)
         picker.buttons.element(boundBy: 1).tap()
         let playbackSearch = app.textFields["media.history.search"]
         XCTAssertTrue(playbackSearch.waitForExistence(timeout: 5))
@@ -308,6 +483,34 @@ final class LibraryPagingUITests: XCTestCase {
         assertSelected("history", app: app)
         picker.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.textFields["history.search"].waitForExistence(timeout: 5))
+    }
+
+    func testLastFileScrollsAboveTheFloatingLibraryBar() throws {
+        guard let fixture = ProcessInfo.processInfo.environment["SOULO_LIBRARY_LAST_FILE"] else {
+            throw XCTSkip("Requires a seeded library that extends below the bottom navigation")
+        }
+        for appearance in ["light", "dark"] {
+            let app = launch(appearance: appearance)
+            defer { app.terminate() }
+            try open("files", app: app)
+            let list = app.collectionViews["files.list"]
+            XCTAssertTrue(list.waitForExistence(timeout: 5))
+            let tab = app.buttons["library.section.files"]
+            XCTAssertGreaterThan(list.frame.maxY, tab.frame.maxY)
+
+            let initial = XCTAttachment(screenshot: app.screenshot())
+            initial.name = "Floating library bar over the list in \(appearance) mode"
+            initial.lifetime = .keepAlways
+            add(initial)
+
+            let file = app.buttons.matching(NSPredicate(format: "identifier CONTAINS %@", "files.item." + fixture)).firstMatch
+            for _ in 0..<7 {
+                if file.isHittable, file.frame.maxY <= tab.frame.minY { break }
+                list.swipeUp()
+            }
+            XCTAssertTrue(file.isHittable)
+            XCTAssertLessThanOrEqual(file.frame.maxY, tab.frame.minY)
+        }
     }
 
     func testLeftEdgeExitsEverySectionAndShortEdgeDragCancels() throws {

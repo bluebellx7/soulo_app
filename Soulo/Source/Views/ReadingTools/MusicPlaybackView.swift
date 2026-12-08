@@ -354,7 +354,7 @@ struct MusicPlaybackView: View {
             .navigationTitle(ToolText.text("music_queue"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) { showsQueue = false }
                 }
             }

@@ -8,11 +8,12 @@ final class DownloadLiveActivityTests: XCTestCase {
     private func item(
         _ status: BrowserDownloadStatus = .inProgress,
         progress: Double = 0,
+        receivedBytes: Int64 = 0,
         expectedBytes: Int64 = 0
     ) -> BrowserDownloadItem {
         BrowserDownloadItem(id: UUID(), fileName: "sample.mp4", sourceURLString: "", localPath: "/sample.mp4",
             startedAt: Date(), completedAt: nil, status: status, errorMessage: "",
-            progress: progress, expectedBytes: expectedBytes)
+            progress: progress, receivedBytes: receivedBytes, expectedBytes: expectedBytes)
     }
 
     func testParallelDownloadsReportKnownFractionsAndKeepUnknownSizesIndeterminate() {
@@ -44,6 +45,23 @@ final class DownloadLiveActivityTests: XCTestCase {
             foregroundRequired: [], appIsBackgrounded: true)
         XCTAssertEqual(saving?.phase, .saving)
         XCTAssertNil(saving?.percent)
+    }
+
+    func testDownloadsWithoutATotalReportReceivedBytesAndDecodeOlderActivities() throws {
+        let small = DownloadLiveActivityPresentation.running([item(receivedBytes: 12_000)], finalizing: [],
+            foregroundRequired: [], appIsBackgrounded: false)
+        XCTAssertNil(small?.percent)
+        XCTAssertEqual(small?.receivedBytes, 12_000)
+
+        let mixed = DownloadLiveActivityPresentation.running([item(receivedBytes: 2_400_000), item()],
+            finalizing: [], foregroundRequired: [], appIsBackgrounded: true)
+        XCTAssertNil(mixed?.percent)
+        XCTAssertEqual(mixed?.receivedBytes, 2_097_152)
+
+        let old = Data(#"{"phase":"downloading","taskCount":1,"percent":35}"#.utf8)
+        let restored = try JSONDecoder().decode(SouloDownloadActivityAttributes.ContentState.self, from: old)
+        XCTAssertEqual(restored.percent, 35)
+        XCTAssertNil(restored.receivedBytes)
     }
 
     func testOnlyFinishedBatchesReportSuccess() {

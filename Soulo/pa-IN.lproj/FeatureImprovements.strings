@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ਐਪ ਦਾ ਆਕਾਰ ਇੰਸਟਾਲ ਕੀਤੇ ਪ੍ਰੋਗਰਾਮ ਅਤੇ ਸਰੋਤਾਂ ਦਾ ਹੈ, App Store ਡਾਊਨਲੋਡ ਦਾ ਨਹੀਂ।";
 "App data is the total of the categories below." = "ਐਪ ਡਾਟਾ ਹੇਠਾਂ ਦਿੱਤੀਆਂ ਸ਼੍ਰੇਣੀਆਂ ਦਾ ਕੁੱਲ ਜੋੜ ਹੈ।";
+
+"First tab" = "ਪਹਿਲੀ ਟੈਬ";
+"Last tab" = "ਆਖ਼ਰੀ ਟੈਬ";
+"Only one tab is open" = "ਸਿਰਫ਼ ਇੱਕ ਟੈਬ ਖੁੱਲ੍ਹੀ ਹੈ";
+
+"wallpaper_effects" = "ਚਿੱਤਰ ਪ੍ਰਭਾਵ";
+
+"new_tabs_use_home" = "ਮੁੱਖ ਪੰਨਾ ਵਰਤੋ";
+"new_tabs_use_home_description" = "ਨਵੀਆਂ ਟੈਬਾਂ ਵਿੱਚ ਮੁੱਖ ਪੰਨੇ ਦਾ ਖਾਕਾ ਦਿਸੇਗਾ। ਵੱਖਰੇ ਤੌਰ 'ਤੇ ਬਦਲਣ ਲਈ ਇਹ ਸੈਟਿੰਗ ਬੰਦ ਕਰੋ।";
+
+"wallpaper_vibe_nature" = "ਕੁਦਰਤ";
+"wallpaper_vibe_forest" = "ਜੰਗਲ";
+"wallpaper_vibe_ocean" = "ਸਮੁੰਦਰ";
+"wallpaper_vibe_mountains" = "ਪਹਾੜ";
+"wallpaper_vibe_sunset" = "ਸੂਰਜ ਡੁੱਬਣਾ";
+"wallpaper_vibe_minimal" = "ਸਾਦਗੀ";
+
+"tab_swipe_illustrated_hint" = "ਨਾਲ ਵਾਲੀ ਟੈਬ 'ਤੇ ਜਾਣ ਲਈ ਬ੍ਰਾਊਜ਼ਰ ਦੀ ਹੇਠਲੀ ਟੂਲਬਾਰ 'ਤੇ ਖੱਬੇ ਜਾਂ ਸੱਜੇ ਸਵਾਈਪ ਕਰੋ।";
+"wallpaper_hold_illustrated_hint" = "ਵਾਲਪੇਪਰ ਨੂੰ ਮਨਪਸੰਦ ਵਿੱਚ ਜੋੜਨ ਜਾਂ ਮਿਟਾਉਣ ਲਈ ਦਬਾ ਕੇ ਰੱਖੋ।";
+
+"browser_all_tabs" = "ਸਾਰੀਆਂ ਟੈਬਾਂ";
+"browser_private_tab_switch_warning" = "ਪ੍ਰਾਈਵੇਟ ਬ੍ਰਾਊਜ਼ਿੰਗ ਚਾਲੂ ਕਰਨ ਨਾਲ ਖੁੱਲ੍ਹੀਆਂ ਟੈਬਾਂ ਬੰਦ ਹੋ ਜਾਣਗੀਆਂ।";
+"browser_toolbar_size" = "ਟੂਲਬਾਰ ਦਾ ਆਕਾਰ";
+"reset_app_scope_description" = "ਦਿੱਖ, ਹੋਮ, ਬ੍ਰਾਊਜ਼ਿੰਗ, ਪਰਦੇਦਾਰੀ, ਟੂਲਬਾਰ ਅਤੇ ਐਪ ਆਈਕਨ।";
+"reset_platform_scope_description" = "ਮੂਲ ਪਲੇਟਫਾਰਮ ਵਾਪਸ ਲਿਆਵੇਗਾ ਅਤੇ ਤੁਹਾਡੇ ਜੋੜੇ ਪਲੇਟਫਾਰਮ ਤੇ ਗਰੁੱਪ ਹਟਾਵੇਗਾ।";

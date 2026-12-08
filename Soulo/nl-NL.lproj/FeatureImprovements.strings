@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "De appgrootte is het geïnstalleerde programma met bronnen, niet de App Store-download.";
 "App data is the total of the categories below." = "Appgegevens zijn het totaal van de onderstaande categorieën.";
+
+"First tab" = "Eerste tabblad";
+"Last tab" = "Laatste tabblad";
+"Only one tab is open" = "Er is maar één tabblad geopend";
+
+"wallpaper_effects" = "Afbeeldingseffecten";
+
+"new_tabs_use_home" = "Gebruik startpagina";
+"new_tabs_use_home_description" = "Nieuwe tabbladen gebruiken de indeling van de startpagina. Schakel dit uit om ze apart aan te passen.";
+
+"wallpaper_vibe_nature" = "Natuur";
+"wallpaper_vibe_forest" = "Bos";
+"wallpaper_vibe_ocean" = "Oceaan";
+"wallpaper_vibe_mountains" = "Bergen";
+"wallpaper_vibe_sunset" = "Zonsondergang";
+"wallpaper_vibe_minimal" = "Minimalistisch";
+
+"tab_swipe_illustrated_hint" = "Veeg naar links of rechts over de onderste browserbalk om naar het naastgelegen tabblad te gaan.";
+"wallpaper_hold_illustrated_hint" = "Houd een achtergrondafbeelding ingedrukt om die toe te voegen aan je favorieten of te verwijderen.";
+
+"browser_all_tabs" = "Alle tabbladen";
+"browser_private_tab_switch_warning" = "Bij privé browsen worden de geopende tabbladen gesloten.";
+"browser_toolbar_size" = "Grootte knoppenbalk";
+"reset_app_scope_description" = "Weergave, startpagina, browsen, privacy, knoppenbalken en appicoon.";
+"reset_platform_scope_description" = "Herstelt standaardplatformen en verwijdert de toegevoegde platformen en groepen.";

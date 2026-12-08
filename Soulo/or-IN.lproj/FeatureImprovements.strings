@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ଆପ୍ ଆକାର ହେଉଛି ସ୍ଥାପିତ ପ୍ରୋଗ୍ରାମ୍ ଓ ସମ୍ବଳର ଆକାର, App Store ଡାଉନଲୋଡ୍ ଆକାର ନୁହେଁ।";
 "App data is the total of the categories below." = "ଆପ୍ ଡାଟା ହେଉଛି ନିମ୍ନ ବର୍ଗଗୁଡ଼ିକର ମୋଟ ପରିମାଣ।";
+
+"First tab" = "ପ୍ରଥମ ଟ୍ୟାବ୍";
+"Last tab" = "ଶେଷ ଟ୍ୟାବ୍";
+"Only one tab is open" = "କେବଳ ଗୋଟିଏ ଟ୍ୟାବ୍ ଖୋଲା ଅଛି";
+
+"wallpaper_effects" = "ଛବି ପ୍ରଭାବ";
+
+"new_tabs_use_home" = "ମୂଳପୃଷ୍ଠା ବ୍ୟବହାର କରନ୍ତୁ";
+"new_tabs_use_home_description" = "ନୂଆ ଟ୍ୟାବ୍‌ରେ ମୂଳପୃଷ୍ଠାର ବିନ୍ୟାସ ଦେଖାଯିବ। ଅଲଗା ଭାବେ ବଦଳାଇବାକୁ ଏହି ସେଟିଂ ବନ୍ଦ କରନ୍ତୁ।";
+
+"wallpaper_vibe_nature" = "ପ୍ରକୃତି";
+"wallpaper_vibe_forest" = "ଜଙ୍ଗଲ";
+"wallpaper_vibe_ocean" = "ମହାସାଗର";
+"wallpaper_vibe_mountains" = "ପର୍ବତ";
+"wallpaper_vibe_sunset" = "ସୂର୍ଯ୍ୟାସ୍ତ";
+"wallpaper_vibe_minimal" = "ସରଳ";
+
+"tab_swipe_illustrated_hint" = "ପାଖ ଟ୍ୟାବ୍‌କୁ ଯିବାକୁ ବ୍ରାଉଜରର ତଳ ଟୁଲ୍‌ବାରରେ ବାମକୁ କିମ୍ବା ଡାହାଣକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ।";
+"wallpaper_hold_illustrated_hint" = "ୱାଲପେପରକୁ ପସନ୍ଦ ତାଲିକାରେ ଯୋଡ଼ିବାକୁ କିମ୍ବା ବିଲୋପ କରିବାକୁ ଦବାଇ ରଖନ୍ତୁ।";
+
+"browser_all_tabs" = "ସବୁ ଟ୍ୟାବ୍";
+"browser_private_tab_switch_warning" = "ବ୍ୟକ୍ତିଗତ ବ୍ରାଉଜିଂ ଚାଲୁ କଲେ ଖୋଲା ଟ୍ୟାବ୍‌ଗୁଡ଼ିକ ବନ୍ଦ ହେବ।";
+"browser_toolbar_size" = "ଟୁଲ୍‌ବାର୍‌ର ଆକାର";
+"reset_app_scope_description" = "ରୂପ, ହୋମ୍, ବ୍ରାଉଜିଂ, ଗୋପନୀୟତା, ଟୁଲ୍‌ବାର୍ ଓ ଆପ୍ ଆଇକନ୍।";
+"reset_platform_scope_description" = "ଡିଫଲ୍ଟ ପ୍ଲାଟଫର୍ମ ଫେରାଇବ ଏବଂ ଆପଣ ଯୋଡ଼ିଥିବା ପ୍ଲାଟଫର୍ମ ଓ ଗୋଷ୍ଠୀ ହଟାଇବ।";

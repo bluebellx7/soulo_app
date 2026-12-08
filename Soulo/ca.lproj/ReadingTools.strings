@@ -50,8 +50,13 @@
 "media_unavailable" = "Aquest mitjà no s'ha pogut reproduir. Comproveu la connexió, l'inici de sessió i el format multimèdia.";
 "media_rate_unavailable" = "Aquest suport és compatible amb la reproducció de fins a 2 vegades en aquest dispositiu.";
 "wifi_transfer" = "Wi-Fi transferència";
-"wifi_hint" = "Connecteu el vostre ordinador al mateix Wi-Fi i obriu l'adreça següent. Manteniu aquesta pàgina oberta. La sessió caduca al cap de 15 minuts.";
-"pairing_code" = "Codi d'aparellament · vàlid per a aquesta sessió";
+"wifi_hint" = "Connecteu el vostre ordinador al mateix Wi-Fi i obriu l'adreça següent.";
+"wifi_session_duration" = "Durada de la sessió";
+"pairing_code" = "Codi d'aparellament";
+"wifi_random_pairing_code" = "Codi aleatori cada vegada";
+"wifi_share_album" = "Comparteix fotos";
+"wifi_share_entire_library" = "Comparteix tota la fototeca";
+"wifi_share_library_hint" = "Els dispositius de la mateixa Wi-Fi poden veure les fotos i els vídeos autoritzats amb l’adreça de transferència.";
 "start_transfer" = "Començar la transferència";
 "wifi_required" = "Connecteu-vos primer a Wi-Fi.";
 "transfer_expired" = "La sessió ha caducat. Torna a començar per obtenir un codi nou.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Nom de la carpeta";
 "favorites_parent" = "Torna a la carpeta pare";
 "favorites_remove_folder" = "Vols suprimir la carpeta?";
-"favorites_remove_note" = "Les adreces d'interès i les subcarpetes es mouran a la carpeta principal. No se suprimirà cap marcador.";
+"favorites_remove_note" = "Mou els marcadors i les subcarpetes un nivell amunt o suprimeix-los amb aquesta carpeta.";
+"favorites_keep_contents" = "Conserva el contingut";
+"favorites_delete_contents" = "Suprimeix amb el contingut";
 "favorites_empty" = "Deseu una pàgina, creeu una carpeta o importeu adreces d'interès des del menú superior.";
 "favorites_format" = "Importa un fitxer d'adreces d'interès HTML exportat per Chrome, Edge o un altre navegador. Es conserva l'estructura de carpetes. Les exportacions utilitzen el mateix format HTML.";
 "favorites_processing" = "S'estan organitzant les adreces d'interès...";
@@ -435,6 +442,7 @@
 "media_player_system" = "Sistema";
 "media_airplay_mirroring_hint" = "Aquest format no es pot enviar directament amb el reproductor del sistema. Obriu Control Center, seleccioneu Screen Mirroring i, a continuació, seleccioneu el vostre televisor o Mac.";
 "userscript_check_updates" = "Comproveu les actualitzacions";
+"extensions_auto_update" = "Actualitza les extensions automàticament";
 "userscript_update_no_url" = "No es proporciona cap adreça d'actualització. Importeu un fitxer d'script més recent per actualitzar-lo.";
 "userscript_update_manual_hint" = "Obrir Instal·lats comprova fins a 4 scripts per visita, una vegada cada 24 hores per script. Es pausa en navegació privada, baix consum o calor elevada. Les actualitzacions requereixen revisió.";
 "userscript_update_latest" = "Actualitzat";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Exporta MP4";
 "video_export_failed" = "No s’ha pogut exportar aquest vídeo com a MP4. S’ha conservat el fitxer original.";
+"video_export_converting" = "Convertint el vídeo";
+"video_export_encoding" = "Codificant el vídeo";
+"video_export_writing" = "Escrivint l’MP4";
+"video_export_busy" = "S’està exportant el vídeo. Cancel·la l’exportació primer.";
+"video_export_review" = "Per revisar";
+"video_export_playable_copy" = "S’ha desat una còpia reproduïble. Comprova’n la durada i l’àudio.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gestos amb dos dits";
 "gesture_hint" = "Mou dos dits junts de costat. La indicació segueix els dits; torna enrere per cancel·lar. La navegació amb un dit i el zoom amb pinça continuen disponibles.";
 "gesture_swipe_right" = "Llisca a la dreta";
+"gesture_address_bar_swipe_up" = "Llisca amunt des de la barra d’adreces";
 "gesture_swipe_left" = "Llisca a l’esquerra";
 "gesture_show_toolbar" = "Mostra la barra d’eines";
 "gesture_quick_menu" = "Menú ràpid";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Vidre esmerilat";
 "wallpaper_blur_amount" = "Intensitat del desenfocament";
+"wallpaper_grain_amount" = "Intensitat del gra";
 
 "home_quick_search_guide" = "Escriu una paraula clau a la pantalla d’inici, tria una plataforma i toca Cerca al teclat.";
 "auto_hide_platform_bar_hint" = "Amaga la barra als llocs que no són a «No amagar als llocs» i la torna a mostrar als llocs de la llista.";

@@ -51,10 +51,13 @@ final class ExternalWebLinkUITests: XCTestCase {
         let root = try await server.start()
         defer { server.stop() }
 
-        let scenarios = [("website", "Same tab link", 0), ("website", "New tab link", 1),
-                         ("currentTab", "New tab link", 0), ("newTab", "Same tab link", 1)]
+        let scenarios = [("unrecognized", "New tab link", 0), ("website", "Same tab link", 0),
+                         ("website", "New tab link", 1), ("currentTab", "New tab link", 0),
+                         ("newTab", "Same tab link", 1)]
         for (mode, link, addedTabs) in scenarios {
-            let app = try launchFixture(root.appendingPathComponent("link-opening-fixture.html"), linkOpeningMode: mode)
+            let sourceURL = root.appendingPathComponent("link-opening-fixture.html")
+                .appending(queryItems: [URLQueryItem(name: "case", value: "\(mode)-\(link)")])
+            let app = try launchFixture(sourceURL, linkOpeningMode: mode)
             defer { app.terminate() }
             continueAfterFailure = false
             XCTAssertTrue(app.webViews.staticTexts["Source page"].waitForExistence(timeout: 25),

@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Uygulama boyutu, App Store indirmesi değil, yüklü program ve kaynaklardır.";
 "App data is the total of the categories below." = "Uygulama verileri aşağıdaki kategorilerin toplamıdır.";
+
+"First tab" = "İlk sekme";
+"Last tab" = "Son sekme";
+"Only one tab is open" = "Yalnızca bir sekme açık";
+
+"wallpaper_effects" = "Görüntü Efektleri";
+
+"new_tabs_use_home" = "Ana Sayfayı Kullan";
+"new_tabs_use_home_description" = "Yeni sekmeler ana sayfa düzenini kullanır. Ayrı ayrı özelleştirmek için bu ayarı kapatın.";
+
+"wallpaper_vibe_nature" = "Doğa";
+"wallpaper_vibe_forest" = "Orman";
+"wallpaper_vibe_ocean" = "Okyanus";
+"wallpaper_vibe_mountains" = "Dağlar";
+"wallpaper_vibe_sunset" = "Gün batımı";
+"wallpaper_vibe_minimal" = "Minimal";
+
+"tab_swipe_illustrated_hint" = "Yan sekmeye geçmek için tarayıcının alt araç çubuğunda sola veya sağa kaydırın.";
+"wallpaper_hold_illustrated_hint" = "Duvar kâğıdını favorilere eklemek veya silmek için dokunup basılı tutun.";
+
+"browser_all_tabs" = "Tüm Sekmeler";
+"browser_private_tab_switch_warning" = "Gizli Gezinme’ye geçildiğinde açık sekmeler kapanır.";
+"browser_toolbar_size" = "Araç Çubuğu Boyutu";
+"reset_app_scope_description" = "Görünüm, ana sayfa, gezinme, gizlilik, araç çubukları ve uygulama simgesi.";
+"reset_platform_scope_description" = "Varsayılan platformları geri yükler, eklediğiniz platformları ve grupları kaldırır.";

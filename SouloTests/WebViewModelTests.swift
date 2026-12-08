@@ -747,12 +747,12 @@ final class WebViewModelTests: XCTestCase {
     func testFullscreenHandleRevealGestureRequiresAnIntentionalUpwardSwipeFromTheBottom() {
         XCTAssertTrue(
             FullscreenHandleRevealGesture.shouldReveal(
-                translation: CGSize(width: 3, height: -30)
+                translation: CGSize(width: 3, height: -60)
             )
         )
         XCTAssertFalse(
             FullscreenHandleRevealGesture.shouldReveal(
-                translation: CGSize(width: 28, height: -26)
+                translation: CGSize(width: 42, height: -55)
             )
         )
         XCTAssertFalse(
@@ -762,22 +762,29 @@ final class WebViewModelTests: XCTestCase {
         )
         XCTAssertFalse(
             FullscreenHandleRevealGesture.shouldReveal(
-                translation: CGSize(width: 2, height: -18)
+                translation: CGSize(width: 2, height: -30)
             )
         )
 
         XCTAssertTrue(
             FullscreenHandleRevealGesture.beginsNearBottom(
-                startY: 760,
+                startY: 790,
                 viewportHeight: 840,
-                bottomRegionHeight: 140
+                bottomSafeAreaInset: 34
             )
         )
         XCTAssertFalse(
             FullscreenHandleRevealGesture.beginsNearBottom(
-                startY: 420,
+                startY: 790,
                 viewportHeight: 840,
-                bottomRegionHeight: 140
+                bottomSafeAreaInset: 0
+            )
+        )
+        XCTAssertFalse(
+            FullscreenHandleRevealGesture.beginsNearBottom(
+                startY: 760,
+                viewportHeight: 840,
+                bottomSafeAreaInset: 34
             )
         )
     }
@@ -1033,7 +1040,9 @@ final class WebViewModelTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let service = BrowserToolbarConfigurationService(defaults: defaults)
-        service.save(actions: [.share, .screenshot], addressAction: .more)
+        XCTAssertEqual(service.size, 1)
+        service.save(actions: [.share, .screenshot], addressAction: .more, size: 1.8)
+        XCTAssertEqual(BrowserToolbarConfigurationService(defaults: defaults).size, 1.3)
 
         XCTAssertEqual(service.actions, [.share, .screenshot, .tabs, .more])
         XCTAssertEqual(service.addressAction, .darkMode)
@@ -1055,6 +1064,7 @@ final class WebViewModelTests: XCTestCase {
         XCTAssertEqual(service.addressAction, .hideToolbar)
 
         service.reset()
+        XCTAssertEqual(service.size, 1)
         XCTAssertEqual(service.actions, BrowserToolbarConfigurationService.defaultActions)
         XCTAssertEqual(service.addressAction, .darkMode)
         XCTAssertEqual(

@@ -1,3 +1,5 @@
+import Combine
+import CryptoKit
 import Foundation
 
 struct WebExtensionRemotePackage: Equatable {
@@ -157,6 +159,22 @@ enum WebExtensionStoreLinkResolver {
         return (try? resolve(url.absoluteString)) != nil
     }
 
+    static func storePage(for source: String?) -> URL? {
+        guard let source = source?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let package = try? resolve(source), package.store != .direct else { return nil }
+        if isChromeIdentifier(source) {
+            return URL(string: "https://chromewebstore.google.com/detail/" + source)
+        }
+        guard var page = URLComponents(string: source), page.user == nil, page.password == nil, page.port == nil else { return nil }
+        page.query = nil
+        page.fragment = nil
+        if package.store == .firefox, let url = page.url, let slug = firefoxSlug(in: url) {
+            page.host = "addons.mozilla.org"
+            page.path = "/firefox/addon/\(slug)/"
+        }
+        return page.url
+    }
+
     private static func chromePackage(identifier: String) -> WebExtensionRemotePackage {
         var components = URLComponents()
         components.scheme = "https"
@@ -204,13 +222,61 @@ enum WebExtensionStoreLinkResolver {
     }
 }
 
+final class EdgeExtensionUpdateManifest: NSObject, XMLParserDelegate {
+    struct Package {
+        let url: URL
+        let version: String
+        let sha256: String
+    }
+
+    private let identifier: String
+    private var matchingApp = false
+    private var update: [String: String]?
+
+    private init(identifier: String) {
+        self.identifier = identifier
+    }
+
+    static func read(_ data: Data, identifier: String) throws -> Package? {
+        let manifest = EdgeExtensionUpdateManifest(identifier: identifier)
+        let parser = XMLParser(data: data)
+        parser.delegate = manifest
+        guard parser.parse(), let update = manifest.update else { throw WebExtensionStoreInstallError.invalidResponse }
+        if update["status"] == "noupdate" { return nil }
+        guard update["status"] == "ok",
+              let url = update["codebase"].flatMap(URL.init(string:)),
+              url.user == nil, url.password == nil,
+              WebExtensionStoreRedirectPolicy.allows(url, store: .edge),
+              let version = update["version"], !version.isEmpty,
+              let sha256 = update["hash_sha256"]?.lowercased(),
+              sha256.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil else {
+            throw WebExtensionStoreInstallError.invalidResponse
+        }
+        return Package(url: url, version: version, sha256: sha256)
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                qualifiedName: String?, attributes: [String: String]) {
+        if elementName == "app" { matchingApp = attributes["appid"] == identifier && attributes["status"] == "ok" }
+        if elementName == "updatecheck", matchingApp { update = attributes }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
+        if elementName == "app" { matchingApp = false }
+    }
+}
+
 @MainActor
-final class WebExtensionStoreInstallService {
+final class WebExtensionStoreInstallService: ObservableObject {
     static let shared = WebExtensionStoreInstallService()
     nonisolated static let maximumPackageSize: Int64 = 100 * 1_024 * 1_024
+    nonisolated static let automaticUpdatesKey = "web_extensions.automatic_updates"
+    private static let automaticCheckTimesKey = "web_extensions.automatic_update_checks"
     nonisolated private static let officialUpdateSources: Set<String> = [
         "https://soulo.dkluge.com/downloads/soulo-search-platform.zip"
     ]
+    @Published private(set) var updating: Set<UUID> = []
+    private var checkingAutomatically = false
 
     private init() {}
 
@@ -219,18 +285,86 @@ final class WebExtensionStoreInstallService {
         return source
     }
 
-    func previewOfficialUpdate(for record: WebExtensionRecord) async throws -> WebExtensionInstallPreview? {
-        guard let source = Self.officialUpdateSource(for: record.sourceURL) else { return nil }
-        guard record.packageIdentity == "url:" + source else { throw WebExtensionStoreInstallError.invalidResponse }
-        return try await previewUpdate(for: record)
+    nonisolated static func storeUpdateSource(for source: String?) -> String? {
+        if let official = officialUpdateSource(for: source) { return official }
+        guard WebExtensionStoreLinkResolver.storePage(for: source) != nil else { return nil }
+        return source
+    }
+
+    nonisolated static func updateDetailsURL(for source: String?) -> URL? {
+        if officialUpdateSource(for: source) != nil { return URL(string: "https://soulo.dkluge.com/extensions.html") }
+        return WebExtensionStoreLinkResolver.storePage(for: source)
+    }
+
+    func checkAutomaticUpdates(service: BrowserExtensionService, defaults: UserDefaults = .standard, now: Date = .now) async {
+        guard !checkingAutomatically, !Task.isCancelled, defaults.bool(forKey: Self.automaticUpdatesKey),
+              BrowserResourcePolicy.shared.allowsSpeculation else { return }
+        let time = now.timeIntervalSince1970
+        let installedIDs = Set(service.webExtensions.map { $0.id.uuidString })
+        var checked = (defaults.dictionary(forKey: Self.automaticCheckTimesKey) as? [String: Double] ?? [:])
+            .filter { installedIDs.contains($0.key) }
+        let candidates = service.webExtensions.filter { record in
+            guard Self.storeUpdateSource(for: record.sourceURL) != nil else { return false }
+            let previous = checked[record.id.uuidString] ?? .zero
+            return previous > time || time - previous >= 24 * 60 * 60
+        }.sorted { checked[$0.id.uuidString, default: 0] < checked[$1.id.uuidString, default: 0] }
+        guard !candidates.isEmpty else { return }
+        checkingAutomatically = true
+        defer { checkingAutomatically = false }
+        for record in candidates.prefix(4) {
+            guard !Task.isCancelled, defaults.bool(forKey: Self.automaticUpdatesKey),
+                  BrowserResourcePolicy.shared.allowsSpeculation else { return }
+            guard !updating.contains(record.id), !service.loadingWebExtensions.contains(record.id) else { continue }
+            do {
+                _ = try await applyStoreUpdate(for: record.id, service: service)
+            } catch {
+                // A failed request has the same backoff. Users can retry from Check Updates.
+                if Task.isCancelled { return }
+            }
+            guard !Task.isCancelled else { return }
+            checked[record.id.uuidString] = time
+            defaults.set(checked, forKey: Self.automaticCheckTimesKey)
+        }
+    }
+
+    /// Store updates reuse the existing consent and the installer's transactional rollback.
+    func applyStoreUpdate(for id: UUID, service: BrowserExtensionService? = nil) async throws -> WebExtensionRecord? {
+        let service = service ?? .shared
+        guard let record = service.webExtensions.first(where: { $0.id == id }),
+              let source = Self.storeUpdateSource(for: record.sourceURL) else {
+            throw WebExtensionStoreInstallError.invalidLink
+        }
+        if Self.officialUpdateSource(for: source) != nil, record.packageIdentity != "url:" + source {
+            throw WebExtensionStoreInstallError.invalidResponse
+        }
+        guard updating.insert(id).inserted else { throw CancellationError() }
+        defer { updating.remove(id) }
+        let package = try WebExtensionStoreLinkResolver.resolve(source)
+        let verifiedEdgePackage: EdgeExtensionUpdateManifest.Package?
+        if package.store == .edge {
+            verifiedEdgePackage = try await edgeUpdate(for: package, installedVersion: record.version)
+            guard let edge = verifiedEdgePackage else { return nil }
+            if let installed = record.version, !UserScriptUpdateLoader.isNewer(edge.version, than: installed) { return nil }
+        } else {
+            verifiedEdgePackage = nil
+        }
+        guard let preview = try await previewUpdate(for: record, service: service, edge: verifiedEdgePackage) else { return nil }
+        defer { service.discardWebExtensionPreview(preview) }
+        try Task.checkCancellation()
+        return try await service.installWebExtension(preview, access: preview.access)
     }
 
     func previewUpdate(for record: WebExtensionRecord) async throws -> WebExtensionInstallPreview? {
+        try await previewUpdate(for: record, service: .shared, edge: nil)
+    }
+
+    private func previewUpdate(for record: WebExtensionRecord, service: BrowserExtensionService,
+                               edge: EdgeExtensionUpdateManifest.Package?) async throws -> WebExtensionInstallPreview? {
         guard let source = record.sourceURL else { return nil }
-        let update = try await preview(from: source, replacing: record.id)
+        let update = try await preview(from: source, replacing: record.id, service: service, edge: edge)
         var keepPreview = false
         defer {
-            if !keepPreview { BrowserExtensionService.shared.discardWebExtensionPreview(update) }
+            if !keepPreview { service.discardWebExtensionPreview(update) }
         }
         try Task.checkCancellation()
         guard let version = update.version, !version.isEmpty,
@@ -239,11 +373,42 @@ final class WebExtensionStoreInstallService {
               update.replacingResourceName == record.storedResourceName else {
             throw WebExtensionStoreInstallError.invalidResponse
         }
+        if let edge, UserScriptUpdateLoader.isNewer(edge.version, than: version)
+            || UserScriptUpdateLoader.isNewer(version, than: edge.version) {
+            throw WebExtensionStoreInstallError.invalidResponse
+        }
         if let currentVersion = record.version, !UserScriptUpdateLoader.isNewer(version, than: currentVersion) {
             return nil
         }
         keepPreview = true
         return update
+    }
+
+    private func edgeUpdate(for package: WebExtensionRemotePackage, installedVersion: String?) async throws -> EdgeExtensionUpdateManifest.Package? {
+        guard let identifier = package.identifier,
+              var endpoint = URLComponents(url: package.downloadURL, resolvingAgainstBaseURL: false) else {
+            throw WebExtensionStoreInstallError.invalidResponse
+        }
+        let version = installedVersion.flatMap {
+            $0.range(of: #"^\d+(\.\d+){0,3}$"#, options: .regularExpression) == nil ? nil : $0
+        } ?? "0.0.0.0"
+        endpoint.queryItems = [
+            URLQueryItem(name: "response", value: "updatecheck"),
+            URLQueryItem(name: "x", value: "id=\(identifier)&v=\(version)&installsource=ondemand&uc")
+        ]
+        guard let url = endpoint.url else { throw WebExtensionStoreInstallError.invalidResponse }
+        let session = makeSession(for: .direct)
+        defer { session.finishTasksAndInvalidate() }
+        let (bytes, response) = try await session.bytes(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              http.url?.scheme == "https", http.url?.host == url.host else { throw WebExtensionStoreInstallError.invalidResponse }
+        var metadata = Data()
+        for try await byte in bytes {
+            guard metadata.count < 64 * 1_024 else { throw WebExtensionStoreInstallError.invalidResponse }
+            metadata.append(byte)
+        }
+        return try EdgeExtensionUpdateManifest.read(metadata, identifier: identifier)
     }
 
     private func makeSession(for store: WebExtensionRemotePackage.Store) -> URLSession {
@@ -268,17 +433,35 @@ final class WebExtensionStoreInstallService {
 
     func preview(from rawValue: String, replacing id: UUID? = nil,
                  service: BrowserExtensionService? = nil) async throws -> WebExtensionInstallPreview {
+        try await preview(from: rawValue, replacing: id, service: service ?? .shared, edge: nil)
+    }
+
+    private func preview(from rawValue: String, replacing id: UUID?, service: BrowserExtensionService,
+                         edge: EdgeExtensionUpdateManifest.Package?) async throws -> WebExtensionInstallPreview {
         let package = try WebExtensionStoreLinkResolver.resolve(rawValue)
-        let localURL = try await downloadPackage(package)
+        var download = package
+        if let edge {
+            download = WebExtensionRemotePackage(store: .edge, downloadURL: edge.url, fileExtension: package.fileExtension,
+                                                 identifier: package.identifier)
+        }
+        let localURL = try await downloadPackage(download)
         defer { try? FileManager.default.removeItem(at: localURL) }
+        if let edge {
+            // Edge may deliver via HTTP. Authenticate the bytes using the hash from Microsoft's HTTPS update endpoint.
+            let hash = try await Task.detached(priority: .utility) {
+                let contents = try Data(contentsOf: localURL, options: .mappedIfSafe)
+                return SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+            }.value
+            guard hash == edge.sha256 else { throw WebExtensionStoreInstallError.invalidResponse }
+        }
         try Task.checkCancellation()
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let source: URL
         if value.range(of: #"^[a-p]{32}$"#, options: .regularExpression) != nil {
             source = URL(string: "https://chromewebstore.google.com/detail/" + value)!
         } else { source = URL(string: value) ?? package.downloadURL }
-        return try await (service ?? .shared).previewWebExtension(from: localURL, sourceURL: source, replacing: id,
-                                                                  verifiedStoreIdentifier: package.identifier)
+        return try await service.previewWebExtension(from: localURL, sourceURL: source, replacing: id,
+                                                     verifiedStoreIdentifier: package.identifier)
     }
 
     func downloadPackage(from rawValue: String) async throws -> URL {
@@ -295,10 +478,17 @@ final class WebExtensionStoreInstallService {
         let session = makeSession(for: package.store)
         defer { session.finishTasksAndInvalidate() }
 
-        let temporaryDownload: URL
-        let response: URLResponse
+        var temporaryDownload: URL
+        var response: URLResponse
         do {
             (temporaryDownload, response) = try await session.download(for: request)
+            if (response as? HTTPURLResponse)?.statusCode == 204,
+               let retryURL = package.chromeCompatibilityRetryURL {
+                try? FileManager.default.removeItem(at: temporaryDownload)
+                try Task.checkCancellation()
+                request.url = retryURL
+                (temporaryDownload, response) = try await session.download(for: request)
+            }
         } catch {
             BrowserStartupTrace.mark("extension_store_download_error", detail: "\((error as NSError).domain):\((error as NSError).code)")
             if (session.delegate as? WebExtensionStoreSessionDelegate)?.exceededSizeLimit == true {
@@ -330,5 +520,19 @@ final class WebExtensionStoreInstallService {
         try Task.checkCancellation()
         try FileManager.default.moveItem(at: temporaryDownload, to: localURL)
         return localURL
+    }
+}
+
+extension WebExtensionRemotePackage {
+    /// Keep the original store request stable for records with a saved package identity.
+    var chromeCompatibilityRetryURL: URL? {
+        guard store == .chrome, identifier != nil,
+              var components = URLComponents(url: downloadURL, resolvingAgainstBaseURL: false),
+              components.scheme == "https", components.host == "clients2.google.com",
+              components.path == "/service/update2/crx" else { return nil }
+        components.queryItems = components.queryItems?.map { item in
+            item.name == "prodversion" ? URLQueryItem(name: item.name, value: "143.0.0.0") : item
+        }
+        return components.url
     }
 }

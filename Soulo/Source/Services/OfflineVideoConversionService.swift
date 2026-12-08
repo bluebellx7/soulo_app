@@ -1,17 +1,43 @@
 import AVFoundation
 import CommonCrypto
+import Combine
 import Foundation
+import OSLog
 import SouloHLSMux
+import UIKit
 
 enum OfflineVideoConversionError: LocalizedError {
     case failed
+    case requiresTranscoding
     var errorDescription: String? { ToolText.text("video_export_failed") }
 }
 
 /// The local transmuxer keeps compressed H.264/AAC samples. AVFoundation then
 /// writes a regular MP4 with a seek index, without encoding or replacing HLS.
 @MainActor enum OfflineVideoConversionService {
-    static func supports(_ url: URL) -> Bool {
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.dkluge.Soulo", category: "OfflineVideoExport")
+
+    enum Phase: String {
+        case preparing, muxing, writing, encoding, validating, saving
+    }
+
+    fileprivate enum TranscodingPolicy {
+        case disabled, detectedFormatChanges, manual
+
+        func permitsRecovery(from error: Error) -> Bool {
+            if self == .manual { return true }
+            guard self == .detectedFormatChanges,
+                  case OfflineVideoConversionError.requiresTranscoding = error else { return false }
+            return true
+        }
+    }
+
+    fileprivate struct ExportedVideo {
+        let url: URL
+        let needsReview: Bool
+    }
+
+    nonisolated static func supports(_ url: URL) -> Bool {
         url.isFileURL && [OfflineHLSReference.fileExtension, "movpkg", "hls"].contains(url.pathExtension.lowercased())
     }
 
@@ -21,14 +47,44 @@ enum OfflineVideoConversionError: LocalizedError {
                           operation: FileOperationProgress = FileOperationProgress()) async throws -> URL {
         try await MediaExportBackgroundService.shared.perform(progress: operation.progress) {
             try await exportNativeMP4(from: source, into: directory, preferredFilename: preferredFilename,
-                                      allowTranscoding: allowTranscoding, operation: operation)
+                                      transcoding: allowTranscoding ? .manual : .disabled, operation: operation).url
         }
     }
 
-    private static func exportNativeMP4(from source: URL, into directory: URL,
-                                       preferredFilename: String?,
-                                       allowTranscoding: Bool,
-                                       operation: FileOperationProgress) async throws -> URL {
+    fileprivate static func exportNativeMP4(from source: URL, into directory: URL,
+                                            preferredFilename: String? = nil,
+                                            transcoding: TranscodingPolicy = .manual,
+                                            keepPlayableCopy: Bool = false,
+                                            operation: FileOperationProgress,
+                                            onPhase: @escaping @MainActor @Sendable (Phase) -> Void = { _ in }) async throws -> ExportedVideo {
+        var phase = Phase.preparing
+        let start = ContinuousClock.now
+        let report: @MainActor @Sendable (Phase) -> Void = { next in
+            phase = next
+            onPhase(next)
+        }
+        do {
+            let result = try await convert(from: source, into: directory, preferredFilename: preferredFilename,
+                                           transcoding: transcoding,
+                                           keepPlayableCopy: keepPlayableCopy, operation: operation, onPhase: report)
+            logger.info("MP4 export finished in \(String(describing: start.duration(to: .now)), privacy: .public)")
+            return result
+        } catch {
+            if !operation.progress.isCancelled && !Task.isCancelled {
+                let failure = error as NSError
+                logger.error("MP4 export failed during \(phase.rawValue, privacy: .public): \(failure.domain, privacy: .public) \(failure.code, privacy: .public)")
+                if let cause = failure.userInfo[NSUnderlyingErrorKey] as? NSError {
+                    logger.error("Underlying MP4 export error: \(cause.domain, privacy: .public) \(cause.code, privacy: .public)")
+                }
+            }
+            throw error
+        }
+    }
+
+    private static func convert(from source: URL, into directory: URL, preferredFilename: String?,
+                                transcoding: TranscodingPolicy, keepPlayableCopy: Bool,
+                                operation: FileOperationProgress,
+                                onPhase: @escaping @MainActor @Sendable (Phase) -> Void) async throws -> ExportedVideo {
         guard supports(source) else { throw ReadingToolError.unsupported }
         try check(operation)
         let manager = FileManager.default
@@ -38,14 +94,14 @@ enum OfflineVideoConversionError: LocalizedError {
         let preparation = FileOperationProgress(), muxing = Progress(totalUnitCount: 1), finishing = Progress(totalUnitCount: 1000)
         operation.progress.totalUnitCount = 1000
         operation.progress.addChild(preparation.progress, withPendingUnitCount: 100)
-        operation.progress.addChild(muxing, withPendingUnitCount: 800)
-        operation.progress.addChild(finishing, withPendingUnitCount: 100)
+        operation.progress.addChild(muxing, withPendingUnitCount: 600)
+        operation.progress.addChild(finishing, withPendingUnitCount: 300)
         let fragmented = scratch.appendingPathComponent("fragmented.mp4")
         let work = Task.detached(priority: .userInitiated) { () async throws -> PreparedMedia in
             try preparation.check()
             let reference = source.pathExtension.lowercased() == OfflineHLSReference.fileExtension ? source : nil
             let package = try reference.map(OfflineHLSReference.packageURL(for:)) ?? source
-            let origin = try reference.flatMap { try OfflineHLSReference.sourceURL(for: $0) }
+            let origin = reference.flatMap { OfflineHLSReference.sourceURL(for: $0) }
             var encryption = try reference.flatMap { try OfflineHLSReference.encryptionMaterial(for: $0) }
             let portable = source.pathExtension.lowercased() == "hls"
             if encryption == nil, !portable {
@@ -55,6 +111,8 @@ enum OfflineVideoConversionError: LocalizedError {
             let bundle = portable ? source : try await PortableHLSBundle.export(packageURL: package, name: "Input", into: scratch,
                 sourceURL: origin, operation: preparation, linkFragments: true, encryption: encryption)
             let playlist = try LocalHLSExport.playlists(in: bundle)
+            preparation.progress.completedUnitCount = preparation.progress.totalUnitCount
+            await onPhase(.muxing)
             if let media = try LocalHLSExport.stageFragments(playlist, in: scratch, operation: operation, progress: muxing) {
                 return .fragmented(media)
             }
@@ -66,7 +124,8 @@ enum OfflineVideoConversionError: LocalizedError {
             } catch {
                 try operation.check()
                 try Task.checkCancellation()
-                guard allowTranscoding else { throw error }
+                guard transcoding.permitsRecovery(from: error) else { throw error }
+                try? manager.removeItem(at: fragmented)
                 let parts = try HLSMP4Transmuxer.discontinuousParts(playlist: playlist.video, in: scratch,
                     operation: operation, progress: muxing)
                 guard !parts.isEmpty else { throw error }
@@ -77,31 +136,75 @@ enum OfflineVideoConversionError: LocalizedError {
         defer { operation.progress.cancellationHandler = nil }
         let media = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         try check(operation)
+        muxing.completedUnitCount = muxing.totalUnitCount
         let output = scratch.appendingPathComponent("output.mp4")
         let asset: AVAsset
         let info: HLSMP4Transmuxer.Info
+        let playableFallback: URL?
+        var timingNeedsReview = false
         var videoComposition: AVVideoComposition?
+        var preferFragments = false
         switch media {
         case .transportStream(let transportInfo):
+            onPhase(.writing)
             asset = AVURLAsset(url: fragmented)
             info = transportInfo
+            playableFallback = fragmented
+            // A complete fragmented MP4 needs no second rewrite. AVFoundation
+            // can fail late while rewriting multi-gigabyte TS exports.
+            let stagedBytes = (try? fragmented.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            preferFragments = stagedBytes >= Int(Int32.max)
         case .fragmented(let source):
-            (asset, info) = try await prepareFragmentedMedia(source)
+            onPhase(.writing)
+            (asset, info, timingNeedsReview) = try await prepareFragmentedMedia(source, keepPlayableCopy: keepPlayableCopy)
+            playableFallback = source.audio == nil ? source.video.url : nil
         case .discontinuous(let clips):
+            onPhase(.encoding)
             (asset, videoComposition, info) = try await prepareDiscontinuousMedia(clips)
+            playableFallback = nil
         }
-        try await flatten(asset, to: output, operation: operation, progress: finishing, videoComposition: videoComposition)
-        try await validate(output, info: info)
+        let candidate: URL
+        let needsReview: Bool
+        if preferFragments { onPhase(.validating) }
+        if preferFragments, let playableFallback,
+           let reviewed = try? await validate(playableFallback, info: info, keepPlayableCopy: false, needsReview: false, probeFrames: true) {
+            candidate = playableFallback
+            needsReview = reviewed
+        } else {
+            try check(operation)
+            if preferFragments { onPhase(.writing) }
+            do {
+                try await flatten(asset, to: output, operation: operation, progress: finishing,
+                                  videoComposition: videoComposition)
+                onPhase(.validating)
+                needsReview = try await validate(output, info: info, keepPlayableCopy: keepPlayableCopy,
+                                                 needsReview: timingNeedsReview, probeFrames: videoComposition != nil)
+                candidate = output
+            } catch {
+                try check(operation)
+                guard let playableFallback else { throw error }
+                let failure = error as NSError
+                logger.error("MP4 finalization failed, checking the fragmented copy: \(failure.domain, privacy: .public) \(failure.code, privacy: .public)")
+                onPhase(.validating)
+                needsReview = try await validate(playableFallback, info: info, keepPlayableCopy: keepPlayableCopy,
+                                                 needsReview: timingNeedsReview, probeFrames: true)
+                candidate = playableFallback
+            }
+        }
+        finishing.completedUnitCount = 950
         try check(operation)
+        onPhase(.saving)
+        guard manager.fileExists(atPath: source.path) else { throw CocoaError(.fileNoSuchFile) }
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         let reserved = directory.standardizedFileURL == DownloadManagerService.downloadsDirectory.standardizedFileURL
             ? Set(DownloadManagerService.shared.downloads.filter { [.inProgress, .paused].contains($0.status) }.map(\.fileName)) : []
-        let name = preferredFilename.map { ($0 as NSString).deletingPathExtension + ".mp4" }
-            ?? source.deletingPathExtension().lastPathComponent + ".mp4"
+        let stem = preferredFilename.map { ($0 as NSString).deletingPathExtension }
+            ?? source.deletingPathExtension().lastPathComponent
+        let name = needsReview ? "[\(ToolText.text("video_export_review"))] \(stem).mp4" : stem + ".mp4"
         let target = FileSafety.availableURL(name: name, directory: directory, excluding: reserved)
-        try manager.moveItem(at: output, to: target)
+        try manager.moveItem(at: candidate, to: target)
         finishing.completedUnitCount = 1000
-        return target
+        return ExportedVideo(url: target, needsReview: needsReview)
     }
 
     private struct ExportHandle: @unchecked Sendable { let session: AVAssetExportSession }
@@ -111,23 +214,30 @@ enum OfflineVideoConversionError: LocalizedError {
         case discontinuous([HLSMP4Transmuxer.Clip])
     }
 
-    private static func prepareFragmentedMedia(_ source: LocalHLSExport.FragmentedMedia) async throws -> (AVAsset, HLSMP4Transmuxer.Info) {
+    private static func prepareFragmentedMedia(_ source: LocalHLSExport.FragmentedMedia,
+                                                keepPlayableCopy: Bool) async throws -> (AVAsset, HLSMP4Transmuxer.Info, Bool) {
         let main = AVURLAsset(url: source.video.url)
         let videoTracks = try await main.loadTracks(withMediaType: .video)
         let embeddedAudio = try await main.loadTracks(withMediaType: .audio)
-        guard videoTracks.count == 1, let video = videoTracks.first, embeddedAudio.count <= 1,
-              let videoRange = try await checkedRange(video, duration: source.video.duration) else {
+        guard videoTracks.count == 1, let video = videoTracks.first, embeddedAudio.count <= 1 else {
             throw OfflineVideoConversionError.failed
         }
+        let videoRange = try await video.load(.timeRange)
+        let videoDurationMatches = matchesDuration(videoRange, duration: source.video.duration)
+        guard videoRange.duration.seconds.isFinite, videoRange.duration.seconds > 0,
+              videoDurationMatches || keepPlayableCopy else { throw OfflineVideoConversionError.failed }
         guard let alternate = source.audio else {
-            return (main, .init(duration: source.video.duration, audio: !embeddedAudio.isEmpty))
+            return (main, .init(duration: source.video.duration, audio: !embeddedAudio.isEmpty), !videoDurationMatches)
         }
         let audioAsset = AVURLAsset(url: alternate.url)
         let audioTracks = try await audioAsset.loadTracks(withMediaType: .audio)
-        guard audioTracks.count == 1, let audio = audioTracks.first,
-              let audioRange = try await checkedRange(audio, duration: alternate.duration) else {
+        guard audioTracks.count == 1, let audio = audioTracks.first else {
             throw OfflineVideoConversionError.failed
         }
+        let audioRange = try await audio.load(.timeRange)
+        let audioDurationMatches = matchesDuration(audioRange, duration: alternate.duration)
+        guard audioRange.duration.seconds.isFinite, audioRange.duration.seconds > 0,
+              audioDurationMatches || keepPlayableCopy else { throw OfflineVideoConversionError.failed }
         let composition = AVMutableComposition()
         guard let picture = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
               let sound = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
@@ -136,14 +246,18 @@ enum OfflineVideoConversionError: LocalizedError {
         try picture.insertTimeRange(videoRange, of: video, at: .zero)
         picture.preferredTransform = try await video.load(.preferredTransform)
         try sound.insertTimeRange(audioRange, of: audio, at: .zero)
-        return (composition, .init(duration: max(source.video.duration, alternate.duration), audio: true))
+        return (composition, .init(duration: max(source.video.duration, alternate.duration), audio: true),
+                !videoDurationMatches || !audioDurationMatches)
     }
 
     private static func checkedRange(_ track: AVAssetTrack, duration: Double) async throws -> CMTimeRange? {
         let range = try await track.load(.timeRange)
+        return matchesDuration(range, duration: duration) ? range : nil
+    }
+
+    private static func matchesDuration(_ range: CMTimeRange, duration: Double) -> Bool {
         let seconds = range.duration.seconds
-        guard seconds.isFinite, seconds > 0, abs(seconds - duration) <= max(0.5, duration * 0.0001) else { return nil }
-        return range
+        return seconds.isFinite && seconds > 0 && abs(seconds - duration) <= max(0.5, duration * 0.0001)
     }
 
     private static func prepareDiscontinuousMedia(_ clips: [HLSMP4Transmuxer.Clip]) async throws
@@ -217,17 +331,20 @@ enum OfflineVideoConversionError: LocalizedError {
     }
 
     private static func flatten(_ asset: AVAsset, to target: URL, operation: FileOperationProgress, progress: Progress,
-                                videoComposition: AVVideoComposition? = nil) async throws {
+                                videoComposition: AVVideoComposition?) async throws {
         let preset = videoComposition == nil ? AVAssetExportPresetPassthrough : AVAssetExportPresetHighestQuality
         guard try await asset.load(.isExportable), let session = AVAssetExportSession(asset: asset, presetName: preset),
               session.supportedFileTypes.contains(.mp4) else { throw OfflineVideoConversionError.failed }
-        session.outputURL = target; session.outputFileType = .mp4; session.shouldOptimizeForNetworkUse = true
+        session.outputURL = target
+        session.outputFileType = .mp4
+        session.shouldOptimizeForNetworkUse = false
         session.videoComposition = videoComposition
         let handle = ExportHandle(session: session)
         operation.progress.cancellationHandler = { handle.session.cancelExport() }
         let updates = Task {
             while !Task.isCancelled {
-                progress.completedUnitCount = Int64(min(950, max(0, session.progress * 950)))
+                let completed = Int64(min(950, max(0, session.progress * 950)))
+                progress.completedUnitCount = max(progress.completedUnitCount, completed)
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
             }
         }
@@ -250,17 +367,213 @@ enum OfflineVideoConversionError: LocalizedError {
         try Task.checkCancellation(); try operation.check()
     }
 
-    private static func validate(_ url: URL, info: HLSMP4Transmuxer.Info) async throws {
+    private static func validate(_ url: URL, info: HLSMP4Transmuxer.Info,
+                                 keepPlayableCopy: Bool, needsReview: Bool, probeFrames: Bool = false) async throws -> Bool {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
         let video = try await asset.loadTracks(withMediaType: .video), audio = try await asset.loadTracks(withMediaType: .audio)
         let tolerance = max(0.5, info.duration * 0.0001)
         // Transport timestamps can include a short encoder tail beyond EXTINF.
-        guard try await asset.load(.isPlayable), duration.isFinite, duration > 0,
-              duration >= info.duration - tolerance, duration <= info.duration + max(1, tolerance), video.count == 1,
-              audio.count == (info.audio ? 1 : 0) else { throw OfflineVideoConversionError.failed }
+        let playable = try await asset.load(.isPlayable)
+        let matchesSource = duration >= info.duration - tolerance && duration <= info.duration + max(1, tolerance)
+            && audio.count == (info.audio ? 1 : 0)
+        guard playable, duration.isFinite, duration > 0, video.count == 1,
+              matchesSource || keepPlayableCopy else {
+            logger.error("MP4 validation: expected \(info.duration, privacy: .public)s, got \(duration, privacy: .public)s, playable \(playable, privacy: .public), video \(video.count, privacy: .public), audio \(audio.count, privacy: .public)")
+            throw OfflineVideoConversionError.failed
+        }
         for track in video + audio {
             guard !(try await track.load(.formatDescriptions)).isEmpty else { throw OfflineVideoConversionError.failed }
+        }
+        let requiresReview = !matchesSource || needsReview
+        guard requiresReview || probeFrames else { return false }
+        let pictures = AVAssetImageGenerator(asset: asset)
+        pictures.maximumSize = CGSize(width: 320, height: 320)
+        let videoRange = try await video[0].load(.timeRange)
+        let videoStart = videoRange.start.seconds, videoDuration = videoRange.duration.seconds
+        guard videoStart.isFinite, videoDuration.isFinite, videoDuration > 0 else { throw OfflineVideoConversionError.failed }
+        for portion in [0.05, 0.5, 0.95] {
+            try Task.checkCancellation()
+            let time = CMTime(seconds: videoStart + videoDuration * portion, preferredTimescale: 600)
+            let frame = try await pictures.image(at: time)
+            guard frame.image.width > 0, frame.image.height > 0 else { throw OfflineVideoConversionError.failed }
+        }
+        if requiresReview {
+            logger.notice("Keeping a playable MP4 for review: expected \(info.duration, privacy: .public)s, got \(duration, privacy: .public)s, audio tracks \(audio.count, privacy: .public)")
+        }
+        return requiresReview
+    }
+}
+
+/// Exports outlive the Files and Downloads views. Limit concurrent I/O and
+/// register each request with the background service when it starts.
+@MainActor final class OfflineVideoExportQueue: ObservableObject {
+    static let shared = OfflineVideoExportQueue()
+
+    enum Destination {
+        case folder(URL)
+        case download(BrowserDownloadItem)
+        case deferredDownload(BrowserDownloadItem)
+    }
+
+    enum Status {
+        case queued
+        case exporting(OfflineVideoConversionService.Phase, FileOperationProgress)
+        case savedWithWarning
+        case failed(String)
+    }
+
+    private struct Request {
+        let operation: FileOperationProgress
+        let start: AsyncStream<Void>.Continuation
+    }
+
+    @Published private var statuses: [String: Status] = [:]
+    private var requests: [String: Request] = [:]
+    private var waiting: [String] = []
+    private var running: Set<String> = []
+    private var deferredDownloadID: UUID?
+    let didSave = PassthroughSubject<URL, Never>()
+
+    var hasPendingExports: Bool { !requests.isEmpty }
+
+    func status(for source: URL) -> Status? {
+        statuses[source.standardizedFileURL.path]
+    }
+
+    func isExporting(_ source: URL) -> Bool {
+        requests[source.standardizedFileURL.path] != nil
+    }
+
+    func containsExport(in urls: [URL]) -> Bool {
+        requests.keys.contains { LibraryFileActions.contains(URL(fileURLWithPath: $0), in: urls) }
+    }
+
+    func cancel(_ source: URL) {
+        requests[source.standardizedFileURL.path]?.operation.progress.cancel()
+    }
+
+    func cancelAll() {
+        for request in requests.values { request.operation.progress.cancel() }
+    }
+
+    func resumeDeferredDownloads() {
+        guard UIApplication.shared.applicationState == .active, deferredDownloadID == nil else { return }
+        let playing = MediaSession.shared.url
+        guard let next = DownloadManagerService.shared.downloads.last(where: { item in
+            item.status == .finished && item.pendingForegroundMP4 == true
+                && OfflineVideoConversionService.supports(item.localURL) && !isExporting(item.localURL)
+                && !(playing.map { LibraryFileActions.contains($0, in: [item.localURL]) } ?? false)
+        }) else { return }
+        enqueue(next.localURL, to: .deferredDownload(next))
+    }
+
+    func enqueue(_ source: URL, to destination: Destination) {
+        let path = source.standardizedFileURL.path
+        guard !isExporting(source), OfflineVideoConversionService.supports(source) else { return }
+        let deferred: BrowserDownloadItem?
+        if case .deferredDownload(let item) = destination {
+            guard deferredDownloadID == nil else { return }
+            deferred = item
+            deferredDownloadID = item.id
+        } else {
+            deferred = nil
+        }
+        let operation = FileOperationProgress()
+        let (stream, start) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        operation.progress.cancellationHandler = { start.finish() }
+        requests[path] = Request(operation: operation, start: start)
+        waiting.append(path)
+        statuses[path] = .queued
+        startWaiting()
+
+        Task {
+            let manager = DownloadManagerService.shared
+            var resumeNextDownload = false
+            do {
+                for await _ in stream { break }
+                try operation.check()
+                if deferred != nil, UIApplication.shared.applicationState != .active {
+                    throw MediaExportBackgroundError.interrupted
+                }
+                let output = try await MediaExportBackgroundService.shared.perform(progress: operation.progress) { () async throws -> OfflineVideoConversionService.ExportedVideo? in
+                    let directory: URL
+                    switch destination {
+                    case .folder(let folder): directory = folder
+                    case .download, .deferredDownload:
+                        directory = FileManager.default.temporaryDirectory
+                            .appendingPathComponent("SouloMP4Export-\(UUID())", isDirectory: true)
+                    }
+                    defer {
+                        switch destination {
+                        case .folder: break
+                        case .download, .deferredDownload:
+                            Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: directory) }
+                        }
+                    }
+                    let exported = try await OfflineVideoConversionService.exportNativeMP4(
+                        from: source, into: directory, transcoding: deferred == nil ? .manual : .detectedFormatChanges,
+                        keepPlayableCopy: deferred == nil, operation: operation
+                    ) { phase in
+                        self.statuses[path] = .exporting(phase, operation)
+                    }
+                    try operation.check()
+                    if let deferred {
+                        guard let committed = try manager.adoptDeferredMP4(from: exported.url, original: deferred) else { return nil }
+                        return OfflineVideoConversionService.ExportedVideo(url: committed, needsReview: false)
+                    }
+                    var result = exported
+                    if case .download(let original) = destination {
+                        guard manager.downloads.contains(where: {
+                            $0.id == original.id && $0.localURL.standardizedFileURL.path == path
+                        }) else { throw ReadingToolError.canceled }
+                        let adopted = try manager.addConvertedVideo(from: exported.url, original: original,
+                                                                    keepExportedName: exported.needsReview)
+                        result = OfflineVideoConversionService.ExportedVideo(url: adopted.localURL, needsReview: exported.needsReview)
+                    }
+                    if !exported.needsReview, let original = manager.downloads.first(where: {
+                        $0.pendingForegroundMP4 == true && $0.localURL.standardizedFileURL.path == path
+                    }) { manager.clearPendingMP4(for: original) }
+                    return result
+                }
+                statuses[path] = output?.needsReview == true ? .savedWithWarning : nil
+                if let output { didSave.send(output.url) }
+                resumeNextDownload = true
+            } catch ReadingToolError.canceled {
+                if let deferred { manager.clearPendingMP4(for: deferred) }
+                statuses[path] = nil
+            } catch is CancellationError {
+                if let deferred { manager.clearPendingMP4(for: deferred) }
+                statuses[path] = nil
+            } catch MediaExportBackgroundError.interrupted where deferred != nil {
+                statuses[path] = nil
+            } catch {
+                if let deferred { manager.clearPendingMP4(for: deferred) }
+                let failure = error as NSError
+                var message = failure.localizedDescription
+                if let reason = failure.localizedFailureReason, reason != message {
+                    message += "\n" + reason
+                }
+                statuses[path] = .failed(message)
+                resumeNextDownload = true
+            }
+            requests[path] = nil
+            waiting.removeAll { $0 == path }
+            running.remove(path)
+            if deferred != nil { deferredDownloadID = nil }
+            startWaiting()
+            if resumeNextDownload { resumeDeferredDownloads() }
+        }
+    }
+
+    private func startWaiting() {
+        while running.count < 2, !waiting.isEmpty {
+            let path = waiting.removeFirst()
+            guard let request = requests[path], !request.operation.progress.isCancelled else { continue }
+            running.insert(path)
+            statuses[path] = .exporting(.preparing, request.operation)
+            request.start.yield(())
+            request.start.finish()
         }
     }
 }
@@ -350,7 +663,6 @@ private enum LocalHLSExport {
             }
             progress.completedUnitCount += 1
         }
-        try output.synchronize()
         return Track(url: url, duration: rendition.duration)
     }
 
@@ -393,7 +705,9 @@ private final class HLSMP4Transmuxer {
             guard let context, let bytes else { return false }
             let output = Unmanaged<Output>.fromOpaque(context).takeUnretainedValue()
             do {
-                try output.file.write(contentsOf: Data(bytes: bytes, count: count))
+                // The QuickJS buffer remains valid for the synchronous write.
+                let fragment = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes), count: count, deallocator: .none)
+                try output.file.write(contentsOf: fragment)
                 output.written += count
                 return true
             } catch {
@@ -431,6 +745,8 @@ private final class HLSMP4Transmuxer {
             // Read box types directly as FourCC integers.
             var mvhd = 0x6d766864, tkhd = 0x746b6864, mdhd = 0x6d646864, mfhd = 0x6d666864;
             var moov = 0x6d6f6f76, trak = 0x7472616b, mdia = 0x6d646961, moof = 0x6d6f6f66;
+            var mdat = 0x6d646174, traf = 0x74726166, tfhd = 0x74666864, tfdt = 0x74666474;
+            var trun = 0x7472756e, sdtp = 0x73647470, souloPreviousVideo = null;
             function souloNormalize(bytes, initialization) {
                 var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
                 function boxes(start, end) {
@@ -457,12 +773,127 @@ private final class HLSMP4Transmuxer {
                 boxes(0, bytes.byteLength);
                 return bytes;
             }
+            function souloChild(view, parent, end, type) {
+                for (var offset = parent + 8; offset + 8 <= end;) {
+                    var size = view.getUint32(offset);
+                    if (size < 8 || offset + size > end) break;
+                    if (view.getUint32(offset + 4) === type) return offset;
+                    offset += size;
+                }
+                return -1;
+            }
+            function souloVideoFragment(bytes) {
+                var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                var moofSize = view.getUint32(0);
+                if (moofSize + 8 > bytes.length || view.getUint32(moofSize + 4) !== mdat) return bytes;
+                var track = souloChild(view, 0, moofSize, traf);
+                if (track < 0 || track + view.getUint32(track) !== moofSize) return bytes;
+                var id = souloChild(view, track, moofSize, tfhd);
+                var time = souloChild(view, track, moofSize, tfdt);
+                var run = souloChild(view, track, moofSize, trun);
+                var dependencies = souloChild(view, track, moofSize, sdtp);
+                // mux.js emits a single run of H.264 samples with explicit
+                // duration, size, flags and composition offset, plus sdtp.
+                if (id < 0 || time < 0 || run < 0 || dependencies < 0 ||
+                    view.getUint32(id) < 16 || view.getUint32(time) !== 20 ||
+                    view.getUint8(time + 8) !== 1 || view.getUint32(run) < 20 ||
+                    view.getUint32(run + 8) !== 0xf01) return bytes;
+                var count = view.getUint32(run + 12);
+                if (!count || view.getUint32(run) !== 20 + count * 16 ||
+                    view.getUint32(dependencies) !== 12 + count ||
+                    dependencies !== run + view.getUint32(run) || dependencies + 12 + count !== moofSize ||
+                    view.getInt32(run + 16) !== moofSize + 8) return bytes;
+                var start = view.getUint32(time + 12) * 0x100000000 + view.getUint32(time + 16);
+                var trackID = view.getUint32(id + 12), entries = run + 20, payload = moofSize + 8;
+                var cursor = payload;
+                var dts = start;
+                for (var index = 0; index < count; index++) {
+                    var entry = entries + index * 16;
+                    var duration = view.getUint32(entry);
+                    var size = view.getUint32(entry + 4);
+                    if (!duration || !size || cursor + size > bytes.length || !Number.isSafeInteger(dts + duration)) return bytes;
+                    dts += duration;
+                    cursor += size;
+                }
+                if (cursor !== bytes.length) return bytes;
+                var previous = souloPreviousVideo;
+                souloPreviousVideo = { track: trackID, start: start, end: dts, entries: entries, payload: payload, view: view, bytes: bytes };
+                if (!previous || previous.track !== trackID || start < previous.start ||
+                    start >= previous.end || dts <= previous.end) return bytes;
+                var oldTime = previous.start, oldEntry = previous.entries, oldPayload = previous.payload;
+                while (oldTime < start) {
+                    oldTime += previous.view.getUint32(oldEntry);
+                    oldPayload += previous.view.getUint32(oldEntry + 4);
+                    oldEntry += 16;
+                }
+                if (oldTime !== start) return bytes;
+                var dropped = 0;
+                var payloadStart = payload;
+                // Some HLS packagers repeat the last GOP across segments.
+                // Remove only samples with identical timing and compressed bytes.
+                while (oldTime < previous.end) {
+                    var nextEntry = entries + dropped * 16;
+                    var sampleSize = view.getUint32(nextEntry + 4);
+                    for (var field = 0; field < 16; field += 4) {
+                        if (view.getUint32(nextEntry + field) !== previous.view.getUint32(oldEntry + field)) return bytes;
+                    }
+                    for (var byte = 0; byte < sampleSize; byte++) {
+                        if (bytes[payloadStart + byte] !== previous.bytes[oldPayload + byte]) return bytes;
+                    }
+                    oldTime += view.getUint32(nextEntry);
+                    payloadStart += sampleSize;
+                    oldPayload += sampleSize;
+                    oldEntry += 16;
+                    dropped++;
+                }
+                var removedHeaders = dropped * 17;
+                var result = new Uint8Array(moofSize - removedHeaders + 8 + bytes.length - payloadStart);
+                var output = new DataView(result.buffer);
+                result.set(bytes.subarray(0, entries), 0);
+                result.set(bytes.subarray(entries + dropped * 16, dependencies), entries);
+                var newDependencies = dependencies - dropped * 16;
+                result.set(bytes.subarray(dependencies, dependencies + 12), newDependencies);
+                result.set(bytes.subarray(dependencies + 12 + dropped, moofSize + 8), newDependencies + 12);
+                var newMoofSize = moofSize - removedHeaders;
+                result.set(bytes.subarray(payloadStart), newMoofSize + 8);
+                output.setUint32(0, newMoofSize);
+                output.setUint32(track, view.getUint32(track) - removedHeaders);
+                output.setUint32(run, view.getUint32(run) - dropped * 16);
+                output.setUint32(run + 12, count - dropped);
+                output.setInt32(run + 16, newMoofSize + 8);
+                output.setUint32(time + 12, Math.floor(previous.end / 0x100000000));
+                output.setUint32(time + 16, previous.end % 0x100000000);
+                output.setUint32(newDependencies, view.getUint32(dependencies) - dropped);
+                output.setUint32(newMoofSize, result.length - newMoofSize);
+                return result;
+            }
+            function souloWriteFragments(bytes) {
+                var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                var writtenUntil = 0;
+                for (var offset = 0; offset < bytes.length;) {
+                    var data = offset + view.getUint32(offset);
+                    if (view.getUint32(offset + 4) !== moof || data + 8 > bytes.length || view.getUint32(data + 4) !== mdat)
+                        throw new Error('Invalid fragment pair');
+                    var size = view.getUint32(data);
+                    if (size < 8 || data + size > bytes.length) throw new Error('Invalid fragment data');
+                    var end = data + size;
+                    var fragment = bytes.subarray(offset, end);
+                    var video = souloVideoFragment(fragment);
+                    if (video !== fragment) {
+                        if (offset > writtenUntil) souloWrite(bytes.subarray(writtenUntil, offset));
+                        souloWrite(video);
+                        writtenUntil = end;
+                    }
+                    offset = end;
+                }
+                if (writtenUntil < bytes.length) souloWrite(bytes.subarray(writtenUntil));
+            }
             souloMux.on('data', function(segment) {
                 var format = JSON.stringify(segment.info);
-                if (souloFormat !== null && format !== souloFormat) throw new Error('Format changed');
+                if (souloFormat !== null && format !== souloFormat) souloRejectFormatChange();
                 souloFormat = format;
                 if (souloFirst) { souloWrite(souloNormalize(segment.initSegment, true)); souloFirst = false; }
-                souloWrite(souloNormalize(segment.data, false));
+                souloWriteFragments(souloNormalize(segment.data, false));
             });
             """
 
@@ -544,7 +975,6 @@ private final class HLSMP4Transmuxer {
             progress.completedUnitCount = Int64(index)
         }
         guard elapsed.isFinite, elapsed > 0, mux.output.written > 0, mux.formats.hasVideo else { throw OfflineVideoConversionError.failed }
-        try mux.output.file.synchronize()
         return Info(duration: elapsed, audio: mux.formats.hasAudio)
     }
 
@@ -573,9 +1003,10 @@ private final class HLSMP4Transmuxer {
             guard status == kCCSuccess else { throw OfflineVideoConversionError.failed }
         }
         defer { if let cryptor { CCCryptorRelease(cryptor) } }
-        let capacity = 64 * 1024 + kCCBlockSizeAES128
-        var buffer = [UInt8](repeating: 0, count: capacity)
-        while let chunk = try input.read(upToCount: 64 * 1024), !chunk.isEmpty {
+        let chunkSize = 188 * 1_392 // Approximately 256 KiB, aligned to transport packets.
+        let capacity = chunkSize + kCCBlockSizeAES128
+        var buffer = cryptor == nil ? [] : [UInt8](repeating: 0, count: capacity)
+        while let chunk = try input.read(upToCount: chunkSize), !chunk.isEmpty {
             try Task.checkCancellation(); try operation.check()
             if let cryptor {
                 var count = 0
@@ -605,7 +1036,10 @@ private final class HLSMP4Transmuxer {
     }
 
     private func check(_ succeeded: Bool) throws {
-        guard succeeded else { throw output.failure ?? OfflineVideoConversionError.failed }
+        guard !succeeded else { return }
+        if let failure = output.failure { throw failure }
+        if soulo_hls_mux_format_changed(engine) { throw OfflineVideoConversionError.requiresTranscoding }
+        throw OfflineVideoConversionError.failed
     }
 }
 
@@ -617,9 +1051,8 @@ struct MPEGTSExportFormats {
     private(set) var hasVideo = false, hasAudio = false
 
     mutating func append(_ data: Data) throws {
-        remainder.append(data)
-        let count = remainder.count / 188
-        let buffer = remainder
+        let buffer = remainder.isEmpty ? data : remainder + data
+        let count = buffer.count / 188
         try buffer.withUnsafeBytes { raw in
             let bytes = raw.bindMemory(to: UInt8.self)
             for packet in 0..<count {

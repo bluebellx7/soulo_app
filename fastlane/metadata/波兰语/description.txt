@@ -16,6 +16,7 @@ Korzystaj z wielu kart, wyszukiwania głosowego, historii i grup serwisów. Zmie
 • Reklamy i prywatność: filtruj reklamy, subskrybuj zewnętrzne reguły i ręcznie wskazuj reklamy do ukrycia. Zarządzaj filtrami i ochroną przed śledzeniem dla witryn. Tryb prywatny nie zapisuje historii.
 • Audio i wideo: prędkość, powtarzanie, pływający miniodtwarzacz, obraz w obrazie, odtwarzanie w tle i AirPlay. Zapisuj klatki, odbijaj obraz i przytrzymuj, aby chwilowo przyspieszyć.
 • Pliki: wykrywaj obrazy, audio, filmy i dokumenty na stronach oraz zapisuj wiele obrazów naraz. Lista lub siatka okładek, zmiana nazw, import ze Zdjęć i przesyłanie przez Wi-Fi.
+• Transfer przez Wi-Fi: przesyłaj pliki i foldery z przeglądarki komputera w tej samej sieci, pobieraj wybrane elementy jako ZIP i przeglądaj zakładki oraz udostępnione zdjęcia.
 • Archiwa: rozpakowuj ZIP, RAR i 7z. Twórz ZIP i 7z z opcjonalnym hasłem.
 • Czytanie: TXT, PDF, EPUB oraz obsługiwane MOBI, AZW i AZW3 bez DRM. Dostosuj czcionkę, rozmiar, interlinię i tło. Książki z elastycznym układem obsługują wyświetlanie chińskiego uproszczonego i tradycyjnego. Tryb czytania wydobywa tekst artykułu i pozwala kontynuować na kolejnej stronie.
 • Skrypty i rozszerzenia: importuj, edytuj i uruchamiaj skrypty JavaScript. Zgodne WebExtensions wymagają iOS 18.4 lub nowszego; zakres obsługi zależy od rozszerzenia.

@@ -14,5 +14,6 @@ SouloHLSMux *soulo_hls_mux_create(const char *library, size_t library_length,
                                  SouloHLSMuxWrite writer, void *context);
 bool soulo_hls_mux_push(SouloHLSMux *mux, const uint8_t *bytes, size_t count);
 bool soulo_hls_mux_flush(SouloHLSMux *mux);
+bool soulo_hls_mux_format_changed(const SouloHLSMux *mux);
 bool soulo_hls_mux_set_decode_time(SouloHLSMux *mux, double ticks);
 void soulo_hls_mux_destroy(SouloHLSMux *mux);

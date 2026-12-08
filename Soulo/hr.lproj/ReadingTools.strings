@@ -50,8 +50,13 @@
 "media_unavailable" = "Nije moguće reproducirati ovaj medij. Provjerite vezu, prijavu i format medija.";
 "media_rate_unavailable" = "Ovaj medij podržava reprodukciju do 2× na ovom uređaju.";
 "wifi_transfer" = "Wi-Fi prijenos";
-"wifi_hint" = "Povežite svoje računalo na isti Wi-Fi i otvorite donju adresu. Držite ovu stranicu otvorenom. Sesija istječe nakon 15 minuta.";
-"pairing_code" = "Kod za uparivanje · vrijedi za ovu sesiju";
+"wifi_hint" = "Povežite svoje računalo na isti Wi-Fi i otvorite donju adresu.";
+"wifi_session_duration" = "Trajanje sesije";
+"pairing_code" = "Kod za uparivanje";
+"wifi_random_pairing_code" = "Svaki put nasumičan kod";
+"wifi_share_album" = "Podijeli fotografije";
+"wifi_share_entire_library" = "Podijeli cijelu fototeku";
+"wifi_share_library_hint" = "Uređaji na istoj Wi-Fi mreži mogu preko adrese prijenosa pregledati odobrene fotografije i videozapise.";
 "start_transfer" = "Započni prijenos";
 "wifi_required" = "Prvo se povežite s Wi-Fi.";
 "transfer_expired" = "Sjednica je istekla. Počnite ponovo da biste dobili novi kod.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Naziv mape";
 "favorites_parent" = "Natrag na nadređenu mapu";
 "favorites_remove_folder" = "Izbrisati mapu?";
-"favorites_remove_note" = "Oznake i podmape bit će premještene u nadređenu mapu. Nijedna oznaka neće biti izbrisana.";
+"favorites_remove_note" = "Premjestite knjižne oznake i podmape jednu razinu više ili ih izbrišite zajedno s ovom mapom.";
+"favorites_keep_contents" = "Zadrži sadržaj";
+"favorites_delete_contents" = "Izbriši sa sadržajem";
 "favorites_empty" = "Spremite stranicu, izradite mapu ili uvezite oznake iz gornjeg izbornika.";
 "favorites_format" = "Uvezite datoteku oznaka HTML koju su izvezli Chrome, Edge ili neki drugi preglednik. Struktura mapa je sačuvana. Izvozi koriste isti HTML format.";
 "favorites_processing" = "Organiziranje oznaka…";
@@ -435,6 +442,7 @@
 "media_player_system" = "sustav";
 "media_airplay_mirroring_hint" = "Ovaj se format ne može poslati izravno sa playerom sustava. Otvorite Control Center, odaberite Screen Mirroring, zatim odaberite svoj TV ili Mac.";
 "userscript_check_updates" = "Provjerite ažuriranja";
+"extensions_auto_update" = "Automatski ažuriraj proširenja";
 "userscript_update_no_url" = "Nije navedena adresa ažuriranja. Uvezite noviju datoteku skripte da biste je ažurirali.";
 "userscript_update_manual_hint" = "Otvaranje instaliranih provjerava do 4 skripte po posjetu, svaku jednom u 24 sata. Pauzira u privatnom načinu, štednji energije ili pri visokoj temperaturi. Ažuriranja treba pregledati.";
 "userscript_update_latest" = "Ažurno";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Izvezi MP4";
 "video_export_failed" = "Ovaj videozapis nije moguće izvesti kao MP4. Izvorna datoteka je sačuvana.";
+"video_export_converting" = "Pretvaranje videa";
+"video_export_encoding" = "Kodiranje videa";
+"video_export_writing" = "Zapis MP4 datoteke";
+"video_export_busy" = "Videozapis se izvozi. Najprije otkažite izvoz.";
+"video_export_review" = "Za provjeru";
+"video_export_playable_copy" = "Spremljena je kopija za reprodukciju. Provjerite trajanje i zvuk.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Geste s dva prsta";
 "gesture_hint" = "Pomičite dva prsta zajedno u stranu. Uputa prati prste; vratite ih za odustajanje. Navigacija jednim prstom i zumiranje štipanjem i dalje rade.";
 "gesture_swipe_right" = "Prijeđi udesno";
+"gesture_address_bar_swipe_up" = "Prijeđite prstom prema gore s adresne trake";
 "gesture_swipe_left" = "Prijeđi ulijevo";
 "gesture_show_toolbar" = "Prikaži alatnu traku";
 "gesture_quick_menu" = "Brzi izbornik";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Mutno staklo";
 "wallpaper_blur_amount" = "Jačina zamućenja";
+"wallpaper_grain_amount" = "Jačina zrnatosti";
 
 "home_quick_search_guide" = "Unesite ključnu riječ na početnom zaslonu, odaberite platformu i dodirnite Pretraži na tipkovnici.";
 "auto_hide_platform_bar_hint" = "Traka se skriva na web-mjestima koja nisu na popisu „Ne skrivaj na” i ponovno se prikazuje na mjestima s popisa.";

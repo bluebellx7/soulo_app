@@ -15,7 +15,8 @@ Gardez vos pages dans plusieurs onglets et utilisez la recherche vocale, l’his
 • Recherche : ajoutez des plateformes, classez-les en groupes et réorganisez-les. Sélectionnez du texte pour le rechercher dans un nouvel onglet Soulo.
 • Publicité et confidentialité : filtrage publicitaire, abonnements à des règles tierces et masquage manuel des publicités. Gérez le filtrage et la protection contre le suivi par site. La navigation privée ne conserve pas l’historique.
 • Audio et vidéo : vitesse réglable, lecture en boucle, mini-lecteur flottant, image dans l’image, lecture en arrière-plan et AirPlay. Capturez une image vidéo, activez le miroir ou accélérez temporairement par un appui prolongé.
-• Fichiers : détectez images, sons, vidéos et documents sur les pages. Enregistrez plusieurs images à la fois. Affichez vos fichiers en liste ou en grille de couvertures, renommez-les, importez depuis Photos et transférez par Wi-Fi.
+• Fichiers : détectez médias et documents, enregistrez les images par lots, renommez et importez depuis Photos. Affichage en liste ou grille.
+• Transfert Wi-Fi : envoyez des fichiers et dossiers depuis le navigateur d’un ordinateur et téléchargez une sélection en ZIP.
 • Archives : extraction ZIP, RAR et 7z ; création d’archives ZIP et 7z avec protection par mot de passe en option.
 • Lecture : TXT, PDF, EPUB et livres MOBI, AZW et AZW3 sans DRM compatibles. Réglez police, taille, interligne et fond. Les livres à mise en page adaptable permettent l’affichage en chinois simplifié ou traditionnel. Le mode lecture extrait les articles et permet de poursuivre à la page suivante.
 • Scripts et extensions : importez, modifiez et exécutez des scripts JavaScript. Les WebExtensions compatibles nécessitent iOS 18.4 ou ultérieur ; leur prise en charge varie.

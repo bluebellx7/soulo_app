@@ -50,8 +50,13 @@
 "media_unavailable" = "Tätä mediaa ei voitu toistaa. Tarkista yhteys, kirjautuminen ja mediamuoto.";
 "media_rate_unavailable" = "Tämä media tukee jopa 2× toistoa tällä laitteella.";
 "wifi_transfer" = "Wi-Fi siirto";
-"wifi_hint" = "Liitä tietokoneesi samaan Wi-Fi ja avaa alla oleva osoite. Pidä tämä sivu auki. Istunto päättyy 15 minuutin kuluttua.";
-"pairing_code" = "Pariliitoskoodi · voimassa tässä istunnossa";
+"wifi_hint" = "Liitä tietokoneesi samaan Wi-Fi ja avaa alla oleva osoite.";
+"wifi_session_duration" = "Istunnon kesto";
+"pairing_code" = "Pariliitoskoodi";
+"wifi_random_pairing_code" = "Satunnainen koodi joka kerta";
+"wifi_share_album" = "Jaa kuvia";
+"wifi_share_entire_library" = "Jaa koko kuvakirjasto";
+"wifi_share_library_hint" = "Saman Wi-Fi-verkon laitteet voivat katsella sallittuja kuvia ja videoita siirto-osoitteella.";
 "start_transfer" = "Aloita siirto";
 "wifi_required" = "Yhdistä ensin Wi-Fi.";
 "transfer_expired" = "Istunto vanhentui. Aloita uudelleen saadaksesi uuden koodin.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Kansion nimi";
 "favorites_parent" = "Takaisin yläkansioon";
 "favorites_remove_folder" = "Poistetaanko kansio?";
-"favorites_remove_note" = "Kirjanmerkit ja alikansiot siirretään yläkansioon. Kirjanmerkkejä ei poisteta.";
+"favorites_remove_note" = "Siirrä kirjanmerkit ja alikansiot yhtä tasoa ylemmäs tai poista ne tämän kansion mukana.";
+"favorites_keep_contents" = "Säilytä sisältö";
+"favorites_delete_contents" = "Poista sisältöineen";
 "favorites_empty" = "Tallenna sivu, luo kansio tai tuo kirjanmerkkejä yllä olevasta valikosta.";
 "favorites_format" = "Tuo Chromen, Edgen tai muun selaimen viemä kirjanmerkkitiedosto HTML. Kansion rakenne säilyy. Vientit käyttävät samaa HTML-muotoa.";
 "favorites_processing" = "Järjestetään kirjanmerkkejä…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Järjestelmä";
 "media_airplay_mirroring_hint" = "Tätä muotoa ei voi lähettää suoraan järjestelmäsoittimen kanssa. Avaa Control Center, valitse Näytön peilaus ja valitse sitten TV tai Mac.";
 "userscript_check_updates" = "Tarkista päivitykset";
+"extensions_auto_update" = "Päivitä laajennukset automaattisesti";
 "userscript_update_no_url" = "Päivitysosoitetta ei ole annettu. Tuo uudempi komentosarjatiedosto päivittääksesi sen.";
 "userscript_update_manual_hint" = "Asennettujen avaaminen tarkistaa enintään 4 skriptiä, kunkin kerran 24 tunnissa. Tarkistukset taukoavat yksityisessä selauksessa, virransäästössä tai kuumana. Päivitykset on tarkistettava.";
 "userscript_update_latest" = "Ajantasainen";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Vie MP4";
 "video_export_failed" = "Videota ei voitu viedä MP4-muodossa. Alkuperäinen tiedosto säilytettiin.";
+"video_export_converting" = "Muunnetaan videota";
+"video_export_encoding" = "Koodataan videota";
+"video_export_writing" = "Kirjoitetaan MP4-tiedostoa";
+"video_export_busy" = "Videota viedään. Peruuta vienti ensin.";
+"video_export_review" = "Tarkistettava";
+"video_export_playable_copy" = "Toistettava kopio tallennettiin. Tarkista kesto ja ääni.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Kahden sormen eleet";
 "gesture_hint" = "Liikuta kahta sormea sivulle yhdessä. Vihje seuraa sormia; peruuta liikuttamalla takaisin. Yhden sormen navigointi ja nipistyszoomaus ovat yhä käytössä.";
 "gesture_swipe_right" = "Pyyhkäise oikealle";
+"gesture_address_bar_swipe_up" = "Pyyhkäise ylös osoitepalkista";
 "gesture_swipe_left" = "Pyyhkäise vasemmalle";
 "gesture_show_toolbar" = "Näytä työkalupalkki";
 "gesture_quick_menu" = "Pikavalikko";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Huurrelasi";
 "wallpaper_blur_amount" = "Sumennuksen voimakkuus";
+"wallpaper_grain_amount" = "Rakeisuuden voimakkuus";
 
 "home_quick_search_guide" = "Kirjoita aloitussivulla hakusana, valitse alusta ja napauta näppäimistön Hae-painiketta.";
 "auto_hide_platform_bar_hint" = "Palkki piilotetaan sivustoilla, jotka eivät ole luettelossa ”Älä piilota sivustoilla”, ja se näkyy taas luettelon sivustoilla.";

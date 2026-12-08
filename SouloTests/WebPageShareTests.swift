@@ -60,15 +60,48 @@ import WebKit
         } else { XCTAssertEqual(items.first as? URL, url) }
     }
 
-    func testUnavailablePreviewStillKeepsTheChosenURL() throws {
+    func testUnavailablePreviewStillKeepsTheChosenURL() async throws {
         let url = try XCTUnwrap(URL(string: "https://example.com/retained?q=1"))
         let model = WebPageSharePreviewModel(url: url, title: "Unavailable page", webView: nil, obscuredBottom: 64)
-        model.capture()
+        await model.captureWhilePageIsVisible()
         XCTAssertFalse(model.isCapturing)
         XCTAssertNil(model.image)
         XCTAssertNotNil(model.error)
         XCTAssertEqual(model.url, url)
         XCTAssertEqual(WebPageShareItems.link(url: model.url, title: model.title).count, 1)
+    }
+
+    func testBlankCaptureIsRejectedButSolidPageColorIsKept() {
+        let size = CGSize(width: 100, height: 100)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let bounds = CGRect(origin: .zero, size: size)
+        let empty = renderer.image { _ in }
+        let white = renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(bounds)
+        }
+        let colored = renderer.image { context in
+            UIColor.systemBlue.setFill()
+            context.fill(bounds)
+        }
+
+        XCTAssertFalse(WebPageCaptureService.containsPagePixels(empty))
+        XCTAssertFalse(WebPageCaptureService.containsPagePixels(white))
+        XCTAssertTrue(WebPageCaptureService.containsPagePixels(colored))
+    }
+
+    func testShareSnapshotTimesOutAndIgnoresALateCallback() async {
+        let web = DeferredSnapshotWebView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        do {
+            _ = try await WebPageCaptureService.captureViewport(web, configuration: WKSnapshotConfiguration(),
+                waitsForPageRendering: false, timeout: .milliseconds(20))
+            XCTFail("An unresponsive snapshot must finish with a timeout")
+        } catch WebPageCaptureError.timedOut {
+            XCTAssertNotNil(web.completeSnapshot)
+            web.completeSnapshot?(nil, nil)
+        } catch {
+            XCTFail("Unexpected snapshot error: \(error)")
+        }
     }
 
     func testSharingCapturesTheScrolledViewportWithoutScrollingOrToolbarArea() async throws {
@@ -92,11 +125,7 @@ import WebKit
         }
         _ = try await web.evaluateJavaScript("scrollTo(0,420);null")
         let model = WebPageSharePreviewModel(url: url, title: "Chosen visible area", webView: web, obscuredBottom: 64)
-        model.capture()
-        for _ in 0..<200 {
-            if !model.isCapturing { break }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await model.captureWhilePageIsVisible()
         XCTAssertNil(model.error)
         let image = try XCTUnwrap(model.image)
         XCTAssertEqual(image.size, CGSize(width: 390, height: 500))
@@ -108,6 +137,17 @@ import WebKit
         XCTAssertEqual(scrollY ?? 0, 420, accuracy: 1)
         let attachment = XCTAttachment(image: image); attachment.name = "Branded current scrolled viewport"
         attachment.lifetime = .keepAlways; add(attachment)
+
+        let obsolete = WebPageSharePreviewModel(url: url, title: "Reloaded page", webView: web, obscuredBottom: 64)
+        var documentChecks = 0
+        await obsolete.captureWhilePageIsVisible {
+            documentChecks += 1
+            return documentChecks == 1
+        }
+        XCTAssertEqual(documentChecks, 2)
+        XCTAssertNil(obsolete.image, "The URL can stay the same across a WebKit recovery")
+        XCTAssertNotNil(obsolete.error)
+        XCTAssertEqual(obsolete.url, url)
     }
 
     private func assertPixel(_ image: UIImage, x: CGFloat, y: CGFloat, red: UInt8, green: UInt8, blue: UInt8,
@@ -122,5 +162,14 @@ import WebKit
         for (actual, expected) in zip(bytes.prefix(3), [red, green, blue]) {
             XCTAssertLessThanOrEqual(abs(Int(actual) - Int(expected)), 5, file: file, line: line)
         }
+    }
+}
+
+private final class DeferredSnapshotWebView: WKWebView {
+    var completeSnapshot: (@MainActor (UIImage?, (any Error)?) -> Void)?
+
+    override func takeSnapshot(with snapshotConfiguration: WKSnapshotConfiguration?,
+                               completionHandler: @escaping @MainActor (UIImage?, (any Error)?) -> Void) {
+        completeSnapshot = completionHandler
     }
 }

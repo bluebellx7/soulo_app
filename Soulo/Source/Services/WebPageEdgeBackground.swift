@@ -17,19 +17,20 @@ struct WebPageEdgePalette: Equatable, Sendable {
 
     func forDisplay(gradients: Bool) -> Self {
         guard !gradients else { return self }
-        func dominant(_ colors: [WebPageEdgeColor]) -> WebPageEdgeColor {
-            // Prefer the repeated background color; a smooth gradient has no
-            // dominant region, so use its middle sample instead of mixing hues.
-            let middle = colors.count / 2
-            func count(_ color: WebPageEdgeColor) -> Int {
-                colors.filter { abs($0.red - color.red) < 0.08 && abs($0.green - color.green) < 0.08 && abs($0.blue - color.blue) < 0.08 }.count
-            }
-            return colors.indices.max {
-                let lhs = count(colors[$0]), rhs = count(colors[$1])
-                return lhs == rhs ? abs($0 - middle) > abs($1 - middle) : lhs < rhs
-            }.map { colors[$0] } ?? WebPageEdgeColor(red: 1, green: 1, blue: 1)
+        return Self(top: [Self.dominant(top)], bottom: [Self.dominant(bottom)])
+    }
+
+    static func dominant(_ colors: [WebPageEdgeColor]) -> WebPageEdgeColor {
+        // Prefer the repeated background color; a smooth gradient has no
+        // dominant region, so use its middle sample instead of mixing hues.
+        let middle = colors.count / 2
+        func count(_ color: WebPageEdgeColor) -> Int {
+            colors.filter { abs($0.red - color.red) < 0.08 && abs($0.green - color.green) < 0.08 && abs($0.blue - color.blue) < 0.08 }.count
         }
-        return Self(top: [dominant(top)], bottom: [dominant(bottom)])
+        return colors.indices.max {
+            let lhs = count(colors[$0]), rhs = count(colors[$1])
+            return lhs == rhs ? abs($0 - middle) > abs($1 - middle) : lhs < rhs
+        }.map { colors[$0] } ?? WebPageEdgeColor(red: 1, green: 1, blue: 1)
     }
 
     /// Ignore text/antialiasing outliers and retain three horizontal color stops.
@@ -55,7 +56,9 @@ struct WebPageEdgePalette: Equatable, Sendable {
                     histogram[key] = (old.count + 1, old.r + r, old.g + g, old.b + b)
                 }
             }
-            let dominant = histogram.sorted { $0.value.count == $1.value.count ? $0.key < $1.key : $0.value.count > $1.value.count }.first!.value
+            let dominant = histogram.min {
+                $0.value.count == $1.value.count ? $0.key < $1.key : $0.value.count > $1.value.count
+            }!.value
             let divisor = Double(dominant.count * 255)
             return WebPageEdgeColor(red: Double(dominant.r) / divisor, green: Double(dominant.g) / divisor, blue: Double(dominant.b) / divisor)
         }
@@ -128,33 +131,205 @@ final class WebPageEdgeSampler {
     }
     func capture(_ web: WKWebView) async -> WebPageEdgePalette? {
         let bounds = web.bounds
-        var inset = web.scrollView.adjustedContentInset
+        let scroll = web.scrollView
+        let inset = scroll.adjustedContentInset
+        // The browser's bottom content inset adds scroll range. It does not
+        // cover pixels or move the viewport edge that we want to sample.
+        var bottomInset = inset.bottom - scroll.contentInset.bottom
         if #available(iOS 26.0, *) {
             // WKWebView's obscured region can contain only the browser backdrop.
             // Sample the actual document edge immediately above that region.
             // https://developer.apple.com/documentation/webkit/wkwebview/obscuredcontentinsets
-            inset.bottom = max(inset.bottom, web.obscuredContentInsets.bottom)
+            bottomInset = max(bottomInset, web.obscuredContentInsets.bottom)
         }
-        let top = max(0, inset.top), bottom = min(bounds.height, bounds.height - max(0, inset.bottom))
+        let top = max(0, inset.top), bottom = bounds.height - max(0, bottomInset)
         guard bounds.width > 1, bottom - top > 24 else { return nil }
         let base = web.underPageBackgroundColor ?? web.backgroundColor ?? .systemBackground
         let height = min(12, (bottom - top) / 4)
         let topRect = CGRect(x: 0, y: top, width: bounds.width, height: height)
         let bottomRect = CGRect(x: 0, y: bottom - height, width: bounds.width, height: height)
-        func strip(_ rect: CGRect) async -> UIImage? {
-            let config = WKSnapshotConfiguration(); config.rect = rect; config.snapshotWidth = 144
-            return await withCheckedContinuation { continuation in
-                let reply = SnapshotReply(); reply.continuation = continuation
-                reply.timeout = Task { @MainActor in
-                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                    reply.finish(nil)
-                }
-                web.takeSnapshot(with: config) { image, _ in reply.finish(image) }
-            }
-        }
-        guard let first = await strip(topRect), !Task.isCancelled, let last = await strip(bottomRect), !Task.isCancelled,
-              let topColors = WebPageEdgePalette.edgeColors(first, base: base), let bottomColors = WebPageEdgePalette.edgeColors(last, base: base) else { return nil }
+        guard let topColors = await Self.captureStrip(topRect, in: web, base: base), !Task.isCancelled,
+              let bottomColors = await Self.captureStrip(bottomRect, in: web, base: base) else { return nil }
         return WebPageEdgePalette(top: topColors, bottom: bottomColors)
+    }
+
+    static func captureStrip(_ rect: CGRect, in web: WKWebView, base: UIColor) async -> [WebPageEdgeColor]? {
+        let config = WKSnapshotConfiguration()
+        config.rect = rect
+        config.snapshotWidth = 144
+        let image: UIImage? = await withCheckedContinuation { continuation in
+            let reply = SnapshotReply(); reply.continuation = continuation
+            reply.timeout = Task { @MainActor in
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                reply.finish(nil)
+            }
+            web.takeSnapshot(with: config) { image, _ in reply.finish(image) }
+        }
+        guard !Task.isCancelled, let image else { return nil }
+        return WebPageEdgePalette.edgeColors(image, base: base)
+    }
+}
+
+/// Fills the added scroll range and shares its color with the surface behind
+/// the browser toolbar when the bottom of the document is in view.
+@MainActor
+final class WebPageEndBackdrop {
+    private struct Geometry: Equatable {
+        let contentSize: CGSize
+        let viewportSize: CGSize
+        let zoomScale: CGFloat
+        let pageZoom: CGFloat
+
+        init(_ web: WKWebView) {
+            contentSize = web.scrollView.contentSize
+            viewportSize = web.bounds.size
+            zoomScale = web.scrollView.zoomScale
+            pageZoom = web.pageZoom
+        }
+    }
+
+    private let view = UIView()
+    private let onColorChange: (UIColor?) -> Void
+    private var pending: Task<Void, Never>?
+    private var sampledGeometry: Geometry?
+    private var sampledColor: UIColor?
+    private var visibleColor: UIColor?
+    private var colorPublicationScheduled = false
+
+    init(onColorChange: @escaping (UIColor?) -> Void) {
+        self.onColorChange = onColorChange
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+    }
+
+    func reset() {
+        hide()
+        sampledGeometry = nil
+        sampledColor = nil
+    }
+
+    func update(in web: WKWebView, spacing: CGFloat, canCapture: Bool) {
+        guard spacing > 0, web.isOpaque else {
+            hide()
+            return
+        }
+        let scroll = web.scrollView
+        let size = scroll.contentSize
+        let documentEnd = size.height - scroll.contentOffset.y
+        // Color the exposed scroll range whenever the end is in the viewport.
+        let visibleBottom = scroll.bounds.height
+        guard documentEnd < visibleBottom else {
+            if view.superview != nil { view.removeFromSuperview() }
+            // Keep the sampled backdrop on a short reverse scroll after the
+            // extra scroll range leaves the viewport.
+            if visibleColor != nil, documentEnd - visibleBottom > 2 * spacing {
+                // The next visit can pick up a changed footer even when the
+                // site repaints it without changing document size.
+                sampledGeometry = nil
+                updateVisibleColor(nil)
+            }
+            return
+        }
+        let frame = CGRect(x: 0, y: size.height, width: max(size.width, scroll.bounds.width),
+                           height: max(spacing, scroll.contentInset.bottom))
+        let base = web.underPageBackgroundColor ?? .systemBackground
+        let color = sampledColor ?? base
+        if view.frame != frame { view.frame = frame }
+        if view.backgroundColor != color { view.backgroundColor = color }
+        if view.superview !== scroll { scroll.addSubview(view) }
+        updateVisibleColor(color)
+
+        guard canCapture, pending == nil, web.window != nil, Self.canSample(scroll),
+              web.bounds.width > 1, documentEnd >= 12 else { return }
+        let geometry = Geometry(web)
+        guard sampledGeometry != geometry else { return }
+        let strip = CGRect(x: 0, y: documentEnd - 12, width: web.bounds.width, height: 12)
+        let offset = scroll.contentOffset
+        let url = web.url
+        pending = Task { [weak self, weak web] in
+            // Coalesce footer movement while late images load or a viewport
+            // resizes. Never start a snapshot while the scroll view is moving.
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            guard let self else { return }
+            defer {
+                if !Task.isCancelled {
+                    self.pending = nil
+                    if self.sampledGeometry != geometry, let web, web.url == url,
+                       self.view.superview === web.scrollView {
+                        self.update(in: web, spacing: spacing, canCapture: canCapture)
+                    }
+                }
+            }
+            guard let web, web.url == url, self.view.superview === web.scrollView,
+                  Self.canSample(web.scrollView), Geometry(web) == geometry,
+                  web.scrollView.contentOffset == offset else { return }
+            let samples = await Self.captureStrip(strip, in: web, base: base)
+            guard !Task.isCancelled, web.url == url, self.view.superview === web.scrollView,
+                  Self.canSample(web.scrollView), Geometry(web) == geometry,
+                  web.scrollView.contentOffset == offset else { return }
+            self.sampledGeometry = geometry
+            if let samples { self.updateSample(WebPageEdgePalette.dominant(samples)) }
+            let color = self.sampledColor ?? base
+            if self.view.backgroundColor != color { self.view.backgroundColor = color }
+            self.updateVisibleColor(color)
+        }
+    }
+
+    private func updateSample(_ color: WebPageEdgeColor) {
+        // Ignore minor rasterization differences when revisiting the same page
+        // end so text antialiasing does not recolor the entire toolbar.
+        if let previous = sampledColor?.cgColor.components, previous.count >= 3,
+           abs(previous[0] - color.red) < 0.02,
+           abs(previous[1] - color.green) < 0.02,
+           abs(previous[2] - color.blue) < 0.02 { return }
+        sampledColor = UIColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
+    }
+
+    func hide() {
+        cancelPendingSample()
+        if view.superview != nil { view.removeFromSuperview() }
+        updateVisibleColor(nil)
+    }
+
+    func cancelPendingSample() {
+        pending?.cancel()
+        pending = nil
+    }
+
+    private static func canSample(_ scroll: UIScrollView) -> Bool {
+        !scroll.isTracking && !scroll.isDragging && !scroll.isDecelerating
+            && !scroll.isZooming && !scroll.isZoomBouncing
+    }
+
+    private func updateVisibleColor(_ color: UIColor?) {
+        guard visibleColor != color else { return }
+        visibleColor = color
+        publishCurrentColor()
+    }
+
+    func publishCurrentColor() {
+        guard !colorPublicationScheduled else { return }
+        colorPublicationScheduled = true
+        Task { [weak self] in
+            guard let self else { return }
+            self.colorPublicationScheduled = false
+            self.onColorChange(self.visibleColor)
+        }
+    }
+
+    private static func captureStrip(_ rect: CGRect, in web: WKWebView, base: UIColor) async -> [WebPageEdgeColor]? {
+        if #available(iOS 26.0, *) {
+            return await WebPageEdgeSampler.captureStrip(rect, in: web, base: base)
+        }
+        // Older WebKit snapshots can use the page's clamped offset when the
+        // scroll view has already moved into the extra native scroll range.
+        guard web.window != nil, web.bounds.contains(rect) else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = min(1, 144 / rect.width)
+        let image = UIGraphicsImageRenderer(bounds: rect, format: format).image { _ in
+            web.drawHierarchy(in: web.bounds, afterScreenUpdates: false)
+        }
+        return WebPageEdgePalette.edgeColors(image, base: base)
     }
 }
 
@@ -185,4 +360,116 @@ enum WebPageEdgeRuntime {
         })();
         """#.replacingOccurrences(of: "__ENABLED__", with: enabled ? "true" : "false")
     }
+}
+
+enum WebPageFixedControlsRuntime {
+    static let script = #"""
+    (() => {
+      if (window !== top || !/^https?:$/.test(location.protocol) || globalThis.__souloFixedControls) return;
+      const moved = new Map();
+      let inset = 0, viewWidth = 0, timer = null, observer = null;
+
+      function restore(element, saved) {
+        if (element.style.getPropertyValue('bottom') !== saved.applied ||
+            element.style.getPropertyPriority('bottom') !== 'important') return;
+        if (saved.bottom) element.style.setProperty('bottom', saved.bottom, saved.priority);
+        else element.style.removeProperty('bottom');
+      }
+
+      function layout() {
+        timer = null;
+        if (!inset || document.hidden) return;
+        const viewport = window.visualViewport;
+        const width = viewport?.width || innerWidth;
+        const height = viewport?.height || innerHeight;
+        const top = viewport?.offsetTop || 0, left = viewport?.offsetLeft || 0;
+        const scale = viewWidth > 0 ? width / viewWidth : 1;
+        const clearance = Math.min(height / 3, inset * scale);
+        if (clearance < 1 || width < 1) return;
+        const bottom = top + height, limit = bottom - clearance;
+        const center = left + width / 2, halfWidth = Math.min(width * 0.22, 180 * scale);
+        const candidates = new Set(moved.keys());
+        const visited = new Set();
+        for (const x of [center - halfWidth, center, center + halfWidth]) {
+          for (const distance of [2, clearance * 0.4, clearance * 0.8]) {
+            for (const hit of document.elementsFromPoint(x, bottom - distance).slice(0, 5)) {
+              for (let node = hit; node && node !== document.body && !visited.has(node); node = node.parentElement) {
+                visited.add(node);
+                if (getComputedStyle(node).position === 'fixed') {
+                  candidates.add(node);
+                  break;
+                }
+              }
+            }
+          }
+        }
+
+        // Read every candidate before writing styles to avoid extra layouts.
+        const updates = [];
+        for (const element of candidates) {
+          let saved = moved.get(element);
+          if (saved && (element.style.getPropertyValue('bottom') !== saved.applied ||
+                        element.style.getPropertyPriority('bottom') !== 'important')) {
+            moved.delete(element);
+            saved = null;
+          }
+          if (!element.isConnected) {
+            if (saved) restore(element, saved);
+            moved.delete(element);
+            continue;
+          }
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          const cssBottom = parseFloat(style.bottom);
+          const shift = Math.max(0, Math.ceil(rect.bottom + (saved?.shift || 0) - limit));
+          const anchored = style.position === 'fixed' && Number.isFinite(cssBottom) &&
+            style.visibility === 'visible' && rect.height >= 8 && rect.height < height * 0.42 &&
+            rect.right > center - halfWidth && rect.left < center + halfWidth &&
+            rect.top < bottom && shift > 0 && shift <= clearance + 12;
+          if (!anchored && saved) {
+            updates.push(() => { restore(element, saved); moved.delete(element); });
+          } else if (anchored && saved?.shift !== shift) {
+            const original = saved || { bottom: element.style.getPropertyValue('bottom'),
+              priority: element.style.getPropertyPriority('bottom') };
+            const applied = `${cssBottom - (saved?.shift || 0) + shift}px`;
+            updates.push(() => {
+              element.style.setProperty('bottom', applied, 'important');
+              moved.set(element, { ...original, shift, applied: element.style.getPropertyValue('bottom') });
+            });
+          }
+        }
+        updates.forEach(update => update());
+      }
+
+      function schedule() {
+        if (!inset || document.hidden) return;
+        if (!observer && document.documentElement) {
+          observer = new MutationObserver(schedule);
+          observer.observe(document.documentElement, { subtree: true, childList: true,
+            attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        }
+        if (timer === null) timer = setTimeout(layout, 90);
+      }
+
+      function setInset(value, width) {
+        inset = value;
+        viewWidth = width;
+        if (!inset) {
+          clearTimeout(timer); timer = null;
+          observer?.disconnect(); observer = null;
+          for (const [element, saved] of moved) restore(element, saved);
+          moved.clear();
+          return;
+        }
+        schedule();
+      }
+
+      for (const event of ['DOMContentLoaded', 'load', 'pageshow', 'resize',
+                           'transitionend', 'animationend', 'visibilitychange']) {
+        addEventListener(event, schedule, { passive: true });
+      }
+      visualViewport?.addEventListener('resize', schedule, { passive: true });
+      globalThis.__souloFixedControls = { setInset };
+    })();
+    """#
 }

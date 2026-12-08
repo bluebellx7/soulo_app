@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ആപ്പിന്റെ വലുപ്പം ഇൻസ്റ്റാൾ ചെയ്ത പ്രോഗ്രാമും റിസോഴ്‌സുകളുമാണ്, App Store ഡൗൺലോഡിന്റെ വലുപ്പമല്ല.";
 "App data is the total of the categories below." = "ആപ്പ് ഡാറ്റ താഴെയുള്ള വിഭാഗങ്ങളുടെ ആകെ തുകയാണ്.";
+
+"First tab" = "ആദ്യ ടാബ്";
+"Last tab" = "അവസാന ടാബ്";
+"Only one tab is open" = "ഒരു ടാബ് മാത്രമേ തുറന്നിട്ടുള്ളൂ";
+
+"wallpaper_effects" = "ചിത്ര ഇഫക്റ്റുകൾ";
+
+"new_tabs_use_home" = "ഹോം പേജ് ഉപയോഗിക്കുക";
+"new_tabs_use_home_description" = "പുതിയ ടാബുകളിൽ ഹോം പേജിന്റെ ലേഔട്ട് കാണിക്കും. വേറിട്ട് മാറ്റാൻ ഈ ക്രമീകരണം ഓഫ് ചെയ്യുക.";
+
+"wallpaper_vibe_nature" = "പ്രകൃതി";
+"wallpaper_vibe_forest" = "വനം";
+"wallpaper_vibe_ocean" = "സമുദ്രം";
+"wallpaper_vibe_mountains" = "പർവതങ്ങൾ";
+"wallpaper_vibe_sunset" = "സൂര്യാസ്തമയം";
+"wallpaper_vibe_minimal" = "ലളിതം";
+
+"tab_swipe_illustrated_hint" = "അടുത്തുള്ള ടാബിലേക്ക് മാറാൻ ബ്രൗസറിന്റെ താഴത്തെ ടൂൾബാറിൽ ഇടത്തോട്ടോ വലത്തോട്ടോ സ്വൈപ്പ് ചെയ്യുക.";
+"wallpaper_hold_illustrated_hint" = "വാൾപേപ്പർ പ്രിയപ്പെട്ടവയിൽ ചേർക്കാനോ ഇല്ലാതാക്കാനോ അമർത്തിപ്പിടിക്കുക.";
+
+"browser_all_tabs" = "എല്ലാ ടാബുകളും";
+"browser_private_tab_switch_warning" = "സ്വകാര്യ ബ്രൗസിങ്ങിലേക്ക് മാറുമ്പോൾ തുറന്ന ടാബുകൾ അടയ്ക്കും.";
+"browser_toolbar_size" = "ടൂൾബാറിന്റെ വലുപ്പം";
+"reset_app_scope_description" = "രൂപം, ഹോം, ബ്രൗസിങ്, സ്വകാര്യത, ടൂൾബാറുകൾ, ആപ്പ് ഐക്കൺ.";
+"reset_platform_scope_description" = "ഡിഫോൾട്ട് പ്ലാറ്റ്‌ഫോമുകൾ പുനഃസ്ഥാപിക്കുകയും നിങ്ങൾ ചേർത്ത പ്ലാറ്റ്‌ഫോമുകളും ഗ്രൂപ്പുകളും നീക്കം ചെയ്യുകയും ചെയ്യും.";

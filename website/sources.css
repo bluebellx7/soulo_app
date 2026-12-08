@@ -161,8 +161,8 @@ html[data-resolved-theme="dark"] .source-category .source-avatar:not(.has-icon) 
   .bulk-copy { min-width: 0; min-height: 48px; padding-inline: 13px; font-size: 12px; gap: 7px; }
   .bulk-copy svg { width: 16px; height: 16px; }
   .source-workspace { display: block; }
-  .source-sidebar { z-index: 6; top: 0; margin: 0 -18px 19px; padding: 10px 0; border-block: 1px solid var(--source-line); background: var(--source-bg); }
-  .source-sidebar nav { display: flex; gap: 5px; padding-inline: 18px; overflow: auto; scrollbar-width: none; }
+  .source-sidebar { z-index: 6; top: 0; margin: 0 calc(-1 * var(--site-inline-gutter)) 19px; padding: 10px 0; border-block: 1px solid var(--source-line); background: var(--source-bg); }
+  .source-sidebar nav { display: flex; gap: 5px; padding-inline: var(--site-inline-gutter); overflow: auto; scrollbar-width: none; }
   .source-sidebar nav::-webkit-scrollbar { display: none; }
   .source-category-link { gap: 7px; min-height: 36px; padding: 8px 11px; font-size: 11px; }
   .source-category-link svg { width: 14px; height: 14px; }
@@ -182,8 +182,6 @@ html[data-resolved-theme="dark"] .source-category .source-avatar:not(.has-icon) 
 }
 @media (max-width: 420px) {
   .source-wrap { width: calc(100% - 20px); }
-  .source-sidebar { margin-inline: -10px; }
-  .source-sidebar nav { padding-inline: 10px; }
 }
 @media (max-width: 360px) {
   .source-hero { padding: 23px 21px; }

@@ -1,7 +1,3 @@
-Agora pode limpar todo o histórico de reprodução de vídeos com um toque.
+Toque sem soltar numa ligação para navegar na pré-visualização. Se uma extensão tiver uma página de definições, pode abri-la a partir da lista de extensões instaladas.
 
-Adicionámos o histórico de reprodução de vídeos. Continue a ver a partir do ponto onde parou ou abra a página original. Melhorámos os títulos dos vídeos e os nomes dos ficheiros descarregados.
-
-Acompanhe os descarregamentos no ecrã bloqueado e na Dynamic Island. Corrigimos um erro que podia fechar a aplicação ao exportar vídeos HLS de grandes dimensões para MP4.
-
-Ao mudar de episódio, a reprodução do episódio atual é imediatamente colocada em pausa e o leitor indica que o novo episódio está a carregar.
+Deslize na barra de ferramentas inferior para mudar de separador com resposta háptica. Pré-visualize os novos ícones da app antes de os aplicar. Navegar nas definições e enviar comentários ficou mais simples.

@@ -9,6 +9,11 @@ enum BookmarkLibraryService {
         var duplicates = 0
         var skipped = 0
     }
+    enum FolderContents {
+        case moveToParent
+        case delete
+    }
+
     private struct Location: Hashable {
         let parent: UUID?
         let value: String
@@ -67,13 +72,34 @@ enum BookmarkLibraryService {
             links: items.map { .init(folderID: $0.folderID, title: $0.title, url: $0.urlString, dateAdded: $0.dateAdded, isFavorite: $0.isFavorite) })
     }
 
-    /// Removing a folder keeps its contents in the parent folder, including nested folders.
-    static func removeFolder(_ folder: BookmarkFolderRecord, context: NSManagedObjectContext) throws {
+    static func removeFolder(_ folder: BookmarkFolderRecord, contents: FolderContents = .moveToParent,
+                             context: NSManagedObjectContext) throws {
+        guard folder.managedObjectContext === context, !folder.isDeleted else { return }
         try context.save()
         do {
-            for item in try context.fetch(BookmarkRecord.request()) where item.folderID == folder.id { item.folderID = folder.parentID }
-            for child in try context.fetch(BookmarkFolderRecord.request()) where child.parentID == folder.id { child.parentID = folder.parentID }
-            context.delete(folder)
+            switch contents {
+            case .moveToParent:
+                let id = folder.id as NSUUID
+                let bookmarks = BookmarkRecord.request(predicate: NSPredicate(format: "folderID == %@", id))
+                let children = BookmarkFolderRecord.request(predicate: NSPredicate(format: "parentID == %@", id))
+                for item in try context.fetch(bookmarks) { item.folderID = folder.parentID }
+                for child in try context.fetch(children) { child.parentID = folder.parentID }
+                context.delete(folder)
+            case .delete:
+                let children = Dictionary(grouping: try context.fetch(BookmarkFolderRecord.request()), by: \.parentID)
+                var pending = [folder]
+                var deletedIDs = Set<UUID>()
+                while let current = pending.popLast() {
+                    guard deletedIDs.insert(current.id).inserted else { continue }
+                    pending.append(contentsOf: children[current.id] ?? [])
+                    context.delete(current)
+                }
+                let bookmarks = BookmarkRecord.request(predicate: NSPredicate(format: "folderID != nil"))
+                bookmarks.fetchBatchSize = 100
+                for item in try context.fetch(bookmarks) {
+                    if let folderID = item.folderID, deletedIDs.contains(folderID) { context.delete(item) }
+                }
+            }
             try context.save()
         } catch { context.rollback(); throw error }
     }

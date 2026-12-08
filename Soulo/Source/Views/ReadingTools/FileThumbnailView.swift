@@ -10,9 +10,9 @@ actor FileThumbnailCache {
     private let images = NSCache<NSString, UIImage>()
     init() { images.totalCostLimit = 24 * 1024 * 1024; images.countLimit = 120 }
 
-    func thumbnail(_ file: LocalFile) async -> UIImage? {
+    func thumbnail(_ file: LocalFile, maxPixelSize: Int = 420) async -> UIImage? {
         guard !file.directory, !Task.isCancelled else { return nil }
-        let key = "\(file.id)|\(file.modifiedAt.timeIntervalSince1970)|\(file.info.size)|\(file.coverURL?.path ?? "")" as NSString
+        let key = "\(file.id)|\(file.modifiedAt.timeIntervalSince1970)|\(file.info.size)|\(file.coverURL?.path ?? "")|\(maxPixelSize)" as NSString
         if let cached = images.object(forKey: key) { return cached }
         let url = file.coverURL ?? file.url
         var image: UIImage?
@@ -20,19 +20,20 @@ actor FileThumbnailCache {
            let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                kCGImageSourceCreateThumbnailFromImageAlways: true,
                kCGImageSourceCreateThumbnailWithTransform: true,
-               kCGImageSourceThumbnailMaxPixelSize: 420,
+               kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
            ] as CFDictionary) {
             image = UIImage(cgImage: cg)
         }
         if image == nil, file.info.kind == .video, !Task.isCancelled {
-            image = await videoThumbnail(file.url)
+            image = await videoThumbnail(file.url, maxPixelSize: maxPixelSize)
         }
         // HLS references are media packages; Quick Look would show the reference
         // document rather than its video. Other files can use system type icons
         // when a document preview or embedded cover is unavailable.
         if image == nil, !Task.isCancelled,
            !["movpkg", OfflineHLSReference.fileExtension, "hls"].contains(file.url.pathExtension.lowercased()) {
-            let request = QLThumbnailGenerator.Request(fileAt: file.url, size: CGSize(width: 280, height: 420), scale: 1, representationTypes: .all)
+            let height = CGFloat(maxPixelSize)
+            let request = QLThumbnailGenerator.Request(fileAt: file.url, size: CGSize(width: height * 2 / 3, height: height), scale: 1, representationTypes: .all)
             image = await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in
                     QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
@@ -47,7 +48,7 @@ actor FileThumbnailCache {
         return image
     }
 
-    private func videoThumbnail(_ url: URL) async -> UIImage? {
+    private func videoThumbnail(_ url: URL, maxPixelSize: Int) async -> UIImage? {
         do {
             let playableURL: URL
             if url.pathExtension.lowercased() == OfflineHLSReference.fileExtension {
@@ -57,7 +58,7 @@ actor FileThumbnailCache {
             } else { playableURL = url }
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: playableURL))
             generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 420, height: 420)
+            generator.maximumSize = CGSize(width: maxPixelSize, height: maxPixelSize)
             generator.requestedTimeToleranceBefore = .zero
             generator.requestedTimeToleranceAfter = CMTime(seconds: 3, preferredTimescale: 600)
             let result = try await withTaskCancellationHandler {

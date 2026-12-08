@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "应用大小是已安装的程序及资源大小，不是 App Store 下载大小。";
 "App data is the total of the categories below." = "应用数据是下方各分类的合计。";
+
+"First tab" = "已是第一个标签页";
+"Last tab" = "已是最后一个标签页";
+"Only one tab is open" = "只有一个标签页";
+
+"wallpaper_effects" = "图片效果";
+
+"new_tabs_use_home" = "使用首页";
+"new_tabs_use_home_description" = "新标签页沿用首页布局。关闭此设置即可单独自定义新标签页。";
+
+"wallpaper_vibe_nature" = "自然";
+"wallpaper_vibe_forest" = "森林";
+"wallpaper_vibe_ocean" = "海洋";
+"wallpaper_vibe_mountains" = "山脉";
+"wallpaper_vibe_sunset" = "日落";
+"wallpaper_vibe_minimal" = "极简";
+
+"tab_swipe_illustrated_hint" = "在浏览页底部工具栏上左右滑动，即可切换到相邻标签页。";
+"wallpaper_hold_illustrated_hint" = "长按一张壁纸，即可加入收藏或删除。";
+
+"browser_all_tabs" = "全部标签";
+"browser_private_tab_switch_warning" = "开启隐私浏览会关闭目前打开的标签页。";
+"browser_toolbar_size" = "工具栏大小";
+"reset_app_scope_description" = "恢复外观、首页、浏览、隐私、工具栏和 App 图标等设置。";
+"reset_platform_scope_description" = "恢复系统预设平台，并移除你添加的平台和分组。";

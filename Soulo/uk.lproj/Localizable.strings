@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Увімкніть щоденні шпалери Bing, щоб переглядати красиві фони за допомогою вертушки.";
 "open_external_title" = "Відкрити зовнішню програму?";
 "open_external_failed" = "Неможливо відкрити зовнішню програму";
-"safari_compatibility_mode" = "Режим сумісності з Safari";
+"safari_compatibility_mode" = "Режим Safari";
 "open_in_default_browser" = "Відкрити в браузері за умовчанням";
 "open_external_message" = "Це посилання відкриє інший додаток. Ви хочете продовжити?";
 "ai_loading_page" = "Завантаження платформи ШІ...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Вкладки";
 "tab_close" = "Закрити вкладку";
 "tab_close_others" = "Закрийте інші вкладки";
+"tab_pin_one" = "Закріпити вкладку";
+"tab_unpin_one" = "Відкріпити вкладку";
+"tab_pinned_tabs" = "Закріплені вкладки";
+"tab_unpinned_tabs" = "Інші вкладки";
 "tab_close_all" = "Закрити всі вкладки";
 "tab_no_tabs" = "Без вкладок";
 "tab_duplicate" = "Дублювати вкладку";
 "tab_open_new" = "Відкрити в новій вкладці";
+"tab_open_background" = "Відкрити у фоновій вкладці";
 "popup_open_current_tab" = "Відкрити в поточній вкладці";
 "browser_link_opening" = "Відкривання посилань";
 "browser_link_opening_website" = "За правилами сайту";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Встановлено успішно";
 "extension_installed_success_desc" = "%@ встановлено та ввімкнено. Відкриті сторінки перезавантажаться, щоб застосувати його.";
 "browser_tabs" = "Вкладки";
-"web_capture" = "Захопити сторінку";
+"web_capture" = "Зберегти вебсторінку";
+"web_capture_offline" = "Зберегти вебсторінку для офлайн-перегляду";
+"web_capture_offline_saved" = "Сторінку збережено. Відкрийте її в розділі «%1$@ → %2$@».\n%3$@";
 "web_capture_viewport" = "Захопити поточний екран";
 "web_capture_full_page" = "Зніміть сторінку, що прокручується";
 "web_capture_full_page_limit_desc" = "Зйомки з прокручуванням мають максимальну висоту для безпечного використання пам’яті. Дуже довгі сторінки автоматично обрізаються.";

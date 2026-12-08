@@ -1,7 +1,3 @@
-Du kan nå tømme hele avspillingsloggen for videoer med ett trykk.
+Trykk og hold på en nettlenke for å surfe i forhåndsvisningen. Har en utvidelse en innstillingsside, kan du åpne den fra listen over installerte utvidelser.
 
-Vi har lagt til avspillingshistorikk for videoer. Fortsett der du slapp, eller åpne den opprinnelige siden. Vi har forbedret videotitler og navn på nedlastede filer.
-
-Følg nedlastingsfremdriften på låst skjerm og i Dynamic Island. Vi har rettet en feil som kunne få appen til å avslutte ved eksport av store HLS-videoer til MP4.
-
-Når du bytter episode, settes den gjeldende episoden på pause med en gang, og spilleren viser at den nye lastes inn.
+Sveip over den nederste verktøylinjen for å bytte fane med haptisk respons. Forhåndsvis nye appikoner før du tar dem i bruk. Det er blitt enklere å navigere i innstillingene og sende tilbakemeldinger.

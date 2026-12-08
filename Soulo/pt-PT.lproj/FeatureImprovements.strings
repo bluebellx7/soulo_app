@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "O tamanho da app inclui o programa e os recursos instalados, não a descarga da App Store.";
 "App data is the total of the categories below." = "Os dados da app são a soma das categorias abaixo.";
+
+"First tab" = "Primeiro separador";
+"Last tab" = "Último separador";
+"Only one tab is open" = "Só há um separador aberto";
+
+"wallpaper_effects" = "Efeitos de imagem";
+
+"new_tabs_use_home" = "Usar página inicial";
+"new_tabs_use_home_description" = "Os novos separadores usam o esquema da página inicial. Desative esta opção para os personalizar separadamente.";
+
+"wallpaper_vibe_nature" = "Natureza";
+"wallpaper_vibe_forest" = "Floresta";
+"wallpaper_vibe_ocean" = "Oceano";
+"wallpaper_vibe_mountains" = "Montanhas";
+"wallpaper_vibe_sunset" = "Pôr do sol";
+"wallpaper_vibe_minimal" = "Minimalista";
+
+"tab_swipe_illustrated_hint" = "Deslize para a esquerda ou direita na barra inferior do navegador para mudar para o separador vizinho.";
+"wallpaper_hold_illustrated_hint" = "Toque e mantenha premido um papel de parede para o adicionar aos favoritos ou apagar.";
+
+"browser_all_tabs" = "Todos os separadores";
+"browser_private_tab_switch_warning" = "A navegação privada fecha os separadores abertos.";
+"browser_toolbar_size" = "Tamanho da barra";
+"reset_app_scope_description" = "Aspeto, página inicial, navegação, privacidade, barras de ferramentas e ícone da aplicação.";
+"reset_platform_scope_description" = "Repõe as plataformas predefinidas e remove as plataformas e os grupos adicionados.";

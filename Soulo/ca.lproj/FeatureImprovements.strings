@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "La mida de l’app és el programa i els recursos instal·lats, no la baixada de l’App Store.";
 "App data is the total of the categories below." = "Les dades de l’app són el total de les categories següents.";
+
+"First tab" = "Primera pestanya";
+"Last tab" = "Última pestanya";
+"Only one tab is open" = "Només hi ha una pestanya oberta";
+
+"wallpaper_effects" = "Efectes d’imatge";
+
+"new_tabs_use_home" = "Usa la pàgina d’inici";
+"new_tabs_use_home_description" = "Les pestanyes noves fan servir el disseny de la pàgina d’inici. Desactiva-ho per personalitzar-les per separat.";
+
+"wallpaper_vibe_nature" = "Natura";
+"wallpaper_vibe_forest" = "Bosc";
+"wallpaper_vibe_ocean" = "Oceà";
+"wallpaper_vibe_mountains" = "Muntanyes";
+"wallpaper_vibe_sunset" = "Posta de sol";
+"wallpaper_vibe_minimal" = "Minimalista";
+
+"tab_swipe_illustrated_hint" = "Llisca a dreta o esquerra sobre la barra inferior del navegador per canviar a la pestanya del costat.";
+"wallpaper_hold_illustrated_hint" = "Mantén premut un fons de pantalla per afegir-lo a favorits o eliminar-lo.";
+
+"browser_all_tabs" = "Totes les pestanyes";
+"browser_private_tab_switch_warning" = "La navegació privada tancarà les pestanyes obertes.";
+"browser_toolbar_size" = "Mida de la barra d’eines";
+"reset_app_scope_description" = "Aparença, inici, navegació, privadesa, barra d’eines i icona.";
+"reset_platform_scope_description" = "Les plataformes tornaran als valors predeterminats. Se suprimiran les plataformes i els grups afegits.";

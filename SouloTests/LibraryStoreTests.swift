@@ -400,6 +400,30 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(BookmarkService.quickLinks(from: pages, limit: 0).isEmpty)
     }
 
+    func testHistoryPagesFindOlderMatchesAndHideSupersededTitles() {
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let latest = SearchHistoryRecord(keyword: "New title", timestamp: now,
+            visitedURLString: "https://example.org/page")
+        let duplicate = SearchHistoryRecord(keyword: "Old match", timestamp: now.addingTimeInterval(-1),
+            visitedURLString: "https://example.org/page?utm_source=old")
+        let expired = SearchHistoryRecord(keyword: "Expired match",
+            timestamp: now.addingTimeInterval(-SearchHistoryService.browsingHistoryLifetime - 1),
+            visitedURLString: "https://example.org/expired")
+        let olderTerm = SearchHistoryRecord(keyword: "Older match", timestamp: expired.timestamp)
+        let records = [latest, duplicate, expired, olderTerm]
+
+        let first = SearchHistoryService.displayPage(in: records, limit: 1, referenceDate: now) { _ in true }
+        XCTAssertEqual(first.entries.map(\.id), [latest.id])
+        XCTAssertTrue(first.hasMore)
+
+        let filtered = SearchHistoryService.displayPage(in: records, limit: 1, referenceDate: now) {
+            $0.keyword.contains("match")
+        }
+        XCTAssertTrue(filtered.hasHistory)
+        XCTAssertEqual(filtered.entries.map(\.id), [olderTerm.id])
+        XCTAssertFalse(filtered.hasMore)
+    }
+
     func testExistingSwiftDataLibraryMigratesAndDeletedItemsStayDeleted() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Legacy SwiftData libraries require iOS 17") }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

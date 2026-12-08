@@ -1,7 +1,3 @@
-Możesz teraz wyczyścić całą historię odtwarzania filmów jednym dotknięciem.
+Przytrzymaj link, aby przeglądać stronę w podglądzie. Jeśli rozszerzenie ma stronę ustawień, możesz ją otworzyć z listy zainstalowanych rozszerzeń.
 
-Dodaliśmy historię odtwarzania filmów. Wznów oglądanie od miejsca, w którym przerwano odtwarzanie, lub otwórz stronę źródłową. Ulepszyliśmy tytuły filmów i nazwy pobieranych plików.
-
-Śledź postęp pobierania na ekranie blokady i w Dynamic Island. Naprawiliśmy błąd, który mógł powodować zamknięcie aplikacji przy eksportowaniu dużych filmów HLS do MP4.
-
-Po zmianie odcinka odtwarzanie bieżącego odcinka jest od razu wstrzymywane, a odtwarzacz pokazuje, że nowy odcinek się wczytuje.
+Przesuń palcem po dolnym pasku narzędzi, aby zmienić kartę i poczuć reakcję haptyczną. Zobacz podgląd nowych ikon aplikacji przed ich zastosowaniem. Poruszanie się po ustawieniach jest płynniejsze, a wysyłanie opinii prostsze.

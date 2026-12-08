@@ -16,6 +16,7 @@ struct BrowserTab: Identifiable, Equatable {
     var browserControlSearchID: UUID?
     var createdAt: Date
     var isAlive: Bool = true
+    var isPinned = false
     var suspendedURL: URL?
     var lastAccessedAt = Date()
 
@@ -46,6 +47,10 @@ struct BrowserTab: Identifiable, Equatable {
     var displayURL: String {
         webViewModel.currentURL?.host ?? ""
     }
+
+    var isEmpty: Bool {
+        webViewModel.currentURL == nil && suspendedURL == nil && keyword?.isEmpty != false
+    }
 }
 
 // MARK: - Recently Closed Tab
@@ -57,6 +62,7 @@ struct RecentlyClosedTab: Identifiable {
     let keyword: String?
     let platform: SearchPlatform?
     let closedAt: Date
+    var isPinned = false
 }
 
 // MARK: - Persistence Model
@@ -70,6 +76,7 @@ private struct SavedTab: Codable {
     let createdAt: Date?
     let lastAccessedAt: Date?
     var interactionState: Data? = nil
+    var isPinned: Bool? = nil
 }
 
 private struct SavedState: Codable {
@@ -87,6 +94,12 @@ private struct SavedOverviewGroupPreferences: Codable {
 
 // MARK: - TabManager
 
+struct TabOverviewSwipeSource: Equatable {
+    let tabID: UUID
+    let frame: CGRect
+    let cornerRadius: CGFloat
+}
+
 @MainActor
 final class TabManager: ObservableObject {
 
@@ -96,7 +109,12 @@ final class TabManager: ObservableObject {
         didSet { synchronizePersistenceObservers() }
     }
     @Published var activeTabIndex: Int = 0
-    @Published var showTabOverview: Bool = false
+    @Published var showTabOverview = false {
+        didSet {
+            if !showTabOverview, tabOverviewSwipeSource != nil { tabOverviewSwipeSource = nil }
+        }
+    }
+    @Published private(set) var tabOverviewSwipeSource: TabOverviewSwipeSource?
     @Published private(set) var lastTabClosedRevision = 0
     @Published var recentlyClosed: [RecentlyClosedTab] = []
     @Published private(set) var overviewGroupNames: [String: String] = [:]
@@ -113,7 +131,9 @@ final class TabManager: ObservableObject {
     static let maxRecentlyClosed = 10
     /// Retain recent tabs, independent of their position in the tab bar.
     /// Older tabs keep their URL, snapshot and media checkpoint without WebKit.
-    static let maxAliveTabs = ProcessInfo.processInfo.physicalMemory >= 4 * 1_024 * 1_024 * 1_024 ? 8 : 5
+    static let maxAliveTabs = ProcessInfo.processInfo.physicalMemory >= 4 * 1_024 * 1_024 * 1_024 ? 6 : 4
+    private var memoryPressureUntil: ContinuousClock.Instant?
+    private var tabSuspensions: [UUID: Task<Void, Never>] = [:]
     private var memoryWarningObserver: AnyCancellable?
     private var desktopModeObserver: AnyCancellable?
     private var extensionConfigurationObserver: AnyCancellable?
@@ -184,6 +204,12 @@ final class TabManager: ObservableObject {
     }
 
     var tabCount: Int { tabs.count }
+
+    func togglePin(for id: UUID) {
+        guard !isPrivateSession, let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        tabs[index].isPinned.toggle()
+        scheduleSaveToDisk()
+    }
 
     /// Overview order is independent of the tab strip and never activates WebKit.
     var tabsForOverview: [BrowserTab] {
@@ -262,11 +288,21 @@ final class TabManager: ObservableObject {
 
     // MARK: - Snapshots
 
+    func presentTabOverview(from source: TabOverviewSwipeSource?) {
+        guard !showTabOverview else { return }
+        if let source, source.tabID == activeTab?.id { tabOverviewSwipeSource = source }
+        showTabOverview = true
+    }
+
+    func finishTabOverviewSwipe() {
+        tabOverviewSwipeSource = nil
+    }
+
     func refreshSnapshotsForSwitcher() {
         // Background pages retain their last snapshot; no simultaneous WebKit
         // captures across every warm tab when opening the switcher.
-        activeWebViewModel?.takeSnapshot()
-        saveToDisk()
+        activeWebViewModel?.takeSnapshot(afterScreenUpdates: true)
+        scheduleSaveToDisk()
     }
 
     // MARK: - Tab Creation
@@ -280,6 +316,7 @@ final class TabManager: ObservableObject {
         let tab = tabs[index]
         let desktop = desktopModeTabs.contains(id)
         if findWebView === tab.webViewModel.webView { dismissFindInPage() }
+        tabSuspensions.removeValue(forKey: id)?.cancel()
         // Do not call closeTab: it destroys the runtime, snapshot and history.
         tabs.remove(at: index)
         desktopModeTabs.remove(id); recentTabIDs.removeAll { $0 == id }
@@ -302,21 +339,14 @@ final class TabManager: ObservableObject {
 
     /// Home begins a separate browsing task unless the active tab is still empty.
     func prepareTabForHomeSearch() -> BrowserTab? {
-        if let tab = activeTab,
-           tab.webViewModel.currentURL == nil,
-           tab.suspendedURL == nil,
-           tab.keyword?.isEmpty != false {
-            return tab
-        }
-
-        activeWebViewModel?.takeSnapshot()
-        dismissFindInPage()
+        if let tab = activeTab, tab.isEmpty { return tab }
         return createTab()
     }
 
     @discardableResult
     func openNewTab(extensionService: BrowserExtensionService? = nil) -> BrowserTab {
-        if CustomizationLibrary.shared.layouts[.newTab] != nil { return createTab() }
+        if UserDefaults.standard.bool(forKey: BrowserInitialPreferences.newTabsUseHomeKey)
+            || CustomizationLibrary.shared.layouts[.newTab] != nil { return createTab() }
         let service = extensionService ?? BrowserExtensionService.existingShared
         return createTab(url: service?.preferredNewTabURL())
     }
@@ -415,6 +445,7 @@ final class TabManager: ObservableObject {
         let wasActive = index == activeTabIndex
         if wasActive { dismissFindInPage() }
         let tab = tabs[index]
+        tabSuspensions.removeValue(forKey: tab.id)?.cancel()
         unregisterWebExtensionTab(tab)
         tab.webViewModel.releaseWebViewRuntime()
         UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
@@ -426,7 +457,8 @@ final class TabManager: ObservableObject {
             url: tab.webViewModel.currentURL,
             keyword: tab.keyword,
             platform: tab.platform,
-            closedAt: Date()
+            closedAt: Date(),
+            isPinned: tab.isPinned
         )
         recentlyClosed.insert(closed, at: 0)
         if recentlyClosed.count > Self.maxRecentlyClosed {
@@ -472,11 +504,12 @@ final class TabManager: ObservableObject {
         if !isPrivateSession, !UserDefaults.standard.bool(forKey: "is_incognito") {
             let closed = tabsForOverview.filter { closingIDs.contains($0.id) }.map { tab in
                 RecentlyClosedTab(id: tab.id, title: tab.displayTitle, url: tab.webViewModel.currentURL ?? tab.suspendedURL,
-                    keyword: tab.keyword, platform: tab.platform, closedAt: Date())
+                    keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned)
             }
             recentlyClosed = Array((closed + recentlyClosed).prefix(Self.maxRecentlyClosed))
         }
         for tab in closing {
+            tabSuspensions.removeValue(forKey: tab.id)?.cancel()
             unregisterWebExtensionTab(tab)
             tab.webViewModel.releaseWebViewRuntime()
             UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
@@ -521,6 +554,8 @@ final class TabManager: ObservableObject {
     }
 
     private func closeAllTabs(addingToRecentlyClosed: Bool) {
+        tabSuspensions.values.forEach { $0.cancel() }
+        tabSuspensions.removeAll()
         for tab in tabs {
             unregisterWebExtensionTab(tab)
             tab.webViewModel.releaseWebViewRuntime()
@@ -533,7 +568,8 @@ final class TabManager: ObservableObject {
                     url: tab.webViewModel.currentURL,
                     keyword: tab.keyword,
                     platform: tab.platform,
-                    closedAt: Date()
+                    closedAt: Date(),
+                    isPinned: tab.isPinned
                 )
                 recentlyClosed.insert(closed, at: 0)
             }
@@ -560,6 +596,7 @@ final class TabManager: ObservableObject {
     func closeOtherTabs() {
         guard let current = activeTab else { return }
         for tab in tabs where tab.id != current.id {
+            tabSuspensions.removeValue(forKey: tab.id)?.cancel()
             unregisterWebExtensionTab(tab)
             tab.webViewModel.releaseWebViewRuntime()
             UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
@@ -567,7 +604,7 @@ final class TabManager: ObservableObject {
             let closed = RecentlyClosedTab(
                 id: tab.id, title: tab.displayTitle,
                 url: tab.webViewModel.currentURL,
-                keyword: tab.keyword, platform: tab.platform, closedAt: Date()
+                keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned
             )
             recentlyClosed.insert(closed, at: 0)
             desktopModeTabs.remove(tab.id)
@@ -586,7 +623,8 @@ final class TabManager: ObservableObject {
 
     func restoreClosedTab(_ closed: RecentlyClosedTab) {
         recentlyClosed.removeAll { $0.id == closed.id }
-        createTab(url: closed.url, keyword: closed.keyword, platform: closed.platform)
+        let tab = createTab(url: closed.url, keyword: closed.keyword, platform: closed.platform)
+        if closed.isPinned { togglePin(for: tab.id) }
     }
 
     func restoreLastClosedTab() {
@@ -662,10 +700,12 @@ final class TabManager: ObservableObject {
         let activeID = tabs[activeTabIndex].id
         recentTabIDs.removeAll { $0 == activeID }
         recentTabIDs.insert(activeID, at: 0)
-        recentTabIDs = Array(recentTabIDs.prefix(Self.maxAliveTabs))
+        let hasMemoryPressure = memoryPressureUntil.map { ContinuousClock.now < $0 } ?? false
+        let warmLimit = hasMemoryPressure ? 3 : Self.maxAliveTabs
+        recentTabIDs = Array(recentTabIDs.prefix(warmLimit))
         let retainedID = retainedExtensionMediaTabID
         let needsReservedSlot = retainedID.map { !recentTabIDs.contains($0) } ?? false
-        var warmIDs = Set(recentTabIDs.prefix(Self.maxAliveTabs - (needsReservedSlot ? 1 : 0)))
+        var warmIDs = Set(recentTabIDs.prefix(warmLimit - (needsReservedSlot ? 1 : 0)))
         if let retainedID { warmIDs.insert(retainedID) }
         let previewRange = max(0, activeTabIndex - 3)...min(tabs.count - 1, activeTabIndex + 3)
         for i in tabs.indices {
@@ -679,7 +719,7 @@ final class TabManager: ObservableObject {
                 let emptyTab = model.currentURL == nil && !model.isLoading && !model.isScriptOpenedWindow
                     && !model.hasPresentedContent && model.errorMessage == nil
                 if emptyTab || !warmIDs.contains(tabs[i].id) {
-                    suspendTab(at: i, capturePage: !emptyTab)
+                    suspendTab(at: i, waitForPreview: !emptyTab)
                 }
             }
         }
@@ -699,38 +739,42 @@ final class TabManager: ObservableObject {
     }
 
     func releaseInactiveTabsForMemoryPressure() {
+        memoryPressureUntil = ContinuousClock.now.advanced(by: .seconds(60))
         let retainedID = retainedExtensionMediaTabID
         recentTabIDs = activeTab.map { [$0.id] } ?? []
         if let retainedID { recentTabIDs.append(retainedID) }
         for i in tabs.indices where i != activeTabIndex {
-            tabs[i].webViewModel.releaseSnapshotMemory()
-            guard tabs[i].id != retainedID, tabs[i].isAlive, !tabs[i].webViewModel.isDownloading,
-                  tabs[i].webViewModel.activeDownloadCount == 0 else { continue }
-            suspendTab(at: i)
+            let tab = tabs[i]
+            tab.webViewModel.releaseSnapshotMemory()
+            guard tab.id != retainedID, tab.isAlive || tabSuspensions[tab.id] != nil else { continue }
+            suspendTab(at: i, waitForPreview: false)
         }
     }
 
-    private func suspendTab(at index: Int, capturePage: Bool = true) {
+    private func suspendTab(at index: Int, waitForPreview: Bool) {
         guard tabs.indices.contains(index) else { return }
         let tabID = tabs[index].id
-        let webViewModel = tabs[index].webViewModel
-        guard !webViewModel.hasActivePageDownload else { return }
-        unregisterWebExtensionTab(tabs[index])
-        tabs[index].suspendedURL = tabs[index].webViewModel.currentURL
+        let model = tabs[index].webViewModel
+        guard !model.hasActivePageDownload, !model.isDownloading, model.activeDownloadCount == 0 else { return }
+        tabSuspensions.removeValue(forKey: tabID)?.cancel()
+        tabs[index].suspendedURL = model.currentURL
         tabs[index].isAlive = false
-        Task { @MainActor [weak self, weak webViewModel] in
-            guard let webViewModel else { return }
-            if capturePage {
-                await webViewModel.captureSnapshot()
-                await webViewModel.mediaSession.capture()
-            }
-            guard let self, let currentIndex = self.tabs.firstIndex(where: { $0.id == tabID }),
+        tabSuspensions[tabID] = Task { @MainActor [weak self, weak model] in
+            guard !Task.isCancelled, let model else { return }
+            // Switching away already requests a preview. Reuse it without
+            // asking background pages for another snapshot during eviction.
+            if waitForPreview { await model.waitForSnapshotCapture() }
+            await model.mediaSession.capture()
+            guard !Task.isCancelled, let self else { return }
+            self.tabSuspensions.removeValue(forKey: tabID)
+            guard let currentIndex = self.tabs.firstIndex(where: { $0.id == tabID }),
                   !self.tabs[currentIndex].isAlive else { return }
-            if webViewModel.hasActivePageDownload {
+            if model.hasActivePageDownload || model.isDownloading || model.activeDownloadCount > 0 {
                 self.restoreTabMemory(at: currentIndex)
                 return
             }
-            webViewModel.releaseWebViewRuntime()
+            self.unregisterWebExtensionTab(self.tabs[currentIndex])
+            model.releaseWebViewRuntime()
         }
     }
 
@@ -744,6 +788,7 @@ final class TabManager: ObservableObject {
 
     private func restoreTabMemory(at index: Int) {
         guard tabs.indices.contains(index) else { return }
+        tabSuspensions.removeValue(forKey: tabs[index].id)?.cancel()
         tabs[index].isAlive = true
         // A quick switch back can beat asynchronous checkpoint capture. Reuse
         // the original runtime in that case, rather than reloading its page.
@@ -887,7 +932,8 @@ final class TabManager: ObservableObject {
                 pageTitle: tab.webViewModel.pageTitle,
                 createdAt: tab.createdAt,
                 lastAccessedAt: tab.lastAccessedAt,
-                interactionState: tab.webViewModel.browserInteractionState(forPersistence: true)
+                interactionState: tab.webViewModel.browserInteractionState(forPersistence: true),
+                isPinned: tab.isPinned ? true : nil
             )
         }
         let restoredActiveIndex: Int
@@ -962,6 +1008,7 @@ final class TabManager: ObservableObject {
             )
             tab.createdAt = saved.createdAt ?? state.savedAt ?? .distantPast
             tab.lastAccessedAt = saved.lastAccessedAt ?? .distantPast
+            tab.isPinned = saved.isPinned ?? false
             tab.webViewModel.setDesktopModeEnabled(prefersDesktopMode)
             tab.webViewModel.updateTitle(saved.pageTitle)
             if let url = restoredURL {

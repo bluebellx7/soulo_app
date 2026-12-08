@@ -16,6 +16,7 @@ Layari dengan berbilang tab, carian suara, sejarah dan kumpulan platform. Tukar 
 • Iklan dan privasi: tapis iklan, langgan peraturan pihak ketiga dan tandakan iklan untuk disembunyikan. Urus penapis serta perlindungan penjejakan mengikut laman. Pelayaran peribadi tidak menyimpan sejarah.
 • Audio dan video: kelajuan, ulang, pemain mini terapung, gambar dalam gambar, main balik latar belakang dan AirPlay. Simpan bingkai video, cerminkan imej dan tekan lama untuk mempercepat sementara.
 • Fail: cari imej, audio, video dan dokumen pada halaman serta simpan imej secara kelompok. Paparan senarai atau grid kulit buku, penamaan semula, import daripada Foto dan pemindahan Wi-Fi.
+• Pemindahan Wi-Fi: muat naik fail dan folder melalui pelayar komputer pada rangkaian yang sama, muat turun pilihan sebagai ZIP dan lihat penanda halaman serta foto dikongsi.
 • Arkib: ekstrak ZIP, RAR dan 7z. Cipta ZIP dan 7z dengan perlindungan kata laluan pilihan.
 • Membaca: TXT, PDF, EPUB serta buku MOBI, AZW dan AZW3 tanpa DRM yang disokong. Laraskan fon, saiz, jarak baris dan latar. Buku susun atur fleksibel menyokong paparan Cina ringkas atau tradisional. Mod bacaan mengekstrak artikel dan membolehkan sambungan ke halaman seterusnya.
 • Skrip dan sambungan: import, sunting dan jalankan skrip pengguna JavaScript. WebExtension yang serasi memerlukan iOS 18.4 atau lebih baharu; sokongan berbeza mengikut sambungan.

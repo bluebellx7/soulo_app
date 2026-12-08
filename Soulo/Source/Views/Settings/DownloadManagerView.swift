@@ -2,22 +2,26 @@ import AVKit
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
+import WebKit
 
 struct DownloadManagerView: View {
     @Environment(\.dismiss) private var dismiss
     let highlightedItemID: UUID?
+    let sourceHost: String?
 
-    init(highlightedItemID: UUID? = nil) {
+    init(highlightedItemID: UUID? = nil, sourceHost: String? = nil) {
         self.highlightedItemID = highlightedItemID
+        self.sourceHost = sourceHost
     }
 
     var body: some View {
         NavigationStack {
-            DownloadManagerContentView(highlightedItemID: highlightedItemID)
-                .navigationTitle(LanguageManager.shared.localizedString("downloads"))
+            DownloadManagerContentView(highlightedItemID: highlightedItemID, sourceHost: sourceHost,
+                                       onCloseForSourcePage: { [dismiss] in dismiss() })
+                .navigationTitle(sourceHost ?? LanguageManager.shared.localizedString("downloads"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    ToolbarItem(placement: .navigationBarLeading) {
                         Button(LanguageManager.shared.localizedString("done")) { dismiss() }
                     }
                 }
@@ -26,17 +30,23 @@ struct DownloadManagerView: View {
 }
 
 struct DownloadManagerContentView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.libraryPageIsActive) private var libraryPageIsActive
+    @EnvironmentObject private var searchVM: SearchViewModel
     @ObservedObject private var downloadManager = DownloadManagerService.shared
     @ObservedObject private var ed2kDownloads = ED2KDownloadService.shared
     @ObservedObject private var episodeDownloads = WebEpisodeDownloadService.shared
+    @ObservedObject private var videoExports = OfflineVideoExportQueue.shared
     let highlightedItemID: UUID?
+    let sourceHost: String?
     var embeddedInLibrary = false
+    private let onCloseForSourcePage: (() -> Void)?
     @State private var newTask = false
     @State private var previewItem: BrowserDownloadItem?
     @State private var videoPreviewItem: BrowserDownloadItem?
     @State private var extensionPackage: BrowserDownloadItem?
     @State private var extensionInstallNotice: String?
+    @State private var photoSaveNotice: String?
     @State private var playingDownload: BrowserDownloadItem?
     @State private var playingVideoDownload: BrowserDownloadItem?
     @State private var playbackPreparation: Task<Void, Never>?
@@ -47,6 +57,7 @@ struct DownloadManagerContentView: View {
     @State private var exportedHLSFolder: URL?
     @State private var hlsExportProgress: FileOperationProgress?
     @State private var fileError: String?
+    @State private var pendingSourcePage: URL?
     @State private var fileSizes: [UUID: Int64] = [:]
     @State private var fileKinds: [UUID: FilePresentation.Kind] = [:]
     @State private var search = ""
@@ -54,8 +65,16 @@ struct DownloadManagerContentView: View {
     @State private var kind: LibraryFileFilter = .all
     @State private var sort: LibraryListSort = .newest
 
+    private var records: [BrowserDownloadItem] {
+        guard let sourceHost else { return downloadManager.downloads }
+        return downloadManager.downloads.filter {
+            let host = $0.originatingPageHost ?? URL(string: $0.sourceURLString)?.host?.lowercased()
+            return $0.startedInPrivateBrowsing == false && host == sourceHost
+        }
+    }
+
     private var visibleDownloads: [BrowserDownloadItem] {
-        DownloadListQuery.apply(downloadManager.downloads, search: search, status: status, kind: kind, sort: sort, sizes: fileSizes, kinds: fileKinds)
+        DownloadListQuery.apply(records, search: search, status: status, kind: kind, sort: sort, sizes: fileSizes, kinds: fileKinds)
     }
 
     private struct SizeRequest: Equatable, Sendable {
@@ -64,19 +83,23 @@ struct DownloadManagerContentView: View {
     }
     private var sizeRequests: [SizeRequest] {
         guard libraryPageIsActive else { return [] }
-        return downloadManager.downloads.filter { $0.status == .finished }.map { SizeRequest(id: $0.id, url: $0.localURL) }
+        return records.filter { $0.status == .finished }.map { SizeRequest(id: $0.id, url: $0.localURL) }
     }
     private var preparingEpisodes: [WebEpisodeDownloadJob] {
-        episodeDownloads.jobs.filter { $0.status == .waiting || $0.status == .resolving }
+        guard sourceHost == nil else { return [] }
+        return episodeDownloads.jobs.filter { $0.status == .waiting || $0.status == .resolving }
     }
 
     private var hasFinishedDownloads: Bool {
-        downloadManager.downloads.contains { [.finished, .failed, .canceled].contains($0.status) }
+        sourceHost == nil && records.contains { [.finished, .failed, .canceled].contains($0.status) }
     }
 
-    init(highlightedItemID: UUID? = nil, embeddedInLibrary: Bool = false) {
+    init(highlightedItemID: UUID? = nil, embeddedInLibrary: Bool = false, sourceHost: String? = nil,
+         onCloseForSourcePage: (() -> Void)? = nil) {
         self.highlightedItemID = highlightedItemID
         self.embeddedInLibrary = embeddedInLibrary
+        self.sourceHost = sourceHost
+        self.onCloseForSourcePage = onCloseForSourcePage
     }
 
     var body: some View {
@@ -84,7 +107,7 @@ struct DownloadManagerContentView: View {
             Section {
                 LibraryQueryControls(search: $search, kind: $kind, sort: $sort, status: $status)
             }
-            if !embeddedInLibrary {
+            if !embeddedInLibrary && sourceHost == nil {
                 Section {
                     NavigationLink { LibraryFilesView() } label: { Label(ToolText.text("files_tools"), systemImage: "folder.badge.gearshape") }
                         .accessibilityIdentifier("downloads.files")
@@ -104,7 +127,7 @@ struct DownloadManagerContentView: View {
                     }
                 }
             }
-            if downloadManager.downloads.isEmpty && preparingEpisodes.isEmpty {
+            if records.isEmpty && preparingEpisodes.isEmpty {
                 IllustratedToolEmptyState(
                     scene: .downloads,
                     title: LanguageManager.shared.localizedString("downloads_empty"),
@@ -149,9 +172,16 @@ struct DownloadManagerContentView: View {
             }
         }
         .libraryListLayout(embedded: embeddedInLibrary)
+        .onDisappear {
+            guard let page = pendingSourcePage else { return }
+            pendingSourcePage = nil
+            Task { @MainActor [searchVM] in
+                NotificationCenter.default.post(name: .openSouloWebURL, object: page, userInfo: ["owner": searchVM])
+            }
+        }
         .mediaPlayerNavigation(enabled: !embeddedInLibrary)
         .toolbar {
-            if libraryPageIsActive {
+            if libraryPageIsActive, sourceHost == nil {
                 ToolbarItem(placement: .primaryAction) {
                     Button { newTask = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel(ToolText.text("new_download"))
@@ -203,6 +233,7 @@ struct DownloadManagerContentView: View {
         .overlay {
             if let progress = hlsExportProgress { FileOperationOverlay(operation: progress) }
         }
+        .statusNotice($photoSaveNotice, identifier: "downloads.photo-saved")
         .alert(ToolText.text("error"), isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
             Button(ToolText.text("done")) { fileError = nil }
         } message: { Text(fileError ?? "") }
@@ -244,6 +275,49 @@ struct DownloadManagerContentView: View {
     }
 
     private func downloadRow(_ item: BrowserDownloadItem) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            downloadPrimaryRow(item)
+            if let status = videoExports.status(for: item.localURL) {
+                OfflineVideoExportStatusView(status: status) { videoExports.cancel(item.localURL) }
+                    .padding(.leading, 56)
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                downloadManager.delete(item)
+            } label: {
+                Label(
+                    [.inProgress, .paused].contains(item.status)
+                        ? LanguageManager.shared.localizedString("cancel")
+                        : ToolText.text("remove_download_record"),
+                    systemImage: "trash"
+                )
+            }.tint(.red)
+        }
+        .background(LibrarySwipeActionsRegion())
+        .contextMenu {
+            if item.status == .finished, FilePresentation.kind(forFileExtension: item.localURL.pathExtension) == .image {
+                LibrarySaveImageToPhotosButton(url: item.localURL, notice: $photoSaveNotice, error: $fileError)
+            }
+            if item.status == .finished, OfflineVideoConversionService.supports(item.localURL) {
+                Button { exportMP4(item) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
+                    .disabled(videoExports.isExporting(item.localURL))
+            }
+            if item.status == .finished,
+               item.localURL.pathExtension.lowercased() == OfflineHLSReference.fileExtension {
+                Button { exportHLS(item) } label: {
+                    Label(LanguageManager.shared.localizedString("save") + " HLS", systemImage: "square.and.arrow.down")
+                }
+            }
+        }
+        .listRowBackground(
+            item.id == highlightedItemID
+                ? Color.themePrimary.opacity(0.12)
+                : Color(uiColor: .secondarySystemGroupedBackground)
+        )
+    }
+
+    private func downloadPrimaryRow(_ item: BrowserDownloadItem) -> some View {
         HStack(spacing: 12) {
             if canPreview(item) {
                 Button {
@@ -273,7 +347,9 @@ struct DownloadManagerContentView: View {
                 Menu {
                     Button { exportMP4(item) } label: {
                         Label(ToolText.text("video_export_mp4"), systemImage: "film")
-                    }.accessibilityIdentifier("downloads.export-mp4.\(item.id)")
+                    }
+                    .disabled(videoExports.isExporting(item.localURL))
+                    .accessibilityIdentifier("downloads.export-mp4.\(item.id)")
                     if item.localURL.pathExtension.lowercased() == OfflineHLSReference.fileExtension {
                         Button { exportHLS(item) } label: {
                             Label(LanguageManager.shared.localizedString("save") + " HLS", systemImage: "square.and.arrow.down")
@@ -296,6 +372,7 @@ struct DownloadManagerContentView: View {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(LanguageManager.shared.localizedString("share"))
+                .accessibilityIdentifier("downloads.share.\(item.id)")
             } else if item.status == .inProgress, !downloadManager.finalizingHLSDownloadIDs.contains(item.id) {
                 Button {
                     switch item.transport {
@@ -341,53 +418,29 @@ struct DownloadManagerContentView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel(LanguageManager.shared.localizedString("resume"))
             }
-        }
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                downloadManager.delete(item)
-            } label: {
-                Label(
-                    [.inProgress, .paused].contains(item.status)
-                        ? LanguageManager.shared.localizedString("cancel")
-                        : ToolText.text("remove_download_record"),
-                    systemImage: "trash"
-                )
-            }.tint(.red)
-        }
-        .background(LibrarySwipeActionsRegion())
-        .contextMenu {
-            if item.status == .finished, OfflineVideoConversionService.supports(item.localURL) {
-                Button { exportMP4(item) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
-            }
-            if item.status == .finished,
-               item.localURL.pathExtension.lowercased() == OfflineHLSReference.fileExtension {
-                Button { exportHLS(item) } label: {
-                    Label(LanguageManager.shared.localizedString("save") + " HLS", systemImage: "square.and.arrow.down")
+
+            if let page = item.failedSourcePageURL {
+                Button {
+                    guard pendingSourcePage == nil else { return }
+                    // Leave the current presentation before changing the active tab.
+                    pendingSourcePage = page
+                    if let onCloseForSourcePage { onCloseForSourcePage() }
+                    else { dismiss() }
+                } label: {
+                    Image(systemName: "safari")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Color.themePrimary)
+                .accessibilityLabel(AppLocalization.string("web_video_history_open_original"))
+                .accessibilityIdentifier("downloads.open-original.\(item.id)")
             }
         }
-        .listRowBackground(
-            item.id == highlightedItemID
-                ? Color.themePrimary.opacity(0.12)
-                : Color(uiColor: .secondarySystemGroupedBackground)
-        )
     }
 
     private func exportMP4(_ item: BrowserDownloadItem) {
-        guard hlsExportProgress == nil else { return }
-        let progress = FileOperationProgress()
-        hlsExportProgress = progress
-        Task {
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SouloMP4Export-\(UUID())")
-            defer { hlsExportProgress = nil; try? FileManager.default.removeItem(at: directory) }
-            do {
-                let output = try await OfflineVideoConversionService.exportMP4(from: item.localURL, into: directory, operation: progress)
-                try progress.check()
-                shareItem = try downloadManager.addConvertedVideo(from: output, original: item)
-            } catch ReadingToolError.canceled { }
-            catch is CancellationError { }
-            catch { fileError = error.localizedDescription }
-        }
+        videoExports.enqueue(item.localURL, to: .download(item))
     }
 
     private func exportHLS(_ item: BrowserDownloadItem) {
@@ -695,6 +748,9 @@ struct LocalDocumentContent: View {
     @State private var torrentTarget: (id: UUID, file: TorrentFileEntry)?
 
     private var isBook: Bool { BookFormat.extensions.contains(url.pathExtension.lowercased()) }
+    private var isHTML: Bool {
+        ["html", "htm", "xhtml", WebPageArchiveService.fileExtension].contains(url.pathExtension.lowercased())
+    }
 
     var body: some View {
         ZStack {
@@ -704,6 +760,12 @@ struct LocalDocumentContent: View {
                 LocalImagePreview(url: url)
             } else if fileKind == nil {
                 ProgressView()
+            } else if isHTML {
+                if let error {
+                    CompatibleUnavailableView(ToolText.text("reading_failed"), systemImage: "doc", description: Text(error))
+                } else {
+                    LocalHTMLPreview(url: url) { error = $0.localizedDescription }
+                }
             } else if isBook {
                 if let book {
                     BookReaderView(book: book)
@@ -750,6 +812,79 @@ struct LocalDocumentContent: View {
             return false
         }
         return type.conforms(to: .movie) || type.conforms(to: .audio)
+    }
+}
+
+private struct LocalHTMLPreview: UIViewRepresentable {
+    let url: URL
+    let onFailure: (Error) -> Void
+    private var isArchive: Bool { url.pathExtension.lowercased() == WebPageArchiveService.fileExtension }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        if isArchive { configuration.defaultWebpagePreferences.allowsContentJavaScript = false }
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        context.coordinator.isArchive = isArchive
+        view.navigationDelegate = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.onFailure = onFailure
+        guard coordinator.loadedURL != url else { return }
+        coordinator.loadedURL = url
+        coordinator.loadTask?.cancel()
+        if isArchive {
+            coordinator.loadTask = Task { @MainActor [weak view, weak coordinator] in
+                do {
+                    let rules = try await WebPageArchiveService.previewRules(for: url)
+                    guard !Task.isCancelled, let view else { return }
+                    view.configuration.userContentController.add(rules)
+                    view.loadFileURL(url, allowingReadAccessTo: url)
+                } catch {
+                    if !Task.isCancelled { coordinator?.onFailure?(error) }
+                }
+            }
+        } else {
+            view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        }
+    }
+
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        coordinator.loadTask?.cancel()
+        view.stopLoading()
+    }
+
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+        var loadedURL: URL?
+        var onFailure: ((Error) -> Void)?
+        var loadTask: Task<Void, Never>?
+        var isArchive = false
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if isArchive, action.targetFrame?.isMainFrame != false, action.request.url != loadedURL {
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { onFailure?(error) }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { onFailure?(error) }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            onFailure?(WKError(.webContentProcessTerminated))
+        }
     }
 }
 
@@ -872,8 +1007,168 @@ private struct SelectableDocumentText: UIViewRepresentable {
 }
 
 
-/// A transient completion event, shared by all download transports. Persisted
-/// download history is deliberately not replayed as a new success notification.
+struct BrowserDownloadActivity: Equatable {
+    enum State: Equatable {
+        case preparing
+        case percent(Int)
+        case received(Int64)
+        case saving
+    }
+
+    let title: String
+    let count: Int
+    let state: State
+    let requiresForeground: Bool
+
+    init(title: String, count: Int, state: State, requiresForeground: Bool = false) {
+        self.title = title
+        self.count = count
+        self.state = state
+        self.requiresForeground = requiresForeground
+    }
+
+    static func make(downloads: [BrowserDownloadItem], finalizing: Set<UUID>, foreground: Set<UUID>,
+                     currentURL: URL?) -> Self? {
+        let running = downloads.filter { $0.status == .inProgress && $0.startedInPrivateBrowsing == false }
+        let source = foreground.isEmpty ? nil : currentURL.flatMap { WebResourceMediaService.youtubeCanonicalURL(for: $0) }
+        let localForeground = source.flatMap { url in
+            downloads.first {
+                $0.startedInPrivateBrowsing == false && foreground.contains($0.id)
+                    && $0.status == .paused && $0.sourceURLString == url.absoluteString
+            }
+        }
+        let requiresForeground = localForeground != nil || running.contains {
+            foreground.contains($0.id) && $0.sourceURLString == source?.absoluteString
+        }
+        guard let first = running.first else {
+            return localForeground.map { Self(title: $0.fileName, count: 0, state: .preparing, requiresForeground: true) }
+        }
+        let state: State
+        if running.allSatisfy({ finalizing.contains($0.id) }) {
+            state = .saving
+        } else if running.allSatisfy({ $0.receivedBytes <= 0 && $0.progress <= 0 }) {
+            state = .preparing
+        } else if running.count == 1, first.expectedBytes > 0 || first.progress > 0, first.progress.isFinite {
+            state = .percent(Int(min(99, max(0, first.progress * 100))))
+        } else if running.count > 1, running.allSatisfy({ $0.expectedBytes > 0 }) {
+            let completed = running.reduce(0.0) { $0 + Double(min($1.receivedBytes, $1.expectedBytes)) }
+            let total = running.reduce(0.0) { $0 + Double($1.expectedBytes) }
+            state = .percent(Int(min(99, max(0, 100 * completed / total))))
+        } else {
+            let bytes = running.reduce(0.0) { $0 + Double(max(0, $1.receivedBytes)) }
+            // With no total, publish in increments that matter on the label.
+            let roundedBytes = Int64(min(bytes, Double(Int64.max / 2)))
+            let step: Int64 = roundedBytes < 262_144 ? 1_024 : 262_144
+            state = roundedBytes >= step ? .received(roundedBytes / step * step) : .preparing
+        }
+        return Self(title: running.count == 1 ? first.fileName : "", count: running.count,
+                    state: state, requiresForeground: requiresForeground)
+    }
+}
+
+struct BrowserDownloadStatusPill: View {
+    let currentURL: URL?
+    let isPrivate: Bool
+    let localName: String
+    let localCount: Int
+    let compact: Bool
+    let tint: Color?
+    let onOpenDownloads: () -> Void
+
+    @State private var activity: BrowserDownloadActivity?
+    private let manager = DownloadManagerService.shared
+
+    private var visibleActivity: BrowserDownloadActivity? {
+        if !isPrivate, let activity { return activity }
+        guard localCount > 0 else { return nil }
+        return BrowserDownloadActivity(title: localCount == 1 ? localName : "", count: localCount, state: .preparing)
+    }
+
+    var body: some View {
+        Group {
+            if let item = visibleActivity {
+                Button {
+                    HapticsManager.selection()
+                    onOpenDownloads()
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: compact ? 5 : 7) {
+                            Image(systemName: "arrow.down.circle")
+                                .font(.system(size: compact ? 13 : 15, weight: .semibold))
+                                .accessibilityHidden(true)
+                            if !compact {
+                                Text(title(item))
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Text(detail(item))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+                        }
+                        if !compact, item.requiresForeground {
+                            Text(LanguageManager.shared.localizedString("downloads_keep_app_open"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, compact ? 8 : 14)
+                    .padding(.vertical, compact ? 0 : 6)
+                    .frame(minHeight: compact ? BrowserChromeLayout.compactPillHeight : AppControlMetrics.minimumHitSize,
+                           maxHeight: compact ? BrowserChromeLayout.compactPillHeight : nil)
+                    .browserToolbarCapsuleGlass(tint: tint)
+                    .frame(minHeight: AppControlMetrics.minimumHitSize)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("browser.downloadStatus")
+                .accessibilityLabel(title(item))
+                .accessibilityValue(detail(item))
+                .accessibilityHint(item.requiresForeground
+                    ? LanguageManager.shared.localizedString("downloads_keep_app_open")
+                    : LanguageManager.shared.localizedString("downloads"))
+            }
+        }
+        .onReceive(manager.browserActivityUpdates) { downloads, finalizing, foreground in
+            update(downloads: downloads, finalizing: finalizing, foreground: foreground)
+        }
+        .onCompatibleChange(of: currentURL) { _, _ in
+            update(downloads: manager.downloads, finalizing: manager.finalizingHLSDownloadIDs,
+                   foreground: manager.foregroundRequiredDownloadIDs)
+        }
+    }
+
+    private func update(downloads: [BrowserDownloadItem], finalizing: Set<UUID>, foreground: Set<UUID>) {
+        guard !isPrivate else { return }
+        let next = BrowserDownloadActivity.make(downloads: downloads, finalizing: finalizing,
+            foreground: foreground, currentURL: currentURL)
+        if activity != next { activity = next }
+    }
+
+    private func title(_ item: BrowserDownloadActivity) -> String {
+        if !item.title.isEmpty { return item.title }
+        let downloads = LanguageManager.shared.localizedString("downloads")
+        return !compact && item.count > 1 ? "\(downloads) (\(item.count))" : downloads
+    }
+
+    private func detail(_ item: BrowserDownloadActivity) -> String {
+        switch item.state {
+        case .preparing:
+            if compact { return item.count > 1 ? item.count.formatted() : "…" }
+            return LanguageManager.shared.localizedString(item.count == 0 ? "downloads_paused" : "loading")
+        case let .percent(value):
+            let percent = (Double(value) / 100).formatted(.percent.precision(.fractionLength(0)))
+            return compact && item.count > 1 ? "\(item.count) · \(percent)" : percent
+        case let .received(bytes):
+            return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        case .saving:
+            return LanguageManager.shared.localizedString("save") + "…"
+        }
+    }
+}
+
+/// A transient completion event shared by all download transports.
 struct DownloadCompletionToast: View {
     let onOpenDownloads: () -> Void
     @State private var completed: BrowserDownloadItem?
@@ -924,7 +1219,7 @@ struct DownloadCompletionToast: View {
         .sheet(item: $opening) { item in
             NavigationStack {
                 DownloadContentPreview(item: item)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) {
+                    .toolbar { ToolbarItem(placement: .navigationBarLeading) {
                         Button(LanguageManager.shared.localizedString("done")) { opening = nil }
                     } }
             }

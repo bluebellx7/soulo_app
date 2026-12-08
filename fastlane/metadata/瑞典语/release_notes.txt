@@ -1,7 +1,3 @@
-Nu kan du rensa hela uppspelningshistoriken för videor med ett tryck.
+Tryck länge på en webblänk för att surfa i förhandsvisningen. Om ett tillägg har en inställningssida kan du öppna den från listan över installerade tillägg.
 
-Vi har lagt till en uppspelningshistorik för videor. Fortsätt där du slutade eller öppna originalsidan. Vi har förbättrat videotitlar och namn på nedladdade filer.
-
-Följ nedladdningar på låsskärmen och i Dynamic Island. Vi har åtgärdat ett fel som kunde få appen att krascha när stora HLS-videor exporterades till MP4.
-
-När du byter avsnitt pausas det aktuella avsnittet direkt, och spelaren visar att det nya läses in.
+Svep över det nedre verktygsfältet för att byta flik med haptisk återkoppling. Förhandsvisa nya appsymboler innan du väljer en. Navigeringen i inställningarna är smidigare och det är enklare att skicka feedback.

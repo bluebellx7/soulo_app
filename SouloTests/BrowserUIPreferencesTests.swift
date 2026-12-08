@@ -25,10 +25,14 @@ final class BrowserUIPreferencesTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertEqual(BrowserInitialPreferences.wallpaperSource(in: defaults), .pixabay)
         XCTAssertEqual(BrowserInitialPreferences.wallpaperTopic(in: defaults), "Nature")
-        XCTAssertEqual(BrowserInitialPreferences.wallpaperVibeTags(in: defaults), ["Nature"])
+        XCTAssertEqual(BrowserInitialPreferences.wallpaperVibeTags(in: defaults),
+                       ["Nature", "Forest", "Ocean", "Mountains", "Sunset", "Minimal"])
+        XCTAssertEqual(BrowserLinkOpeningMode.selected(in: defaults), .currentTab)
+        XCTAssertNil(defaults.object(forKey: BrowserLinkOpeningMode.preferenceKey))
         XCTAssertNil(defaults.object(forKey: "wallpaper_source"))
         XCTAssertNil(defaults.object(forKey: "wallpaper_topic"))
         XCTAssertNil(defaults.object(forKey: "wallpaper_vibe_tags"))
+        XCTAssertNil(defaults.object(forKey: BrowserInitialPreferences.wallpaperVibeTagsEditedKey))
     }
 
     func testSavedPreferencesTakePriorityOverNewDefaults() throws {
@@ -42,7 +46,26 @@ final class BrowserUIPreferencesTests: XCTestCase {
         XCTAssertEqual(BrowserInitialPreferences.wallpaperTopic(in: defaults), "Architecture")
         XCTAssertEqual(defaults.string(forKey: "wallpaper_source"), WallpaperSource.pexels.rawValue)
         XCTAssertEqual(defaults.string(forKey: "wallpaper_topic"), "Architecture")
+        for mode in BrowserLinkOpeningMode.allCases {
+            defaults.set(mode.rawValue, forKey: BrowserLinkOpeningMode.preferenceKey)
+            XCTAssertEqual(BrowserLinkOpeningMode.selected(in: defaults), mode)
+        }
         XCTAssertEqual(BrowserInitialPreferences.wallpaperVibeTags(in: defaults), ["Architecture", "Forest"])
+    }
+
+    func testLegacyNatureOnlyWallpaperTagsGetPresetsUntilTheListIsEdited() throws {
+        let suite = "Soulo.WallpaperVibes.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defaults.set(["Nature"], forKey: BrowserInitialPreferences.wallpaperVibeTagsKey)
+        XCTAssertEqual(BrowserInitialPreferences.wallpaperVibeTags(in: defaults),
+                       BrowserInitialPreferences.defaultWallpaperVibeTags)
+
+        BrowserInitialPreferences.saveWallpaperVibeTags(["Nature"], in: defaults)
+        XCTAssertEqual(BrowserInitialPreferences.wallpaperVibeTags(in: defaults), ["Nature"])
+        BrowserInitialPreferences.saveWallpaperVibeTags([], in: defaults)
+        XCTAssertEqual(BrowserInitialPreferences.wallpaperVibeTags(in: defaults), [])
     }
 
     func testNewToolbarOptionsRoundTripWithoutChangingExistingLayout() throws {

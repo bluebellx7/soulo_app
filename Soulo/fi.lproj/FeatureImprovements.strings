@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Apin koko tarkoittaa asennettua ohjelmaa ja resursseja, ei App Store -latauksen kokoa.";
 "App data is the total of the categories below." = "Apin tiedot ovat alla olevien luokkien summa.";
+
+"First tab" = "Ensimmäinen välilehti";
+"Last tab" = "Viimeinen välilehti";
+"Only one tab is open" = "Vain yksi välilehti on auki";
+
+"wallpaper_effects" = "Kuvatehosteet";
+
+"new_tabs_use_home" = "Käytä kotisivua";
+"new_tabs_use_home_description" = "Uudet välilehdet käyttävät kotisivun asettelua. Poista asetus käytöstä, jos haluat mukauttaa niitä erikseen.";
+
+"wallpaper_vibe_nature" = "Luonto";
+"wallpaper_vibe_forest" = "Metsä";
+"wallpaper_vibe_ocean" = "Valtameri";
+"wallpaper_vibe_mountains" = "Vuoret";
+"wallpaper_vibe_sunset" = "Auringonlasku";
+"wallpaper_vibe_minimal" = "Minimalismi";
+
+"tab_swipe_illustrated_hint" = "Vaihda viereiselle välilehdelle pyyhkäisemällä vasemmalle tai oikealle selaimen alapalkissa.";
+"wallpaper_hold_illustrated_hint" = "Lisää taustakuva suosikkeihin tai poista se pitämällä sitä painettuna.";
+
+"browser_all_tabs" = "Kaikki välilehdet";
+"browser_private_tab_switch_warning" = "Yksityinen selaus sulkee avoimet välilehdet.";
+"browser_toolbar_size" = "Työkalupalkin koko";
+"reset_app_scope_description" = "Ulkoasu, etusivu, selaus, yksityisyys, työkalupalkit ja sovelluskuvake.";
+"reset_platform_scope_description" = "Palauttaa oletusalustat ja poistaa lisätyt alustat ja ryhmät.";

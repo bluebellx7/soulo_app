@@ -50,8 +50,13 @@
 "media_unavailable" = "Dette medie kunne ikke afspilles. Tjek forbindelsen, login og medieformatet.";
 "media_rate_unavailable" = "Dette medie understøtter op til 2x afspilning på denne enhed.";
 "wifi_transfer" = "Wi-Fi overførsel";
-"wifi_hint" = "Tilslut din computer til den samme Wi-Fi og åbn adressen nedenfor. Hold denne side åben. Sessionen udløber efter 15 minutter.";
-"pairing_code" = "Parringskode · gyldig for denne session";
+"wifi_hint" = "Tilslut din computer til den samme Wi-Fi og åbn adressen nedenfor.";
+"wifi_session_duration" = "Forbindelsens varighed";
+"pairing_code" = "Parringskode";
+"wifi_random_pairing_code" = "Tilfældig kode hver gang";
+"wifi_share_album" = "Del billeder";
+"wifi_share_entire_library" = "Del hele fotobiblioteket";
+"wifi_share_library_hint" = "Enheder på samme Wi-Fi kan se godkendte billeder og videoer via overførselsadressen.";
 "start_transfer" = "Start overførsel";
 "wifi_required" = "Opret forbindelse til Wi-Fi først.";
 "transfer_expired" = "Sessionen udløb. Start igen for at få en ny kode.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Mappenavn";
 "favorites_parent" = "Tilbage til forældremappe";
 "favorites_remove_folder" = "Slet mappe?";
-"favorites_remove_note" = "Bogmærker og undermapper vil blive flyttet til den overordnede mappe. Ingen bogmærker slettes.";
+"favorites_remove_note" = "Flyt bogmærker og undermapper ét niveau op, eller slet dem sammen med denne mappe.";
+"favorites_keep_contents" = "Behold indhold";
+"favorites_delete_contents" = "Slet med indhold";
 "favorites_empty" = "Gem en side, opret en mappe, eller importer bogmærker fra menuen ovenfor.";
 "favorites_format" = "Importer en bogmærke-HTML-fil eksporteret af Chrome, Edge eller en anden browser. Mappestrukturen er bevaret. Eksporter bruger det samme HTML-format.";
 "favorites_processing" = "Organiserer bogmærker...";
@@ -435,6 +442,7 @@
 "media_player_system" = "System";
 "media_airplay_mirroring_hint" = "Dette format kan ikke sendes direkte med systemafspilleren. Åbn Control Center, vælg Screen Mirroring, og vælg derefter dit tv eller din Mac.";
 "userscript_check_updates" = "Tjek opdateringer";
+"extensions_auto_update" = "Opdater udvidelser automatisk";
 "userscript_update_no_url" = "No update address is provided. Import a newer script file to update it.";
 "userscript_update_manual_hint" = "Åbning af Installeret kontrollerer op til 4 scripts pr. besøg, hvert script én gang pr. 24 timer. Pauser ved privat browsing, energibesparelse eller høj varme. Opdateringer skal gennemgås.";
 "userscript_update_latest" = "Op til dato";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Eksportér MP4";
 "video_export_failed" = "Videoen kunne ikke eksporteres som MP4. Den oprindelige fil er bevaret.";
+"video_export_converting" = "Konverterer video";
+"video_export_encoding" = "Koder video";
+"video_export_writing" = "Skriver MP4";
+"video_export_busy" = "Videoen eksporteres. Annuller eksporten først.";
+"video_export_review" = "Til kontrol";
+"video_export_playable_copy" = "En afspilbar kopi er gemt. Kontrollér varighed og lyd.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Bevægelser med to fingre";
 "gesture_hint" = "Bevæg to fingre sidelæns sammen. Hintet følger fingrene; bevæg tilbage for at annullere. Navigation med én finger og knib for at zoome virker stadig.";
 "gesture_swipe_right" = "Stryg til højre";
+"gesture_address_bar_swipe_up" = "Skub op fra adresselinjen";
 "gesture_swipe_left" = "Stryg til venstre";
 "gesture_show_toolbar" = "Vis værktøjslinje";
 "gesture_quick_menu" = "Hurtigmenu";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Matteret glas";
 "wallpaper_blur_amount" = "Sløringsstyrke";
+"wallpaper_grain_amount" = "Kornstyrke";
 
 "home_quick_search_guide" = "Indtast et søgeord på startsiden, vælg en platform, og tryk på Søg på tastaturet.";
 "auto_hide_platform_bar_hint" = "Skjuler linjen på websteder, der ikke står under “Skjul aldrig på”, og viser den igen på websteder på listen.";

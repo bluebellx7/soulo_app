@@ -152,7 +152,7 @@ import PDFKit
             }),
             Page(name: "web_loading", make: { AnyView(BrowserInitialLoadingView(url: url)) }),
             Page(name: "web_error", make: { AnyView(BrowserLoadErrorView(message: "Audit network failure", url: url, onRetry: {}, onGoHome: {}, onOpenCompatibility: {})) }),
-            Page(name: "web_share", make: { AnyView(WebPageSharePreview(model: share)) }),
+            Page(name: "web_share", make: { AnyView(WebPageSharePreview(model: share, onRetry: {})) }),
             Page(name: "web_qrcode", make: { AnyView(WebPageQRCodeView(url: url, title: "Audit page")) }),
             Page(name: "web_certificate", make: { AnyView(SiteCertificateView(host: "audit.invalid", certificates: [])) }),
             Page(name: "web_site_info", make: { AnyView(SiteInformationPopoverView(webViewModel: webModel, onSetDesktopMode: { _ in },

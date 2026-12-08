@@ -27,7 +27,7 @@ struct PlatformTrialSearch: View {
                 Group { if let previewURL { TrialSearchWebView(url: previewURL) } }
                     .navigationTitle(FeatureText.text("Try search"))
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) {
+                    .toolbar { ToolbarItem(placement: .navigationBarLeading) {
                         Button(LanguageManager.shared.localizedString("done")) { previewURL = nil }
                     } }
             }

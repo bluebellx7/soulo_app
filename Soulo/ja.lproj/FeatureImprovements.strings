@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Appのサイズはインストール済みのプログラムとリソースの容量で、App Storeでのダウンロードサイズとは異なります。";
 "App data is the total of the categories below." = "Appデータは以下の項目の合計です。";
+
+"First tab" = "最初のタブです";
+"Last tab" = "最後のタブです";
+"Only one tab is open" = "開いているタブは1つだけです";
+
+"wallpaper_effects" = "画像エフェクト";
+
+"new_tabs_use_home" = "ホームを使用";
+"new_tabs_use_home_description" = "新規タブにはホームのレイアウトが表示されます。個別にカスタマイズするには、この設定をオフにします。";
+
+"wallpaper_vibe_nature" = "自然";
+"wallpaper_vibe_forest" = "森林";
+"wallpaper_vibe_ocean" = "海";
+"wallpaper_vibe_mountains" = "山";
+"wallpaper_vibe_sunset" = "夕焼け";
+"wallpaper_vibe_minimal" = "ミニマル";
+
+"tab_swipe_illustrated_hint" = "ブラウザの下部ツールバーを左右にスワイプすると、隣のタブに切り替わります。";
+"wallpaper_hold_illustrated_hint" = "壁紙を長押しすると、お気に入りへの追加や削除ができます。";
+
+"browser_all_tabs" = "すべてのタブ";
+"browser_private_tab_switch_warning" = "プライベートブラウズに切り替えると、開いているタブが閉じます。";
+"browser_toolbar_size" = "ツールバーのサイズ";
+"reset_app_scope_description" = "外観、ホーム、ブラウズ、プライバシー、ツールバー、アプリアイコン。";
+"reset_platform_scope_description" = "標準のプラットフォームに戻し、追加したプラットフォームとグループを削除します。";

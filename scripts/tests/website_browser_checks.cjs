@@ -138,8 +138,12 @@ async function main() {
     assert.equal(await page.locator('.movie-card:visible h3').innerText(), '牛盘盘');
     await page.locator('#movie-search').clear();
     assert.equal(await page.locator('.movie-card .site-mark img').count(), stockData.sites.length);
-    const stockIcons = await page.locator('.movie-card .site-mark img').evaluateAll(async images => {
+    const stockImages = page.locator('.movie-card .site-mark img');
+    await stockImages.evaluateAll(images => {
       for (const image of images) image.loading = 'eager';
+    });
+    await page.waitForFunction(() => [...document.querySelectorAll('.movie-card .site-mark img')].every(image => image.complete));
+    const stockIcons = await stockImages.evaluateAll(async images => {
       await Promise.all(images.map(image => image.decode()));
       return images.map(image => ({src: image.getAttribute('src'), width: image.naturalWidth, height: image.naturalHeight}));
     });

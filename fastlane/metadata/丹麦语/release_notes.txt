@@ -1,7 +1,3 @@
-Du kan nu rydde hele afspilningshistorikken for videoer med ét tryk.
+Hold fingeren på et weblink for at browse i forhåndsvisningen. Hvis en udvidelse har en indstillingsside, kan du åbne den fra listen over installerede udvidelser.
 
-Vi har tilføjet en afspilningshistorik for videoer. Fortsæt, hvor du slap, eller åbn den oprindelige side. Vi har forbedret videotitler og navne på downloadede filer.
-
-Følg dine downloads på låseskærmen og i Dynamic Island. Vi har rettet en fejl, der kunne få appen til at lukke ved eksport af store HLS-videoer til MP4.
-
-Når du skifter afsnit, sættes det aktuelle afsnit straks på pause, og afspilleren viser, at det nye indlæses.
+Stryg hen over den nederste værktøjslinje for at skifte fane med haptisk feedback. Se de nye appsymboler, før du vælger et. Det er blevet lettere at finde rundt i indstillinger og sende feedback.

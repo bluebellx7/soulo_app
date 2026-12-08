@@ -48,6 +48,135 @@ final class ExtensionImportUITests: XCTestCase {
         }
     }
 
+    func testStoreUpdateListUpdatesSilentlyAndOpensOriginalListing() throws {
+        guard ProcessInfo.processInfo.environment["SOULO_EXTENSION_UPDATE_UI_QA"] == "1" else {
+            throw XCTSkip("Requires the store fixtures in the simulator")
+        }
+        let app = openInstallPage()
+        defer { app.terminate() }
+        app.segmentedControls.buttons["Installed"].tap()
+        let updateList = app.buttons["userscripts.updates"]
+        XCTAssertTrue(updateList.waitForExistence(timeout: 5))
+        updateList.tap()
+        let autoUpdate = app.switches["extensions.automatic-updates"]
+        XCTAssertTrue(autoUpdate.waitForExistence(timeout: 5))
+        XCTAssertEqual(autoUpdate.value as? String, "0")
+        for name in ["Chrome", "Edge", "Firefox", "Soulo"] {
+            XCTAssertTrue(app.staticTexts["Store Update QA " + name].waitForExistence(timeout: 5))
+        }
+        XCTAssertTrue(app.buttons["userscripts.update.check-all"].isEnabled)
+
+        let edgeID = "81110000-0000-4000-8000-000000000002"
+        let check = app.buttons["extensions.update.check." + edgeID]
+        XCTAssertTrue(check.isHittable)
+        check.tap()
+        let status = app.staticTexts["extensions.update.status." + edgeID]
+        XCTAssertTrue(status.waitForExistence(timeout: 90), app.debugDescription)
+        XCTAssertTrue(status.label.hasPrefix("v0.0.1 → v"), status.label)
+        XCTAssertFalse(app.navigationBars["Permissions"].exists)
+        let toggleThumb = autoUpdate.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+        toggleThumb.tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: autoUpdate)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 4), .completed, app.debugDescription)
+        toggleThumb.tap()
+        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: autoUpdate)
+        XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 4), .completed, app.debugDescription)
+        app.buttons["extensions.update.manage." + edgeID].tap()
+        let listing = app.buttons["extensions.management-store-page"]
+        XCTAssertTrue(listing.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(listing.label.contains("microsoftedge.microsoft.com"), listing.label)
+        listing.tap()
+        XCTAssertTrue(listing.waitForNonExistence(timeout: 8))
+        let address = app.buttons["browser.edit-address"]
+        let reachedStore = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            address.exists && (address.value as? String)?.contains("microsoftedge.microsoft.com") == true
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [reachedStore], timeout: 15), .completed, app.debugDescription)
+    }
+
+    func testInstalledExtensionRowManageAndUpdateControlsAreReachable() throws {
+        guard #available(iOS 18.4, *),
+              ProcessInfo.processInfo.environment["SOULO_EXTENSION_UPDATE_UI_QA"] == "1" else {
+            throw XCTSkip("Requires the Chrome fixture and an enabled Edge fixture with an options page")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "zh-Hans", "-appearance", "dark", "-wallpaper_source", "gradient",
+            "-icloud_sync_enabled", "NO", "-is_incognito", "NO", "-restore_last_page_on_launch", "NO",
+            "-review.requestedOnce", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let homeMenu = app.buttons["home.menu"].firstMatch
+        XCTAssertTrue(homeMenu.waitForExistence(timeout: 10), app.debugDescription)
+        homeMenu.tap()
+        let launcher = app.buttons["脚本与扩展"].firstMatch
+        XCTAssertTrue(launcher.waitForExistence(timeout: 10), app.debugDescription)
+        launcher.tap()
+        let edgeID = "81110000-0000-4000-8000-000000000002"
+        let row = app.buttons["extensions.action-" + edgeID]
+        let manage = app.buttons["extensions.manage-" + edgeID]
+        let update = app.buttons["extensions.installed-check-update." + edgeID]
+        let options = app.buttons["extensions.installed-options." + edgeID]
+        let missingOptions = app.buttons["extensions.installed-options.81110000-0000-4000-8000-000000000001"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(manage.isHittable && update.isHittable && options.isHittable, app.debugDescription)
+        XCTAssertFalse(missingOptions.exists)
+        XCTAssertLessThan(manage.frame.maxX, update.frame.minX)
+        XCTAssertLessThan(update.frame.maxX, options.frame.minX)
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "installed-extension-row-controls"
+        image.lifetime = .keepAlways
+        add(image)
+        row.tap()
+        XCTAssertTrue(app.buttons["extensions.management-store-page"].waitForExistence(timeout: 8), app.debugDescription)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(options.waitForExistence(timeout: 8), app.debugDescription)
+
+        row.press(forDuration: 0.8)
+        let recommend = app.buttons["推荐扩展"].firstMatch
+        let report = app.buttons["反馈扩展问题"].firstMatch
+        XCTAssertTrue(recommend.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(report.exists)
+        XCTAssertLessThan(recommend.frame.midY, report.frame.midY)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.13)).tap()
+        XCTAssertTrue(recommend.waitForNonExistence(timeout: 5), app.debugDescription)
+
+        XCTAssertTrue(options.isHittable, app.debugDescription)
+        options.tap()
+        let popupClose = app.buttons["extensions.popup.close"].firstMatch
+        XCTAssertTrue(popupClose.waitForExistence(timeout: 8), app.debugDescription)
+        let openInBrowser = app.buttons["extensions.popup.open-in-browser"].firstMatch
+        XCTAssertTrue(openInBrowser.isHittable, app.debugDescription)
+        XCTAssertLessThan(popupClose.frame.midX, openInBrowser.frame.midX)
+        let optionsPage = app.webViews["extensions.popup.options"].firstMatch
+        XCTAssertTrue(optionsPage.staticTexts["Extension options QA"].waitForExistence(timeout: 12), app.debugDescription)
+        let popupTitle = app.staticTexts["extensions.popup.title"].firstMatch
+        XCTAssertEqual(popupTitle.label, "Store Update QA Edge", app.debugDescription)
+        XCTAssertEqual(popupTitle.frame.midY, popupClose.frame.midY, accuracy: 4)
+        XCTAssertEqual(popupTitle.frame.midX, optionsPage.frame.midX, accuracy: 2)
+        XCTAssertEqual(popupClose.frame.midY, openInBrowser.frame.midY, accuracy: 1)
+        XCTAssertEqual(optionsPage.frame.minY - popupClose.frame.maxY, 12, accuracy: 1)
+        XCTAssertEqual(popupClose.frame.minX - optionsPage.frame.minX, 14, accuracy: 1)
+        XCTAssertEqual(optionsPage.frame.maxX - openInBrowser.frame.maxX, 14, accuracy: 1)
+        let storageCheck = optionsPage.buttons["Check extension storage"]
+        storageCheck.tap()
+        XCTAssertTrue(optionsPage.staticTexts["Extension storage works"].waitForExistence(timeout: 5), app.debugDescription)
+        let optionsShot = XCTAttachment(screenshot: app.screenshot())
+        optionsShot.name = "extension-options-edge-to-edge"
+        optionsShot.lifetime = .keepAlways
+        add(optionsShot)
+        popupClose.tap()
+        XCTAssertTrue(popupClose.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+
+        options.tap()
+        XCTAssertTrue(openInBrowser.waitForExistence(timeout: 8))
+        openInBrowser.tap()
+        XCTAssertTrue(popupClose.waitForNonExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["browser.more"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.webViews.staticTexts["Extension options QA"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+    }
+
     func testStoreInstallsCurrentEdgeTampermonkeyWithoutExtraPermissionSheet() throws {
         guard #available(iOS 18.4, *), ProcessInfo.processInfo.environment["SOULO_LIVE_INSTALL_QA"] == "1" else {
             throw XCTSkip("Opt-in real Microsoft store download")
@@ -444,7 +573,7 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertTrue(file.isHittable)
     }
 
-    func testStoreExtensionsOpenFromHomeAfterRelaunch() throws {
+    func testStoreExtensionsOpenFromHomeAfterRelaunch() async throws {
         guard #available(iOS 18.4, *),
               let runMode = ProcessInfo.processInfo.environment["SOULO_EXTENSION_HOME_QA"] else {
             throw XCTSkip("Requires the official Cat Catch and Header Editor Lite CRX files in Downloads")
@@ -453,7 +582,8 @@ final class ExtensionImportUITests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-wallpaper_source", "gradient",
             "-icloud_sync_enabled", "NO", "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
-            "-files.gridView", "NO", "-home_toolbar_actions", "(extensions)"]
+            "-files.gridView", "NO", "-home_toolbar_actions", "(extensions)", "-privacy_https_upgrade_enabled", "NO",
+            "-browser_toolbar_actions", "(home,back,extensionGrid,more)"]
         app.launch()
         defer { app.terminate() }
         if runMode != "installed" {
@@ -474,18 +604,31 @@ final class ExtensionImportUITests: XCTestCase {
         let extensions = app.buttons["home.toolbar.0"]
         XCTAssertTrue(extensions.waitForExistence(timeout: 10), app.debugDescription)
         extensions.tap()
+        let installed = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND (label CONTAINS[c] %@ OR label CONTAINS %@)",
+            "extensions.action-", "Cat Catch", "猫抓")).firstMatch
+        XCTAssertTrue(installed.waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+
+        let server = try DownloadPlaybackHTTPFixture(files: ["/page": Data("<h1>Extension popup fixture</h1>".utf8)])
+        let base = try await server.start()
+        defer { server.stop() }
+        app.open(base.appendingPathComponent("page"))
+        XCTAssertTrue(app.webViews.staticTexts["Extension popup fixture"].firstMatch.waitForExistence(timeout: 15))
+        let toolbar = app.buttons["browser.action.extensionGrid"]
         let close = app.buttons["extensions.popup.close"]
         func extensionButton(_ names: [String]) -> XCUIElement {
+            XCTAssertTrue(toolbar.waitForExistence(timeout: 10), app.debugDescription)
+            toolbar.tap()
             let namesPredicate = NSCompoundPredicate(orPredicateWithSubpredicates: names.map {
                 NSPredicate(format: "label CONTAINS[c] %@", $0)
             })
             return app.buttons.matching(NSCompoundPredicate(andPredicateWithSubpredicates: [
-                NSPredicate(format: "identifier BEGINSWITH %@", "extensions.action-"), namesPredicate
+                NSPredicate(format: "identifier BEGINSWITH %@", "browser.extensionGrid.item."), namesPredicate
             ])).firstMatch
         }
-        let catCatch = extensionButton(["Cat Catch", "Cat-Catch", "猫抓"])
-        XCTAssertTrue(catCatch.waitForExistence(timeout: 45), app.debugDescription)
         for _ in 0..<2 {
+            let catCatch = extensionButton(["Cat Catch", "Cat-Catch", "猫抓"])
+            XCTAssertTrue(catCatch.waitForExistence(timeout: 45), app.debugDescription)
             catCatch.tap()
             XCTAssertTrue(close.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 8), app.debugDescription)
@@ -524,7 +667,7 @@ final class ExtensionImportUITests: XCTestCase {
         app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-wallpaper_source", "gradient",
             "-icloud_sync_enabled", "NO", "-is_incognito", "NO", "-restore_last_page_on_launch", "NO",
             "-review.requestedOnce", "YES", "-files.gridView", "NO", "-browser_toolbar_hidden", "NO",
-            "-privacy_https_upgrade_enabled", "NO", "-browser_more_menu_actions", "(home,extensions,platforms)"]
+            "-privacy_https_upgrade_enabled", "NO", "-browser_toolbar_actions", "(home,back,extensionGrid,more)"]
         app.launch()
         defer { app.terminate() }
 
@@ -547,14 +690,11 @@ final class ExtensionImportUITests: XCTestCase {
 
         app.open(base.appendingPathComponent("capture-fixture.html"))
         XCTAssertTrue(app.webViews.staticTexts["GoFullPage capture fixture"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
-        let more = app.buttons["browser.more"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 5), app.debugDescription)
-        more.tap()
-        let extensions = app.buttons["browser.moreMenu.extensions"].firstMatch
+        let extensions = app.buttons["browser.action.extensionGrid"].firstMatch
         XCTAssertTrue(extensions.waitForExistence(timeout: 5), app.debugDescription)
         extensions.tap()
         let action = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
-            "extensions.action-", "GoFullPage")).firstMatch
+            "browser.extensionGrid.item.", "GoFullPage")).firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 10), app.debugDescription)
         action.tap()
         let image = app.webViews.images["Captured screenshot"].firstMatch
@@ -571,7 +711,7 @@ final class ExtensionImportUITests: XCTestCase {
         let toolbarTitle = app.webViews.staticTexts["GoFullPage"].firstMatch
         XCTAssertTrue(toolbarTitle.exists)
         for link in pngOnly ? [png] : [png, pdf] {
-            XCTAssertTrue(link.isHittable, app.debugDescription)
+            XCTAssertTrue(link.exists, app.debugDescription)
             if link.frame.midY > toolbarTitle.frame.maxY {
                 // GoFullPage 8.12 exposes the help text below both download
                 // icons as the link bounds. Tap the button in the toolbar.
@@ -579,6 +719,7 @@ final class ExtensionImportUITests: XCTestCase {
                 app.coordinate(withNormalizedOffset: .zero)
                     .withOffset(CGVector(dx: link.frame.maxX - 2, dy: toolbarTitle.frame.midY)).tap()
             } else {
+                XCTAssertTrue(link.isHittable, app.debugDescription)
                 link.tap()
             }
             let permission = app.alerts.firstMatch
@@ -859,9 +1000,26 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 5), app.debugDescription)
         entry.tap()
 
-        let row = app.staticTexts["Update Editor QA"]
+        let row = app.buttons["Update Editor QA"].firstMatch
         for _ in 0..<7 where !row.isHittable { app.swipeUp() }
         XCTAssertTrue(row.isHittable, app.debugDescription)
+        let scriptID = try XCTUnwrap(row.identifier.split(separator: ".").last.map(String.init))
+        let toggle = app.switches["userscripts.installed-toggle." + scriptID]
+        let manage = app.buttons["userscripts.manage-" + scriptID]
+        let inlineUpdate = app.buttons["userscripts.installed-check-update." + scriptID]
+        XCTAssertTrue(toggle.isHittable && manage.isHittable && inlineUpdate.isHittable, app.debugDescription)
+        let initialToggle = toggle.value as? String
+        toggle.tap()
+        XCTAssertNotEqual(toggle.value as? String, initialToggle)
+        XCTAssertTrue(row.isHittable)
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, initialToggle)
+        inlineUpdate.tap()
+        let install = app.buttons["userscripts.update.install"]
+        XCTAssertTrue(install.waitForExistence(timeout: 12), app.debugDescription)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(install.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row.isHittable)
         row.tap()
 
         let check = app.buttons["userscripts.editor.check-update"]
@@ -871,7 +1029,6 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertTrue(check.isHittable)
         XCTAssertEqual(check.frame.minY, initial, accuracy: 4)
         check.tap()
-        let install = app.buttons["userscripts.update.install"]
         for _ in 0..<4 where !install.isHittable {
             if install.exists { app.swipeUp() }
             else if install.waitForExistence(timeout: 3) { app.swipeUp() }

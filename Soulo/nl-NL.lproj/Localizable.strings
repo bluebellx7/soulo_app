@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Schakel Bing Daily Wallpaper in om met het pinwheel door prachtige achtergronden te bladeren.";
 "open_external_title" = "Externe app openen?";
 "open_external_failed" = "Kan externe app niet openen";
-"safari_compatibility_mode" = "Safari-compatibiliteitsmodus";
+"safari_compatibility_mode" = "Safari-modus";
 "open_in_default_browser" = "Openen in standaardbrowser";
 "open_external_message" = "Deze link opent een andere app. Wil je doorgaan?";
 "ai_loading_page" = "AI-platform laden...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Tabbladen";
 "tab_close" = "Tabblad sluiten";
 "tab_close_others" = "Sluit andere tabbladen";
+"tab_pin_one" = "Tabblad vastzetten";
+"tab_unpin_one" = "Tabblad losmaken";
+"tab_pinned_tabs" = "Vastgezette tabbladen";
+"tab_unpinned_tabs" = "Andere tabbladen";
 "tab_close_all" = "Sluit alle tabbladen";
 "tab_no_tabs" = "Geen tabbladen";
 "tab_duplicate" = "Dubbel tabblad";
 "tab_open_new" = "Openen op nieuw tabblad";
+"tab_open_background" = "Open in tabblad op achtergrond";
 "popup_open_current_tab" = "Openen op huidig tabblad";
 "browser_link_opening" = "Links openen";
 "browser_link_opening_website" = "Volgens de website";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Met succes geïnstalleerd";
 "extension_installed_success_desc" = "%@ is geïnstalleerd en ingeschakeld. Geopende pagina's worden opnieuw geladen om deze toe te passen.";
 "browser_tabs" = "Tabbladen";
-"web_capture" = "Pagina vastleggen";
+"web_capture" = "Webpagina opslaan";
+"web_capture_offline" = "Webpagina offline opslaan";
+"web_capture_offline_saved" = "Opgeslagen. Open de pagina in ‘%1$@ → %2$@’.\n%3$@";
 "web_capture_viewport" = "Leg het huidige scherm vast";
 "web_capture_full_page" = "Scrollende pagina vastleggen";
 "web_capture_full_page_limit_desc" = "Scrollende opnames hebben een maximale hoogte om het geheugengebruik veilig te houden. Zeer lange pagina's worden automatisch bijgesneden.";

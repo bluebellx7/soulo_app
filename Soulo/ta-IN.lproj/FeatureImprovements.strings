@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "ஆப் அளவு என்பது நிறுவப்பட்ட நிரல் மற்றும் வளங்களின் அளவு; App Store பதிவிறக்க அளவு அல்ல.";
 "App data is the total of the categories below." = "ஆப் தரவு என்பது கீழுள்ள பிரிவுகளின் மொத்தம்.";
+
+"First tab" = "முதல் தாவல்";
+"Last tab" = "கடைசித் தாவல்";
+"Only one tab is open" = "ஒரே ஒரு தாவல் திறந்துள்ளது";
+
+"wallpaper_effects" = "பட விளைவுகள்";
+
+"new_tabs_use_home" = "முகப்புப் பக்கத்தைப் பயன்படுத்து";
+"new_tabs_use_home_description" = "புதிய தாவல்களில் முகப்புப் பக்கத் தளவமைப்பு தெரியும். அவற்றைத் தனியாக மாற்ற இந்த அமைப்பை அணைக்கவும்.";
+
+"wallpaper_vibe_nature" = "இயற்கை";
+"wallpaper_vibe_forest" = "காடு";
+"wallpaper_vibe_ocean" = "பெருங்கடல்";
+"wallpaper_vibe_mountains" = "மலைகள்";
+"wallpaper_vibe_sunset" = "சூரிய அஸ்தமனம்";
+"wallpaper_vibe_minimal" = "எளிமை";
+
+"tab_swipe_illustrated_hint" = "அடுத்துள்ள தாவலுக்கு மாற உலாவியின் கீழ்க் கருவிப்பட்டியில் இடது அல்லது வலதுபுறமாக ஸ்வைப் செய்யவும்.";
+"wallpaper_hold_illustrated_hint" = "வால்பேப்பரை விருப்பங்களில் சேர்க்க அல்லது நீக்க அதை அழுத்திப் பிடிக்கவும்.";
+
+"browser_all_tabs" = "எல்லாத் தாவல்களும்";
+"browser_private_tab_switch_warning" = "தனிப்பட்ட உலாவலுக்கு மாறும்போது திறந்த தாவல்கள் மூடப்படும்.";
+"browser_toolbar_size" = "கருவிப்பட்டை அளவு";
+"reset_app_scope_description" = "தோற்றம், முகப்பு, உலாவல், தனியுரிமை, கருவிப்பட்டைகள் மற்றும் செயலியின் ஐகான்.";
+"reset_platform_scope_description" = "இயல்புநிலைத் தளங்களை மீட்டு நீங்கள் சேர்த்த தளங்களையும் குழுக்களையும் நீக்கும்.";

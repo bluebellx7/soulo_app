@@ -1,7 +1,3 @@
-Ara pots esborrar tot l’historial de reproducció de vídeos amb un sol toc.
+Mantén premut un enllaç per navegar dins de la previsualització. Si una extensió té pàgina de configuració, la pots obrir des de la llista d’extensions instal·lades.
 
-Hem afegit l’historial de reproducció de vídeos. Continua mirant des d’on ho vas deixar o obre la pàgina original. Hem millorat els títols dels vídeos i els noms dels fitxers baixats.
-
-Consulta el progrés de les descàrregues a la pantalla de bloqueig i a la Dynamic Island. Hem corregit un error que podia tancar l’app en exportar vídeos HLS grans a MP4.
-
-Quan canvies d’episodi, la reproducció de l’episodi actual es posa en pausa immediatament i el reproductor indica que el nou s’està carregant.
+Llisca per la barra d’eines inferior per canviar de pestanya amb resposta hàptica. Previsualitza les noves icones de l’app abans d’aplicar-les. La navegació pels ajustos és més fluida i enviar comentaris és més fàcil.

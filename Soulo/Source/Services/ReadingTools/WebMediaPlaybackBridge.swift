@@ -476,8 +476,8 @@ enum WebVideoOrientationRuntime {
         const button = document.createElement('div');
         button.setAttribute('data-soulo-video-rotate', '');
         button.setAttribute('role', 'group');
-        button.style.cssText = 'all:initial!important;position:fixed!important;z-index:2147483646!important;display:none!important;width:40px!important;max-width:calc(100vw - 16px)!important;height:40px!important;flex-direction:row!important;align-items:center!important;justify-content:flex-end!important;border-radius:12px!important;background:rgba(24,25,29,.7)!important;backdrop-filter:blur(16px) saturate(1.2)!important;-webkit-backdrop-filter:blur(16px) saturate(1.2)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 2px 8px rgba(0,0,0,.16)!important;color:rgba(255,255,255,.94)!important;pointer-events:auto!important;touch-action:manipulation!important;isolation:isolate!important;overflow:hidden!important;user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important;';
-        button.__souloControlStyle = 'all:initial!important;box-sizing:border-box!important;width:40px!important;min-width:40px!important;min-height:40px!important;height:40px!important;display:flex!important;flex-direction:row!important;gap:0!important;padding:0!important;align-items:center!important;justify-content:center!important;border-radius:12px!important;color:rgba(255,255,255,.94)!important;cursor:pointer!important;user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important;font:600 14px -apple-system,sans-serif!important;';
+        button.style.cssText = 'all:initial!important;position:fixed!important;z-index:2147483646!important;display:none!important;width:40px!important;max-width:calc(100vw - 16px)!important;height:40px!important;flex-direction:row!important;align-items:center!important;justify-content:flex-end!important;border-radius:20px!important;background:rgba(24,25,29,.7)!important;backdrop-filter:blur(16px) saturate(1.2)!important;-webkit-backdrop-filter:blur(16px) saturate(1.2)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 2px 8px rgba(0,0,0,.16)!important;color:rgba(255,255,255,.94)!important;pointer-events:auto!important;touch-action:manipulation!important;isolation:isolate!important;overflow:hidden!important;user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important;';
+        button.__souloControlStyle = 'all:initial!important;box-sizing:border-box!important;width:40px!important;min-width:40px!important;min-height:40px!important;height:40px!important;display:flex!important;flex-direction:row!important;gap:0!important;padding:0!important;align-items:center!important;justify-content:center!important;border-radius:50%!important;color:rgba(255,255,255,.94)!important;cursor:pointer!important;user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important;font:600 14px -apple-system,sans-serif!important;';
         return button;
       }
       function fallbackAnchor(token) {
@@ -1119,13 +1119,14 @@ struct WebMediaPlaybackHandoff {
     }
 
     func capture() async {
-        guard let webView else { return }
+        guard let webView, !Task.isCancelled else { return }
         let capturedGeneration = generation
-        for (key, frame) in frames {
-            guard let items = try? await webView.callAsyncJavaScript("return window.__souloMediaCheckpoint?.();",
-                arguments: [:], in: frame, contentWorld: Self.world) as? [[String: Any]] else { continue }
-            guard generation == capturedGeneration, self.webView === webView else { return }
-            save(items, for: key)
+        for key in liveMediaFrames {
+            guard let frame = frames[key] else { continue }
+            let items = try? await webView.callAsyncJavaScript("return window.__souloMediaCheckpoint?.();",
+                arguments: [:], in: frame, contentWorld: Self.world) as? [[String: Any]]
+            guard !Task.isCancelled, generation == capturedGeneration, self.webView === webView else { return }
+            if let items { save(items, for: key) }
         }
     }
 

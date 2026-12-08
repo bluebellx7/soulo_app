@@ -2,6 +2,266 @@ import XCTest
 
 @MainActor
 final class TabOverviewLayoutUITests: XCTestCase {
+    func testPullingUpFromAddressClosesOnlyTheCurrentTab() async throws {
+        continueAfterFailure = false
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/first": Data("""
+                <meta name='viewport' content='width=device-width, initial-scale=1'>
+                <title>First pull tab</title><h1>First pull tab</h1>
+                <a target='_blank' href='/second' onclick="this.hostname='localhost'">Open second pull tab</a>
+                """.utf8),
+            "/second": Data("""
+                <meta name='viewport' content='width=device-width, initial-scale=1'>
+                <title>Second pull tab</title><h1>Second pull tab</h1>
+                """.utf8)
+        ])
+        let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-icloud_sync_enabled", "NO",
+            "-wallpaper_source", "gradient", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO",
+            "-ad_block_confirm_cross_domain", "NO", "-browser_link_opening_mode", "website",
+            "-browser.addressBarSwipe.up", "closeTab"]
+        app.launch(); defer { app.terminate() }
+        app.open(root.appendingPathComponent("first"))
+        let link = app.webViews.links["Open second pull tab"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        link.tap()
+        let first = app.webViews.staticTexts["First pull tab"].firstMatch
+        let second = app.webViews.staticTexts["Second pull tab"].firstMatch
+        let address = app.buttons["browser.edit-address"].firstMatch
+        let editor = app.textFields["addressEditor.query"]
+        let more = app.buttons["browser.more"].firstMatch
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        XCTAssertTrue(second.waitForExistence(timeout: 10))
+
+        func pull(from control: XCUIElement, distance: CGFloat) {
+            XCTAssertTrue(control.waitForExistence(timeout: 4))
+            let start = origin.withOffset(CGVector(dx: control.frame.midX - app.frame.minX,
+                                                   dy: control.frame.midY - app.frame.minY))
+            let end = start.withOffset(CGVector(dx: 0, dy: -distance))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        }
+
+        pull(from: address, distance: 37)
+        XCTAssertEqual(address.value as? String, "localhost")
+        XCTAssertTrue(second.exists)
+        XCTAssertFalse(editor.exists)
+        pull(from: more, distance: 165)
+        XCTAssertTrue(second.exists, "Another toolbar button must not start the close gesture")
+
+        pull(from: address, distance: 165)
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        XCTAssertTrue(second.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(editor.exists)
+        XCTAssertEqual(address.value as? String, root.host)
+
+        pull(from: address, distance: 165)
+        XCTAssertTrue(first.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(address.waitForNonExistence(timeout: 5), "Closing the final tab must return to Home")
+    }
+
+    func testPullingUpFromAddressOpensOverviewAndPreservesThePage() async throws {
+        continueAfterFailure = false
+        let page = """
+            <meta name='viewport' content='width=device-width, initial-scale=1'>
+            <title>Pull overview tab</title><h1 id='state'>Pull overview tab</h1>
+            <button onclick="document.getElementById('state').textContent='Live document kept'">Change document</button>
+            """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/overview": Data(page.utf8)])
+        let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-icloud_sync_enabled", "NO",
+            "-wallpaper_source", "gradient", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO",
+            "-tab_overview_grouped", "NO", "-browser.addressBarSwipe.up", "tabs"]
+        app.launch(); defer { app.terminate() }
+        app.open(root.appendingPathComponent("overview"))
+
+        let change = app.webViews.buttons["Change document"]
+        XCTAssertTrue(change.waitForExistence(timeout: 12))
+        change.tap()
+        let marker = app.webViews.staticTexts["Live document kept"]
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        let address = app.buttons["browser.edit-address"].firstMatch
+        let done = app.buttons["tabs.done"]
+
+        func pull(distance: CGFloat) {
+            XCTAssertTrue(address.waitForExistence(timeout: 5))
+            let start = address.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = start.withOffset(CGVector(dx: 0, dy: -distance))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        }
+
+        pull(distance: 34)
+        XCTAssertFalse(done.exists)
+        XCTAssertTrue(marker.exists)
+        pull(distance: 165)
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        let card = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@",
+            "tabs.card.preview", "Pull overview tab")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        XCTAssertEqual(address.value as? String, root.host)
+    }
+
+    func testBrowserToolbarSwipeSwitchesAdjacentTabsAndStillAcceptsTaps() async throws {
+        continueAfterFailure = false
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/first": Data("<meta name='viewport' content='width=device-width, initial-scale=1'><title>First toolbar tab</title><body style='background:#dceceb'><h1>First toolbar tab</h1><a target='_blank' href='/second' onclick=\"this.hostname='localhost'\">Open second toolbar tab</a></body>".utf8),
+            "/second": Data("<meta name='viewport' content='width=device-width, initial-scale=1'><title>Second toolbar tab</title><body style='background:#ece5f7'><h1>Second toolbar tab</h1></body>".utf8)
+        ])
+        let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-icloud_sync_enabled", "NO",
+            "-wallpaper_source", "gradient", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO",
+            "-ad_block_confirm_cross_domain", "NO",
+            "-tab_overview_grouped", "NO", "-browser_link_opening_mode", "website"]
+        app.launch(); defer { app.terminate() }
+        app.open(root.appendingPathComponent("first"))
+        let link = app.webViews.links["Open second toolbar tab"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+
+        let first = app.webViews.staticTexts["First toolbar tab"].firstMatch
+        let second = app.webViews.staticTexts["Second toolbar tab"].firstMatch
+        let address = app.buttons["browser.edit-address"].firstMatch
+        let tabs = app.buttons["browser.tabs"]
+        let addressEditor = app.textFields["addressEditor.query"]
+        let overview = app.buttons["tabs.done"]
+        let boundary = app.descendants(matching: .any)["browser.toolbar.tab-boundary"].firstMatch
+        func boundaryMessage(_ title: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(
+                format: "identifier == %@ AND label == %@", "browser.toolbar.tab-boundary", title
+            )).firstMatch
+        }
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func swipeToolbar(from button: XCUIElement, toward direction: CGFloat, distance: CGFloat? = nil, hold: TimeInterval = 0) {
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            let center = button.frame
+            let start = origin.withOffset(CGVector(dx: center.midX - app.frame.minX, dy: center.midY - app.frame.minY))
+            let end = start.withOffset(CGVector(dx: direction * (distance ?? min(app.frame.width * 0.30, 150)), dy: 0))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: hold)
+        }
+
+        swipeToolbar(from: address, toward: 1)
+        XCTAssertTrue(boundaryMessage("Only one tab is open").waitForExistence(timeout: 1))
+        XCTAssertTrue(first.exists)
+        XCTAssertTrue(boundary.waitForNonExistence(timeout: 4), "The boundary hint should dismiss on its own")
+        link.tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 10))
+
+        XCTAssertEqual(address.value as? String, "localhost")
+        swipeToolbar(from: address, toward: 1, distance: 32)
+        XCTAssertTrue(second.exists)
+        XCTAssertFalse(addressEditor.exists, "A short drag must neither switch tabs nor open the address editor")
+        XCTAssertFalse(boundary.exists)
+        swipeToolbar(from: address, toward: -1, hold: 0.25)
+        XCTAssertTrue(boundaryMessage("Last tab").waitForExistence(timeout: 1))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Last tab message"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        XCTAssertTrue(second.exists)
+        XCTAssertFalse(addressEditor.exists, "Dragging beyond the last tab must still cancel the underlying button")
+
+        swipeToolbar(from: address, toward: 1, hold: 0.25)
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        XCTAssertEqual(address.value as? String, root.host)
+        XCTAssertFalse(boundary.exists, "A tab change should clear the previous boundary message")
+        swipeToolbar(from: address, toward: 1, hold: 0.25)
+        XCTAssertTrue(boundaryMessage("First tab").waitForExistence(timeout: 1))
+        XCTAssertTrue(first.exists)
+        XCTAssertFalse(addressEditor.exists, "The first tab should rebound without changing tabs or opening the address editor")
+
+        swipeToolbar(from: tabs, toward: -1, hold: 0.25)
+        XCTAssertTrue(second.waitForExistence(timeout: 6))
+        XCTAssertFalse(overview.exists)
+        XCTAssertFalse(addressEditor.exists)
+        address.tap()
+        XCTAssertTrue(addressEditor.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.20)).tap()
+        XCTAssertTrue(addressEditor.waitForNonExistence(timeout: 5))
+        tabs.tap()
+        XCTAssertTrue(overview.waitForExistence(timeout: 5))
+    }
+
+    func testReturningFromOverviewKeepsTheCurrentPageAndCanSwitchTabs() async throws {
+        continueAfterFailure = false
+        let page = """
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Current tab QA</title>
+            <body style="margin:0;font:20px -apple-system">
+            <section style="height:130vh;background:#693eb4;color:white;padding:24px;box-sizing:border-box">
+              <h1>Current tab QA</h1>
+              <button onclick="document.getElementById('marker').textContent='Unsubmitted page state';window.scrollTo(0,document.getElementById('details').offsetTop)">Show details</button>
+            </section>
+            <section id="details" style="height:100vh;background:#187784;color:white;padding:24px;box-sizing:border-box">
+              <h2 id="marker">Details</h2>
+              <a style="color:white" target="_blank" href="/neighbor">Open neighbor</a>
+            </section>
+            </body>
+            """
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/current": Data(page.utf8),
+            "/neighbor": Data("<meta name='viewport' content='width=device-width, initial-scale=1'><title>Neighbor tab QA</title><h1>Neighbor tab QA</h1>".utf8)
+        ])
+        let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "YES",
+            "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES",
+            "-browser_toolbar_hidden", "NO", "-tab_overview_grouped", "NO", "-keep_fullscreen_browsing", "NO",
+            "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO", "-browser_link_opening_mode", "website"]
+        app.launch(); defer { app.terminate() }
+        app.open(root.appendingPathComponent("current"))
+        let details = app.webViews.buttons["Show details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 10))
+        let tabs = app.buttons["browser.tabs"]
+        let done = app.buttons["tabs.done"]
+        let active = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+            "tabs.card.", "Current tab QA")).firstMatch
+        let preview = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@",
+            "tabs.card.preview", "Current tab QA")).firstMatch
+        tabs.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+
+        details.tap()
+        let marker = app.webViews.staticTexts["Unsubmitted page state"]
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        let markerY = marker.frame.minY
+        tabs.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(marker.isHittable)
+        XCTAssertEqual(marker.frame.minY, markerY, accuracy: 2)
+
+        let neighborLink = app.webViews.links["Open neighbor"]
+        neighborLink.tap()
+        let neighbor = app.webViews.staticTexts["Neighbor tab QA"]
+        XCTAssertTrue(neighbor.waitForExistence(timeout: 5))
+        tabs.tap()
+        let mode = app.buttons["tabs.view-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        mode.tap()
+        XCTAssertTrue(active.waitForExistence(timeout: 5))
+        active.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        let currentTitle = app.webViews.staticTexts["Current tab QA"]
+        XCTAssertTrue(currentTitle.waitForExistence(timeout: 5))
+        let restoredTitleY = currentTitle.frame.minY
+        tabs.tap()
+        XCTAssertTrue(active.waitForExistence(timeout: 5))
+        active.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(currentTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(currentTitle.frame.minY, restoredTitleY, accuracy: 2)
+    }
+
     func testManyTabsCanScrollCollapseAndReopenGroups() async throws {
         continueAfterFailure = false
         let files = Dictionary(uniqueKeysWithValues: (0..<36).map { index in
@@ -76,7 +336,10 @@ final class TabOverviewLayoutUITests: XCTestCase {
         mode.tap(); expectGrouped(initial)
         mode.tap(); expectGrouped(!initial)
         app.buttons["tabs.done"].tap()
-        app.buttons["browser.tabs"].tap(); expectGrouped(!initial)
+        XCTAssertTrue(mode.waitForNonExistence(timeout: 5))
+        app.buttons["browser.tabs"].tap()
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        expectGrouped(!initial)
         mode.tap(); expectGrouped(initial)
     }
 
@@ -98,19 +361,71 @@ final class TabOverviewLayoutUITests: XCTestCase {
         }
     }
 
+    func testGroupedTabsUseTheAvailableWidthOnIPad() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Requires an iPad viewport")
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let files = Dictionary(uniqueKeysWithValues: (0..<8).map { index in
+            ("/grid-\(index)", Data("<title>Grid tab \(index)</title><h1>Grid tab \(index)</h1><a target='_blank' href='/grid-\(index + 1)'>Next grid tab</a>".utf8))
+        })
+        let server = try DownloadPlaybackHTTPFixture(files: files)
+        let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES",
+            "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES",
+            "-browser_toolbar_hidden", "NO", "-tab_overview_grouped", "YES", "-keep_fullscreen_browsing", "NO",
+            "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO", "-browser_link_opening_mode", "website"]
+        app.launch(); defer { app.terminate() }
+        app.open(root.appendingPathComponent("grid-0"))
+        for index in 0..<8 {
+            XCTAssertTrue(app.webViews.staticTexts["Grid tab \(index)"].firstMatch.waitForExistence(timeout: 10))
+            if index < 7 { app.webViews.links["Next grid tab"].firstMatch.tap() }
+        }
+        app.buttons["browser.tabs"].tap()
+        let group = app.descendants(matching: .any)["tabs.group-row.host:127.0.0.1"].firstMatch
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        let cards = group.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tabs.card."))
+        func firstRow() -> [CGRect] {
+            let frames = cards.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty }
+            guard let top = frames.map(\.minY).min() else { return [] }
+            return frames.filter { abs($0.minY - top) <= 2 }
+        }
+        let portrait = firstRow()
+        XCTAssertGreaterThanOrEqual(portrait.count, 4)
+        XCTAssertGreaterThan(portrait.map(\.maxX).max() ?? 0, app.frame.width * 0.76)
+        capture(app, "grouped-tabs-ipad-portrait")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.frame.width > app.frame.height }, object: nil)
+        await fulfillment(of: [landscape], timeout: 5)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertGreaterThanOrEqual(firstRow().count, portrait.count)
+        XCTAssertGreaterThan(firstRow().map(\.maxX).max() ?? 0, app.frame.width * 0.76)
+        assertDockFits(app)
+        capture(app, "grouped-tabs-ipad-landscape")
+    }
+
     func testDockFitsInBothLayoutsAfterRotationAndWhileSearching() async throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.orientation = .portrait }
-        let server = try DownloadPlaybackHTTPFixture(files: ["/overview": Data("<meta name='viewport' content='width=device-width,initial-scale=1'><title>Overview layout QA</title><h1>Overview layout QA</h1>".utf8)])
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/companion": Data("<title>Companion tab</title><a target='_blank' href='/overview'>Open overview fixture</a>".utf8),
+            "/overview": Data("<meta name='viewport' content='width=device-width,initial-scale=1'><title>Overview layout QA</title><h1>Overview layout QA</h1>".utf8)
+        ])
         let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
         app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "NO",
             "-wallpaper_source", "gradient", "-wallpaper_refresh_interval", "0", "-icloud_sync_enabled", "NO",
             "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO", "-tab_overview_grouped", "NO",
-            "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO"]
+            "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO",
+            "-browser_link_opening_mode", "website"]
         app.launch(); defer { app.terminate() }
-        app.open(root.appendingPathComponent("overview"))
+        app.open(root.appendingPathComponent("companion"))
+        let openOverview = app.webViews.links["Open overview fixture"]
+        XCTAssertTrue(openOverview.waitForExistence(timeout: 15))
+        openOverview.tap()
         XCTAssertTrue(app.webViews.staticTexts["Overview layout QA"].firstMatch.waitForExistence(timeout: 15))
         app.buttons["browser.tabs"].tap()
         XCTAssertTrue(app.buttons["tabs.done"].waitForExistence(timeout: 5))

@@ -1,7 +1,3 @@
-Artık tüm video oynatma geçmişini tek dokunuşla temizleyebilirsin.
+Önizlemede gezinmek için bir web bağlantısına basılı tutun. Ayarlar sayfası olan uzantıların ayarlarını yüklü uzantılar listesinden açabilirsiniz.
 
-Video oynatma geçmişi eklendi. Kaldığınız yerden izlemeye devam edin veya videonun orijinal sayfasını açın. Video başlıkları ve indirilen dosyaların adları iyileştirildi.
-
-İndirme ilerlemesini Kilitli Ekran’da ve Dynamic Island’da takip edin. Büyük HLS videoları MP4 olarak dışa aktarılırken uygulamanın kapanmasına neden olabilen bir sorun düzeltildi.
-
-Bölüm değiştirdiğinizde mevcut bölüm hemen duraklatılır ve oynatıcı yeni bölümün yüklendiğini gösterir.
+Dokunsal geri bildirimle sekme değiştirmek için alt araç çubuğunu kaydırın. Yeni uygulama simgelerini uygulamadan önce önizleyin. Ayarlarda gezinmek daha akıcı, geri bildirim göndermek daha kolay.

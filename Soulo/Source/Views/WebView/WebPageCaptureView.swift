@@ -5,6 +5,82 @@ import UniformTypeIdentifiers
 import VisionKit
 import WebKit
 
+@MainActor
+enum WebPageArchiveService {
+    static let fileExtension = "webarchive"
+    nonisolated private static let maximumSize = 64 * 1024 * 1024
+
+    static func save(from webView: WKWebView, isCurrentDocument: () -> Bool) async throws -> URL {
+        guard let url = webView.url, WebContextLinkPreview.supports(url) else { throw ReadingToolError.unsupported }
+        let title = webView.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = DownloadFilenameSanitizer.sanitize(
+            "\(title.flatMap { $0.isEmpty ? nil : $0 } ?? url.host ?? "Webpage").\(fileExtension)"
+        )
+        let archive: Data = try await withCheckedThrowingContinuation { continuation in
+            webView.createWebArchiveData { continuation.resume(with: $0) }
+        }
+        try Task.checkCancellation()
+        guard isCurrentDocument(), webView.url == url else { throw CancellationError() }
+        guard !archive.isEmpty else { throw ReadingToolError.invalid }
+        guard archive.count <= maximumSize else { throw ReadingToolError.limit }
+
+        return try await Task.detached(priority: .utility) {
+            let directory = BookLibrary.directory
+            let files = FileManager.default
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            let staging = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try files.createDirectory(at: staging, withIntermediateDirectories: true)
+            defer { try? files.removeItem(at: staging) }
+            let stagedFile = staging.appendingPathComponent(name)
+            try archive.write(to: stagedFile)
+            return try LibraryFileImport.commit(stagedFile, to: directory)
+        }.value
+    }
+
+    static func previewRules(for url: URL) async throws -> WKContentRuleList {
+        let rules = try await Task.detached(priority: .utility) { try resourceRules(for: url) }.value
+        try Task.checkCancellation()
+        let identifier = "Soulo.OfflineWebArchive.\(UUID().uuidString)"
+        let store = WKContentRuleListStore.default()!
+        defer { store.removeContentRuleList(forIdentifier: identifier, completionHandler: { _ in }) }
+        guard let list = try await store.compileContentRuleList(forIdentifier: identifier,
+                                                                encodedContentRuleList: rules) else {
+            throw ReadingToolError.unsupported
+        }
+        return list
+    }
+
+    nonisolated private static func resourceRules(for url: URL) throws -> String {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= maximumSize else { throw ReadingToolError.limit }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard let archive = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              archive["WebMainResource"] is [String: Any] else { throw ReadingToolError.invalid }
+
+        // WebKit applies content rules before looking up archived bytes. Permit
+        // only URLs already packaged in the archive and block missing resources.
+        var resources = archive["WebSubresources"] as? [[String: Any]] ?? []
+        var frames = archive["WebSubframeArchives"] as? [[String: Any]] ?? []
+        while let frame = frames.popLast() {
+            if let main = frame["WebMainResource"] as? [String: Any] { resources.append(main) }
+            resources.append(contentsOf: frame["WebSubresources"] as? [[String: Any]] ?? [])
+            frames.append(contentsOf: frame["WebSubframeArchives"] as? [[String: Any]] ?? [])
+        }
+        let archivedURLs = Set(resources.compactMap { resource -> String? in
+            guard resource["WebResourceData"] is Data, let address = resource["WebResourceURL"] as? String,
+                  let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+            return url.absoluteString
+        })
+        var rules: [[String: [String: Any]]] = [["trigger": ["url-filter": "^https?://"], "action": ["type": "block"]]]
+        rules.append(contentsOf: archivedURLs.sorted().map { address in
+            ["trigger": ["url-filter": "^" + NSRegularExpression.escapedPattern(for: address) + "$",
+                         "url-filter-is-case-sensitive": true],
+             "action": ["type": "ignore-previous-rules"]]
+        })
+        return String(decoding: try JSONSerialization.data(withJSONObject: rules), as: UTF8.self)
+    }
+}
+
 enum WebPageCaptureMode: String, Identifiable {
     case viewport
     case fullPage
@@ -53,12 +129,13 @@ enum WebPageCaptureError: LocalizedError {
     case unavailable
     case emptyPage
     case captureFailed
+    case timedOut
 
     var errorDescription: String? {
         switch self {
         case .unavailable: AppLocalization.string("web_capture_unavailable")
         case .emptyPage: AppLocalization.string("web_capture_empty")
-        case .captureFailed: AppLocalization.string("web_capture_failed")
+        case .captureFailed, .timedOut: AppLocalization.string("web_capture_failed")
         }
     }
 }
@@ -143,6 +220,7 @@ enum WebPageCaptureService {
     """#
 
     static func capture(_ mode: WebPageCaptureMode, from webView: WKWebView?,
+                        isCurrentDocument: () -> Bool = { true },
                         onProgress: ((Int, Int) -> Void)? = nil) async throws -> WebPageCaptureResult {
         guard let webView else { throw WebPageCaptureError.unavailable }
         let bounds = captureBounds(for: webView.bounds)
@@ -152,7 +230,7 @@ enum WebPageCaptureService {
         let warm = WebAppearanceService.hasWarmOverlay(on: webView)
         switch mode {
         case .viewport:
-            let image = try await captureViewport(webView, configuration: snapshotConfiguration(for: bounds))
+            let image = try await captureRenderedViewport(webView, rect: bounds, isCurrentDocument: isCurrentDocument)
             return WebPageCaptureResult(image: WebAppearanceService.applyingWarmColor(to: image, enabled: warm), mode: mode, wasHeightLimited: false)
         case .fullPage:
             await waitForRenderingCycle(in: webView)
@@ -183,25 +261,96 @@ enum WebPageCaptureService {
         }
     }
 
-    static func captureViewport(_ webView: WKWebView, configuration: WKSnapshotConfiguration) async throws -> UIImage {
+    static func captureViewport(
+        _ webView: WKWebView,
+        configuration: WKSnapshotConfiguration,
+        waitsForPageRendering: Bool = true,
+        timeout: Duration? = nil
+    ) async throws -> UIImage {
+        func capture() async throws -> UIImage {
+            if waitsForPageRendering { await waitForRenderingCycle(in: webView) }
+            return try await snapshot(webView, configuration: configuration, timeout: timeout)
+        }
         if #available(iOS 26.0, *) {
             let topEdge = webView.scrollView.topEdgeEffect
             let wasHidden = topEdge.isHidden
             topEdge.isHidden = true
             defer { topEdge.isHidden = wasHidden }
-            await waitForRenderingCycle(in: webView)
-            return try await snapshot(webView, configuration: configuration)
+            return try await capture()
         }
-        await waitForRenderingCycle(in: webView)
-        return try await snapshot(webView, configuration: configuration)
+        return try await capture()
+    }
+
+    static func captureRenderedViewport(
+        _ webView: WKWebView,
+        rect: CGRect,
+        isCurrentDocument: () -> Bool = { true }
+    ) async throws -> UIImage {
+        guard webView.window != nil, isCurrentDocument() else { throw WebPageCaptureError.unavailable }
+        let url = webView.url
+        let rendered: UIImage?
+        do {
+            // WebKit can wait for screen updates without running a script in the document.
+            // https://developer.apple.com/documentation/webkit/wksnapshotconfiguration/afterscreenupdates
+            rendered = try await captureViewport(webView, configuration: snapshotConfiguration(for: rect),
+                waitsForPageRendering: false, timeout: .seconds(3))
+        } catch WebPageCaptureError.timedOut {
+            throw WebPageCaptureError.timedOut
+        } catch {
+            rendered = nil
+        }
+        guard !Task.isCancelled, webView.window != nil, webView.url == url, isCurrentDocument() else {
+            throw WebPageCaptureError.unavailable
+        }
+        if let rendered, containsPagePixels(rendered) { return rendered }
+        guard let fallback = drawVisibleRect(rect, from: webView) else { throw WebPageCaptureError.captureFailed }
+        return fallback
+    }
+
+    nonisolated static func containsPagePixels(_ image: UIImage) -> Bool {
+        guard let source = image.cgImage else { return false }
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        return pixels.withUnsafeMutableBytes { storage in
+            guard let context = CGContext(data: storage.baseAddress, width: side, height: side,
+                    bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(source, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return (0..<(side * side)).contains { index in
+                let opacity = Int(storage[index * 4 + 3])
+                guard opacity > 20 else { return false }
+                return (0..<3).contains { Int(storage[index * 4 + $0]) < opacity - 6 }
+            }
+        }
+    }
+
+    static func drawVisibleRect(_ rect: CGRect, from webView: WKWebView) -> UIImage? {
+        guard webView.window != nil else { return nil }
+        var drewPage = false
+        let image = UIGraphicsImageRenderer(size: rect.size).image { context in
+            context.cgContext.translateBy(x: -rect.minX, y: -rect.minY)
+            drewPage = webView.drawHierarchy(in: webView.bounds, afterScreenUpdates: false)
+        }
+        return drewPage && containsPagePixels(image) ? image : nil
     }
 
     private static func snapshot(
         _ webView: WKWebView,
-        configuration: WKSnapshotConfiguration
+        configuration: WKSnapshotConfiguration,
+        timeout: Duration? = nil
     ) async throws -> UIImage {
         try await withCheckedThrowingContinuation { continuation in
+            var timedOut = false
+            let deadline = timeout.map { duration in
+                Task { @MainActor in
+                    do { try await Task.sleep(for: duration) } catch { return }
+                    timedOut = true
+                    continuation.resume(throwing: WebPageCaptureError.timedOut)
+                }
+            }
             webView.takeSnapshot(with: configuration) { image, error in
+                guard !timedOut else { return }
+                deadline?.cancel()
                 if let image {
                     continuation.resume(returning: image)
                 } else {
@@ -574,87 +723,78 @@ struct WebPageCapturePreview: View {
 
     var body: some View {
         NavigationStack {
-            GeometryReader { geometry in
-                VStack(spacing: 0) {
-                    GeometryReader { proxy in
-                        ScrollView(.vertical) {
-                            let size = previewSize(in: proxy.size)
-                            VStack(spacing: 12) {
-                                if result.wasHeightLimited {
-                                    Label(
-                                        LanguageManager.shared.localizedString("web_capture_height_limited"),
-                                        systemImage: "scissors"
-                                    )
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .padding(12)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                }
-
-                                Label(
-                                    LanguageManager.shared.localizedString("web_capture_live_text_hint"),
-                                    systemImage: "text.viewfinder"
-                                )
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                                LiveTextCaptureImage(image: result.image)
-                                    .frame(width: size.width, height: size.height)
-                                    .background(Color.white)
-                                    .overlay {
-                                        Rectangle()
-                                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                                    }
-                                    .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .padding(16)
+            GeometryReader { proxy in
+                ScrollView(.vertical) {
+                    let size = previewSize(in: proxy.size)
+                    VStack(spacing: 12) {
+                        if result.wasHeightLimited {
+                            Label(
+                                LanguageManager.shared.localizedString("web_capture_height_limited"),
+                                systemImage: "scissors"
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                    }
-                    .frame(maxHeight: .infinity)
 
-                    captureActions(bottomSafeArea: geometry.safeAreaInsets.bottom)
-                }
-                .background(Color(uiColor: .secondarySystemBackground).ignoresSafeArea())
-                .ignoresSafeArea(.container, edges: .bottom)
-                .navigationTitle(LanguageManager.shared.localizedString(result.mode.titleKey))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(LanguageManager.shared.localizedString("done")) { dismiss() }
-                    }
-                }
-                .overlay {
-                    if isSaving {
-                        ProgressView()
-                            .padding(22)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                }
-                .statusNotice($saveNotice)
-                .alert(
-                    LanguageManager.shared.localizedString("save_failed"),
-                    isPresented: Binding(
-                        get: { saveError != nil },
-                        set: { if !$0 { saveError = nil } }
-                    )
-                ) {
-                    Button(LanguageManager.shared.localizedString("confirm"), role: .cancel) {}
-                } message: {
-                    Text(saveError ?? "")
-                }
-                .sheet(isPresented: $showShareSheet) {
-                    CaptureShareSheet(items: [result.image])
-                }
+                        Label(
+                            LanguageManager.shared.localizedString("web_capture_live_text_hint"),
+                            systemImage: "text.viewfinder"
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
+                        LiveTextCaptureImage(image: result.image)
+                            .frame(width: size.width, height: size.height)
+                            .background(Color.white)
+                            .overlay {
+                                Rectangle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                            }
+                            .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .padding(16)
+                }
+            }
+            .background(Color(uiColor: .secondarySystemBackground).ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) { captureActions }
+            .navigationTitle(LanguageManager.shared.localizedString(result.mode.titleKey))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(LanguageManager.shared.localizedString("done")) { dismiss() }
+                }
+            }
+            .overlay {
+                if isSaving {
+                    ProgressView()
+                        .padding(22)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+            }
+            .statusNotice($saveNotice)
+            .alert(
+                LanguageManager.shared.localizedString("save_failed"),
+                isPresented: Binding(
+                    get: { saveError != nil },
+                    set: { if !$0 { saveError = nil } }
+                )
+            ) {
+                Button(LanguageManager.shared.localizedString("confirm"), role: .cancel) {}
+            } message: {
+                Text(saveError ?? "")
+            }
+            .sheet(isPresented: $showShareSheet) {
+                CaptureShareSheet(items: [result.image])
             }
         }
     }
 
-    private func captureActions(bottomSafeArea: CGFloat) -> some View {
-        AdaptiveActionRow(spacing: 12) {
+    private var captureActions: some View {
+        AdaptiveActionRow(spacing: 8) {
             Button {
                 saveImage()
             } label: {
@@ -675,12 +815,7 @@ struct WebPageCapturePreview: View {
             }
             .buttonStyle(CompactActionButtonStyle(fillsHeight: true))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, CaptureActionLayout.verticalPadding(bottomSafeArea: bottomSafeArea))
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) {
-            Divider()
-        }
+        .pageActionFooter()
     }
 
     private func previewSize(in availableSize: CGSize) -> CGSize {

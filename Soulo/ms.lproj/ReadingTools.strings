@@ -50,8 +50,13 @@
 "media_unavailable" = "Media ini tidak boleh dimainkan. Semak sambungan, log masuk dan format media.";
 "media_rate_unavailable" = "Media ini menyokong sehingga 2× main balik pada peranti ini.";
 "wifi_transfer" = "Wi-Fi pemindahan";
-"wifi_hint" = "Sambungkan komputer anda ke Wi-Fi yang sama dan buka alamat di bawah. Pastikan halaman ini terbuka. Sesi tamat selepas 15 minit.";
-"pairing_code" = "Kod berpasangan · sah untuk sesi ini";
+"wifi_hint" = "Sambungkan komputer anda ke Wi-Fi yang sama dan buka alamat di bawah.";
+"wifi_session_duration" = "Tempoh sesi";
+"pairing_code" = "Kod berpasangan";
+"wifi_random_pairing_code" = "Kod rawak setiap kali";
+"wifi_share_album" = "Kongsi foto";
+"wifi_share_entire_library" = "Kongsi Seluruh Pustaka Foto";
+"wifi_share_library_hint" = "Peranti pada Wi-Fi yang sama boleh melihat foto dan video yang dibenarkan melalui alamat pemindahan.";
 "start_transfer" = "Mulakan pemindahan";
 "wifi_required" = "Sambung ke Wi-Fi dahulu.";
 "transfer_expired" = "Sesi tamat tempoh. Mulakan semula untuk mendapatkan kod baharu.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Nama folder";
 "favorites_parent" = "Kembali ke Folder Induk";
 "favorites_remove_folder" = "Padamkan Folder?";
-"favorites_remove_note" = "Penanda halaman dan subfolder akan dialihkan ke folder induk. Tiada penanda halaman akan dipadamkan.";
+"favorites_remove_note" = "Alihkan penanda buku dan subfolder satu aras ke atas, atau padamkannya bersama folder ini.";
+"favorites_keep_contents" = "Kekalkan Kandungan";
+"favorites_delete_contents" = "Padam Bersama Kandungan";
 "favorites_empty" = "Simpan halaman, buat folder atau import penanda halaman daripada menu di atas.";
 "favorites_format" = "Import fail HTML penanda halaman yang dieksport oleh Chrome, Edge atau penyemak imbas lain. Struktur folder dipelihara. Eksport menggunakan format HTML yang sama.";
 "favorites_processing" = "Menyusun penanda halaman…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Format ini tidak boleh dihantar terus dengan pemain sistem. Buka Control Center, pilih Pencerminan Skrin, kemudian pilih TV atau Mac anda.";
 "userscript_check_updates" = "Semak Kemas Kini";
+"extensions_auto_update" = "Kemas kini sambungan secara automatik";
 "userscript_update_no_url" = "Tiada alamat kemas kini diberikan. Import fail skrip yang lebih baharu untuk mengemas kininya.";
 "userscript_update_manual_hint" = "Membuka Dipasang menyemak sehingga 4 skrip setiap lawatan, setiap skrip sekali setiap 24 jam. Dijeda ketika peribadi, kuasa rendah atau suhu tinggi. Kemas kini memerlukan semakan.";
 "userscript_update_latest" = "Terkini";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Eksport MP4";
 "video_export_failed" = "Video ini tidak dapat dieksport sebagai MP4. Fail asal telah dikekalkan.";
+"video_export_converting" = "Menukar video";
+"video_export_encoding" = "Mengekod video";
+"video_export_writing" = "Menulis MP4";
+"video_export_busy" = "Video sedang dieksport. Batalkan eksport dahulu.";
+"video_export_review" = "Perlu disemak";
+"video_export_playable_copy" = "Salinan yang boleh dimainkan telah disimpan. Semak tempoh dan audio.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gerak Isyarat Dua Jari";
 "gesture_hint" = "Gerakkan dua jari bersama ke sisi. Petunjuk mengikut jari; gerakkan kembali untuk membatalkan. Navigasi satu jari dan zum cubit masih tersedia.";
 "gesture_swipe_right" = "Leret ke Kanan";
+"gesture_address_bar_swipe_up" = "Leret ke atas dari bar alamat";
 "gesture_swipe_left" = "Leret ke Kiri";
 "gesture_show_toolbar" = "Tunjukkan Bar Alat";
 "gesture_quick_menu" = "Menu Pantas";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Kaca Kabur";
 "wallpaper_blur_amount" = "Kekuatan Kabur";
+"wallpaper_grain_amount" = "Keamatan butiran";
 
 "home_quick_search_guide" = "Masukkan kata kunci pada skrin utama, pilih platform, kemudian ketik Cari pada papan kekunci.";
 "auto_hide_platform_bar_hint" = "Bar disembunyikan pada laman yang tiada dalam “Jangan Sembunyi di” dan dipaparkan semula pada laman dalam senarai.";

@@ -48,8 +48,13 @@
 "media_unavailable" = "無法播放此媒體，請檢查網絡、登錄狀態和媒體格式。";
 "media_rate_unavailable" = "此媒體在當前設備上最高支持 2 倍播放。";
 "wifi_transfer" = "Wi-Fi 傳輸";
-"wifi_hint" = "電腦連接同一 Wi-Fi，開啟下方位址。請保持此頁面開啟，連線在 15 分鐘後失效。";
-"pairing_code" = "配對碼 · 僅本次連接有效";
+"wifi_hint" = "電腦連接同一 Wi-Fi，開啟下方位址。";
+"wifi_session_duration" = "連線有效期限";
+"pairing_code" = "配對碼";
+"wifi_random_pairing_code" = "每次隨機產生配對碼";
+"wifi_share_album" = "分享相簿";
+"wifi_share_entire_library" = "分享整個相簿";
+"wifi_share_library_hint" = "同一 Wi-Fi 網路上的裝置可透過傳輸位址查看已授權的照片和影片。";
 "start_transfer" = "開啓傳輸";
 "wifi_required" = "請先連接 Wi-Fi。";
 "transfer_expired" = "連接已過期，請重新開啓獲取新配對碼。";
@@ -254,7 +259,9 @@
 "favorites_folder_name" = "資料夾名稱";
 "favorites_parent" = "返回上一層";
 "favorites_remove_folder" = "刪除資料夾？";
-"favorites_remove_note" = "其中的收藏和子資料夾會移至上一層，不會刪除收藏。";
+"favorites_remove_note" = "可將收藏和子資料夾移至上一層，或連同這個資料夾一併刪除。";
+"favorites_keep_contents" = "保留內容";
+"favorites_delete_contents" = "一併刪除";
 "favorites_empty" = "可以收藏網頁，也可以從右上角選單新增資料夾或匯入收藏。";
 "favorites_format" = "支援 Chrome、Edge 等瀏覽器匯出的書籤 HTML 檔案，保留資料夾層級，匯出也使用相同格式。";
 "favorites_processing" = "正在整理收藏⋯";
@@ -499,6 +506,7 @@
 "media_airplay_mirroring_hint" = "此格式無法透過系統播放器直接投放。請開啟控制中心，選擇「螢幕鏡像輸出」，再選擇電視或 Mac。";
 
 "userscript_check_updates" = "檢查更新";
+"extensions_auto_update" = "自動更新擴充功能";
 "userscript_update_no_url" = "此腳本未提供更新網址，可重新匯入新版檔案。";
 "userscript_update_manual_hint" = "進入已安裝列表後自動檢查，每次最多 4 個腳本、每個腳本每 24 小時最多一次；私密瀏覽、低耗電或高溫時暫停。更新安裝前仍需確認。";
 "userscript_update_latest" = "已是最新版本";
@@ -539,11 +547,18 @@
 
 "video_export_mp4" = "輸出 MP4";
 "video_export_failed" = "無法將此影片輸出為 MP4。原始檔案已保留。";
+"video_export_converting" = "正在轉換";
+"video_export_encoding" = "正在重新編碼";
+"video_export_writing" = "正在寫入 MP4";
+"video_export_busy" = "影片正在匯出，請先取消匯出。";
+"video_export_review" = "待檢查";
+"video_export_playable_copy" = "已儲存可播放的副本，請檢查長度和聲音。";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "雙指手勢";
 "gesture_hint" = "雙指同向左右滑動，提示跟隨手指移動，回滑可取消。單指導覽和捏合縮放維持不變。";
 "gesture_swipe_right" = "向右滑動";
+"gesture_address_bar_swipe_up" = "網址列向上滑動";
 "gesture_swipe_left" = "向左滑動";
 "gesture_show_toolbar" = "顯示工具列";
 "gesture_quick_menu" = "快捷選單";
@@ -592,6 +607,7 @@
 
 "wallpaper_image_blur" = "毛玻璃";
 "wallpaper_blur_amount" = "模糊強度";
+"wallpaper_grain_amount" = "顆粒強度";
 
 "home_quick_search_guide" = "在首頁輸入關鍵字，選擇一個平台，再點一下鍵盤上的「搜尋」。";
 "auto_hide_platform_bar_hint" = "開啟不在「不隱藏的網站」名單內的網站時隱藏平台列，回到名單內的網站時重新顯示。";

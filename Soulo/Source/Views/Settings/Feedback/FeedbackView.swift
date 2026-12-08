@@ -4,28 +4,26 @@ struct FeedbackView: View {
     private enum Field: Hashable { case content, contact }
     @FocusState private var focusedField: Field?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let lm = LanguageManager.shared
 
-    @State private var feedbackType = "other"
     @State private var content = ""
     @State private var contactInfo = ""
     @State private var isSubmitting = false
     @State private var showSuccess = false
     @State private var showError = false
     @State private var errorMessage = ""
-    @State private var includeDiagnostics = true
-    @State private var diagnostics: FeedbackDiagnostics?
-    @State private var showDiagnostics = false
+    @State private var feedbackDiagnostics: FeedbackDiagnostics?
     @State private var checkScale: CGFloat = 0.3
 
     private let subject: String?
     private let title: String?
-    private let types = ["bug", "feature", "question", "other"]
+    private let feedbackType: String
 
     init(initialType: String = "other", initialContent: String = "", subject: String? = nil, title: String? = nil) {
         self.subject = subject
         self.title = title
-        _feedbackType = State(initialValue: initialType)
+        feedbackType = initialType
         _content = State(initialValue: initialContent)
     }
 
@@ -33,204 +31,20 @@ struct FeedbackView: View {
         NavigationStack {
             ZStack {
                 ScrollView {
-                    VStack(spacing: 20) {
-                        if let subject {
-                            Label(subject, systemImage: "exclamationmark.bubble")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            Link(destination: URL(string: "https://t.me/soulobrowser")!) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "paperplane.fill")
-                                        .font(.system(size: 20)).foregroundStyle(Color.themePrimary)
-                                        .frame(width: 40, height: 40)
-                                        .background(Color.themePrimary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(ToolText.text("feedback_telegram")).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                        Text(ToolText.text("feedback_telegram_desc")).font(.caption).foregroundStyle(.secondary)
-                                    }.frame(maxWidth: .infinity, alignment: .leading)
-                                    Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
-                                }
-                                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("feedback.telegram")
-
-                            // Type picker
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(lm.localizedString("feedback_type"))
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(.secondary)
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        ForEach(types, id: \.self) { type in
-                                            Button {
-                                                feedbackType = type
-                                                HapticsManager.selection()
-                                            } label: {
-                                                HStack(spacing: 5) {
-                                                    Image(systemName: typeIcon(type))
-                                                        .font(.system(size: 12))
-                                                    Text(lm.localizedString("feedback_type_\(type)"))
-                                                        .font(.system(size: 13, weight: .medium))
-                                                }
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 8)
-                                                .background(feedbackType == type ? Color.themePrimary : Color(uiColor: .tertiarySystemFill))
-                                                .foregroundStyle(feedbackType == type ? .white : .primary)
-                                                .clipShape(Capsule())
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                }
-                            }
-
-                        }
-
-                        // Content
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(lm.localizedString("feedback_content"))
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Text("\(messageLength)/2000")
-                                    .font(.caption)
-                                    .foregroundStyle(messageLength > 2000 ? .red : .secondary)
-                            }
-                            TextEditor(text: $content)
-                                .focused($focusedField, equals: .content)
-                                .accessibilityIdentifier("feedback.content")
-                                .frame(minHeight: 150)
-                                .scrollContentBackground(.hidden)
-                                .padding(12)
-                                .background(Color(uiColor: .tertiarySystemFill))
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(
-                                    Group {
-                                        if content.isEmpty {
-                                            Text(lm.localizedString("feedback_placeholder"))
-                                                .foregroundStyle(.tertiary)
-                                                .padding(.leading, 16)
-                                                .padding(.top, 20)
-                                                .allowsHitTesting(false)
-                                        }
-                                    },
-                                    alignment: .topLeading
-                                )
-                        }
-
-                        // Contact
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(lm.localizedString("feedback_contact"))
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(.secondary)
-                                Text("*")
-                                    .font(.caption)
-                                    .foregroundStyle(.red)
-                            }
-                            TextField(lm.localizedString("feedback_contact_hint"), text: $contactInfo)
-                                .focused($focusedField, equals: .contact)
-                                .submitLabel(.done)
-                                .onSubmit { focusedField = nil }
-                                .textContentType(.emailAddress)
-                                .keyboardType(.emailAddress)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .accessibilityIdentifier("feedback.contact")
-                                .padding(12)
-                                .background(Color(uiColor: .tertiarySystemFill))
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                            Text(ToolText.text("feedback_contact_required"))
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                                .padding(.horizontal, 4)
-                        }
-
-
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Toggle(ToolText.text("feedback_diag_include"), isOn: $includeDiagnostics)
-                                .font(.subheadline.weight(.medium))
-                                .accessibilityIdentifier("feedback.include-diagnostics")
-                            Text(ToolText.text("feedback_diag_hint"))
-                                .font(.caption).foregroundStyle(.secondary)
-                            if includeDiagnostics, let diagnostics {
-                                DisclosureGroup(isExpanded: $showDiagnostics) {
-                                    VStack(spacing: 12) {
-                                        ForEach(diagnostics.fields) { field in
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(diagnosticTitle(field.titleKey)).font(.caption).foregroundStyle(.secondary)
-                                                Text(diagnosticValue(field.value)).font(.subheadline).textSelection(.enabled)
-                                            }
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                        }
-                                    }.padding(.top, 12)
-                                } label: {
-                                    Text(ToolText.text("feedback_diag_preview")).font(.subheadline)
-                                }
-                                .accessibilityIdentifier("feedback.diagnostics-preview")
-                            }
-                        }
-                        .padding(14)
-                        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-
-                        // App info
-                        HStack(spacing: 6) {
-                            Image(systemName: "app.fill").font(.system(size: 10))
-                            Text("\(SouloFeedbackService.appName) v\(SouloFeedbackService.appVersion) (\(SouloFeedbackService.buildNumber))")
-                                .font(.system(size: 11))
-                        }
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Color(uiColor: .tertiarySystemFill))
-                        .clipShape(Capsule())
-
-                        // Submit
-                        Button { submitFeedback() } label: {
-                            HStack(spacing: 8) {
-                                if isSubmitting {
-                                    ProgressView().tint(.white)
-                                } else {
-                                    Image(systemName: "paperplane.fill")
-                                }
-                                Text(isSubmitting ? lm.localizedString("feedback_submitting") : lm.localizedString("feedback_submit"))
-                                    .font(.headline)
-                            }
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(!canSubmit ? Color.gray : Color.themePrimary)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        }
-                        .disabled(!canSubmit || isSubmitting)
-                        .accessibilityIdentifier("feedback.submit")
-
-                        HStack(spacing: 12) {
-                            Image(systemName: "envelope").foregroundStyle(Color.themePrimary)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(ToolText.text("feedback_support_email")).font(.caption).foregroundStyle(.secondary)
-                                Link("contact@dkluge.com", destination: URL(string: "mailto:contact@dkluge.com")!)
-                                    .font(.subheadline)
-                            }
-                            Spacer(minLength: 0)
-                            Button { UIPasteboard.general.string = "contact@dkluge.com"; HapticsManager.light() } label: {
-                                Image(systemName: "doc.on.doc").frame(width: 44, height: 44)
-                            }
-                            .accessibilityLabel(ToolText.text("copy"))
-                        }
-                        .padding(12)
-                        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+                    VStack(spacing: 24) {
+                        feedbackHeader
+                        messageEditor
+                        contactField
+                        submitButton
+                        supportLinks
                     }
+                    .frame(maxWidth: 520)
                     .padding(20)
-                    .disabled(isSubmitting)
+                    .frame(maxWidth: .infinity)
+                    .disabled(isSubmitting || showSuccess)
+                    .accessibilityHidden(showSuccess)
                 }
-                .background(Color(uiColor: .systemGroupedBackground))
+                .background(Color.themeGroupedBg)
 
                 // Success overlay
                 if showSuccess {
@@ -239,11 +53,10 @@ struct FeedbackView: View {
                 }
             }
             .background(ViewWindowReader { window in
-                if let window { diagnostics = FeedbackDiagnostics.capture(in: window) }
+                if let window { feedbackDiagnostics = FeedbackDiagnostics.capture(in: window) }
             })
             .interactiveDismissDisabled(isSubmitting)
             .dismissKeyboardOnBackgroundTap()
-            .navigationTitle(title ?? lm.localizedString("feedback_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -252,7 +65,9 @@ struct FeedbackView: View {
                         .accessibilityIdentifier("feedback.keyboard.done")
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(lm.localizedString("cancel")) { dismiss() }.disabled(isSubmitting)
+                    Button { dismiss() } label: { Image(systemName: "xmark").fontWeight(.medium) }
+                        .accessibilityLabel(lm.localizedString("cancel"))
+                        .disabled(isSubmitting)
                 }
             }
             .alert(lm.localizedString("feedback_error"), isPresented: $showError) {
@@ -261,6 +76,127 @@ struct FeedbackView: View {
                 Text(errorMessage)
             }
         }
+    }
+
+    private var feedbackHeader: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "bubble.left.and.text.bubble.right")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(Color.themePrimary)
+                .frame(width: 66, height: 66)
+                .background(Color.themeCard, in: RoundedRectangle(cornerRadius: 22))
+                .accessibilityHidden(true)
+            VStack(spacing: 7) {
+                Text(title ?? lm.localizedString("feedback_title"))
+                    .font(.title2.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                if let subject {
+                    Text(subject).font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Text(CustomizationText.text("feedback_form_intro"))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+
+    private var messageEditor: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            TextEditor(text: $content)
+                .focused($focusedField, equals: .content)
+                .accessibilityLabel(lm.localizedString("feedback_content"))
+                .accessibilityIdentifier("feedback.content")
+                .frame(minHeight: 148)
+                .scrollContentBackground(.hidden)
+                .padding(12)
+                .background(Color.themeCard, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(alignment: .topLeading) {
+                    if content.isEmpty {
+                        Text(lm.localizedString("feedback_content"))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 17)
+                            .padding(.top, 20)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+            if messageLength >= 1800 {
+                Text("\(messageLength)/2000")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(messageLength > 2000 ? .red : .secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var contactField: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            TextField(lm.localizedString("feedback_contact_hint"), text: $contactInfo)
+                .focused($focusedField, equals: .contact)
+                .submitLabel(.done)
+                .onSubmit { focusedField = nil }
+                .textContentType(.emailAddress)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("feedback.contact")
+                .padding(14)
+                .background(Color.themeCard, in: RoundedRectangle(cornerRadius: 16))
+            Text(ToolText.text("feedback_contact_required"))
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private var submitButton: some View {
+        VStack(spacing: 10) {
+            Button { submitFeedback() } label: {
+                HStack(spacing: 9) {
+                    if isSubmitting { ProgressView().tint(.white) }
+                    else { Image(systemName: "paperplane") }
+                    Text(lm.localizedString(isSubmitting ? "feedback_submitting" : "feedback_submit"))
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .padding(.horizontal, 16)
+                .foregroundStyle(canSubmit ? Color.white : Color.secondary)
+                .background(canSubmit ? Color.themePrimary : Color.primary.opacity(0.07), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSubmit || isSubmitting)
+            .accessibilityIdentifier("feedback.submit")
+            Text(CustomizationText.text("feedback_diagnostics_attached"))
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var supportLinks: some View {
+        ViewThatFits {
+            HStack(spacing: 20) { telegramLink; supportEmail }
+            VStack(spacing: 14) { telegramLink; supportEmail }
+        }
+        .font(.footnote)
+        .tint(Color.themePrimary)
+    }
+
+    private var telegramLink: some View {
+        Link(destination: URL(string: "https://t.me/soulobrowser")!) {
+            Label(ToolText.text("feedback_telegram"), systemImage: "paperplane")
+        }
+        .accessibilityIdentifier("feedback.telegram")
+    }
+
+    private var supportEmail: some View {
+        Link("contact@dkluge.com", destination: URL(string: "mailto:contact@dkluge.com")!)
+            .contextMenu {
+                Button { UIPasteboard.general.string = "contact@dkluge.com" } label: {
+                    Label(ToolText.text("copy"), systemImage: "doc.on.doc")
+                }
+            }
     }
 
     private var successOverlay: some View {
@@ -275,7 +211,7 @@ struct FeedbackView: View {
                         .font(.system(size: 64)).foregroundStyle(.green)
                         .scaleEffect(checkScale)
                         .onAppear {
-                            withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) { checkScale = 1.0 }
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.6)) { checkScale = 1.0 }
                         }
                 }
                 VStack(spacing: 10) {
@@ -305,31 +241,22 @@ struct FeedbackView: View {
         return !text.isEmpty && messageLength <= 2000 && !contactInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private func diagnosticTitle(_ key: String) -> String {
-        let shared = lm.localizedString(key)
-        return shared == key ? ToolText.text(key) : shared
-    }
-
-    private func diagnosticValue(_ value: String) -> String {
-        if value == "true" { return lm.localizedString("accessibility_enabled") }
-        if value == "false" { return lm.localizedString("accessibility_disabled") }
-        return value
-    }
-
     private func submitFeedback() {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSubmit, !isSubmitting else { return }
+        focusedField = nil
         isSubmitting = true
+        let diagnostics = feedbackDiagnostics ?? FeedbackDiagnostics.capture()
         Task {
             do {
                 let message = subject.map { $0 + "\n\n" + trimmed } ?? trimmed
                 try await SouloFeedbackService.submit(type: feedbackType, content: message,
-                    contactInfo: contactInfo, diagnostics: includeDiagnostics ? diagnostics : nil)
+                    contactInfo: contactInfo, diagnostics: diagnostics)
                 await MainActor.run {
                     isSubmitting = false
                     checkScale = 0.3
                     HapticsManager.success()
-                    withAnimation(.easeOut(duration: 0.3)) { showSuccess = true }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { showSuccess = true }
                 }
             } catch {
                 await MainActor.run {
@@ -341,12 +268,4 @@ struct FeedbackView: View {
         }
     }
 
-    private func typeIcon(_ type: String) -> String {
-        switch type {
-        case "bug": return "ladybug.fill"
-        case "feature": return "lightbulb.fill"
-        case "question": return "questionmark.circle.fill"
-        default: return "ellipsis.circle.fill"
-        }
-    }
 }

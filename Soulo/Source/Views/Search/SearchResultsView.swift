@@ -47,6 +47,10 @@ struct SearchResultsView: View {
     @State private var highlightedPlatformID: UUID?
     @State private var pageReady = false
     @State private var pageEdgePalette: WebPageEdgePalette?
+    @State private var toolbarTabSlide: ToolbarTabSlide?
+    @State private var toolbarTabSlideCompletion: Task<Void, Never>?
+    @State private var toolbarTabBoundary: BrowserToolbarTabBoundary?
+    @State private var toolbarTabBoundaryDismissal: Task<Void, Never>?
     @AppStorage(AppConstants.StorageKeys.extendPageBackground) private var extendPageBackground = BrowserInitialPreferences.extendPageBackground
     @AppStorage(AppConstants.StorageKeys.pageBackgroundGradient) private var pageBackgroundGradient = false
     private var displayedPageEdgePalette: WebPageEdgePalette? { pageEdgePalette?.forDisplay(gradients: pageBackgroundGradient) }
@@ -67,13 +71,21 @@ struct SearchResultsView: View {
         let keyword: String
     }
 
+    private struct ToolbarTabSlide {
+        let sourceID: UUID
+        let neighborID: UUID?
+        let direction: CGFloat
+        var offset: CGFloat
+        var isSettling = false
+    }
+
     // Persist last selected group
     @AppStorage("last_selected_region") private var lastRegion: String = ""
     @AppStorage("last_selected_group_id") private var lastGroupID: String = ""
     @AppStorage("auto_hide_platform_bar") private var autoHidePlatformBar = false
     @ObservedObject private var neverHideStore = PlatformBarNeverHideStore.shared
     @AppStorage(PlatformBarPreferences.visibilityKey) private var showPlatformBar = true
-    @AppStorage("show_top_tab_bar") private var showTopTabBar = true
+    @AppStorage("show_top_tab_bar") private var showTopTabBar = BrowserInitialPreferences.showsTopTabBarByDefault
     @AppStorage(AppConstants.StorageKeys.keepFullscreenBrowsing) private var keepFullscreenBrowsing = false
     @AppStorage(AppConstants.StorageKeys.shakeAction) private var shakeAction = BrowserShakeAction.none.rawValue
     @AppStorage(AppConstants.StorageKeys.shakeIntensity) private var shakeIntensity = BrowserShakeIntensity.standard.rawValue
@@ -142,12 +154,17 @@ struct SearchResultsView: View {
         .onReceive(platformBarURLPublisher) { updatePlatformBarPage($0) }
         .onCompatibleChange(of: currentPlatformBarSources) { _, _ in synchronizePlatformBarMatchingHosts() }
         .onCompatibleChange(of: tabManager.activeTab?.id) { _, _ in
+            cancelToolbarTabSlide()
             synchronizePlatformBarMatchingHosts()
             cancelAIInteraction()
             if let vm = tabManager.activeWebViewModel {
                 pageReady = vm.hasVisibleContent || vm.estimatedProgress >= 0.98 || (!vm.isLoading && vm.currentURL != nil)
             }
         }
+        .onCompatibleChange(of: tabManager.showTabOverview) { _, isVisible in
+            if isVisible { cancelToolbarTabSlide() }
+        }
+        .onDisappear { cancelToolbarTabSlide() }
     }
 
     var body: some View {
@@ -306,6 +323,99 @@ struct SearchResultsView: View {
         }
     }
 
+    private func handleToolbarTabSwipe(_ event: BrowserToolbarSwipeEvent, from sourceID: UUID, width: CGFloat) {
+        guard tabManager.activeTab?.id == sourceID, !tabManager.showTabOverview,
+              !isFullscreen, width > 0, toolbarTabSlide?.isSettling != true else { return }
+
+        switch event {
+        case .moved(let translation):
+            let direction: CGFloat = translation > 0 ? 1 : -1
+            let index = tabManager.activeTabIndex - Int(direction)
+            guard translation != 0 else {
+                toolbarTabSlide?.offset = 0
+                return
+            }
+            let neighborID = tabManager.tabs.indices.contains(index) ? tabManager.tabs[index].id : nil
+            if neighborID != nil, toolbarTabBoundary != nil { clearToolbarTabBoundary() }
+            if toolbarTabSlide == nil {
+                if neighborID == nil { HapticsManager.light() } else { HapticsManager.selection() }
+            }
+            toolbarTabSlide = ToolbarTabSlide(
+                sourceID: sourceID, neighborID: neighborID, direction: direction,
+                offset: reduceMotion ? 0 : direction * min(abs(translation), width * 0.9)
+            )
+        case .ended(let translation, let projected):
+            guard let slide = toolbarTabSlide else { return }
+            let distance = slide.direction * translation
+            let momentum = slide.direction * projected
+            let shouldSwitch = slide.neighborID != nil &&
+                (distance >= min(80, width * 0.24) || (distance >= 22 && momentum >= 100))
+            if slide.neighborID == nil, distance >= 22 {
+                let boundary: BrowserToolbarTabBoundary = tabManager.tabCount == 1 ? .only : (slide.direction > 0 ? .first : .last)
+                showToolbarTabBoundary(boundary)
+            }
+            settleToolbarTabSlide(switching: shouldSwitch, width: width)
+        case .cancelled:
+            settleToolbarTabSlide(switching: false, width: width)
+        }
+    }
+
+    private func settleToolbarTabSlide(switching: Bool, width: CGFloat) {
+        guard let slide = toolbarTabSlide else { return }
+        let atEdge = slide.neighborID == nil
+        if reduceMotion {
+            toolbarTabSlide?.isSettling = true
+        } else {
+            let animation: Animation = atEdge
+                ? .spring(response: 0.27, dampingFraction: 0.72)
+                : .timingCurve(0.17, 0.76, 0.32, 1, duration: 0.28)
+            withAnimation(animation) {
+                toolbarTabSlide?.isSettling = true
+                toolbarTabSlide?.offset = switching ? slide.direction * width : 0
+            }
+        }
+        toolbarTabSlideCompletion = Task { @MainActor in
+            if !reduceMotion {
+                do { try await Task.sleep(for: .milliseconds(atEdge ? 360 : 280)) } catch { return }
+            }
+            guard !Task.isCancelled, tabManager.activeTab?.id == slide.sourceID else { return }
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                toolbarTabSlide = nil
+                if switching, let neighborID = slide.neighborID { tabManager.switchToTab(id: neighborID) }
+            }
+            toolbarTabSlideCompletion = nil
+        }
+    }
+
+    private func cancelToolbarTabSlide() {
+        toolbarTabSlideCompletion?.cancel()
+        toolbarTabSlideCompletion = nil
+        toolbarTabSlide = nil
+        clearToolbarTabBoundary()
+    }
+
+    private func showToolbarTabBoundary(_ boundary: BrowserToolbarTabBoundary) {
+        toolbarTabBoundaryDismissal?.cancel()
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            toolbarTabBoundary = boundary
+        }
+        toolbarTabBoundaryDismissal = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(2.8)) } catch { return }
+            toolbarTabBoundaryDismissal = nil
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                toolbarTabBoundary = nil
+            }
+        }
+    }
+
+    private func clearToolbarTabBoundary() {
+        toolbarTabBoundaryDismissal?.cancel()
+        toolbarTabBoundaryDismissal = nil
+        toolbarTabBoundary = nil
+    }
+
     private var browserSurface: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
@@ -356,6 +466,38 @@ struct SearchResultsView: View {
                             onAccessibilityPlatformPage: { direction in
                                 switchPlatformForAccessibility(direction)
                             },
+                            onToolbarTabSwipe: { event in
+                                handleToolbarTabSwipe(event, from: activeTab.id, width: geo.size.width)
+                            },
+                            toolbarTabBoundary: toolbarTabBoundary,
+                            toolbarTabTransition: toolbarTabSlide.flatMap { slide in
+                                guard !reduceMotion, slide.sourceID == activeTab.id else { return nil }
+                                let neighbor = slide.neighborID.flatMap { id in tabManager.tabs.first { $0.id == id } }
+                                let distance = abs(slide.offset)
+                                let width = max(1, geo.size.width)
+                                let progress = neighbor == nil
+                                    ? distance / (distance + 38)
+                                    : min(1, distance / min(160, width * 0.41))
+                                return BrowserToolbarTabTransition(
+                                    offset: neighbor == nil ? 0 : slide.offset,
+                                    addressSwipe: BrowserToolbarAddressSwipe(
+                                        direction: slide.direction, progress: progress,
+                                        destination: neighbor.map {
+                                            BrowserToolbarAddressLabel(
+                                                url: $0.webViewModel.currentURL ?? $0.suspendedURL,
+                                                keyword: $0.keyword, fallback: $0.displayTitle
+                                            )
+                                        }
+                                    ),
+                                    itemProgress: slide.isSettling && neighbor != nil ? 0 : progress,
+                                    preview: neighbor.map {
+                                        BrowserToolbarTabTransition.Preview(
+                                            offset: slide.offset - slide.direction * width,
+                                            model: $0.webViewModel, title: $0.displayTitle
+                                        )
+                                    }
+                                )
+                            },
                             onPageStarted: {
                                 if pageReady { pageReady = false }
                             },
@@ -405,8 +547,10 @@ struct SearchResultsView: View {
                     }
                 }
                 // Extend WebView into the bottom safe area.
+                .clipped()
                 .padding(.bottom, -geo.safeAreaInsets.bottom)
             }
+            .onCompatibleChange(of: geo.size) { _, _ in cancelToolbarTabSlide() }
         }
         .background(
             Group {
@@ -457,6 +601,9 @@ struct SearchResultsView: View {
         // Side insets may be asymmetric on a folding display or in Split View.
         // Keep page controls clear of cameras and system bars on either side.
         .ignoresSafeArea(isFullscreen ? .container : [], edges: .vertical)
+        // A floating iPad keyboard must not become a bottom inset for the
+        // entire webpage. WebKit and presented editors handle their own input.
+        .ignoresSafeArea(.keyboard, edges: UIDevice.current.userInterfaceIdiom == .pad ? .bottom : [])
         .statusBarHidden(isFullscreen)
         // Limit the page preference to browser chrome. preferredColorScheme
         // propagates into the window and can override app settings sheets.

@@ -1,7 +1,3 @@
-Je kunt nu met één tik je volledige afspeelgeschiedenis voor video's wissen.
+Houd een weblink ingedrukt om in het voorbeeld te browsen. Heeft een extensie een instellingenpagina, dan kun je die openen vanuit de lijst met geïnstalleerde extensies.
 
-We hebben een afspeelgeschiedenis voor video’s toegevoegd. Kijk verder waar je gebleven was of open de oorspronkelijke pagina. We hebben videotitels en namen van gedownloade bestanden verbeterd.
-
-Volg de voortgang van downloads op het toegangsscherm en in het Dynamic Island. Een crash bij het exporteren van grote HLS-video’s naar MP4 is verholpen.
-
-Als je van aflevering wisselt, wordt de huidige aflevering direct gepauzeerd en geeft de speler aan dat de nieuwe wordt geladen.
+Veeg over de onderste werkbalk om met haptische feedback van tabblad te wisselen. Bekijk nieuwe appiconen voordat je ze toepast. Navigeren door de instellingen gaat vloeiender en feedback versturen is eenvoudiger.

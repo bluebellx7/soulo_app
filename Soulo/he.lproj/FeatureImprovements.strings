@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "גודל היישום כולל את התוכנית והמשאבים המותקנים, ולא את ההורדה מ-App Store.";
 "App data is the total of the categories below." = "נתוני היישום הם סכום הקטגוריות שלהלן.";
+
+"First tab" = "הכרטיסייה הראשונה";
+"Last tab" = "הכרטיסייה האחרונה";
+"Only one tab is open" = "רק כרטיסייה אחת פתוחה";
+
+"wallpaper_effects" = "אפקטים לתמונה";
+
+"new_tabs_use_home" = "שימוש בדף הבית";
+"new_tabs_use_home_description" = "כרטיסיות חדשות משתמשות בפריסת דף הבית. אפשר לכבות את ההגדרה כדי להתאים אותן בנפרד.";
+
+"wallpaper_vibe_nature" = "טבע";
+"wallpaper_vibe_forest" = "יער";
+"wallpaper_vibe_ocean" = "אוקיינוס";
+"wallpaper_vibe_mountains" = "הרים";
+"wallpaper_vibe_sunset" = "שקיעה";
+"wallpaper_vibe_minimal" = "מינימליסטי";
+
+"tab_swipe_illustrated_hint" = "החליקו שמאלה או ימינה בסרגל התחתון של הדפדפן כדי לעבור לכרטיסייה הסמוכה.";
+"wallpaper_hold_illustrated_hint" = "לחצו לחיצה ממושכת על טפט כדי להוסיף אותו למועדפים או למחוק אותו.";
+
+"browser_all_tabs" = "כל הכרטיסיות";
+"browser_private_tab_switch_warning" = "מעבר לגלישה פרטית יסגור את הכרטיסיות הפתוחות.";
+"browser_toolbar_size" = "גודל סרגל הכלים";
+"reset_app_scope_description" = "מראה, דף הבית, גלישה, פרטיות, סרגלי הכלים וסמל היישום.";
+"reset_platform_scope_description" = "משחזר את פלטפורמות ברירת המחדל ומסיר את הפלטפורמות והקבוצות שהוספת.";

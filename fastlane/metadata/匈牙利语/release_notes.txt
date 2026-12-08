@@ -1,7 +1,3 @@
-Mostantól egyetlen koppintással törölheted a teljes videólejátszási előzményt.
+Tartsa lenyomva a webes hivatkozást az előnézetben való böngészéshez. A beállítási oldallal rendelkező bővítmények beállításait a telepített bővítmények listájából nyithatja meg.
 
-A videók lejátszási előzményei már elérhetők. Folytasd a lejátszást onnan, ahol abbahagytad, vagy nyisd meg az eredeti oldalt. Pontosabbak lettek a videócímek és a letöltött fájlok nevei.
-
-A letöltések állapota a zárolási képernyőn és a Dynamic Islanden is követhető. Javítottuk azt a hibát, amely miatt az app összeomolhatott a nagy HLS-videók MP4-be exportálásakor.
-
-Epizódváltáskor az aktuális epizód azonnal szünetel, a lejátszó pedig jelzi az új epizód betöltését.
+Lapozz az alsó eszköztáron a lapok közötti váltáshoz, rezgő visszajelzéssel. Nézd meg az új appikonok előnézetét az alkalmazásuk előtt. Gördülékenyebb a navigáció a beállításokban, és egyszerűbb visszajelzést küldeni.

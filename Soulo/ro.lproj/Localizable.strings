@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Activați imaginea de fundal zilnică Bing pentru a căuta fundaluri frumoase cu roata.";
 "open_external_title" = "Deschideți aplicația externă?";
 "open_external_failed" = "Imposibil de deschis aplicația externă";
-"safari_compatibility_mode" = "Modul de compatibilitate Safari";
+"safari_compatibility_mode" = "Mod Safari";
 "open_in_default_browser" = "Deschideți în Browserul implicit";
 "open_external_message" = "Acest link va deschide o altă aplicație. Vrei să continui?";
 "ai_loading_page" = "Se încarcă platforma AI...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Filele";
 "tab_close" = "Închideți fila";
 "tab_close_others" = "Închideți alte file";
+"tab_pin_one" = "Fixează fila";
+"tab_unpin_one" = "Anulează fixarea filei";
+"tab_pinned_tabs" = "File fixate";
+"tab_unpinned_tabs" = "Alte file";
 "tab_close_all" = "Închideți toate filele";
 "tab_no_tabs" = "Fără file";
 "tab_duplicate" = "Duplicați fila";
 "tab_open_new" = "Deschideți în filă nouă";
+"tab_open_background" = "Deschide în filă în fundal";
 "popup_open_current_tab" = "Deschideți în fila curentă";
 "browser_link_opening" = "Deschiderea linkurilor";
 "browser_link_opening_website" = "Conform site-ului";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Instalat cu succes";
 "extension_installed_success_desc" = "%@ este instalat și activat. Paginile deschise se vor reîncărca pentru a le aplica.";
 "browser_tabs" = "Filele";
-"web_capture" = "Captură pagină";
+"web_capture" = "Salvează pagina web";
+"web_capture_offline" = "Salvează pagina pentru acces offline";
+"web_capture_offline_saved" = "Pagina a fost salvată. Deschide-o în „%1$@ → %2$@”.\n%3$@";
 "web_capture_viewport" = "Capturați ecranul curent";
 "web_capture_full_page" = "Capturați pagina de derulare";
 "web_capture_full_page_limit_desc" = "Capturile prin defilare au o înălțime maximă pentru a păstra utilizarea memoriei în siguranță. Paginile foarte lungi sunt tăiate automat.";

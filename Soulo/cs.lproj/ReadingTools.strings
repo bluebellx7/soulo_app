@@ -50,8 +50,13 @@
 "media_unavailable" = "Toto médium nelze přehrát. Zkontrolujte připojení, přihlášení a formát média.";
 "media_rate_unavailable" = "Toto médium podporuje až 2× přehrávání na tomto zařízení.";
 "wifi_transfer" = "Wi-Fi převod";
-"wifi_hint" = "Připojte svůj počítač ke stejnému Wi-Fi a otevřete níže uvedenou adresu. Nechte tuto stránku otevřenou. Relace vyprší po 15 minutách.";
-"pairing_code" = "Párovací kód · platný pro tuto relaci";
+"wifi_hint" = "Připojte svůj počítač ke stejnému Wi-Fi a otevřete níže uvedenou adresu.";
+"wifi_session_duration" = "Doba připojení";
+"pairing_code" = "Párovací kód";
+"wifi_random_pairing_code" = "Pokaždé náhodný kód";
+"wifi_share_album" = "Sdílet fotky";
+"wifi_share_entire_library" = "Sdílet celou knihovnu fotek";
+"wifi_share_library_hint" = "Zařízení ve stejné síti Wi-Fi mohou pomocí přenosové adresy zobrazit povolené fotky a videa.";
 "start_transfer" = "Spusťte přenos";
 "wifi_required" = "Nejprve se připojte k Wi-Fi.";
 "transfer_expired" = "Relace vypršela. Chcete-li získat nový kód, začněte znovu.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Název složky";
 "favorites_parent" = "Zpět do nadřazené složky";
 "favorites_remove_folder" = "Smazat složku?";
-"favorites_remove_note" = "Záložky a podsložky budou přesunuty do nadřazené složky. Nebudou smazány žádné záložky.";
+"favorites_remove_note" = "Přesuňte záložky a podsložky o úroveň výš, nebo je smažte spolu s touto složkou.";
+"favorites_keep_contents" = "Ponechat obsah";
+"favorites_delete_contents" = "Smazat i obsah";
 "favorites_empty" = "Uložte stránku, vytvořte složku nebo importujte záložky z nabídky výše.";
 "favorites_format" = "Importujte soubor záložek HTML exportovaný prohlížečem Chrome, Edge nebo jiným prohlížečem. Struktura složek je zachována. Exporty používají stejný formát HTML.";
 "favorites_processing" = "Organizace záložek…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Systém";
 "media_airplay_mirroring_hint" = "Tento formát nelze odeslat přímo pomocí systémového přehrávače. Otevřete Control Center, vyberte Zrcadlení obrazovky a poté vyberte svůj televizor nebo Mac.";
 "userscript_check_updates" = "Zkontrolujte aktualizace";
+"extensions_auto_update" = "Automaticky aktualizovat rozšíření";
 "userscript_update_no_url" = "Není uvedena žádná adresa pro aktualizaci. Importujte novější soubor skriptu a aktualizujte jej.";
 "userscript_update_manual_hint" = "Otevření Nainstalovaných zkontroluje až 4 skripty, každý jednou za 24 hodin. Kontroly se pozastaví v anonymním režimu, při nízké spotřebě nebo vysoké teplotě. Aktualizace vyžadují kontrolu.";
 "userscript_update_latest" = "Aktuální";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "Exportovat MP4";
 "video_export_failed" = "Toto video se nepodařilo exportovat jako MP4. Původní soubor byl zachován.";
+"video_export_converting" = "Převod videa";
+"video_export_encoding" = "Kódování videa";
+"video_export_writing" = "Zápis MP4";
+"video_export_busy" = "Video se exportuje. Nejprve zrušte export.";
+"video_export_review" = "Ke kontrole";
+"video_export_playable_copy" = "Byla uložena přehratelná kopie. Zkontrolujte délku a zvuk.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Gesta dvěma prsty";
 "gesture_hint" = "Pohybujte dvěma prsty společně do strany. Nápověda sleduje prsty; pohybem zpět zrušíte. Navigace jedním prstem i přiblížení sevřením zůstávají dostupné.";
 "gesture_swipe_right" = "Přejet doprava";
+"gesture_address_bar_swipe_up" = "Přejet nahoru z adresního řádku";
 "gesture_swipe_left" = "Přejet doleva";
 "gesture_show_toolbar" = "Zobrazit panel nástrojů";
 "gesture_quick_menu" = "Rychlá nabídka";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Matné sklo";
 "wallpaper_blur_amount" = "Intenzita rozostření";
+"wallpaper_grain_amount" = "Intenzita zrnění";
 
 "home_quick_search_guide" = "Na domovské obrazovce zadejte klíčové slovo, vyberte platformu a klepněte na Hledat na klávesnici.";
 "auto_hide_platform_bar_hint" = "Na webech, které nejsou v seznamu „Neskrývat na webech“, se lišta skryje. Na webech ze seznamu se znovu zobrazí.";

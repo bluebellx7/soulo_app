@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Package the original light icon and native glass vector layers offline.
+"""Package the Soulo Home Screen artwork and native tinted layers offline.
 
-Edit docs/design/assets/soulo-ring-vector.svg, not the generated package.
-The reference PNG is preserved; Default removes its neutral gray background
-cast locally and uses the same centered scale on the Home Screen and in Settings.
-Dark and Mono use separate SVG ribbons and details with native glass styling.
+The default and dark artwork live in SouloGlass.icon/Assets. Replace those
+square PNGs to update the artwork, then regenerate the configuration and
+preview. Edit docs/design/assets/soulo-ring-vector.svg for the tinted layers.
 """
 import json
 from pathlib import Path
@@ -13,7 +12,6 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "docs/design/assets/soulo-ring-vector.svg"
-ORIGINAL = ROOT / "docs/design/assets/soulo-icon-original.png"
 ICONS = ROOT / "Soulo/Resources/AppIcons"
 DEFAULT_PREVIEW = ROOT / "Soulo/Assets.xcassets/CustomizationAppIcon.imageset/Soulo.jpg"
 DEFAULT_RING_SCALE = 1.30
@@ -27,25 +25,15 @@ def main():
     folder = ICONS / "SouloGlass.icon"
     (folder / "Assets").mkdir(parents=True, exist_ok=True)
     assets = folder / "Assets"
-    # Preserve colored gold and its antialiased edges. The reference's central
-    # neutral gray wash is background, not a logo stroke; blend that wash to
-    # the same white as the outer canvas without changing the gold contours.
-    original = Image.open(ORIGINAL).convert("RGB")
-    cleaned = []
-    for pixel in original.getdata():
-        chroma = max(pixel) - min(pixel)
-        amount = max(0.0, min(1.0, (chroma - 8) / 10))
-        amount = amount * amount * (3 - 2 * amount)
-        cleaned.append(tuple(round(255 + (channel - 255) * amount) for channel in pixel))
-    default = Image.new("RGB", original.size)
-    default.putdata(cleaned)
-    default.save(assets / "Soulo-Default.png")
-
-    width, height = default.size
-    scaled = default.resize((round(width * DEFAULT_RING_SCALE), round(height * DEFAULT_RING_SCALE)),
-                            Image.Resampling.LANCZOS)
-    left, top = (scaled.width - width) // 2, (scaled.height - height) // 2
-    scaled.crop((left, top, left + width, top + height)).save(DEFAULT_PREVIEW, quality=95, subsampling=0)
+    for filename in ("Soulo-Default.png", "Soulo-Dark.png"):
+        with Image.open(assets / filename) as artwork:
+            assert artwork.mode == "RGB" and artwork.size == (1024, 1024), filename
+            if filename == "Soulo-Default.png":
+                width, height = artwork.size
+                scaled = artwork.resize((round(width * DEFAULT_RING_SCALE), round(height * DEFAULT_RING_SCALE)),
+                                        Image.Resampling.LANCZOS)
+                left, top = (scaled.width - width) // 2, (scaled.height - height) // 2
+                scaled.crop((left, top, left + width, top + height)).save(DEFAULT_PREVIEW, quality=95, subsampling=0)
 
     # Mono uses the identical vector contours with a brighter luminance range.
     # Override the image, not its fill: a fill override also fills open strokes.
@@ -80,14 +68,27 @@ def main():
     # Remove only this generator's obsolete raster, never other artwork.
     for obsolete in ["Soulo-Ring.png", "Soulo-Ring.svg", "Soulo-Ring-Mono.svg", "Soulo-Original.png"]:
         (assets / obsolete).unlink(missing_ok=True)
-    original_visibility = [
-        {"value": False}, {"appearance": "dark", "value": True},
-        {"appearance": "tinted", "value": True}
-    ]
     vector_visibility = [
-        {"value": True}, {"appearance": "dark", "value": False},
+        {"value": True}, {"appearance": "dark", "value": True},
         {"appearance": "tinted", "value": False}
     ]
+
+    def artwork_group(name, filename, visible_in_dark):
+        layer = {"image-name": filename, "name": name, "glass": False}
+        if filename == "Soulo-Default.png":
+            layer["position"] = {"scale": DEFAULT_RING_SCALE, "translation-in-points": [0, 0]}
+        return {
+            "name": name,
+            "layers": [layer],
+            "hidden-specializations": [
+                {"value": visible_in_dark},
+                {"appearance": "dark", "value": not visible_in_dark},
+                {"appearance": "tinted", "value": True}
+            ],
+            "shadow": {"kind": "none", "opacity": 0}, "specular": False,
+            "blur-material": 0, "translucency": {"enabled": False, "value": 0}
+        }
+
     def vector_layer(part, glass):
         return {
             "image-name-specializations": [
@@ -95,38 +96,36 @@ def main():
                 {"appearance": "tinted", "value": f"Soulo-{part}-Mono.svg"}
             ], "name": part, "glass": glass
         }
+
     doc = {
         "fill": {"solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"},
         "fill-specializations": [{"appearance": "dark", "value": {
             "linear-gradient": ["srgb:0.13,0.12,0.10,1", "srgb:0.035,0.03,0.025,1"]
         }}],
-        "groups": [{
-            "name": "Original contours · White Default",
-            "layers": [{"image-name": "Soulo-Default.png", "name": "Original gold on pure white", "glass": False,
-                "position": {"scale": DEFAULT_RING_SCALE, "translation-in-points": [0, 0]}}],
-            "hidden-specializations": original_visibility,
-            "shadow": {"kind": "none", "opacity": 0}, "specular": False,
-            "blur-material": 0, "translucency": {"enabled": False, "value": 0}
-        }, {
-            "name": "Vector ribbons · Dark and Mono",
-            "layers": [vector_layer("Ribbons", True)],
-            "hidden-specializations": vector_visibility,
-            "specular": True, "blur-material": 0,
-            "shadow": {"kind": "neutral", "opacity": 0.12},
-            "translucency": {"enabled": True, "value": 0.08}
-        }, {
-            "name": "Vector details · Dark and Mono",
-            "layers": [vector_layer("Details", False)],
-            "hidden-specializations": vector_visibility,
-            "specular": False, "blur-material": 0,
-            "shadow": {"kind": "none", "opacity": 0},
-            "translucency": {"enabled": False, "value": 0}
-        }],
+        "groups": [
+            artwork_group("Soulo · Light", "Soulo-Default.png", False),
+            artwork_group("Soulo · Dark", "Soulo-Dark.png", True),
+            {
+                "name": "Vector ribbons · Tinted",
+                "layers": [vector_layer("Ribbons", True)],
+                "hidden-specializations": vector_visibility,
+                "specular": True, "blur-material": 0,
+                "shadow": {"kind": "neutral", "opacity": 0.12},
+                "translucency": {"enabled": True, "value": 0.08}
+            },
+            {
+                "name": "Vector details · Tinted",
+                "layers": [vector_layer("Details", False)],
+                "hidden-specializations": vector_visibility,
+                "specular": False, "blur-material": 0,
+                "shadow": {"kind": "none", "opacity": 0},
+                "translucency": {"enabled": False, "value": 0}
+            }
+        ],
         "supported-platforms": {"squares": "shared"}
     }
     (folder / "icon.json").write_text(json.dumps(doc, indent=2) + "\n")
-    assert default.getpixel((512, 512)) == default.getpixel((0, 0)) == (255, 255, 255)
-    print(f"Packaged the white icon and preview at {DEFAULT_RING_SCALE:.0%} scale, with vector layers for Dark/Mono")
+    print("Packaged the light and dark artwork and preserved the native tinted layers")
 
 
 if __name__ == "__main__":

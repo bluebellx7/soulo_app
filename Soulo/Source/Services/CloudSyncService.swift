@@ -86,6 +86,14 @@ final class UbiquitousCloudSettingsStore: CloudSettingsStore {
 
 @MainActor
 final class CloudSyncService: NSObject, ObservableObject {
+    struct ResetScope: OptionSet {
+        let rawValue: Int
+
+        static let app = Self(rawValue: 1 << 0)
+        static let platforms = Self(rawValue: 1 << 1)
+        static let all: Self = [.app, .platforms]
+    }
+
     static let shared = CloudSyncService()
     static let journalPrefix = "soulo_settings_v3."
     static let legacyPayloadKey = "soulo_settings_payload_v2"
@@ -124,6 +132,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         PlatformBarPreferences.homeQuickSearchKey,
         PlatformBarPreferences.neverHideHostsKey,
         BrowserInitialPreferences.restoreLastPageKey,
+        BrowserInitialPreferences.newTabsUseHomeKey,
         BrowserLinkOpeningMode.preferenceKey,
         "keep_fullscreen_browsing", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll",
         "web_follows_app_color_scheme",
@@ -140,6 +149,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         BrowserSwipePreferences.menuKey,
         BrowserSwipePreferences.noHistoryKey,
         BrowserSwipePreferences.executionKey,
+        BrowserSwipePreferences.addressUpKey,
         AppFeedbackPreferences.hapticsKey,
         AppFeedbackPreferences.soundKey,
         WebsiteZoomStore.enabledKey,
@@ -177,10 +187,12 @@ final class CloudSyncService: NSObject, ObservableObject {
         "wallpaper_source",
         "wallpaper_gradient_id",
         "wallpaper_solid_color", "wallpaper_image_overlay", "wallpaper_image_overlay_amount", "wallpaper_image_blur", "wallpaper_image_blur_amount",
+        "wallpaper_grain_amount",
         "wallpaper_gradient_id_light", "wallpaper_gradient_id_dark",
         "wallpaper_solid_color_light", "wallpaper_solid_color_dark",
         "wallpaper_topic",
-        "wallpaper_vibe_tags",
+        BrowserInitialPreferences.wallpaperVibeTagsKey,
+        BrowserInitialPreferences.wallpaperVibeTagsEditedKey,
         "wallpaper_refresh_interval",
         "wallpaper_auto_random_sources",
         "wallpaper_auto_sources",
@@ -192,6 +204,24 @@ final class CloudSyncService: NSObject, ObservableObject {
         "custom_groups",
         "region_name_overrides"
     ] + SiteOptimizationRules.all.map(\.preferenceKey)
+
+    // Preferences that are intentionally local and excluded from portable backups.
+    private static let devicePreferenceKeys = [
+        BookmarkCloudSyncService.enabledKey,
+        WebExtensionStoreInstallService.automaticUpdatesKey,
+        AppConstants.StorageKeys.browserToolbarHidden, AppConstants.StorageKeys.keepPageAboveToolbar,
+        BrowserToolbarConfigurationService.sizeKey,
+        AppConstants.StorageKeys.isIncognito, AppQuickAction.orderKey, BrowserDomainNavigationPolicy.preferenceKey,
+        VideoPlaybackPreferences.skipsHLSAdsKey, LibrarySection.orderKey, WebVideoHistoryPresentation.recordsInlineKey,
+        "tab_overview_grouped", "platform_management_layout", "home_recent_searches_collapsed", "files.gridView",
+        "fav_section_collapsed", "wallpaper_collapsed_sections", "web_episode_dock_edge", "web_episode_dock_fraction",
+        "web_episodes_descending", "web_translation_apple_target", "web_translation_google_target", "wifi.requiresPairing",
+        "reader.chineseDisplay", "reader.continuous", "reader.font", "reader.fontSize", "reader.lineHeight", "reader.theme"
+    ]
+    private static let platformPreferenceKeys: Set<String> = [
+        "platform_config", "custom_groups", "region_name_overrides",
+        "last_selected_region", "last_selected_group_id", GroupDefaultSearchService.storageKey
+    ]
 
     init(defaults: UserDefaults = .standard,
          store: (any CloudSettingsStore)? = nil,
@@ -353,7 +383,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         flushUpload()
     }
 
-    func listBackups() throws -> [CloudSettingsBackup] { try backups.list() }
+    func listBackups() throws -> [CloudSettingsBackup] { try backups.listRetainedBackups() }
 
     func exportBackup(_ backup: CloudSettingsBackup) throws -> Data { try backups.exportData(for: backup) }
 
@@ -405,6 +435,57 @@ final class CloudSyncService: NSObject, ObservableObject {
         lastObserved = CloudSettingsSyncEngine.snapshot(defaults)
         try persistJournal()
         backupRevision += 1
+        hasSyncIssue = false
+    }
+
+    func resetSettings(scope: ResetScope = .all) async throws {
+        guard !scope.isEmpty else { return }
+        let local = CloudSettingsSyncEngine.snapshot(defaults)
+        try backups.save(local, manual: true, date: now())
+        backupRevision += 1
+        if scope.contains(.app), reload == nil {
+            if UIApplication.shared.alternateIconName != nil {
+                try await UIApplication.shared.setAlternateIconName(nil)
+            }
+            let customization = CustomizationLibrary.shared
+            for module in [CustomizationModule.home, .newTab] where customization.layouts[module] != nil {
+                try customization.restore(module, preservingDraft: true)
+            }
+            if let extensions = BrowserExtensionService.existingShared, let id = extensions.newTabExtensionID {
+                extensions.setNewTabExtension(id, enabled: false)
+            }
+        }
+
+        setEnabled(false)
+        if scope.contains(.app), reload == nil { BookmarkCloudSyncService.shared.setEnabled(false) }
+        isApplyingRemote = true
+        defer { isApplyingRemote = false }
+
+        // Discard the local sync baseline. A future opt-in can fetch the cloud
+        // settings again without uploading the reset as a series of deletions.
+        journal = nil
+        defaults.removeObject(forKey: Self.localJournalKey)
+        defaults.removeObject(forKey: Self.localSnapshotKey)
+        if scope.contains(.app) {
+            for key in Self.devicePreferenceKeys { defaults.removeObject(forKey: key) }
+            for key in Self.syncedKeys where !Self.platformPreferenceKeys.contains(key) {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        if scope.contains(.platforms) {
+            for key in Self.platformPreferenceKeys { defaults.removeObject(forKey: key) }
+        }
+        if let reload { reload() }
+        else if scope.contains(.app) {
+            LanguageManager.shared.setLanguage(AppConstants.preferredLanguageCode())
+            reloadRuntimeSettings()
+            VideoScreenAwakeService.shared.reloadUserPreference()
+            AppQuickActionService.shared.configureShortcuts()
+        } else {
+            PlatformDataStore.shared.reloadFromDefaults()
+            GroupDefaultSearchService.shared.reloadFromDefaults()
+        }
+        lastObserved = CloudSettingsSyncEngine.snapshot(defaults)
         hasSyncIssue = false
     }
 

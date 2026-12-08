@@ -5,6 +5,64 @@ import XCTest
 
 @MainActor
 final class DownloadManagerServiceTests: XCTestCase {
+    func testFailedDownloadKeepsItsWebpageAcrossRelaunch() throws {
+        let service = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        let page = try XCTUnwrap(URL(string: "https://example.test/watch?episode=2#player"))
+        let file = try XCTUnwrap(URL(string: "https://cdn.example.test/video.m3u8"))
+        let (regular, _) = service.beginDownload(suggestedFilename: "regular.hls", sourceURL: file, transport: .hls,
+            originatingPageURL: page, startedInPrivateBrowsing: false)
+        let (privateItem, _) = service.beginDownload(suggestedFilename: "private.hls", sourceURL: file, transport: .hls,
+            originatingPageURL: page, startedInPrivateBrowsing: true)
+        let (direct, _) = service.beginDownload(suggestedFilename: "direct.hls", sourceURL: file, transport: .hls,
+            originatingPageURL: file, startedInPrivateBrowsing: false)
+        let (legacy, _) = service.beginDownload(suggestedFilename: "legacy.hls", sourceURL: file, transport: .hls,
+            startedInPrivateBrowsing: false)
+        XCTAssertNil(regular.failedSourcePageURL)
+        for item in [regular, privateItem, direct, legacy] {
+            service.markFailed(id: item.id, error: URLError(.resourceUnavailable))
+        }
+
+        let restored = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        XCTAssertEqual(restored.downloads.first { $0.id == regular.id }?.failedSourcePageURL, page)
+        XCTAssertNil(restored.downloads.first { $0.id == privateItem.id }?.originatingPageURL)
+        XCTAssertNil(restored.downloads.first { $0.id == privateItem.id }?.failedSourcePageURL)
+        XCTAssertNil(restored.downloads.first { $0.id == direct.id }?.failedSourcePageURL)
+        XCTAssertNil(restored.downloads.first { $0.id == legacy.id }?.failedSourcePageURL)
+    }
+
+    func testBrowserDownloadActivityTracksBytesSavingAndPrivacy() throws {
+        let service = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        let page = try XCTUnwrap(URL(string: "https://example.test/article"))
+        let file = try XCTUnwrap(URL(string: "https://cdn.example.test/sample.mp4"))
+        let (item, _) = service.beginDownload(suggestedFilename: "sample.mp4", sourceURL: file,
+            originatingPageURL: page, startedInPrivateBrowsing: false)
+        let (privateItem, _) = service.beginDownload(suggestedFilename: "private.mp4", sourceURL: file,
+            originatingPageURL: page, startedInPrivateBrowsing: true)
+
+        func activity() -> BrowserDownloadActivity? {
+            BrowserDownloadActivity.make(downloads: service.downloads, finalizing: service.finalizingHLSDownloadIDs,
+                foreground: service.foregroundRequiredDownloadIDs, currentURL: page)
+        }
+        XCTAssertEqual(item.originatingPageHost, "example.test")
+        XCTAssertNil(privateItem.originatingPageHost)
+        XCTAssertEqual(activity()?.title, "sample.mp4")
+        XCTAssertEqual(activity()?.state, .preparing)
+        service.updateProgress(id: item.id, completed: 120_000, total: 0)
+        XCTAssertEqual(activity()?.state, .received(119_808))
+        service.updateProgress(id: item.id, completed: 120_000, total: 200_000)
+        XCTAssertEqual(activity()?.state, .percent(60))
+        let (second, _) = service.beginDownload(suggestedFilename: "second.mp4", sourceURL: file, startedInPrivateBrowsing: false)
+        service.updateProgress(id: second.id, completed: 80_000, total: 800_000)
+        XCTAssertEqual(activity()?.count, 2)
+        XCTAssertEqual(activity()?.state, .percent(20))
+        service.markPaused(id: second.id)
+        service.setHLSFinalizing(true, for: item.id)
+        XCTAssertEqual(activity()?.state, .saving)
+        service.markFinished(id: item.id)
+        XCTAssertNil(activity())
+        XCTAssertEqual(service.downloads.first { $0.id == privateItem.id }?.status, .inProgress)
+    }
+
     func testStreamingProgressReachesOneHundredOnlyAfterSaving() {
         let service = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
         let (hls, _) = service.beginDownload(suggestedFilename: "HLS.mp4", sourceURL: nil, transport: .hls)

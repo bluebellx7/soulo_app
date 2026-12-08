@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Engedélyezze a Bing napi háttérképet, hogy gyönyörű hátterek között böngészhessen a szélkerékkel.";
 "open_external_title" = "Megnyitja a külső alkalmazást?";
 "open_external_failed" = "Nem lehet megnyitni a külső alkalmazást";
-"safari_compatibility_mode" = "Safari kompatibilitási mód";
+"safari_compatibility_mode" = "Safari mód";
 "open_in_default_browser" = "Megnyitás az alapértelmezett böngészőben";
 "open_external_message" = "Ez a hivatkozás egy másik alkalmazást nyit meg. Folytatja?";
 "ai_loading_page" = "AI platform betöltése...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Tabs";
 "tab_close" = "Lap bezárása";
 "tab_close_others" = "Zárja be az Egyéb lapokat";
+"tab_pin_one" = "Lap rögzítése";
+"tab_unpin_one" = "Lap rögzítésének feloldása";
+"tab_pinned_tabs" = "Rögzített lapok";
+"tab_unpinned_tabs" = "Egyéb lapok";
 "tab_close_all" = "Zárja be az összes lapot";
 "tab_no_tabs" = "Nincsenek lapok";
 "tab_duplicate" = "Lap duplikálása";
 "tab_open_new" = "Megnyitás új lapon";
+"tab_open_background" = "Megnyitás háttérlapon";
 "popup_open_current_tab" = "Megnyitás az Aktuális lapon";
 "browser_link_opening" = "Hivatkozások megnyitása";
 "browser_link_opening_website" = "A webhely szerint";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Sikeresen telepítve";
 "extension_installed_success_desc" = "A %@ telepítve van és engedélyezve van. A megnyitott oldalak újratöltésre kerülnek az alkalmazáshoz.";
 "browser_tabs" = "Tabs";
-"web_capture" = "Oldal rögzítése";
+"web_capture" = "Weboldal mentése";
+"web_capture_offline" = "Weboldal mentése offline használatra";
+"web_capture_offline_saved" = "Mentve. Az oldal itt nyitható meg: %1$@ → %2$@.\n%3$@";
 "web_capture_viewport" = "Az aktuális képernyő rögzítése";
 "web_capture_full_page" = "Görgető oldal rögzítése";
 "web_capture_full_page_limit_desc" = "A görgető rögzítések maximális magassága a memóriahasználat biztonsága érdekében. A nagyon hosszú oldalakat a rendszer automatikusan levágja.";

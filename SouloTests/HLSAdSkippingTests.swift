@@ -129,6 +129,155 @@ final class HLSAdSkippingTests: XCTestCase {
         XCTAssertNil(parse(text.replacingOccurrences(of: "#EXT-X-DISCONTINUITY\n", with: ""), source: variant, response: variant))
     }
 
+    func testRecognizesPBKanAdNearFiveMinutesUsingVerifiedFragments() throws {
+        let master = URL(string: "https://vip.dytt-kan.com/20261126/15941_5717711e/index.m3u8")!
+        let relativeMedia = "3000k/hls/mixed.m3u8"
+        let media = try XCTUnwrap(URL(string: relativeMedia, relativeTo: master)?.absoluteURL)
+        let masterLines = [
+            "#EXTM3U", "#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=800000,RESOLUTION=1920x818", relativeMedia
+        ]
+        XCTAssertEqual(HLSAdTimeline.knownAdVariant(masterLines, source: master, response: master), media)
+        let unverified = master.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("unverified/index.m3u8")
+        XCTAssertFalse(HLSAdTimeline.canInspect(unverified))
+        XCTAssertNil(HLSAdTimeline.knownAdVariant(masterLines, source: unverified, response: unverified))
+        let secondMaster = URL(string: "https://vip.dytt-kan.com/20261126/15940_53fdb13a/index.m3u8")!
+        let secondMedia = try XCTUnwrap(URL(string: relativeMedia, relativeTo: secondMaster)?.absoluteURL)
+        XCTAssertEqual(HLSAdTimeline.knownAdVariant(masterLines, source: secondMaster, response: secondMaster), secondMedia)
+
+        // The first entry represents the summed runtime of the opening program fragments.
+        let text = """
+        #EXTM3U
+        #EXT-X-VERSION:3
+        #EXT-X-PLAYLIST-TYPE:VOD
+        #EXT-X-DISCONTINUITY
+        #EXTINF:297.72,
+        4105a757764109f2c0d21bb27ee457e1.ts
+        #EXT-X-DISCONTINUITY
+        #EXTINF:5.566667,
+        8a0ffaba01a05ffd2ae202ecc56eb515.ts
+        #EXTINF:2.933333,
+        2c371c1a220c036f577cf38c037df4cd.ts
+        #EXTINF:5.7,
+        29d6cc7d788765b66f483647d8a44115.ts
+        #EXTINF:3.333333,
+        4aaa6869106761b188baad8dc395d017.ts
+        #EXTINF:1.533333,
+        90197cf7818e067c1d44e701783b6227.ts
+        #EXT-X-DISCONTINUITY
+        #EXTINF:4,
+        9739ceb336b57f656b15d7bca27c67f4.ts
+        #EXT-X-ENDLIST
+        """
+        let timeline = try XCTUnwrap(parse(text, source: media, response: media))
+        let range = try XCTUnwrap(timeline.ranges.first)
+        XCTAssertEqual(timeline.ranges.count, 1)
+        XCTAssertEqual(range.lowerBound, 297.72, accuracy: 0.001)
+        XCTAssertEqual(range.upperBound, 316.786666, accuracy: 0.001)
+        XCTAssertNil(parse(text, source: media, response: secondMedia))
+        XCTAssertNil(parse(text, source: secondMedia, response: secondMedia))
+        XCTAssertNil(parse(text.replacingOccurrences(of: "29d6cc7d788765b66f483647d8a44115.ts",
+                                                     with: "other/29d6cc7d788765b66f483647d8a44115.ts"),
+                           source: media, response: media))
+        XCTAssertNil(parse(text.replacingOccurrences(of: "29d6cc7d788765b66f483647d8a44115.ts",
+                                                     with: "4aaa6869106761b188baad8dc395d017.ts"),
+                           source: media, response: media))
+    }
+
+    func testFindsRenamedAdCandidateOnlyInEligibleMediaPlaylists() throws {
+        let master = URL(string: "https://vip.dytt-kan.com/20261207/99887_a1b2c3d4/index.m3u8")!
+        let relative = "3000k/hls/mixed.m3u8"
+        let media = try XCTUnwrap(URL(string: relative, relativeTo: master)?.absoluteURL)
+        let masterLines = ["#EXTM3U", "#EXT-X-STREAM-INF:BANDWIDTH=800000", relative]
+        XCTAssertEqual(HLSAdTimeline.knownAdVariant(masterLines, source: master, response: master), media)
+        let otherDirectory = "/20261207/99886_a1b2c3d4/" + relative
+        XCTAssertNil(HLSAdTimeline.knownAdVariant(Array(masterLines.prefix(2)) + [otherDirectory], source: master, response: master))
+        XCTAssertNil(HLSAdTimeline.knownAdVariant(masterLines + masterLines.dropFirst(), source: master, response: master))
+        XCTAssertNil(HLSAdTimeline.knownAdVariant(masterLines, source: master, response: media))
+
+        let candidate = try XCTUnwrap(fingerprintCandidate(renamedPlaylist, media: media))
+        XCTAssertEqual(candidate.segments.map(\.lastPathComponent), renamedFragments)
+        XCTAssertEqual(candidate.duration, 321.786666, accuracy: 0.001)
+        let signed = try XCTUnwrap(URL(string: media.absoluteString + "?token=manifest-only"))
+        XCTAssertEqual(fingerprintCandidate(renamedPlaylist, media: signed)?.segments, candidate.segments)
+        XCTAssertNil(parse(renamedPlaylist, source: media, response: media))
+        XCTAssertNil(HLSAdTimeline.fingerprintCandidate(renamedPlaylist.components(separatedBy: .newlines),
+                                                        source: media, response: URL(string: "https://example.org/")!))
+
+        for changed in [
+            renamedPlaylist.replacingOccurrences(of: "#EXT-X-ENDLIST", with: ""),
+            renamedPlaylist.replacingOccurrences(of: "#EXT-X-DISCONTINUITY", with: ""),
+            renamedPlaylist.replacingOccurrences(of: "#EXTINF:5.7,", with: "#EXTINF:5.71,"),
+            renamedPlaylist.replacingOccurrences(of: renamedFragments[0], with: "https://other.example/" + renamedFragments[0]),
+            renamedPlaylist.replacingOccurrences(of: renamedFragments[0], with: renamedFragments[1]),
+            renamedPlaylist.replacingOccurrences(of: "#EXTINF:4,", with: "#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\n#EXTINF:4,"),
+            renamedPlaylist.replacingOccurrences(of: "#EXTINF:4,\nlast.ts",
+                                                  with: "#EXTINF:4,\nlast.ts\n#EXT-X-DISCONTINUITY\n" + renamedBreak
+                                                  + "\n#EXT-X-DISCONTINUITY\n#EXTINF:4,\nlast.ts")
+        ] {
+            XCTAssertNil(fingerprintCandidate(changed, media: media))
+        }
+    }
+
+    func testFingerprintRejectsDifferentContentAndTimedOutSamples() async throws {
+        let media = URL(string: "https://vip.dytt-kan.com/20261207/99887_a1b2c3d4/3000k/hls/mixed.m3u8")!
+        let candidate = try XCTUnwrap(fingerprintCandidate(renamedPlaylist, media: media))
+        let wrongBytes = await candidate.verify { _ in Data(repeating: 0, count: 8192) }
+        let shortSample = await candidate.verify { _ in Data(repeating: 0, count: 8191) }
+        let timeout = await candidate.verify { _ in throw URLError(.timedOut) }
+        XCTAssertNil(wrongBytes)
+        XCTAssertNil(shortSample)
+        XCTAssertNil(timeout)
+    }
+
+    func testFingerprintMatchesTheVerifiedAdWithRenamedFragments() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SOULO_HLS_FINGERPRINT_FIXTURES"] else {
+            throw XCTSkip("Opt-in verified advertisement byte samples")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let media = URL(string: "https://vip.dytt-kan.com/20261207/99887_a1b2c3d4/3000k/hls/mixed.m3u8")!
+        let candidate = try XCTUnwrap(fingerprintCandidate(renamedPlaylist, media: media))
+        let samples = try renamedFragments.enumerated().map { index, name in
+            (name, try Data(contentsOf: directory.appendingPathComponent("episode-2-probe-\(index).bin")))
+        }
+        let byName = Dictionary(uniqueKeysWithValues: samples)
+        let verified = await candidate.verify { url in byName[url.lastPathComponent] ?? Data() }
+        let timeline = try XCTUnwrap(verified)
+        let range = try XCTUnwrap(timeline.ranges.first)
+        XCTAssertEqual(range.lowerBound, 298.72, accuracy: 0.001)
+        XCTAssertEqual(range.upperBound, 317.786666, accuracy: 0.001)
+        let wrongOrder = Dictionary(uniqueKeysWithValues: zip(renamedFragments, samples.reversed().map { $0.1 }))
+        let reordered = await candidate.verify { url in wrongOrder[url.lastPathComponent] ?? Data() }
+        XCTAssertNil(reordered)
+    }
+
+    private let renamedFragments = (1...5).map { String(format: "%032d.ts", $0) }
+
+    private var renamedBreak: String {
+        zip(HLSAdFingerprintCandidate.segmentDurations, renamedFragments)
+            .map { "#EXTINF:\($0),\n\($1)" }.joined(separator: "\n")
+    }
+
+    private var renamedPlaylist: String {
+        """
+        #EXTM3U
+        #EXT-X-PLAYLIST-TYPE:VOD
+        #EXT-X-TARGETDURATION:6
+        #EXTINF:298.72,
+        first.ts
+        #EXT-X-DISCONTINUITY
+        \(renamedBreak)
+        #EXT-X-DISCONTINUITY
+        #EXTINF:4,
+        last.ts
+        #EXT-X-ENDLIST
+        """
+    }
+
+    private func fingerprintCandidate(_ text: String, media: URL) -> HLSAdFingerprintCandidate? {
+        HLSAdTimeline.fingerprintCandidate(text.components(separatedBy: .newlines), source: media, response: media)
+    }
+
     func testSkipRequiresSeekableContentAndDoesNotRepeatTheSameAttempt() throws {
         let timeline = try XCTUnwrap(parse(manifest))
         var state = HLSAdSkipState(timeline: timeline)

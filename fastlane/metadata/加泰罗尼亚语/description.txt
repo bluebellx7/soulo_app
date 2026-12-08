@@ -16,6 +16,7 @@ Navega amb diverses pestanyes, cerca per veu, historial i grups de plataformes. 
 • Publicitat i privacitat: filtra anuncis, subscriu-te a regles de tercers i marca anuncis per amagar-los. Gestiona filtres i protecció contra el seguiment per lloc web. La navegació privada no desa l’historial.
 • Àudio i vídeo: velocitat, repetició, minireproductor flotant, imatge dins d’imatge, reproducció en segon pla i AirPlay. Captura fotogrames, reflecteix la imatge i mantén premut per accelerar temporalment.
 • Fitxers: detecta imatges, àudio, vídeos i documents a les pàgines i desa imatges per lots. Llista o graella de portades, canvi de nom, importació des de Fotos i transferència per Wi-Fi.
+• Transferència per Wi-Fi: al navegador d’un ordinador de la mateixa xarxa, puja fitxers i carpetes, baixa una selecció en ZIP i consulta els marcadors i les fotos compartides.
 • Compressió: extreu ZIP, RAR i 7z. Crea ZIP i 7z amb protecció opcional per contrasenya.
 • Lectura: TXT, PDF, EPUB i llibres MOBI, AZW i AZW3 compatibles sense DRM. Ajusta lletra, mida, interlineat i fons. Els llibres amb disposició adaptable permeten alternar xinès simplificat i tradicional. El mode de lectura extreu l’article i permet continuar a la pàgina següent.
 • Scripts i extensions: importa, edita i executa scripts JavaScript. Les WebExtensions compatibles requereixen iOS 18.4 o posterior; el suport varia segons l’extensió.

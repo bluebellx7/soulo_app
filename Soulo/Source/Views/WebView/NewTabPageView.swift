@@ -11,6 +11,7 @@ struct NewTabPageView: View {
     @State private var deletingBookmark: BookmarkRecord?
     @State private var notice: String?
     @State private var customDestination: HomeToolbarAction?
+    @State private var showSettings = false
     var tabManager: TabManager?
     var onSearch: ((String, PlatformRegion, UUID?, SearchPlatform?) -> Void)? = nil
     var onVoiceSearch: (() -> Void)? = nil
@@ -28,7 +29,7 @@ struct NewTabPageView: View {
     @ObservedObject private var customization = CustomizationLibrary.shared
     private var customLanding: CustomizationLanding? { previewLayout ?? customization.layouts[.newTab] }
     private var usesStandardLayout: Bool { customLanding == nil || customLanding?.standardNewTab == true }
-    @FetchRequest(sortDescriptors: BookmarkService.sortDescriptors) private var bookmarks: FetchedResults<BookmarkRecord>
+    @FetchRequest(fetchRequest: BookmarkService.displayRequest()) private var bookmarks: FetchedResults<BookmarkRecord>
 
     private var primaryTextColor: Color {
         if !usesStandardLayout, let customLanding { return customLanding.palette.foreground }
@@ -67,7 +68,7 @@ struct NewTabPageView: View {
     }
 
     private var quickLinkBookmarks: [BookmarkRecord] {
-        BookmarkService.quickLinks(from: Array(bookmarks))
+        BookmarkService.quickLinks(from: bookmarks)
     }
 
     var body: some View {
@@ -100,6 +101,7 @@ struct NewTabPageView: View {
         .sheet(item: $customDestination) { action in
             HomeToolbarDestinationView(action: action)
         }
+        .presentsSettings(isPresented: $showSettings)
         .onAppear {
             wallpaperManager.ensureLoaded()
             selectedSearchRegion = UserDefaults.standard.string(forKey: "last_selected_region").flatMap(PlatformRegion.init(rawValue:))
@@ -218,7 +220,10 @@ struct NewTabPageView: View {
 
     private func performCustomAction(_ action: HomeToolbarAction) {
         if let onCustomAction { onCustomAction(action) }
-        else if previewLayout == nil { customDestination = action }
+        else if previewLayout == nil {
+            if action == .settings { showSettings = true }
+            else { customDestination = action }
+        }
     }
 
     private func handleHTMLNewTabAction(_ action: String, _ value: String) {

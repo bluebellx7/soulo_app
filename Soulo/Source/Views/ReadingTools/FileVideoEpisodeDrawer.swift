@@ -62,7 +62,7 @@ struct FileVideoEpisodeDrawer: ViewModifier {
         }
         .sheet(isPresented: $settingsVisible) {
             NavigationStack { VideoSettingsView().toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { settingsVisible = false } }
+                ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { settingsVisible = false } }
             } }
         }
     }

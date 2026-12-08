@@ -50,8 +50,13 @@
 "media_unavailable" = "לא ניתן היה להפעיל את המדיה הזו. בדוק את החיבור, הכניסה ופורמט המדיה.";
 "media_rate_unavailable" = "מדיה זו תומכת בהשמעה של עד 2× במכשיר זה.";
 "wifi_transfer" = "Wi-Fi העברה";
-"wifi_hint" = "חבר את המחשב שלך לאותו Wi-Fi ופתח את הכתובת למטה. השאר את הדף הזה פתוח. ההפעלה מסתיימת לאחר 15 דקות.";
-"pairing_code" = "קוד זיווג · תקף להפעלה זו";
+"wifi_hint" = "חבר את המחשב שלך לאותו Wi-Fi ופתח את הכתובת למטה.";
+"wifi_session_duration" = "משך החיבור";
+"pairing_code" = "קוד זיווג";
+"wifi_random_pairing_code" = "קוד אקראי בכל פעם";
+"wifi_share_album" = "שיתוף תמונות";
+"wifi_share_entire_library" = "שיתוף ספריית התמונות כולה";
+"wifi_share_library_hint" = "מכשירים באותה רשת Wi-Fi יכולים לראות תמונות וסרטונים מורשים דרך כתובת ההעברה.";
 "start_transfer" = "התחל העברה";
 "wifi_required" = "התחבר תחילה אל Wi-Fi.";
 "transfer_expired" = "פג תוקף ההפעלה. התחל שוב כדי לקבל קוד חדש.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "שם התיקיה";
 "favorites_parent" = "חזרה לתיקיית הורים";
 "favorites_remove_folder" = "למחוק תיקייה?";
-"favorites_remove_note" = "סימניות ותיקיות משנה יועברו לתיקיית האב. שום סימניות לא יימחקו.";
+"favorites_remove_note" = "אפשר להעביר את הסימניות ותיקיות המשנה לרמה שמעל, או למחוק אותן עם תיקייה זו.";
+"favorites_keep_contents" = "שמירת התוכן";
+"favorites_delete_contents" = "מחיקה עם התוכן";
 "favorites_empty" = "שמור עמוד, צור תיקיה או ייבא סימניות מהתפריט למעלה.";
 "favorites_format" = "ייבא קובץ סימניות HTML שיוצא על ידי Chrome, Edge או דפדפן אחר. מבנה התיקיות נשמר. ייצוא משתמש באותו פורמט HTML.";
 "favorites_processing" = "מארגן סימניות...";
@@ -435,6 +442,7 @@
 "media_player_system" = "מערכת";
 "media_airplay_mirroring_hint" = "לא ניתן לשלוח פורמט זה ישירות עם נגן המערכת. פתח את Control Center, בחר בשיקוף מסך ולאחר מכן בחר בטלוויזיה או ב-Mac שלך.";
 "userscript_check_updates" = "בדוק עדכונים";
+"extensions_auto_update" = "עדכון אוטומטי של הרחבות";
 "userscript_update_no_url" = "לא מסופקת כתובת לעדכון. ייבא קובץ סקריפט חדש יותר כדי לעדכן אותו.";
 "userscript_update_manual_hint" = "פתיחת מותקנים בודקת עד 4 סקריפטים בכל ביקור, כל אחד פעם ב-24 שעות. הבדיקות מושהות בגלישה פרטית, חיסכון בסוללה או חום גבוה. עדכונים דורשים בדיקה.";
 "userscript_update_latest" = "מעודכן";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "ייצוא MP4";
 "video_export_failed" = "לא ניתן לייצא את הסרטון הזה כ-MP4. הקובץ המקורי נשמר.";
+"video_export_converting" = "ממיר וידאו";
+"video_export_encoding" = "מקודד וידאו";
+"video_export_writing" = "כותב MP4";
+"video_export_busy" = "הסרטון בתהליך ייצוא. יש לבטל תחילה את הייצוא.";
+"video_export_review" = "נדרשת בדיקה";
+"video_export_playable_copy" = "נשמר עותק שניתן להפעיל. יש לבדוק את המשך ואת השמע.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "מחוות בשתי אצבעות";
 "gesture_hint" = "הזיזו שתי אצבעות יחד הצדה. הרמז עוקב אחרי האצבעות; החזירו אותן לביטול. ניווט באצבע אחת ושינוי גודל בצביטה נשארים זמינים.";
 "gesture_swipe_right" = "החלקה ימינה";
+"gesture_address_bar_swipe_up" = "החלקה כלפי מעלה משורת הכתובת";
 "gesture_swipe_left" = "החלקה שמאלה";
 "gesture_show_toolbar" = "הצגת סרגל כלים";
 "gesture_quick_menu" = "תפריט מהיר";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "זכוכית חלבית";
 "wallpaper_blur_amount" = "עוצמת הטשטוש";
+"wallpaper_grain_amount" = "עוצמת הגרעיניות";
 
 "home_quick_search_guide" = "הקלידו מילת חיפוש במסך הבית, בחרו פלטפורמה והקישו על חיפוש במקלדת.";
 "auto_hide_platform_bar_hint" = "הסרגל מוסתר באתרים שאינם ב“לא להסתיר באתרים” ומופיע שוב באתרים שברשימה.";

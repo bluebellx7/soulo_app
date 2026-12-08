@@ -282,7 +282,9 @@ final class WebResourceDownloadService {
             sourceURL: url,
             transport: .background,
             userScriptPolicy: userScriptPolicy,
-            backgroundUsesPersistentCookies: webView?.configuration.websiteDataStore.isPersistent
+            backgroundUsesPersistentCookies: webView?.configuration.websiteDataStore.isPersistent,
+            originatingPageURL: WebVideoHistoryEntry.webURL(webView?.url) ?? pageURL,
+            startedInPrivateBrowsing: webView.map { !$0.configuration.websiteDataStore.isPersistent }
         )
         onStart?(item.id)
         guard manager.downloads.contains(where: { $0.id == item.id && $0.status == .inProgress }) else {
@@ -376,8 +378,20 @@ final class WebResourceDownloadService {
             at: importDirectory,
             withIntermediateDirectories: true
         )
+        let source: URL
+        if (filename as NSString?)?.pathExtension.lowercased() == "svg" {
+            let limit = 256 * 1024
+            let size = try temporaryURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
+            guard let size, size <= limit else { throw WebResourceDownloadError.imageTooLarge }
+            let data = try Data(contentsOf: temporaryURL)
+            guard let png = await WebsiteFaviconService.rasterizeSVGIcon(data) else { throw WebResourceDownloadError.invalidImage }
+            source = importDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("png")
+            try png.write(to: source)
+        } else {
+            source = temporaryURL
+        }
         let original = try await Task.detached(priority: .userInitiated) {
-            try PhotoImportPreparation.prepare(sourceURL: temporaryURL, directory: importDirectory, filename: filename)
+            try PhotoImportPreparation.prepare(sourceURL: source, directory: importDirectory, filename: filename)
         }.value
         try Task.checkCancellation()
         do {
@@ -388,7 +402,7 @@ final class WebResourceDownloadService {
                   failure.code == PHPhotosError.Code.invalidResource.rawValue else { throw error }
             try Task.checkCancellation()
             let compatible = try await Task.detached(priority: .userInitiated) {
-                try PhotoImportPreparation.prepare(sourceURL: temporaryURL, directory: importDirectory,
+                try PhotoImportPreparation.prepare(sourceURL: source, directory: importDirectory,
                     filename: filename, convert: true)
             }.value
             try Task.checkCancellation()

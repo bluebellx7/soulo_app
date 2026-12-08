@@ -14,8 +14,15 @@ struct ToolIllustration: View {
         case review = "IllustrationReview"
         case quickActions = "IllustrationQuickActions"
         case playback = "IllustrationPlayback"
+        case tabSwipe = "IllustrationTabSwipe"
+        case wallpaperHold = "IllustrationWallpaperHold"
 
-        var preservesLogoColors: Bool { self == .about || self == .review || self == .quickActions }
+        var preservesArtworkColors: Bool {
+            switch self {
+            case .about, .review, .quickActions, .tabSwipe, .wallpaperHold: true
+            default: false
+            }
+        }
     }
 
     let scene: Scene
@@ -24,7 +31,7 @@ struct ToolIllustration: View {
 
     var body: some View {
         Group {
-            if colorScheme == .dark && !scene.preservesLogoColors {
+            if colorScheme == .dark && !scene.preservesArtworkColors {
                 artwork.saturation(0).colorInvert()
             } else {
                 artwork

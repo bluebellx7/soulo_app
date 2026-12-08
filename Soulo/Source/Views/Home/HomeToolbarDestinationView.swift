@@ -13,7 +13,7 @@ struct HomeToolbarDestinationView: View {
             NavigationStack {
                 destination
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { dismiss() } }
+                        ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { dismiss() } }
                     }
             }
         }
@@ -21,11 +21,11 @@ struct HomeToolbarDestinationView: View {
     @ViewBuilder private var destination: some View {
         switch action {
         case .wallpaper: WallpaperSettingsView()
-        case .bookmarks: LibraryView(destination: .bookmarks, searchVM: searchVM)
-        case .history: LibraryView(destination: .history, searchVM: searchVM)
-        case .playbackHistory: LibraryView(destination: .playbackHistory, searchVM: searchVM)
-        case .downloads: LibraryView(destination: .downloads, searchVM: searchVM)
-        case .files: LibraryView(destination: .files, searchVM: searchVM)
+        case .bookmarks: library(.bookmarks)
+        case .history: library(.history)
+        case .playbackHistory: library(.playbackHistory)
+        case .downloads: library(.downloads)
+        case .files: library(.files)
         case .platforms: PlatformManagementView()
         case .extensions:
             ExtensionCenterView(onOpenInBrowser: { url in
@@ -35,10 +35,7 @@ struct HomeToolbarDestinationView: View {
             })
         case .language: LanguageSettingsView()
         case .webAppearance: WebAppearanceSettingsView()
-        case .appearance:
-            AppAppearanceSettingsView()
-                .navigationTitle(action.title)
-                .navigationBarTitleDisplayMode(.inline)
+        case .appearance: AppAppearanceSettingsView()
         case .videoSettings: VideoSettingsView()
         case .gestures: BrowserGestureSettingsView()
         case .websiteZoom: WebsiteZoomSettingsView()
@@ -64,5 +61,9 @@ struct HomeToolbarDestinationView: View {
             AppVersionView(version: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") + ")")
         default: EmptyView()
         }
+    }
+
+    private func library(_ destination: LibraryDestination) -> some View {
+        LibraryView(destination: destination, searchVM: searchVM, onClose: { [dismiss] in dismiss() })
     }
 }

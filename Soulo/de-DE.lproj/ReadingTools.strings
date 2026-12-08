@@ -50,8 +50,13 @@
 "media_unavailable" = "Dieses Medium konnte nicht abgespielt werden. Überprüfen Sie die Verbindung, Anmeldung und das Medienformat.";
 "media_rate_unavailable" = "Dieses Medium unterstützt die bis zu 2-fache Wiedergabe auf diesem Gerät.";
 "wifi_transfer" = "Wi-Fi übertragen";
-"wifi_hint" = "Schließen Sie Ihren Computer an denselben Wi-Fi an und öffnen Sie die Adresse unten. Lassen Sie diese Seite geöffnet. Die Sitzung endet nach 15 Minuten.";
-"pairing_code" = "Pairing-Code · gültig für diese Sitzung";
+"wifi_hint" = "Schließen Sie Ihren Computer an denselben Wi-Fi an und öffnen Sie die Adresse unten.";
+"wifi_session_duration" = "Sitzungsdauer";
+"pairing_code" = "Pairing-Code";
+"wifi_random_pairing_code" = "Jedes Mal ein Zufallscode";
+"wifi_share_album" = "Fotos teilen";
+"wifi_share_entire_library" = "Ganze Fotomediathek teilen";
+"wifi_share_library_hint" = "Geräte im selben WLAN können freigegebene Fotos und Videos über die Übertragungsadresse ansehen.";
 "start_transfer" = "Übertragung starten";
 "wifi_required" = "Stellen Sie zunächst eine Verbindung zu Wi-Fi her.";
 "transfer_expired" = "Die Sitzung ist abgelaufen. Beginnen Sie erneut, um einen neuen Code zu erhalten.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Ordnername";
 "favorites_parent" = "Zurück zum übergeordneten Ordner";
 "favorites_remove_folder" = "Ordner löschen?";
-"favorites_remove_note" = "Lesezeichen und Unterordner werden in den übergeordneten Ordner verschoben. Es werden keine Lesezeichen gelöscht.";
+"favorites_remove_note" = "Verschiebe Lesezeichen und Unterordner eine Ebene nach oben oder lösche sie mit diesem Ordner.";
+"favorites_keep_contents" = "Inhalt behalten";
+"favorites_delete_contents" = "Mit Inhalt löschen";
 "favorites_empty" = "Speichern Sie eine Seite, erstellen Sie einen Ordner oder importieren Sie Lesezeichen aus dem Menü oben.";
 "favorites_format" = "Importieren Sie eine Lesezeichendatei HTML, die von Chrome, Edge oder einem anderen Browser exportiert wurde. Die Ordnerstruktur bleibt erhalten. Exporte verwenden dasselbe HTML-Format.";
 "favorites_processing" = "Lesezeichen organisieren…";
@@ -435,6 +442,7 @@
 "media_player_system" = "System";
 "media_airplay_mirroring_hint" = "Dieses Format kann nicht direkt mit dem Systemplayer gesendet werden. Öffnen Sie Control Center, wählen Sie „Screen Mirroring“ und dann Ihren Fernseher oder Mac.";
 "userscript_check_updates" = "Überprüfen Sie Updates";
+"extensions_auto_update" = "Erweiterungen automatisch aktualisieren";
 "userscript_update_no_url" = "Es wird keine Update-Adresse angegeben. Importieren Sie eine neuere Skriptdatei, um sie zu aktualisieren.";
 "userscript_update_manual_hint" = "Beim Öffnen von Installiert werden bis zu 4 Skripte geprüft, jedes einmal pro 24 Stunden. Bei privatem Surfen, Stromsparmodus oder hoher Temperatur pausiert die Prüfung. Updates erfordern eine Prüfung.";
 "userscript_update_latest" = "Auf dem neuesten Stand";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "MP4 exportieren";
 "video_export_failed" = "Dieses Video konnte nicht als MP4 exportiert werden. Die Originaldatei wurde beibehalten.";
+"video_export_converting" = "Video wird konvertiert";
+"video_export_encoding" = "Video wird kodiert";
+"video_export_writing" = "MP4 wird geschrieben";
+"video_export_busy" = "Das Video wird exportiert. Brich zuerst den Export ab.";
+"video_export_review" = "Prüfen";
+"video_export_playable_copy" = "Eine abspielbare Kopie wurde gesichert. Prüfe die Dauer und den Ton.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Zwei-Finger-Gesten";
 "gesture_hint" = "Zwei Finger gemeinsam seitlich bewegen. Der Hinweis folgt den Fingern; zurückbewegen zum Abbrechen. Navigation mit einem Finger und Aufziehen zum Zoomen bleiben verfügbar.";
 "gesture_swipe_right" = "Nach rechts wischen";
+"gesture_address_bar_swipe_up" = "Von der Adressleiste nach oben wischen";
 "gesture_swipe_left" = "Nach links wischen";
 "gesture_show_toolbar" = "Werkzeugleiste zeigen";
 "gesture_quick_menu" = "Schnellmenü";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Milchglas";
 "wallpaper_blur_amount" = "Unschärfestärke";
+"wallpaper_grain_amount" = "Körnungsstärke";
 
 "home_quick_search_guide" = "Gib auf der Startseite einen Suchbegriff ein, wähle eine Plattform und tippe auf der Tastatur auf Suchen.";
 "auto_hide_platform_bar_hint" = "Blendet die Leiste auf Websites aus, die nicht unter „Nie ausblenden auf“ stehen, und zeigt sie auf Websites der Liste wieder an.";

@@ -1,5 +1,5 @@
 /* Align the shared header, page content and footer on the same grid. */
-:root { --site-content-width:1176px; --site-content-gutter:32px; }
+:root { --site-content-width:1176px; --site-content-gutter:32px; --site-inline-gutter:calc(var(--site-content-gutter) / 2); }
 :root :is(main.wrap, main.source-wrap, main.catalog-wrap, main .wrap, footer.site-footer.wrap, footer.site-footer.source-wrap) {
   width:min(var(--site-content-width), calc(100% - var(--site-content-gutter)));
 }

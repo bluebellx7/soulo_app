@@ -208,6 +208,7 @@ private struct CustomizationWorkspace: View {
                             }
                         }
                         .tag(Selection.module(module))
+                        .accessibilityIdentifier("customization.workspace.module." + module.id)
                     }
                     Label(CustomizationText.text("icon"), systemImage: "app.badge")
                         .tag(Selection.appIcon)

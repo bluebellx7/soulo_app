@@ -596,7 +596,7 @@ private struct PlatformBarNeverHideSheet: View {
             .navigationTitle(ToolText.text("platform_bar_never_hide_on"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) { dismiss() }
                         .accessibilityIdentifier("platform.never-hide.done")
                 }
@@ -739,7 +739,7 @@ private struct PlatformManagementGuideSheet: View {
             .navigationTitle(guide.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) { dismiss() }
                         .accessibilityIdentifier("platform.guide.done")
                 }

@@ -4,7 +4,14 @@ import PhotosUI
 
 private enum FileRelocationError: LocalizedError {
     case busy
-    var errorDescription: String? { ToolText.text("files_move_busy") }
+    case exporting
+
+    var errorDescription: String? {
+        switch self {
+        case .busy: ToolText.text("files_move_busy")
+        case .exporting: ToolText.text("video_export_busy")
+        }
+    }
 }
 
 struct LocalFile: Identifiable, Hashable {
@@ -26,6 +33,7 @@ struct LibraryFilesView: View {
     @ObservedObject private var recentPlayback = RecentLocalPlaybackStore.shared
     @ObservedObject private var bookLibrary = BookLibrary.shared
     @ObservedObject private var torrents = TorrentDownloadService.shared
+    @ObservedObject private var videoExports = OfflineVideoExportQueue.shared
     @State private var recentMedia: LocalFile?
     @State private var recentBook: LibraryBook?
     @State private var selected = Set<String>()
@@ -37,9 +45,11 @@ struct LibraryFilesView: View {
     @State private var archive: LocalFile?
     @State private var book: LibraryBook?
     @State private var preview: LocalFile?
+    @State private var webArchivePreview: LocalFile?
     @State private var videoPreview: LocalFile?
     @State private var extensionPackage: LocalFile?
     @State private var extensionInstallNotice: String?
+    @State private var photoSaveNotice: String?
     @State private var openedDirectory: LocalFile?
     @State private var showTransfer = false
     @State private var showMedia = false
@@ -204,6 +214,12 @@ struct LibraryFilesView: View {
             recentMedia = result.0; recentBook = result.1
         }
         .onAppear { if libraryPageIsActive { reload() } }
+        .onReceive(videoExports.didSave) { output in
+            if libraryPageIsActive,
+               output.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path {
+                reload()
+            }
+        }
         .onCompatibleChange(of: libraryPageIsActive) { _, active in
             if active { reload() } else { reloadTask?.cancel() }
         }
@@ -277,6 +293,16 @@ struct LibraryFilesView: View {
         .compatiblePreviewDestination(item: $preview, isMedia: { [.video, .audio].contains($0.info.kind) }) { file in
             LocalDocumentContent(url: file.url)
         }
+        .sheet(item: $webArchivePreview) { file in
+            NavigationStack {
+                LocalDocumentContent(url: file.url)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(AppLocalization.string("done")) { webArchivePreview = nil }
+                        }
+                    }
+            }
+        }
         .fullScreenCover(item: $videoPreview) { file in
             LibraryVideoPreview { LocalDocumentContent(url: file.url) }
         }
@@ -286,6 +312,7 @@ struct LibraryFilesView: View {
             }
         }
         .statusNotice($extensionInstallNotice, identifier: "files.extension-installed")
+        .statusNotice($photoSaveNotice, identifier: "files.photo-saved")
         .compatibleNavigationDestination(item: $openedDirectory) { folder in
             LibraryFilesView(directory: folder.url)
         }
@@ -367,38 +394,44 @@ struct LibraryFilesView: View {
                     IllustratedToolEmptyState(scene: .files, title: ToolText.text("files_empty"))
                 }
                 ForEach(visibleFiles) { file in
-                    HStack(spacing: 8) {
-                        if file.directory && !isSelecting {
-                            Button { openedDirectory = file } label: {
-                                HStack(spacing: 8) {
-                                    fileLabel(file)
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                        .frame(width: 44, height: 44)
-                                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            if file.directory && !isSelecting {
+                                Button { openedDirectory = file } label: {
+                                    HStack(spacing: 8) {
+                                        fileLabel(file)
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.tertiary)
+                                            .frame(width: 44, height: 44)
+                                            .accessibilityHidden(true)
+                                    }
                                 }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("files.item.\(file.url.lastPathComponent)")
-                        } else {
-                            Button { open(file) } label: { fileLabel(file) }
                                 .buttonStyle(.plain)
-                            if isSelecting {
-                                Button {
-                                    if !selected.insert(file.id).inserted { selected.remove(file.id) }
-                                } label: {
-                                    Image(systemName: selected.contains(file.id) ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 19, weight: .regular))
-                                        .foregroundStyle(selected.contains(file.id) ? Color.themePrimary : Color.secondary.opacity(0.45))
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(Rectangle())
+                                .accessibilityIdentifier("files.item.\(file.url.lastPathComponent)")
+                            } else {
+                                Button { open(file) } label: { fileLabel(file) }
+                                    .buttonStyle(.plain)
+                                if isSelecting {
+                                    Button {
+                                        if !selected.insert(file.id).inserted { selected.remove(file.id) }
+                                    } label: {
+                                        Image(systemName: selected.contains(file.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 19, weight: .regular))
+                                            .foregroundStyle(selected.contains(file.id) ? Color.themePrimary : Color.secondary.opacity(0.45))
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(ToolText.text("select") + " " + file.url.lastPathComponent)
+                                    .accessibilityIdentifier("files.select.\(file.url.lastPathComponent)")
+                                    .accessibilityAddTraits(selected.contains(file.id) ? .isSelected : [])
                                 }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel(ToolText.text("select") + " " + file.url.lastPathComponent)
-                                .accessibilityIdentifier("files.select.\(file.url.lastPathComponent)")
-                                .accessibilityAddTraits(selected.contains(file.id) ? .isSelected : [])
                             }
+                        }
+                        if let status = videoExports.status(for: file.url) {
+                            OfflineVideoExportStatusView(status: status) { videoExports.cancel(file.url) }
+                                .padding(.leading, 56)
                         }
                     }
                     .padding(.vertical, 12)
@@ -411,9 +444,13 @@ struct LibraryFilesView: View {
                     .contextMenu {
                         if OfflineVideoConversionService.supports(file.url) {
                             Button { exportMP4(file) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
+                                .disabled(videoExports.isExporting(file.url))
                                 .accessibilityIdentifier("files.export-mp4")
                         }
                         if !file.directory {
+                            if file.info.kind == .image {
+                                LibrarySaveImageToPhotosButton(url: file.url, notice: $photoSaveNotice, error: $error)
+                            }
                             if !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased()) {
                                 Button { plainTextFile = file } label: { ToolMenuLabel(key: "open_as_text", symbol: "doc.text") }
                             }
@@ -477,6 +514,9 @@ struct LibraryFilesView: View {
                                 } else {
                                     Button { open(file) } label: { gridLabel(file) }
                                 }
+                                if let status = videoExports.status(for: file.url) {
+                                    OfflineVideoExportStatusView(status: status) { videoExports.cancel(file.url) }
+                                }
                             }
                             .buttonStyle(.plain)
                             .overlay(alignment: .topTrailing) {
@@ -504,9 +544,13 @@ struct LibraryFilesView: View {
                             .contextMenu {
                                 if OfflineVideoConversionService.supports(file.url) {
                                     Button { exportMP4(file) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
+                                        .disabled(videoExports.isExporting(file.url))
                                         .accessibilityIdentifier("files.export-mp4")
                                 }
                                 if !file.directory {
+                                    if file.info.kind == .image {
+                                        LibrarySaveImageToPhotosButton(url: file.url, notice: $photoSaveNotice, error: $error)
+                                    }
                                     if !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased()) {
                                         Button { plainTextFile = file } label: { ToolMenuLabel(key: "open_as_text", symbol: "doc.text") }
                                     }
@@ -664,6 +708,7 @@ struct LibraryFilesView: View {
     }
 
     private func ensureRelocationIsAvailable(_ urls: [URL]) throws {
+        guard !videoExports.containsExport(in: urls) else { throw FileRelocationError.exporting }
         guard !DownloadManagerService.shared.downloads.contains(where: {
             LibraryFileActions.contains($0.localURL, in: urls) && [.inProgress, .paused].contains($0.status)
         }) else { throw FileRelocationError.busy }
@@ -731,6 +776,7 @@ struct LibraryFilesView: View {
         pendingDeletion = []
         let manager = DownloadManagerService.shared
         let relatedDownloads = manager.downloads.filter { LibraryFileActions.contains($0.localURL, in: targets) }
+        guard !videoExports.containsExport(in: targets) else { error = ToolText.text("video_export_busy"); return }
         guard !relatedDownloads.contains(where: { [.inProgress, .paused].contains($0.status) }) else {
             error = ToolText.text("delete_files_busy"); return
         }
@@ -783,6 +829,8 @@ struct LibraryFilesView: View {
         let ext = file.info.fileExtension
         if !file.directory, file.url.pathExtension.lowercased() == "crx" {
             extensionPackage = file
+        } else if !file.directory, ext == WebPageArchiveService.fileExtension {
+            webArchivePreview = file
         } else if ArchiveService.extensions.contains(ext) {
             archive = file
         } else if BookFormat.extensions.contains(ext) && !file.url.pathExtension.isEmpty {
@@ -809,16 +857,7 @@ struct LibraryFilesView: View {
     }
     private func exportMP4(_ file: LocalFile) {
         guard !busy else { return }
-        let progress = FileOperationProgress()
-        operation = progress; archiveRunning = true; busy = true
-        Task {
-            defer { busy = false; archiveRunning = false; reload() }
-            do {
-                _ = try await OfflineVideoConversionService.exportMP4(from: file.url, into: directory, operation: progress)
-            } catch ReadingToolError.canceled { }
-            catch is CancellationError { }
-            catch { self.error = error.localizedDescription }
-        }
+        videoExports.enqueue(file.url, to: .folder(directory))
     }
 
     private func exportHLS(_ file: LocalFile) {
@@ -858,6 +897,66 @@ struct LibraryFilesView: View {
             password = ""
             selected.removeAll()
             reload()
+        }
+    }
+}
+
+struct OfflineVideoExportStatusView: View {
+    let status: OfflineVideoExportQueue.Status
+    let cancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            switch status {
+            case .queued:
+                Text(ToolText.text("torrent_queued"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                cancelButton
+            case .exporting(let phase, let operation):
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    let fraction = min(0.99, max(0, operation.progress.fractionCompleted))
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(ToolText.text(phaseLabel(phase))).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text(fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+                        }
+                        ProgressView(value: fraction)
+                    }
+                }
+                cancelButton
+            case .savedWithWarning:
+                Label(ToolText.text("video_export_playable_copy"), systemImage: "exclamationmark.triangle")
+                    .fixedSize(horizontal: false, vertical: true)
+            case .failed(let message):
+                Label(message, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    private var cancelButton: some View {
+        Button(action: cancel) {
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 17))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(ToolText.text("cancel"))
+        .accessibilityIdentifier("video.export.cancel")
+    }
+
+    private func phaseLabel(_ phase: OfflineVideoConversionService.Phase) -> String {
+        switch phase {
+        case .preparing: "video_export_mp4"
+        case .muxing: "video_export_converting"
+        case .encoding: "video_export_encoding"
+        case .writing, .validating, .saving: "video_export_writing"
         }
     }
 }
@@ -1021,5 +1120,27 @@ private extension View {
         } message: {
             Text(String(format: ToolText.text(includesFolders ? "delete_folders_message" : "delete_files_message"), count))
         }
+    }
+}
+
+struct LibrarySaveImageToPhotosButton: View {
+    let url: URL
+    @Binding var notice: String?
+    @Binding var error: String?
+
+    var body: some View {
+        Button {
+            Task {
+                do {
+                    try await WebResourceDownloadService.shared.saveImageToPhotos(url)
+                    notice = AppLocalization.string("resource_saved_to_photos")
+                } catch {
+                    self.error = error.localizedDescription
+                }
+            }
+        } label: {
+            Label(AppLocalization.string("save_to_photos"), systemImage: "photo.badge.arrow.down")
+        }
+        .accessibilityIdentifier("library.save-image-to-photos")
     }
 }

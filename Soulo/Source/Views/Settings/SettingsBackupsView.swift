@@ -15,6 +15,9 @@ struct SettingsBackupsView: View {
     @State private var exportDocument = SettingsBackupDocument(data: Data())
     @State private var importNotice: String?
     @State private var clearNotice = false
+    @State private var showResetConfirmation = false
+    @State private var resetApp = true
+    @State private var resetPlatforms = false
     @State private var restoring = false
 
     private var manualBackups: [CloudSettingsBackup] { backups.filter { $0.isManual == true } }
@@ -26,15 +29,22 @@ struct SettingsBackupsView: View {
         let recoveryExports = exportDays.filter { $0.isManual != true }
         List {
             Section {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "info.circle")
-                        .font(.body).foregroundStyle(Color.themePrimary)
+                VStack(spacing: 14) {
+                    Image(systemName: "icloud.fill")
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundStyle(Color.themePrimary)
+                        .frame(width: 62, height: 62)
+                        .background(Color.themePrimary.opacity(0.12), in: RoundedRectangle(cornerRadius: 19))
                         .accessibilityHidden(true)
                     Text(FeatureText.text("Settings backups contain appearance, home, browsing, privacy and platform preferences. They exclude bookmarks, history, logins and downloaded files. Bookmark import and export use HTML in the bookmark list."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("settings.backups.explanation")
                 }
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -152,6 +162,16 @@ struct SettingsBackupsView: View {
                         .accessibilityIdentifier("settings.backups.retention")
                 }
             }
+            Section {
+                Button(role: .destructive) {
+                    resetApp = true
+                    resetPlatforms = false
+                    showResetConfirmation = true
+                } label: {
+                    Label(LanguageManager.shared.localizedString("reset_to_defaults"), systemImage: "arrow.counterclockwise")
+                }
+                .accessibilityIdentifier("settings.backups.reset-defaults")
+            }
         }
         .navigationTitle(ToolText.text("settings_sync_backup"))
         .navigationBarTitleDisplayMode(.inline)
@@ -189,6 +209,9 @@ struct SettingsBackupsView: View {
         .statusNotice($importNotice)
         .onAppear(perform: load)
         .onCompatibleChange(of: sync.backupRevision) { _, _ in load() }
+        .navigationDestination(isPresented: $showResetConfirmation) {
+            resetScopeView
+        }
         .alert(LanguageManager.shared.localizedString("delete"), isPresented: Binding(
             get: { deletingBackup != nil }, set: { if !$0 { deletingBackup = nil } }
         ), presenting: deletingBackup) { backup in
@@ -227,6 +250,60 @@ struct SettingsBackupsView: View {
     private func export(_ backup: CloudSettingsBackup) {
         do { exportDocument = SettingsBackupDocument(data: try sync.exportBackup(backup)); exporting = true }
         catch { showError = true }
+    }
+
+    private var resetScopeView: some View {
+        let title = LanguageManager.shared.localizedString("reset_to_defaults")
+        return List {
+            Section {
+                Toggle(isOn: $resetApp) {
+                    SettingsDescriptionLabel(
+                        icon: "gearshape", color: .themePrimary,
+                        title: LanguageManager.shared.localizedString("settings"),
+                        description: FeatureText.text("reset_app_scope_description")
+                    )
+                }
+                .accessibilityIdentifier("settings.reset.app")
+                Toggle(isOn: $resetPlatforms) {
+                    SettingsDescriptionLabel(
+                        icon: "square.grid.2x2", color: .themePrimary,
+                        title: LanguageManager.shared.localizedString("settings_platforms"),
+                        description: FeatureText.text("reset_platform_scope_description")
+                    )
+                }
+                .accessibilityIdentifier("settings.reset.platforms")
+            } footer: {
+                Text(LanguageManager.shared.localizedString("settings_backup_restore_message"))
+            }
+            .tint(.themePrimary)
+            Section {
+                Button(title, role: .destructive, action: resetSelectedSettings)
+                    .disabled(!resetApp && !resetPlatforms)
+                    .accessibilityIdentifier("settings.reset.apply")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("settings.reset.scopes")
+    }
+
+    private func resetSelectedSettings() {
+        var scope: CloudSyncService.ResetScope = []
+        if resetApp { scope.insert(.app) }
+        if resetPlatforms { scope.insert(.platforms) }
+        guard !scope.isEmpty else { return }
+        showResetConfirmation = false
+        restoring = true
+        Task { @MainActor in
+            defer { restoring = false }
+            try? await Task.sleep(for: .milliseconds(250))
+            do {
+                try await sync.resetSettings(scope: scope)
+                load()
+                HapticsManager.success()
+            } catch { showError = true }
+        }
     }
 
     private func exportChoice(_ backup: CloudSettingsBackup) -> some View {

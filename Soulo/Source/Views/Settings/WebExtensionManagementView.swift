@@ -157,8 +157,12 @@ struct WebExtensionReviewView: View {
 
 struct WebExtensionManagementView: View {
     let id: UUID
+    var onOpenSource: ((URL) -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @ObservedObject private var service = BrowserExtensionService.shared
+    @ObservedObject private var store = WebExtensionStoreInstallService.shared
+    @AppStorage(BrowserInitialPreferences.newTabsUseHomeKey) private var usesHomeForNewTabs = false
     @State private var hostText = ""
     @State private var choosingFile = false
     @State private var preparation: Task<Void, Never>?
@@ -200,7 +204,10 @@ struct WebExtensionManagementView: View {
                         })) {
                             Label(AppLocalization.string("tab_new_tab"), systemImage: "plus.square")
                         }
+                        .disabled(usesHomeForNewTabs)
                         .accessibilityIdentifier("extensions.management-new-tab")
+                    } footer: {
+                        if usesHomeForNewTabs { Text(FeatureText.text("new_tabs_use_home_description")) }
                     }
                 }
                 if details.supportsPrivateBrowsing {
@@ -289,13 +296,39 @@ struct WebExtensionManagementView: View {
 
     private func updateHeader(_ record: WebExtensionRecord) -> some View {
         let package = record.sourceURL.flatMap { try? WebExtensionStoreLinkResolver.resolve($0) }
-        let sourceHost = record.sourceURL.flatMap(URL.init(string:))?.host ?? package?.downloadURL.host
+        let detailsURL = WebExtensionStoreInstallService.updateDetailsURL(for: record.sourceURL)
+        let sourceHost = detailsURL?.host ?? record.sourceURL.flatMap(URL.init(string:))?.host ?? package?.downloadURL.host
         return AddOnUpdateHeader(symbol: "puzzlepiece.extension", version: record.version, sourceHost: sourceHost,
+            onOpenSource: detailsURL.map { url in
+                { if let onOpenSource { onOpenSource(url) } else { openURL(url) } }
+            },
             status: updateMessage, actionID: "extensions.management-check-update", statusID: "extensions.management-update-status",
-            checking: checkingOnline, actionDisabled: preparation != nil || service.loadingWebExtensions.contains(id),
+            checking: checkingOnline || store.updating.contains(id),
+            actionDisabled: preparation != nil || service.loadingWebExtensions.contains(id),
             onCheck: package.map { _ in
-                { prepare(online: true) { try await WebExtensionStoreInstallService.shared.previewUpdate(for: record) } }
+                {
+                    if WebExtensionStoreInstallService.storeUpdateSource(for: record.sourceURL) != nil {
+                        updateFromStore(record)
+                    } else {
+                        prepare(online: true) { try await WebExtensionStoreInstallService.shared.previewUpdate(for: record) }
+                    }
+                }
             })
+    }
+
+    private func updateFromStore(_ record: WebExtensionRecord) {
+        guard preparation == nil else { return }
+        checkingOnline = true
+        updateMessage = nil
+        preparation = Task { @MainActor in
+            defer { preparation = nil; checkingOnline = false }
+            do {
+                let updated = try await store.applyStoreUpdate(for: record.id)
+                updateMessage = WebExtensionUpdateStatus.message(from: record, to: updated)
+            } catch {
+                if !Task.isCancelled { updateMessage = error.localizedDescription }
+            }
+        }
     }
 
     private func updateOption(_ title: String, icon: String, detail: String? = nil) -> some View {
@@ -347,11 +380,19 @@ struct WebExtensionManagementView: View {
     }
 }
 
+enum WebExtensionUpdateStatus {
+    static func message(from record: WebExtensionRecord, to updated: WebExtensionRecord?) -> String {
+        guard let version = updated?.version else { return ToolText.text("userscript_update_latest") }
+        return "\(record.version.map { "v" + $0 } ?? "—") → v\(version)"
+    }
+}
+
 struct AddOnUpdateHeader: View {
     let symbol: String
     let version: String?
     var nextVersion: String? = nil
     var sourceHost: String? = nil
+    var onOpenSource: (() -> Void)? = nil
     var status: String? = nil
     let actionID: String
     let statusID: String
@@ -395,20 +436,36 @@ struct AddOnUpdateHeader: View {
                 .frame(width: 34, height: 34)
                 .background(Color.themePrimary.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(version.map { "v" + $0 } ?? AppLocalization.string("version"))
-                    if let nextVersion {
-                        Image(systemName: "arrow.right").imageScale(.small).accessibilityHidden(true)
-                        Text("v" + nextVersion).foregroundStyle(Color.themePrimary)
-                    }
-                }
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                if let sourceHost {
-                    Text(sourceHost).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                }
+            if let onOpenSource {
+                Button(action: onOpenSource) { versionDetails }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.themePrimary)
+                    .accessibilityIdentifier("extensions.management-store-page")
+            } else {
+                versionDetails
             }
         }
+    }
+
+    private var versionDetails: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                Text(version.map { "v" + $0 } ?? AppLocalization.string("version"))
+                if let nextVersion {
+                    Image(systemName: "arrow.right").imageScale(.small).accessibilityHidden(true)
+                    Text("v" + nextVersion).foregroundStyle(Color.themePrimary)
+                }
+                if onOpenSource != nil {
+                    Image(systemName: "arrow.up.right").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+                }
+            }
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            if let sourceHost {
+                Text(sourceHost).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .frame(minHeight: onOpenSource == nil ? 0 : 44, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 

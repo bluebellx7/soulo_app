@@ -1,7 +1,3 @@
-Zdaj lahko z enim dotikom izbrišeš celotno zgodovino predvajanja videoposnetkov.
+Pridržite spletno povezavo za brskanje v predogledu. Če ima razširitev stran z nastavitvami, jo lahko odprete s seznama nameščenih razširitev.
 
-Dodali smo zgodovino predvajanja videoposnetkov. Nadaljujte ogled tam, kjer ste končali, ali odprite izvirno stran. Izboljšali smo naslove videoposnetkov in imena prenesenih datotek.
-
-Spremljajte napredek prenosov na zaklenjenem zaslonu in v Dynamic Islandu. Odpravili smo napako, ki je lahko zaprla aplikacijo pri izvozu velikih videoposnetkov HLS v MP4.
-
-Ko preklopite na drugo epizodo, se trenutna epizoda takoj začasno ustavi, predvajalnik pa prikaže, da se nova nalaga.
+Podrsajte po spodnji orodni vrstici za menjavo zavihkov s haptičnim odzivom. Pred uporabo si oglejte nove ikone aplikacije. Pomikanje po nastavitvah je bolj tekoče, pošiljanje povratnih informacij pa lažje.

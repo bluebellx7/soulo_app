@@ -58,7 +58,7 @@ final class BookmarkLibraryUITests: XCTestCase {
         tap(app.buttons["删除"])
         XCTAssertTrue(app.alerts["删除文件夹？"].waitForExistence(timeout: 5))
         shot("bookmark-folder-safe-removal")
-        tap(app.alerts.buttons["删除"])
+        tap(app.alerts.buttons["保留内容"])
         let child = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'QA Child'")).firstMatch
         XCTAssertTrue(child.waitForExistence(timeout: 5))
         child.swipeLeft(); tap(app.buttons["删除"]); tap(app.alerts.buttons["删除"])

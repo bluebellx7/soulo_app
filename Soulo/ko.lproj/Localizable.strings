@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Bing 데일리 배경화면을 활성화하여 팽이를 사용해 아름다운 배경을 탐색하세요.";
 "open_external_title" = "외부 앱을 여시겠습니까?";
 "open_external_failed" = "외부 앱을 열 수 없습니다";
-"safari_compatibility_mode" = "Safari 호환 모드";
+"safari_compatibility_mode" = "Safari 모드";
 "open_in_default_browser" = "기본 브라우저에서 열기";
 "open_external_message" = "이 링크는 다른 앱을 엽니다. 계속하시겠습니까?";
 "ai_loading_page" = "AI 플랫폼 로딩 중...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "개 탭";
 "tab_close" = "탭 닫기";
 "tab_close_others" = "다른 탭 닫기";
+"tab_pin_one" = "탭 고정";
+"tab_unpin_one" = "탭 고정 해제";
+"tab_pinned_tabs" = "고정된 탭";
+"tab_unpinned_tabs" = "기타 탭";
 "tab_close_all" = "모든 탭 닫기";
 "tab_no_tabs" = "탭 없음";
 "tab_duplicate" = "탭 복제";
 "tab_open_new" = "새 탭에서 열기";
+"tab_open_background" = "백그라운드 탭에서 열기";
 "popup_open_current_tab" = "현재 탭에서 열기";
 "browser_link_opening" = "링크 열기";
 "browser_link_opening_website" = "웹사이트 설정 따르기";
@@ -761,7 +766,9 @@
 "extension_install_success" = "성공적으로 설치되었습니다";
 "extension_installed_success_desc" = "%@이 설치되어 활성화되었습니다. 열린 페이지는 적용을 위해 다시 로드됩니다.";
 "browser_tabs" = "탭";
-"web_capture" = "페이지 캡처";
+"web_capture" = "웹 페이지 저장";
+"web_capture_offline" = "오프라인 웹 페이지 저장";
+"web_capture_offline_saved" = "저장했습니다. ‘%1$@ → %2$@’에서 열 수 있습니다.\n%3$@";
 "web_capture_viewport" = "현재 화면 캡처";
 "web_capture_full_page" = "스크롤링 페이지 캡처";
 "web_capture_full_page_limit_desc" = "스크롤링 캡처에는 메모리 사용을 안전하게 유지하기 위해 최대 높이가 있습니다. 매우 긴 페이지는 자동으로 잘립니다.";

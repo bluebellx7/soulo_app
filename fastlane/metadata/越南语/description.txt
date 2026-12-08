@@ -16,6 +16,7 @@ Duyệt nhiều tab với tìm kiếm bằng giọng nói, lịch sử và nhóm
 • Quảng cáo và quyền riêng tư: lọc quảng cáo, đăng ký bộ quy tắc bên thứ ba và tự đánh dấu quảng cáo cần ẩn. Quản lý bộ lọc và bảo vệ chống theo dõi theo trang web. Duyệt riêng tư không lưu lịch sử.
 • Âm thanh và video: tốc độ, lặp lại, trình phát nhỏ nổi, hình trong hình, phát nền và AirPlay. Chụp khung hình, lật gương hình ảnh và nhấn giữ để tăng tốc tạm thời.
 • Tệp: tìm hình ảnh, âm thanh, video và tài liệu trên trang; lưu ảnh hàng loạt. Xem dạng danh sách hoặc lưới bìa, đổi tên, nhập từ Ảnh và truyền qua Wi-Fi.
+• Truyền qua Wi-Fi: từ trình duyệt máy tính trên cùng mạng, tải lên tệp và thư mục, tải các mục đã chọn dưới dạng ZIP, xem dấu trang và ảnh được chia sẻ.
 • Nén tệp: giải nén ZIP, RAR và 7z. Tạo ZIP và 7z với tùy chọn bảo vệ bằng mật khẩu.
 • Đọc: TXT, PDF, EPUB và sách MOBI, AZW, AZW3 không có DRM được hỗ trợ. Chỉnh phông, cỡ chữ, giãn dòng và nền. Sách có bố cục linh hoạt hỗ trợ hiển thị tiếng Trung giản thể hoặc phồn thể. Chế độ đọc trích xuất bài viết và cho phép đọc tiếp trang sau.
 • Tập lệnh và tiện ích: nhập, sửa và chạy tập lệnh JavaScript. WebExtension tương thích yêu cầu iOS 18.4 trở lên; mức hỗ trợ tùy từng tiện ích.

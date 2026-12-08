@@ -91,7 +91,7 @@ final class HomeColdStartUITests: XCTestCase {
         XCTAssertTrue(area.exists)
         let searchBox = app.otherElements["home.search.field"]
         XCTAssertTrue(searchBox.exists)
-        XCTAssertEqual(before.midY, area.frame.midY - searchBox.frame.height / 2, accuracy: 3, "Place the field half its visible box height above the usable area's center")
+        XCTAssertEqual(before.midY, area.frame.midY + searchBox.frame.height / 2, accuracy: 3, "Place the field half its visible box height below the usable area's center")
         app.terminate()
         app.launchArguments = base + noRows + ["-home_title", "", "-home_subtitle", ""]
         app.launch(); defer { app.terminate() }
@@ -100,7 +100,7 @@ final class HomeColdStartUITests: XCTestCase {
         XCTAssertEqual(query.frame.height, before.height, accuracy: 1)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Edit title")).firstMatch.exists)
         app.terminate()
-        app.launchArguments = base + ["-home_title", "", "-home_subtitle", "", "-show_bookmarks_on_home", "YES", "-show_recent_searches_on_home", "YES"]
+        app.launchArguments = base + ["-home_title", "", "-home_subtitle", "", "-show_bookmarks_on_home", "YES", "-show_recent_searches_on_home", "YES", "-home_recent_searches_collapsed", "NO"]
         app.launch()
         XCTAssertTrue(query.waitForExistence(timeout: 10))
         app.open(URL(string: "soulo://search?q=Home%20layout%20fixture")!)
@@ -108,7 +108,7 @@ final class HomeColdStartUITests: XCTestCase {
         app.open(URL(string: "soulo://home")!)
         XCTAssertTrue(query.waitForExistence(timeout: 10))
         XCTAssertEqual(query.frame.midY, before.midY, accuracy: 3, "Rows below the field must not shift its anchor")
-        let recentTitle = app.staticTexts["home.recent.title"], terms = app.otherElements["home.recent.terms"]
+        let recentTitle = app.buttons["home.recent.collapse"], terms = app.otherElements["home.recent.terms"]
         XCTAssertTrue(recentTitle.waitForExistence(timeout: 5)); XCTAssertTrue(terms.exists)
         XCTAssertEqual(recentTitle.frame.minX, searchBox.frame.minX, accuracy: 2)
         XCTAssertEqual(terms.frame.minX, searchBox.frame.minX, accuracy: 2)

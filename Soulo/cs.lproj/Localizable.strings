@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Povolte denní tapetu Bing a procházejte krásná pozadí pomocí větrníku.";
 "open_external_title" = "Otevřít externí aplikaci?";
 "open_external_failed" = "Nelze otevřít externí aplikaci";
-"safari_compatibility_mode" = "Režim kompatibility Safari";
+"safari_compatibility_mode" = "Režim Safari";
 "open_in_default_browser" = "Otevřít ve výchozím prohlížeči";
 "open_external_message" = "Tento odkaz otevře další aplikaci. Chcete pokračovat?";
 "ai_loading_page" = "Načítání platformy AI...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Karty";
 "tab_close" = "Zavřít kartu";
 "tab_close_others" = "Zavřete další karty";
+"tab_pin_one" = "Připnout kartu";
+"tab_unpin_one" = "Odepnout kartu";
+"tab_pinned_tabs" = "Připnuté karty";
+"tab_unpinned_tabs" = "Ostatní karty";
 "tab_close_all" = "Zavřete všechny karty";
 "tab_no_tabs" = "Žádné karty";
 "tab_duplicate" = "Duplikovat kartu";
 "tab_open_new" = "Otevřít na nové kartě";
+"tab_open_background" = "Otevřít na panelu na pozadí";
 "popup_open_current_tab" = "Otevřít na aktuální kartě";
 "browser_link_opening" = "Otevírání odkazů";
 "browser_link_opening_website" = "Podle webu";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Úspěšně nainstalováno";
 "extension_installed_success_desc" = "%@ je nainstalováno a povoleno. Otevřené stránky se znovu načtou a použijí se.";
 "browser_tabs" = "Karty";
-"web_capture" = "Zachytit stránku";
+"web_capture" = "Uložit webovou stránku";
+"web_capture_offline" = "Uložit stránku pro použití offline";
+"web_capture_offline_saved" = "Uloženo. Otevřete v části „%1$@ → %2$@“.\n%3$@";
 "web_capture_viewport" = "Zachytit aktuální obrazovku";
 "web_capture_full_page" = "Zachytit rolovací stránku";
 "web_capture_full_page_limit_desc" = "Posouvající se snímky mají maximální výšku, aby bylo použití paměti bezpečné. Velmi dlouhé stránky jsou automaticky oříznuty.";

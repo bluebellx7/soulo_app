@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Appstorleken är det installerade programmet och resurserna, inte App Store-hämtningen.";
 "App data is the total of the categories below." = "Appdata är summan av kategorierna nedan.";
+
+"First tab" = "Första fliken";
+"Last tab" = "Sista fliken";
+"Only one tab is open" = "Bara en flik är öppen";
+
+"wallpaper_effects" = "Bildeffekter";
+
+"new_tabs_use_home" = "Använd startsidan";
+"new_tabs_use_home_description" = "Nya flikar använder startsidans layout. Stäng av inställningen för att anpassa dem separat.";
+
+"wallpaper_vibe_nature" = "Natur";
+"wallpaper_vibe_forest" = "Skog";
+"wallpaper_vibe_ocean" = "Hav";
+"wallpaper_vibe_mountains" = "Berg";
+"wallpaper_vibe_sunset" = "Solnedgång";
+"wallpaper_vibe_minimal" = "Minimalistisk";
+
+"tab_swipe_illustrated_hint" = "Svep åt vänster eller höger på webbläsarens nedre verktygsfält för att byta till fliken bredvid.";
+"wallpaper_hold_illustrated_hint" = "Tryck och håll på en bakgrundsbild för att lägga till den i favoriter eller radera den.";
+
+"browser_all_tabs" = "Alla flikar";
+"browser_private_tab_switch_warning" = "När du byter till privat surfning stängs öppna flikar.";
+"browser_toolbar_size" = "Storlek på verktygsfältet";
+"reset_app_scope_description" = "Utseende, start, surfning, integritet, verktygsfält och appsymbol.";
+"reset_platform_scope_description" = "Återställer standardplattformar och tar bort de plattformar och grupper du lagt till.";

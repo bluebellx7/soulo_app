@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Bingのデイリー壁紙を有効にして、ピンホイールで美しい背景を閲覧しましょう。";
 "open_external_title" = "外部アプリを開きますか？";
 "open_external_failed" = "外部アプリを開けませんでした";
-"safari_compatibility_mode" = "Safari互換モード";
+"safari_compatibility_mode" = "Safariモード";
 "open_in_default_browser" = "デフォルトブラウザで開く";
 "open_external_message" = "このリンクは別のアプリを開きます。続行しますか？";
 "ai_loading_page" = "AIプラットフォームを読み込み中...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "個のタブ";
 "tab_close" = "タブを閉じる";
 "tab_close_others" = "他のタブを閉じる";
+"tab_pin_one" = "タブを固定";
+"tab_unpin_one" = "タブの固定を解除";
+"tab_pinned_tabs" = "固定したタブ";
+"tab_unpinned_tabs" = "その他のタブ";
 "tab_close_all" = "すべてのタブを閉じる";
 "tab_no_tabs" = "タブがありません";
 "tab_duplicate" = "タブを複製";
 "tab_open_new" = "新しいタブで開く";
+"tab_open_background" = "バックグラウンドのタブで開く";
 "popup_open_current_tab" = "現在のタブで開く";
 "browser_link_opening" = "リンクの開き方";
 "browser_link_opening_website" = "サイトの指定に従う";
@@ -761,7 +766,9 @@
 "extension_install_success" = "正常にインストールされました";
 "extension_installed_success_desc" = "%@ がインストールされ、有効になっています。開いているページが再読み込みされて適用されます。";
 "browser_tabs" = "タブ";
-"web_capture" = "ページのキャプチャ";
+"web_capture" = "ウェブページを保存";
+"web_capture_offline" = "ウェブページをオフライン保存";
+"web_capture_offline_saved" = "保存しました。「%1$@ → %2$@」から開けます。\n%3$@";
 "web_capture_viewport" = "現在の画面をキャプチャ";
 "web_capture_full_page" = "スクロールページのキャプチャ";
 "web_capture_full_page_limit_desc" = "スクロール キャプチャには、メモリの使用を安全に保つための最大高さがあります。非常に長いページは自動的にトリミングされます。";

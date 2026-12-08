@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "앱 크기는 설치된 프로그램과 리소스의 용량이며 App Store 다운로드 크기와 다릅니다.";
 "App data is the total of the categories below." = "앱 데이터는 아래 항목의 합계입니다.";
+
+"First tab" = "첫 번째 탭이에요";
+"Last tab" = "마지막 탭이에요";
+"Only one tab is open" = "열린 탭이 하나뿐이에요";
+
+"wallpaper_effects" = "이미지 효과";
+
+"new_tabs_use_home" = "홈 사용";
+"new_tabs_use_home_description" = "새 탭에 홈 레이아웃을 표시합니다. 새 탭을 별도로 꾸미려면 이 설정을 끄세요.";
+
+"wallpaper_vibe_nature" = "자연";
+"wallpaper_vibe_forest" = "숲";
+"wallpaper_vibe_ocean" = "바다";
+"wallpaper_vibe_mountains" = "산";
+"wallpaper_vibe_sunset" = "노을";
+"wallpaper_vibe_minimal" = "미니멀";
+
+"tab_swipe_illustrated_hint" = "브라우저 하단 도구 막대를 왼쪽이나 오른쪽으로 밀어 옆 탭으로 이동하세요.";
+"wallpaper_hold_illustrated_hint" = "배경화면을 길게 눌러 즐겨찾기에 추가하거나 삭제하세요.";
+
+"browser_all_tabs" = "모든 탭";
+"browser_private_tab_switch_warning" = "개인정보 보호 브라우징으로 전환하면 열린 탭이 닫힙니다.";
+"browser_toolbar_size" = "도구 막대 크기";
+"reset_app_scope_description" = "모양, 홈, 브라우징, 개인정보 보호, 도구 막대 및 앱 아이콘.";
+"reset_platform_scope_description" = "기본 플랫폼을 복원하고 추가한 플랫폼과 그룹을 제거합니다.";

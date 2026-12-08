@@ -123,6 +123,7 @@ enum WebEpisodeRuntime {
     @MainActor static func configuredScript(enabled: Bool) -> String {
         let defaults = UserDefaults.standard
         let configuration: [String: Any] = ["enabled": enabled,
+            "nativeDock": true,
             "dockEnabled": VideoPlaybackPreferences.showsEpisodeDock(),
             "watchChanges": VideoPlaybackPreferences.showsEpisodeDock() || VideoPlaybackPreferences.showsTools(),
             "label": ToolText.text("episodes"),

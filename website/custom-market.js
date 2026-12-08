@@ -82,6 +82,7 @@
     permsLabel: ['声明权限', 'Permissions'],
     sitesLabel: ['访问网站范围', 'Website Scope'],
     scriptWarn: ['此作品包含可执行脚本，安装前请确认来源与权限。', 'This work includes executable script code. Review its permissions before installing.'],
+    scriptBadge: ['含脚本', 'Includes script'],
     integrity: ['完整性校验 (SHA-256)', 'Integrity (SHA-256)'],
     size: ['包体积', 'Package size'],
     version: ['版本', 'Version'],
@@ -236,10 +237,8 @@
       btn.addEventListener('click', () => {
         if (state.module === mod) return;
         state.module = mod;
-        const url = new URL(location.href);
-        url.searchParams.set('module', mod);
-        url.hash = '';
-        history.replaceState(null, '', url);
+        sourceCategory = '';
+        saveFilters();
         load(false);
       });
       return btn;
@@ -268,6 +267,7 @@
   function badgesFor(item) {
     const wrap = el('div', 'market-badges');
     wrap.append(el('span', 'market-pill', modName(item.module)));
+    if (item.hasScript && item.module !== 'script') wrap.append(el('span', 'market-pill', say('scriptBadge')));
     if (item.contentRating === 'teen') wrap.append(el('span', 'market-pill teen', say('ratingTeen')));
     return wrap;
   }
@@ -287,7 +287,7 @@
     const button = el('button', className, text);
     button.type = 'button';
     button.dataset.openWork = item.id;
-    button.addEventListener('click', () => openDetail(item.id));
+    button.addEventListener('click', () => openDetail(item.id, { fromCard: true }));
     return button;
   }
 
@@ -303,7 +303,7 @@
   }
 
   function workSummary(item, listing) {
-    return (zh() ? listing?.description : listing?.description_en) || item.summary;
+    return (zh() ? listing?.description : listing?.description_en)?.trim() || item.summary?.trim();
   }
 
   function storeName(url) {
@@ -356,11 +356,14 @@
     const subtitle = official && (zh() ? official.subtitle : official.subtitle_en);
     if (subtitle) heading.append(el('p', 'extension-subtitle', subtitle));
     else heading.append(el('p', 'extension-subtitle', `${item.authorName} · v${item.version}`));
+    const facts = el('div', 'market-card-facts');
     if (Number.isSafeInteger(item.installCount)) {
       const count = new Intl.NumberFormat(zh() ? 'zh-CN' : 'en').format(item.installCount);
-      heading.append(el('p', 'market-install-count', zh() ? `${count} 次安装` : `${count} ${item.installCount === 1 ? 'install' : 'installs'}`));
+      facts.append(el('span', '', zh() ? `${count} 次安装` : `${count} ${item.installCount === 1 ? 'install' : 'installs'}`));
     }
-    if (item.contentRating === 'teen') heading.append(el('span', 'market-pill teen', say('ratingTeen')));
+    if (item.hasScript && item.module !== 'script') facts.append(el('span', 'market-pill', say('scriptBadge')));
+    if (item.contentRating === 'teen') facts.append(el('span', 'market-pill teen', say('ratingTeen')));
+    if (facts.childNodes.length) heading.append(facts);
     identity.append(heading);
     body.append(identity);
     const summary = workSummary(item, official);
@@ -378,6 +381,9 @@
     if (!extension && cover) {
       const frame = openWorkButton(item, 'market-preview-wrap', '');
       frame.setAttribute('aria-label', `${say('detail')} · ${item.name}`);
+      cover.addEventListener('error', () => {
+        frame.replaceChildren(el('span', 'market-mark', MODULE_MARKS[item.module]));
+      }, { once: true });
       frame.append(cover);
       article.append(frame);
       if (landing) article.classList.add('market-card-portrait');
@@ -392,7 +398,8 @@
       install.dataset.installWork = item.id;
       actions.append(install);
     }
-    actions.append(source ? originalLink(source) : openWorkButton(item, 'catalog-button', say('detail')));
+    actions.append(openWorkButton(item, 'catalog-button', say('detail')));
+    if (source && !link) actions.append(originalLink(source));
     if (link) actions.append(scanButton(item));
     article.append(actions);
     return article;
@@ -553,6 +560,7 @@
     select.value = sourceCategory;
     select.addEventListener('change', () => {
       sourceCategory = select.value;
+      saveFilters();
       renderSourceDirectory();
       platformDirectory.querySelector('select').focus({preventScroll:true});
     });
@@ -621,7 +629,9 @@
     } else if (!shown.length && state.module !== 'platform') status.textContent = say(state.query ? 'noMatch' : 'empty');
   }
 
+  let listController;
   async function load(append) {
+    listController?.abort();
     const request = ++state.request;
     if (!append) { state.items = []; state.cursor = null; }
     state.phase = 'loading';
@@ -629,19 +639,33 @@
     const params = new URLSearchParams({ module: state.module, sort: state.sort, limit: '30' });
     if (state.query) params.set('q', state.query);
     if (append && state.cursor) params.set('cursor', state.cursor);
-    const controller = new AbortController();
+    const controller = listController = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetch(`${API}/works?${params}`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      if (state.module === 'webExtension') await loadOfficialExtensions().catch(() => {});
+      if (params.get('module') === 'webExtension') await loadOfficialExtensions().catch(() => {});
       if (request !== state.request) return;
       if (!Array.isArray(data.items)) throw new Error('Malformed response');
       if (Array.isArray(data.visibleModules)) {
         state.visibleModules = MODULE_ORDER.filter(m => data.visibleModules.includes(m));
+        if (!state.visibleModules.includes(state.module)) {
+          if (state.visibleModules.length) {
+            state.module = state.visibleModules[0];
+            saveFilters();
+            load(false);
+          } else {
+            state.items = [];
+            state.cursor = null;
+            state.phase = 'ready';
+            render();
+          }
+          return;
+        }
       }
-      state.items = append ? state.items.concat(data.items) : data.items;
+      const items = append ? state.items.concat(data.items) : data.items;
+      state.items = [...new Map(items.map(item => [item.id, item])).values()];
       state.cursor = typeof data.nextCursor === 'string' ? data.nextCursor : null;
       state.phase = 'ready';
       render();
@@ -649,61 +673,109 @@
       if (request !== state.request) return;
       state.phase = 'error';
       render();
-    } finally { clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+      if (listController === controller) listController = null;
+    }
   }
 
-  function setWorkParam(workId) {
-    try {
-      const url = new URL(location.href);
-      if (workId) url.searchParams.set('work', workId);
-      else url.searchParams.delete('work');
-      history.replaceState(null, '', url.toString());
-    } catch {}
+  function saveFilters() {
+    const url = new URL(location.href);
+    url.searchParams.set('module', state.module);
+    if (state.query) url.searchParams.set('q', state.query);
+    else url.searchParams.delete('q');
+    if (state.sort !== 'newest') url.searchParams.set('sort', state.sort);
+    else url.searchParams.delete('sort');
+    url.hash = state.module === 'platform' && sourceCategory ? `category-${sourceCategory}` : '';
+    history.replaceState(history.state, '', url);
+  }
+
+  let detailController;
+  let detailID;
+  function dismissDetail() {
+    detailController?.abort();
+    detailID = null;
+    state.activeDetail = null;
+    if (dialog?.open) dialog.close();
   }
 
   function closeDialog() {
-    state.activeDetail = null;
-    if (dialog && dialog.open) dialog.close();
-    setWorkParam(null);
+    dismissDetail();
+    if (history.state?.marketDetailEntry) {
+      history.back();
+    } else {
+      const url = new URL(location.href);
+      url.searchParams.delete('work');
+      if (/\/custom-market\/work\//i.test(url.pathname)) url.pathname = '/custom-market.html';
+      history.replaceState(history.state, '', url);
+    }
   }
 
-  async function openDetail(workId, selectCategory = false) {
+  async function openDetail(workId, { selectCategory = false, fromCard = false } = {}) {
     if (!dialog || !dialogBody || !UUID.test(workId)) return;
     const id = workId.toLowerCase();
-    setWorkParam(id);
-    dialogBody.replaceChildren(el('p', '', say('loading')));
+    if (fromCard) {
+      const url = new URL(location.href);
+      url.searchParams.set('work', id);
+      history.pushState({ marketDetailEntry: true }, '', url);
+    }
+    detailController?.abort();
+    const controller = detailController = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    const isCurrent = () => detailController === controller && detailID === id && dialog.open;
+    detailID = id;
+    state.activeDetail = null;
+    const loading = el('p', 'market-inline-note', say('loading'));
+    loading.setAttribute('role', 'status');
+    dialogBody.replaceChildren(detailHeading('Soulo'), loading);
     if (!dialog.open) dialog.showModal();
     try {
-      const res = await fetch(`${API}/works/${id}`, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+      const res = await fetch(`${API}/works/${id}`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
+      if (!isCurrent()) return;
       if (res.status === 410) {
         const data = await res.json().catch(() => null);
-        renderDetailError(say('revoked') + (data?.error?.message ? ` (${data.error.message})` : ''));
+        if (isCurrent()) renderDetailError(say('revoked') + (data?.error?.message ? ` (${data.error.message})` : ''));
         return;
       }
       if (res.status === 404) { renderDetailError(say('unavailable')); return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const work = await res.json();
       if (work.module === 'webExtension') await loadOfficialExtensions().catch(() => {});
+      if (!isCurrent()) return;
       if (selectCategory && state.visibleModules.includes(work.module) && state.module !== work.module) {
         state.module = work.module;
+        saveFilters();
         load(false);
       }
       state.activeDetail = work;
       renderDetail(work);
     } catch {
-      renderDetailError(say('error'));
+      if (isCurrent()) renderDetailError(say('error'), () => openDetail(id, { selectCategory }));
+    } finally {
+      clearTimeout(timeout);
+      if (detailController === controller) detailController = null;
     }
   }
 
-  function renderDetailError(message) {
+  function detailHeading(name) {
     const head = el('div', 'market-dialog-head');
-    const title = el('h2', '', 'Soulo');
+    const title = el('h2', '', name);
     title.id = 'market-dialog-title';
     const close = el('button', 'market-dialog-close', '×');
     close.type = 'button'; close.setAttribute('aria-label', say('close'));
     close.addEventListener('click', closeDialog);
     head.append(title, close);
-    dialogBody.replaceChildren(head, el('p', 'market-inline-note error', message));
+    return head;
+  }
+
+  function renderDetailError(message, retry) {
+    dialogBody.replaceChildren(detailHeading('Soulo'), el('p', 'market-inline-note error', message));
+    if (retry) {
+      const button = el('button', 'catalog-button', say('retry'));
+      button.type = 'button';
+      button.addEventListener('click', retry);
+      dialogBody.append(button);
+    }
   }
 
   function workPrompt(work) {
@@ -732,19 +804,13 @@ ${text}`;
 
   function renderDetail(work) {
     const nodes = [];
-    const head = el('div', 'market-dialog-head');
-    const title = el('h2', '', work.name);
-    title.id = 'market-dialog-title';
-    const close = el('button', 'market-dialog-close', '×');
-    close.type = 'button'; close.setAttribute('aria-label', say('close'));
-    close.addEventListener('click', closeDialog);
-    head.append(title, close);
-    nodes.push(head, badgesFor(work));
+    nodes.push(detailHeading(work.name), badgesFor(work));
 
     const previewUrl = resolvePreviewURL(work.previewImageUrl);
     if (previewUrl) {
       const img = el('img', 'market-dialog-preview');
       img.src = previewUrl; img.alt = work.name;
+      img.addEventListener('error', () => img.remove(), { once: true });
       nodes.push(img);
     }
     const source = httpsSource(work.sourceURL || work.package?.script?.sourceURL);
@@ -900,7 +966,7 @@ ${text}`;
   }
 
   if (dialog) {
-    dialog.addEventListener('cancel', () => setWorkParam(null));
+    dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
     dialog.addEventListener('click', ev => { if (ev.target === dialog) closeDialog(); });
   }
 
@@ -909,6 +975,7 @@ ${text}`;
     const query = search.value.trim();
     if (query === state.query) return;
     state.query = query;
+    saveFilters();
     load(false);
   }
   search.addEventListener('input', () => {
@@ -924,6 +991,7 @@ ${text}`;
   if (sortEl) {
     sortEl.addEventListener('change', () => {
       state.sort = sortEl.value || 'newest';
+      saveFilters();
       load(false);
     });
   }
@@ -942,13 +1010,27 @@ ${text}`;
   window.addEventListener('soulo:langchange', applyLanguage);
 
   // Check initial work deep link (?work=<uuid> or /custom-market/work/<uuid>)
-  const pathMatch = /\/custom-market\/work\/([0-9a-f-]{36})$/i.exec(location.pathname);
-  const initialWork = queryParams.get('work') || (pathMatch ? pathMatch[1] : null);
+  function currentWork() {
+    const pathMatch = /\/custom-market\/work\/([0-9a-f-]{36})$/i.exec(location.pathname);
+    const id = new URLSearchParams(location.search).get('work') || pathMatch?.[1];
+    return id && UUID.test(id) ? id.toLowerCase() : null;
+  }
+  window.addEventListener('popstate', () => {
+    const id = currentWork();
+    if (!id) dismissDetail();
+    else if (id !== detailID) openDetail(id);
+  });
+  const initialWork = currentWork();
   const initialModule = queryParams.get('module');
   if (initialModule && MODULE_ORDER.includes(initialModule)) state.module = initialModule;
   else if (requestedCategory) state.module = 'platform';
+  state.query = (queryParams.get('q') || '').trim().slice(0, 60);
+  const initialSort = queryParams.get('sort');
+  if (['newest', 'updated', 'name'].includes(initialSort)) state.sort = initialSort;
+  search.value = state.query;
+  if (sortEl) sortEl.value = state.sort;
 
   applyLanguage();
   load(false);
-  if (initialWork && UUID.test(initialWork)) openDetail(initialWork, !initialModule);
+  if (initialWork) openDetail(initialWork, { selectCategory: !initialModule });
 })();

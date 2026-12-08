@@ -228,10 +228,14 @@ final class AdaptiveWindowTests: XCTestCase {
         let storageKey = "adaptive-browser-\(UUID().uuidString)"
         defaults.set(Data(), forKey: storageKey)
         let tabs = TabManager(storageKey: storageKey)
+        let model = try XCTUnwrap(tabs.activeWebViewModel)
+        let fixture = Data("<title>Fullscreen layout fixture</title><p>Browser content</p>".utf8)
+        let fixtureURL = try XCTUnwrap(URL(string: "data:text/html;base64," + fixture.base64EncodedString()))
+        model.loadURL(fixtureURL)
         let search = SearchViewModel()
         search.currentKeyword = "layout fixture"
         search.isSelectionSearch = true
-        search.selectedPlatform = nil // No external page request in a layout test.
+        search.selectedPlatform = nil // Keep the local fixture in the active tab.
         let container = try makeLayoutContainer()
         let host = UIHostingController(rootView: AnyView(Harness()
             .environmentObject(search)
@@ -254,11 +258,16 @@ final class AdaptiveWindowTests: XCTestCase {
             else { defaults.removeObject(forKey: "ad_block_enabled") }
             defaults.removeObject(forKey: storageKey)
         }
+        // Empty tabs mount a WebView only when navigation needs one.
+        let readyBy = ContinuousClock.now + .seconds(10)
+        while model.webView == nil && ContinuousClock.now < readyBy {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let page = try XCTUnwrap(model.webView)
         for (left, right) in [(CGFloat(80), CGFloat(12)), (CGFloat(12), CGFloat(80))] {
             host.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: left, bottom: 0, right: right)
             window.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(250))
-            let page = try XCTUnwrap(tabs.activeWebViewModel?.webView)
             let frame = page.convert(page.bounds, to: window)
             XCTAssertGreaterThan(frame.width, 200)
             XCTAssertGreaterThanOrEqual(frame.minX, left - 1)

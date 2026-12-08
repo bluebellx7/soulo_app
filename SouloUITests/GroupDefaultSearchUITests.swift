@@ -20,6 +20,74 @@ final class GroupDefaultSearchUITests: XCTestCase {
         try await checkHomeQuickSearchGroupSwitch(placement: "bottom")
     }
 
+    func testHiddenRecentSearchesAppearInBothHomeSearchModes() async throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let html = "<meta name='viewport' content='width=device-width,initial-scale=1'><h1>Search history fixture</h1>"
+        let server = try DownloadPlaybackHTTPFixture(files: ["/search": Data(html.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let platformID = UUID().uuidString
+        let platform: [String: Any] = [
+            "id": platformID, "name": "History fixture", "iconName": "icon_google",
+            "searchURLTemplate": root.appendingPathComponent("search").absoluteString + "?q=%@",
+            "homeURL": root.absoluteString, "region": "international", "isBuiltIn": false,
+            "isVisible": true, "sortOrder": 0, "usageCount": 0, "isCustom": true
+        ]
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        let common = ["-app_language", "en-US", "-wallpaper_source", "solid", "-icloud_sync_enabled", "NO",
+            "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
+            "-last_selected_region", "international", "-last_selected_group_id", "",
+            "-show_recent_searches_on_home", "NO", "-privacy_https_upgrade_enabled", "NO",
+            "-home_toolbar_layout", "{placement=bottom;searchPlacement=center;}",
+            "-platform_config_version", "47", "-platform_config", try argumentData([platform])]
+        let home = try XCTUnwrap(URL(string: "soulo://"))
+        let term = "marigold atlas"
+        let query = app.textFields["search.query"].firstMatch
+        let result = app.webViews.staticTexts["Search history fixture"]
+        let history = app.buttons.matching(identifier: "home.search.history-item")
+            .matching(NSPredicate(format: "label CONTAINS %@", term)).firstMatch
+        let platforms = app.otherElements["home.quick-search.platforms"]
+
+        app.launchArguments = common + ["-home_quick_search", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.tap()
+        query.typeText(term + "\n")
+        XCTAssertTrue(result.waitForExistence(timeout: 12))
+        app.open(home)
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        XCTAssertFalse(history.exists)
+        query.tap()
+        XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
+        query.typeText("marigold")
+        XCTAssertTrue(history.isHittable)
+        history.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+
+        app.terminate()
+        app.launchArguments = common + ["-home_quick_search", "YES"]
+        app.launch()
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.tap()
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        XCTAssertFalse(platforms.exists)
+        query.typeText("marigold")
+        XCTAssertTrue(platforms.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(history.isHittable, app.debugDescription)
+        history.tap()
+        XCTAssertEqual(query.value as? String, term)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(platforms.exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "home-platforms-with-matching-history"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        platforms.buttons["browser.platform." + platformID].tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+    }
+
     private func checkHomeQuickSearchGroupSwitch(placement: String) async throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

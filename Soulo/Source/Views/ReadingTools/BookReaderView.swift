@@ -174,7 +174,7 @@ struct BookReaderView: View {
                     }
                 }.navigationTitle(ToolText.text("appearance"))
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { showStyle = false } } }
+                    .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { showStyle = false } } }
             }.presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showBrightness) {
@@ -258,7 +258,7 @@ struct BookReaderView: View {
             }
             .navigationTitle(ToolText.text("file_info"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { showFileInfo = false } } }
+            .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { showFileInfo = false } } }
             .task {
                 let url = book.url
                 let values = try? await Task.detached(priority: .utility) {
@@ -436,7 +436,7 @@ private struct ReaderContentsSheet: View {
             .accessibilityIdentifier(mode == .search ? "reader.searchPage" : "reader.contentsPage")
             .navigationTitle(ToolText.text(mode == .search ? "search" : "contents"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { dismiss() } } }
         }
     }
 }

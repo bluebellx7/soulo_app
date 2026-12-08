@@ -54,12 +54,18 @@ enum BrowserSwipePreferences {
     static let menuKey = "browser.twoFingerSwipe.menu"
     static let noHistoryKey = "browser.noHistorySwipe.action"
     static let executionKey = "browser.swipe.execution"
+    static let addressUpKey = "browser.addressBarSwipe.up"
+    static let defaultAddressUp = BrowserSwipeAction.closeTab
+    static let addressUpChoices: [BrowserSwipeAction] = [.closeTab, .tabs, .none]
     static let hapticsKey = AppFeedbackPreferences.hapticsKey
     static let soundKey = AppFeedbackPreferences.soundKey
     static let defaultMenu: [BrowserSwipeAction] = [.back, .forward, .tabs, .closeTab, .newTab, .showToolbar]
     static var defaultMenuValue: String { defaultMenu.map(\.rawValue).joined(separator: ",") }
     static func action(for direction: BrowserSwipeDirection, defaults: UserDefaults = .standard) -> BrowserSwipeAction {
         BrowserSwipeAction(rawValue: defaults.string(forKey: direction.storageKey) ?? "") ?? direction.defaultAction
+    }
+    static func addressUpAction(_ value: String) -> BrowserSwipeAction {
+        addressUpChoices.first { $0.rawValue == value } ?? defaultAddressUp
     }
     static func menu(value: String) -> [BrowserSwipeAction] {
         var seen = Set<BrowserSwipeAction>()

@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "Το μέγεθος εφαρμογής αφορά το εγκατεστημένο πρόγραμμα και τους πόρους, όχι τη λήψη από το App Store.";
 "App data is the total of the categories below." = "Τα δεδομένα εφαρμογής είναι το σύνολο των παρακάτω κατηγοριών.";
+
+"First tab" = "Πρώτη καρτέλα";
+"Last tab" = "Τελευταία καρτέλα";
+"Only one tab is open" = "Μόνο μία καρτέλα είναι ανοιχτή";
+
+"wallpaper_effects" = "Εφέ εικόνας";
+
+"new_tabs_use_home" = "Χρήση της αρχικής σελίδας";
+"new_tabs_use_home_description" = "Οι νέες καρτέλες χρησιμοποιούν τη διάταξη της αρχικής σελίδας. Απενεργοποίησέ το για ξεχωριστή προσαρμογή.";
+
+"wallpaper_vibe_nature" = "Φύση";
+"wallpaper_vibe_forest" = "Δάσος";
+"wallpaper_vibe_ocean" = "Ωκεανός";
+"wallpaper_vibe_mountains" = "Βουνά";
+"wallpaper_vibe_sunset" = "Ηλιοβασίλεμα";
+"wallpaper_vibe_minimal" = "Μινιμαλισμός";
+
+"tab_swipe_illustrated_hint" = "Σύρε το δάχτυλο αριστερά ή δεξιά στην κάτω γραμμή του προγράμματος περιήγησης για να αλλάξεις καρτέλα.";
+"wallpaper_hold_illustrated_hint" = "Κράτησε πατημένη μια ταπετσαρία για να την προσθέσεις στα αγαπημένα ή να τη διαγράψεις.";
+
+"browser_all_tabs" = "Όλες οι καρτέλες";
+"browser_private_tab_switch_warning" = "Η ιδιωτική περιήγηση θα κλείσει τις ανοιχτές καρτέλες.";
+"browser_toolbar_size" = "Μέγεθος γραμμής εργαλείων";
+"reset_app_scope_description" = "Εμφάνιση, αρχική σελίδα, περιήγηση, απόρρητο, γραμμή εργαλείων και εικονίδιο.";
+"reset_platform_scope_description" = "Επαναφέρει τις προεπιλεγμένες πλατφόρμες και αφαιρεί τις πλατφόρμες και τις ομάδες που προσθέσατε.";

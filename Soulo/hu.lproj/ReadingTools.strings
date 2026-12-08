@@ -50,8 +50,13 @@
 "media_unavailable" = "Ezt a médiát nem lehetett lejátszani. Ellenőrizze a kapcsolatot, a bejelentkezést és a médiaformátumot.";
 "media_rate_unavailable" = "Ez a média legfeljebb 2×-es lejátszást támogat ezen az eszközön.";
 "wifi_transfer" = "Wi-Fi átvitel";
-"wifi_hint" = "Csatlakoztassa számítógépét ugyanahhoz a Wi-Fi-hoz, és nyissa meg az alábbi címet. Tartsa nyitva ezt az oldalt. A munkamenet 15 perc múlva lejár.";
-"pairing_code" = "Párosítási kód · érvényes erre a munkamenetre";
+"wifi_hint" = "Csatlakoztassa számítógépét ugyanahhoz a Wi-Fi-hoz, és nyissa meg az alábbi címet.";
+"wifi_session_duration" = "A kapcsolat időtartama";
+"pairing_code" = "Párosítási kód";
+"wifi_random_pairing_code" = "Mindig véletlenszerű kód";
+"wifi_share_album" = "Fotók megosztása";
+"wifi_share_entire_library" = "A teljes fotótár megosztása";
+"wifi_share_library_hint" = "Az azonos Wi-Fi-hálózaton lévő eszközök az átviteli címen megtekinthetik az engedélyezett fotókat és videókat.";
 "start_transfer" = "Indítsa el az átvitelt";
 "wifi_required" = "Először csatlakozzon a következőhöz: Wi-Fi.";
 "transfer_expired" = "A munkamenet lejárt. Kezdje újra, hogy új kódot kapjon.";
@@ -234,7 +239,9 @@
 "favorites_folder_name" = "Mappa neve";
 "favorites_parent" = "Vissza a szülőmappához";
 "favorites_remove_folder" = "Törli a mappát?";
-"favorites_remove_note" = "A könyvjelzők és az almappák átkerülnek a szülőmappába. A könyvjelzők nem törlődnek.";
+"favorites_remove_note" = "Helyezze a könyvjelzőket és az almappákat egy szinttel feljebb, vagy törölje őket ezzel a mappával együtt.";
+"favorites_keep_contents" = "Tartalom megtartása";
+"favorites_delete_contents" = "Törlés a tartalommal";
 "favorites_empty" = "Mentsen el egy oldalt, hozzon létre egy mappát, vagy importáljon könyvjelzőket a fenti menüből.";
 "favorites_format" = "Importáljon egy könyvjelző HTML fájlt, amelyet Chrome, Edge vagy más böngésző exportált. A mappaszerkezet megmarad. Az exportálások ugyanazt a HTML formátumot használják.";
 "favorites_processing" = "Könyvjelzők rendezése…";
@@ -435,6 +442,7 @@
 "media_player_system" = "Rendszer";
 "media_airplay_mirroring_hint" = "Ez a formátum nem küldhető közvetlenül a rendszerlejátszóval. Nyissa meg a Control Center alkalmazást, válassza a Képernyőtükrözés lehetőséget, majd válassza ki TV-jét vagy Mac-jét.";
 "userscript_check_updates" = "Ellenőrizze a Frissítéseket";
+"extensions_auto_update" = "Bővítmények automatikus frissítése";
 "userscript_update_no_url" = "Nincs megadva frissítési cím. A frissítéshez importáljon egy újabb szkriptfájlt.";
 "userscript_update_manual_hint" = "A Telepítettek megnyitása látogatásonként legfeljebb 4 szkriptet ellenőriz, mindet 24 óránként egyszer. Privát böngészés, energiatakarékosság vagy nagy hő esetén szünetel. A frissítéseket át kell nézni.";
 "userscript_update_latest" = "Naprakész";
@@ -472,11 +480,18 @@
 
 "video_export_mp4" = "MP4 exportálása";
 "video_export_failed" = "A videót nem sikerült MP4-ként exportálni. Az eredeti fájl megmaradt.";
+"video_export_converting" = "Videó konvertálása";
+"video_export_encoding" = "Videó kódolása";
+"video_export_writing" = "MP4 írása";
+"video_export_busy" = "A videó exportálása folyamatban van. Előbb szakítsd meg az exportálást.";
+"video_export_review" = "Ellenőrizendő";
+"video_export_playable_copy" = "Egy lejátszható másolat mentve. Ellenőrizd az időtartamot és a hangot.";
 
 // Website zoom and two-finger gestures
 "gesture_title" = "Kétujjas gesztusok";
 "gesture_hint" = "Mozgassa két ujját együtt oldalra. A jelzés követi az ujjakat; a megszakításhoz húzza vissza őket. Az egyujjas navigáció és a csippentéses nagyítás elérhető marad.";
 "gesture_swipe_right" = "Húzás jobbra";
+"gesture_address_bar_swipe_up" = "Felfelé húzás a címsorról";
 "gesture_swipe_left" = "Húzás balra";
 "gesture_show_toolbar" = "Eszköztár megjelenítése";
 "gesture_quick_menu" = "Gyorsmenü";
@@ -525,6 +540,7 @@
 
 "wallpaper_image_blur" = "Matt üveg";
 "wallpaper_blur_amount" = "Elmosás erőssége";
+"wallpaper_grain_amount" = "Szemcsézettség erőssége";
 
 "home_quick_search_guide" = "Írj be egy kulcsszót a kezdőképernyőn, válassz platformot, majd koppints a billentyűzet Keresés gombjára.";
 "auto_hide_platform_bar_hint" = "A sáv elrejtőzik azokon a webhelyeken, amelyek nem szerepelnek a(z) „Ne rejtse el itt” listán, és újra megjelenik a listán szereplőkön.";

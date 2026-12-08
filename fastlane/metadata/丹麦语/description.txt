@@ -16,6 +16,7 @@ Hold styr på sider med flere faner, stemmesøgning, søgehistorik og grupper af
 • Annoncer og privatliv: filtrer annoncer, abonnér på eksterne regler, og markér annoncer, du vil skjule. Administrer filtre og sporingsbeskyttelse pr. websted. Privat browsing gemmer ikke historik.
 • Lyd og video: hastighed, gentagelse, flydende miniafspiller, billede i billede, baggrundsafspilning og AirPlay. Gem videobilleder, spejlvend billedet, og hold nede for midlertidigt at øge hastigheden.
 • Filer: find billeder, lyd, video og dokumenter på websider, og gem flere billeder ad gangen. Vis filer som liste eller omslagsgitter, omdøb, importér fra Fotos, og overfør via Wi-Fi.
+• Wi-Fi-overførsel: Brug en computerbrowser på samme netværk til at uploade filer og mapper, hente udvalgte elementer som ZIP og se bogmærker og delte billeder.
 • Arkiver: udpak ZIP, RAR og 7z. Opret ZIP- og 7z-arkiver med valgfri adgangskodebeskyttelse.
 • Læsning: TXT, PDF, EPUB og understøttede DRM-frie MOBI-, AZW- og AZW3-bøger. Juster skrifttype, størrelse, linjeafstand og baggrund. Bøger med flydende layout kan vises på forenklet eller traditionelt kinesisk. Læsetilstanden udtrækker artikler og lader dig fortsætte på næste side.
 • Scripts og udvidelser: Importer, rediger og kør JavaScript-brugerscripts. Kompatible WebExtensions kræver iOS 18.4 eller nyere; understøttelsen varierer efter udvidelse.

@@ -298,7 +298,7 @@
 "switch_to_bing_desc" = "Включите ежедневные обои Bing, чтобы просматривать красивые фоны с помощью вертушки.";
 "open_external_title" = "Открыть внешнее приложение?";
 "open_external_failed" = "Не удалось открыть внешнее приложение";
-"safari_compatibility_mode" = "Режим совместимости Safari";
+"safari_compatibility_mode" = "Режим Safari";
 "open_in_default_browser" = "Открыть в браузере по умолчанию";
 "open_external_message" = "Эта ссылка откроет другое приложение. Продолжить?";
 "ai_loading_page" = "Загрузка AI-платформы...";
@@ -399,10 +399,15 @@
 "tab_tabs" = "Вкладки";
 "tab_close" = "Закрыть вкладку";
 "tab_close_others" = "Закрыть другие";
+"tab_pin_one" = "Закрепить вкладку";
+"tab_unpin_one" = "Открепить вкладку";
+"tab_pinned_tabs" = "Закреплённые вкладки";
+"tab_unpinned_tabs" = "Другие вкладки";
 "tab_close_all" = "Закрыть все";
 "tab_no_tabs" = "Нет вкладок";
 "tab_duplicate" = "Дублировать вкладку";
 "tab_open_new" = "Открыть в новой вкладке";
+"tab_open_background" = "Открыть во вкладке в фоне";
 "popup_open_current_tab" = "Открыть в текущей вкладке";
 "browser_link_opening" = "Открытие ссылок";
 "browser_link_opening_website" = "По правилам сайта";
@@ -761,7 +766,9 @@
 "extension_install_success" = "Установлен успешно";
 "extension_installed_success_desc" = "%@ установлен и включен. Открытые страницы перезагрузятся, чтобы применить его.";
 "browser_tabs" = "Вкладки";
-"web_capture" = "Захват страницы";
+"web_capture" = "Сохранить веб-страницу";
+"web_capture_offline" = "Сохранить страницу для просмотра офлайн";
+"web_capture_offline_saved" = "Страница сохранена. Откройте её в разделе «%1$@ → %2$@».\n%3$@";
 "web_capture_viewport" = "Захват текущего экрана";
 "web_capture_full_page" = "Захват прокручиваемой страницы";
 "web_capture_full_page_limit_desc" = "Захваты прокрутки имеют максимальную высоту, чтобы обеспечить безопасность использования памяти. Очень длинные страницы автоматически обрезаются.";

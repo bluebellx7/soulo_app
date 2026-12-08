@@ -458,7 +458,8 @@
     if(!sources.length&&videoPage)sources.push(...buttonSources());
     return {pageURL:location.href,sources};
   }
-  let dock=null,drag=null,available=false,label='Episodes',edge='right',fraction=.62,lastUp=0;
+  let dock=null,drag=null,available=false,label='Episodes',edge='right',fraction=.62,lastHandledUp=-Infinity;
+  let nativeDock=false,reportedDockVisibility=null;
   function send(action,details={}){try{window.webkit.messageHandlers.souloEpisodes.postMessage({action,pageURL:location.href,...details})}catch{}}
   function visibleVideoTools(){
     // The media runtime also finds videos inside open shadow roots. Its visible
@@ -481,40 +482,92 @@
     dock.setAttribute('data-edge',edge);
   }
   function updateDock(){
-    if(!dockEnabled||!available||!enabled||visibleVideoTools()){drag=null;dock?.remove();return}
+    const visible=dockEnabled&&available&&enabled&&!visibleVideoTools();
+    if(nativeDock){
+      if(visible!==reportedDockVisibility){reportedDockVisibility=visible;send('dockVisibility',{visible})}
+      drag=null;dock?.remove();return;
+    }
+    if(!visible){drag=null;dock?.remove();return}
     if(!dock){
       dock=document.createElement('div');dock.id='soulo-episode-dock';
-      dock.style.cssText='all:initial!important;position:fixed!important;z-index:2147483646!important;width:48px!important;height:48px!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;';
+      // Keep the app control above page overlays, including transparent ones
+      // that would otherwise intercept taps on https://pbpbw.com/yingshi/html/228208.html.
+      // Older WebKit keeps the fixed-position fallback.
+      if(typeof dock.showPopover==='function')dock.setAttribute('popover','manual');
+      dock.style.cssText='all:initial!important;display:block!important;position:fixed!important;inset:auto!important;margin:0!important;z-index:2147483647!important;width:48px!important;height:48px!important;pointer-events:auto!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;';
       const root=dock.attachShadow({mode:'closed'}),style=document.createElement('style'),button=document.createElement('button');
       style.textContent='button{all:initial;display:flex;align-items:center;justify-content:center;width:48px;height:48px;cursor:pointer;touch-action:none;color:white;background:rgba(28,28,30,.82);border-radius:14px 0 0 14px;box-shadow:0 2px 9px #0003;backdrop-filter:blur(16px);-webkit-user-select:none} :host([data-edge=left]) button{border-radius:0 14px 14px 0}svg{width:23px;height:23px;pointer-events:none}button:focus-visible{outline:3px solid #0a84ff}';
       button.type='button';button.setAttribute('aria-label',label);button.title=label;
       button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1v3M3.5 11c1.8-1.4 3.1.4 1.4 1.5L3.5 14H6M3.5 17.2c2.4-.8 3.4 1.2.8 1.5 2.6.1 1.7 2.3-.8 1.5" stroke="#60a5ff" stroke-width="1.5"/></svg>';
       root.append(style,button);
+      // Keep touch ownership on the control. WebKit can cancel pointer moves
+      // during a touch drag on a fixed element in the top layer.
+      for(const name of ['touchstart','touchmove','touchend','touchcancel']){
+        dock.addEventListener(name,ownTouch,{capture:true,passive:false});
+      }
     }
-    if(!dock.isConnected)document.documentElement.append(dock);layoutDock();
+    if(!dock.isConnected)document.documentElement.append(dock);
+    if(dock.hasAttribute('popover')&&!dock.matches(':popover-open')){
+      try{dock.showPopover()}catch{}
+    }
+    layoutDock();
+  }
+  function beginDrag(input,id,x,y){
+    const r=dock.getBoundingClientRect();
+    drag={input,id,x,y,left:r.left,top:r.top,moved:false};
+  }
+  function moveDrag(x,y){
+    const dx=x-drag.x,dy=y-drag.y,b=bounds();
+    if(!drag.moved&&Math.hypot(dx,dy)<8*b.unit)return;
+    drag.moved=true;
+    positionDock(Math.max(b.left,Math.min(b.left+b.width-b.size,drag.left+dx)),
+                 Math.max(b.top,Math.min(b.top+b.height,drag.top+dy)));
+  }
+  function finishDrag(completed){
+    const old=drag;drag=null;
+    if(completed){
+      lastHandledUp=performance.now();
+      if(old.moved){
+        const b=bounds(),r=dock.getBoundingClientRect();
+        edge=r.left+r.width/2<b.left+b.width/2?'left':'right';
+        fraction=b.height>0?Math.max(0,Math.min(1,(r.top-b.top)/b.height)):.5;
+        send('position',{edge,fraction});
+      }else send('open');
+    }
+    layoutDock();
+  }
+  function ownTouch(event){
+    if(!event.isTrusted)return;
+    event.stopImmediatePropagation();
+    if(event.cancelable)event.preventDefault();
+    if(event.type==='touchstart'){
+      if(drag||event.touches.length!==1)return;
+      const touch=event.changedTouches[0];
+      beginDrag('touch',touch.identifier,touch.clientX,touch.clientY);
+      return;
+    }
+    if(drag?.input!=='touch')return;
+    const touch=Array.from(event.changedTouches).find(item=>item.identifier===drag.id);
+    if(!touch)return;
+    if(event.type==='touchmove')moveDrag(touch.clientX,touch.clientY);
+    else finishDrag(event.type==='touchend');
   }
   function ownEvent(event){
     if(!dock?.isConnected||!(event.composedPath?.()||[]).includes(dock))return;
     event.stopImmediatePropagation();if(event.type==='keydown'&&event.key==='Tab')return;
-    if(event.cancelable)event.preventDefault();if(!event.isTrusted)return;
-    if(event.type==='pointerdown'&&event.button===0&&!drag){const r=dock.getBoundingClientRect();drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:r.left,top:r.top,moved:false};try{dock.setPointerCapture(event.pointerId)}catch{}}
-    else if(event.type==='pointermove'&&drag?.id===event.pointerId){
-      const x=event.clientX-drag.x,y=event.clientY-drag.y,b=bounds();if(!drag.moved&&Math.hypot(x,y)<8*b.unit)return;drag.moved=true;
-      positionDock(Math.max(b.left,Math.min(b.left+b.width-b.size,drag.left+x)),Math.max(b.top,Math.min(b.top+b.height,drag.top+y)));
-    }else if((event.type==='pointerup'||event.type==='pointercancel')&&drag?.id===event.pointerId){
-      const old=drag;drag=null;lastUp=performance.now();try{dock.releasePointerCapture(event.pointerId)}catch{}
-      if(old.moved&&event.type==='pointerup'){const b=bounds(),r=dock.getBoundingClientRect();edge=r.left+r.width/2<b.left+b.width/2?'left':'right';fraction=b.height>0?Math.max(0,Math.min(1,(r.top-b.top)/b.height)):.5;send('position',{edge,fraction})}
-      layoutDock();if(!old.moved&&event.type==='pointerup')send('open');
-    }else if(event.type==='click'&&performance.now()-lastUp>400)send('open');
+    if(event.pointerType==='touch'&&event.type.startsWith('pointer'))return;
+    if(event.cancelable)event.preventDefault();
+    if(!event.isTrusted)return;
+    if(event.type==='pointerdown'&&event.isPrimary&&event.button===0&&!drag){
+      beginDrag('pointer',event.pointerId,event.clientX,event.clientY);
+      try{dock.setPointerCapture(event.pointerId)}catch{}
+    }else if(drag?.input==='pointer'&&drag.id===event.pointerId){
+      if(event.type==='pointermove')moveDrag(event.clientX,event.clientY);
+      else if(['pointerup','pointercancel','lostpointercapture'].includes(event.type))finishDrag(event.type==='pointerup');
+    }else if(event.type==='click'&&performance.now()-lastHandledUp>400)send('open');
     else if(event.type==='keydown'&&['Enter',' '].includes(event.key))send('open');
   }
-  for(const name of ['pointerdown','pointermove','pointerup','pointercancel','click','keydown','contextmenu'])window.addEventListener(name,ownEvent,{capture:true});
-  // A non-passive root touch listener makes every page's scrolling wait for JS,
-  // even when there is no episode dock. Pointer capture and the dock's own
-  // touch-action:none handle dragging; touch events only isolate this control.
-  for(const name of ['touchstart','touchmove','touchend','touchcancel'])window.addEventListener(name,event=>{
-    if(dock?.isConnected&&(event.composedPath?.()||[]).includes(dock))event.stopImmediatePropagation();
-  },{capture:true,passive:true});
+  for(const name of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','click','keydown','contextmenu'])window.addEventListener(name,ownEvent,{capture:true});
   function scheduleDock(){if(!dockEnabled)return;if(!dockFrame)dockFrame=requestAnimationFrame(()=>{dockFrame=0;updateDock()})}
   for(const name of ['scroll','resize'])window.addEventListener(name,scheduleDock,{passive:true});
   visualViewport?.addEventListener('resize',scheduleDock);visualViewport?.addEventListener('scroll',scheduleDock);
@@ -540,12 +593,13 @@
   window.__souloEpisodes = {extract,activate:activateButton,refresh() {
     // Native state is reset when navigation starts, even when WebKit restores
     // this document and its unchanged DOM from the back-forward cache.
-    previous='';return refresh(true);
+    previous='';reportedDockVisibility=null;return refresh(true);
   },setContentZoom(value) {
     overlay.setContentZoom(value);scheduleDock();
   },configure(value) {
     enabled = value.enabled !== false;
     dockEnabled = value.dockEnabled !== false;
+    if(typeof value.nativeDock==='boolean')nativeDock=value.nativeDock;
     watchChanges = value.watchChanges !== false;
     observer?.disconnect();
     if(watchChanges && document.documentElement)observer?.observe(document.documentElement,observationOptions);
@@ -585,5 +639,5 @@
   if(document.documentElement)observe();else document.addEventListener('DOMContentLoaded',observe,{once:true});
   document.addEventListener('DOMContentLoaded',schedule,{once:true});
   document.addEventListener('input',event => {if(event.target instanceof HTMLTextAreaElement)schedule()},true);
-  for(const event of ['popstate','hashchange','pageshow'])window.addEventListener(event,() => {previous='';pageSources=[];pageSignature='';if(watchChanges)schedule();else refresh()});
+  for(const event of ['popstate','hashchange','pageshow'])window.addEventListener(event,() => {previous='';reportedDockVisibility=null;pageSources=[];pageSignature='';if(watchChanges)schedule();else refresh()});
 })();

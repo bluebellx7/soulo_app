@@ -881,7 +881,7 @@ struct MatroskaPlayerView: View {
         .onCompatibleChange(of: expanded) { _, full in if full { startedFullscreen = true } }
         .sheet(isPresented: $settingsVisible) {
             NavigationStack { VideoSettingsView().toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { settingsVisible = false } }
+                ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { settingsVisible = false } }
             } }
         }
     }

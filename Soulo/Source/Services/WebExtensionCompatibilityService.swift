@@ -72,7 +72,9 @@ enum WebExtensionPackagePreparer {
         }
     }
 
-    static func installCompatibilityLayer(in resourceDirectory: URL, reusingInstalledResources: Bool = true) async throws {
+    static func installCompatibilityLayer(
+        in resourceDirectory: URL, reusingInstalledResources: Bool = true, allowsUserScripts: Bool = false
+    ) async throws {
         try validateResourceTree(in: resourceDirectory)
         let manifestURL = resourceDirectory.appendingPathComponent("manifest.json")
         guard let manifestData = try? Data(contentsOf: manifestURL),
@@ -83,6 +85,15 @@ enum WebExtensionPackagePreparer {
         try requireBackgroundFiles(in: manifest, root: resourceDirectory)
         let originalManifest = manifest
         if !reusingInstalledResources { manifest.removeValue(forKey: requiredWebRequestKey) }
+
+        // Earlier builds hosted all module backgrounds as pages. Restore the
+        // publisher's worker for 1Password, which uses the worker Clients API.
+        if let background = manifest["background"] as? [String: Any],
+           (background["scripts"] as? [String])?.last == "background/__soulo_webextension_background_v4.js",
+           prefersOnePasswordWorker(resourceDirectory.appendingPathComponent("background/background.js"), manifest: manifest) {
+            manifest["background"] = ["service_worker": "background/background.js", "type": "module"]
+        }
+        try prepareOnePasswordSetup(in: resourceDirectory, manifest: manifest)
 
         // A declarative Chrome panel can use the same native presentation as
         // extension popups on iPhone. Preserve any publisher-supplied popup.
@@ -164,18 +175,29 @@ enum WebExtensionPackagePreparer {
                 // https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-charset
                 needsUTF8EventPage = scripts.last == "dist/js/background-script.js"
                     || scripts.last == "src/service_worker.js" || scripts.last == "abp-background.js" || isAdblockPlus
-            } else if try !WebExtensionTampermonkeyAdapter.prepare(worker: original, root: resourceDirectory, manifest: &manifest) {
+            } else if try !WebExtensionTampermonkeyAdapter.prepare(worker: original, root: resourceDirectory,
+                                                                 manifest: &manifest, allowsUserScripts: allowsUserScripts) {
                 try await installClassicBackground(in: resourceDirectory, worker: original, manifest: &manifest)
             }
+        } else if let background = manifest["background"] as? [String: Any],
+                  (background["scripts"] as? [String])?.last == "background.js",
+                  WebExtensionTampermonkeyAdapter.isPrepared(in: resourceDirectory) {
+            let worker = resourceDirectory.appendingPathComponent("background.js")
+            _ = try WebExtensionTampermonkeyAdapter.prepare(worker: worker, root: resourceDirectory,
+                                                           manifest: &manifest, allowsUserScripts: allowsUserScripts)
         } else if let background = manifest["background"] as? [String: Any],
                   (background["scripts"] as? [String])?.last == "src/service_worker.js",
                   let worker = try? resourceURL("src/service_worker.js", in: resourceDirectory),
                   verifiedEventPageScripts(in: resourceDirectory, worker: worker, manifest: manifest) != nil {
             // Migrate the implicit event page from an earlier Soulo build.
             needsUTF8EventPage = true
+        } else if (manifest["background"] as? [String: Any])?["scripts"] as? [String] == [bitwardenEventPageScript] {
+            needsUTF8EventPage = true
         }
         try WebExtensionScriptCatAdapter.prepare(in: resourceDirectory, manifest: manifest)
         try prepareKeepaCookieChanges(in: resourceDirectory, manifest: manifest)
+        try prepareGrammarly(in: resourceDirectory, manifest: manifest)
+        try prepareBitwardenPopup(in: resourceDirectory, manifest: manifest)
         try WebExtensionGoFullPageAdapter.prepare(in: resourceDirectory, manifest: &manifest)
         try installNativeBindings(nativeBindings, in: resourceDirectory, manifest: &manifest)
         if externalMessaging {
@@ -232,7 +254,8 @@ enum WebExtensionPackagePreparer {
                 let workerURL = try originalWorkerURL(serviceWorker, isModule: isModule, in: resourceDirectory)
                 var adaptedTampermonkey = false
                 if !isModule {
-                    adaptedTampermonkey = try WebExtensionTampermonkeyAdapter.prepare(worker: workerURL, root: resourceDirectory, manifest: &manifest)
+                    adaptedTampermonkey = try WebExtensionTampermonkeyAdapter.prepare(worker: workerURL, root: resourceDirectory,
+                        manifest: &manifest, allowsUserScripts: allowsUserScripts)
                 }
                 let root = resourceDirectory.resolvingSymlinksInPath().standardizedFileURL
                 let relativeDirectory = String(workerURL.deletingLastPathComponent().path.dropFirst(root.path.count))
@@ -254,7 +277,7 @@ enum WebExtensionPackagePreparer {
                     to: try resourceURL(wrapperName, in: resourceDirectory),
                     options: .atomic
                 )
-                if isModule {
+                if isModule && !prefersOnePasswordWorker(workerURL, manifest: manifest) {
                     // WebKit supports nonpersistent module event pages. Keep
                     // the publisher's import graph intact while avoiding a
                     // restored worker registration with stale listeners.
@@ -323,6 +346,8 @@ enum WebExtensionPackagePreparer {
         let entry = String(original.path.dropFirst(base.count))
         if isModule {
             manifest["background"] = ["scripts": [entry], "type": "module", "persistent": false]
+        } else if let adapted = try prepareBitwardenEventPage(in: root, worker: original, entry: entry, manifest: manifest) {
+            manifest["background"] = ["scripts": [adapted], "persistent": false]
         } else {
             let source = try String(contentsOf: original, encoding: .utf8)
             guard source.utf8.count <= 8_000_000 else { return nil }
@@ -338,6 +363,113 @@ enum WebExtensionPackagePreparer {
         try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
             .write(to: manifestURL, options: .atomic)
         return backup
+    }
+
+    private static func prepareBitwardenEventPage(in root: URL, worker: URL, entry: String,
+                                                   manifest: [String: Any]) throws -> String? {
+        guard entry == "background.js", manifest["version"] as? String == "2026.11.0",
+              (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup/index.html",
+              let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
+              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()
+                == "3a7bd6e9019a319dc252f91de02bec28f269bf8240d0196bcca25d657285dd04",
+              let source = String(data: bytes, encoding: .utf8),
+              let loader = source.range(of: "i.f.i=(t,r)=>{e[t]||importScripts(i.p+i.u(t))};") else { return nil }
+        // Keep the publisher's Wasm selection. Load its packaged chunks with
+        // same-origin scripts when WebKit has to run the worker as a page.
+        let replacement = #"""
+        const loadingChunks=new Map();
+        i.f.i=(t,r)=>{
+          if(e[t])return;
+          if(t!==685&&t!==916){
+            r.push(Promise.reject(new Error("Unexpected Bitwarden background chunk")));
+            return;
+          }
+          let pending=loadingChunks.get(t);
+          if(!pending){
+            pending=new Promise((resolve,reject)=>{
+              const script=document.createElement("script");
+              script.src=chrome.runtime.getURL(i.u(t));
+              script.onload=()=>{script.remove();e[t]?resolve():reject(new Error("Bitwarden chunk did not register"));};
+              script.onerror=()=>{script.remove();reject(new Error("Could not load Bitwarden chunk"));};
+              document.head.append(script);
+            }).finally(()=>loadingChunks.delete(t));
+            loadingChunks.set(t,pending);
+          }
+          r.push(pending);
+        };
+        """#
+        let adapted = bitwardenEventPageScript
+        let updated = source.replacingCharacters(in: loader, with: replacement)
+        try Data(bitwardenWebKitDeviceDetection(updated).utf8)
+            .write(to: root.appendingPathComponent(adapted), options: .atomic)
+        return adapted
+    }
+
+    private static func prepareBitwardenPopup(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["version"] as? String == "2026.11.0",
+              (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup/index.html" else { return }
+        let file = root.appendingPathComponent("popup/main.js")
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
+                == "022e6b931e5704a04f476650b79f5f2c82ba4adeb59d314ba848440f1aae74c9",
+              let source = String(data: data, encoding: .utf8) else { return }
+        try Data(bitwardenWebKitDeviceDetection(source).utf8).write(to: file, options: .atomic)
+    }
+
+    private static func bitwardenWebKitDeviceDetection(_ source: String) -> String {
+        // WebKit extension views can omit the Safari product token. The
+        // publisher's Safari classifier is the matching device type here.
+        source.replacingOccurrences(
+            of: #"&&-1!==navigator.userAgent.indexOf(" Safari/")}static safariVersion"#,
+            with: #"&&(-1!==navigator.userAgent.indexOf(" Safari/")||location.protocol==="webkit-extension:")}static safariVersion"#
+        )
+    }
+
+    private static let bitwardenEventPageScript = "__soulo_bitwarden_background.js"
+
+    private static let onePasswordWorkerHash = "9e47f906215f6bede6c1b90f50ae314d5c3eb1912726e104b3da8eaa3ee0898a"
+    private static let onePasswordSetupWorkerHash = "61db4fc02ab5d415dc6127b054ff4cf81d24da9d1f1697f524ef31e85c7a8f8b"
+
+    private static func prefersOnePasswordWorker(_ worker: URL, manifest: [String: Any]) -> Bool {
+        guard manifest["version"] as? String == "8.12.48.25",
+              worker.lastPathComponent == "background.js",
+              (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup/index.html",
+              let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe) else { return false }
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        return digest == onePasswordWorkerHash || digest == onePasswordSetupWorkerHash
+    }
+
+    private static func prepareOnePasswordSetup(in root: URL, manifest: [String: Any]) throws {
+        let background = root.appendingPathComponent("background/background.js")
+        guard prefersOnePasswordWorker(background, manifest: manifest),
+              let backgroundSource = try? String(contentsOf: background, encoding: .utf8) else { return }
+
+        // The publisher normally hands no-account setup to its desktop welcome
+        // action. Keep its sign-in destination available from the toolbar.
+        let page = """
+        <!doctype html><html><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark"><title>1Password</title>
+        <script src="/__soulo_onepassword_setup.js" defer></script></head>
+        <body style="font: -apple-system-body; margin: 20px">
+        <h1 style="font-size: 1.25em; margin: 0 0 12px">1Password</h1>
+        <a id="add-account" href="https://start.1password.com/signin/?auth-only=1">Add an account</a>
+        </body></html>
+        """
+        let script = #"""
+        const link=document.getElementById("add-account");
+        if(/^zh(?:-|$)/i.test(navigator.language))link.textContent=/Hant|TW|HK/i.test(navigator.language)?"新增帳號":"新增帐户";
+        link.addEventListener("click",event=>{
+          event.preventDefault();
+          chrome.tabs.create({url:link.href}).catch(error=>console.error(error));
+        });
+        """#
+        try Data(page.utf8).write(to: root.appendingPathComponent("__soulo_onepassword_setup.html"), options: .atomic)
+        try Data(script.utf8).write(to: root.appendingPathComponent("__soulo_onepassword_setup.js"), options: .atomic)
+        if let action = backgroundSource.range(of: "async function e2(A){return Ql()?") {
+            let source = backgroundSource.replacingCharacters(in: action, with: #"async function e2(A){if(A===""&&location.protocol==="webkit-extension:"&&!G.hasAccountHandlers&&!c$())A="/__soulo_onepassword_setup.html";return Ql()?"#)
+            try Data(source.utf8).write(to: background, options: .atomic)
+        }
     }
 
     private static let nativeBindingsFilename = "__soulo_webextension_native_bindings.js"
@@ -575,6 +707,109 @@ enum WebExtensionPackagePreparer {
         try Data(source.utf8).write(to: worker, options: .atomic)
     }
 
+    private static func prepareGrammarly(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["version"] as? String == "14.1354.0" else { return }
+        try prepareGrammarlyPopupRetry(in: root)
+        let worker = root.appendingPathComponent("src/js/Grammarly-bg.js")
+        guard let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
+              var source = String(data: bytes, encoding: .utf8) else { return }
+        switch SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() {
+        case "53ccaf55a264500925a87b8a2d0addb8440c09b48b7fc111d79050e761a8f519":
+            prepareGrammarlyCookieChanges(in: &source)
+        case "2696220280f8fc721b94d7818265a7a74a62d6b6bcaf97b426a0c3c3d25a510f":
+            break // A previously installed copy already has the cookie adapter.
+        default:
+            return
+        }
+        guard let classifier = source.range(of: "function _l(e){") else { return }
+        // WebKit sends the popup's extension URL in the port sender. Assign its
+        // exact origin and path to the popup channel before publisher UA checks.
+        source.insert(contentsOf: #"""
+        if(e)try{
+          const sender=new URL(e),popup=new URL(chrome.runtime.getURL("/src/popup.html"));
+          if(sender.protocol==="webkit-extension:"&&sender.protocol===popup.protocol&&
+             sender.host===popup.host&&sender.pathname===popup.pathname)return true;
+        }catch{}
+        """#, at: classifier.upperBound)
+        try Data(source.utf8).write(to: worker, options: .atomic)
+    }
+
+    private static func prepareGrammarlyPopupRetry(in root: URL) throws {
+        let file = root.appendingPathComponent("src/js/Grammarly-popup.js")
+        guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe),
+              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()
+                == "3728edbf5784f0f7adbb488bd313083bd3356ac99df14feabd6fa2b5982a1907",
+              var source = String(data: bytes, encoding: .utf8),
+              let retry = source.range(of: "setTimeout(()=>k(t+1),1e3*t)") else { return }
+        // Reannounce the popup on the publisher's existing one-time retry,
+        // after the background has had time to finish cold initialization.
+        source.replaceSubrange(retry, with: #"""
+        setTimeout(()=>{
+          if(location.protocol==="webkit-extension:")try{
+            (0,popup_env._K)().message.sendBackground("tab-connected",{tab:"popup"});
+          }catch{}
+          k(t+1);
+        },1e3*t)
+        """#)
+        // The publisher leaves the loading view mounted after its final
+        // timeout. Keep retry and official sign-in available in that view.
+        let failure = #"popup_log.error("All initialization attempts failed, giving up"),"#
+        if let timeout = source.range(of: failure) {
+            source.insert(contentsOf: #"""
+            (()=>{
+              if(location.protocol!=="webkit-extension:")return;
+              const status=document.querySelector(".popup [role=status]");
+              if(!status||status.dataset.souloStartupRecovery)return;
+              status.dataset.souloStartupRecovery="1";
+              status.removeAttribute("aria-label");
+              const title=document.createElement("p"),retry=document.createElement("button"),
+                signIn=document.createElement("button");
+              title.textContent=(0,i18n.t)("assistant.errorBoundary.title");
+              retry.textContent=(0,i18n.t)("sidelines.ipr.error.tryAgain");
+              signIn.textContent=(0,i18n.t)("settings.sessionTimeout.signIn");
+              retry.addEventListener("click",()=>location.reload());
+              signIn.addEventListener("click",()=>{
+                chrome.tabs.create({url:"https://app.grammarly.com/"}).catch(error=>console.error(error));
+              });
+              status.replaceChildren(title,retry,signIn);
+            })(),
+            """#, at: timeout.upperBound)
+        }
+        try Data(source.utf8).write(to: file, options: .atomic)
+    }
+
+    private static func prepareGrammarlyCookieChanges(in source: inout String) {
+        guard let watch = source.range(of: "watch(e,t){const n=n=>{const{cookie:i,cause:r}=n;"),
+              let subscribe = source.range(of: "return chrome.cookies.onChanged.addListener(n),()=>chrome.cookies.onChanged.removeListener(n)",
+                  range: watch.upperBound..<source.endIndex) else { return }
+        // WebKit may omit changeInfo. Use the watcher's existing cookie URL
+        // and name to detect a change without forwarding unrelated events.
+        let handler = source[watch.lowerBound..<subscribe.lowerBound]
+            .replacingOccurrences(of: "const n=n=>{const", with: "const n=n=>{if(!n?.cookie){read(true);return}const")
+        source.replaceSubrange(watch.lowerBound..<subscribe.upperBound, with: handler + #"""
+        let active=true,observed=false,last,reads=Promise.resolve();
+        const read=notify=>{
+          if(!e.url||!e.name)return;
+          reads=reads.then(()=>active?new Promise(resolve=>{
+            chrome.cookies.get({url:e.url,name:e.name},cookie=>{
+              try{
+                if(active&&!chrome.runtime.lastError){
+                  const current=cookie?.value;
+                  const changed=notify&&observed&&last!==current;
+                  last=current;
+                  observed=true;
+                  if(changed)t(cookie||undefined);
+                }
+              }finally{resolve()}
+            });
+          }):undefined).catch(()=>{});
+        };
+        read(false);
+        chrome.cookies.onChanged.addListener(n);
+        return()=>{active=false;chrome.cookies.onChanged.removeListener(n)}
+        """#)
+    }
+
     /// Move classic backgrounds with a static import list to an event page.
     /// Also use an event page for debugger-dependent Chrome backgrounds when
     /// the same parser confirms they have no worker-only APIs.
@@ -748,6 +983,27 @@ enum WebExtensionPackagePreparer {
         // AdGuard and Zotero ask for their own metadata without a management grant.
         // https://developer.chrome.com/docs/extensions/reference/api/management#method-getSelf
         const runtime=namespace.runtime;
+        // Soulo has no enterprise policy provider. Treat a declared managed
+        // storage area as empty and preserve WebKit's implementation when present.
+        // https://developer.chrome.com/docs/extensions/reference/api/storage#property-managed
+        const storage=namespace.storage;
+        if(inExtension&&storage&&!storage.managed&&typeof runtime?.getManifest==='function'&&
+           typeof runtime.getManifest()?.storage?.managed_schema==='string'){
+          const listeners=new Set();
+          const onChanged=Object.freeze({
+            addListener(listener){if(typeof listener!=='function')throw new TypeError('Expected a storage change listener.');listeners.add(listener)},
+            removeListener(listener){listeners.delete(listener)},
+            hasListener(listener){return listeners.has(listener)},
+            hasListeners(){return listeners.size>0}
+          });
+          function get(keys,callback){
+            if(typeof keys==='function'){callback=keys;keys=undefined}
+            const values=keys&&typeof keys==='object'&&!Array.isArray(keys)?{...keys}:{};
+            if(typeof callback==='function'){Promise.resolve(values).then(callback);return}
+            return Promise.resolve(values);
+          }
+          try{Object.defineProperty(storage,'managed',{configurable:true,value:Object.freeze({get,onChanged})})}catch(_){}
+        }
         if(inExtension&&typeof runtime?.getManifest==='function'&&typeof runtime?.getURL==='function'&&typeof namespace.management?.getSelf!=='function'){
           const localize=value=>{
             const message=/^__MSG_(.+)__$/.exec(value??'');
@@ -2336,6 +2592,9 @@ private enum ExtensionFrameMessagingScript {
       }
       function protocol(value){return value&&value[marker]===1;}
       function packet(kind,extra){return {[marker]:1,kind,...extra};}
+      function isMediaHint(message,sender){
+        return ['mediaSourceChanged','checkObservedMediaAccess'].includes(message.kind)&&sender?.id===runtime.id&&/^https?:/.test(sender.url||'');
+      }
       function request(message){return new Promise((resolve,reject)=>{
         try{send(message,value=>{const error=runtime.lastError;error?reject(new Error(error.message||String(error))):resolve(value);});}
         catch(error){reject(error);}
@@ -2509,7 +2768,7 @@ private enum ExtensionFrameMessagingScript {
         addListener:{configurable:true,writable:true,value:function(listener){
           if(typeof listener!=='function')return add(listener);
           if(listeners.has(listener))return;
-          const wrapped=function(message,sender,reply){if(protocol(message)&&(trusted(sender)||message.kind==='mediaSourceChanged'&&sender?.id===runtime.id))return;core.observeOwnedSender?.(sender);return Reflect.apply(listener,this,[message,sender,reply]);};
+          const wrapped=function(message,sender,reply){if(protocol(message)&&(trusted(sender)||isMediaHint(message,sender)))return;core.observeOwnedSender?.(sender);return Reflect.apply(listener,this,[message,sender,reply]);};
           listeners.set(listener,wrapped);return add(wrapped);
         }},
         removeListener:{configurable:true,writable:true,value:function(listener){const wrapped=listeners.get(listener)||listener;listeners.delete(listener);return remove(wrapped);}},
@@ -2610,6 +2869,14 @@ private enum ExtensionFrameMessagingScript {
           catch(error){reject(error);}
         });}
         add((message,sender,reply)=>{
+          if(protocol(message)&&message.kind==='checkObservedMediaAccess'&&isMediaHint(message,sender)){
+            (async()=>{
+              if(!sender.tab||typeof message.url!=='string'||message.url.length>8192)return false;
+              const url=new URL(message.url),page=new URL(sender.url);
+              if(!['http:','https:'].includes(url.protocol)||url.username||url.password)return false;
+              return await api.permissions.contains({origins:[url.protocol+'//'+url.hostname+'/*',page.protocol+'//'+page.hostname+'/*']});
+            })().then(reply,()=>reply(false));return true;
+          }
           if(protocol(message)&&message.kind==='mediaSourceChanged'&&sender?.id===runtime.id&&/^https?:/.test(sender.url||'')){
             const tabId=sender.tab?.id,parentId=sender.frameId;
             const targets=Array.from(frames.values()).filter(frame=>frame.tabId===tabId&&frame.parentFrameId===parentId);
@@ -3759,13 +4026,19 @@ final class WebExtensionUserScripts: NSObject, WKScriptMessageHandlerWithReply {
         case "configureWorld":
             guard let properties = values["properties"] as? [String: Any] else { throw Self.failure("World properties are required.") }
             let id = properties["worldId"] as? String ?? ""
-            var world = entry.worlds[id] ?? [:]
+            let existingWorld = entry.worlds[id]
+            var world = existingWorld ?? [:]
             for (key, value) in properties where key != "worldId" { world[key] = value }
             try Self.checkWorld(world, id: id)
+            if let existingWorld, (existingWorld as NSDictionary).isEqual(to: world) { return NSNull() }
             entry.worlds[id] = world
             guard entry.worlds.count <= 50 else { throw Self.failure("Too many user script worlds.") }
-        case "resetWorldConfiguration": entry.worlds.removeValue(forKey: values["worldId"] as? String ?? "")
-        case "unregister": entry.scripts.removeAll { script in ids.map { $0.contains(script["id"] as? String ?? "") } ?? true }
+        case "resetWorldConfiguration":
+            guard entry.worlds.removeValue(forKey: values["worldId"] as? String ?? "") != nil else { return NSNull() }
+        case "unregister":
+            let previousCount = entry.scripts.count
+            entry.scripts.removeAll { script in ids.map { $0.contains(script["id"] as? String ?? "") } ?? true }
+            guard entry.scripts.count != previousCount else { return NSNull() }
         case "register", "update":
             guard let changes = values["scripts"] as? [[String: Any]], !changes.isEmpty else { throw Self.failure("Scripts are required.") }
             var seen = Set<String>()
@@ -4929,7 +5202,9 @@ private enum WebExtensionScriptCatAdapter {
 private enum WebExtensionViolentmonkeyAdapter {
     static func prepare(in root: URL, manifest: [String: Any], generatedScripts: [String]) throws {
         guard manifest["version"] as? String == "2.50.0",
-              manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx",
+              let updateURL = manifest["update_url"] as? String,
+              ["https://edge.microsoft.com/extensionwebstorebase/v1/crx",
+               "https://clients2.google.com/service/update2/crx"].contains(updateURL),
               !FileManager.default.fileExists(atPath: root.appendingPathComponent("get-data.js").path)
         else { return }
 
@@ -4980,7 +5255,7 @@ private enum WebExtensionViolentmonkeyAdapter {
             try Data(updated.utf8).write(to: commonUI, options: .atomic)
         }
 
-        // The Edge 2.50.0 worker serves get-data.js virtually. On WebKit the
+        // The 2.50.0 worker serves get-data.js virtually. On WebKit the
         // publisher's popup and options use their existing message fallback.
         // https://github.com/violentmonkey/violentmonkey/blob/v2.50.0/src/background/sw.js
         let pages = [
@@ -5150,7 +5425,8 @@ private enum WebExtensionSimpleGestureAdapter {
 
 /// Source lifecycle integration for the unmodified FastStream package. The
 /// public WebExtension API remains generic; this adapter only connects the
-/// publisher's existing source API to a site's same-document video changes.
+/// publisher's existing source API to a site's same-document video changes and
+/// media already loaded from the browser cache.
 private enum WebExtensionFastStreamSourceAdapter {
     static func source(in root: URL) -> String {
         guard FileManager.default.fileExists(atPath: root.appendingPathComponent("player/FastStreamClient.mjs").path),
@@ -5192,7 +5468,7 @@ private enum WebExtensionFastStreamSourceAdapter {
         return;
       }
       if(!/^https?:$/.test(location.protocol))return;
-      const watched=new Map();let pending=false;
+      const watched=new Map(),reported=new Set();let pending=false,needsSourceCheck=false;
       const owns=frame=>core.ownURL(frame.src)||frame.src.startsWith('webkit-masked-url:');
       function hasReplacement(video){
         for(let node=video,depth=0;node&&node!==document.body&&depth<8;node=node.parentElement,depth++){
@@ -5206,6 +5482,44 @@ private enum WebExtensionFastStreamSourceAdapter {
         const value=video.getAttribute('src')||video.querySelector('source[src]')?.getAttribute('src');
         if(!value)return null;try{const result=new URL(value,location.href);return ['http:','https:'].includes(result.protocol)&&!result.username&&!result.password?result.href:null;}catch(_){return null;}
       }
+      function mediaURL(value){
+        if(!value)return null;
+        try{const target=new URL(value,location.href);return /^https?:$/.test(target.protocol)&&!target.username&&!target.password?target:null;}catch(_){return null;}
+      }
+      function cachedSource(video){
+        const direct=mediaURL(video.currentSrc||url(video)||'');
+        if(direct&&/\.(m3u8|mp4)$/i.test(direct.pathname))return direct;
+        // MTYY 189491-1-1 embeds an MSE player. A cached playlist can be
+        // visible in this frame's timings without a new webRequest event.
+        if(!video.currentSrc.startsWith('blob:')||!/(^|\.)mtyy5\.com$/i.test(location.hostname))return null;
+        const found=new Map();
+        for(const entry of performance.getEntriesByType('resource')){
+          if(!['fetch','xmlhttprequest'].includes(entry.initiatorType)||entry.responseStatus>=400)continue;
+          const target=mediaURL(entry.name);
+          if(target&&/\.m3u8$/i.test(target.pathname))found.set(target.href,target);
+        }
+        const [first,...variants]=found.values();
+        if(!first)return null;
+        const directory=first.pathname.slice(0,first.pathname.lastIndexOf('/')+1);
+        if(variants.length&&(!/^\/[^/].+\/$/.test(directory)||variants.some(target=>
+          target.origin!==first.origin||!target.pathname.startsWith(directory)||!target.pathname.slice(directory.length).includes('/'))))return null;
+        return first;
+      }
+      function reportObservedMedia(){
+        const candidates=[...watched.keys()].filter(video=>{
+          if(!video.isConnected||video.readyState===0)return false;
+          const {width,height}=video.getBoundingClientRect();return width>=32&&height>=32&&!hasReplacement(video);
+        });
+        if(candidates.length!==1||reported.size>=32)return;
+        const video=candidates[0],target=cachedSource(video);
+        if(!target||reported.has(target.href))return;
+        reported.add(target.href);
+        core.request(core.packet('checkObservedMediaAccess',{url:target.href})).then(allowed=>{
+          if(allowed!==true)return;
+          if(!video.isConnected||hasReplacement(video)||cachedSource(video)?.href!==target.href){reported.delete(target.href);return;}
+          return core.request({type:'DETECTED_SOURCE',url:target.href,ext:target.pathname.split('.').pop().toLowerCase()});
+        }).catch(()=>reported.delete(target.href));
+      }
       function flush(){
         pending=false;
         for(const[video,state]of watched){
@@ -5216,20 +5530,23 @@ private enum WebExtensionFastStreamSourceAdapter {
           core.request(core.packet('mediaSourceChanged',{url:next,play:state.play||!video.paused})).catch(()=>{});
           state.play=false;
         }
+        if(needsSourceCheck){needsSourceCheck=false;reportObservedMedia();}
       }
       function schedule(){if(!pending){pending=true;setTimeout(flush,120);}}
+      function scheduleSourceCheck(){needsSourceCheck=true;schedule();}
       function watch(video){
         if(watched.has(video))return;
         if(watched.size>=32){for(const[old,state]of watched)if(!old.isConnected){state.observer.disconnect();watched.delete(old);}}
         if(watched.size>=32)return;
-        const observer=new MutationObserver(schedule);observer.observe(video,{attributes:true,attributeFilter:['src'],childList:true,subtree:true});
+        const observer=new MutationObserver(scheduleSourceCheck);observer.observe(video,{attributes:true,attributeFilter:['src'],childList:true,subtree:true});
         watched.set(video,{url:url(video),play:!video.paused,observer});
+        scheduleSourceCheck();
       }
       function scan(node){if(node.nodeType!==1&&node.nodeType!==9)return;if(node.tagName==='VIDEO')watch(node);for(const video of node.querySelectorAll('video'))watch(video);}
       const observer=new MutationObserver(entries=>{for(const entry of entries)for(const node of entry.addedNodes)scan(node);schedule();});
       observer.observe(document,{childList:true,subtree:true});
-      addEventListener('play',event=>{const state=watched.get(event.target);if(state){state.play=true;schedule();}},true);
-      for(const event of ['loadedmetadata','loadstart','emptied'])addEventListener(event,value=>{if(value.target?.tagName==='VIDEO'){watch(value.target);schedule();}},true);
+      addEventListener('play',event=>{const state=watched.get(event.target);if(state){state.play=true;scheduleSourceCheck();}},true);
+      for(const event of ['loadedmetadata','loadstart','emptied'])addEventListener(event,value=>{if(value.target?.tagName==='VIDEO'){watch(value.target);scheduleSourceCheck();}},true);
       addEventListener('DOMContentLoaded',()=>scan(document),{once:true});scan(document);
     })();
     """#

@@ -1009,7 +1009,7 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
         .onCompatibleChange(of: morePresented) { _, shown in visibility.interaction(shown) }
         .sheet(isPresented: $settingsVisible) {
             NavigationStack { VideoSettingsView().toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(ToolText.text("done")) { settingsVisible = false } }
+                ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { settingsVisible = false } }
             } }
         }
     }

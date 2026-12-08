@@ -129,7 +129,8 @@ enum StorageAutomaticMaintenanceScan {
     /// Only these nonpersistent, UUID-named export/import/preview artifacts are
     /// owned here. No download, player bundle or extension data directory is.
     static func ownsDirectory(_ name: String) -> Bool {
-        for prefix in ["extension-cache-", "WallpaperExport-", "SouloPreview-", "SouloPhotoImport-", "soulo-import-"] {
+        for prefix in ["extension-cache-", "WallpaperExport-", "SouloPreview-", "SouloPhotoImport-", "soulo-import-",
+                       "SouloMP4-", "SouloMP4Export-", "SouloWiFiArchive-", "SouloWiFiUpload-"] {
             if name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil { return true }
         }
         return false

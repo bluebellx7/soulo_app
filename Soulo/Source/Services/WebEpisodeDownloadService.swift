@@ -1,5 +1,40 @@
 import WebKit
 
+/// Only the site's own links for the same title ID and episode number qualify.
+/// 麦田影院 https://www.mtyy5.com/vodplay/189491-4-1.html lists other lines for episode 1.
+enum MTYYEpisodeDownloadSource {
+    static func alternatePages(for page: URL, listedLinks: [URL]) -> [URL] {
+        guard let selected = playPath(page), let host = page.host?.lowercased() else { return [] }
+        var seen = Set<Int>()
+        return listedLinks.compactMap { link -> (url: URL, line: Int)? in
+            guard link.host?.lowercased() == host, let candidate = playPath(link),
+                  candidate.title == selected.title, candidate.episode == selected.episode,
+                  candidate.line != selected.line, seen.insert(candidate.line).inserted else { return nil }
+            return (link, candidate.line)
+        }.sorted { $0.line < $1.line }.prefix(3).map(\.url)
+    }
+
+    @MainActor static func alternatePages(for page: URL, sourceView: WKWebView) async -> [URL] {
+        guard playPath(page) != nil, let current = sourceView.url, WebEpisodeList.matches(current, page),
+              let links = try? await sourceView.evaluateCompatibleJavaScript(
+                #"Array.from(document.querySelectorAll('a[href*="/vodplay/"]'), link => link.href)"#,
+                in: nil, contentWorld: .defaultClient) as? [String],
+              let after = sourceView.url, WebEpisodeList.matches(after, page) else { return [] }
+        return alternatePages(for: page, listedLinks: links.compactMap { URL(string: $0) })
+    }
+
+    private static func playPath(_ url: URL) -> (title: Int, line: Int, episode: Int)? {
+        guard let host = url.host?.lowercased(), host == "www.mtyy5.com" || host == "mtyy5.com",
+              url.scheme == "https", (url.port ?? 443) == 443, url.user == nil, url.password == nil,
+              url.query == nil, url.path.hasPrefix("/vodplay/"), url.pathExtension == "html" else { return nil }
+        let parts = url.deletingPathExtension().lastPathComponent.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, let title = Int(parts[0]), let line = Int(parts[1]), let episode = Int(parts[2]),
+              title > 0, line > 0, episode > 0,
+              url.path == "/vodplay/\(title)-\(line)-\(episode).html" else { return nil }
+        return (title, line, episode)
+    }
+}
+
 struct WebEpisodeDownloadJob: Identifiable {
     enum Status { case waiting, resolving, downloading, finished, failed, cancelled }
     let id = UUID()

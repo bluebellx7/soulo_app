@@ -136,3 +136,28 @@
 
 "App size is the installed program and resources, not the App Store download size." = "యాప్ పరిమాణం అంటే ఇన్‌స్టాల్ చేసిన ప్రోగ్రామ్, వనరులు; App Store డౌన్‌లోడ్ పరిమాణం కాదు.";
 "App data is the total of the categories below." = "యాప్ డేటా అంటే దిగువ వర్గాల మొత్తం.";
+
+"First tab" = "మొదటి ట్యాబ్";
+"Last tab" = "చివరి ట్యాబ్";
+"Only one tab is open" = "ఒకే ఒక్క ట్యాబ్ తెరిచి ఉంది";
+
+"wallpaper_effects" = "చిత్ర ప్రభావాలు";
+
+"new_tabs_use_home" = "హోమ్ పేజీని వాడండి";
+"new_tabs_use_home_description" = "కొత్త ట్యాబ్‌లు హోమ్ పేజీ లేఅవుట్‌ను ఉపయోగిస్తాయి. విడిగా మార్చడానికి ఈ సెట్టింగ్‌ను ఆఫ్ చేయండి.";
+
+"wallpaper_vibe_nature" = "ప్రకృతి";
+"wallpaper_vibe_forest" = "అడవి";
+"wallpaper_vibe_ocean" = "సముద్రం";
+"wallpaper_vibe_mountains" = "పర్వతాలు";
+"wallpaper_vibe_sunset" = "సూర్యాస్తమయం";
+"wallpaper_vibe_minimal" = "సరళం";
+
+"tab_swipe_illustrated_hint" = "పక్క ట్యాబ్‌కు మారాలంటే బ్రౌజర్ దిగువ టూల్‌బార్‌పై ఎడమకు లేదా కుడికి స్వైప్ చేయండి.";
+"wallpaper_hold_illustrated_hint" = "వాల్‌పేపర్‌ను ఇష్టమైన వాటికి జోడించడానికి లేదా తొలగించడానికి నొక్కి పట్టుకోండి.";
+
+"browser_all_tabs" = "అన్ని ట్యాబ్‌లు";
+"browser_private_tab_switch_warning" = "ప్రైవేట్ బ్రౌజింగ్‌కు మారితే తెరిచిన ట్యాబ్‌లు మూసివేయబడతాయి.";
+"browser_toolbar_size" = "టూల్‌బార్ పరిమాణం";
+"reset_app_scope_description" = "రూపం, హోమ్, బ్రౌజింగ్, గోప్యత, టూల్‌బార్లు, యాప్ చిహ్నం.";
+"reset_platform_scope_description" = "డిఫాల్ట్ ప్లాట్‌ఫారమ్‌లను పునరుద్ధరించి మీరు జోడించిన ప్లాట్‌ఫారమ్‌లు, సమూహాలను తొలగిస్తుంది.";

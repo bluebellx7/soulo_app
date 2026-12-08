@@ -61,6 +61,10 @@ import WebKit
         return "data:image/png;base64," + data.base64EncodedString()
     }
 
+    static func rasterizeSVGIcon(_ data: Data) async -> Data? {
+        await FaviconSVGRenderer.image(from: data, size: 512)?.pngData()
+    }
+
     func image(for value: String) async -> UIImage? {
         guard let key = Self.iconURL(for: value) else { return nil }
         if let entry = images.object(forKey: key as NSURL), entry.expires > now() { return entry.image }
@@ -359,8 +363,9 @@ import WebKit
     private var timeout: Task<Void, Never>?
     private var idleRelease: Task<Void, Never>?
     private var source = ""
+    private var pixelSize = 64
 
-    static func image(from data: Data) async -> UIImage? {
+    static func image(from data: Data, size: Int = 64) async -> UIImage? {
         guard data.count <= 256 * 1024 else { return nil }
         let prefix = String(decoding: data.prefix(2048), as: UTF8.self)
         guard prefix.range(of: #"<svg(?:\s|>)"#, options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
@@ -370,7 +375,7 @@ import WebKit
         let task = Task<UIImage?, Never> {
             if let previous { _ = await previous.value }
             guard !Task.isCancelled else { return nil }
-            return await shared.render(data)
+            return await shared.render(data, size: size)
         }
         pending = (id, task)
         let image = await withTaskCancellationHandler {
@@ -382,7 +387,7 @@ import WebKit
         return image
     }
 
-    private func render(_ data: Data) async -> UIImage? {
+    private func render(_ data: Data, size: Int) async -> UIImage? {
         guard !Task.isCancelled else { return nil }
         let id = UUID()
         return await withTaskCancellationHandler {
@@ -391,6 +396,7 @@ import WebKit
                 self.continuation = continuation
                 jobID = id
                 source = "data:image/svg+xml;base64," + data.base64EncodedString()
+                pixelSize = size
                 timeout = Task { [weak self] in
                     do { try await Task.sleep(for: .seconds(8)) } catch { return }
                     guard let self, self.jobID == id else { return }
@@ -434,12 +440,12 @@ import WebKit
             await image.decode();
             if (!image.naturalWidth || !image.naturalHeight) return null;
             const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 64;
-            const scale = Math.min(64 / image.naturalWidth, 64 / image.naturalHeight);
+            canvas.width = canvas.height = pixelSize;
+            const scale = Math.min(pixelSize / image.naturalWidth, pixelSize / image.naturalHeight);
             const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
-            canvas.getContext('2d').drawImage(image, (64 - width) / 2, (64 - height) / 2, width, height);
+            canvas.getContext('2d').drawImage(image, (pixelSize - width) / 2, (pixelSize - height) / 2, width, height);
             return canvas.toDataURL('image/png');
-            """, arguments: ["source": source], in: nil, in: .defaultClient) { [weak self] result in
+            """, arguments: ["source": source, "pixelSize": pixelSize], in: nil, in: .defaultClient) { [weak self] result in
                 guard let self, self.jobID == id else { return }
                 guard case let .success(value) = result, let url = value as? String,
                       url.hasPrefix("data:image/png;base64,"), url.count < 128 * 1024,

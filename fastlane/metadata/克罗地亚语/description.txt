@@ -16,6 +16,7 @@ Pregledavajte u više kartica uz glasovno pretraživanje, povijest i grupe platf
 • Oglasi i privatnost: filtrirajte oglase, pretplatite se na vanjska pravila i ručno označite oglase za skrivanje. Upravljajte filtrima i zaštitom od praćenja po web-mjestu. Privatno pregledavanje ne sprema povijest.
 • Zvuk i video: brzina, ponavljanje, plutajući miniplayer, slika u slici, reprodukcija u pozadini i AirPlay. Snimite kadar, zrcalite sliku i držite pritisnuto za privremeno ubrzanje.
 • Datoteke: pronađite slike, zvuk, video i dokumente na stranicama te skupno spremite slike. Popis ili mreža naslovnica, preimenovanje, uvoz iz Fotografija i prijenos putem Wi-Fi veze.
+• Wi-Fi prijenos: u pregledniku na računalu na istoj mreži prenesite datoteke i mape, preuzmite odabir kao ZIP te pregledajte oznake i dijeljene fotografije.
 • Arhive: raspakirajte ZIP, RAR i 7z. Izradite ZIP i 7z arhive uz neobaveznu zaštitu lozinkom.
 • Čitanje: TXT, PDF, EPUB i podržani MOBI, AZW i AZW3 bez DRM-a. Podesite font, veličinu, prored i pozadinu. Knjige prilagodljivog rasporeda omogućuju prikaz na pojednostavljenom ili tradicionalnom kineskom. Način čitanja izdvaja članak i omogućuje nastavak na sljedećoj stranici.
 • Skripte i proširenja: uvozite, uređujte i pokrećite korisničke JavaScript skripte. Kompatibilna proširenja WebExtension zahtijevaju iOS 18.4 ili noviji; podrška ovisi o proširenju.

@@ -64,7 +64,7 @@ struct ProtectionSettingsView: View {
         .navigationTitle(selection.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsDoneButton {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button(LanguageManager.shared.localizedString("done")) { dismiss() }
                 }
             }
