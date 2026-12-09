@@ -5,6 +5,7 @@ import Foundation
 class LiveActivityService {
     static let shared = LiveActivityService()
     static let enabledKey = "live_activity_enabled"
+    static let defaultEnabled = false
 
     private var activityStorage: Any?
     private var orphanCleanup: Task<Void, Never>?
@@ -15,7 +16,7 @@ class LiveActivityService {
     }
 
     private var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? Self.defaultEnabled
     }
 
     func startOrUpdate(keyword: String, platformName: String, platformIcon: String = "magnifyingglass") {

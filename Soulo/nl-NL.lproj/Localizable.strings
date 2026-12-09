@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Ga naar beneden";
 "browser_page_tools" = "Paginahulpmiddelen";
 "browser_open_page" = "Pagina openen";
-"keep_fullscreen_browsing" = "Blijf browsen op volledig scherm";
-"keep_fullscreen_browsing_desc" = "Nieuwe zoekopdrachten worden op volledig scherm geopend; handmatig afsluiten schakelt dit uit";
 "icloud_settings_sync" = "iCloud Instellingen synchroniseren";
 "icloud_settings_sync_desc" = "Synchroniseer uiterlijk, thuis, browsen, privacy en platforminstellingen; sluit geschiedenis, cache, aanmeldingen en downloads uit";
 "settings_section_sync" = "Synchroniseren";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Bestanden";
 
 "library_books_tab" = "Boeken";
-"keep_page_above_toolbar" = "Vermijd overlap";
-"keep_page_above_toolbar_desc" = "Houd de besturingselementen voor webpagina's boven de werkbalk.";
 "downloads_play_while_downloading" = "Afspelen tijdens downloaden";
 
 // Default browser

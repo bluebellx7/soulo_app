@@ -574,8 +574,6 @@
 "accessibility_move_down" = "கீழே நகர்த்தவும்";
 "browser_page_tools" = "பக்க கருவிகள்";
 "browser_open_page" = "பக்கத்தைத் திற";
-"keep_fullscreen_browsing" = "முழுத்திரை உலாவலைத் தொடரவும்";
-"keep_fullscreen_browsing_desc" = "புதிய தேடல்கள் முழுத் திரையில் திறக்கப்படுகின்றன; கைமுறையாக வெளியேறுவது இதை முடக்குகிறது";
 "icloud_settings_sync" = "iCloud அமைப்புகள் ஒத்திசைவு";
 "icloud_settings_sync_desc" = "தோற்றம், வீடு, உலாவல், தனியுரிமை மற்றும் இயங்குதள அமைப்புகளை ஒத்திசைக்கவும்; வரலாறு, கேச், உள்நுழைவுகள் மற்றும் பதிவிறக்கங்கள் ஆகியவற்றைத் தவிர்த்து";
 "settings_section_sync" = "ஒத்திசை";
@@ -866,8 +864,6 @@
 "library_files_tab" = "கோப்புகள்";
 
 "library_books_tab" = "புத்தகங்கள்";
-"keep_page_above_toolbar" = "மேலெழுவதைத் தவிர்க்கவும்";
-"keep_page_above_toolbar_desc" = "கருவிப்பட்டியின் மேல் வலைப்பக்கக் கட்டுப்பாடுகளை வைத்திருங்கள்.";
 "downloads_play_while_downloading" = "பதிவிறக்கும்போதே இயக்கவும்";
 
 // Default browser

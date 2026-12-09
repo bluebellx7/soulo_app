@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Aşağı taşı";
 "browser_page_tools" = "Sayfa Araçları";
 "browser_open_page" = "Sayfayı Aç";
-"keep_fullscreen_browsing" = "Tam Ekranı Koru";
-"keep_fullscreen_browsing_desc" = "Yeni aramalar tam ekranda açılır; elle çıkmak bu ayarı kapatır";
 "icloud_settings_sync" = "iCloud Ayar Eşzamanlama";
 "icloud_settings_sync_desc" = "Görünüm, ana sayfa, gezinme, gizlilik ve platform ayarlarını eşzamanlar; geçmiş, önbellek, oturum ve indirmeler hariçtir";
 "settings_section_sync" = "Eşzamanlama";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Dosyalar";
 
 "library_books_tab" = "Kitaplar";
-"keep_page_above_toolbar" = "Çakışmadan Kaçının";
-"keep_page_above_toolbar_desc" = "Web sayfası kontrollerini araç çubuğunun üstünde tutun.";
 "downloads_play_while_downloading" = "İndirirken oynat";
 
 // Default browser

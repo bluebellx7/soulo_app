@@ -257,7 +257,7 @@ struct SettingsView: View {
             case .toolbar: aliases = ["toolbar_customize", "toolbar_more_panel", "home_toolbar_browser_tools"]
             case .feedbackPreferences: aliases = ["gesture_haptics", "gesture_sound"]
             case .homeDisplay: aliases = ["home_screen", "home_display_settings", "edit_title", "edit_subtitle", "show_bookmarks_home", "show_recent_searches_home", "live_activity"]
-            case .browsingDisplay: aliases = ["browsing_display_settings_legacy", "screen_keep_awake", "browsing_startup_tabs", "browser_link_opening", "popup_open_current_tab", "tab_open_new", "browsing_interface", "browsing_web_display", "restore_last_page_on_launch", "keep_fullscreen_browsing", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll", "keep_page_above_toolbar"]
+            case .browsingDisplay: aliases = ["browsing_display_settings_legacy", "screen_keep_awake", "browsing_startup_tabs", "browser_link_opening", "popup_open_current_tab", "tab_open_new", "browsing_interface", "browsing_web_display", "restore_last_page_on_launch", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll"]
             case .backups: aliases = ["settings_backups", "icloud_settings_sync", "icloud_bookmark_sync", "manual_settings_backups"]
             case .quickActions: aliases = ["quick_actions_title", "quick_actions_explanation"]
             case .telegram: aliases = ["feedback_telegram", "feedback_qq_group"]
@@ -689,12 +689,10 @@ struct BrowsingDisplaySettingsView: View {
     @AppStorage(AppConstants.StorageKeys.extendPageBackground) private var extendPageBackground = BrowserInitialPreferences.extendPageBackground
     @AppStorage(AppConstants.StorageKeys.pageBackgroundGradient) private var pageBackgroundGradient = false
     @AppStorage(AppConstants.StorageKeys.freezePageBackgroundOnScroll) private var freezePageBackgroundOnScroll = false
-    @State private var example: BrowsingDisplayExample?
+    @State private var showBackgroundExample = false
     private let neutralIconColor = Color(uiColor: .secondaryLabel)
     @AppStorage(BrowserInitialPreferences.restoreLastPageKey) private var restoreLastPage = false
     @AppStorage(BrowserLinkOpeningMode.preferenceKey) private var linkOpeningMode = BrowserLinkOpeningMode.defaultMode
-    @AppStorage(AppConstants.StorageKeys.keepFullscreenBrowsing) private var keepFullscreenBrowsing = false
-    @AppStorage(AppConstants.StorageKeys.keepPageAboveToolbar) private var keepPageAboveToolbar = false
 
     var body: some View {
         List {
@@ -726,41 +724,19 @@ struct BrowsingDisplaySettingsView: View {
 
             } header: { Text(ToolText.text("browsing_startup_tabs")) }
             Section {
-                Toggle(isOn: Binding(get: { keepFullscreenBrowsing }, set: { keepFullscreenBrowsing = $0; if $0 { example = .fullscreen } })) {
-                    SettingsDescriptionLabel(
-                        icon: "arrow.up.left.and.arrow.down.right",
-                        color: keepFullscreenBrowsing ? Color.themePrimary : Color(uiColor: .systemGray3),
-                        title: LanguageManager.shared.localizedString("keep_fullscreen_browsing"),
-                        description: LanguageManager.shared.localizedString("keep_fullscreen_browsing_desc")
-                    )
+                Toggle(isOn: $keepScreenAwake) {
+                    SettingsDescriptionLabel(icon: "sun.max.fill",
+                        color: keepScreenAwake ? Color.themePrimary : Color(uiColor: .systemGray3),
+                        title: ToolText.text("screen_keep_awake"), description: ToolText.text("screen_keep_awake_desc"))
                 }
                 .tint(Color.themePrimary)
-                .accessibilityIdentifier("settings.browsingDisplay.fullscreen")
-                Toggle(isOn: Binding(get: { keepPageAboveToolbar }, set: { keepPageAboveToolbar = $0; if $0 { example = .aboveToolbar } })) {
-                    SettingsDescriptionLabel(
-                        icon: "rectangle.bottomthird.inset.filled",
-                        color: keepPageAboveToolbar ? Color.themePrimary : Color(uiColor: .systemGray3),
-                        title: LanguageManager.shared.localizedString("keep_page_above_toolbar"),
-                        description: LanguageManager.shared.localizedString("keep_page_above_toolbar_desc")
-                    )
+                .accessibilityIdentifier("settings.keepScreenAwake")
+                .onCompatibleChange(of: keepScreenAwake) { _, _ in
+                    VideoScreenAwakeService.shared.reloadUserPreference()
                 }
-                .tint(Color.themePrimary)
-                .accessibilityIdentifier("settings.browsingDisplay.pageAboveToolbar")
-
-                        Toggle(isOn: $keepScreenAwake) {
-                            SettingsDescriptionLabel(icon: "sun.max.fill",
-                                color: keepScreenAwake ? Color.themePrimary : Color(uiColor: .systemGray3),
-                                title: ToolText.text("screen_keep_awake"), description: ToolText.text("screen_keep_awake_desc"))
-                        }
-                        .tint(Color.themePrimary)
-                        .accessibilityIdentifier("settings.keepScreenAwake")
-                        .onCompatibleChange(of: keepScreenAwake) { _, _ in
-                            VideoScreenAwakeService.shared.reloadUserPreference()
-                        }
-
             } header: { Text(ToolText.text("browsing_interface")) }
             Section {
-                Toggle(isOn: Binding(get: { extendPageBackground }, set: { extendPageBackground = $0; if $0 { example = .background } })) {
+                Toggle(isOn: Binding(get: { extendPageBackground }, set: { extendPageBackground = $0; if $0 { showBackgroundExample = true } })) {
                     SettingsDescriptionLabel(icon: "paintpalette", color: extendPageBackground ? Color.themePrimary : Color(uiColor: .systemGray3),
                         title: ToolText.text("extend_page_background"), description: ToolText.text("extend_page_background_desc"))
                 }
@@ -795,21 +771,10 @@ struct BrowsingDisplaySettingsView: View {
         .listStyle(.insetGrouped).tint(.themePrimary)
         .navigationTitle(ToolText.text("browsing_display_settings"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $example) { item in
-            if let enabled = exampleBinding(item) {
-                BrowsingDisplayGuide(example: item, enabled: enabled)
-            }
+        .sheet(isPresented: $showBackgroundExample) {
+            BrowsingDisplayGuide(example: .background, enabled: $extendPageBackground)
         }
     }
-    private func exampleBinding(_ item: BrowsingDisplayExample) -> Binding<Bool>? {
-        switch item {
-        case .platformBar: nil
-        case .fullscreen: $keepFullscreenBrowsing
-        case .background: $extendPageBackground
-        case .aboveToolbar: $keepPageAboveToolbar
-        }
-    }
-
 }
 
 // MARK: - Shared Sub-views

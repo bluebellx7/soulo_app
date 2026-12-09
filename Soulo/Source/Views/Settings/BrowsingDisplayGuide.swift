@@ -1,22 +1,18 @@
 import SwiftUI
 
 enum BrowsingDisplayExample: String, Identifiable {
-    case fullscreen, background, aboveToolbar, platformBar
+    case background, platformBar
     var id: String { rawValue }
     @MainActor var title: String {
         switch self {
         case .platformBar: ToolText.text("show_platform_bar")
-        case .fullscreen: LanguageManager.shared.localizedString("keep_fullscreen_browsing")
         case .background: ToolText.text("extend_page_background")
-        case .aboveToolbar: LanguageManager.shared.localizedString("keep_page_above_toolbar")
         }
     }
     @MainActor var explanation: String {
         switch self {
         case .platformBar: PlatformBarPreferences.hiddenHint
-        case .fullscreen: LanguageManager.shared.localizedString("keep_fullscreen_browsing_desc")
         case .background: ToolText.text("extend_page_background_desc")
-        case .aboveToolbar: LanguageManager.shared.localizedString("keep_page_above_toolbar_desc")
         }
     }
 }
@@ -92,10 +88,7 @@ struct BrowsingDisplayGuide: View {
 
     private func illustration(enabled: Bool) -> some View {
         let extended = example == .background && enabled
-        let fullscreen = example == .fullscreen && enabled
         let platformBar = example == .platformBar && enabled
-        let aboveToolbar = example == .aboveToolbar && enabled
-        let pageControl = Capsule().fill(Color.themePrimary.opacity(0.32)).frame(width: 115, height: 18)
         return ZStack {
             RoundedRectangle(cornerRadius: 28).fill(Color(uiColor: .secondarySystemGroupedBackground))
             if extended {
@@ -124,26 +117,16 @@ struct BrowsingDisplayGuide: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    if aboveToolbar {
-                        pageControl
-                    }
                 }
                 .padding(10).background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 9))
-                .overlay(alignment: .bottom) {
-                    if example == .aboveToolbar && !enabled {
-                        pageControl.offset(y: 15)
-                    }
+                HStack {
+                    Image(systemName: example == .platformBar ? "square.grid.2x2" : "house")
+                        .foregroundStyle(Color.primary)
+                        .padding(5)
+                        .background(Color.themePrimary.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+                    Spacer(); Capsule().frame(width: 60, height: 5); Spacer(); Image(systemName: "ellipsis")
                 }
-                if !fullscreen {
-                    HStack {
-                        Image(systemName: example == .platformBar ? "square.grid.2x2" : "house")
-                            .foregroundStyle(Color.primary)
-                            .padding(5)
-                            .background(Color.themePrimary.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
-                        Spacer(); Capsule().frame(width: 60, height: 5); Spacer(); Image(systemName: "ellipsis")
-                    }
-                        .font(.system(size: 12)).padding(10).background(.regularMaterial, in: Capsule())
-                }
+                .font(.system(size: 12)).padding(10).background(.regularMaterial, in: Capsule())
                 Capsule().fill(extended ? .white : Color.primary).frame(width: 65, height: 4)
             }.padding(14)
             RoundedRectangle(cornerRadius: 28).strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)

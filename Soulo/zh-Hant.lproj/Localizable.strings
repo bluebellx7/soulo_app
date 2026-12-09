@@ -582,8 +582,6 @@
 "accessibility_move_down" = "向下移動";
 "browser_page_tools" = "網頁工具";
 "browser_open_page" = "開啟網頁";
-"keep_fullscreen_browsing" = "保持全螢幕瀏覽";
-"keep_fullscreen_browsing_desc" = "新搜尋自動進入全螢幕；手動退出後自動關閉此設定";
 "icloud_settings_sync" = "iCloud 設定同步";
 "icloud_settings_sync_desc" = "同步外觀、首頁、瀏覽、隱私和平台設定；不含記錄、快取、登入資料和下載檔案";
 "settings_section_sync" = "同步";
@@ -864,8 +862,6 @@
 "library_files_tab" = "檔案";
 
 "library_books_tab" = "書庫";
-"keep_page_above_toolbar" = "避免工具列遮擋";
-"keep_page_above_toolbar_desc" = "讓網頁控制項顯示在工具列上方。";
 "downloads_play_while_downloading" = "邊播邊下載";
 
 // Default browser

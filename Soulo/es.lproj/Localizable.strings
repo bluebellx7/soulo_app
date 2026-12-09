@@ -536,8 +536,6 @@ Cuentanos:
 "tab_limit_message" = "Puedes mantener hasta 20 pestañas. Cierra una antes de abrir otra.";
 "browser_page_tools" = "Herramientas de página";
 "browser_open_page" = "Abrir página";
-"keep_fullscreen_browsing" = "Mantener pantalla completa";
-"keep_fullscreen_browsing_desc" = "Las nuevas búsquedas se abren a pantalla completa; salir manualmente desactiva esta opción";
 "icloud_settings_sync" = "Sincronizar ajustes con iCloud";
 "icloud_settings_sync_desc" = "Sincroniza apariencia, inicio, navegación, privacidad y plataformas; excluye historial, caché, inicios de sesión y descargas";
 "settings_section_sync" = "Sincronización";
@@ -600,8 +598,6 @@ Cuentanos:
 "library_files_tab" = "Archivos";
 
 "library_books_tab" = "Libros";
-"keep_page_above_toolbar" = "Evite la superposición";
-"keep_page_above_toolbar_desc" = "Mantenga los controles de la página web encima de la barra de herramientas.";
 "downloads_play_while_downloading" = "Reproducir mientras se descarga";
 "settings_backups" = "Copias de los ajustes";
 "settings_backup_restore_message" = "Al restaurar, se desactivará la sincronización con iCloud y primero se guardará una copia de los ajustes actuales.";

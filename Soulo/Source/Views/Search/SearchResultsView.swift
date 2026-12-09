@@ -3,16 +3,6 @@ import CoreData
 import WebKit
 import Combine
 
-enum PersistentFullscreenBehavior {
-    static func shouldEnter(
-        enabled: Bool,
-        hasSearch: Bool,
-        voiceOverEnabled: Bool
-    ) -> Bool {
-        enabled && hasSearch && !voiceOverEnabled
-    }
-}
-
 struct SearchResultsView: View {
     var speechService: SpeechRecognitionService
     var onOpenSettings: (() -> Void)? = nil
@@ -86,7 +76,6 @@ struct SearchResultsView: View {
     @ObservedObject private var neverHideStore = PlatformBarNeverHideStore.shared
     @AppStorage(PlatformBarPreferences.visibilityKey) private var showPlatformBar = true
     @AppStorage("show_top_tab_bar") private var showTopTabBar = BrowserInitialPreferences.showsTopTabBarByDefault
-    @AppStorage(AppConstants.StorageKeys.keepFullscreenBrowsing) private var keepFullscreenBrowsing = false
     @AppStorage(AppConstants.StorageKeys.shakeAction) private var shakeAction = BrowserShakeAction.none.rawValue
     @AppStorage(AppConstants.StorageKeys.shakeIntensity) private var shakeIntensity = BrowserShakeIntensity.standard.rawValue
     @AppStorage(BrowserShakeDirection.preferenceKey) private var shakeDirection = BrowserShakeDirection.horizontal.rawValue
@@ -221,13 +210,6 @@ struct SearchResultsView: View {
                !searchVM.isIncognito, #available(iOS 18.4, *) {
                 NativeWebExtensionRuntime.shared.attach(tabManager: tabManager)
             }
-            if PersistentFullscreenBehavior.shouldEnter(
-                enabled: keepFullscreenBrowsing,
-                hasSearch: !searchVM.currentKeyword.isEmpty,
-                voiceOverEnabled: voiceOverEnabled
-            ) {
-                isFullscreen = true
-            }
 
             // Extension actions already loaded their own document. Restoring
             // the last platform is not a request to replace that download page.
@@ -294,16 +276,6 @@ struct SearchResultsView: View {
                   !searchVM.currentKeyword.isEmpty else { return }
             lastSearchID = searchVM.searchID
             loadCurrentPlatformURL()
-        }
-        .onCompatibleChange(of: keepFullscreenBrowsing) { _, enabled in
-            guard PersistentFullscreenBehavior.shouldEnter(
-                enabled: enabled,
-                hasSearch: !searchVM.currentKeyword.isEmpty,
-                voiceOverEnabled: voiceOverEnabled
-            ) else { return }
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                isFullscreen = true
-            }
         }
         .onCompatibleChange(of: defaultSearch.overrides) { _, _ in synchronizeSelectedPlatformAfterStoreChange() }
         .onCompatibleChange(of: platformStore.customGroups) { _, _ in synchronizeSelectedPlatformAfterStoreChange() }
@@ -1079,9 +1051,6 @@ struct SearchResultsView: View {
         case .none:
             break
         case .fullscreen:
-            if isFullscreen && keepFullscreenBrowsing {
-                keepFullscreenBrowsing = false
-            }
             withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
                 isFullscreen.toggle()
             }

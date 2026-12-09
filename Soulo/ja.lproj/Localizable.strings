@@ -574,8 +574,6 @@
 "accessibility_move_down" = "下に移動";
 "browser_page_tools" = "ページツール";
 "browser_open_page" = "ページを開く";
-"keep_fullscreen_browsing" = "フルスクリーンを維持";
-"keep_fullscreen_browsing_desc" = "新しい検索をフルスクリーンで開きます。手動で終了するとオフになります";
 "icloud_settings_sync" = "iCloud設定同期";
 "icloud_settings_sync_desc" = "外観、ホーム、ブラウズ、プライバシー、プラットフォーム設定を同期します。履歴、キャッシュ、ログイン、ダウンロードは含みません";
 "settings_section_sync" = "同期";
@@ -866,8 +864,6 @@
 "library_files_tab" = "ファイル";
 
 "library_books_tab" = "本棚";
-"keep_page_above_toolbar" = "重なりを防ぐ";
-"keep_page_above_toolbar_desc" = "Web ページのコントロールをツールバーの上に配置します。";
 "downloads_play_while_downloading" = "ダウンロード中に再生";
 
 // Default browser

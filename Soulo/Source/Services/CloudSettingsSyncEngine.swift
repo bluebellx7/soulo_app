@@ -23,7 +23,7 @@ struct CloudSettingsRecord: Codable, Equatable {
 enum CloudSettingsSyncEngine {
     typealias Values = [String: Any]
     // Older devices and backup files can still contain these preferences.
-    static let retiredKeys: Set<String> = ["show_top_search_bar"]
+    static let retiredKeys: Set<String> = ["show_top_search_bar", "keep_fullscreen_browsing"]
     private static let retiredRecordKeys = Set(retiredKeys.map { "setting." + $0 })
     private static let collections: Set<String> = ["platform_config", "custom_groups", "region_name_overrides", "soulo_ad_block_subscriptions"]
     private static let encoder: JSONEncoder = {
@@ -381,13 +381,14 @@ enum CloudSettingsSyncEngine {
     private static var scalarDefaults: Values {
         ["appearance": "dark", "theme_color": "#007AFF", "app_language": AppConstants.preferredLanguageCode(),
          "dynamic_theme": "midnight", "home_title": "Soulo", "home_subtitle": AppConstants.defaultHomeSubtitle,
-         "show_bookmarks_on_home": false, "show_group_picker_on_home": false, "show_recent_searches_on_home": true,
+         "show_bookmarks_on_home": false, "show_group_picker_on_home": false,
+         HomePageElement.recentSearchesKey: HomePageElement.recentSearches.defaultVisibility,
          "auto_hide_platform_bar": false, "show_top_tab_bar": BrowserInitialPreferences.showsTopTabBarByDefault,
          PlatformBarPreferences.homeQuickSearchKey: false,
          PlatformBarPreferences.neverHideHostsKey: PlatformBarPreferences.defaultNeverHideHosts,
          BrowserInitialPreferences.restoreLastPageKey: false,
          BrowserInitialPreferences.newTabsUseHomeKey: false,
-         "keep_fullscreen_browsing": false, "extend_page_background": BrowserInitialPreferences.extendPageBackground, "page_background_gradient": false, "freeze_page_background_on_scroll": false, "web_follows_app_color_scheme": true,
+         "extend_page_background": BrowserInitialPreferences.extendPageBackground, "page_background_gradient": false, "freeze_page_background_on_scroll": false, "web_follows_app_color_scheme": true,
          "web_warm_color_shift": false, "web_force_dark_pages": false, "web_reduce_page_motion": false,
          "web_underline_links": false, "browser_shake_action": "none", "browser_shake_intensity": "standard",
          BrowserShakeDirection.preferenceKey: BrowserShakeDirection.horizontal.rawValue,
@@ -401,7 +402,7 @@ enum CloudSettingsSyncEngine {
          HomeToolbarConfigurationService.backgroundKey: false,
          "home_toolbar_actions": Array(repeating: HomeToolbarAction.none.rawValue, count: HomeToolbarConfigurationService.slotCount), "group_default_search_engines": Data(),
          "browser_toolbar_actions": ["home", "back", "tabs", "more"], "browser_toolbar_address_action": "darkMode",
-         "ad_block_enabled": true, LiveActivityService.enabledKey: true,
+         "ad_block_enabled": true, LiveActivityService.enabledKey: LiveActivityService.defaultEnabled,
          VideoScreenAwakeService.preferenceKey: false,
          VideoPlaybackPreferences.showsToolsKey: true,
          VideoPlaybackPreferences.holdSpeedKey: 2.0,

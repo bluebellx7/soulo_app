@@ -155,7 +155,7 @@ import PDFKit
             Page(name: "web_share", make: { AnyView(WebPageSharePreview(model: share, onRetry: {})) }),
             Page(name: "web_qrcode", make: { AnyView(WebPageQRCodeView(url: url, title: "Audit page")) }),
             Page(name: "web_certificate", make: { AnyView(SiteCertificateView(host: "audit.invalid", certificates: [])) }),
-            Page(name: "web_site_info", make: { AnyView(SiteInformationPopoverView(webViewModel: webModel, onSetDesktopMode: { _ in },
+            Page(name: "web_site_info", make: { AnyView(SiteInformationPopoverView(webViewModel: webModel,
                 currentURL: url, isPrivateMode: false, onSetPrivateMode: { _ in }, onReload: {}, onShowDetails: {},
                 onManageAdBlock: {}, onMarkAdvertisement: {}, onPrivacySettings: {})) }),
             Page(name: "web_resources", make: { AnyView(WebResourceInspectorView(webViewModel: webModel)) }),

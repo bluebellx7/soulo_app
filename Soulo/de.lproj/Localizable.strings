@@ -537,8 +537,6 @@ Erzahlen Sie uns:
 "tab_limit_message" = "Du kannst bis zu 20 Tabs geöffnet halten. Schließe einen, bevor du einen neuen öffnest.";
 "browser_page_tools" = "Seitentools";
 "browser_open_page" = "Seite öffnen";
-"keep_fullscreen_browsing" = "Vollbild beibehalten";
-"keep_fullscreen_browsing_desc" = "Neue Suchen öffnen im Vollbild; manuelles Beenden schaltet dies aus";
 "icloud_settings_sync" = "iCloud-Einstellungssynchronisierung";
 "icloud_settings_sync_desc" = "Synchronisiert Darstellung, Startseite, Browser-, Datenschutz- und Plattform-Einstellungen; ohne Verlauf, Cache, Anmeldungen und Downloads";
 "settings_section_sync" = "Synchronisierung";
@@ -601,8 +599,6 @@ Erzahlen Sie uns:
 "library_files_tab" = "Dateien";
 
 "library_books_tab" = "Bücher";
-"keep_page_above_toolbar" = "Überlappung vermeiden";
-"keep_page_above_toolbar_desc" = "Behalten Sie die Webseitensteuerelemente über der Symbolleiste bei.";
 "downloads_play_while_downloading" = "Beim Laden abspielen";
 "settings_backups" = "Einstellungssicherungen";
 "settings_backup_restore_message" = "Beim Wiederherstellen wird die iCloud-Synchronisierung deaktiviert und Ihre aktuellen Einstellungen werden zuerst gesichert.";

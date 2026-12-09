@@ -114,17 +114,17 @@ final class ReaderExperienceTests: XCTestCase {
         let first = WebViewModel(), second = WebViewModel()
         first.webView = WKWebView(); second.webView = WKWebView()
         let original = second.webView?.customUserAgent
-        XCTAssertTrue(first.setUserAgentOverride("SouloReader/1.0"))
+        XCTAssertTrue(first.setBrowserIdentity(BrowserIdentity(mode: .custom, userAgent: "SouloReader/1.0")))
         XCTAssertEqual(first.webView?.customUserAgent, "SouloReader/1.0")
         XCTAssertEqual(second.webView?.customUserAgent, original)
         for invalid in ["", "   ", "hello\r\nInjected: true", String(repeating: "a", count: 1025), "bad\u{0}agent"] {
-            XCTAssertFalse(first.setUserAgentOverride(invalid))
+            XCTAssertFalse(first.setBrowserIdentity(BrowserIdentity(mode: .custom, userAgent: invalid)))
             XCTAssertEqual(first.webView?.customUserAgent, "SouloReader/1.0")
         }
         first.setDesktopModeEnabled(true)
-        XCTAssertTrue(first.setUserAgentOverride(nil))
+        XCTAssertTrue(first.setBrowserIdentity(.automatic))
         XCTAssertEqual(first.webView?.customUserAgent, AppConstants.desktopWebViewUserAgent)
-        XCTAssertNil(first.userAgentOverride)
+        XCTAssertNil(first.browserIdentity.userAgent)
     }
 
     @MainActor func testBookLayoutFontProgressAndChapterJump() async throws {

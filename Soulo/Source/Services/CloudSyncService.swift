@@ -134,7 +134,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         BrowserInitialPreferences.restoreLastPageKey,
         BrowserInitialPreferences.newTabsUseHomeKey,
         BrowserLinkOpeningMode.preferenceKey,
-        "keep_fullscreen_browsing", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll",
+        "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll",
         "web_follows_app_color_scheme",
         "web_warm_color_shift",
         "web_force_dark_pages",
@@ -209,7 +209,7 @@ final class CloudSyncService: NSObject, ObservableObject {
     private static let devicePreferenceKeys = [
         BookmarkCloudSyncService.enabledKey,
         WebExtensionStoreInstallService.automaticUpdatesKey,
-        AppConstants.StorageKeys.browserToolbarHidden, AppConstants.StorageKeys.keepPageAboveToolbar,
+        AppConstants.StorageKeys.browserToolbarHidden,
         BrowserToolbarConfigurationService.sizeKey,
         AppConstants.StorageKeys.isIncognito, AppQuickAction.orderKey, BrowserDomainNavigationPolicy.preferenceKey,
         VideoPlaybackPreferences.skipsHLSAdsKey, LibrarySection.orderKey, WebVideoHistoryPresentation.recordsInlineKey,
@@ -554,7 +554,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         HomeToolbarConfigurationService.shared.reloadFromDefaults()
         GroupDefaultSearchService.shared.reloadFromDefaults()
 
-        let liveActivityEnabled = defaults.object(forKey: LiveActivityService.enabledKey) as? Bool ?? true
+        let liveActivityEnabled = defaults.object(forKey: LiveActivityService.enabledKey) as? Bool ?? LiveActivityService.defaultEnabled
         LiveActivityService.shared.setEnabled(liveActivityEnabled)
     }
 }

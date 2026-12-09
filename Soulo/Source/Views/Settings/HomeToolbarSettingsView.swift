@@ -27,7 +27,7 @@ struct HomeToolbarEditor: View {
     @ObservedObject private var wallpaper = WallpaperManager.shared
     @AppStorage("home_title") private var storedTitle = "Soulo"
     @AppStorage("home_subtitle") private var storedSubtitle = AppConstants.defaultHomeSubtitle
-    @AppStorage(LiveActivityService.enabledKey) private var storedLiveActivityEnabled = true
+    @AppStorage(LiveActivityService.enabledKey) private var storedLiveActivityEnabled = LiveActivityService.defaultEnabled
     @AppStorage(HomePageElement.bookmarksKey) private var showsBookmarks = HomePageElement.bookmarks.defaultVisibility
     @AppStorage(HomePageElement.recentSearchesKey) private var showsRecentSearches = HomePageElement.recentSearches.defaultVisibility
     @State private var section: Section

@@ -8,12 +8,8 @@ import WebKit
 
 @MainActor
 final class WebViewModelTests: XCTestCase {
-    func testVideoPagesRequireClearanceWithoutChangingGlobalPreference() {
+    func testVideoPagesRequireClearanceUntilTheirVideoControlsAreReleased() {
         let model = WebViewModel()
-        let key = AppConstants.StorageKeys.keepPageAboveToolbar
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(saved, forKey: key) }
-        UserDefaults.standard.set(false, forKey: key)
         model.updateCurrentURL(URL(string: "https://www.douyin.com/video/123"))
         XCTAssertTrue(model.needsVideoViewportClearance)
         model.updateCurrentURL(URL(string: "https://example.com/article"))
@@ -22,7 +18,6 @@ final class WebViewModelTests: XCTestCase {
         XCTAssertTrue(model.needsVideoViewportClearance)
         model.releaseWebViewRuntime()
         XCTAssertFalse(model.needsVideoViewportClearance)
-        XCTAssertFalse(UserDefaults.standard.bool(forKey: key))
     }
 
     func testCustomSearchURLsValidateWithoutLosingTemplateOrPort() {
@@ -680,6 +675,19 @@ final class WebViewModelTests: XCTestCase {
         )
     }
 
+    func testBrowserToolbarContentOnlyScalesBelowDefaultSize() {
+        let sizes = BrowserToolbarConfigurationService.sizeRange
+        let defaultSize = BrowserToolbarConfigurationService.defaultSize
+
+        XCTAssertEqual(BrowserChromeLayout.toolbarContentScale(scale: sizes.lowerBound), sizes.lowerBound)
+        XCTAssertEqual(BrowserChromeLayout.toolbarContentScale(scale: defaultSize), defaultSize)
+        XCTAssertEqual(BrowserChromeLayout.toolbarContentScale(scale: sizes.upperBound), defaultSize)
+        XCTAssertLessThan(
+            BrowserChromeLayout.toolbarHitHeight(scale: defaultSize),
+            BrowserChromeLayout.toolbarHitHeight(scale: sizes.upperBound)
+        )
+    }
+
     func testFullscreenAndInactiveTabsDoNotShowBottomToolbarOverlay() {
         XCTAssertEqual(
             BrowserChromeLayout.bottomToolbarHeight(
@@ -928,37 +936,6 @@ final class WebViewModelTests: XCTestCase {
         )
     }
 
-    func testPersistentFullscreenOnlyEntersForAnActiveAccessibleSearch() {
-        XCTAssertTrue(
-            PersistentFullscreenBehavior.shouldEnter(
-                enabled: true,
-                hasSearch: true,
-                voiceOverEnabled: false
-            )
-        )
-        XCTAssertFalse(
-            PersistentFullscreenBehavior.shouldEnter(
-                enabled: false,
-                hasSearch: true,
-                voiceOverEnabled: false
-            )
-        )
-        XCTAssertFalse(
-            PersistentFullscreenBehavior.shouldEnter(
-                enabled: true,
-                hasSearch: false,
-                voiceOverEnabled: false
-            )
-        )
-        XCTAssertFalse(
-            PersistentFullscreenBehavior.shouldEnter(
-                enabled: true,
-                hasSearch: true,
-                voiceOverEnabled: true
-            )
-        )
-    }
-
     func testCloudSettingsPayloadRoundTripsWhitelistedValuesAndMissingKeys() throws {
         let sourceSuite = "CloudSettingsPayload.source.\(UUID().uuidString)"
         let targetSuite = "CloudSettingsPayload.target.\(UUID().uuidString)"
@@ -1003,10 +980,10 @@ final class WebViewModelTests: XCTestCase {
         let model = WebViewModel()
 
         model.setPageZoom(0.01)
-        XCTAssertEqual(model.pageZoom, 0.5)
+        XCTAssertEqual(model.pageZoom, 0.30)
 
         model.increasePageZoom()
-        XCTAssertEqual(model.pageZoom, 0.55)
+        XCTAssertEqual(model.pageZoom, 0.35)
 
         model.setPageZoom(4)
         XCTAssertEqual(model.pageZoom, 2)

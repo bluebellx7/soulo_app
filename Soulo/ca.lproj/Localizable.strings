@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Mou cap avall";
 "browser_page_tools" = "Eines de la pàgina";
 "browser_open_page" = "Pàgina oberta";
-"keep_fullscreen_browsing" = "Mantingueu la navegació a pantalla completa";
-"keep_fullscreen_browsing_desc" = "Les cerques noves s'obren a pantalla completa; sortir manualment ho desactiva";
 "icloud_settings_sync" = "iCloud Sincronització de la configuració";
 "icloud_settings_sync_desc" = "Sincronitza l'aparença, la llar, la navegació, la privadesa i la configuració de la plataforma; exclou l'historial, la memòria cau, els inicis de sessió i les baixades";
 "settings_section_sync" = "Sincronització";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Fitxers";
 
 "library_books_tab" = "Llibres";
-"keep_page_above_toolbar" = "Eviteu la superposició";
-"keep_page_above_toolbar_desc" = "Manteniu els controls de la pàgina web a sobre de la barra d'eines.";
 "downloads_play_while_downloading" = "Reprodueix mentre es baixa";
 
 // Default browser

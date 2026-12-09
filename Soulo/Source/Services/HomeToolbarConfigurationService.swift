@@ -127,7 +127,7 @@ enum HomePageElement: String, CaseIterable, Identifiable {
         }
     }
 
-    var defaultVisibility: Bool { self != .bookmarks }
+    var defaultVisibility: Bool { self != .bookmarks && self != .recentSearches }
 }
 
 struct HomeToolbarLayout: Equatable {

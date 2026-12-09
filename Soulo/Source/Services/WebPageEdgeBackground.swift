@@ -473,3 +473,74 @@ enum WebPageFixedControlsRuntime {
     })();
     """#
 }
+
+enum WebPageViewportShellRuntime {
+    static let handler = "souloViewportShell"
+    static let script = #"""
+    (() => {
+      if (window !== top || !/^https?:$/.test(location.protocol)) return;
+      const selector = 'button,input,select,textarea,a[href],[role=button],[onclick]';
+      let inset = 0, width = 0, height = 0, timer = null, observer = null, observerTimeout = null;
+
+      function stopObserving() {
+        observer?.disconnect();
+        observer = null;
+        clearTimeout(observerTimeout);
+        observerTimeout = null;
+      }
+
+      function probe() {
+        timer = null;
+        if (!inset || document.hidden) return;
+        const viewport = window.visualViewport;
+        if (!viewport || viewport.width <= 0 || Math.abs(viewport.scale - 1) > 0.1) return;
+        const scale = viewport.width / width;
+        const clearBottom = viewport.offsetTop + (height - inset) * scale;
+        if (viewport.height < (height - inset) * scale * 0.7) return;
+        const bottom = viewport.offsetTop + height * scale;
+        const controls = document.querySelectorAll(selector);
+        const tail = Math.max(384, controls.length - 96);
+        for (let i = 0; i < controls.length; i = i === 383 ? tail : i + 1) {
+          const control = controls[i], rect = control.getBoundingClientRect();
+          if (rect.width < 1 || rect.height < 1 || rect.top >= bottom || rect.bottom <= clearBottom + 2 ||
+              rect.right <= viewport.offsetLeft || rect.left >= viewport.offsetLeft + viewport.width) continue;
+          for (let box = control; box && box !== document.body; box = box.parentElement) {
+            const style = getComputedStyle(box);
+            if (style.visibility !== 'visible' || Number(style.opacity) === 0) break;
+            if (style.position === 'fixed') {
+              webkit.messageHandlers.souloViewportShell.postMessage({ url: location.href });
+              return;
+            }
+          }
+        }
+      }
+
+      function schedule() {
+        if (inset && !document.hidden && timer === null) timer = setTimeout(probe, 70);
+      }
+
+      function setViewport(nextInset, nextWidth, nextHeight) {
+        const wasActive = inset > 0;
+        inset = nextWidth > 0 && nextHeight > nextInset ? nextInset : 0;
+        width = nextWidth;
+        height = nextHeight;
+        if (!inset) {
+          clearTimeout(timer);
+          timer = null;
+          stopObserving();
+        } else if (!wasActive && document.documentElement) {
+          observer = new MutationObserver(schedule);
+          observer.observe(document.documentElement, { subtree: true, childList: true });
+          observerTimeout = setTimeout(stopObserving, 4000);
+        }
+        schedule();
+      }
+
+      for (const event of ['DOMContentLoaded', 'load', 'pageshow', 'resize', 'visibilitychange', 'pointerup']) {
+        addEventListener(event, schedule, { passive: true });
+      }
+      visualViewport?.addEventListener('resize', schedule, { passive: true });
+      globalThis.__souloViewportShell = { setViewport };
+    })();
+    """#
+}

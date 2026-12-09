@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Mover para baixo";
 "browser_page_tools" = "Ferramentas da página";
 "browser_open_page" = "Abrir página";
-"keep_fullscreen_browsing" = "Manter tela cheia";
-"keep_fullscreen_browsing_desc" = "Novas buscas abrem em tela cheia; sair manualmente desativa esta opção";
 "icloud_settings_sync" = "Sincronizar ajustes no iCloud";
 "icloud_settings_sync_desc" = "Sincroniza aparência, início, navegação, privacidade e plataformas; não inclui histórico, cache, logins e downloads";
 "settings_section_sync" = "Sincronização";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Arquivos";
 
 "library_books_tab" = "Livros";
-"keep_page_above_toolbar" = "Evite sobreposição";
-"keep_page_above_toolbar_desc" = "Mantenha os controles da página da web acima da barra de ferramentas.";
 "downloads_play_while_downloading" = "Reproduzir durante o download";
 
 // Default browser

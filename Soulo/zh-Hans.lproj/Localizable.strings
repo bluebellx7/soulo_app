@@ -582,8 +582,6 @@
 "accessibility_move_down" = "向下移动";
 "browser_page_tools" = "网页工具";
 "browser_open_page" = "打开网页";
-"keep_fullscreen_browsing" = "保持全屏浏览";
-"keep_fullscreen_browsing_desc" = "新搜索自动进入全屏；手动退出后自动关闭此设置";
 "icloud_settings_sync" = "iCloud 设置同步";
 "icloud_settings_sync_desc" = "同步外观、首页、浏览、隐私和平台设置；不含历史、缓存、登录数据和下载文件";
 "settings_section_sync" = "同步";
@@ -864,8 +862,6 @@
 "library_files_tab" = "文件";
 
 "library_books_tab" = "书库";
-"keep_page_above_toolbar" = "避免工具栏遮挡";
-"keep_page_above_toolbar_desc" = "让网页控件显示在工具栏上方。";
 "downloads_play_while_downloading" = "边播边下";
 
 // Default browser

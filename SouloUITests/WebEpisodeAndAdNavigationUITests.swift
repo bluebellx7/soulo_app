@@ -114,6 +114,71 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "website-native-player-not-replaced"; shot.lifetime = .keepAlways; add(shot)
     }
 
+    @MainActor func testAutomaticTakeoverKeepsWebsiteFullscreenWhenItsMediaNeedsPageCredentials() async throws {
+        continueAfterFailure = false
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4"))
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <video id="clip" playsinline controls muted loop style="width:100%;height:260px"></video>
+        <button id="start" disabled>Start website video</button>
+        <button id="enter" disabled>Website fullscreen</button>
+        <p id="status"></p>
+        <script>
+          const video = document.getElementById('clip'), enter = document.getElementById('enter');
+          const start = document.getElementById('start');
+          let playedInFullscreen = false;
+          window.player_config = {url: '/clip.mp4'};
+          start.onclick = () => video.play();
+          video.addEventListener('playing', () => { enter.disabled = false; });
+          video.addEventListener('timeupdate', () => {
+            if (video.webkitDisplayingFullscreen && video.currentTime > 0.25) playedInFullscreen = true;
+          });
+          video.addEventListener('webkitendfullscreen', () => {
+            if (playedInFullscreen) document.getElementById('status').textContent = 'Website video played in fullscreen';
+          });
+          enter.onclick = () => { video.play(); video.webkitEnterFullscreen(); };
+          fetch('/clip.mp4', {headers: {'X-Playback-Ticket': 'page'}})
+            .then(response => response.blob()).then(data => {
+              video.src = URL.createObjectURL(data);
+              start.disabled = false;
+            });
+        </script>
+        """
+        let requiresPageTicket: @Sendable (DownloadPlaybackHTTPFixture.ReceivedRequest) -> Bool = {
+            $0.path == "/clip.mp4" && $0.headers["x-playback-ticket"] != "page"
+        }
+        let server = try DownloadPlaybackHTTPFixture(files: ["/page.html": Data(html.utf8), "/clip.mp4": Data(contentsOf: clip)],
+            errorResponse: { requiresPageTicket($0) ? 403 : nil })
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop(); XCUIDevice.shared.orientation = .portrait }
+        let app = launch(player: "soulo", tools: false, takeover: true)
+        defer { app.terminate() }
+        try open(root.appendingPathComponent("page.html"), app: app)
+        let start = app.webViews.buttons["Start website video"].firstMatch
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            start.exists && start.isEnabled
+        }, object: nil)], timeout: 15)
+        start.tap()
+        let entry = app.webViews.buttons["Website fullscreen"].firstMatch
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            entry.exists && entry.isEnabled
+        }, object: nil)], timeout: 15)
+        entry.tap()
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            server.receivedRequests.contains(where: requiresPageTicket)
+        }, object: nil)], timeout: 10)
+        let souloPlayer = app.otherElements["media.mkv.fullscreen.player"]
+        XCTAssertFalse(souloPlayer.waitForExistence(timeout: 4))
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "完成", "Close", "关闭"])).firstMatch
+        if !close.isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap() }
+        XCTAssertTrue(close.waitForExistence(timeout: 4), app.debugDescription)
+        let closeFrame = close.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: closeFrame.midX, dy: closeFrame.midY)).tap()
+        XCTAssertTrue(app.webViews.staticTexts["Website video played in fullscreen"].waitForExistence(timeout: 8),
+                      app.debugDescription)
+    }
+
     @MainActor func testWebToolsKeepPortraitVideoFullscreenInPortrait() async throws {
         try await checkWebToolsFullscreenAndReturn(portrait: true)
     }

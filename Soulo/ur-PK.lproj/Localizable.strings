@@ -574,8 +574,6 @@
 "accessibility_move_down" = "نیچے کی طرف بڑھیں۔";
 "browser_page_tools" = "صفحہ کے اوزار";
 "browser_open_page" = "صفحہ کھولیں۔";
-"keep_fullscreen_browsing" = "فل سکرین براؤزنگ رکھیں";
-"keep_fullscreen_browsing_desc" = "نئی تلاشیں پوری اسکرین میں کھلتی ہیں۔ دستی طور پر باہر نکلنا اسے بند کر دیتا ہے۔";
 "icloud_settings_sync" = "iCloud ترتیبات کی مطابقت پذیری۔";
 "icloud_settings_sync_desc" = "مطابقت پذیری ظاہری شکل، گھر، براؤزنگ، رازداری، اور پلیٹ فارم کی ترتیبات؛ تاریخ، کیشے، سائن انز اور ڈاؤن لوڈز کو شامل نہیں کرتا ہے۔";
 "settings_section_sync" = "مطابقت پذیری";
@@ -866,8 +864,6 @@
 "library_files_tab" = "فائلیں";
 
 "library_books_tab" = "کتابیں";
-"keep_page_above_toolbar" = "اوورلیپ سے بچیں۔";
-"keep_page_above_toolbar_desc" = "ویب پیج کنٹرولز کو ٹول بار کے اوپر رکھیں۔";
 "downloads_play_while_downloading" = "ڈاؤن لوڈ کے دوران چلائیں";
 
 // Default browser

@@ -669,8 +669,6 @@
 "accessibility_move_down" = "Move down";
 "browser_page_tools" = "Page Tools";
 "browser_open_page" = "Open Page";
-"keep_fullscreen_browsing" = "Keep Full-Screen Browsing";
-"keep_fullscreen_browsing_desc" = "New searches open in full screen; manually exiting turns this off";
 "icloud_settings_sync" = "iCloud Settings Sync";
 "icloud_settings_sync_desc" = "Sync appearance, home, browsing, privacy, and platform settings; excludes history, cache, sign-ins, and downloads";
 "settings_section_sync" = "Sync";
@@ -955,8 +953,6 @@
 "library_files_tab" = "Files";
 
 "library_books_tab" = "Books";
-"keep_page_above_toolbar" = "Avoid Overlap";
-"keep_page_above_toolbar_desc" = "Keep webpage controls above the toolbar.";
 "downloads_play_while_downloading" = "Play while downloading";
 
 // Default browser

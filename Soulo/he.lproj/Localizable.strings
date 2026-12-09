@@ -574,8 +574,6 @@
 "accessibility_move_down" = "לזוז למטה";
 "browser_page_tools" = "כלי עמוד";
 "browser_open_page" = "פתח עמוד";
-"keep_fullscreen_browsing" = "המשך לגלוש במסך מלא";
-"keep_fullscreen_browsing_desc" = "חיפושים חדשים נפתחים במסך מלא; יציאה ידנית מכבה את זה";
 "icloud_settings_sync" = "iCloud סנכרון הגדרות";
 "icloud_settings_sync_desc" = "סנכרון הגדרות מראה, בית, גלישה, פרטיות ופלטפורמה; לא כולל היסטוריה, מטמון, כניסות והורדות";
 "settings_section_sync" = "סנכרון";
@@ -866,8 +864,6 @@
 "library_files_tab" = "קבצים";
 
 "library_books_tab" = "ספרים";
-"keep_page_above_toolbar" = "הימנע מחפיפה";
-"keep_page_above_toolbar_desc" = "שמור את פקדי דפי האינטרנט מעל סרגל הכלים.";
 "downloads_play_while_downloading" = "ניגון בזמן ההורדה";
 
 // Default browser

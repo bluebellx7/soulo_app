@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Mozgás lefelé";
 "browser_page_tools" = "Oldal Eszközök";
 "browser_open_page" = "Nyissa meg az oldalt";
-"keep_fullscreen_browsing" = "Folytassa a teljes képernyős böngészést";
-"keep_fullscreen_browsing_desc" = "Az új keresések teljes képernyőn nyílnak meg; a manuális kilépés kikapcsolja ezt";
 "icloud_settings_sync" = "iCloud Beállítások szinkronizálása";
 "icloud_settings_sync_desc" = "Szinkronizálja a megjelenést, az otthoni, böngészési, adatvédelmi és platformbeállításokat; nem tartalmazza az előzményeket, a gyorsítótárat, a bejelentkezéseket és a letöltéseket";
 "settings_section_sync" = "Szinkronizálás";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Fájlok";
 
 "library_books_tab" = "Könyvek";
-"keep_page_above_toolbar" = "Kerülje az átfedést";
-"keep_page_above_toolbar_desc" = "Tartsa a weboldal vezérlőit az eszköztár felett.";
 "downloads_play_while_downloading" = "Lejátszás letöltés közben";
 
 // Default browser

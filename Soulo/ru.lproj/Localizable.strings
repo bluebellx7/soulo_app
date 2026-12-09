@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Двигаться вниз";
 "browser_page_tools" = "Инструменты страницы";
 "browser_open_page" = "Открыть страницу";
-"keep_fullscreen_browsing" = "Сохранять полноэкранный режим";
-"keep_fullscreen_browsing_desc" = "Новые поиски открываются на весь экран; ручной выход отключает эту настройку";
 "icloud_settings_sync" = "Синхронизация настроек iCloud";
 "icloud_settings_sync_desc" = "Синхронизирует оформление, главную, браузер, конфиденциальность и платформы; без истории, кэша, входов и загрузок";
 "settings_section_sync" = "Синхронизация";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Файлы";
 
 "library_books_tab" = "Книги";
-"keep_page_above_toolbar" = "Без перекрытия";
-"keep_page_above_toolbar_desc" = "Держите элементы управления веб-страницей над панелью инструментов.";
 "downloads_play_while_downloading" = "Смотреть во время загрузки";
 
 // Default browser

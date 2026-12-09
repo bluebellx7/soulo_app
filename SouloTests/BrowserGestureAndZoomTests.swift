@@ -42,7 +42,8 @@ final class BrowserGestureAndZoomTests: XCTestCase {
         store.set(.infinity, for: url())
         XCTAssertTrue(store.sites.isEmpty)
         store.set(99, for: url()); XCTAssertEqual(store.zoom(for: url()), 2)
-        store.set(-99, for: url()); XCTAssertEqual(store.zoom(for: url()), 0.5)
+        store.set(-99, for: url())
+        XCTAssertEqual(WebsiteZoomStore(defaults: defaults).zoom(for: url()), 0.3)
     }
 
     func testDisabledZoomKeepsOverridesAndResetAllRemovesThem() {

@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Przesuń w dół";
 "browser_page_tools" = "Narzędzia strony";
 "browser_open_page" = "Otwórz stronę";
-"keep_fullscreen_browsing" = "Kontynuuj przeglądanie na pełnym ekranie";
-"keep_fullscreen_browsing_desc" = "Nowe wyszukiwania otwierają się na pełnym ekranie; ręczne wyjście wyłącza tę opcję";
 "icloud_settings_sync" = "iCloud Synchronizacja ustawień";
 "icloud_settings_sync_desc" = "Synchronizuj ustawienia wyglądu, domu, przeglądania, prywatności i platformy; nie obejmuje historii, pamięci podręcznej, logowań i pobrań";
 "settings_section_sync" = "Synchronizuj";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Pliki";
 
 "library_books_tab" = "Książki";
-"keep_page_above_toolbar" = "Unikaj nakładania się";
-"keep_page_above_toolbar_desc" = "Trzymaj elementy sterujące strony internetowej nad paskiem narzędzi.";
 "downloads_play_while_downloading" = "Odtwarzaj podczas pobierania";
 
 // Default browser

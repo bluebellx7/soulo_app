@@ -28,7 +28,6 @@ enum SiteAdBlockTogglePolicy {
 
 struct SiteInformationPopoverView: View {
     @ObservedObject var webViewModel: WebViewModel
-    var onSetDesktopMode: (Bool) -> Void
     @State private var showUserAgent = false
     @ObservedObject private var privacyService = PrivacyProtectionService.shared
     @ObservedObject private var manualAds = ManualAdBlockService.shared
@@ -181,7 +180,7 @@ struct SiteInformationPopoverView: View {
             }
         }
         .sheet(isPresented: $showUserAgent) {
-            BrowserIdentityView(viewModel: webViewModel, onSetDesktopMode: onSetDesktopMode)
+            BrowserIdentityView(viewModel: webViewModel)
         }
         .sheet(isPresented: $showCertificate) {
             SiteCertificateView(host: host, certificates: certificates)
@@ -232,7 +231,7 @@ struct SiteInformationPopoverView: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ToolText.text("browser_identity")).font(.subheadline.weight(.semibold))
-                    Text(webViewModel.userAgentOverride == nil
+                    Text(webViewModel.browserIdentity.mode != .custom
                          ? LanguageManager.shared.localizedString(webViewModel.isDesktopModeEnabled ? "desktop_mode" : "mobile_mode")
                          : ToolText.text("custom_identity"))
                         .font(.caption2).foregroundStyle(.secondary)
@@ -253,7 +252,7 @@ struct SiteInformationPopoverView: View {
             Button { webViewModel.decreasePageZoom() } label: {
                 Image(systemName: "minus").frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .disabled(webViewModel.pageZoom <= 0.5)
+            .disabled(webViewModel.pageZoom <= WebsiteZoomStore.supportedRange.lowerBound)
             .accessibilityLabel(LanguageManager.shared.localizedString("web_zoom_out"))
             .accessibilityIdentifier("site.zoom-out")
 
@@ -271,7 +270,7 @@ struct SiteInformationPopoverView: View {
             Button { webViewModel.increasePageZoom() } label: {
                 Image(systemName: "plus").frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .disabled(webViewModel.pageZoom >= 2)
+            .disabled(webViewModel.pageZoom >= WebsiteZoomStore.supportedRange.upperBound)
             .accessibilityLabel(LanguageManager.shared.localizedString("web_zoom_in"))
             .accessibilityIdentifier("site.zoom-in")
         }
@@ -702,9 +701,8 @@ struct SitePrivacyPanelView: View {
 
 private struct BrowserIdentityView: View {
     @ObservedObject var viewModel: WebViewModel
-    let onSetDesktopMode: (Bool) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var mode = "automatic"
+    @State private var mode: BrowserIdentity.Mode = .automatic
     @State private var custom = ""
 
     var body: some View {
@@ -712,20 +710,20 @@ private struct BrowserIdentityView: View {
             Form {
                 Section {
                     Picker(ToolText.text("browser_identity"), selection: $mode) {
-                        Text(ToolText.text("default_identity")).tag("automatic")
-                        Text("iPhone · Safari").tag("mobile")
-                        Text("Mac · Safari").tag("desktop")
-                        Text(ToolText.text("custom_identity")).tag("custom")
+                        Text(ToolText.text("default_identity")).tag(BrowserIdentity.Mode.automatic)
+                        Text("iPhone · Safari").tag(BrowserIdentity.Mode.mobile)
+                        Text("Mac · Safari").tag(BrowserIdentity.Mode.desktop)
+                        Text(ToolText.text("custom_identity")).tag(BrowserIdentity.Mode.custom)
                     }.pickerStyle(.inline)
                 } footer: { Text(ToolText.text("identity_hint")) }
-                if mode == "custom" {
+                if mode == .custom {
                     Section {
                         TextEditor(text: $custom).font(.body.monospaced()).frame(minHeight: 120)
                             .autocorrectionDisabled().textInputAutocapitalization(.never)
                     } header: { Text("User-Agent") } footer: { Text(ToolText.text("identity_validation")) }
                 }
                 Section(ToolText.text("current_identity")) {
-                    Text(viewModel.webView?.customUserAgent ?? "").font(.caption.monospaced()).textSelection(.enabled)
+                    Text(viewModel.effectiveUserAgent).font(.caption.monospaced()).textSelection(.enabled)
                 }
             }
             .navigationTitle(ToolText.text("browser_identity")).navigationBarTitleDisplayMode(.inline)
@@ -733,16 +731,16 @@ private struct BrowserIdentityView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(ToolText.text("cancel")) { dismiss() } }
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button(ToolText.text("done")) {
-                        guard viewModel.setUserAgentOverride(mode == "custom" ? custom : nil) else { return }
-                        if mode == "mobile" || mode == "desktop" { onSetDesktopMode(mode == "desktop") }
-                        viewModel.retryCurrentPage()
+                        let before = viewModel.browserIdentity
+                        guard viewModel.setBrowserIdentity(BrowserIdentity(mode: mode, userAgent: custom)) else { return }
+                        if viewModel.browserIdentity != before { viewModel.retryCurrentPage() }
                         dismiss()
-                    }.disabled(mode == "custom" && !WebViewModel.isValidUserAgent(custom))
+                    }.disabled(mode == .custom && !WebViewModel.isValidUserAgent(custom))
                 }
             }
             .onAppear {
-                custom = viewModel.userAgentOverride ?? viewModel.webView?.customUserAgent ?? ""
-                mode = viewModel.userAgentOverride == nil ? "automatic" : "custom"
+                custom = viewModel.effectiveUserAgent
+                mode = viewModel.browserIdentity.mode
             }
         }
     }

@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Pindah ke bawah";
 "browser_page_tools" = "Alat Halaman";
 "browser_open_page" = "Buka Halaman";
-"keep_fullscreen_browsing" = "Pertahankan Penjelajahan Layar Penuh";
-"keep_fullscreen_browsing_desc" = "Pencarian baru terbuka dalam layar penuh; keluar secara manual akan mematikannya";
 "icloud_settings_sync" = "iCloud Pengaturan Sinkronisasi";
 "icloud_settings_sync_desc" = "Sinkronkan tampilan, beranda, penelusuran, privasi, dan pengaturan platform; tidak termasuk riwayat, cache, proses masuk, dan unduhan";
 "settings_section_sync" = "Sinkronisasi";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Berkas";
 
 "library_books_tab" = "Buku";
-"keep_page_above_toolbar" = "Hindari Tumpang Tindih";
-"keep_page_above_toolbar_desc" = "Pertahankan kontrol halaman web di atas toolbar.";
 "downloads_play_while_downloading" = "Putar sambil mengunduh";
 
 // Default browser

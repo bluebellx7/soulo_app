@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Deplasați-vă în jos";
 "browser_page_tools" = "Instrumente de pagină";
 "browser_open_page" = "Deschide pagina";
-"keep_fullscreen_browsing" = "Păstrați navigarea pe ecran complet";
-"keep_fullscreen_browsing_desc" = "Căutări noi se deschid pe ecran complet; ieșirea manuală o dezactivează";
 "icloud_settings_sync" = "iCloud Sincronizare setări";
 "icloud_settings_sync_desc" = "Sincronizați aspectul, acasă, navigarea, confidențialitatea și setările platformei; exclude istoricul, memoria cache, conectările și descărcările";
 "settings_section_sync" = "Sincronizare";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Fișiere";
 
 "library_books_tab" = "Cărți";
-"keep_page_above_toolbar" = "Evitați suprapunerea";
-"keep_page_above_toolbar_desc" = "Păstrați comenzile paginii web deasupra barei de instrumente.";
 "downloads_play_while_downloading" = "Redă în timpul descărcării";
 
 // Default browser

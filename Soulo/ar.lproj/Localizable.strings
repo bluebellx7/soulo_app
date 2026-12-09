@@ -549,8 +549,6 @@
 "tab_limit_message" = "يمكنك الاحتفاظ بما يصل إلى 20 علامة تبويب. أغلق واحدة قبل فتح علامة جديدة.";
 "browser_page_tools" = "أدوات الصفحة";
 "browser_open_page" = "فتح الصفحة";
-"keep_fullscreen_browsing" = "إبقاء التصفح بملء الشاشة";
-"keep_fullscreen_browsing_desc" = "تُفتح عمليات البحث الجديدة بملء الشاشة؛ ويؤدي الخروج يدويًا إلى إيقاف هذا الخيار";
 "icloud_settings_sync" = "مزامنة إعدادات iCloud";
 "icloud_settings_sync_desc" = "مزامنة المظهر والرئيسية والتصفح والخصوصية والمنصات؛ دون السجل وذاكرة التخزين وتسجيلات الدخول والتنزيلات";
 "settings_section_sync" = "المزامنة";
@@ -613,8 +611,6 @@
 "library_files_tab" = "الملفات";
 
 "library_books_tab" = "الكتب";
-"keep_page_above_toolbar" = "تجنب التداخل";
-"keep_page_above_toolbar_desc" = "احتفظ بعناصر التحكم في صفحة الويب أعلى شريط الأدوات.";
 "downloads_play_while_downloading" = "تشغيل أثناء التنزيل";
 "settings_backups" = "نسخ الإعدادات الاحتياطية";
 "settings_backup_restore_message" = "ستؤدي الاستعادة إلى إيقاف مزامنة iCloud وحفظ نسخة احتياطية من إعداداتك الحالية أولاً.";

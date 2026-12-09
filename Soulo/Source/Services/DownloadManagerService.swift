@@ -146,6 +146,7 @@ final class DownloadManagerService: ObservableObject {
     @Published private(set) var hasUnreadableHistory = false
     @Published private(set) var foregroundRequiredDownloadIDs: Set<UUID> = []
     @Published private(set) var finalizingHLSDownloadIDs: Set<UUID> = []
+    let didBeginDownload = PassthroughSubject<BrowserDownloadItem, Never>()
     let didFinishDownload = PassthroughSubject<BrowserDownloadItem, Never>()
 
     // The browser chrome receives a coalesced sample independently of the full
@@ -244,6 +245,7 @@ final class DownloadManagerService: ObservableObject {
             originatingPageURL: page
         )
         downloads.insert(item, at: 0)
+        didBeginDownload.send(item)
         save()
         return (item, destination)
     }

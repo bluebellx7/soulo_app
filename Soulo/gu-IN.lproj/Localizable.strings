@@ -574,8 +574,6 @@
 "accessibility_move_down" = "નીચે ખસેડો";
 "browser_page_tools" = "પૃષ્ઠ સાધનો";
 "browser_open_page" = "પેજ ખોલો";
-"keep_fullscreen_browsing" = "પૂર્ણ-સ્ક્રીન બ્રાઉઝિંગ રાખો";
-"keep_fullscreen_browsing_desc" = "નવી શોધો પૂર્ણ સ્ક્રીનમાં ખુલે છે; મેન્યુઅલી બહાર નીકળવું આને બંધ કરે છે";
 "icloud_settings_sync" = "iCloud સેટિંગ્સ સમન્વયન";
 "icloud_settings_sync_desc" = "સિંક દેખાવ, ઘર, બ્રાઉઝિંગ, ગોપનીયતા અને પ્લેટફોર્મ સેટિંગ્સ; ઇતિહાસ, કેશ, સાઇન-ઇન્સ અને ડાઉનલોડ્સનો સમાવેશ થતો નથી";
 "settings_section_sync" = "સમન્વય";
@@ -866,8 +864,6 @@
 "library_files_tab" = "ફાઇલો";
 
 "library_books_tab" = "પુસ્તકો";
-"keep_page_above_toolbar" = "ઓવરલેપ ટાળો";
-"keep_page_above_toolbar_desc" = "વેબપેજ નિયંત્રણોને ટૂલબારની ઉપર રાખો.";
 "downloads_play_while_downloading" = "ડાઉનલોડ દરમિયાન ચલાવો";
 
 // Default browser

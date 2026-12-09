@@ -593,8 +593,10 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         audioURL: URL,
         preferredFilename: String?,
         pageURL: URL?,
-        webView: WKWebView
+        webView: WKWebView,
+        originatingPageURL: URL? = nil
     ) async throws -> URL {
+        let origin = originatingPageURL ?? WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL
         let filename = Self.videoFilename(
             preferredFilename ?? resource.suggestedFilename,
             fallback: resource.title
@@ -604,7 +606,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         let manager = DownloadManagerService.shared
         let (item, _) = manager.beginDownload(
             suggestedFilename: filename, sourceURL: resource.url, transport: .separated,
-            originatingPageURL: WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL,
+            originatingPageURL: origin,
             startedInPrivateBrowsing: !webView.configuration.websiteDataStore.isPersistent
         )
         do {
@@ -628,8 +630,10 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         preferredFilename: String?,
         pageURL: URL?,
         webView: WKWebView,
+        originatingPageURL: URL? = nil,
         transferURL: URL? = nil
     ) async throws -> URL {
+        let origin = originatingPageURL ?? WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL
         guard resource.kind == .video, resource.delivery == .hls else {
             throw StreamingMediaDownloadError.unavailable
         }
@@ -645,7 +649,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             let replacement = WebMediaResource(kind: resource.kind, url: transferURL, title: resource.title,
                 posterURL: resource.posterURL, delivery: .hls, sourcePageURL: resource.sourcePageURL)
             return try await AuthenticatedHLSDownloadService.shared.download(resource: replacement, preferredName: filename,
-                pageURL: pageURL, webView: webView, sourceURL: resource.url)
+                pageURL: pageURL, webView: webView, sourceURL: resource.url, originatingPageURL: origin)
         }
         let options = await WebResourceMediaService.networkAssetOptions(for: resource, webView: webView)
         let scopedUserAgent = options[AVURLAssetHTTPUserAgentKey] as? String
@@ -653,7 +657,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         if prefersSegments || (options[AVURLAssetHTTPCookiesKey] as? [HTTPCookie])?.isEmpty == false
             || scopedUserAgent.map({ $0 != AppConstants.mobileWebViewUserAgent }) == true {
             return try await AuthenticatedHLSDownloadService.shared.download(resource: resource, preferredName: filename,
-                pageURL: pageURL, webView: webView)
+                pageURL: pageURL, webView: webView, originatingPageURL: origin)
         }
         guard manager.activeDownload(for: resource.url) == nil else {
             throw StreamingMediaDownloadError.alreadyInProgress
@@ -663,7 +667,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             sourceURL: resource.url,
             transport: .hls,
             hlsUsesPersistentCookies: webView.configuration.websiteDataStore.isPersistent,
-            originatingPageURL: WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL,
+            originatingPageURL: origin,
             startedInPrivateBrowsing: !webView.configuration.websiteDataStore.isPersistent
         )
         let asset = AVURLAsset(url: resource.url, options: options)

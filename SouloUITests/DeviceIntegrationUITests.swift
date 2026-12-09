@@ -356,8 +356,8 @@ final class DeviceIntegrationUITests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "YES",
             "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
-            "-keep_fullscreen_browsing", "NO", "-wallpaper_source", "gradient", "-privacy_https_upgrade_enabled", "NO",
-            "-keep_page_above_toolbar", "NO", "-extend_page_background", "NO"]
+            "-wallpaper_source", "gradient", "-privacy_https_upgrade_enabled", "NO",
+            "-keep_page_above_toolbar", "YES", "-extend_page_background", "NO"]
         app.launch()
         defer { app.terminate() }
         var route = URLComponents(string: "soulo://open")!
@@ -522,8 +522,7 @@ final class DeviceIntegrationUITests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "YES",
             "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
-            "-keep_fullscreen_browsing", "NO", "-wallpaper_source", "gradient", "-ad_block_enabled", "NO",
-            "-keep_page_above_toolbar", "NO", "-extend_page_background", "NO"]
+            "-wallpaper_source", "gradient", "-ad_block_enabled", "NO", "-extend_page_background", "NO"]
         app.launch()
         defer { app.terminate() }
 
@@ -558,7 +557,7 @@ final class DeviceIntegrationUITests: XCTestCase {
         defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-icloud_sync_enabled", "NO",
-            "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO",
+            "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "YES",
             "-privacy_https_upgrade_enabled", "NO", "-browser_more_menu_actions",
             "(home,reload,back,forward,fullscreen,desktopMode,darkMode,tabs,share,copyLink,bookmark,library)"]
         app.launch()
@@ -589,9 +588,7 @@ final class DeviceIntegrationUITests: XCTestCase {
         handle.tap()
         XCTAssertTrue(library.waitForExistence(timeout: 5))
         XCTAssertEqual(fullscreen.label, "Exit Full Screen")
-        let panel = app.descendants(matching: .any)["soulo.toolbar-panel"].firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 5))
-        XCTAssertLessThan(panel.frame.maxY, handleFrame.midY)
+        XCTAssertLessThan(library.frame.maxY, handleFrame.midY)
         let menuScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         menuScreenshot.name = "fullscreen-more-menu"
         menuScreenshot.lifetime = .keepAlways

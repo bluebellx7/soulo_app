@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 import WebKit
@@ -737,6 +738,9 @@ struct WebViewRepresentable: UIViewRepresentable {
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloPageReady")
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloNestedPageScroll")
         contentController.add(coordinator, contentWorld: WebPageEdgeRuntime.world, name: WebPageEdgeRuntime.handler)
+        if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone {
+            contentController.add(coordinator, contentWorld: WebPageEdgeRuntime.world, name: WebPageViewportShellRuntime.handler)
+        }
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloMediaFrame")
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloVideoAwake")
         contentController.add(coordinator, contentWorld: BrowserNavigationGesture.world, name: BrowserNavigationGesture.handler)
@@ -760,6 +764,9 @@ struct WebViewRepresentable: UIViewRepresentable {
         if UIDevice.current.userInterfaceIdiom == .pad {
             contentController.addUserScript(WKUserScript(source: WebPageFixedControlsRuntime.script,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
+        } else if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone {
+            contentController.addUserScript(WKUserScript(source: WebPageViewportShellRuntime.script,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
         }
         if #available(iOS 18.4, *), !isIncognito,
            let script = NativeWebExtensionRuntime.shared.externalMessagingCompatibilityScript {
@@ -776,6 +783,8 @@ struct WebViewRepresentable: UIViewRepresentable {
         contentController.addUserScript(WKUserScript(source: WebViewScripts.pageContentReady,
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         contentController.addUserScript(WKUserScript(source: WebViewScripts.nestedPageScroll,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        contentController.addUserScript(WKUserScript(source: WebViewScripts.desktopViewport,
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         contentController.addUserScript(WKUserScript(source: WebViewScripts.bingAppPromptSuppression,
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
@@ -960,9 +969,10 @@ struct WebViewRepresentable: UIViewRepresentable {
             accessibleWebView.onViewportSizeChange = { [weak model = viewModel, weak webView, weak coordinator] _ in
                 guard let webView else { return }
                 model?.webViewViewportDidChange(webView)
+                model?.applyDesktopViewport(to: webView)
                 coordinator?.synchronizePageEndInset(on: webView.scrollView)
                 coordinator?.synchronizePageEdges(on: webView)
-                coordinator?.reapplyFixedControlInset(on: webView)
+                coordinator?.reapplyToolbarInsets(on: webView)
             }
         }
 
@@ -1098,7 +1108,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
         }
         coordinator.pageEndScrollInset = pageEndScrollInset
-        coordinator.obscuredBottomInset = obscuredBottomInset
+        coordinator.updateObscuredBottomInset(obscuredBottomInset, on: webView)
         coordinator.synchronizePageEndInset(on: webView.scrollView)
         coordinator.updateFixedControlInset(fixedControlBottomInset, on: webView)
     }
@@ -1280,6 +1290,9 @@ struct WebViewRepresentable: UIViewRepresentable {
         controller.removeScriptMessageHandler(forName: "souloPageReady", contentWorld: .defaultClient)
         controller.removeScriptMessageHandler(forName: "souloNestedPageScroll", contentWorld: .defaultClient)
         controller.removeScriptMessageHandler(forName: WebPageEdgeRuntime.handler, contentWorld: WebPageEdgeRuntime.world)
+        if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone {
+            controller.removeScriptMessageHandler(forName: WebPageViewportShellRuntime.handler, contentWorld: WebPageEdgeRuntime.world)
+        }
         controller.removeScriptMessageHandler(forName: "souloMediaFrame", contentWorld: .defaultClient)
         controller.removeScriptMessageHandler(forName: "souloVideoAwake", contentWorld: .defaultClient)
         controller.removeScriptMessageHandler(forName: "souloContextResource", contentWorld: .defaultClient)
@@ -1427,6 +1440,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         private var downloadIDs: [ObjectIdentifier: UUID] = [:]
+        private var downloadSourcePages: [ObjectIdentifier: URL] = [:]
         private var activeDownloads: [ObjectIdentifier: WKDownload] = [:]
         private var activeDownloadNames: [ObjectIdentifier: String] = [:]
         private var backgroundDownloadNames: [UUID: String] = [:]
@@ -1806,6 +1820,14 @@ struct WebViewRepresentable: UIViewRepresentable {
                 guard message.frameInfo.isMainFrame, message.world == WebPageEdgeRuntime.world,
                       let web = message.webView, web === viewModel.webView, provisionalNavigation == nil else { return }
                 pageEdgeSampler.schedule(on: web, model: viewModel)
+                return
+            }
+            if message.name == WebPageViewportShellRuntime.handler {
+                guard message.frameInfo.isMainFrame, message.world == WebPageEdgeRuntime.world,
+                      let web = message.webView, web === viewModel.webView, provisionalNavigation == nil,
+                      let url = body["url"] as? String, web.url?.absoluteString == url,
+                      obscuredBottomInset > 0, !viewModel.hasObscuredFixedControls else { return }
+                viewModel.hasObscuredFixedControls = true
                 return
             }
             if message.name == "souloPageReady" {
@@ -2268,8 +2290,11 @@ struct WebViewRepresentable: UIViewRepresentable {
                 replyHandler(nil, "Invalid download message")
                 return
             }
+            let originatingPage = message.frameInfo.isMainFrame
+                ? WebVideoHistoryEntry.webURL(message.frameInfo.requestURL) ?? message.webView.flatMap { downloadSourcePage(in: $0) }
+                : message.webView.flatMap { downloadSourcePage(in: $0) }
             Task { @MainActor [weak self] in
-                self?.handlePageDownloadMessage(body, replyHandler: replyHandler)
+                self?.handlePageDownloadMessage(body, originatingPage: originatingPage, replyHandler: replyHandler)
             }
         }
 
@@ -2590,6 +2615,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         @MainActor
         private func handlePageDownloadMessage(
             _ body: [String: Any],
+            originatingPage: URL?,
             replyHandler: @escaping (Any?, String?) -> Void
         ) {
             let type = body["type"] as? String ?? ""
@@ -2612,7 +2638,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 let (item, fileURL) = manager.beginDownload(
                     suggestedFilename: filename,
                     sourceURL: sourceURL,
-                    originatingPageURL: viewModel.currentURL,
+                    originatingPageURL: originatingPage,
                     startedInPrivateBrowsing: viewModel.webView.map { !$0.configuration.websiteDataStore.isPersistent }
                 )
                 guard FileManager.default.createFile(atPath: fileURL.path, contents: nil) else {
@@ -2765,7 +2791,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         // MARK: KVO
 
         fileprivate var pageEndScrollInset: CGFloat = 0
-        fileprivate var obscuredBottomInset: CGFloat = 0
+        private var obscuredBottomInset: CGFloat = 0
         private var fixedControlBottomInset: CGFloat = 0
 
         fileprivate func updateFixedControlInset(_ inset: CGFloat, on web: WKWebView) {
@@ -2781,8 +2807,23 @@ struct WebViewRepresentable: UIViewRepresentable {
             )
         }
 
-        fileprivate func reapplyFixedControlInset(on web: WKWebView) {
+        fileprivate func updateObscuredBottomInset(_ inset: CGFloat, on web: WKWebView) {
+            guard obscuredBottomInset != inset else { return }
+            obscuredBottomInset = inset
+            applyViewportShellInset(on: web)
+        }
+
+        private func applyViewportShellInset(on web: WKWebView) {
+            guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone else { return }
+            web.evaluateCompatibleJavaScript(
+                "globalThis.__souloViewportShell?.setViewport(\(obscuredBottomInset), \(web.bounds.width), \(web.bounds.height));",
+                in: nil, in: WebPageEdgeRuntime.world, completionHandler: nil
+            )
+        }
+
+        fileprivate func reapplyToolbarInsets(on web: WKWebView) {
             if fixedControlBottomInset > 0 { applyFixedControlInset(on: web) }
+            if obscuredBottomInset > 0 { applyViewportShellInset(on: web) }
         }
 
         fileprivate func synchronizePageEndInset(on scrollView: UIScrollView) {
@@ -3118,11 +3159,13 @@ struct WebViewRepresentable: UIViewRepresentable {
             latestNavigation = navigation
             BrowserStartupTrace.mark("navigation_commit")
             viewModel.markDocumentCommitted()
+            if viewModel.hasObscuredFixedControls { viewModel.hasObscuredFixedControls = false }
+            viewModel.applyDesktopViewport(to: webView)
             pageEndBackdrop.reset()
             // Each document bootstraps from the user script's initial value.
             // Apply the current preference again after every navigation.
             synchronizePageEdges(on: webView, force: true)
-            reapplyFixedControlInset(on: webView)
+            reapplyToolbarInsets(on: webView)
             traceMedia(in: webView, stage: "commit")
             viewModel.errorMessage = nil
             provisionalNavigation = nil
@@ -3160,9 +3203,10 @@ struct WebViewRepresentable: UIViewRepresentable {
             viewModel.mediaSession.finishNavigation()
             latestNavigation = navigation
             navigationFinished = true
+            viewModel.applyDesktopViewport(to: webView)
             synchronizePageEndInset(on: webView.scrollView)
             synchronizePageEdges(on: webView, force: true)
-            reapplyFixedControlInset(on: webView)
+            reapplyToolbarInsets(on: webView)
             refreshConfiguredVideo(on: webView)
             synchronizeEpisodeDock(enabled: VideoPlaybackPreferences.showsEpisodeDock(),
                 toolsEnabled: VideoPlaybackPreferences.showsTools(), on: webView, force: true)
@@ -3269,6 +3313,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         private func downloadVideo(on webView: WKWebView, frame: WKFrameInfo, token: String, source: URL? = nil,
                                    presentWhenFinished: Bool = true) {
+            let originatingPage = downloadSourcePage(in: webView)
             Task { @MainActor [self, webView] in
                 let resource: WebMediaResource?
                 if let current = await WebResourceInspectionService.currentVideoResource(
@@ -3297,7 +3342,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                 guard viewModel.beginMediaDownload(url: url, name: downloadTitle) else { return }
                 do {
                     let file = try await WebResourceDownloadService.shared.download(resource,
-                        pageURL: resource.sourcePageURL ?? frame.requestURL ?? webView.url, webView: webView)
+                        pageURL: resource.sourcePageURL ?? frame.requestURL ?? originatingPage, webView: webView,
+                        originatingPageURL: originatingPage)
                     self.viewModel.finishMediaDownload(url: url)
                     if presentWhenFinished { self.presentDownloadedFile(file, sourceURL: url) }
                 } catch {
@@ -3445,7 +3491,13 @@ struct WebViewRepresentable: UIViewRepresentable {
                 let asset = await preparation
                 guard !Task.isCancelled, self.navigationGeneration == generation else { return }
                 if automatic {
-                    guard VideoPlaybackPreferences.takesOverWebPlayers(), self.nativeVideoFullscreenToken == token else { return }
+                    // The URL can require credentials held by the page player. Keep it in
+                    // fullscreen until the replacement has opened the media independently.
+                    guard self.nativeVideoFullscreenToken == token,
+                          await Self.canOpenFullscreenReplacement(asset),
+                          !Task.isCancelled, self.navigationGeneration == generation,
+                          VideoPlaybackPreferences.takesOverWebPlayers(),
+                          self.nativeVideoFullscreenToken == token else { return }
                 }
                 // Capture the browser before WebKit moves or releases its player window.
                 if let scene = webView.window?.windowScene {
@@ -3519,6 +3571,25 @@ struct WebViewRepresentable: UIViewRepresentable {
                     orientation: self.videoFullscreenOrientation, initialFullscreenLandscape: landscape, preparedAsset: asset,
                     playing: autoplay ?? wasPlaying, rate: rate)
                 self.viewModel.presentWebVideo(playback)
+            }
+        }
+
+        private static func canOpenFullscreenReplacement(_ asset: AVURLAsset) async -> Bool {
+            await withTaskGroup(of: Bool.self) { group in
+                group.addTask {
+                    await withTaskCancellationHandler {
+                        (try? await asset.load(.isPlayable)) == true
+                    } onCancel: {
+                        asset.cancelLoading()
+                    }
+                }
+                group.addTask {
+                    try? await Task.sleep(for: .seconds(8))
+                    return false
+                }
+                let canOpen = await group.next() ?? false
+                group.cancelAll()
+                return canOpen
             }
         }
 
@@ -4414,6 +4485,8 @@ struct WebViewRepresentable: UIViewRepresentable {
         // MARK: Navigation becomes download
 
         func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+            captureDownloadSource(download, in: webView, sourceFrame: navigationAction.sourceFrame,
+                                  destination: navigationAction.request.url)
             if webView === viewModel.webView, navigationAction.targetFrame?.isMainFrame == true {
                 viewModel.finishHistoryPreview()
                 viewModel.mediaSession.finishNavigation(restoreInterruptedMedia: true)
@@ -4426,6 +4499,10 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+            let sourceFrame: WKFrameInfo?
+            if #available(iOS 18.2, *) { sourceFrame = download.originatingFrame }
+            else { sourceFrame = nil }
+            captureDownloadSource(download, in: webView, sourceFrame: sourceFrame, destination: navigationResponse.response.url)
             if webView === viewModel.webView, navigationResponse.isForMainFrame {
                 viewModel.finishHistoryPreview()
                 viewModel.mediaSession.finishNavigation(restoreInterruptedMedia: true)
@@ -4435,6 +4512,20 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             webView.scrollView.refreshControl?.endRefreshing()
             download.delegate = self
+        }
+
+        private func downloadSourcePage(in webView: WKWebView) -> URL? {
+            let committed = webView === viewModel.webView ? viewModel.committedPageURL : nil
+            return WebVideoHistoryEntry.webURL(committed)
+                ?? WebVideoHistoryEntry.webURL(webView.backForwardList.currentItem?.url)
+        }
+
+        private func captureDownloadSource(_ download: WKDownload, in webView: WKWebView,
+                                           sourceFrame: WKFrameInfo?, destination: URL?) {
+            let framePage = sourceFrame?.isMainFrame == true ? WebVideoHistoryEntry.webURL(sourceFrame?.requestURL) : nil
+            guard let page = framePage ?? downloadSourcePage(in: webView),
+                  page != destination, page != download.originalRequest?.url else { return }
+            downloadSourcePages[ObjectIdentifier(download)] = page
         }
 
         // MARK: WKUIDelegate — route target="_blank" links
@@ -4485,7 +4576,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             sourceIsMainFrame: Bool
         ) -> WKWebView {
             let model = WebViewModel()
-            model.setDesktopModeEnabled(viewModel.isDesktopModeEnabled)
+            model.setDesktopModeEnabled(viewModel.defaultDesktopMode, expandsViewport: viewModel.defaultDesktopViewport)
             model.isScriptOpenedWindow = true
             // The WebKit-supplied configuration retains the opener/process/data
             // store. Give each tab its own bridges; sharing the parent's content
@@ -5050,6 +5141,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             saveToPhotos: Bool = false,
             pageURL: URL? = nil
         ) {
+            let originatingPage = downloadSourcePage(in: webView)
             Task { @MainActor [weak self, weak webView] in
                 guard let self, let webView else { return }
                 do {
@@ -5057,7 +5149,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                         try await WebResourceDownloadService.shared.saveImageToPhotos(
                             url,
                             preferredFilename: preferredFilename,
-                            pageURL: pageURL ?? webView.url,
+                            pageURL: pageURL ?? originatingPage,
                             webView: webView
                         )
                         HapticsManager.success()
@@ -5065,8 +5157,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                         let fileURL = try await WebResourceDownloadService.shared.download(
                             url,
                             preferredFilename: preferredFilename,
-                            pageURL: pageURL ?? webView.url,
-                            webView: webView
+                            pageURL: pageURL ?? originatingPage,
+                            webView: webView,
+                            originatingPageURL: originatingPage
                         )
                         self.presentDownloadedFile(fileURL, sourceURL: url)
                     }
@@ -5088,7 +5181,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             completionHandler: @escaping (URL?) -> Void
         ) {
             let identifier = ObjectIdentifier(download)
-            let originatingPage = download.webView?.url ?? viewModel.currentURL
+            let originatingPage = downloadSourcePages.removeValue(forKey: identifier)
             let startedInPrivate = (download.webView ?? viewModel.webView).map { !$0.configuration.websiteDataStore.isPersistent }
             if let existingID = downloadIDs[identifier],
                let existing = DownloadManagerService.shared.downloads.first(where: { $0.id == existingID }) {
@@ -5121,7 +5214,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 backgroundDownloadNames[item.id] = item.fileName
                 completionHandler(nil)
                 refreshDownloadPresentation(preferredFilename: item.fileName)
-                let pageURL = viewModel.currentURL
+                let pageURL = originatingPage
                 Task { @MainActor [weak self, weak webView = viewModel.webView] in
                     defer {
                         self?.backgroundDownloadNames.removeValue(forKey: item.id)
@@ -5223,6 +5316,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
             let identifier = ObjectIdentifier(download)
+            downloadSourcePages.removeValue(forKey: identifier)
             activeDownloads.removeValue(forKey: identifier)
             downloadProgressObservations.removeValue(forKey: identifier)?.invalidate()
             activeDownloadNames.removeValue(forKey: identifier)

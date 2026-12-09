@@ -574,8 +574,6 @@
 "accessibility_move_down" = "ಕೆಳಗೆ ಸರಿಸಿ";
 "browser_page_tools" = "ಪುಟ ಪರಿಕರಗಳು";
 "browser_open_page" = "ತೆರೆಯಿರಿ ಪುಟ";
-"keep_fullscreen_browsing" = "ಪೂರ್ಣ-ಪರದೆಯ ಬ್ರೌಸಿಂಗ್ ಅನ್ನು ಇರಿಸಿಕೊಳ್ಳಿ";
-"keep_fullscreen_browsing_desc" = "ಹೊಸ ಹುಡುಕಾಟಗಳು ಪೂರ್ಣ ಪರದೆಯಲ್ಲಿ ತೆರೆದುಕೊಳ್ಳುತ್ತವೆ; ಹಸ್ತಚಾಲಿತವಾಗಿ ನಿರ್ಗಮಿಸುವುದು ಇದನ್ನು ಆಫ್ ಮಾಡುತ್ತದೆ";
 "icloud_settings_sync" = "iCloud ಸೆಟ್ಟಿಂಗ್‌ಗಳ ಸಿಂಕ್";
 "icloud_settings_sync_desc" = "ನೋಟ, ಮನೆ, ಬ್ರೌಸಿಂಗ್, ಗೌಪ್ಯತೆ ಮತ್ತು ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಸಿಂಕ್ ಮಾಡಿ; ಇತಿಹಾಸ, ಸಂಗ್ರಹ, ಸೈನ್-ಇನ್‌ಗಳು ಮತ್ತು ಡೌನ್‌ಲೋಡ್‌ಗಳನ್ನು ಹೊರತುಪಡಿಸಿ";
 "settings_section_sync" = "ಸಿಂಕ್ ಮಾಡಿ";
@@ -866,8 +864,6 @@
 "library_files_tab" = "ಕಡತಗಳು";
 
 "library_books_tab" = "ಪುಸ್ತಕಗಳು";
-"keep_page_above_toolbar" = "ಅತಿಕ್ರಮಣವನ್ನು ತಪ್ಪಿಸಿ";
-"keep_page_above_toolbar_desc" = "ಟೂಲ್‌ಬಾರ್‌ನ ಮೇಲೆ ವೆಬ್‌ಪುಟ ನಿಯಂತ್ರಣಗಳನ್ನು ಇರಿಸಿ.";
 "downloads_play_while_downloading" = "ಡೌನ್‌ಲೋಡ್ ಆಗುವಾಗ ಪ್ಲೇ ಮಾಡಿ";
 
 // Default browser

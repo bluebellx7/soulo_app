@@ -194,8 +194,13 @@ final class WebResourceDownloadService {
         _ resource: WebMediaResource,
         preferredFilename: String? = nil,
         pageURL: URL? = nil,
-        webView: WKWebView?
+        webView: WKWebView?,
+        originatingPageURL: URL? = nil
     ) async throws -> URL {
+        // A media request can use an iframe as its referrer. The downloads list
+        // must reopen the browser page that launched the download.
+        let origin = WebVideoHistoryEntry.webURL(originatingPageURL) ?? WebVideoHistoryEntry.webURL(webView?.url)
+            ?? WebVideoHistoryEntry.webURL(pageURL ?? resource.sourcePageURL)
         let videoTitle = resource.kind == .video && !resource.titleIsVerified
             ? await WebVideoTitle.resolve(in: webView, page: pageURL ?? webView?.url) : nil
         let filename = WebDownloadFilename.media(
@@ -220,7 +225,8 @@ final class WebResourceDownloadService {
                 audioURL: audioURL,
                 preferredFilename: filename,
                 pageURL: pageURL,
-                webView: webView
+                webView: webView,
+                originatingPageURL: origin
             )
         case .hls:
             guard let webView else { throw StreamingMediaDownloadError.unavailable }
@@ -239,6 +245,7 @@ final class WebResourceDownloadService {
                 preferredFilename: filename,
                 pageURL: pageURL,
                 webView: webView,
+                originatingPageURL: origin,
                 transferURL: transferURL
             )
         case .dash:
@@ -249,6 +256,7 @@ final class WebResourceDownloadService {
                 preferredFilename: filename,
                 pageURL: pageURL,
                 webView: webView,
+                originatingPageURL: origin,
                 fallbackBaseName: resource.kind == .video ? "Video" : "Audio",
                 playbackResource: resource.kind == .video ? resource : nil
             )
@@ -260,6 +268,7 @@ final class WebResourceDownloadService {
         preferredFilename: String? = nil,
         pageURL: URL? = nil,
         webView: WKWebView? = nil,
+        originatingPageURL: URL? = nil,
         fallbackBaseName: String = "Download",
         playbackResource: WebMediaResource? = nil,
         userScriptPolicy: UserScriptDownloadPolicy? = nil,
@@ -283,7 +292,7 @@ final class WebResourceDownloadService {
             transport: .background,
             userScriptPolicy: userScriptPolicy,
             backgroundUsesPersistentCookies: webView?.configuration.websiteDataStore.isPersistent,
-            originatingPageURL: WebVideoHistoryEntry.webURL(webView?.url) ?? pageURL,
+            originatingPageURL: WebVideoHistoryEntry.webURL(originatingPageURL) ?? WebVideoHistoryEntry.webURL(webView?.url) ?? pageURL,
             startedInPrivateBrowsing: webView.map { !$0.configuration.websiteDataStore.isPersistent }
         )
         onStart?(item.id)

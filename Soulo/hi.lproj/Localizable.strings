@@ -574,8 +574,6 @@
 "accessibility_move_down" = "नीचे जाएँ";
 "browser_page_tools" = "पृष्ठ उपकरण";
 "browser_open_page" = "पेज खोलें";
-"keep_fullscreen_browsing" = "फ़ुल-स्क्रीन ब्राउज़िंग रखें";
-"keep_fullscreen_browsing_desc" = "नई खोजें पूर्ण स्क्रीन में खुलती हैं; मैन्युअल रूप से बाहर निकलने से यह बंद हो जाता है";
 "icloud_settings_sync" = "iCloud सेटिंग्स सिंक";
 "icloud_settings_sync_desc" = "उपस्थिति, घर, ब्राउज़िंग, गोपनीयता और प्लेटफ़ॉर्म सेटिंग्स को सिंक करें; इसमें इतिहास, कैश, साइन-इन और डाउनलोड शामिल नहीं हैं";
 "settings_section_sync" = "सिंक करें";
@@ -866,8 +864,6 @@
 "library_files_tab" = "फ़ाइलें";
 
 "library_books_tab" = "किताबें";
-"keep_page_above_toolbar" = "ओवरलैप से बचें";
-"keep_page_above_toolbar_desc" = "वेबपेज नियंत्रण को टूलबार के ऊपर रखें।";
 "downloads_play_while_downloading" = "डाउनलोड के दौरान चलाएँ";
 
 // Default browser

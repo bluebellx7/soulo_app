@@ -63,6 +63,7 @@ struct RecentlyClosedTab: Identifiable {
     let platform: SearchPlatform?
     let closedAt: Date
     var isPinned = false
+    var browserIdentity: BrowserIdentity = .automatic
 }
 
 // MARK: - Persistence Model
@@ -77,6 +78,7 @@ private struct SavedTab: Codable {
     let lastAccessedAt: Date?
     var interactionState: Data? = nil
     var isPinned: Bool? = nil
+    var browserIdentity: BrowserIdentity? = nil
 }
 
 private struct SavedState: Codable {
@@ -458,7 +460,8 @@ final class TabManager: ObservableObject {
             keyword: tab.keyword,
             platform: tab.platform,
             closedAt: Date(),
-            isPinned: tab.isPinned
+            isPinned: tab.isPinned,
+            browserIdentity: tab.webViewModel.browserIdentity
         )
         recentlyClosed.insert(closed, at: 0)
         if recentlyClosed.count > Self.maxRecentlyClosed {
@@ -504,7 +507,8 @@ final class TabManager: ObservableObject {
         if !isPrivateSession, !UserDefaults.standard.bool(forKey: "is_incognito") {
             let closed = tabsForOverview.filter { closingIDs.contains($0.id) }.map { tab in
                 RecentlyClosedTab(id: tab.id, title: tab.displayTitle, url: tab.webViewModel.currentURL ?? tab.suspendedURL,
-                    keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned)
+                    keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned,
+                    browserIdentity: tab.webViewModel.browserIdentity)
             }
             recentlyClosed = Array((closed + recentlyClosed).prefix(Self.maxRecentlyClosed))
         }
@@ -569,7 +573,8 @@ final class TabManager: ObservableObject {
                     keyword: tab.keyword,
                     platform: tab.platform,
                     closedAt: Date(),
-                    isPinned: tab.isPinned
+                    isPinned: tab.isPinned,
+                    browserIdentity: tab.webViewModel.browserIdentity
                 )
                 recentlyClosed.insert(closed, at: 0)
             }
@@ -604,7 +609,8 @@ final class TabManager: ObservableObject {
             let closed = RecentlyClosedTab(
                 id: tab.id, title: tab.displayTitle,
                 url: tab.webViewModel.currentURL,
-                keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned
+                keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned,
+                browserIdentity: tab.webViewModel.browserIdentity
             )
             recentlyClosed.insert(closed, at: 0)
             desktopModeTabs.remove(tab.id)
@@ -623,7 +629,9 @@ final class TabManager: ObservableObject {
 
     func restoreClosedTab(_ closed: RecentlyClosedTab) {
         recentlyClosed.removeAll { $0.id == closed.id }
-        let tab = createTab(url: closed.url, keyword: closed.keyword, platform: closed.platform)
+        let model = WebViewModel()
+        model.setBrowserIdentity(closed.browserIdentity)
+        let tab = createTab(url: closed.url, keyword: closed.keyword, platform: closed.platform, webViewModel: model)
         if closed.isPinned { togglePin(for: tab.id) }
     }
 
@@ -827,6 +835,11 @@ final class TabManager: ObservableObject {
     // MARK: - Desktop Mode
 
     func toggleDesktopMode() {
+        if let model = activeWebViewModel, [.mobile, .desktop].contains(model.browserIdentity.mode) {
+            model.setBrowserIdentity(BrowserIdentity(mode: model.isDesktopModeEnabled ? .mobile : .desktop))
+            model.retryCurrentPage()
+            return
+        }
         setDesktopModeEnabled(!prefersDesktopMode)
     }
 
@@ -844,13 +857,14 @@ final class TabManager: ObservableObject {
 
     private func applyDesktopMode(_ enabled: Bool, reload: Bool) {
         let activeModel = activeWebViewModel
-        let activeChanged = activeModel?.isDesktopModeEnabled != enabled
+        let previousActiveMode = activeModel?.isDesktopModeEnabled
         prefersDesktopMode = enabled
         for tab in tabs {
             tab.webViewModel.setDesktopModeEnabled(enabled)
         }
-        desktopModeTabs = enabled ? Set(tabs.map(\.id)) : []
-        if reload, activeChanged, let activeModel, let url = activeModel.currentURL {
+        desktopModeTabs = Set(tabs.filter { $0.webViewModel.isDesktopModeEnabled }.map(\.id))
+        if reload, let activeModel, previousActiveMode != activeModel.isDesktopModeEnabled,
+           let url = activeModel.currentURL {
             activeModel.webView?.stopLoading()
             activeModel.loadURL(url, cachePolicy: .reloadIgnoringLocalCacheData)
         }
@@ -860,8 +874,8 @@ final class TabManager: ObservableObject {
     func setDesktopModeForCurrentNavigation(_ required: Bool) {
         guard let tab = activeTab else { return }
         let enabled = prefersDesktopMode || required
-        tab.webViewModel.setDesktopModeEnabled(enabled)
-        if enabled { desktopModeTabs.insert(tab.id) }
+        tab.webViewModel.setDesktopModeEnabled(enabled, expandsViewport: prefersDesktopMode)
+        if tab.webViewModel.isDesktopModeEnabled { desktopModeTabs.insert(tab.id) }
         else { desktopModeTabs.remove(tab.id) }
     }
 
@@ -872,8 +886,8 @@ final class TabManager: ObservableObject {
         persistenceObservers = persistenceObservers.filter { ids.contains($0.key) }
         for tab in tabs where persistenceObservers[tab.id] == nil {
             persistenceObservers[tab.id] = tab.webViewModel.$currentURL
-                .combineLatest(tab.webViewModel.$pageTitle)
-                .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+                .combineLatest(tab.webViewModel.$pageTitle, tab.webViewModel.$browserIdentity)
+                .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 && $0.2 == $1.2 }
                 .dropFirst()
                 .receive(on: RunLoop.main)
                 .sink { [weak self] _ in
@@ -933,7 +947,8 @@ final class TabManager: ObservableObject {
                 createdAt: tab.createdAt,
                 lastAccessedAt: tab.lastAccessedAt,
                 interactionState: tab.webViewModel.browserInteractionState(forPersistence: true),
-                isPinned: tab.isPinned ? true : nil
+                isPinned: tab.isPinned ? true : nil,
+                browserIdentity: tab.webViewModel.browserIdentity == .automatic ? nil : tab.webViewModel.browserIdentity
             )
         }
         let restoredActiveIndex: Int
@@ -1010,6 +1025,7 @@ final class TabManager: ObservableObject {
             tab.lastAccessedAt = saved.lastAccessedAt ?? .distantPast
             tab.isPinned = saved.isPinned ?? false
             tab.webViewModel.setDesktopModeEnabled(prefersDesktopMode)
+            if let identity = saved.browserIdentity { tab.webViewModel.setBrowserIdentity(identity) }
             tab.webViewModel.updateTitle(saved.pageTitle)
             if let url = restoredURL {
                 let interactionState = UserDefaults.standard.bool(forKey: BrowsingHistoryExitPolicy.preferenceKey) ? nil : saved.interactionState

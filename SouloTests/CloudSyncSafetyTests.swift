@@ -251,10 +251,10 @@ final class CloudSyncSafetyTests: XCTestCase {
     func testFoundationBooleanStringPreferencesCanBeBackedUp() throws {
         let local = defaults(), backups = backupStore()
         local.set("NO", forKey: "privacy_https_upgrade_enabled")
-        local.set("YES", forKey: "keep_fullscreen_browsing")
+        local.set("YES", forKey: "show_top_tab_bar")
         let snapshot = CloudSettingsSyncEngine.snapshot(local)
         XCTAssertEqual(snapshot["privacy_https_upgrade_enabled"] as? Bool, false)
-        XCTAssertEqual(snapshot["keep_fullscreen_browsing"] as? Bool, true)
+        XCTAssertEqual(snapshot["show_top_tab_bar"] as? Bool, true)
         let backup = try backups.save(snapshot)
         XCTAssertEqual(try backups.values(for: backup)["privacy_https_upgrade_enabled"] as? Bool, false)
     }
@@ -453,20 +453,22 @@ final class CloudSyncSafetyTests: XCTestCase {
         XCTAssertTrue(cloud.writes.isEmpty)
     }
 
-    func testRetiredBrowserSearchSettingDoesNotBlockOtherCloudChanges() throws {
+    func testRetiredBrowserSettingsDoNotBlockOtherCloudChanges() throws {
         let local = defaults(), cloud = TestCloudSettingsStore()
         let sync = service(local, cloud: cloud, id: "a")
         sync.setEnabled(true)
         let title = try CloudSettingsSyncEngine.propertyList(["value": "From an older device"])
-        let search = try CloudSettingsSyncEngine.propertyList(["value": true])
+        let enabled = try CloudSettingsSyncEngine.propertyList(["value": true])
         let remote = CloudSettingsJournal(writerID: "b", records: [
             "setting.home_title": CloudSettingsRecord(value: title, isExplicit: true, modifiedAt: later, sequence: 1),
-            "setting.show_top_search_bar": CloudSettingsRecord(value: search, isExplicit: true, modifiedAt: later, sequence: 2)
+            "setting.show_top_search_bar": CloudSettingsRecord(value: enabled, isExplicit: true, modifiedAt: later, sequence: 2),
+            "setting.keep_fullscreen_browsing": CloudSettingsRecord(value: enabled, isExplicit: true, modifiedAt: later, sequence: 3)
         ])
         cloud.dictionaryRepresentation[CloudSyncService.journalPrefix + "b"] = try JSONEncoder().encode(remote)
         sync.processRemoteChanges()
         XCTAssertEqual(local.string(forKey: "home_title"), "From an older device")
         XCTAssertNil(local.object(forKey: "show_top_search_bar"))
+        XCTAssertNil(local.object(forKey: "keep_fullscreen_browsing"))
         XCTAssertFalse(sync.hasSyncIssue)
     }
 

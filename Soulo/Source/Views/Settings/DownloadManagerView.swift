@@ -1066,20 +1066,43 @@ struct BrowserDownloadActivity: Equatable {
     }
 }
 
-struct BrowserDownloadStatusPill: View {
+struct BrowserDownloadBadgeCenter: PreferenceKey {
+    static let defaultValue: Anchor<CGPoint>? = nil
+
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+        value = nextValue() ?? value
+    }
+}
+
+struct BrowserDownloadControl: View {
+    struct BadgePlacement {
+        let capsuleHeight: CGFloat
+        let hitHeight: CGFloat
+
+        func offset(badgeWidth: CGFloat, badgeHeight: CGFloat) -> CGSize {
+            let topEdgeInset = capsuleHeight / 2 + 6
+            return CGSize(
+                width: badgeWidth / 2 - topEdgeInset,
+                height: (hitHeight - capsuleHeight - badgeHeight) / 2
+            )
+        }
+    }
+
     let currentURL: URL?
     let isPrivate: Bool
     let localName: String
     let localCount: Int
-    let compact: Bool
     let tint: Color?
+    var badgePlacement: BadgePlacement? = nil
     let onOpenDownloads: () -> Void
 
     @State private var activity: BrowserDownloadActivity?
     private let manager = DownloadManagerService.shared
 
     private var visibleActivity: BrowserDownloadActivity? {
-        if !isPrivate, let activity { return activity }
+        if !isPrivate, let activity, badgePlacement == nil || activity.count > 0 {
+            return activity
+        }
         guard localCount > 0 else { return nil }
         return BrowserDownloadActivity(title: localCount == 1 ? localName : "", count: localCount, state: .preparing)
     }
@@ -1091,43 +1114,34 @@ struct BrowserDownloadStatusPill: View {
                     HapticsManager.selection()
                     onOpenDownloads()
                 } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: compact ? 5 : 7) {
+                    if badgePlacement != nil {
+                        badgeLabel(item)
+                    } else {
+                        HStack(spacing: 5) {
                             Image(systemName: "arrow.down.circle")
-                                .font(.system(size: compact ? 13 : 15, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                                 .accessibilityHidden(true)
-                            if !compact {
-                                Text(title(item))
-                                    .font(.subheadline.weight(.medium))
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
                             Text(detail(item))
                                 .font(.caption.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(.secondary)
                                 .fixedSize()
                         }
-                        if !compact, item.requiresForeground {
-                            Text(LanguageManager.shared.localizedString("downloads_keep_app_open"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: BrowserChromeLayout.compactPillHeight)
+                        .browserToolbarCapsuleGlass(tint: tint)
+                        .frame(minWidth: AppControlMetrics.minimumHitSize, minHeight: AppControlMetrics.minimumHitSize)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, compact ? 8 : 14)
-                    .padding(.vertical, compact ? 0 : 6)
-                    .frame(minHeight: compact ? BrowserChromeLayout.compactPillHeight : AppControlMetrics.minimumHitSize,
-                           maxHeight: compact ? BrowserChromeLayout.compactPillHeight : nil)
-                    .browserToolbarCapsuleGlass(tint: tint)
-                    .frame(minHeight: AppControlMetrics.minimumHitSize)
-                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("browser.downloadStatus")
-                .accessibilityLabel(title(item))
-                .accessibilityValue(detail(item))
+                .accessibilityLabel(badgePlacement == nil ? title(item) : downloadsTitle)
+                .accessibilityValue(accessibilityDetail(item))
                 .accessibilityHint(item.requiresForeground
                     ? LanguageManager.shared.localizedString("downloads_keep_app_open")
-                    : LanguageManager.shared.localizedString("downloads"))
+                    : downloadsTitle)
+                .anchorPreference(key: BrowserDownloadBadgeCenter.self, value: .center) { badgePlacement == nil ? nil : $0 }
+                .offset(badgePlacement?.offset(badgeWidth: 26, badgeHeight: 20) ?? .zero)
             }
         }
         .onReceive(manager.browserActivityUpdates) { downloads, finalizing, foreground in
@@ -1139,6 +1153,36 @@ struct BrowserDownloadStatusPill: View {
         }
     }
 
+    private func badgeLabel(_ item: BrowserDownloadActivity) -> some View {
+        let progress: CGFloat? = switch item.state {
+        case let .percent(value): CGFloat(value) / 100
+        case .saving: 1
+        case .preparing, .received: nil
+        }
+        return HStack(spacing: 2) {
+            Image(systemName: "arrow.down")
+                .font(.system(size: 7, weight: .bold))
+            Text(item.count > 99 ? "99+" : item.count.formatted())
+                .font(.system(size: 8, weight: .bold).monospacedDigit())
+        }
+        .foregroundStyle(Color.primary)
+        .frame(width: 26, height: 16)
+        .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(Color.primary.opacity(0.2), lineWidth: 1)
+            if let progress {
+                Capsule().inset(by: 0.5).trim(from: 0, to: progress)
+                    .stroke(Color.themePrimary, style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
+            }
+        }
+        .frame(height: 20)
+        .contentShape(Rectangle())
+    }
+
+    private var downloadsTitle: String {
+        LanguageManager.shared.localizedString("downloads")
+    }
+
     private func update(downloads: [BrowserDownloadItem], finalizing: Set<UUID>, foreground: Set<UUID>) {
         guard !isPrivate else { return }
         let next = BrowserDownloadActivity.make(downloads: downloads, finalizing: finalizing,
@@ -1147,19 +1191,21 @@ struct BrowserDownloadStatusPill: View {
     }
 
     private func title(_ item: BrowserDownloadActivity) -> String {
-        if !item.title.isEmpty { return item.title }
-        let downloads = LanguageManager.shared.localizedString("downloads")
-        return !compact && item.count > 1 ? "\(downloads) (\(item.count))" : downloads
+        item.title.isEmpty ? downloadsTitle : item.title
     }
 
-    private func detail(_ item: BrowserDownloadActivity) -> String {
+    private func accessibilityDetail(_ item: BrowserDownloadActivity) -> String {
+        guard badgePlacement != nil else { return detail(item) }
+        return "\(item.count.formatted()) · \(detail(item, includesCount: false))"
+    }
+
+    private func detail(_ item: BrowserDownloadActivity, includesCount: Bool = true) -> String {
         switch item.state {
         case .preparing:
-            if compact { return item.count > 1 ? item.count.formatted() : "…" }
-            return LanguageManager.shared.localizedString(item.count == 0 ? "downloads_paused" : "loading")
+            return includesCount && item.count > 1 ? item.count.formatted() : "…"
         case let .percent(value):
             let percent = (Double(value) / 100).formatted(.percent.precision(.fractionLength(0)))
-            return compact && item.count > 1 ? "\(item.count) · \(percent)" : percent
+            return includesCount && item.count > 1 ? "\(item.count.formatted()) · \(percent)" : percent
         case let .received(bytes):
             return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
         case .saving:

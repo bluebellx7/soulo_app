@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Рухатися вниз";
 "browser_page_tools" = "Інструменти сторінки";
 "browser_open_page" = "Відкрити сторінку";
-"keep_fullscreen_browsing" = "Зберігайте повноекранний режим перегляду";
-"keep_fullscreen_browsing_desc" = "Нові пошуки відкриваються на весь екран; ручний вихід вимикає це";
 "icloud_settings_sync" = "iCloud Синхронізація налаштувань";
 "icloud_settings_sync_desc" = "Синхронізувати зовнішній вигляд, домашню сторінку, веб-перегляд, конфіденційність і налаштування платформи; виключає історію, кеш, входи та завантаження";
 "settings_section_sync" = "Синхронізувати";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Файли";
 
 "library_books_tab" = "Книги";
-"keep_page_above_toolbar" = "Уникайте перекриття";
-"keep_page_above_toolbar_desc" = "Тримайте елементи керування веб-сторінкою над панеллю інструментів.";
 "downloads_play_while_downloading" = "Відтворювати під час завантаження";
 
 // Default browser

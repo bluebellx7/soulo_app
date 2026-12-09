@@ -596,6 +596,33 @@ final class TabManagerTests: XCTestCase {
     }
 
     @MainActor
+    func testBrowserIdentityIsScopedToOneTabAndRestoredWithThatTab() throws {
+        let key = "browser-identity-\(UUID())"
+        defer {
+            UserDefaults.standard.removeObject(forKey: key)
+            UserDefaults.standard.removeObject(forKey: "\(key).desktop_mode")
+        }
+        let manager = TabManager(storageKey: key)
+        let original = try XCTUnwrap(manager.activeTab)
+        let desktop = BrowserIdentity(mode: .desktop)
+        XCTAssertTrue(original.webViewModel.setBrowserIdentity(desktop))
+        let other = manager.createTab()
+        XCTAssertEqual(other.webViewModel.browserIdentity, .automatic)
+        XCTAssertFalse(other.webViewModel.isDesktopModeEnabled)
+        let custom = BrowserIdentity(mode: .custom, userAgent: "Soulo Browser Identity Test")
+        XCTAssertTrue(manager.createTab().webViewModel.setBrowserIdentity(custom))
+        manager.saveToDisk()
+
+        let restored = TabManager(storageKey: key)
+        XCTAssertEqual(restored.tabs.map { $0.webViewModel.browserIdentity }, [desktop, .automatic, custom])
+        XCTAssertEqual(restored.activeWebViewModel?.effectiveUserAgent, custom.userAgent)
+        restored.closeTab(id: original.id)
+        restored.restoreLastClosedTab()
+        XCTAssertEqual(restored.activeWebViewModel?.browserIdentity, desktop)
+        XCTAssertEqual(restored.activeWebViewModel?.effectiveUserAgent, AppConstants.desktopWebViewUserAgent)
+    }
+
+    @MainActor
     func testDesktopPreferenceAppliesToLaterTabsAndRestoredSession() throws {
         let key = "desktop-preference-\(UUID())"
         defer {

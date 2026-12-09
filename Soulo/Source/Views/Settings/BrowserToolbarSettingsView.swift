@@ -450,6 +450,8 @@ struct BrowserToolbarSettingsView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var draftContentScale: CGFloat { BrowserChromeLayout.toolbarContentScale(scale: draftSize) }
+
     private var toolbarPreview: some View {
         HStack(spacing: 4) {
             if toolbarAction(at: 0) != .none {
@@ -463,8 +465,8 @@ struct BrowserToolbarSettingsView: View {
                 Button {
                     selectedToolbarSlot = 5; HapticsManager.selection()
                 } label: {
-                    BrowserChromeSymbol.icon(draftLeadingAction.systemImage, size: (draftLeadingAction == .siteInformation ? 15 : 11) * draftSize)
-                        .frame(width: 30 * draftSize, height: 36 * draftSize)
+                    BrowserChromeSymbol.icon(draftLeadingAction.systemImage, size: (draftLeadingAction == .siteInformation ? 15 : 11) * draftContentScale)
+                        .frame(width: 30 * draftContentScale, height: 36 * draftSize)
                         .foregroundStyle(selectedToolbarSlot == 5 ? Color.themePrimary : .secondary)
                         .background(selectedToolbarSlot == 5 ? Color.themePrimary.opacity(0.12) : .clear, in: Capsule())
                 }
@@ -474,10 +476,10 @@ struct BrowserToolbarSettingsView: View {
                     selectedToolbarSlot = 4; HapticsManager.selection()
                 } label: {
                     HStack(spacing: 4) {
-                        Text("soulo.dkluge.com").font(.system(size: 12 * draftSize, weight: .medium)).lineLimit(1)
+                        Text("soulo.dkluge.com").font(.system(size: 12 * draftContentScale, weight: .medium)).lineLimit(1)
                         Spacer(minLength: 0)
                         if draftAddressAction != .none {
-                            BrowserChromeSymbol.icon(draftAddressAction.systemImage, size: 11 * draftSize)
+                            BrowserChromeSymbol.icon(draftAddressAction.systemImage, size: 11 * draftContentScale)
                         }
                     }
                     .padding(.trailing, 10).frame(maxWidth: .infinity, minHeight: 36 * draftSize)
@@ -545,8 +547,8 @@ struct BrowserToolbarSettingsView: View {
         } label: {
             ZStack {
                 if action != .none {
-                    if action == .tabs { TabCountSymbol(count: 2).scaleEffect(draftSize) }
-                    else { BrowserChromeSymbol.icon(action.systemImage, size: AppControlMetrics.iconSize * draftSize) }
+                    if action == .tabs { TabCountSymbol(count: 2).scaleEffect(draftContentScale) }
+                    else { BrowserChromeSymbol.icon(action.systemImage, size: AppControlMetrics.iconSize * draftContentScale) }
                 }
             }
                 .frame(width: AppControlMetrics.iconDiameter * draftSize, height: AppControlMetrics.iconDiameter * draftSize)

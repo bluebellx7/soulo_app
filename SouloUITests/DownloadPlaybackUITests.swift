@@ -11,11 +11,21 @@ final class DownloadPlaybackUITests: XCTestCase {
         let name = "Failed-QA-\(UUID().uuidString.prefix(8)).mp4"
         let filePath = "/" + name
         let firstRequest = OSAllocatedUnfairLock(initialState: true)
-        let page = "<meta name='viewport' content='width=device-width'><h1>Download source page</h1><a href='\(filePath)' download>Start failing download</a>"
+        let page = """
+        <meta name="viewport" content="width=device-width">
+        <h1>Download source page</h1>
+        <a href="\(filePath)" download onclick="setTimeout(() => {
+            history.replaceState(null, '', '/intervening.html');
+            document.querySelector('h1').textContent = 'Page changed during download';
+        }, 100)">Start failing download</a>
+        <a href="/detail.html">Open series details</a>
+        """
         let episodes = (1...3).map { "<li><a href='/ep\($0).html'>EP\($0)</a></li>" }.joined()
         let otherPage = "<meta name='viewport' content='width=device-width'><h1>Series details</h1><ul class='episode-list'>\(episodes)</ul>"
         let server = try DownloadPlaybackHTTPFixture(files: ["/watch.html": Data(page.utf8), "/detail.html": Data(otherPage.utf8),
+                                                               "/intervening.html": Data("<h1>Wrong download source</h1>".utf8),
                                                                filePath: Data(repeating: 0, count: 2048)],
+            heldPaths: [filePath],
             responseHeaders: [filePath: ["Content-Disposition": "attachment; filename=\"\(name)\"", "Content-Type": "video/mp4"]],
             errorResponse: { request in
                 guard request.path == filePath else { return nil }
@@ -25,12 +35,12 @@ final class DownloadPlaybackUITests: XCTestCase {
                 }
             })
         let origin = try await server.start()
-        server.releaseDownloads()
         defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
         app.launchArguments = ["-app_language", "en-US", "-restore_last_page_on_launch", "NO", "-is_incognito", "NO",
                                "-privacy_https_upgrade_enabled", "NO", "-review.requestedOnce", "YES", "-icloud_sync_enabled", "NO",
                                "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO",
+                               "-browser_link_opening_mode", "website",
                                "-browser_toolbar_actions", "(home,back,address,more)", "-browser_more_menu_actions", "(library)",
                                "-video.showsWebTools", "YES", "-video.showsWebDownloadControls", "YES"]
         app.launch()
@@ -47,6 +57,8 @@ final class DownloadPlaybackUITests: XCTestCase {
         XCTAssertTrue(link.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(link.isHittable, app.debugDescription)
         link.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Page changed during download"].waitForExistence(timeout: 8))
+        server.releaseDownloads()
         let deadline = ContinuousClock.now + .seconds(15)
         while server.receivedRequests.filter({ $0.path == filePath }).count < 2, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(100))
@@ -55,6 +67,8 @@ final class DownloadPlaybackUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(downloadRequests.count, 2, "The fixture must receive both the WebKit request and the failing background transfer")
 
         let downloadSection = app.buttons["library.section.downloads"]
+        let originalHeading = app.webViews.staticTexts["Download source page"]
+        let detailsLink = app.webViews.links["Open series details"]
         let detailHeading = app.webViews.staticTexts["Series details"]
         let episodesDownloads = app.buttons["browser.episodes-downloads"]
         let failurePrefix = "downloads.failure."
@@ -65,17 +79,16 @@ final class DownloadPlaybackUITests: XCTestCase {
             XCTAssertTrue(source.isHittable, app.debugDescription)
             source.tap()
             let visibleBrowser = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                !failedRow.exists && !downloadSection.exists && !episodesDownloads.exists && link.isHittable && !detailHeading.exists
+                !failedRow.exists && !downloadSection.exists && !episodesDownloads.exists
+                    && originalHeading.exists && link.isHittable
             }, object: nil)
             await fulfillment(of: [visibleBrowser], timeout: 12)
         }
 
-        try openPage("detail.html")
-        XCTAssertTrue(detailHeading.waitForExistence(timeout: 10), app.debugDescription)
         app.open(try XCTUnwrap(URL(string: "soulo://downloads")))
         await expectSourcePageAfterClosingDownloads()
 
-        try openPage("detail.html")
+        detailsLink.tap()
         XCTAssertTrue(detailHeading.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["browser.more"].firstMatch.tap()
         let library = app.buttons["browser.moreMenu.library"].firstMatch
@@ -85,7 +98,7 @@ final class DownloadPlaybackUITests: XCTestCase {
         downloadSection.tap()
         await expectSourcePageAfterClosingDownloads()
 
-        try openPage("detail.html")
+        detailsLink.tap()
         let episodeDock = app.buttons["Episodes"].firstMatch
         XCTAssertTrue(episodeDock.waitForExistence(timeout: 15), app.debugDescription)
         episodeDock.tap()

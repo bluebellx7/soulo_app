@@ -574,8 +574,6 @@
 "accessibility_move_down" = "เลื่อนลง";
 "browser_page_tools" = "เครื่องมือหน้าเว็บ";
 "browser_open_page" = "เปิดหน้าเว็บ";
-"keep_fullscreen_browsing" = "คงการท่องเว็บแบบเต็มหน้าจอ";
-"keep_fullscreen_browsing_desc" = "การค้นหาใหม่จะเปิดเต็มหน้าจอ การออกด้วยตนเองจะปิดการตั้งค่านี้";
 "icloud_settings_sync" = "ซิงค์การตั้งค่า iCloud";
 "icloud_settings_sync_desc" = "ซิงค์รูปลักษณ์ หน้าแรก การท่องเว็บ ความเป็นส่วนตัว และแพลตฟอร์ม ไม่รวมประวัติ แคช ข้อมูลเข้าสู่ระบบ และไฟล์ดาวน์โหลด";
 "settings_section_sync" = "ซิงค์";
@@ -866,8 +864,6 @@
 "library_files_tab" = "ไฟล์";
 
 "library_books_tab" = "หนังสือ";
-"keep_page_above_toolbar" = "หลีกเลี่ยงการทับซ้อนกัน";
-"keep_page_above_toolbar_desc" = "คงการควบคุมหน้าเว็บไว้เหนือแถบเครื่องมือ";
 "downloads_play_while_downloading" = "เล่นขณะดาวน์โหลด";
 
 // Default browser

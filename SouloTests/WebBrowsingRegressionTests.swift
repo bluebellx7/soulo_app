@@ -102,11 +102,6 @@ import Combine
         }
         let urls = try addresses.split(separator: "|").map { try XCTUnwrap(URL(string: String($0))) }
         XCTAssertFalse(urls.isEmpty)
-        let key = AppConstants.StorageKeys.keepPageAboveToolbar
-        let saved = UserDefaults.standard.object(forKey: key)
-        UserDefaults.standard.set(false, forKey: key)
-        defer { UserDefaults.standard.set(saved, forKey: key) }
-
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let previous = scene.keyWindow
         let library = try LibraryStore(inMemory: true)
@@ -187,9 +182,9 @@ import Combine
         // values. Pass HTTPS host/path pairs and construct their URLs here.
         let urls = try addresses.split(separator: "|").map { try XCTUnwrap(URL(string: "https://\($0)")) }
         let defaults = UserDefaults.standard
-        let keys = [AppConstants.StorageKeys.extendPageBackground, AppConstants.StorageKeys.keepPageAboveToolbar]
-        let saved = keys.map { defaults.object(forKey: $0) }
-        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        let backgroundKey = AppConstants.StorageKeys.extendPageBackground
+        let saved = defaults.object(forKey: backgroundKey)
+        defer { defaults.set(saved, forKey: backgroundKey) }
         let store = WKWebsiteDataStore.default()
         let proxies = store.proxyConfigurations
         store.proxyConfigurations = []
@@ -202,10 +197,8 @@ import Combine
         let zoomDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { zoomDefaults.removePersistentDomain(forName: suite) }
 
-        let configurations = [(false, false), (false, true), (true, false), (true, true)]
-        for (extend, avoid) in configurations {
-            defaults.set(extend, forKey: keys[0])
-            defaults.set(avoid, forKey: keys[1])
+        for extend in [false, true] {
+            defaults.set(extend, forKey: backgroundKey)
             let model = WebViewModel(zoomStore: WebsiteZoomStore(defaults: zoomDefaults))
             let chrome = ZoomChromeState(), window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(rootView: NavigationStack {
@@ -220,7 +213,7 @@ import Combine
                 let host = try XCTUnwrap(url.host)
                 let domain = host.hasPrefix("www.") || host.hasPrefix("m.")
                     ? String(host.split(separator: ".", maxSplits: 1)[1]) : host
-                let label = "\(host)\(url.path)|background=\(extend)|avoid=\(avoid)"
+                let label = "\(host)\(url.path)|background=\(extend)"
                 model.loadURL(url)
                 let deadline = ContinuousClock.now + .seconds(12)
                 var rendered = false
@@ -297,7 +290,7 @@ import Combine
                 if !extend { XCTAssertNil(model.pageEdgePalette, label) }
                 print("PAGE_END_AUDIT|\(settled ? "pass" : "moving-end")|\(label)")
             }
-            XCTAssertGreaterThan(renderedCount, 0, "No pages loaded for background=\(extend), avoid=\(avoid)")
+            XCTAssertGreaterThan(renderedCount, 0, "No pages loaded for background=\(extend)")
         }
     }
 
@@ -470,7 +463,7 @@ import Combine
         try await wait(model, for: geometry, zoomElement: "#route")
         let web = try XCTUnwrap(model.webView)
         XCTAssertEqual(web.pageZoom, 1)
-        for zoom in [0.7, 1.25] {
+        for zoom in [0.3, 0.7, 1.25] {
             model.setPageZoom(zoom)
             _ = try await web.evaluateJavaScript("window.__beforeReload = true")
             model.reload()
@@ -724,10 +717,10 @@ import Combine
 
     func testToolbarAllowsScrollingPastTheDocumentEndWithoutRelayout() async throws {
         let defaults = UserDefaults.standard
-        let keys = [AppConstants.StorageKeys.keepPageAboveToolbar, AppConstants.StorageKeys.extendPageBackground]
-        let saved = keys.map { defaults.object(forKey: $0) }
-        for key in keys { defaults.set(false, forKey: key) }
-        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        let backgroundKey = AppConstants.StorageKeys.extendPageBackground
+        let saved = defaults.object(forKey: backgroundKey)
+        defaults.set(false, forKey: backgroundKey)
+        defer { defaults.set(saved, forKey: backgroundKey) }
         let html = """
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>body{margin:0;background:#f6f7fa;font:18px sans-serif}main{height:2200px}
@@ -756,11 +749,21 @@ import Combine
         try await wait(model, for: "!!document.getElementById('footer') && document.readyState === 'complete'")
         let web = try XCTUnwrap(model.webView)
         let scroll = web.scrollView
-        for _ in 0..<40 where scroll.contentInset.bottom == 0 {
-            try await Task.sleep(for: .milliseconds(25))
+        let expectedScrollSpacing: CGFloat
+        if #available(iOS 26.0, *) {
+            expectedScrollSpacing = BrowserChromeLayout.controlHeight + BrowserChromeLayout.pageEndSpacing
+        } else {
+            expectedScrollSpacing = BrowserChromeLayout.pageEndSpacing
         }
-        XCTAssertGreaterThanOrEqual(scroll.contentInset.bottom,
-                                    BrowserChromeLayout.controlHeight + BrowserChromeLayout.pageEndSpacing)
+        // Older WebKit can finish the document before it applies the final
+        // mobile viewport scale to the native scroll view.
+        let layoutDeadline = ContinuousClock.now + .seconds(3)
+        while (scroll.contentInset.bottom < expectedScrollSpacing || abs(scroll.contentSize.height - 2248) > 1)
+                && ContinuousClock.now < layoutDeadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertGreaterThanOrEqual(scroll.contentInset.bottom, expectedScrollSpacing)
+        XCTAssertEqual(scroll.contentSize.height, 2248, accuracy: 1)
         let footerPosition = try await web.evaluateJavaScript("document.querySelector('footer').offsetTop") as? Double
         XCTAssertEqual(footerPosition, 2200)
         let pageHeight = scroll.contentSize.height
@@ -848,11 +851,6 @@ import Combine
 
     func testZoomedPageKeepsItsBottomViewportAndHiddenToolbarClearance() async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Requires native viewport insets") }
-        let defaults = UserDefaults.standard
-        let keys = [AppConstants.StorageKeys.keepPageAboveToolbar]
-        let saved = keys.map { defaults.object(forKey: $0) }
-        defaults.set(true, forKey: keys[0])
-        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
         let html = """
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>html{background:#f8f6f1}body{margin:0;min-height:6000px;background:repeating-linear-gradient(#c9e5cf 0px,#c9e5cf 30px,#9bc9aa 30px,#9bc9aa 60px);font:18px sans-serif}p{margin:0;padding:12px}</style>
@@ -871,7 +869,7 @@ import Combine
         model.loadURL(root.appendingPathComponent("chapter"))
         try await wait(model, for: "document.querySelectorAll('p').length === 100")
         let web = try XCTUnwrap(model.webView)
-        for zoom in [1.0, 1.5, 0.8, 2.0, 1.0] {
+        for zoom in [1.0, 1.5, 0.3, 0.8, 2.0, 1.0] {
             model.setPageZoom(zoom)
             try await Task.sleep(for: .milliseconds(220))
             web.scrollView.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
@@ -1024,11 +1022,6 @@ import Combine
 
     func testVideoClearancePreservesNativeBackSwipeSnapshot() async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Native obscured content insets require iOS 26") }
-        let defaults = UserDefaults.standard
-        let key = AppConstants.StorageKeys.keepPageAboveToolbar
-        let saved = defaults.object(forKey: key)
-        defaults.set(false, forKey: key)
-        defer { defaults.set(saved, forKey: key) }
         let server = try BrowsingHTTPFixture()
         let root = try await server.start(); defer { server.stop() }
         let model = WebViewModel()
@@ -3365,35 +3358,57 @@ import Combine
     }
 
     func testDesktopModeReloadsCurrentPageWithDesktopPreferences() async throws {
-        let server = try BrowsingHTTPFixture()
+        let html = """
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+        #desktop { display: none }
+        @media (min-width: 1000px) { #desktop { display: block } }
+        </style>
+        <p id="destination">Responsive page</p><nav id="desktop">Desktop navigation</nav>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/destination": Data(html.utf8)])
         let root = try await server.start()
         defer { server.stop() }
-        let manager = TabManager(storageKey: "desktop-mode-\(UUID())")
+        let storageKey = "desktop-mode-\(UUID())"
+        defer {
+            UserDefaults.standard.removeObject(forKey: storageKey)
+            UserDefaults.standard.removeObject(forKey: storageKey + ".desktop_mode")
+        }
+        let manager = TabManager(storageKey: storageKey)
         let model = try XCTUnwrap(manager.activeWebViewModel)
         let (window, previous) = try host(model)
         defer { close(model, window, previous) }
         model.loadURL(root.appendingPathComponent("destination"))
         try await wait(model, for: "!!document.getElementById('destination')")
         let web = try XCTUnwrap(model.webView)
+        let initialViewport = try await web.evaluateJavaScript("innerWidth")
+        let nativeWidth = try XCTUnwrap(initialViewport as? Double)
         let historyCount = web.backForwardList.backList.count
 
         manager.setDesktopModeEnabled(true)
         for _ in 0..<100 {
-            if server.requests.filter({ $0.path == "/destination" }).count >= 2 { break }
+            if server.receivedRequests.filter({ $0.path == "/destination" }).count >= 2 { break }
             try await Task.sleep(for: .milliseconds(20))
         }
-        try await wait(model, for: "navigator.userAgent.includes('Macintosh')")
+        try await wait(model, for: """
+        navigator.userAgent.includes('Macintosh') && innerWidth >= 1000
+        && getComputedStyle(document.getElementById('desktop')).display === 'block'
+        """)
         XCTAssertEqual(web.configuration.defaultWebpagePreferences.preferredContentMode, .desktop)
-        XCTAssertEqual(server.requests.filter { $0.path == "/destination" }.count, 2)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/destination" }.count, 2)
+        XCTAssertTrue(server.receivedRequests.last(where: { $0.path == "/destination" })?.headers["user-agent"]?.contains("Macintosh") == true)
 
         manager.setDesktopModeEnabled(false)
         for _ in 0..<100 {
-            if server.requests.filter({ $0.path == "/destination" }).count >= 3 { break }
+            if server.receivedRequests.filter({ $0.path == "/destination" }).count >= 3 { break }
             try await Task.sleep(for: .milliseconds(20))
         }
         try await wait(model, for: "navigator.userAgent.includes('iPhone')")
         XCTAssertEqual(web.configuration.defaultWebpagePreferences.preferredContentMode, .mobile)
-        XCTAssertEqual(server.requests.filter { $0.path == "/destination" }.count, 3)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/destination" }.count, 3)
+        let mobileViewport = try await web.evaluateJavaScript("innerWidth")
+        let restoredWidth = try XCTUnwrap(mobileViewport as? Double)
+        XCTAssertEqual(restoredWidth, nativeWidth, accuracy: 1)
         XCTAssertEqual(web.backForwardList.backList.count, historyCount)
     }
 

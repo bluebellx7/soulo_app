@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Μετακίνηση προς τα κάτω";
 "browser_page_tools" = "Εργαλεία σελίδας";
 "browser_open_page" = "Άνοιγμα σελίδας";
-"keep_fullscreen_browsing" = "Συνεχίστε την περιήγηση σε πλήρη οθόνη";
-"keep_fullscreen_browsing_desc" = "Οι νέες αναζητήσεις ανοίγουν σε πλήρη οθόνη. Η μη αυτόματη έξοδος το απενεργοποιεί";
 "icloud_settings_sync" = "iCloud Συγχρονισμός ρυθμίσεων";
 "icloud_settings_sync_desc" = "Συγχρονισμός ρυθμίσεων εμφάνισης, σπιτιού, περιήγησης, απορρήτου και πλατφόρμας. εξαιρεί το ιστορικό, την προσωρινή μνήμη, τις συνδέσεις και τις λήψεις";
 "settings_section_sync" = "Συγχρονισμός";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Αρχεία";
 
 "library_books_tab" = "Βιβλία";
-"keep_page_above_toolbar" = "Αποφύγετε την επικάλυψη";
-"keep_page_above_toolbar_desc" = "Διατηρήστε τα στοιχεία ελέγχου ιστοσελίδας πάνω από τη γραμμή εργαλείων.";
 "downloads_play_while_downloading" = "Αναπαραγωγή κατά τη λήψη";
 
 // Default browser

@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Posuňte se dolů";
 "browser_page_tools" = "Nástroje stránky";
 "browser_open_page" = "Otevřít stránku";
-"keep_fullscreen_browsing" = "Pokračujte v prohlížení na celou obrazovku";
-"keep_fullscreen_browsing_desc" = "Nová vyhledávání se otevírají na celou obrazovku; ruční ukončení toto vypne";
 "icloud_settings_sync" = "iCloud Nastavení synchronizace";
 "icloud_settings_sync_desc" = "Synchronizujte vzhled, domov, prohlížení, soukromí a nastavení platformy; nezahrnuje historii, mezipaměť, přihlášení a stahování";
 "settings_section_sync" = "Synchronizovat";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Soubory";
 
 "library_books_tab" = "Knihy";
-"keep_page_above_toolbar" = "Vyhněte se překrývání";
-"keep_page_above_toolbar_desc" = "Ponechejte ovládací prvky webové stránky nad panelem nástrojů.";
 "downloads_play_while_downloading" = "Přehrát během stahování";
 
 // Default browser

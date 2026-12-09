@@ -104,9 +104,9 @@ final class PortableSettingsBackupTests: XCTestCase {
         let original = try backups.save(["home_title": "Older"])
         let exported = try backups.exportData(for: original)
         let oldFormat = try changed(exported) { object in
-            object["includedKeys"] = ["home_title", "home_subtitle", "show_top_search_bar"]
+            object["includedKeys"] = ["home_title", "home_subtitle", "show_top_search_bar", "keep_fullscreen_browsing"]
             object["propertyList"] = try CloudSettingsSyncEngine.propertyList([
-                "home_title": "Older", "show_top_search_bar": true
+                "home_title": "Older", "show_top_search_bar": true, "keep_fullscreen_browsing": true
             ]).base64EncodedString()
         }
         let imported = try backups.importData(oldFormat, preserving: [
@@ -117,6 +117,7 @@ final class PortableSettingsBackupTests: XCTestCase {
         XCTAssertEqual(values["home_title"] as? String, "Older")
         XCTAssertNil(values["home_subtitle"], "The old format explicitly included this missing/default setting")
         XCTAssertNil(values["show_top_search_bar"])
+        XCTAssertNil(values["keep_fullscreen_browsing"])
         XCTAssertEqual(values[VideoPlaybackPreferences.holdSpeedKey] as? Double, 2.5,
                        "An older exporting version cannot reset settings it did not know")
         XCTAssertNil(values["is_incognito"])

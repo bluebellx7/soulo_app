@@ -267,10 +267,13 @@ final class ExtensionImportUITests: XCTestCase {
         let launcher = app.buttons["browser.action.extensionGrid"]
         XCTAssertTrue(launcher.waitForExistence(timeout: 8))
         launcher.tap()
-        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
-            "browser.extensionGrid.item.", "Toolbar Grid Fixture")).firstMatch
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser.extensionGrid.item."))
+        let tile = tiles.matching(NSPredicate(format: "label == %@", "Toolbar Grid Fixture")).firstMatch
         XCTAssertTrue(tile.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["browser.extensionGrid.manage"].waitForExistence(timeout: 4), app.debugDescription)
+        let manage = app.buttons["browser.extensionGrid.manage"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 4), app.debugDescription)
+        let firstRowTop = try XCTUnwrap(tiles.allElementsBoundByIndex.map(\.frame.minY).min())
+        XCTAssertLessThan(firstRowTop - manage.frame.maxY, 60, "The extension grid should start just below the header.")
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Browser toolbar extension grid"; screenshot.lifetime = .keepAlways; add(screenshot)
         tile.tap()

@@ -98,8 +98,9 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertFalse(app.switches["settings.browsingDisplay.topSearchBar"].exists)
         XCTAssertFalse(app.switches["settings.browsingDisplay.platformBar"].exists)
         for id in ["fullscreen", "pageAboveToolbar"] {
-            XCTAssertTrue(app.switches["settings.browsingDisplay." + id].exists)
+            XCTAssertFalse(app.switches["settings.browsingDisplay." + id].exists)
         }
+        let backgroundExtension = app.switches["settings.browsingDisplay.backgroundExtension"]
         let linkOpening = app.buttons["settings.browsingDisplay.linkOpening"]
         XCTAssertTrue(linkOpening.exists)
         linkOpening.tap()
@@ -111,11 +112,11 @@ final class HomeToolbarUITests: XCTestCase {
         compactSettingsTap("settings.websiteZoom", app: app)
         XCTAssertTrue(app.switches["settings.zoom.remember"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.switches["settings.browsingDisplay.fullscreen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(backgroundExtension.waitForExistence(timeout: 5))
         compactSettingsTap("settings.webAppearance", app: app)
         XCTAssertTrue(app.navigationBars["Web Appearance"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.switches["settings.browsingDisplay.fullscreen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(backgroundExtension.waitForExistence(timeout: 5))
 
 
     }
@@ -352,19 +353,16 @@ final class HomeToolbarUITests: XCTestCase {
         app.launch(); defer { app.terminate() }
         openCompactSettings(app)
         compactSettingsTap("settings.browsingDisplay", app: app)
-        for (id, name) in [("fullscreen", "fullscreen"), ("backgroundExtension", "background"), ("pageAboveToolbar", "aboveToolbar")] {
-            let toggle = app.switches["settings.browsingDisplay." + id].firstMatch
-            compactSettingsReveal(toggle, app: app)
-            if toggle.value as? String == "1" { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-            let done = app.buttons["browsing-guide.done"]
-            XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
-            XCTAssertTrue(app.buttons["browsing-guide.enabled"].firstMatch.isSelected)
-            compactSettingsCapture(app, name: "browsing-example-" + name)
-            done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 3))
-            if id == "fullscreen" { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
-        }
+        let toggle = app.switches["settings.browsingDisplay.backgroundExtension"].firstMatch
+        compactSettingsReveal(toggle, app: app)
+        if toggle.value as? String == "1" { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let done = app.buttons["browsing-guide.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["browsing-guide.enabled"].firstMatch.isSelected)
+        compactSettingsCapture(app, name: "browsing-example-background")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 3))
         app.navigationBars.buttons.firstMatch.tap()
         let settingsDone = app.navigationBars["Settings"].buttons["Done"]
         XCTAssertTrue(settingsDone.waitForExistence(timeout: 5)); settingsDone.tap()

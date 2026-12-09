@@ -294,6 +294,14 @@ enum BrowserAddressDisplay {
     }
 }
 
+private struct BrowserToolbarDownloadBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
 struct BrowserToolbarItemMotion: ViewModifier {
     let progress: CGFloat
     let direction: CGFloat
@@ -336,8 +344,12 @@ struct BrowserToolbarAddressMotion: ViewModifier {
     let tint: Color?
     let isIncognito: Bool
     let label: BrowserToolbarAddressLabel
-    let height: CGFloat
+    let scale: CGFloat
     let compact: Bool
+
+    private var height: CGFloat {
+        (compact ? BrowserChromeLayout.compactPillHeight : BrowserChromeLayout.controlHeight) * scale
+    }
 
     @ViewBuilder func body(content: Content) -> some View {
         let progress = swipe?.progress ?? 0
@@ -352,7 +364,7 @@ struct BrowserToolbarAddressMotion: ViewModifier {
             let outgoing = available * (1 - progress)
             let incoming = available * progress
             let center = total / 2
-            let slotHeight = compact ? AppControlMetrics.minimumHitSize : height
+            let slotHeight = compact ? BrowserChromeLayout.toolbarHitHeight(scale: scale) : height
             ZStack {
                 previewPill(label, width: outgoing)
                     .position(x: center + direction * (total - outgoing) / 2, y: slotHeight / 2)
@@ -374,21 +386,22 @@ struct BrowserToolbarAddressMotion: ViewModifier {
 
     private func previewPill(_ label: BrowserToolbarAddressLabel, width: CGFloat) -> some View {
         let showsText = width >= 48
+        let contentScale = BrowserChromeLayout.toolbarContentScale(scale: scale)
         return HStack(spacing: 5) {
             if width >= 24 {
-                BrowserChromeSymbol.icon(compact && isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage, size: 12)
+                BrowserChromeSymbol.icon(compact && isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage, size: 12 * contentScale)
                     .foregroundStyle(isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(0.65))
             }
             if showsText {
                 Text(compact ? label.host : label.title)
                     .lineLimit(1)
-                    .font(.system(size: compact ? 12 * height / BrowserChromeLayout.compactPillHeight : 11 * height / BrowserChromeLayout.controlHeight, weight: .medium))
+                    .font(.system(size: (compact ? 12 : 11) * contentScale, weight: .medium))
                     .foregroundStyle(Color.primary.opacity(0.9))
             }
             if !compact && width >= 116 {
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12 * contentScale, weight: .medium))
                     .foregroundStyle(Color.primary.opacity(0.68))
             }
         }
@@ -543,7 +556,8 @@ struct WebViewToolbar: View {
                 set: {
                     if !$0 { showPlatformMenu = false; showExtensionGrid = false }
                 }
-            ), attachmentAnchor: .rect(.bounds), arrowEdge: .bottom, usesAppAppearance: true, animatesFromAnchor: true) {
+            ), attachmentAnchor: .rect(.bounds), arrowEdge: .bottom, usesAppAppearance: true,
+                fitsContentHeight: showExtensionGrid, animatesFromAnchor: true) {
                 auxiliaryPopoverContent
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -587,10 +601,27 @@ struct WebViewToolbar: View {
 
     private var toolbarSurface: AnyView {
         if isFullscreen || showsOnlyMore { return moreMenu() }
+        let surface: AnyView
         if #available(iOS 26.0, *) {
-            return AnyView(GlassEffectContainer(spacing: 4) { toolbarContent })
+            surface = AnyView(GlassEffectContainer(spacing: 4) { toolbarContent })
+        } else {
+            surface = AnyView(toolbarContent)
         }
-        return AnyView(toolbarContent)
+        // Keep the progress badge above the glass surface where it overlaps the address capsule.
+        return AnyView(surface.overlayPreferenceValue(BrowserToolbarDownloadBounds.self) { bounds in
+            if let bounds {
+                GeometryReader { proxy in
+                    let frame = proxy[bounds]
+                    Color.clear
+                        .frame(width: frame.width, height: frame.height)
+                        .allowsHitTesting(false)
+                        .overlay(alignment: .topTrailing) {
+                            downloadBadge(placement: .init(capsuleHeight: frame.height, hitHeight: frame.height))
+                        }
+                        .position(x: frame.midX, y: frame.midY)
+                }
+            }
+        })
     }
 
     private var auxiliaryPopoverContent: AnyView {
@@ -768,6 +799,7 @@ struct WebViewToolbar: View {
     }
 
     private var toolbarScale: CGFloat { toolbarConfiguration.size }
+    private var toolbarContentScale: CGFloat { BrowserChromeLayout.toolbarContentScale(scale: toolbarScale) }
 
     private var toolbarContent: some View {
         HStack(spacing: 4) {
@@ -784,8 +816,9 @@ struct WebViewToolbar: View {
                 .modifier(BrowserToolbarAddressMotion(
                     swipe: addressSwipe, tint: toolbarGlassTint, isIncognito: isIncognito,
                     label: BrowserToolbarAddressLabel(url: viewModel.currentURL, keyword: displayKeyword, fallback: displayHost),
-                    height: BrowserChromeLayout.controlHeight * toolbarScale, compact: false
+                    scale: toolbarScale, compact: false
                 ))
+                .anchorPreference(key: BrowserToolbarDownloadBounds.self, value: .bounds) { $0 }
                 .layoutPriority(1)
 
             if toolbarConfiguration.actions[2] != .none {
@@ -798,6 +831,16 @@ struct WebViewToolbar: View {
             }
         }
         .padding(.horizontal, 10)
+    }
+
+    @ViewBuilder private func downloadBadge(placement: BrowserDownloadControl.BadgePlacement) -> some View {
+        if let onOpenLibrary {
+            BrowserDownloadControl(currentURL: viewModel.currentURL, isPrivate: isIncognito,
+                localName: viewModel.downloadFileName, localCount: viewModel.activeDownloadCount,
+                tint: toolbarGlassTint, badgePlacement: placement) {
+                onOpenLibrary(.downloads)
+            }
+        }
     }
 
     private func toolbarMotion(at position: CGFloat) -> BrowserToolbarItemMotion {
@@ -824,14 +867,14 @@ struct WebViewToolbar: View {
                     onAddressTranslation?()
                 } label: {
                     Image(systemName: isAddressTranslationActive ? "character.bubble.fill" : "character.bubble")
-                        .font(.system(size: 12 * toolbarScale, weight: .semibold))
+                        .font(.system(size: 12 * toolbarContentScale, weight: .semibold))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(
                             isAddressTranslationActive
                                 ? Color.themePrimary
                                 : Color.primary.opacity(0.68)
                         )
-                        .frame(width: 27 * toolbarScale, height: 32 * toolbarScale)
+                        .frame(width: 27 * toolbarContentScale, height: 32 * toolbarScale)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -853,13 +896,14 @@ struct WebViewToolbar: View {
                 viewModel.reload()
             } label: {
                 Image(systemName: viewModel.isLoading ? "xmark" : "arrow.clockwise")
-                    .font(.system(size: 12 * toolbarScale, weight: .medium))
+                    .font(.system(size: 12 * toolbarContentScale, weight: .medium))
                     .foregroundStyle(Color.primary.opacity(viewModel.currentURL == nil ? 0.24 : 0.72))
                     .frame(width: 29, height: 32 * toolbarScale)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(viewModel.currentURL == nil)
+            .accessibilityIdentifier("browser.reload")
             .accessibilityLabel(
                 LanguageManager.shared.localizedString(
                     viewModel.isLoading ? "voice_stop" : "browser_reload"
@@ -877,10 +921,10 @@ struct WebViewToolbar: View {
                     Button {
                         performToolbarAction(trailingAction, siteInformationSource: .addressTrailing)
                     } label: {
-                        BrowserChromeSymbol.icon(toolbarSymbol(for: trailingAction), size: 12 * toolbarScale, weight: .medium)
+                        BrowserChromeSymbol.icon(toolbarSymbol(for: trailingAction), size: 12 * toolbarContentScale, weight: .medium)
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(Color.primary.opacity(0.68))
-                            .frame(width: 27 * toolbarScale, height: 32 * toolbarScale)
+                            .frame(width: 27 * toolbarContentScale, height: 32 * toolbarScale)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -910,7 +954,7 @@ struct WebViewToolbar: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.78)
                 }
-                .font(.system(size: 11 * toolbarScale, weight: .medium))
+                .font(.system(size: 11 * toolbarContentScale, weight: .medium))
                 .foregroundStyle(Color.primary.opacity(0.9))
                 Spacer(minLength: 0)
                 if viewModel.isLoading {
@@ -947,9 +991,10 @@ struct WebViewToolbar: View {
             Button {
                 performToolbarAction(action, siteInformationSource: .addressLeading)
             } label: {
-                BrowserChromeSymbol.icon(toolbarSymbol(for: action), size: (siteInfo ? 15 : 12) * toolbarScale)
+                BrowserChromeSymbol.icon(toolbarSymbol(for: action), size: (siteInfo ? 15 : 12) * toolbarContentScale)
                     .foregroundStyle(siteInfo && isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(isToolbarActionEnabled(action) ? 0.68 : 0.25))
-                    .frame(width: 27 * toolbarScale, height: 32 * toolbarScale).contentShape(Rectangle())
+                    .frame(width: 27 * toolbarContentScale, height: 32 * toolbarScale)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!isToolbarActionEnabled(action) && !hasQuickMenu(action))
@@ -1013,10 +1058,6 @@ struct WebViewToolbar: View {
     private var siteInformationPanel: some View {
         SiteInformationPopoverView(
             webViewModel: viewModel,
-            onSetDesktopMode: { enabled in
-                if let tabManager { tabManager.setDesktopModeEnabled(enabled, reload: false) }
-                else { viewModel.setDesktopModeEnabled(enabled) }
-            },
             currentURL: viewModel.currentURL,
             isPrivateMode: isIncognito,
             onSetPrivateMode: { enabled in
@@ -1170,7 +1211,7 @@ struct WebViewToolbar: View {
 
     private var moreMenuLauncherLabel: some View {
         Image(systemName: "ellipsis")
-            .font(.system(size: AppControlMetrics.iconSize * toolbarScale, weight: .semibold))
+            .font(.system(size: AppControlMetrics.iconSize * toolbarContentScale, weight: .semibold))
             .foregroundStyle(Color.primary.opacity(0.85))
             .frame(width: AppControlMetrics.iconDiameter * toolbarScale, height: AppControlMetrics.iconDiameter * toolbarScale)
             .browserToolbarButtonGlass(tint: toolbarGlassTint)
@@ -2081,7 +2122,7 @@ struct WebViewToolbar: View {
                 zoomPanelButton(
                     systemImage: "minus",
                     accessibilityKey: "web_zoom_out",
-                    enabled: viewModel.pageZoom > 0.5
+                    enabled: viewModel.pageZoom > WebsiteZoomStore.supportedRange.lowerBound
                 ) {
                     viewModel.decreasePageZoom()
                 }
@@ -2102,7 +2143,7 @@ struct WebViewToolbar: View {
                 zoomPanelButton(
                     systemImage: "plus",
                     accessibilityKey: "web_zoom_in",
-                    enabled: viewModel.pageZoom < 2
+                    enabled: viewModel.pageZoom < WebsiteZoomStore.supportedRange.upperBound
                 ) {
                     viewModel.increasePageZoom()
                 }
@@ -2337,7 +2378,7 @@ struct WebViewToolbar: View {
             guard enabled else { return }
             action()
         } label: {
-            BrowserChromeSymbol.icon(icon, size: AppControlMetrics.iconSize * toolbarScale)
+            BrowserChromeSymbol.icon(icon, size: AppControlMetrics.iconSize * toolbarContentScale)
                 .foregroundStyle(
                     !enabled ? Color.primary.opacity(0.35) :
                     tint ?? Color.primary.opacity(0.85)

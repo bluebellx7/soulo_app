@@ -18,7 +18,7 @@ struct WebsiteZoomSettingsView: View {
                 }
                 ForEach(hosts, id: \.self) { host in
                     Stepper(value: Binding(get: { store.sites[host] ?? 1 }, set: { store.set($0, for: URL(string: "https://" + host)) }),
-                            in: 0.5...2, step: WebsiteZoomStore.step) {
+                            in: WebsiteZoomStore.supportedRange, step: WebsiteZoomStore.step) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(host).font(.body).lineLimit(2)
                             Text("\(Int(((store.sites[host] ?? 1) * 100).rounded()))%")

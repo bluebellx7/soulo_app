@@ -34,11 +34,28 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.open(try XCTUnwrap(route.url))
         let link = app.webViews.links["Download video"]
         XCTAssertTrue(link.waitForExistence(timeout: 20), app.debugDescription)
-        link.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let status = app.buttons["browser.downloadStatus"]
+        let address = app.buttons["browser.edit-address"]
+        let reload = app.buttons["browser.reload"]
+        let addressTrailing = app.buttons["browser.addressTrailing.darkMode"]
+        XCTAssertTrue(address.isHittable)
+        XCTAssertTrue(reload.isHittable)
+        XCTAssertFalse(status.exists)
+        let idleReloadPosition = reload.frame.minX
+
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertGreaterThan(status.frame.midX, reload.frame.midX)
+        XCTAssertLessThan(status.frame.maxX, addressTrailing.frame.maxX)
+        XCTAssertEqual(status.frame.midY, address.frame.minY, accuracy: 1)
+        XCTAssertLessThan(status.frame.height, addressTrailing.frame.height)
+        XCTAssertTrue(status.isHittable)
+        XCTAssertTrue(addressTrailing.isHittable)
+        XCTAssertTrue(app.buttons["browser.tabs"].isHittable)
+        XCTAssertEqual(reload.frame.minX, idleReloadPosition, accuracy: 1)
         let progressIsVisible = NSPredicate { _, _ in (status.value as? String)?.contains("%") == true }
         await fulfillment(of: [XCTNSPredicateExpectation(predicate: progressIsVisible, object: nil)], timeout: 8)
+        XCTAssertTrue((status.value as? String)?.hasPrefix("1 · ") == true)
         let statusTitle = status.label
         let tabCount = app.buttons["browser.tabs"].label
         app.webViews.links["Open another tab"].tap()
@@ -46,6 +63,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         XCTAssertNotEqual(app.buttons["browser.tabs"].label, tabCount)
         XCTAssertTrue(status.waitForExistence(timeout: 5))
         XCTAssertEqual(status.label, statusTitle, "The download summary must survive a tab switch")
+        XCTAssertTrue((status.value as? String)?.hasPrefix("1 · ") == true)
         let progressScreenshot = XCTAttachment(screenshot: app.screenshot())
         progressScreenshot.name = "Download progress after switching tabs"
         progressScreenshot.lifetime = .keepAlways
@@ -57,10 +75,12 @@ final class BackgroundDownloadUITests: XCTestCase {
         XCTAssertTrue(compactToolbar.waitForExistence(timeout: 5))
         XCTAssertTrue(status.isHittable)
         await fulfillment(of: [XCTNSPredicateExpectation(predicate: progressIsVisible, object: nil)], timeout: 5)
-        XCTAssertEqual(compactToolbar.frame.height, status.frame.height, accuracy: 1)
-        XCTAssertEqual(compactToolbar.frame.midY, status.frame.midY, accuracy: 1)
+        XCTAssertTrue(status.frame.intersects(compactToolbar.frame))
+        XCTAssertGreaterThan(status.frame.midX, compactToolbar.frame.midX)
+        XCTAssertEqual(status.frame.midY, compactToolbar.frame.minY + (compactToolbar.frame.height - 32) / 2, accuracy: 1)
+        XCTAssertLessThan(status.frame.height, compactToolbar.frame.height)
         let compactScreenshot = XCTAttachment(screenshot: app.screenshot())
-        compactScreenshot.name = "Download progress alongside the collapsed toolbar"
+        compactScreenshot.name = "Download progress on the collapsed toolbar"
         compactScreenshot.lifetime = .keepAlways
         add(compactScreenshot)
         compactToolbar.tap()
@@ -82,6 +102,45 @@ final class BackgroundDownloadUITests: XCTestCase {
         let completed = app.buttons.matching(NSPredicate(format:
             "identifier BEGINSWITH %@ AND label CONTAINS %@", "downloads.open.", filename)).firstMatch
         XCTAssertTrue(completed.waitForExistence(timeout: 20), app.debugDescription)
+    }
+
+    @MainActor
+    func testDownloadBadgeDisappearsWhenDownloadFinishesOnThePage() async throws {
+        continueAfterFailure = false
+        let video = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4"))
+        let filename = "badge-\(UUID().uuidString.prefix(8)).mp4"
+        let path = "/" + filename
+        let page = "<meta name='viewport' content='width=device-width,initial-scale=1'><a href='\(path)' download>Download file</a>"
+        let server = try DownloadPlaybackHTTPFixture(
+            files: ["/page.html": Data(page.utf8), path: try Data(contentsOf: video)],
+            responseHeaders: [path: ["Content-Disposition": "attachment; filename=\(filename)"]],
+            slowChunkSize: 128
+        )
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "en-US", "-privacy_https_upgrade_enabled", "NO",
+            "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO",
+            "-browser_link_opening_mode", "website", "-is_incognito", "NO",
+            "-restore_last_page_on_launch", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        var route = URLComponents()
+        route.scheme = "soulo"
+        route.host = "open"
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("page.html").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+
+        let link = app.webViews.links["Download file"]
+        XCTAssertTrue(link.waitForExistence(timeout: 15), app.debugDescription)
+        let badge = app.buttons["browser.downloadStatus"]
+        XCTAssertFalse(badge.exists)
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(badge.waitForExistence(timeout: 10), app.debugDescription)
+        server.releaseDownloads()
+        XCTAssertTrue(app.buttons["downloads.completion-toast"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(badge.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["browser.reload"].isHittable)
     }
 
     @MainActor

@@ -49,6 +49,14 @@ struct WebDomainNavigationConfirmation: Identifiable {
     }
 }
 
+struct BrowserIdentity: Codable, Equatable {
+    enum Mode: String, Codable { case automatic, mobile, desktop, custom }
+
+    let mode: Mode
+    var userAgent: String? = nil
+    static let automatic = Self(mode: .automatic)
+}
+
 @MainActor
 final class WebViewModel: ObservableObject {
 
@@ -61,7 +69,7 @@ final class WebViewModel: ObservableObject {
     // Platform visibility follows the document underneath the toolbar.
     @Published private(set) var committedPageURL: URL?
     @Published var currentURL: URL?
-    @Published private(set) var userAgentOverride: String?
+    @Published private(set) var browserIdentity = BrowserIdentity.automatic
     @Published var pageTitle: String = ""
     var lastURLString: String = ""
     @Published var isLoading: Bool = false
@@ -82,6 +90,7 @@ final class WebViewModel: ObservableObject {
     var errorPageURL: URL? { failedNavigationURL ?? requestedNavigationURL ?? currentURL }
     @Published var isScrollingUp: Bool = false
     @Published var hasBottomVideoControls = false
+    @Published var hasObscuredFixedControls = false
     @Published private(set) var videoHoldSpeed: Double?
     private var videoHoldSpeedToken: String?
     private var videoHoldSpeedDismissal: Task<Void, Never>?
@@ -149,7 +158,25 @@ final class WebViewModel: ObservableObject {
     let userScriptTabID = UUID().uuidString
     var installedUserScriptStorageRevisions: [UUID: Int] = [:]
     var isStreamingDownloadHandlerInstalled: Bool = false
-    var isDesktopModeEnabled: Bool = false
+    @Published private(set) var defaultDesktopMode = false
+    private(set) var defaultDesktopViewport = false
+    var isDesktopModeEnabled: Bool {
+        switch browserIdentity.mode {
+        case .desktop: true
+        case .mobile: false
+        case .automatic, .custom: defaultDesktopMode
+        }
+    }
+    var effectiveUserAgent: String {
+        browserIdentity.userAgent ?? (isDesktopModeEnabled ? AppConstants.desktopWebViewUserAgent : AppConstants.mobileWebViewUserAgent)
+    }
+    private var requestsDesktopViewport: Bool {
+        switch browserIdentity.mode {
+        case .desktop: true
+        case .mobile: false
+        case .automatic, .custom: defaultDesktopViewport
+        }
+    }
     private(set) var mediaFrameInfos: [WKFrameInfo] = []
     private var snapshotPersistenceID: String?
     var isBrowserTab: Bool { snapshotPersistenceID != nil }
@@ -331,17 +358,25 @@ final class WebViewModel: ObservableObject {
         decision?(allowed)
     }
 
-    func setDesktopModeEnabled(_ enabled: Bool) {
-        isDesktopModeEnabled = enabled
+    func setDesktopModeEnabled(_ enabled: Bool, expandsViewport: Bool = true) {
+        if defaultDesktopMode != enabled { defaultDesktopMode = enabled }
+        defaultDesktopViewport = enabled && expandsViewport
         if let webView {
             applyWebPreferences(to: webView)
         }
     }
 
     @discardableResult
-    func setUserAgentOverride(_ value: String?) -> Bool {
-        if let value, !Self.isValidUserAgent(value) { return false }
-        userAgentOverride = value?.trimmingCharacters(in: .whitespaces)
+    func setBrowserIdentity(_ identity: BrowserIdentity) -> Bool {
+        let userAgent: String?
+        if identity.mode == .custom {
+            guard let value = identity.userAgent, Self.isValidUserAgent(value) else { return false }
+            userAgent = value.trimmingCharacters(in: .whitespaces)
+        } else {
+            userAgent = nil
+        }
+        let selection = BrowserIdentity(mode: identity.mode, userAgent: userAgent)
+        if browserIdentity != selection { browserIdentity = selection }
         if let webView { applyWebPreferences(to: webView) }
         return true
     }
@@ -352,9 +387,7 @@ final class WebViewModel: ObservableObject {
     }
 
     func applyWebPreferences(to webView: WKWebView) {
-        let userAgent = userAgentOverride ?? (isDesktopModeEnabled
-            ? AppConstants.desktopWebViewUserAgent
-            : AppConstants.mobileWebViewUserAgent)
+        let userAgent = effectiveUserAgent
         if webView.customUserAgent != userAgent {
             webView.customUserAgent = userAgent
         }
@@ -362,7 +395,15 @@ final class WebViewModel: ObservableObject {
         if webView.configuration.defaultWebpagePreferences.preferredContentMode != contentMode {
             webView.configuration.defaultWebpagePreferences.preferredContentMode = contentMode
         }
+        applyDesktopViewport(to: webView)
         applyPageZoom(to: webView)
+    }
+
+    func applyDesktopViewport(to webView: WKWebView) {
+        guard let url = webView.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+        let viewportWidth = requestsDesktopViewport && webView.bounds.width < 1024 ? 1024 : 0
+        webView.evaluateCompatibleJavaScript("globalThis.__souloDesktopViewport?.setWidth(\(viewportWidth));",
+            in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     func decreasePageZoom() {

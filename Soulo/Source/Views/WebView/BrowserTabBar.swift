@@ -1915,7 +1915,7 @@ struct TabCountBadge: View {
     var body: some View {
         Button(action: action) {
             TabCountSymbol(count: count, outlineOpacity: 0.72, numberOpacity: 0.86)
-            .scaleEffect(scale)
+            .scaleEffect(BrowserChromeLayout.toolbarContentScale(scale: scale))
             .foregroundStyle(Color.primary)
             .frame(width: AppControlMetrics.iconDiameter * scale, height: AppControlMetrics.iconDiameter * scale)
             .contentShape(Circle())

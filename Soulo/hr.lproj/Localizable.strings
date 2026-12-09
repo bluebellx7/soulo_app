@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Pomakni se dolje";
 "browser_page_tools" = "Alati stranice";
 "browser_open_page" = "Otvorena stranica";
-"keep_fullscreen_browsing" = "Nastavite pregledavati preko cijelog zaslona";
-"keep_fullscreen_browsing_desc" = "Nova pretraživanja otvaraju se na cijelom zaslonu; ručni izlaz isključuje ovo";
 "icloud_settings_sync" = "iCloud Sinkronizacija postavki";
 "icloud_settings_sync_desc" = "Sinkronizirajte postavke izgleda, doma, pregledavanja, privatnosti i platforme; isključuje povijest, predmemoriju, prijave i preuzimanja";
 "settings_section_sync" = "Sinkronizacija";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Datoteke";
 
 "library_books_tab" = "Knjige";
-"keep_page_above_toolbar" = "Izbjegavajte preklapanje";
-"keep_page_above_toolbar_desc" = "Držite kontrole web stranice iznad alatne trake.";
 "downloads_play_while_downloading" = "Reproduciraj tijekom preuzimanja";
 
 // Default browser

@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 import SafariServices
+import Combine
 
 private struct BrowserEpisodeDock: View {
     private struct DockShape: Shape {
@@ -76,6 +77,10 @@ enum BrowserChromeLayout {
     static let phoneToolbarLift: CGFloat = 10
     static let pageContentClearance: CGFloat = 8
     static let pageEndSpacing: CGFloat = 48
+
+    static func toolbarContentScale(scale: CGFloat) -> CGFloat {
+        min(scale, 1)
+    }
 
     static func toolbarHitHeight(scale: CGFloat) -> CGFloat {
         max(AppControlMetrics.minimumHitSize, controlHeight * scale)
@@ -263,6 +268,169 @@ private struct ToolbarPageDismissalMotion: ViewModifier {
         func path(in rect: CGRect) -> Path {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .path(in: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + bottomBleed))
+        }
+    }
+}
+
+private struct BrowserDownloadFlightOverlay: UIViewRepresentable {
+    let landing: CGPoint?
+    let pageURL: URL?
+    let localCount: Int
+    let color: UIColor
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> Surface {
+        let view = Surface()
+        view.isUserInteractionEnabled = false
+        view.windowChanged = { [weak coordinator = context.coordinator] view in
+            coordinator?.attach(to: view)
+        }
+        return view
+    }
+
+    func updateUIView(_ view: Surface, context: Context) {
+        context.coordinator.update(surface: view, landing: landing, pageURL: pageURL, localCount: localCount, color: color)
+    }
+
+    static func dismantleUIView(_ view: Surface, coordinator: Coordinator) {
+        view.windowChanged = nil
+        coordinator.detach()
+    }
+
+    final class Surface: UIView {
+        var windowChanged: ((Surface) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            windowChanged?(self)
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        private struct Origin {
+            let point: CGPoint
+            let time: TimeInterval
+        }
+
+        private weak var surface: Surface?
+        private var pageURL: URL?
+        private var landing: CGPoint?
+        private var localCount: Int?
+        private var color: UIColor = .systemBlue
+        private var lastTap: Origin?
+        private var lastTapPage: URL?
+        private var pendingOrigin: Origin?
+        private var downloadObservation: AnyCancellable?
+        private lazy var tap = {
+            let gesture = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+            gesture.delegate = self
+            gesture.cancelsTouchesInView = false
+            gesture.delaysTouchesBegan = false
+            gesture.delaysTouchesEnded = false
+            return gesture
+        }()
+
+        func attach(to surface: Surface) {
+            self.surface = surface
+            guard tap.view !== surface.window else { return }
+            detach()
+            guard let window = surface.window else { return }
+            window.addGestureRecognizer(tap)
+            downloadObservation = DownloadManagerService.shared.didBeginDownload
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] item in
+                    guard let self, let page = item.originatingPageURL, page == self.lastTapPage else { return }
+                    self.beginFlight()
+                }
+        }
+
+        func detach() {
+            tap.view?.removeGestureRecognizer(tap)
+            downloadObservation = nil
+            lastTap = nil
+            lastTapPage = nil
+            pendingOrigin = nil
+        }
+
+        func update(surface: Surface, landing: CGPoint?, pageURL: URL?, localCount: Int, color: UIColor) {
+            attach(to: surface)
+            self.landing = landing
+            self.pageURL = pageURL
+            self.color = color
+            let startedLocally = self.localCount.map { localCount > $0 } ?? false
+            self.localCount = localCount
+            if startedLocally, pageURL == lastTapPage { beginFlight() }
+            flyIfReady()
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let surface, let window = surface.window, touch.view?.window === window else { return false }
+            return surface.bounds.contains(touch.location(in: surface))
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+
+        @objc private func tapped(_ tap: UITapGestureRecognizer) {
+            guard let window = surface?.window else { return }
+            lastTap = Origin(point: tap.location(in: window), time: CACurrentMediaTime())
+            lastTapPage = pageURL
+        }
+
+        private func beginFlight() {
+            guard let lastTap, CACurrentMediaTime() - lastTap.time < 3 else { return }
+            self.lastTap = nil
+            pendingOrigin = Origin(point: lastTap.point, time: CACurrentMediaTime())
+            flyIfReady()
+        }
+
+        private func flyIfReady() {
+            guard let pendingOrigin, let landing, let surface, let window = surface.window else { return }
+            self.pendingOrigin = nil
+            guard CACurrentMediaTime() - pendingOrigin.time < 0.75 else { return }
+            let origin = surface.convert(pendingOrigin.point, from: window)
+            let distance = hypot(landing.x - origin.x, landing.y - origin.y)
+            let lift = min(140, max(36, distance * 0.22))
+            let bend = (origin.x <= landing.x ? -lift : lift) * 0.56
+            let control = CGPoint(
+                x: min(max((origin.x + landing.x) / 2 + bend, 10), surface.bounds.maxX - 10),
+                y: max(10, min(origin.y, landing.y) - lift)
+            )
+            let path = UIBezierPath()
+            path.move(to: origin)
+            path.addQuadCurve(to: landing, controlPoint: control)
+
+            let ball = CALayer()
+            ball.bounds = CGRect(x: 0, y: 0, width: 12, height: 12)
+            ball.cornerRadius = 6
+            ball.position = landing
+            ball.opacity = 0
+            ball.backgroundColor = color.cgColor
+            ball.borderColor = UIColor.white.cgColor
+            ball.borderWidth = 1
+            ball.shadowColor = color.cgColor
+            ball.shadowOpacity = 0.35
+            ball.shadowRadius = 3
+            ball.shadowOffset = .zero
+            surface.layer.addSublayer(ball)
+
+            let position = CAKeyframeAnimation(keyPath: "position")
+            position.path = path.cgPath
+            position.calculationMode = .paced
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [1, 1, 0]
+            fade.keyTimes = [0, 0.88, 1]
+            let flight = CAAnimationGroup()
+            flight.duration = 0.64
+            position.duration = flight.duration
+            fade.duration = flight.duration
+            flight.animations = [position, fade]
+            flight.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak ball] in ball?.removeFromSuperlayer() }
+            ball.add(flight, forKey: "downloadFlight")
+            CATransaction.commit()
         }
     }
 }
@@ -598,8 +766,6 @@ struct WebViewContainer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var appColorScheme
     @Environment(\.browserChromeColorScheme) private var browserChromeColorScheme
-    @AppStorage(AppConstants.StorageKeys.keepFullscreenBrowsing) private var keepFullscreenBrowsing = false
-    @AppStorage(AppConstants.StorageKeys.keepPageAboveToolbar) private var keepPageAboveToolbar = false
     @ScaledMetric(relativeTo: .body) private var addressEditorHeight = BrowserAddressEditorLayout.compactHeight
     @StateObject private var safariCompatibilityPresenter = SafariCompatibilityPresenter()
 
@@ -1040,10 +1206,8 @@ struct WebViewContainer: View {
                 }
             }
 
-            if isActiveTab, !(showsBottomToolbar && isUsingCompactToolbar),
-               webViewModel.domainNavigationConfirmation == nil, !showExternalConfirm,
-               webViewModel.manualAdSelection == nil, webViewModel.manualAdSavedRuleID == nil {
-                browserDownloadStatus(compact: !showsBottomToolbar)
+            if showsDownloadStatus, !showsBottomToolbar {
+                browserDownloadStatus()
                     .padding(.horizontal, 16)
                     .padding(.bottom, bottomOverlayClearance)
                     .environment(\.colorScheme, browserChromeColorScheme ?? appColorScheme)
@@ -1057,6 +1221,20 @@ struct WebViewContainer: View {
         // inline beneath every lifecycle and presentation modifier exhausts
         // the device's main stack when restoring a page and its toolbar.
         PageLayers(container: self)
+        .overlayPreferenceValue(BrowserDownloadBadgeCenter.self) { badge in
+            if showsBottomToolbar, showsDownloadStatus, !reduceMotion {
+                GeometryReader { proxy in
+                    BrowserDownloadFlightOverlay(
+                        landing: badge.map { proxy[$0] },
+                        pageURL: WebVideoHistoryEntry.webURL(webViewModel.committedPageURL ?? webViewModel.currentURL),
+                        localCount: webViewModel.activeDownloadCount,
+                        color: UIColor(Color.themePrimary)
+                    )
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
         .overlay(alignment: .top) {
             if isFullscreen {
                 WebViewProgressBar(progress: webViewModel.estimatedProgress, isLoading: webViewModel.isLoading)
@@ -1559,10 +1737,15 @@ struct WebViewContainer: View {
 
     // MARK: - Toast
 
-    private func browserDownloadStatus(compact: Bool) -> some View {
-        BrowserDownloadStatusPill(currentURL: webViewModel.currentURL, isPrivate: searchVM.isIncognito,
+    private var showsDownloadStatus: Bool {
+        isActiveTab && webViewModel.domainNavigationConfirmation == nil && !showExternalConfirm
+            && webViewModel.manualAdSelection == nil && webViewModel.manualAdSavedRuleID == nil
+    }
+
+    private func browserDownloadStatus(badgePlacement: BrowserDownloadControl.BadgePlacement? = nil) -> some View {
+        BrowserDownloadControl(currentURL: webViewModel.currentURL, isPrivate: searchVM.isIncognito,
             localName: webViewModel.downloadFileName, localCount: webViewModel.activeDownloadCount,
-            compact: compact, tint: toolbarGlassTint) {
+            tint: toolbarGlassTint, badgePlacement: badgePlacement) {
             libraryDestination = .downloads
         }
     }
@@ -1738,7 +1921,7 @@ struct WebViewContainer: View {
     }
 
     private var usesIPadOverlayToolbar: Bool {
-        guard UIDevice.current.userInterfaceIdiom == .pad, !keepPageAboveToolbar,
+        guard UIDevice.current.userInterfaceIdiom == .pad,
               let scheme = webViewModel.currentURL?.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https"
     }
@@ -1747,7 +1930,6 @@ struct WebViewContainer: View {
         // Move intersecting page controls while allowing the document itself
         // to continue behind the centered iPad toolbar.
         if usesIPadOverlayToolbar { return 0 }
-        if #unavailable(iOS 26.0), !keepPageAboveToolbar, !requiresExpandedToolbar { return 0 }
         return BrowserChromeLayout.pageViewportBottomInset(
             isActiveTab: isActiveTab,
             isVideoPage: webViewModel.needsVideoViewportClearance,
@@ -1757,14 +1939,14 @@ struct WebViewContainer: View {
     }
 
     private var pageViewportBottomInset: CGFloat {
-        if #available(iOS 26.0, *), !keepPageAboveToolbar, !isExtensionDocument {
+        if #available(iOS 26.0, *), !isExtensionDocument, !webViewModel.hasObscuredFixedControls {
             // Native obscured insets clear fixed and sticky controls while allowing
             // ordinary content behind the glass. Keep WebKit's swipe snapshot size.
             // https://bugs.webkit.org/show_bug.cgi?id=294685
             return 0
         }
-        // Reserve actual layout space for viewport-height page shells and
-        // extension documents. Both toolbar forms reserve the same height.
+        // Reserve layout space on older WebKit and when fixed controls extend
+        // past its native inset. Both toolbar forms reserve the same height.
         // https://bugs.webkit.org/show_bug.cgi?id=295283
         return requiredPageBottomInset
     }
@@ -1806,29 +1988,31 @@ struct WebViewContainer: View {
     private var browserToolbarChrome: some View {
         let addressSwipe = toolbarTabTransition?.addressSwipe
         let progress = toolbarTabTransition?.itemProgress ?? 0
-        let direction = addressSwipe?.direction ?? 1
+        let scale = toolbarConfiguration.size
         return VStack(spacing: 0) {
             Group {
                 if isUsingCompactToolbar {
-                    HStack(spacing: 6) {
-                        miniToolbarPill
-                            .anchorPreference(key: BrowserToolbarAddressBounds.self, value: .bounds) { $0 }
-                            .modifier(BrowserToolbarAddressMotion(
-                                swipe: addressSwipe, tint: toolbarGlassTint, isIncognito: searchVM.isIncognito,
-                                label: BrowserToolbarAddressLabel(url: webViewModel.currentURL, keyword: nil,
-                                    fallback: LanguageManager.shared.localizedString("tab_new_tab")),
-                                height: BrowserChromeLayout.compactPillHeight * toolbarConfiguration.size, compact: true
-                            ))
-                        if webViewModel.domainNavigationConfirmation == nil, !showExternalConfirm {
-                            browserDownloadStatus(compact: true)
-                                .modifier(BrowserToolbarItemMotion(progress: progress, direction: direction, position: 0.65))
+                    miniToolbarPill
+                        .overlay(alignment: .topTrailing) {
+                            if showsDownloadStatus {
+                                browserDownloadStatus(badgePlacement: .init(
+                                    capsuleHeight: BrowserChromeLayout.compactPillHeight * scale,
+                                    hitHeight: BrowserChromeLayout.toolbarHitHeight(scale: scale)
+                                ))
+                            }
                         }
-                    }
-                    .padding(.horizontal, 16)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.6).combined(with: .opacity),
-                        removal: .scale(scale: 0.8).combined(with: .opacity)
-                    ))
+                        .anchorPreference(key: BrowserToolbarAddressBounds.self, value: .bounds) { $0 }
+                        .modifier(BrowserToolbarAddressMotion(
+                            swipe: addressSwipe, tint: toolbarGlassTint, isIncognito: searchVM.isIncognito,
+                            label: BrowserToolbarAddressLabel(url: webViewModel.currentURL, keyword: nil,
+                                fallback: LanguageManager.shared.localizedString("tab_new_tab")),
+                            scale: scale, compact: true
+                        ))
+                        .padding(.horizontal, 16)
+                        .transition(.asymmetric(
+                            insertion: .scale(scale: 0.6).combined(with: .opacity),
+                            removal: .scale(scale: 0.8).combined(with: .opacity)
+                        ))
                 } else {
                     configuredBrowserToolbar(addressSwipe: addressSwipe, itemProgress: progress)
                     .frame(maxWidth: 720)
@@ -1839,7 +2023,7 @@ struct WebViewContainer: View {
                     ))
                 }
             }
-            .frame(minHeight: BrowserChromeLayout.controlHeight * toolbarConfiguration.size)
+            .frame(minHeight: BrowserChromeLayout.controlHeight * scale)
             .backgroundPreferenceValue(BrowserToolbarAddressBounds.self) { address in
                 if !voiceOverEnabled, let onToolbarTabSwipe, tabManager != nil,
                    tabManager?.showTabOverview != true, !showAddressEditor {
@@ -2213,9 +2397,6 @@ struct WebViewContainer: View {
     private func exitFullscreen(playsFeedback: Bool = true) {
         guard isFullscreen else { return }
         fullscreenHintDismissTask?.cancel()
-        if keepFullscreenBrowsing {
-            keepFullscreenBrowsing = false
-        }
         if playsFeedback { HapticsManager.light() }
         withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)) {
             fullscreenControlsPresented = false
@@ -2415,14 +2596,16 @@ struct WebViewContainer: View {
     }
 
     private var miniToolbarPill: some View {
-        Button {
+        let scale = toolbarConfiguration.size
+        let contentScale = BrowserChromeLayout.toolbarContentScale(scale: scale)
+        return Button {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                 toolbarMinimized = false
             }
         } label: {
             HStack(spacing: 6) {
                 BrowserChromeSymbol.icon(searchVM.isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage,
-                    size: searchVM.isIncognito ? 10 : 12)
+                    size: (searchVM.isIncognito ? 10 : 12) * contentScale)
                     .foregroundStyle(
                         searchVM.isIncognito
                             ? Color.teal.opacity(0.9)
@@ -2432,7 +2615,7 @@ struct WebViewContainer: View {
                 // Domain
                 if let host = webViewModel.currentURL?.host {
                     Text(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12 * contentScale, weight: .medium))
                         .foregroundStyle(Color.primary.opacity(0.85))
                         .lineLimit(1)
                 }
@@ -2447,7 +2630,7 @@ struct WebViewContainer: View {
                 // Tab count
                 if let tm = tabManager, tm.tabCount > 1 {
                     Text("\(tm.tabCount)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(.system(size: 10 * contentScale, weight: .bold, design: .rounded))
                         .foregroundStyle(Color.primary.opacity(0.7))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
@@ -2455,9 +2638,9 @@ struct WebViewContainer: View {
                 }
             }
             .padding(.horizontal, 11)
-            .frame(height: BrowserChromeLayout.compactPillHeight * toolbarConfiguration.size)
+            .frame(height: BrowserChromeLayout.compactPillHeight * scale)
             .browserToolbarCapsuleGlass(tint: toolbarGlassTint)
-            .frame(minHeight: BrowserChromeLayout.toolbarHitHeight(scale: toolbarConfiguration.size))
+            .frame(minHeight: BrowserChromeLayout.toolbarHitHeight(scale: scale))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

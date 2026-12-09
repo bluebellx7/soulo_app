@@ -574,8 +574,6 @@
 "accessibility_move_down" = "താഴേക്ക് നീങ്ങുക";
 "browser_page_tools" = "പേജ് ടൂളുകൾ";
 "browser_open_page" = "പേജ് തുറക്കുക";
-"keep_fullscreen_browsing" = "പൂർണ്ണ സ്‌ക്രീൻ ബ്രൗസിംഗ് നിലനിർത്തുക";
-"keep_fullscreen_browsing_desc" = "പുതിയ തിരയലുകൾ പൂർണ്ണ സ്ക്രീനിൽ തുറക്കുന്നു; സ്വമേധയാ പുറത്തുകടക്കുന്നത് ഇത് ഓഫാക്കുന്നു";
 "icloud_settings_sync" = "iCloud ക്രമീകരണ സമന്വയം";
 "icloud_settings_sync_desc" = "രൂപം, വീട്, ബ്രൗസിംഗ്, സ്വകാര്യത, പ്ലാറ്റ്‌ഫോം ക്രമീകരണങ്ങൾ എന്നിവ സമന്വയിപ്പിക്കുക; ചരിത്രം, കാഷെ, സൈൻ-ഇന്നുകൾ, ഡൗൺലോഡുകൾ എന്നിവ ഒഴിവാക്കുന്നു";
 "settings_section_sync" = "സമന്വയിപ്പിക്കുക";
@@ -866,8 +864,6 @@
 "library_files_tab" = "ഫയലുകൾ";
 
 "library_books_tab" = "പുസ്തകങ്ങൾ";
-"keep_page_above_toolbar" = "ഓവർലാപ്പ് ഒഴിവാക്കുക";
-"keep_page_above_toolbar_desc" = "ടൂൾബാറിന് മുകളിൽ വെബ്‌പേജ് നിയന്ത്രണങ്ങൾ സൂക്ഷിക്കുക.";
 "downloads_play_while_downloading" = "ഡൗൺലോഡ് ചെയ്യുമ്പോൾ പ്ലേ ചെയ്യുക";
 
 // Default browser

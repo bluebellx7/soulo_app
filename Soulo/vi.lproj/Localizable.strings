@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Di chuyển xuống";
 "browser_page_tools" = "Công cụ trang";
 "browser_open_page" = "Mở trang";
-"keep_fullscreen_browsing" = "Duy trì toàn màn hình";
-"keep_fullscreen_browsing_desc" = "Tìm kiếm mới sẽ mở toàn màn hình; thoát thủ công sẽ tắt cài đặt này";
 "icloud_settings_sync" = "Đồng bộ cài đặt iCloud";
 "icloud_settings_sync_desc" = "Đồng bộ giao diện, trang chủ, duyệt web, quyền riêng tư và nền tảng; không gồm lịch sử, bộ nhớ đệm, đăng nhập và tải xuống";
 "settings_section_sync" = "Đồng bộ";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Tệp";
 
 "library_books_tab" = "Sách";
-"keep_page_above_toolbar" = "Tránh chồng chéo";
-"keep_page_above_toolbar_desc" = "Giữ các điều khiển trang web phía trên thanh công cụ.";
 "downloads_play_while_downloading" = "Phát khi đang tải xuống";
 
 // Default browser

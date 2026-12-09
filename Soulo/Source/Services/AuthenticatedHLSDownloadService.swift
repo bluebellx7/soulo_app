@@ -89,15 +89,17 @@ final class AuthenticatedHLSDownloadService {
         }
     }
     func owns(_ id: UUID) -> Bool { jobs[id] != nil }
-    func download(resource: WebMediaResource, preferredName: String, pageURL: URL?, webView: WKWebView, sourceURL: URL? = nil) async throws -> URL {
+    func download(resource: WebMediaResource, preferredName: String, pageURL: URL?, webView: WKWebView,
+                  sourceURL: URL? = nil, originatingPageURL: URL? = nil) async throws -> URL {
         let manager = DownloadManagerService.shared
         let sourceURL = sourceURL ?? resource.url
+        let origin = originatingPageURL ?? WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL
         let context = await VideoPlaybackRequestContext.load(url: resource.url,
             pageURL: resource.sourcePageURL ?? pageURL, webView: webView)
         guard manager.activeDownload(for: sourceURL) == nil else { throw StreamingMediaDownloadError.alreadyInProgress }
         let (item, _) = manager.beginDownload(suggestedFilename: preferredName, sourceURL: sourceURL, transport: .hls,
             hlsUsesPersistentCookies: webView.configuration.websiteDataStore.isPersistent,
-            originatingPageURL: WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL,
+            originatingPageURL: origin,
             startedInPrivateBrowsing: !webView.configuration.websiteDataStore.isPersistent)
         let options = await WebResourceMediaService.networkAssetOptions(for: resource, webView: webView)
         registerPlayback(id: item.id, context: context, options: options, pageURL: pageURL, webView: webView)

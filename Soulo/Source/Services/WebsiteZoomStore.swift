@@ -6,6 +6,7 @@ import Foundation
     static let sitesKey = "browser.websiteZoom.sites"
     static let enabledKey = "browser.websiteZoom.enabled"
     static let step = 0.05
+    nonisolated static let supportedRange = 0.30...2.0
     @Published private(set) var sites: [String: Double]
     @Published var isEnabled: Bool {
         didSet { if isEnabled != oldValue { defaults.set(isEnabled, forKey: Self.enabledKey) } }
@@ -34,7 +35,7 @@ import Foundation
 
     nonisolated static func normalized(_ zoom: Double) -> Double? {
         guard zoom.isFinite else { return nil }
-        return min(2, max(0.5, (zoom * 20).rounded() / 20))
+        return min(supportedRange.upperBound, max(supportedRange.lowerBound, (zoom * 20).rounded() / 20))
     }
 
     func zoom(for url: URL?) -> Double {
@@ -69,7 +70,7 @@ import Foundation
     private static func readSites(_ defaults: UserDefaults) -> [String: Double] {
         let values = defaults.dictionary(forKey: sitesKey) ?? [:]
         return Dictionary(uniqueKeysWithValues: values.keys.sorted().prefix(512).compactMap { host in
-            guard let value = values[host] as? Double, value.isFinite, (0.5...2).contains(value), value != 1,
+            guard let value = values[host] as? Double, value.isFinite, supportedRange.contains(value), value != 1,
                   Self.host(for: URL(string: "https://" + host)) == host else { return nil }
             guard let normalized = Self.normalized(value), normalized != 1 else { return nil }
             return (host, normalized)

@@ -220,10 +220,10 @@ final class AdaptiveWindowTests: XCTestCase {
             }
         }
         let defaults = UserDefaults.standard
-        let fullscreenKey = AppConstants.StorageKeys.keepFullscreenBrowsing
-        let savedFullscreen = defaults.object(forKey: fullscreenKey)
+        let shakeKey = AppConstants.StorageKeys.shakeAction
+        let savedShake = defaults.object(forKey: shakeKey)
         let savedAdBlocking = defaults.object(forKey: "ad_block_enabled")
-        defaults.set(true, forKey: fullscreenKey)
+        defaults.set(BrowserShakeAction.fullscreen.rawValue, forKey: shakeKey)
         defaults.set(false, forKey: "ad_block_enabled") // Layout does not depend on rule preparation.
         let storageKey = "adaptive-browser-\(UUID().uuidString)"
         defaults.set(Data(), forKey: storageKey)
@@ -252,8 +252,7 @@ final class AdaptiveWindowTests: XCTestCase {
         defer {
             host.rootView = AnyView(EmptyView())
             window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible()
-            if let savedFullscreen { defaults.set(savedFullscreen, forKey: fullscreenKey) }
-            else { defaults.removeObject(forKey: fullscreenKey) }
+            defaults.set(savedShake, forKey: shakeKey)
             if let savedAdBlocking { defaults.set(savedAdBlocking, forKey: "ad_block_enabled") }
             else { defaults.removeObject(forKey: "ad_block_enabled") }
             defaults.removeObject(forKey: storageKey)
@@ -264,11 +263,24 @@ final class AdaptiveWindowTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         let page = try XCTUnwrap(model.webView)
+        func shakeController(in controller: UIViewController) -> DeviceShakeDetector.ShakeViewController? {
+            if let detector = controller as? DeviceShakeDetector.ShakeViewController { return detector }
+            return controller.children.lazy.compactMap { shakeController(in: $0) }.first
+        }
+        let shake = try XCTUnwrap(shakeController(in: host))
+        XCTAssertTrue(shake.isEnabled)
+        let enterFullscreen = try XCTUnwrap(shake.onShake)
+        enterFullscreen()
         for (left, right) in [(CGFloat(80), CGFloat(12)), (CGFloat(12), CGFloat(80))] {
             host.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: left, bottom: 0, right: right)
             window.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(250))
-            let frame = page.convert(page.bounds, to: window)
+            let layoutDeadline = ContinuousClock.now + .seconds(3)
+            var frame = page.convert(page.bounds, to: window)
+            while (frame.minX < left - 1 || frame.maxX > window.bounds.width - right + 1)
+                    && ContinuousClock.now < layoutDeadline {
+                try await Task.sleep(for: .milliseconds(50))
+                frame = page.convert(page.bounds, to: window)
+            }
             XCTAssertGreaterThan(frame.width, 200)
             XCTAssertGreaterThanOrEqual(frame.minX, left - 1)
             XCTAssertLessThanOrEqual(frame.maxX, window.bounds.width - right + 1)

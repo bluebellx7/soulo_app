@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Flyt ned";
 "browser_page_tools" = "Sideværktøjer";
 "browser_open_page" = "Åbn side";
-"keep_fullscreen_browsing" = "Fortsæt med at browse på fuld skærm";
-"keep_fullscreen_browsing_desc" = "Nye søgninger åbner i fuld skærm; manuelt at afslutte deaktiverer dette";
 "icloud_settings_sync" = "iCloud Synkronisering af indstillinger";
 "icloud_settings_sync_desc" = "Synkroniser udseende, hjem, browsing, privatliv og platformsindstillinger; ekskluderer historik, cache, log-ins og downloads";
 "settings_section_sync" = "Synkroniser";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Filer";
 
 "library_books_tab" = "Bøger";
-"keep_page_above_toolbar" = "Undgå overlapning";
-"keep_page_above_toolbar_desc" = "Hold websidekontrol over værktøjslinjen.";
 "downloads_play_while_downloading" = "Afspil under download";
 
 // Default browser

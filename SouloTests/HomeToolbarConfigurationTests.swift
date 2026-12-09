@@ -3,6 +3,20 @@ import XCTest
 
 @MainActor
 final class HomeToolbarConfigurationTests: XCTestCase {
+    func testRecentSearchesAndDynamicIslandShareTheirDisabledCloudDefaults() throws {
+        let settings = [
+            HomePageElement.recentSearchesKey: HomePageElement.recentSearches.defaultVisibility,
+            LiveActivityService.enabledKey: LiveActivityService.defaultEnabled
+        ]
+        XCTAssertTrue(settings.values.allSatisfy { !$0 })
+
+        let stock = try CloudSettingsSyncEngine.seed(settings, writerID: "stock", date: .now)
+        XCTAssertTrue(stock.records.isEmpty)
+
+        let optedIn = try CloudSettingsSyncEngine.seed(settings.mapValues { _ in true }, writerID: "opted-in", date: .now)
+        XCTAssertEqual(Set(optedIn.records.keys), Set(settings.keys.map { "setting." + $0 }))
+    }
+
     func testIndependentVisibilityRetainsOlderPreferencesAndSharesExistingKeys() throws {
         let name = "HomeToolbarVisibility." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

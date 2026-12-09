@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Flytta ner";
 "browser_page_tools" = "Sidverktyg";
 "browser_open_page" = "Öppna sidan";
-"keep_fullscreen_browsing" = "Fortsätt surfa i helskärm";
-"keep_fullscreen_browsing_desc" = "Nya sökningar öppnas i helskärm; manuell utgång stänger av detta";
 "icloud_settings_sync" = "iCloud Synkronisering av inställningar";
 "icloud_settings_sync_desc" = "Synkronisera utseende, hem, surfning, sekretess och plattformsinställningar; exkluderar historik, cache, inloggningar och nedladdningar";
 "settings_section_sync" = "Synkronisera";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Filer";
 
 "library_books_tab" = "Böcker";
-"keep_page_above_toolbar" = "Undvik överlappning";
-"keep_page_above_toolbar_desc" = "Håll webbsideskontroller ovanför verktygsfältet.";
 "downloads_play_while_downloading" = "Spela under nedladdning";
 
 // Default browser

@@ -574,8 +574,6 @@
 "accessibility_move_down" = "Siirry alas";
 "browser_page_tools" = "Sivun työkalut";
 "browser_open_page" = "Avaa sivu";
-"keep_fullscreen_browsing" = "Jatka koko näytön selaamista";
-"keep_fullscreen_browsing_desc" = "Uudet haut avautuvat koko näytöllä; manuaalinen poistuminen poistaa tämän käytöstä";
 "icloud_settings_sync" = "iCloud Asetukset Synkronointi";
 "icloud_settings_sync_desc" = "Synkronoi ulkoasu, koti, selaus, yksityisyys ja alustaasetukset; ei sisällä historiaa, välimuistia, kirjautumisia ja latauksia";
 "settings_section_sync" = "Synkronoi";
@@ -866,8 +864,6 @@
 "library_files_tab" = "Tiedostot";
 
 "library_books_tab" = "Kirjat";
-"keep_page_above_toolbar" = "Vältä päällekkäisyyttä";
-"keep_page_above_toolbar_desc" = "Pidä verkkosivun säätimet työkalupalkin yläpuolella.";
 "downloads_play_while_downloading" = "Toista latauksen aikana";
 
 // Default browser

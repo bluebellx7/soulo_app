@@ -226,10 +226,79 @@ enum WebViewScripts {
     /// which can make the root document wider than the visible viewport. Keep
     /// the rendered page pinned to the device width while allowing all page
     /// content (text, images, controls, and spacing) to scale together.
+    static let desktopViewport = #"""
+    (() => {
+      if (window !== top || !/^https?:$/.test(location.protocol)) return;
+      const selector = 'meta[name="viewport" i]';
+      let width = 0, observer = null;
+      const originals = new Map();
+      let inserted = null;
+
+      function restore(meta, state) {
+        if (meta.getAttribute('content') !== state.applied) return;
+        if (state.content === null) meta.removeAttribute('content');
+        else meta.setAttribute('content', state.content);
+      }
+
+      function update() {
+        const head = document.head;
+        if (!width || !head) return;
+        const metadata = Array.from(head.querySelectorAll(selector)).filter(meta => meta !== inserted);
+        if (metadata.length && inserted) { inserted.remove(); inserted = null; }
+        for (const [meta, state] of originals) {
+          if (!metadata.includes(meta)) { restore(meta, state); originals.delete(meta); }
+        }
+        if (!metadata.length) {
+          if (!inserted) {
+            inserted = document.createElement('meta');
+            inserted.name = 'viewport';
+            head.append(inserted);
+          }
+          if (inserted.content !== 'width=' + width) inserted.content = 'width=' + width;
+          return;
+        }
+        for (const meta of metadata) {
+          const current = meta.getAttribute('content');
+          const saved = originals.get(meta);
+          const content = saved?.applied === current ? saved.content : current;
+          const entries = (content || '').split(/[,;]/).map(entry => entry.trim())
+            .filter(entry => entry && !/^(width|initial-scale|minimum-scale|maximum-scale)\s*=/i.test(entry));
+          const applied = ['width=' + width, ...entries].join(', ');
+          if (current !== applied) meta.setAttribute('content', applied);
+          originals.set(meta, { content, applied });
+        }
+      }
+
+      function setWidth(nextWidth) {
+        if (width === nextWidth) return;
+        width = nextWidth;
+        if (!width) {
+          observer?.disconnect();
+          observer = null;
+          inserted?.remove();
+          inserted = null;
+          for (const [meta, state] of originals) restore(meta, state);
+          originals.clear();
+          return;
+        }
+        if (!observer && document.documentElement) {
+          observer = new MutationObserver(update);
+          observer.observe(document.head || document.documentElement, {
+            subtree: true, childList: true, attributes: true, attributeFilter: ['name', 'content']
+          });
+        }
+        update();
+      }
+
+      document.addEventListener('DOMContentLoaded', update, { once: true });
+      globalThis.__souloDesktopViewport = { setWidth };
+    })();
+    """#
+
     static func compensatePageZoomWidth(scale: CGFloat, nativeZoom: CGFloat = 1) -> String {
-        let normalizedScale = min(max(scale, 0.5), 2)
-        let scaleLiteral = String(format: "%.5f", Double(normalizedScale))
-        let nativeZoomLiteral = String(format: "%.5f", Double(min(max(nativeZoom, 0.5), 2)))
+        let range = WebsiteZoomStore.supportedRange
+        let scaleLiteral = String(format: "%.5f", min(max(Double(scale), range.lowerBound), range.upperBound))
+        let nativeZoomLiteral = String(format: "%.5f", min(max(Double(nativeZoom), range.lowerBound), range.upperBound))
         return """
         (function() {
             var root = document.documentElement;

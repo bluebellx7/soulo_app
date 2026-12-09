@@ -192,7 +192,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Requires native obscured content insets") }
         guard UIDevice.current.userInterfaceIdiom != .pad else { throw XCTSkip("iPad overlays the toolbar when avoidance is off") }
         app.launchArguments += ["-appearance", "light", "-extend_page_background", "YES"]
-        try checkToolbarWithFixedPageControl(path: "fixed-banner", keepPageAboveToolbar: false)
+        try checkToolbarWithFixedPageControl(path: "fixed-banner")
         let backdropSettles = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             self.hasDarkToolbarBackdrop()
         }, object: nil)
@@ -214,9 +214,8 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         }
     }
 
-    private func checkToolbarWithFixedPageControl(path: String, keepPageAboveToolbar: Bool = true) throws {
+    private func checkToolbarWithFixedPageControl(path: String) throws {
         app.terminate()
-        app.launchArguments += ["-keep_page_above_toolbar", keepPageAboveToolbar ? "YES" : "NO"]
         app.launch()
         try open(path)
 
