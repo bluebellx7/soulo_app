@@ -494,7 +494,8 @@ enum WebPageFixedControlsRuntime {
 
 enum WebPageViewportShellRuntime {
     static let handler = "souloViewportShell"
-    // Regression pages for fixed reader controls and viewport-sized video players:
+    // Regression pages for fixed bottom controls and viewport-sized video players:
+    // https://mc.baidu.com/s?word=describe
     // https://aquamanga.io/manga/nano-machine/chapter-332/
     // https://www.douyin.com/video/7670376559123115750
     // https://so.douyin.com/s?keyword=vitas&actv_aid=7670376559123115750
@@ -563,7 +564,11 @@ enum WebPageViewportShellRuntime {
         const measurements = new Map();
         function measure(element) {
           if (!measurements.has(element)) {
-            measurements.set(element, {style: getComputedStyle(element), rect: element.getBoundingClientRect()});
+            let style;
+            measurements.set(element, {
+              rect: element.getBoundingClientRect(),
+              get style() { return style ??= getComputedStyle(element); }
+            });
           }
           return measurements.get(element);
         }
@@ -594,6 +599,25 @@ enum WebPageViewportShellRuntime {
           if (panel) containers.add(panel);
         }
 
+        function protectBottomBar(element) {
+          if (containers.has(element)) return;
+          const {rect} = measure(element);
+          if (!intersectsToolbar(rect) || rect.height < 12 * scale || rect.height > maximumHeight ||
+              rect.width < Math.min(120 * scale, viewport.width * 0.35)) return;
+          const {style} = measure(element);
+          const anchored = style.position === 'fixed' || (style.position === 'sticky' && style.bottom !== 'auto');
+          if (anchored && style.visibility === 'visible' && Number(style.opacity) > 0) containers.add(element);
+        }
+
+        function previousPageElement(element) {
+          if (element.lastElementChild) return element.lastElementChild;
+          while (element && element !== document.body) {
+            if (element.previousElementSibling) return element.previousElementSibling;
+            element = element.parentElement;
+          }
+          return null;
+        }
+
         // WebKit can exclude the obscured strip from hit testing. Cache a
         // bounded set of control groups so a bar entirely in that strip
         // can still be moved. Ordinary scroll events never rebuild the list.
@@ -607,6 +631,14 @@ enum WebPageViewportShellRuntime {
         }
         for (const group of controlGroups) {
           if (group.isConnected) protectControl(group);
+        }
+
+        // App banners are often appended at the end of the document as plain
+        // containers. Probe a fixed number of nearby nodes even if WebKit
+        // cannot hit-test that strip. Check positioning before moving anything.
+        let candidate = document.body?.lastElementChild;
+        for (let count = 0; candidate && count < 48; count++, candidate = previousPageElement(candidate)) {
+          if (candidate.matches('div,aside,section')) protectBottomBar(candidate);
         }
 
         // Inspect only the pixels occupied by the toolbar. The number of
@@ -627,8 +659,9 @@ enum WebPageViewportShellRuntime {
           const {rect, style} = measure(hit);
           if (intersectsToolbar(rect) && rect.height <= maximumHeight &&
               (style.position === 'fixed' || style.position === 'sticky') && !containers.has(hit)) {
-            // A hit can land between buttons on a fixed toolbar.
-            if (hit.querySelector(selector)) protectControl(hit);
+            // A hit can land on a banner or between buttons on a toolbar.
+            if (hit.matches('div,aside,section')) protectBottomBar(hit);
+            if (!containers.has(hit) && hit.querySelector(selector)) protectControl(hit);
           }
           const media = hit.matches('video,iframe') ? hit : hit.shadowRoot?.querySelector('video,iframe') ||
             (largePlayer(rect) && ['fixed','absolute','sticky'].includes(style.position)
@@ -743,7 +776,7 @@ enum WebPageViewportShellRuntime {
         schedule();
       }
 
-      for (const event of ['resize', 'visibilitychange', 'pointerup', 'fullscreenchange']) {
+      for (const event of ['resize', 'visibilitychange', 'pointerup', 'fullscreenchange', 'transitionend', 'animationend']) {
         addEventListener(event, schedule, { passive: true });
       }
       for (const event of ['DOMContentLoaded', 'load', 'pageshow']) {

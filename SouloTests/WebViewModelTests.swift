@@ -898,6 +898,55 @@ final class WebViewModelTests: XCTestCase {
         )
     }
 
+    func testGenericFixedBannerLiftsAboveToolbarWhenItsStripIsExcludedFromHitTesting() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.addUserScript(WKUserScript(source: WebPageViewportShellRuntime.script,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
+        let (window, web) = try await makeCaptureWebView(html: """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+        body{margin:0}
+        main{height:2000px;background:#2167df}
+        .pinned{position:fixed;left:10px;right:10px;bottom:8px;height:54px;background:#fff}
+        .action{float:right;line-height:54px}
+        </style>
+        <main>Search results</main>
+        <div id="overlays"><div class="pinned" id="banner"><span>Open in app</span><span class="action">Open</span></div></div>
+        """, size: CGSize(width: 390, height: 500),
+        baseURL: URL(string: "https://search.test/results"), configuration: configuration)
+        defer { window.isHidden = true }
+
+        let width = web.bounds.width, height = web.bounds.height
+        let inset: CGFloat = 74
+        let initialValue = try await web.evaluateJavaScript("document.getElementById('banner').getBoundingClientRect().bottom")
+        let initial = try XCTUnwrap(initialValue as? Double)
+        XCTAssertGreaterThan(initial, height - inset)
+
+        _ = try await web.callAsyncJavaScript("""
+        const hitTest = document.elementsFromPoint.bind(document);
+        document.elementsFromPoint = (x, y) => y >= height - inset - 3 ? [] : hitTest(x, y);
+        globalThis.__souloViewportShell.setViewport(inset, width, height);
+        """, arguments: ["inset": inset, "width": width, "height": height], in: nil, contentWorld: WebPageEdgeRuntime.world)
+        try await Task.sleep(for: .milliseconds(300))
+        let lifted = try await web.evaluateJavaScript("document.getElementById('banner').getBoundingClientRect().bottom")
+        XCTAssertLessThanOrEqual(try XCTUnwrap(lifted as? Double), height - inset)
+        let actionIsReachable = try await web.evaluateJavaScript("""
+        (() => {
+          const action = document.querySelector('.action');
+          const rect = action.getBoundingClientRect();
+          return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === action;
+        })()
+        """)
+        XCTAssertEqual(actionIsReachable as? Bool, true)
+        let bodyHeight = try await web.evaluateJavaScript("document.querySelector('main').getBoundingClientRect().height")
+        XCTAssertEqual(bodyHeight as? Double, 2000, "Fixed controls should not resize the scrollable page")
+
+        _ = try await web.evaluateCompatibleJavaScript("globalThis.__souloViewportShell.setViewport(0, 0, 0)",
+            in: nil, contentWorld: WebPageEdgeRuntime.world)
+        let restored = try await web.evaluateJavaScript("document.getElementById('banner').getBoundingClientRect().bottom")
+        XCTAssertEqual(try XCTUnwrap(restored as? Double), initial, accuracy: 1)
+    }
+
     func testFixedPageControlsLiftWhileArtworkRendersBehindToolbar() async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Native obscured content insets require iOS 26") }
         let configuration = WKWebViewConfiguration()
@@ -2123,22 +2172,25 @@ final class WebViewModelTests: XCTestCase {
     }
 
     func testImageTranslationWakesForLazyImagesAndPrioritizesTheViewport() async throws {
-        let source = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='250'%20height='120'/%3E"
+        func source(_ label: String) -> String {
+            let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='250' height='120'><!--\(label)--></svg>"
+            return "data:image/svg+xml;base64," + Data(svg.utf8).base64EncodedString()
+        }
         let (window, webView) = try await makeCaptureWebView(html: """
         <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="height:3500px">
         <div class="chapter-images">
-          <img src="\(source)#distant" width="250" height="120" style="position:absolute;top:2400px">
-          <img src="\(source)#nearby" width="250" height="120" style="position:absolute;top:740px">
-          <img src="\(source)#visible" width="250" height="120" style="position:absolute;top:100px">
+          <img src="\(source("distant"))" width="250" height="120" style="position:absolute;top:2400px">
+          <img src="\(source("nearby"))" width="250" height="120" style="position:absolute;top:740px">
+          <img src="\(source("visible"))" width="250" height="120" style="position:absolute;top:100px">
         </div>
         </body>
         """, size: CGSize(width: 390, height: 500))
         defer { window.isHidden = true }
         let page = try await WebPageTranslationBridge.extract(from: webView, allowEmpty: true)
         let visible = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
-        XCTAssertEqual(visible.first?.url.fragment, "visible")
+        XCTAssertEqual(visible.first?.url.absoluteString, source("visible"))
         let nearby = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
-        XCTAssertEqual(nearby.first?.url.fragment, "nearby")
+        XCTAssertEqual(nearby.first?.url.absoluteString, source("nearby"))
         let idle = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
         XCTAssertTrue(idle.isEmpty, "A distant comic image should wait until the reader approaches it")
 
@@ -2150,17 +2202,17 @@ final class WebViewModelTests: XCTestCase {
                 next.style.cssText = 'position:absolute;top:330px';
                 document.querySelector('.chapter-images').append(next);
             }, 150);
-            """, arguments: ["source": source + "#lazy"], in: nil, contentWorld: .page)
+            """, arguments: ["source": source("lazy")], in: nil, contentWorld: .page)
         let start = ContinuousClock.now
         try await WebImageTranslationBridge.waitForChanges(in: webView, snapshot: page, timeoutMilliseconds: 5_000)
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(3), "The DOM change should wake the idle scanner")
         let discovered = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
-        XCTAssertEqual(discovered.first?.url.fragment, "lazy")
+        XCTAssertEqual(discovered.first?.url.absoluteString, source("lazy"))
 
         _ = try await webView.evaluateJavaScript("window.scrollTo(0, 2200)")
         try await WebImageTranslationBridge.waitForChanges(in: webView, snapshot: page, timeoutMilliseconds: 5_000)
         let scrolled = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
-        XCTAssertEqual(scrolled.first?.url.fragment, "distant")
+        XCTAssertEqual(scrolled.first?.url.absoluteString, source("distant"))
         try await WebPageTranslationBridge.restore(on: webView)
     }
 
