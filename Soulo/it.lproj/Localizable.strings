@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Esporta pagina web in PDF";
 "web_capture_pdf_limited" = "La pagina supera il limite PDF, quindi è stata esportata solo la prima parte.";
 "web_translate" = "Traduci pagina";
+"web_translate_image_text" = "Traduci il testo nelle immagini";
+"web_translate_region" = "Traduci con il lazo";
+"web_translate_region_hint" = "Cerchia il testo da tradurre";
+"web_translate_region_source" = "Lingua di origine";
+"web_translate_region_shortcut_pin" = "Fissa sulla pagina";
+"web_translate_region_shortcut_hide" = "Nascondi pulsante Traduci";
 "web_translate_target" = "Traduci in";
 "web_translate_target_desc" = "Soulo rileva automaticamente la lingua della pagina.";
 "web_translate_system" = "Traduzione sul dispositivo";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Nessun video riprodotto";
 "web_video_history_open_original" = "Apri pagina originale";
 "web_video_history_record_inline" = "Registra la riproduzione fuori dallo schermo intero";
+
+"fullscreen_handle_gesture" = "Controllo a schermo intero";
+"fullscreen_handle_swipe_up" = "Scorri in alto dal basso";
+"fullscreen_handle_swipe_down" = "Scorri in basso dall’alto";
+"fullscreen_exit_hint_top" = "Tocca per il menu, scorri verso il basso per uscire";
+"web_translate_google_images_hint" = "Il testo nelle immagini delle pagine web viene tradotto con Apple.";

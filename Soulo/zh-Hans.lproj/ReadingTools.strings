@@ -87,6 +87,8 @@
 "selected_files_count" = "已选 %ld 项";
 "dock_player" = "收起到屏幕侧边";
 "expand_player" = "展开播放器";
+"media_mini_enlarge" = "放大视频浮窗";
+"media_mini_shrink" = "缩小视频浮窗";
 "play" = "播放";
 "pause" = "暂停";
 "close" = "关闭";

@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld seçildi";
 "dock_player" = "Ekran kenarında gizle";
 "expand_player" = "Oynatıcıyı genişlet";
+"media_mini_enlarge" = "Video penceresini büyüt";
+"media_mini_shrink" = "Video penceresini küçült";
 "play" = "Oyna";
 "pause" = "Duraklat";
 "close" = "Kapat";

@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld har valts";
 "dock_player" = "Göm vid skärmkanten";
 "expand_player" = "Expandera spelare";
+"media_mini_enlarge" = "Förstora videofönstret";
+"media_mini_shrink" = "Förminska videofönstret";
 "play" = "Spela";
 "pause" = "Pausa";
 "close" = "Stäng";

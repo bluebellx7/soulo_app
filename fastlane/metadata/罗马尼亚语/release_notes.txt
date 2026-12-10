@@ -1,3 +1,1 @@
-Țineți apăsat un link web pentru a naviga în previzualizare. Dacă o extensie are o pagină de setări, o puteți deschide din lista extensiilor instalate.
-
-Glisați pe bara de instrumente de jos pentru a schimba filele cu răspuns haptic. Previzualizați noile pictograme ale aplicației înainte de a le aplica. Navigarea prin setări este mai fluidă, iar trimiterea feedbackului, mai simplă.
+Filele obișnuite și cele private sunt acum în grupuri separate. Filele obișnuite rămân deschise când deschizi un marcaj într-o filă privată.

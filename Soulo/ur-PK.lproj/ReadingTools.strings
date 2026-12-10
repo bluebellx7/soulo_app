@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld منتخب";
 "dock_player" = "اسکرین کے کنارے پر چھپائیں۔";
 "expand_player" = "پلیئر کو پھیلائیں۔";
+"media_mini_enlarge" = "ویڈیو ونڈو بڑی کریں";
+"media_mini_shrink" = "ویڈیو ونڈو چھوٹی کریں";
 "play" = "کھیلیں";
 "pause" = "توقف";
 "close" = "بند";

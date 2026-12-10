@@ -20,7 +20,7 @@ Korzystaj z wielu kart, wyszukiwania głosowego, historii i grup serwisów. Zmie
 • Archiwa: rozpakowuj ZIP, RAR i 7z. Twórz ZIP i 7z z opcjonalnym hasłem.
 • Czytanie: TXT, PDF, EPUB oraz obsługiwane MOBI, AZW i AZW3 bez DRM. Dostosuj czcionkę, rozmiar, interlinię i tło. Książki z elastycznym układem obsługują wyświetlanie chińskiego uproszczonego i tradycyjnego. Tryb czytania wydobywa tekst artykułu i pozwala kontynuować na kolejnej stronie.
 • Skrypty i rozszerzenia: importuj, edytuj i uruchamiaj skrypty JavaScript. Zgodne WebExtensions wymagają iOS 18.4 lub nowszego; zakres obsługi zależy od rozszerzenia.
-• Narzędzia: tłumaczenie, szukanie na stronie, zrzuty całych stron, rozpoznawanie tekstu na obrazach, tryby komputerowy/mobilny, własny agent użytkownika i certyfikaty witryn.
+• Narzędzia: tłumacz strony, tekst na obrazach lub w zakreślonym obszarze. Szukanie na stronie, zrzuty całych stron, OCR, tryb komputerowy/mobilny, własny agent użytkownika i certyfikaty.
 • Zakładki: foldery oraz import i eksport zakładek HTML używanych przez Chrome, Edge i inne przeglądarki. Twórz kody QR stron z ikoną witryny, udostępniaj je, zapisuj i kopiuj.
 • Personalizacja: tapety, pasek narzędzi i szybkie czynności ikony aplikacji. Dostęp przez widżety, Skróty i schematy URL. Opcjonalna synchronizacja ustawień przez iCloud. Osobne tła dla jasnego i ciemnego wyglądu oraz przełącznik warstwy na obrazie.
 

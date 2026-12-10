@@ -5,6 +5,93 @@ import UIKit
 final class LibraryPagingUITests: XCTestCase {
     private let sections = ["bookmarks", "history", "downloads", "files"]
 
+    func testExternalPDFAndImageRenderAndStayInFiles() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SOULO_EXTERNAL_DOCUMENT_FIXTURES"] else {
+            throw XCTSkip("Requires External-QA.pdf and External-QA.png outside the library")
+        }
+        let fixtures = URL(fileURLWithPath: path, isDirectory: true)
+        let app = launch(); defer { app.terminate() }
+
+        for name in ["External-QA.pdf", "External-QA.png"] {
+            app.open(fixtures.appendingPathComponent(name))
+            let close = app.buttons["external.document.close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 8), app.debugDescription)
+            var screenshot = app.screenshot()
+            for _ in 0..<20 {
+                if previewFixtureIsVisible(in: screenshot) { break }
+                try await Task.sleep(for: .milliseconds(300))
+                screenshot = app.screenshot()
+            }
+            let shot = XCTAttachment(screenshot: screenshot)
+            shot.name = "External document \(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            XCTAssertTrue(previewFixtureIsVisible(in: screenshot), "The external preview must render \(name)")
+            for _ in 0..<5 {
+                try await Task.sleep(for: .milliseconds(180))
+                XCTAssertTrue(previewFixtureIsVisible(in: app.screenshot()), "The external preview must stay visible for \(name)")
+            }
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        }
+
+        try open("files", app: app)
+        for name in ["External-QA.pdf", "External-QA.png"] {
+            let file = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "files.item." + name)).firstMatch
+            XCTAssertTrue(file.waitForExistence(timeout: 5), app.debugDescription)
+        }
+    }
+
+    func testArchiveOpensPDFAndImagePreviews() async throws {
+        let app = launch(); defer { app.terminate() }
+        try open("files", app: app)
+        let archive = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "files.item.Archive-Preview-QA.zip")).firstMatch
+        guard archive.waitForExistence(timeout: 5) else { throw XCTSkip("Requires Archive-Preview-QA.zip in Downloads") }
+        archive.tap()
+
+        for name in ["Example.pdf", "Example.png"] {
+            let entry = app.buttons["archive.entry.Documents/" + name]
+            XCTAssertTrue(entry.waitForExistence(timeout: 6), app.debugDescription)
+            entry.tap()
+            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 8), app.debugDescription)
+            let done = app.buttons["archive.preview.done"]
+            XCTAssertTrue(done.waitForExistence(timeout: 5))
+            var screenshot = app.screenshot()
+            for _ in 0..<18 {
+                if previewFixtureIsVisible(in: screenshot) { break }
+                try await Task.sleep(for: .milliseconds(300))
+                screenshot = app.screenshot()
+            }
+            let shot = XCTAttachment(screenshot: screenshot)
+            shot.name = "Archive preview " + name
+            shot.lifetime = .keepAlways
+            add(shot)
+            XCTAssertTrue(previewFixtureIsVisible(in: screenshot), "The preview must render the colored page in \(name)")
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        }
+
+        XCTAssertTrue(app.navigationBars["Archive-Preview-QA.zip"].exists)
+    }
+
+    private func previewFixtureIsVisible(in screenshot: XCUIScreenshot) -> Bool {
+        guard let image = screenshot.image.cgImage else { return false }
+        // The preview fixtures have a colored background, unlike an empty Quick Look canvas.
+        return [0.29, 0.40, 0.51, 0.62, 0.73].contains { fraction in
+            let point = CGRect(x: image.width / 4, y: Int(Double(image.height) * fraction), width: 1, height: 1)
+            guard let sample = image.cropping(to: point) else { return false }
+            var pixel = [UInt8](repeating: 0, count: 4)
+            return pixel.withUnsafeMutableBytes { buffer in
+                guard let context = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                    bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                let red = Int(buffer[0]), green = Int(buffer[1]), blue = Int(buffer[2])
+                return max(red, green, blue) - min(red, green, blue) > 40
+            }
+        }
+    }
+
     func testLocalHTMLRendersWithAdjacentAssets() throws {
         let app = launch(); defer { app.terminate() }
         try open("files", app: app)
@@ -737,7 +824,7 @@ final class LibraryPagingUITests: XCTestCase {
         XCTAssertTrue(mini.waitForExistence(timeout: 5), "Soulo must keep the same mini player when navigating back")
         let miniShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         miniShot.name = "Soulo mini player over its original file directory"; miniShot.lifetime = .keepAlways; add(miniShot)
-        app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "media.mini-player", "02.mp4")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "media.mini-player", "Expand player")).firstMatch.tap()
         XCTAssertTrue(app.buttons["media.mkv.fullscreen"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["media.file.player"].exists)
         XCTAssertTrue(app.buttons["media.file.airplay"].exists, "Compatible restored playback must still offer AirPlay")

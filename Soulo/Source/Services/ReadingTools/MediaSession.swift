@@ -161,8 +161,17 @@ final class MediaSession: ObservableObject {
     private var wantsPlayback = false
     private(set) var playbackIntentRevision = 0
     private var isInBackground = UIApplication.shared.applicationState == .background
+    private var miniPlayerPresentations = Set<UUID>()
+    private var backgroundMiniPlayerGeneration: UUID?
+    private weak var suspendedMiniPlayerSurface: MediaPictureInPicture.Surface?
+    private weak var suspendedMiniPlayerDecoder: AVPlaybackDecoder?
     private var foregroundVideoResume: (context: WebMediaPlaybackContext, generation: UUID, intent: Int)?
     var isPlaybackRequested: Bool { soulo?.isPlaybackRequested ?? wantsPlayback }
+    var showsMiniPlayer: Bool {
+        url != nil && playerSurfaces == 0 && playerPages == 0 && musicPlayerPages == 0
+            && soulo?.hasVisibleSurface != true && !expanded
+            && !pictureInPicture.active && retainedPiPController == nil
+    }
     private var persistsPosition = true
     private weak var sourceWebView: WKWebView?
     private var retainedDownloadSource: DownloadPlaybackSource?
@@ -250,6 +259,7 @@ final class MediaSession: ObservableObject {
         }.store(in: &observations)
         NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.endTemporaryRate()
+            self?.prepareMiniPlayerBackgroundAudio()
         }.store(in: &observations)
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.setBackgrounded(true)
@@ -504,8 +514,51 @@ final class MediaSession: ObservableObject {
                                    presentation: historyPresentation, force: true)
         updateScreenAwake()
     }
+    func setMiniPlayerPresentation(_ id: UUID, visible: Bool) {
+        if visible { miniPlayerPresentations.insert(id) }
+        else { miniPlayerPresentations.remove(id) }
+        if !isInBackground { updateMiniPlayerBackgroundPolicy() }
+    }
+
+    private func updateMiniPlayerBackgroundPolicy() {
+        player.audiovisualBackgroundPlaybackPolicy = !miniPlayerPresentations.isEmpty && showsMiniPlayer
+            ? .continuesIfPossible : .automatic
+    }
+
+    private func prepareMiniPlayerBackgroundAudio() {
+        guard !miniPlayerPresentations.isEmpty, showsMiniPlayer else { return }
+        backgroundMiniPlayerGeneration = generation
+        guard !pictureInPicture.keepsPlaybackInBackground, !player.isExternalPlaybackActive else { return }
+        if let soulo {
+            prepareMiniPlayerDecoderForBackground(soulo)
+        } else if let surface = pictureInPicture.surface, surface.playerLayer.player === player {
+            // Leave the same player and audio session running without an onscreen video output.
+            suspendedMiniPlayerSurface = surface
+            surface.playerLayer.player = nil
+        }
+    }
+
+    func prepareMiniPlayerDecoderForBackground(_ playback: MatroskaPlayback) {
+        guard backgroundMiniPlayerGeneration == generation, soulo === playback,
+              let decoder = playback.player as? AVPlaybackDecoder, suspendedMiniPlayerDecoder !== decoder else { return }
+        suspendedMiniPlayerDecoder = decoder
+        decoder.setBackgroundAudio(true)
+    }
+
+    private func restoreMiniPlayerVideo() {
+        if let surface = suspendedMiniPlayerSurface, surface === pictureInPicture.surface {
+            surface.playerLayer.player = player
+        }
+        suspendedMiniPlayerSurface = nil
+        if let decoder = suspendedMiniPlayerDecoder, soulo?.player === decoder {
+            decoder.setBackgroundAudio(false)
+        }
+        suspendedMiniPlayerDecoder = nil
+    }
+
     func setBackgrounded(_ backgrounded: Bool) {
         let enteringBackground = backgrounded && !isInBackground
+        if enteringBackground { prepareMiniPlayerBackgroundAudio() }
         isInBackground = backgrounded
         if backgrounded {
             let context = enteringBackground && isPlaybackRequested && SharedVideoFullscreenHost.isPresenting ? webMediaContext : nil
@@ -514,6 +567,9 @@ final class MediaSession: ObservableObject {
                 foregroundVideoResume = (context, generation, playbackIntentRevision)
             }
         } else {
+            backgroundMiniPlayerGeneration = nil
+            restoreMiniPlayerVideo()
+            updateMiniPlayerBackgroundPolicy()
             let resume = foregroundVideoResume
             foregroundVideoResume = nil
             if let resume, resume.context === webMediaContext, resume.generation == generation,
@@ -523,11 +579,12 @@ final class MediaSession: ObservableObject {
             updateScreenAwake()
         }
     }
-    /// Background audio and an explicitly opened PiP/AirPlay session continue.
+    /// Background audio and video in the mini-player or PiP/AirPlay continue.
     /// A normal video pause also clears playback intent so delayed readiness,
     /// seek completion or an interruption cannot restart it offscreen.
     func pauseVideoIfBackgrounded() {
         guard isInBackground, hasVideo || webMediaContext?.resource.kind == .video, isPlaybackRequested,
+              backgroundMiniPlayerGeneration != generation,
               !pictureInPicture.keepsPlaybackInBackground,
               !player.isExternalPlaybackActive else { return }
         pause()

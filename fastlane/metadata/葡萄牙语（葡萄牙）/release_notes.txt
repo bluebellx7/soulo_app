@@ -1,3 +1,1 @@
-Toque sem soltar numa ligação para navegar na pré-visualização. Se uma extensão tiver uma página de definições, pode abri-la a partir da lista de extensões instaladas.
-
-Deslize na barra de ferramentas inferior para mudar de separador com resposta háptica. Pré-visualize os novos ícones da app antes de os aplicar. Navegar nas definições e enviar comentários ficou mais simples.
+Os separadores normais e privados ficam agora em grupos separados. Os separadores normais permanecem abertos ao abrir um marcador num separador privado.

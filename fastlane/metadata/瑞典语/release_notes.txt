@@ -1,3 +1,1 @@
-Tryck länge på en webblänk för att surfa i förhandsvisningen. Om ett tillägg har en inställningssida kan du öppna den från listan över installerade tillägg.
-
-Svep över det nedre verktygsfältet för att byta flik med haptisk återkoppling. Förhandsvisa nya appsymboler innan du väljer en. Navigeringen i inställningarna är smidigare och det är enklare att skicka feedback.
+Vanliga och privata flikar har nu separata grupper. Vanliga flikar förblir öppna när du öppnar ett bokmärke i en privat flik.

@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Web Sayfasını PDF Olarak Aktar";
 "web_capture_pdf_limited" = "Sayfa PDF sınırını aştığı için yalnızca ilk bölüm aktarıldı.";
 "web_translate" = "Sayfayı Çevir";
+"web_translate_image_text" = "Görsellerdeki metni çevir";
+"web_translate_region" = "Çevreleyerek çevir";
+"web_translate_region_hint" = "Çevrilecek metnin etrafını çiz";
+"web_translate_region_source" = "Kaynak dil";
+"web_translate_region_shortcut_pin" = "Web sayfasına sabitle";
+"web_translate_region_shortcut_hide" = "Çeviri düğmesini gizle";
 "web_translate_target" = "Çevir";
 "web_translate_target_desc" = "Soulo sayfa dilini otomatik olarak algılar.";
 "web_translate_system" = "Cihaz Üzerinde Çeviri";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Oynatılan video yok";
 "web_video_history_open_original" = "Orijinal sayfayı aç";
 "web_video_history_record_inline" = "Tam ekran dışındaki oynatmayı kaydet";
+
+"fullscreen_handle_gesture" = "Tam Ekran Tutamacı";
+"fullscreen_handle_swipe_up" = "Alttan yukarı kaydır";
+"fullscreen_handle_swipe_down" = "Üstten aşağı kaydır";
+"fullscreen_exit_hint_top" = "Menü için dokun, çıkmak için aşağı kaydır";
+"web_translate_google_images_hint" = "Web sayfası görsellerindeki metin Apple ile çevrilir.";

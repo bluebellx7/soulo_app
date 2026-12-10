@@ -20,7 +20,7 @@ Navega amb diverses pestanyes, cerca per veu, historial i grups de plataformes. 
 • Compressió: extreu ZIP, RAR i 7z. Crea ZIP i 7z amb protecció opcional per contrasenya.
 • Lectura: TXT, PDF, EPUB i llibres MOBI, AZW i AZW3 compatibles sense DRM. Ajusta lletra, mida, interlineat i fons. Els llibres amb disposició adaptable permeten alternar xinès simplificat i tradicional. El mode de lectura extreu l’article i permet continuar a la pàgina següent.
 • Scripts i extensions: importa, edita i executa scripts JavaScript. Les WebExtensions compatibles requereixen iOS 18.4 o posterior; el suport varia segons l’extensió.
-• Eines web: traducció, cerca a la pàgina, captures de pàgina sencera, reconeixement de text en imatges, modes escriptori/mòbil, agent d’usuari personalitzat i certificats dels llocs.
+• Eines web: tradueix pàgines, text en imatges o una àrea que encerclis. Cerca a la pàgina, captures completes, OCR, modes escriptori/mòbil, agent d’usuari propi i certificats web.
 • Marcadors: carpetes i importació/exportació de marcadors HTML de Chrome, Edge i altres navegadors. Crea codis QR de pàgines amb la icona del lloc per compartir, desar o copiar.
 • Personalització: fons, barra d’eines i accions ràpides de la icona de l’app. Accés amb ginys, Dreceres i esquemes URL. Sincronització opcional de la configuració amb iCloud. Fons separats per als modes clar i fosc i un interruptor per a la capa de la imatge.
 

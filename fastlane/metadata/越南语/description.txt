@@ -20,7 +20,7 @@ Duyệt nhiều tab với tìm kiếm bằng giọng nói, lịch sử và nhóm
 • Nén tệp: giải nén ZIP, RAR và 7z. Tạo ZIP và 7z với tùy chọn bảo vệ bằng mật khẩu.
 • Đọc: TXT, PDF, EPUB và sách MOBI, AZW, AZW3 không có DRM được hỗ trợ. Chỉnh phông, cỡ chữ, giãn dòng và nền. Sách có bố cục linh hoạt hỗ trợ hiển thị tiếng Trung giản thể hoặc phồn thể. Chế độ đọc trích xuất bài viết và cho phép đọc tiếp trang sau.
 • Tập lệnh và tiện ích: nhập, sửa và chạy tập lệnh JavaScript. WebExtension tương thích yêu cầu iOS 18.4 trở lên; mức hỗ trợ tùy từng tiện ích.
-• Công cụ web: dịch trang, tìm trong trang, chụp toàn trang, nhận dạng chữ trong ảnh, chế độ máy tính/di động, tác nhân người dùng tùy chỉnh và chứng chỉ trang web.
+• Công cụ web: dịch trang web, chữ trong ảnh hoặc vùng bạn khoanh. Tìm trong trang, chụp toàn trang, OCR, chế độ máy tính/di động, tác nhân người dùng tùy chỉnh và chứng chỉ trang web.
 • Dấu trang: thư mục và nhập/xuất dấu trang HTML của Chrome, Edge cùng các trình duyệt khác. Tạo mã QR trang với biểu tượng website để chia sẻ, lưu hoặc sao chép.
 • Cá nhân hóa: hình nền, thanh công cụ và tác vụ nhanh trên biểu tượng ứng dụng. Truy cập qua tiện ích màn hình, Phím tắt và lược đồ URL. Tùy chọn đồng bộ cài đặt qua iCloud. Nền riêng cho giao diện sáng và tối, cùng công tắc lớp phủ ảnh.
 

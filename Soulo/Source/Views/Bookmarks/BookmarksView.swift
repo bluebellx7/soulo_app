@@ -33,7 +33,8 @@ struct BookmarksContentView: View {
     @FetchRequest(fetchRequest: BookmarkService.displayRequest()) private var bookmarks: FetchedResults<BookmarkRecord>
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "dateAdded", ascending: true)]) private var folders: FetchedResults<BookmarkFolderRecord>
     @ObservedObject var searchVM: SearchViewModel
-    var onOpen: ((String) -> Void)? = nil
+    var openTarget: BookmarkOpenTarget = .currentTab
+    var onClose: (() -> Void)? = nil
     var embeddedInLibrary = false
     @State private var path: [UUID] = []
     @State private var importing = false
@@ -354,10 +355,7 @@ struct BookmarksContentView: View {
                 if !selectedIDs.insert(item.id).inserted { selectedIDs.remove(item.id) }
                 return
             }
-            if let onOpen { onOpen(item.urlString); return }
-            searchVM.searchText = item.urlString
-            dismiss()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { searchVM.openLibrarySelection(item.urlString, tabManager: tabManager, context: modelContext) }
+            openBookmark(item.urlString, target: openTarget)
         } label: {
             HStack(spacing: 12) {
                 if selecting { Image(systemName: selectedIDs.contains(item.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(Color.themePrimary) }
@@ -387,6 +385,11 @@ struct BookmarksContentView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("favorites.bookmark.\(item.id)")
         .contextMenu {
+            BookmarkOpeningMenu(
+                onOpenNew: { openBookmark(item.urlString, target: .newTab) },
+                onOpenPrivate: { openBookmark(item.urlString, target: .privateTab) }
+            )
+            Divider()
             Button { toggleFavorite(item) } label: {
                 Label(FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), systemImage: item.isFavorite ? "heart.slash" : "heart")
             }
@@ -407,6 +410,13 @@ struct BookmarksContentView: View {
                 .tint(.gray)
         }
         .background(LibrarySwipeActionsRegion())
+    }
+
+    private func openBookmark(_ url: String, target: BookmarkOpenTarget) {
+        if let onClose { onClose() } else { dismiss() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [searchVM, tabManager] in
+            searchVM.openBookmark(url, tabManager: tabManager, target: target)
+        }
     }
 
     private func toggleFavorite(_ item: BookmarkRecord) {

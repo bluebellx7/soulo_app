@@ -87,6 +87,8 @@
 "selected_files_count" = "Вибрано %ld";
 "dock_player" = "Сховати край екрана";
 "expand_player" = "Розгорнути плеєр";
+"media_mini_enlarge" = "Збільшити вікно відео";
+"media_mini_shrink" = "Зменшити вікно відео";
 "play" = "грати";
 "pause" = "Пауза";
 "close" = "Закрити";

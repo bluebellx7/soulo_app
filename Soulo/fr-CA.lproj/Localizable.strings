@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Navigation";
 "privacy_section_data" = "Gestion des données";
 "privacy_incognito" = "Navigation privée";
-"privacy_incognito_desc" = "L'historique existant, les signets et le sélecteur d'onglets restent disponibles. Les nouvelles recherches, visites de pages, utilisation de la plateforme et activités en direct ne sont pas enregistrées. Les cookies et le cache utilisent un stockage temporaire ; les onglets privés sont détruits lorsque vous quittez, tandis que les signets, téléchargements et captures explicitement enregistrés restent.";
+"privacy_incognito_desc" = "L'historique existant, les signets et le sélecteur d'onglets restent disponibles. Les nouvelles recherches, visites de pages, utilisation de la plateforme et activités en direct ne sont pas enregistrées. Les cookies et le cache utilisent un stockage temporaire. Les signets, téléchargements et captures explicitement enregistrés restent.";
 "privacy_https_upgrade" = "Mettre à niveau HTTP vers HTTPS";
 "privacy_https_upgrade_desc" = "Essayez HTTPS sécurisé avant de charger des sites HTTP";
 "privacy_strip_tracking" = "Supprimer les paramètres de suivi";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Exporter la page en PDF";
 "web_capture_pdf_limited" = "La page dépasse la limite PDF. Seule la première partie a été exportée.";
 "web_translate" = "Traduire la page";
+"web_translate_image_text" = "Traduire le texte des images";
+"web_translate_region" = "Traduire au lasso";
+"web_translate_region_hint" = "Entourez le texte à traduire";
+"web_translate_region_source" = "Langue source";
+"web_translate_region_shortcut_pin" = "Épingler sur la page";
+"web_translate_region_shortcut_hide" = "Masquer le bouton de traduction";
 "web_translate_target" = "Traduire vers";
 "web_translate_target_desc" = "Soulo détecte automatiquement la langue de la page.";
 "web_translate_system" = "Traduction sur l'appareil";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Aucune vidéo lue";
 "web_video_history_open_original" = "Ouvrir la page d’origine";
 "web_video_history_record_inline" = "Enregistrer la lecture hors plein écran";
+
+"fullscreen_handle_gesture" = "Poignée du plein écran";
+"fullscreen_handle_swipe_up" = "Balayer du bas vers le haut";
+"fullscreen_handle_swipe_down" = "Balayer du haut vers le bas";
+"fullscreen_exit_hint_top" = "Touchez pour le menu, balayez vers le bas pour quitter";
+"web_translate_google_images_hint" = "Le texte des images des pages web est traduit avec Apple.";

@@ -547,6 +547,14 @@ final class DeviceIntegrationUITests: XCTestCase {
     }
 
     func testFullscreenUsesMoreMenuAndExitsByShortcutOrUpwardSwipe() async throws {
+        try await verifyFullscreenHandle(atTop: false)
+    }
+
+    func testFullscreenTopHandleRevealsAndExitsByDownwardSwipe() async throws {
+        try await verifyFullscreenHandle(atTop: true)
+    }
+
+    private func verifyFullscreenHandle(atTop: Bool) async throws {
         guard #available(iOS 16.4, *) else { throw XCTSkip("URL-driven UI automation requires iOS 16.4") }
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
@@ -557,7 +565,8 @@ final class DeviceIntegrationUITests: XCTestCase {
         defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-icloud_sync_enabled", "NO",
-            "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "YES",
+            "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-browser_fullscreen_handle_edge", atTop ? "top" : "bottom",
             "-privacy_https_upgrade_enabled", "NO", "-browser_more_menu_actions",
             "(home,reload,back,forward,fullscreen,desktopMode,darkMode,tabs,share,copyLink,bookmark,library)"]
         app.launch()
@@ -570,6 +579,7 @@ final class DeviceIntegrationUITests: XCTestCase {
         let fullscreen = app.buttons["browser.moreMenu.fullscreen"].firstMatch
         let library = app.buttons["browser.moreMenu.library"].firstMatch
         let appFrame = app.frame
+        let direction: CGFloat = atTop ? 1 : -1
         // On edge-to-edge iPhones, exercise the band above the Home gesture area.
         let swipeStartInset: CGFloat = UIDevice.current.userInterfaceIdiom == .phone && appFrame.height >= 780 ? 50 : 27
 
@@ -584,11 +594,19 @@ final class DeviceIntegrationUITests: XCTestCase {
 
         enterFullscreen()
         let handleFrame = handle.frame
-        XCTAssertGreaterThan(handleFrame.midY, appFrame.minY + appFrame.height * 0.75)
+        if atTop {
+            XCTAssertLessThan(handleFrame.midY, appFrame.minY + appFrame.height * 0.25)
+        } else {
+            XCTAssertGreaterThan(handleFrame.midY, appFrame.minY + appFrame.height * 0.75)
+        }
         handle.tap()
         XCTAssertTrue(library.waitForExistence(timeout: 5))
         XCTAssertEqual(fullscreen.label, "Exit Full Screen")
-        XCTAssertLessThan(library.frame.maxY, handleFrame.midY)
+        if atTop {
+            XCTAssertGreaterThan(library.frame.minY, handleFrame.midY)
+        } else {
+            XCTAssertLessThan(library.frame.maxY, handleFrame.midY)
+        }
         let menuScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         menuScreenshot.name = "fullscreen-more-menu"
         menuScreenshot.lifetime = .keepAlways
@@ -598,20 +616,20 @@ final class DeviceIntegrationUITests: XCTestCase {
 
         enterFullscreen()
         XCTAssertTrue(handle.waitForNonExistence(timeout: 5))
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
-        let lowerPage = bottom.withOffset(CGVector(dx: 0, dy: -88))
-        lowerPage.press(forDuration: 0.05, thenDragTo: lowerPage.withOffset(CGVector(dx: 0, dy: -68)),
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: atTop ? 0 : 1))
+        let middlePage = edge.withOffset(CGVector(dx: 0, dy: direction * 145))
+        middlePage.press(forDuration: 0.05, thenDragTo: middlePage.withOffset(CGVector(dx: 0, dy: direction * 68)),
             withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertFalse(handle.exists)
-        let swipeStart = bottom.withOffset(CGVector(dx: 0, dy: -swipeStartInset))
-        swipeStart.press(forDuration: 0.05, thenDragTo: swipeStart.withOffset(CGVector(dx: 0, dy: -24)),
+        let swipeStart = edge.withOffset(CGVector(dx: 0, dy: direction * swipeStartInset))
+        swipeStart.press(forDuration: 0.05, thenDragTo: swipeStart.withOffset(CGVector(dx: 0, dy: direction * 24)),
             withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertFalse(handle.exists)
-        swipeStart.press(forDuration: 0.05, thenDragTo: swipeStart.withOffset(CGVector(dx: 0, dy: -68)),
+        swipeStart.press(forDuration: 0.05, thenDragTo: swipeStart.withOffset(CGVector(dx: 0, dy: direction * 68)),
             withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertTrue(handle.waitForExistence(timeout: 2))
         let start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -44)))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: direction * 44)))
         XCTAssertTrue(more.waitForExistence(timeout: 5))
         XCTAssertTrue(app.webViews.staticTexts["Fullscreen menu fixture"].firstMatch.exists)
     }

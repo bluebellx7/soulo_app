@@ -1,3 +1,1 @@
-Tieni premuto un link web per navigare nell’anteprima. Se un’estensione ha una pagina di impostazioni, puoi aprirla dall’elenco delle estensioni installate.
-
-Scorri sulla barra degli strumenti in basso per cambiare scheda con feedback aptico. Visualizza in anteprima le nuove icone dell’app prima di applicarle. Navigare nelle impostazioni è più fluido e inviare feedback è più semplice.
+I pannelli normali e quelli privati ora sono in gruppi separati. I pannelli normali restano aperti quando apri un segnalibro in un pannello privato.

@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld выбрано";
 "dock_player" = "Скрыть у края экрана";
 "expand_player" = "Развернуть плеер";
+"media_mini_enlarge" = "Увеличить окно видео";
+"media_mini_shrink" = "Уменьшить окно видео";
 "play" = "Играть";
 "pause" = "Пауза";
 "close" = "Закрыть";

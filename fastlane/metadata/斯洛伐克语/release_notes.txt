@@ -1,3 +1,1 @@
-Podržaním webového odkazu môžete prehliadať stránku priamo v náhľade. Ak má rozšírenie stránku nastavení, môžete ju otvoriť zo zoznamu nainštalovaných rozšírení.
-
-Potiahnutím po spodnej lište prepnete kartu s haptickou odozvou. Nové ikony apky si môžete prezrieť pred použitím. Prechody v nastaveniach sú plynulejšie a odosielanie spätnej väzby jednoduchšie.
+Bežné a súkromné karty sú teraz v samostatných skupinách. Keď otvoríte záložku na súkromnej karte, bežné karty zostanú otvorené.

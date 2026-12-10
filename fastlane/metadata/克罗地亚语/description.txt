@@ -20,7 +20,7 @@ Pregledavajte u više kartica uz glasovno pretraživanje, povijest i grupe platf
 • Arhive: raspakirajte ZIP, RAR i 7z. Izradite ZIP i 7z arhive uz neobaveznu zaštitu lozinkom.
 • Čitanje: TXT, PDF, EPUB i podržani MOBI, AZW i AZW3 bez DRM-a. Podesite font, veličinu, prored i pozadinu. Knjige prilagodljivog rasporeda omogućuju prikaz na pojednostavljenom ili tradicionalnom kineskom. Način čitanja izdvaja članak i omogućuje nastavak na sljedećoj stranici.
 • Skripte i proširenja: uvozite, uređujte i pokrećite korisničke JavaScript skripte. Kompatibilna proširenja WebExtension zahtijevaju iOS 18.4 ili noviji; podrška ovisi o proširenju.
-• Web-alati: prijevod, pretraga stranice, snimke cijelih stranica, prepoznavanje teksta na slikama, računalni/mobilni način, prilagođeni korisnički agent i certifikati web-mjesta.
+• Web-alati: prevedite stranice, tekst na slikama ili sadržaj zaokruženog područja. Pretraga stranice, snimke cijele stranice, OCR, računalni/mobilni način, vlastiti korisnički agent i certifikati.
 • Oznake: mape te uvoz/izvoz HTML oznaka za Chrome, Edge i druge preglednike. Izradite QR kodove stranica s ikonom web-mjesta i dijelite, spremajte ili kopirajte ih.
 • Prilagodba: pozadine, alatna traka i brze radnje ikone aplikacije. Pristup putem widgeta, Prečaca i URL shema. Po želji sinkronizirajte postavke putem iClouda. Zasebne pozadine za svijetli i tamni izgled uz prekidač za sloj preko slike.
 

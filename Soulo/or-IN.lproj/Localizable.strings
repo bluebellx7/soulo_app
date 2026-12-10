@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "ବ୍ରାଉଜିଂ";
 "privacy_section_data" = "ଡାଟା ପରିଚାଳନା";
 "privacy_incognito" = "ବ୍ୟକ୍ତିଗତ ବ୍ରାଉଜିଂ";
-"privacy_incognito_desc" = "ବିଦ୍ୟମାନ ଇତିହାସ, ବୁକମାର୍କ ଏବଂ ଟ୍ୟାବ୍ ସୁଇଚର୍ ଉପଲବ୍ଧ ଅଛି | ନୂତନ ସନ୍ଧାନ, ପୃଷ୍ଠା ପରିଦର୍ଶନ, ପ୍ଲାଟଫର୍ମ ବ୍ୟବହାର, ଏବଂ ଲାଇଭ କାର୍ଯ୍ୟକଳାପ ରେକର୍ଡ ହୋଇନାହିଁ | କୁକିଜ୍ ଏବଂ କ୍ୟାଚ୍ ଅସ୍ଥାୟୀ ସଂରକ୍ଷଣ ବ୍ୟବହାର କରେ; ଯେତେବେଳେ ଆପଣ ଚାଲିଯାଆନ୍ତି ବ୍ୟକ୍ତିଗତ ଟ୍ୟାବଗୁଡ଼ିକ ନଷ୍ଟ ହୋଇଯାଏ, ଯେତେବେଳେ ସ୍ପଷ୍ଟ ଭାବରେ ସଞ୍ଚିତ ବୁକମାର୍କ, ଡାଉନଲୋଡ୍, ଏବଂ କ୍ୟାପଚର୍ ରହିଥାଏ";
+"privacy_incognito_desc" = "ବିଦ୍ୟମାନ ଇତିହାସ, ବୁକମାର୍କ ଏବଂ ଟ୍ୟାବ୍ ସୁଇଚର୍ ଉପଲବ୍ଧ ଅଛି | ନୂତନ ସନ୍ଧାନ, ପୃଷ୍ଠା ପରିଦର୍ଶନ, ପ୍ଲାଟଫର୍ମ ବ୍ୟବହାର, ଏବଂ ଲାଇଭ କାର୍ଯ୍ୟକଳାପ ରେକର୍ଡ ହୋଇନାହିଁ | କୁକିଜ୍ ଏବଂ କ୍ୟାଚ୍ ଅସ୍ଥାୟୀ ସଂରକ୍ଷଣ ବ୍ୟବହାର କରେ । ସ୍ପଷ୍ଟ ଭାବରେ ସଞ୍ଚିତ ବୁକମାର୍କ, ଡାଉନଲୋଡ୍, ଏବଂ କ୍ୟାପଚର୍ ରହିଥାଏ";
 "privacy_https_upgrade" = "HTTP କୁ HTTPS କୁ ଅପଗ୍ରେଡ୍ କରନ୍ତୁ";
 "privacy_https_upgrade_desc" = "HTTP ସାଇଟ୍ ଲୋଡ୍ କରିବା ପୂର୍ବରୁ ସୁରକ୍ଷିତ HTTPS ଚେଷ୍ଟା କରନ୍ତୁ";
 "privacy_strip_tracking" = "ଟ୍ରାକିଂ ପାରାମିଟରଗୁଡିକ ଅପସାରଣ କରନ୍ତୁ";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "ୱେବପୃଷ୍ଠା PDF ରପ୍ତାନି";
 "web_capture_pdf_limited" = "ପୃଷ୍ଠାଟି PDF ସୀମା ଅତିକ୍ରମ କରିଥିବାରୁ କେବଳ ପ୍ରଥମ ଭାଗ ରପ୍ତାନି ହୋଇଛି।";
 "web_translate" = "ପୃଷ୍ଠା ଅନୁବାଦ କରନ୍ତୁ";
+"web_translate_image_text" = "ଚିତ୍ରରେ ଥିବା ଲେଖା ଅନୁବାଦ କରନ୍ତୁ";
+"web_translate_region" = "ଘେରି ଅନୁବାଦ କରନ୍ତୁ";
+"web_translate_region_hint" = "ଅନୁବାଦ ପାଇଁ ଲେଖାକୁ ଘେରନ୍ତୁ";
+"web_translate_region_source" = "ମୂଳ ଭାଷା";
+"web_translate_region_shortcut_pin" = "ୱେବ୍ ପୃଷ୍ଠାରେ ପିନ୍ କରନ୍ତୁ";
+"web_translate_region_shortcut_hide" = "ଅନୁବାଦ ବଟନ୍ ଲୁଚାନ୍ତୁ";
 "web_translate_target" = "ଅନୁବାଦ କରନ୍ତୁ";
 "web_translate_target_desc" = "Soulo ପୃଷ୍ଠା ଭାଷା ସ୍ୱୟଂଚାଳିତ ଭାବରେ ଚିହ୍ନଟ କରେ";
 "web_translate_system" = "ଅନ୍-ଡିଭାଇସ୍ ଅନୁବାଦ";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "କୌଣସି ଭିଡିଓ ଚାଲିନାହିଁ";
 "web_video_history_open_original" = "ମୂଳ ପୃଷ୍ଠା ଖୋଲନ୍ତୁ";
 "web_video_history_record_inline" = "ପୂର୍ଣ୍ଣ ସ୍କ୍ରିନ୍ ବିନା ପ୍ଲେବ୍ୟାକ୍ ରେକର୍ଡ କରନ୍ତୁ";
+
+"fullscreen_handle_gesture" = "ପୂର୍ଣ୍ଣ ସ୍କ୍ରିନ୍ ହ୍ୟାଣ୍ଡଲ୍";
+"fullscreen_handle_swipe_up" = "ତଳୁ ଉପରକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ";
+"fullscreen_handle_swipe_down" = "ଉପରୁ ତଳକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ";
+"fullscreen_exit_hint_top" = "ମେନୁ ପାଇଁ ଟ୍ୟାପ୍ କରନ୍ତୁ, ବାହାରିବା ପାଇଁ ତଳକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ";
+"web_translate_google_images_hint" = "ୱେବ୍‌ପେଜ୍‌ର ଛବିରେ ଥିବା ପାଠ୍ୟ Apple ଦ୍ୱାରା ଅନୁବାଦ ହୁଏ।";

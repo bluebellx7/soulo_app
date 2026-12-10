@@ -693,6 +693,7 @@ struct BrowsingDisplaySettingsView: View {
     private let neutralIconColor = Color(uiColor: .secondaryLabel)
     @AppStorage(BrowserInitialPreferences.restoreLastPageKey) private var restoreLastPage = false
     @AppStorage(BrowserLinkOpeningMode.preferenceKey) private var linkOpeningMode = BrowserLinkOpeningMode.defaultMode
+    @AppStorage(FullscreenHandleEdge.preferenceKey) private var fullscreenHandleEdge: FullscreenHandleEdge = .bottom
 
     var body: some View {
         List {
@@ -724,6 +725,17 @@ struct BrowsingDisplaySettingsView: View {
 
             } header: { Text(ToolText.text("browsing_startup_tabs")) }
             Section {
+                Picker(selection: $fullscreenHandleEdge) {
+                    ForEach(FullscreenHandleEdge.allCases, id: \.self) { edge in
+                        Text(LanguageManager.shared.localizedString(edge.titleKey)).tag(edge)
+                    }
+                } label: {
+                    SettingsNavigationLabel(icon: "hand.draw", color: neutralIconColor,
+                        title: LanguageManager.shared.localizedString("fullscreen_handle_gesture"))
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("settings.browsingDisplay.fullscreenHandle")
+
                 Toggle(isOn: $keepScreenAwake) {
                     SettingsDescriptionLabel(icon: "sun.max.fill",
                         color: keepScreenAwake ? Color.themePrimary : Color(uiColor: .systemGray3),

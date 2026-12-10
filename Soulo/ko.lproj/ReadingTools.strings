@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld 선택됨";
 "dock_player" = "화면 가장자리에 숨기기";
 "expand_player" = "플레이어 확장";
+"media_mini_enlarge" = "동영상 창 확대";
+"media_mini_shrink" = "동영상 창 축소";
 "play" = "플레이";
 "pause" = "일시중지";
 "close" = "닫기";

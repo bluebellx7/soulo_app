@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld dipilih";
 "dock_player" = "Sembunyikan di tepi skrin";
 "expand_player" = "Kembangkan pemain";
+"media_mini_enlarge" = "Besarkan tetingkap video";
+"media_mini_shrink" = "Kecilkan tetingkap video";
 "play" = "Main";
 "pause" = "jeda";
 "close" = "tutup";

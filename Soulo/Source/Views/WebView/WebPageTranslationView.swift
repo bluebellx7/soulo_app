@@ -9,13 +9,32 @@ private let webPageTranslationLogger = Logger(
     category: "WebPageTranslation"
 )
 
+enum WebTranslationPreferences {
+    static let appleTargetKey = "web_translation_apple_target"
+    static let regionTargetKey = "web_translation_region_target"
+    static let regionShortcutKey = "web_translation_region_shortcut"
+}
+
 struct WebPageTranslationSheet: View {
     let webView: WKWebView?
     let pageURL: URL?
     let onOpenURL: (URL) -> Void
-    let onAppleTranslationApplied: (Locale.Language, Locale.Language) -> Void
+    let onAppleTranslationApplied: (Locale.Language, Locale.Language, Bool) -> Void
     let onGoogleTranslationOpened: (String) -> Void
     let onRestore: () -> Void
+    var onStartImageTranslation: ((Locale.Language) -> Void)? = nil
+    var onStartRegionTranslation: ((Locale.Language) -> Void)? = nil
+    var onStopImageTranslation: (() -> Void)? = nil
+    var onTranslationWorkChanged: ((UUID, Bool) -> Void)? = nil
+    var onTranslationProgress: ((UUID, Int, Int) -> Void)? = nil
+    var isImageTranslationActive = false
+    var canStartRegionTranslation = true
+    var isPageTranslationApplied = false
+
+    static var supportsRegionTranslation: Bool {
+        if #available(iOS 18.0, *) { return WebTranslationProvider.availableCases.contains(.apple) }
+        return false
+    }
 
     var body: some View {
         if #available(iOS 18.0, *) {
@@ -23,7 +42,14 @@ struct WebPageTranslationSheet: View {
                 webView: webView, pageURL: pageURL, onOpenURL: onOpenURL,
                 onAppleTranslationApplied: onAppleTranslationApplied,
                 onGoogleTranslationOpened: onGoogleTranslationOpened,
-                onRestore: onRestore
+                onRestore: onRestore, onStartImageTranslation: onStartImageTranslation,
+                onStartRegionTranslation: onStartRegionTranslation,
+                onStopImageTranslation: onStopImageTranslation,
+                onTranslationWorkChanged: onTranslationWorkChanged,
+                onTranslationProgress: onTranslationProgress,
+                isImageTranslationActive: isImageTranslationActive,
+                canStartRegionTranslation: canStartRegionTranslation,
+                isPageTranslationApplied: isPageTranslationApplied
             )
         } else {
             LegacyWebPageTranslationView(
@@ -173,6 +199,17 @@ enum WebTranslationLanguageCatalog {
         return scored.max(by: { $0.score < $1.score })?.target.id
     }
 
+    static func resolvedTargetID(_ saved: String, in targets: [WebTranslationTarget]) -> String? {
+        if !saved.isEmpty, let match = bestMatch(for: saved, in: targets) { return match }
+        return bestMatch(for: preferredIdentifier, in: targets) ?? targets.first?.id
+    }
+
+    static func matchingAppleTarget(for targetID: String, in targets: [WebTranslationTarget]) -> WebTranslationTarget? {
+        guard let match = bestMatch(for: targetID, in: targets),
+              WebPageLanguageMatcher.representsSameLanguage(match, targetID) else { return nil }
+        return targets.first { $0.id == match }
+    }
+
     private static func scriptIdentifier(for identifier: String) -> String? {
         switch identifier.lowercased() {
         case "zh-cn", "zh-hans": return "Hans"
@@ -234,24 +271,87 @@ struct PageTranslationSnapshot {
     let pageURL: String
     let fragments: [PageTranslationFragment]
     let wasLimited: Bool
+    var imageRegions: [WebComicTextRegion] = []
+    var declaredLanguage: String? = nil
+    var regionTextRequestID: String? = nil
+
+    var pageLanguage: Locale.Language? {
+        WebTranslationSourceDetector.dominantLanguage(in: fragments, declaredLanguage: declaredLanguage)
+    }
+
+    func withImageRegions(_ regions: [WebComicTextRegion]) -> Self {
+        Self(token: token, pageURL: pageURL, fragments: regions.map { PageTranslationFragment(id: $0.id, text: $0.text) },
+             wasLimited: wasLimited, imageRegions: regions)
+    }
 }
 
 enum WebTranslationSourceDetector {
     private static let maximumSampleLength = 24_000
     private static let minimumFragmentLetterCount = 12
     private static let confidentMismatchThreshold = 0.72
+    private static let unspacedText = try! NSRegularExpression(
+        pattern: #"[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]"#
+    )
 
-    static func dominantLanguage(in fragments: [PageTranslationFragment]) -> Locale.Language? {
+    static func dominantLanguage(in fragments: [PageTranslationFragment], declaredLanguage: String? = nil) -> Locale.Language? {
+        pageLanguage(in: languageSample(fragments.lazy.map(\.text)), declaredLanguage: declaredLanguage)
+    }
+
+    static func pageLanguage(in sample: String, declaredLanguage: String?) -> Locale.Language? {
+        if sample.unicodeScalars.lazy.filter({ CharacterSet.letters.contains($0) }).prefix(20).count == 20,
+           let detected = confidentLanguage(in: sample, minimumConfidence: 0.65) {
+            return detected
+        }
+        guard let tag = declaredLanguage?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let code = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first,
+              (2...3).contains(code.count), code.lowercased() != "und",
+              code.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) }) else { return nil }
+        return Locale.Language(identifier: tag)
+    }
+
+    static func imageLanguage(in regions: [WebComicTextRegion]) -> Locale.Language? {
+        // Logos, short labels and URLs are useful OCR results, but cannot
+        // choose a language pack. Keep them eligible for translation once a
+        // source has been established from dialogue or page text.
+        let phrases = regions.lazy.map(\.text).filter { text in
+            guard !WebComicTranslationInput.isAddress(text) else { return false }
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            if unspacedText.numberOfMatches(in: text, range: range) >= 10 { return true }
+            return text.split(whereSeparator: \.isWhitespace).lazy.filter { word in
+                word.contains(where: \.isLetter)
+            }.prefix(4).count == 4
+                && text.lazy.filter(\.isLetter).prefix(20).count == 20
+        }
+        return confidentLanguage(in: languageSample(phrases), minimumConfidence: 0.80)
+    }
+
+    static func translationSource(_ source: Locale.Language?, target: Locale.Language) -> Locale.Language? {
+        guard let source, !WebPageLanguageMatcher.representsSameLanguage(
+            source.minimalIdentifier, target.minimalIdentifier
+        ) else { return nil }
+        return source
+    }
+
+    private static func languageSample(_ texts: some Sequence<String>) -> String {
         var sample = ""
         sample.reserveCapacity(maximumSampleLength)
-        for fragment in fragments {
-            let remaining = maximumSampleLength - sample.count
+        for text in texts {
+            let remaining = maximumSampleLength - sample.count - (sample.isEmpty ? 0 : 1)
             guard remaining > 0 else { break }
             if !sample.isEmpty { sample.append("\n") }
-            sample.append(contentsOf: fragment.text.prefix(remaining))
+            sample.append(contentsOf: text.prefix(remaining))
         }
-        guard let language = NLLanguageRecognizer.dominantLanguage(for: sample),
-              language != .undetermined else { return nil }
+        return sample
+    }
+
+    private static func confidentLanguage(in sample: String, minimumConfidence: Double) -> Locale.Language? {
+        guard !sample.isEmpty else { return nil }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(sample)
+        let hypotheses = recognizer.languageHypotheses(withMaximum: 2).sorted { $0.value > $1.value }
+        guard let (language, confidence) = hypotheses.first,
+              language != .undetermined, confidence >= minimumConfidence,
+              confidence - (hypotheses.dropFirst().first?.value ?? 0) >= 0.15 else { return nil }
         return Locale.Language(identifier: language.rawValue)
     }
 
@@ -332,11 +432,14 @@ enum WebPageTranslationBridge {
     static let maximumCharacterCount = 120_000
     static let maximumScannedNodeCount = 10_000
     static let maximumFragmentLength = 4_000
+    static let blockedTextSelector = #"script,style,noscript,textarea,input,select,option,code,pre,svg,canvas,[aria-hidden="true"],[translate="no"],[contenteditable="true"]"#
 
     private static var extractionScript: String {
         #"""
         (function() {
             var existing = window.__souloPageTranslation;
+            if (existing && existing.stopImageScanner) existing.stopImageScanner();
+            if (existing && existing.clearImageTranslations) existing.clearImageTranslations();
             if (existing && existing.url === location.href && existing.entries) {
                 Object.keys(existing.entries).forEach(function(id) {
                     var entry = existing.entries[id];
@@ -350,7 +453,7 @@ enum WebPageTranslationBridge {
             var root = document.body || document.documentElement;
             if (!root) return { token: '', url: location.href, limited: false, fragments: [] };
 
-            var blockedSelector = 'script,style,noscript,textarea,input,select,option,code,pre,svg,canvas,[aria-hidden="true"],[translate="no"],[contenteditable="true"]';
+            var blockedSelector = '\#(blockedTextSelector)';
             var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
             var candidates = [];
             var scanned = 0;
@@ -414,6 +517,7 @@ enum WebPageTranslationBridge {
             return {
                 token: token,
                 url: location.href,
+                declaredLanguage: document.documentElement && document.documentElement.lang,
                 limited: scanned >= (\#(maximumScannedNodeCount)) || fragments.length < candidates.length,
                 fragments: fragments
             };
@@ -421,9 +525,13 @@ enum WebPageTranslationBridge {
         """#
     }
 
-    static func extract(from webView: WKWebView?) async throws -> PageTranslationSnapshot {
+    static func extract(from webView: WKWebView?, allowEmpty: Bool = false) async throws -> PageTranslationSnapshot {
         guard let webView else { throw WebPageTranslationError.unavailable }
         let value = try await webView.evaluateCompatibleJavaScript(extractionScript)
+        return try decodeSnapshot(value, allowEmpty: allowEmpty)
+    }
+
+    static func decodeSnapshot(_ value: Any?, allowEmpty: Bool) throws -> PageTranslationSnapshot {
         guard let result = value as? [String: Any],
               let token = result["token"] as? String,
               !token.isEmpty,
@@ -437,27 +545,36 @@ enum WebPageTranslationBridge {
                   !text.isEmpty else { return nil }
             return PageTranslationFragment(id: id, text: text)
         }
-        guard !fragments.isEmpty else { throw WebPageTranslationError.noText }
-        return PageTranslationSnapshot(
-            token: token,
-            pageURL: pageURL,
-            fragments: fragments,
-            wasLimited: (result["limited"] as? Bool) ?? false
-        )
+        guard allowEmpty || !fragments.isEmpty else { throw WebPageTranslationError.noText }
+        return PageTranslationSnapshot(token: token, pageURL: pageURL, fragments: fragments,
+                                       wasLimited: (result["limited"] as? Bool) ?? false,
+                                       declaredLanguage: result["declaredLanguage"] as? String)
     }
 
+    @discardableResult
     static func apply(
         _ translations: [(id: String, text: String)],
         snapshot: PageTranslationSnapshot,
-        to webView: WKWebView?
-    ) async throws {
+        to webView: WKWebView?,
+        allowNoChanges: Bool = false
+    ) async throws -> Bool {
         guard let webView else { throw WebPageTranslationError.unavailable }
         let values = Dictionary(uniqueKeysWithValues: translations.map { ($0.id, $0.text) })
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "token": snapshot.token,
             "url": snapshot.pageURL,
-            "values": values
+            "values": values,
+            "imageRegions": snapshot.imageRegions.map { region -> [String: Any] in
+                [
+                    "id": region.id, "imageID": region.imageID, "text": region.text,
+                    "x": region.rect.minX, "y": region.rect.minY,
+                    "width": region.rect.width, "height": region.rect.height,
+                    "lineHeight": region.lineHeight, "background": region.background.rawValue,
+                    "fillColor": region.fillColor ?? (region.background == .dark ? 0 : 0xFFFFFF)
+                ]
+            }
         ]
+        if let id = snapshot.regionTextRequestID { payload["regionTextRequestID"] = id }
         let data = try JSONSerialization.data(withJSONObject: payload)
         guard let json = String(data: data, encoding: .utf8) else {
             throw WebPageTranslationError.unavailable
@@ -468,31 +585,62 @@ enum WebPageTranslationBridge {
             if (!registry || registry.token !== payload.token || registry.url !== payload.url || location.href !== payload.url) {
                 return { stale: true, applied: 0 };
             }
+            \#(WebImageTranslationBridge.renderingScript)
             var applied = 0;
-            Object.keys(payload.values).forEach(function(id) {
-                var entry = registry.entries[id];
-                if (!entry || !entry.node || !entry.node.isConnected) return;
-                // A live page may update text while translation is running.
-                // Only replace the exact text captured for this request.
-                if (entry.node.nodeValue !== entry.original ||
-                    (entry.node.parentElement && entry.node.parentElement.isContentEditable)) return;
-                var original = entry.original || '';
-                var leading = (original.match(/^\s*/) || [''])[0];
-                var trailing = (original.match(/\s*$/) || [''])[0];
-                entry.translated = leading + payload.values[id] + trailing;
-                entry.node.nodeValue = entry.translated;
-                applied += 1;
-            });
-            registry.isTranslated = applied > 0;
+            if (payload.regionTextRequestID) {
+                const region = registry.regionTextRequests?.[payload.regionTextRequestID];
+                if (!region) return { stale: true, applied: 0 };
+                const prior = new Map(Object.values(registry.entries)
+                    .filter(entry => typeof entry.translated === 'string' && entry.node?.nodeValue === entry.translated)
+                    .map(entry => [entry.node, entry]));
+                for (const group of region) {
+                    const { node, captured, ranges } = group;
+                    if (!node.isConnected || node.nodeValue !== captured || !node.parentElement ||
+                        node.parentElement.isContentEditable) continue;
+                    let result = captured;
+                    for (let index = ranges.length - 1; index >= 0; index--) {
+                        const { id, start, end } = ranges[index];
+                        if (!Object.hasOwn(payload.values, id) || !payload.values[id].trim()) continue;
+                        result = result.slice(0, start) + payload.values[id].trim() + result.slice(end);
+                    }
+                    if (result === captured) continue;
+                    let entry = prior.get(node);
+                    if (!entry) {
+                        entry = { node, original: captured };
+                        registry.entries[ranges[0].id] = entry;
+                    }
+                    entry.translated = result;
+                    node.nodeValue = result;
+                    applied += 1;
+                }
+                delete registry.regionTextRequests[payload.regionTextRequestID];
+            } else {
+                Object.keys(payload.values).forEach(function(id) {
+                    var entry = registry.entries[id];
+                    if (!entry || !entry.node || !entry.node.isConnected) return;
+                    // A live page may update text while translation is running.
+                    // Only replace the exact text captured for this request.
+                    if (entry.node.nodeValue !== entry.original ||
+                        (entry.node.parentElement && entry.node.parentElement.isContentEditable)) return;
+                    var original = entry.original || '';
+                    var leading = (original.match(/^\s*/) || [''])[0];
+                    var trailing = (original.match(/\s*$/) || [''])[0];
+                    entry.translated = leading + payload.values[id] + trailing;
+                    entry.node.nodeValue = entry.translated;
+                    applied += 1;
+                });
+            }
+            applied += renderImageTranslations(registry, payload.imageRegions, payload.values);
+            registry.isTranslated = registry.isTranslated || applied > 0;
             return { stale: false, applied: applied };
         })(\#(json));
         """#
         let value = try await webView.evaluateCompatibleJavaScript(script)
         guard let result = value as? [String: Any],
-              (result["stale"] as? Bool) == false,
-              (result["applied"] as? Int ?? 0) > 0 else {
-            throw WebPageTranslationError.stalePage
-        }
+              (result["stale"] as? Bool) == false else { throw WebPageTranslationError.stalePage }
+        let applied = (result["applied"] as? Int ?? 0) > 0
+        guard applied || allowNoChanges else { throw WebPageTranslationError.stalePage }
+        return applied
     }
 
     static func restore(on webView: WKWebView?) async throws {
@@ -501,6 +649,8 @@ enum WebPageTranslationBridge {
         (function() {
             var registry = window.__souloPageTranslation;
             if (!registry || registry.url !== location.href || !registry.entries) return false;
+            if (registry.stopImageScanner) registry.stopImageScanner();
+            if (registry.clearImageTranslations) registry.clearImageTranslations();
             Object.keys(registry.entries).forEach(function(id) {
                 var entry = registry.entries[id];
                 if (!entry || !entry.node || !entry.node.isConnected) return;
@@ -533,14 +683,22 @@ struct FollowLinkTranslationRuntime: View {
     var body: some View {
         Color.clear
             .task(id: viewModel.pageRevision) {
-                guard let preference = viewModel.followLinkTranslation,
+                guard !viewModel.isTranslatingPage,
+                      let preference = viewModel.followLinkTranslation,
                       viewModel.pageRevision > preference.startAfterPageRevision,
                       let url = viewModel.webView?.url,
                       ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
 
-                configuredRevision = viewModel.pageRevision
                 let source = Locale.Language(identifier: preference.sourceIdentifier)
                 let target = Locale.Language(identifier: preference.targetIdentifier)
+                if preference.includeImages {
+                    configuration = nil
+                    if viewModel.imageTranslationRequest == nil {
+                        viewModel.startImageTranslation(target: target, sourceHint: source)
+                    }
+                    return
+                }
+                configuredRevision = viewModel.pageRevision
                 if var current = configuration,
                    current.source == source, current.target == target {
                     current.invalidate()
@@ -557,19 +715,24 @@ struct FollowLinkTranslationRuntime: View {
     @MainActor
     private func translateFollowingPage(using session: TranslationSession) async {
         let revision = configuredRevision
-        guard revision == viewModel.pageRevision,
+        guard !viewModel.isTranslatingPage,
+              revision == viewModel.pageRevision,
               let preference = viewModel.followLinkTranslation,
               revision > preference.startAfterPageRevision,
+              !preference.includeImages, viewModel.imageTranslationRequest == nil,
               !viewModel.isPageTranslationApplied,
               let webView = viewModel.webView,
               let pageURL = webView.url?.absoluteString else { return }
 
+        let workID = UUID()
+        viewModel.beginPageTranslationWork(workID)
+        defer { viewModel.endPageTranslationWork(workID) }
         do {
             try await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled, revision == viewModel.pageRevision else { return }
+            guard !Task.isCancelled, revision == viewModel.pageRevision, viewModel.imageTranslationRequest == nil else { return }
             let snapshot = try await WebPageTranslationBridge.extract(from: webView)
             guard snapshot.pageURL == pageURL else { return }
-            if let detected = WebTranslationSourceDetector.dominantLanguage(in: snapshot.fragments),
+            if let detected = snapshot.pageLanguage,
                !WebPageLanguageMatcher.representsSameLanguage(
                 detected.minimalIdentifier, preference.sourceIdentifier
                ) {
@@ -582,7 +745,7 @@ struct FollowLinkTranslationRuntime: View {
             )
             var translated: [(id: String, text: String)] = []
             for start in stride(from: 0, to: fragments.count, by: 24) {
-                guard !Task.isCancelled, revision == viewModel.pageRevision else { return }
+                guard !Task.isCancelled, revision == viewModel.pageRevision, viewModel.imageTranslationRequest == nil else { return }
                 let batch = Array(fragments[start..<min(start + 24, fragments.count)])
                 let requests = batch.map {
                     TranslationSession.Request(sourceText: $0.text, clientIdentifier: $0.id)
@@ -593,8 +756,9 @@ struct FollowLinkTranslationRuntime: View {
                         ?? (batch.indices.contains(index) ? batch[index].id : nil)
                     return identifier.map { (id: $0, text: response.targetText) }
                 })
+                viewModel.updatePageTranslationProgress(workID, completed: start + batch.count, total: fragments.count)
             }
-            guard !Task.isCancelled, revision == viewModel.pageRevision,
+            guard !Task.isCancelled, revision == viewModel.pageRevision, viewModel.imageTranslationRequest == nil,
                   !translated.isEmpty else { return }
             try await WebPageTranslationBridge.apply(translated, snapshot: snapshot, to: webView)
             viewModel.updatePageTranslationApplied(true)
@@ -606,9 +770,285 @@ struct FollowLinkTranslationRuntime: View {
     }
 }
 
-private struct TranslationLanguagePicker: View {
+@available(iOS 18.0, *)
+struct ImageTranslationRuntime: View {
+    private struct Job {
+        let request: WebImageTranslationRequest
+        let snapshot: PageTranslationSnapshot
+        let source: Locale.Language
+        let firstRegions: [WebComicTextRegion]
+        let translatePageText: Bool
+    }
+
+    @ObservedObject var viewModel: WebViewModel
+    @State private var job: Job?
+    @State private var configuration: TranslationSession.Configuration?
+    @State private var runningID: UUID?
+
+    var body: some View {
+        Color.clear
+            .task(id: viewModel.imageTranslationRequest?.id) {
+                await prepare(viewModel.imageTranslationRequest)
+            }
+            .translationTask(configuration) { session in
+                await run(using: session)
+            }
+    }
+
+    @MainActor
+    private func prepare(_ request: WebImageTranslationRequest?) async {
+        if request == nil, let previous = job, let webView = viewModel.webView {
+            await WebImageTranslationBridge.stopScanning(in: webView, token: previous.snapshot.token)
+            guard viewModel.imageTranslationRequest == nil else { return }
+        }
+        job = nil
+        if request == nil { configuration = nil }
+        guard let request, let webView = viewModel.webView else { return }
+        viewModel.beginPageTranslationWork(request.id)
+        var scannerToken: String?
+        do {
+            // Let the app's translation panel dismiss before Apple presents
+            // any language-pack confirmation above the browser.
+            if request.sourceHint == nil { try await Task.sleep(for: .milliseconds(350)) }
+            try check(request, on: webView)
+            let snapshot = try await WebPageTranslationBridge.extract(from: webView, allowEmpty: true)
+            scannerToken = snapshot.token
+            try check(request, on: webView)
+            viewModel.updatePageTranslationApplied(false)
+            let pageSource = snapshot.pageLanguage
+            let fallback = WebTranslationSourceDetector.translationSource(pageSource ?? request.sourceHint, target: request.target)
+            var firstRegions: [WebComicTextRegion] = []
+            var imageSource: Locale.Language?
+
+            // Sample the visible image first: a manga reader's menus may use
+            // a different language from the dialogue inside its images.
+            var sampledImages = 0
+            let sampleDeadline = ContinuousClock.now.advanced(by: .seconds(20))
+            while sampledImages < 6 && ContinuousClock.now < sampleDeadline {
+                try await waitForRegionSelection(request, on: webView)
+                let images = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: snapshot)
+                try await waitForRegionSelection(request, on: webView)
+                if let image = images.first {
+                    sampledImages += 1
+                    viewModel.beginPageTranslationWork(request.id)
+                    firstRegions += try await recognize(image, in: webView, snapshot: snapshot)
+                    imageSource = WebTranslationSourceDetector.translationSource(
+                        WebTranslationSourceDetector.imageLanguage(in: firstRegions), target: request.target
+                    )
+                    if imageSource != nil { break }
+                } else {
+                    if fallback != nil { break }
+                    viewModel.endPageTranslationWork(request.id)
+                    try await WebImageTranslationBridge.waitForChanges(in: webView, snapshot: snapshot,
+                                                                       timeoutMilliseconds: 1_000)
+                }
+            }
+
+            guard let source = imageSource ?? fallback else {
+                throw WebPageTranslationError.noText
+            }
+            try await waitForRegionSelection(request, on: webView)
+            viewModel.beginPageTranslationWork(request.id)
+            guard await LanguageAvailability().status(from: source, to: request.target) != .unsupported else {
+                throw TranslationError.unsupportedLanguagePairing
+            }
+            try check(request, on: webView)
+            let translatePageText = pageSource == nil || WebTranslationSourceDetector.translationSource(
+                pageSource, target: request.target
+            ) != nil
+            job = Job(request: request, snapshot: snapshot, source: source, firstRegions: firstRegions,
+                      translatePageText: translatePageText)
+            if var current = configuration, current.source == source, current.target == request.target {
+                current.invalidate()
+                configuration = current
+            } else {
+                configuration = TranslationSession.Configuration(source: source, target: request.target)
+            }
+        } catch {
+            if let scannerToken { await WebImageTranslationBridge.stopScanning(in: webView, token: scannerToken) }
+            viewModel.endPageTranslationWork(request.id)
+            handleFailure(error, for: request)
+        }
+    }
+
+    @MainActor
+    private func run(using session: TranslationSession) async {
+        guard let job, viewModel.imageTranslationRequest == job.request,
+              session.sourceLanguage == configuration?.source,
+              session.targetLanguage == configuration?.target,
+              runningID != job.request.id, let webView = viewModel.webView else { return }
+        runningID = job.request.id
+        defer {
+            if runningID == job.request.id {
+                runningID = nil
+                viewModel.endPageTranslationWork(job.request.id)
+            }
+        }
+        do {
+            try await waitForRegionSelection(job.request, on: webView)
+            let sample = job.snapshot.withImageRegions(job.firstRegions)
+            try await apply(sample, job: job, session: session, on: webView, reportsFragmentProgress: true)
+            let pageText = job.translatePageText
+                ? WebTranslationSourceDetector.matchingFragments(job.snapshot.fragments, source: job.source)
+                : []
+            var textIndex = 0
+            while true {
+                try await waitForRegionSelection(job.request, on: webView)
+                let images = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: job.snapshot)
+                try await waitForRegionSelection(job.request, on: webView)
+                if let image = images.first {
+                    viewModel.beginPageTranslationWork(job.request.id)
+                    viewModel.updatePageTranslationProgress(job.request.id, completed: 0, total: 1)
+                    try await translateImage(image, job: job, session: session, on: webView)
+                }
+                if textIndex < pageText.count {
+                    viewModel.beginPageTranslationWork(job.request.id)
+                    viewModel.updatePageTranslationProgress(job.request.id, completed: textIndex, total: pageText.count)
+                    let end = min(textIndex + 24, pageText.count)
+                    let text = PageTranslationSnapshot(token: job.snapshot.token, pageURL: job.snapshot.pageURL,
+                                                       fragments: Array(pageText[textIndex..<end]), wasLimited: job.snapshot.wasLimited)
+                    try await apply(text, job: job, session: session, on: webView)
+                    textIndex = end
+                    viewModel.updatePageTranslationProgress(job.request.id, completed: textIndex, total: pageText.count)
+                } else if images.isEmpty {
+                    viewModel.endPageTranslationWork(job.request.id)
+                    try await WebImageTranslationBridge.waitForChanges(in: webView, snapshot: job.snapshot)
+                }
+            }
+        } catch {
+            handleFailure(error, for: job.request)
+        }
+    }
+
+    @MainActor
+    private func translateImage(_ image: WebImageTranslationBridge.Candidate, job: Job,
+                                session: TranslationSession, on webView: WKWebView) async throws {
+        let (batches, continuation) = AsyncStream.makeStream(of: WebComicRecognitionBatch.self)
+        let producer = Task {
+            defer { continuation.finish() }
+            _ = try await recognize(image, in: webView, snapshot: job.snapshot) { batch in
+                continuation.yield(batch)
+            }
+        }
+        defer { producer.cancel() }
+        for await batch in batches {
+            try check(job.request, on: webView)
+            if !batch.regions.isEmpty {
+                try await apply(job.snapshot.withImageRegions(batch.regions), job: job, session: session, on: webView)
+            }
+            viewModel.updatePageTranslationProgress(job.request.id, completed: batch.completedTiles, total: batch.totalTiles)
+        }
+        try await producer.value
+    }
+
+    @MainActor
+    private func apply(_ snapshot: PageTranslationSnapshot, job: Job, session: TranslationSession,
+                       on webView: WKWebView, reportsFragmentProgress: Bool = false) async throws {
+        for start in stride(from: 0, to: snapshot.fragments.count, by: 24) {
+            try check(job.request, on: webView)
+            let fragments = snapshot.fragments[start..<min(start + 24, snapshot.fragments.count)]
+            let batch: [PageTranslationFragment] = fragments.compactMap { fragment in
+                guard !snapshot.imageRegions.isEmpty else { return fragment }
+                return WebComicTranslationInput.text(fragment.text, source: job.source).map {
+                    PageTranslationFragment(id: fragment.id, text: $0)
+                }
+            }
+            guard !batch.isEmpty else { continue }
+            let requests = batch.map { TranslationSession.Request(sourceText: $0.text, clientIdentifier: $0.id) }
+            let translations: [(id: String, text: String)]
+            do {
+                let responses = try await session.translations(from: requests)
+                translations = responses.compactMap { response in
+                    response.clientIdentifier.map { ($0, response.targetText) }
+                }
+            } catch {
+                try check(job.request, on: webView)
+                guard !isTranslationCancellation(error),
+                      await LanguageAvailability().status(from: job.source, to: job.request.target) == .installed else {
+                    throw error
+                }
+                var recovered: [(id: String, text: String)] = []
+                for fragment in batch {
+                    try check(job.request, on: webView)
+                    do {
+                        recovered.append((fragment.id, try await session.translate(fragment.text).targetText))
+                    } catch {
+                        if isTranslationCancellation(error) { throw error }
+                    }
+                }
+                translations = recovered
+            }
+            guard !translations.isEmpty else { continue }
+            try check(job.request, on: webView)
+            let applied = try await WebPageTranslationBridge.apply(translations, snapshot: snapshot, to: webView,
+                                                                  allowNoChanges: true)
+            try check(job.request, on: webView)
+            if applied, !viewModel.isPageTranslationApplied {
+                viewModel.enableAppleFollowLinkTranslation(source: job.source, target: job.request.target, includeImages: true)
+            }
+            if reportsFragmentProgress {
+                viewModel.updatePageTranslationProgress(job.request.id, completed: start + fragments.count,
+                                                          total: snapshot.fragments.count)
+            }
+        }
+    }
+
+    @MainActor
+    private func recognize(_ image: WebImageTranslationBridge.Candidate, in webView: WKWebView,
+                           snapshot: PageTranslationSnapshot,
+                           onBatch: (@Sendable (WebComicRecognitionBatch) -> Void)? = nil) async throws -> [WebComicTextRegion] {
+        do {
+            return try await WebImageTranslationBridge.recognize(image, in: webView, pageURL: snapshot.pageURL, onBatch: onBatch)
+        } catch {
+            try Task.checkCancellation()
+            webPageTranslationLogger.debug("Skipping unreadable translation image: \(String(reflecting: type(of: error)), privacy: .public)")
+            return []
+        }
+    }
+
+    @MainActor
+    private func waitForRegionSelection(_ request: WebImageTranslationRequest, on webView: WKWebView) async throws {
+        while viewModel.regionTranslationRequest != nil {
+            try check(request, on: webView)
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        try check(request, on: webView)
+    }
+
+    @MainActor
+    private func check(_ request: WebImageTranslationRequest, on webView: WKWebView) throws {
+        try Task.checkCancellation()
+        guard viewModel.imageTranslationRequest == request, viewModel.webView === webView,
+              webView.url == request.url else { throw CancellationError() }
+    }
+
+    @MainActor
+    private func handleFailure(_ error: Error, for request: WebImageTranslationRequest) {
+        guard !Task.isCancelled, viewModel.imageTranslationRequest == request else { return }
+        if isTranslationCancellation(error) {
+            viewModel.cancelImageTranslation()
+        } else if case WebPageTranslationError.stalePage = error {
+            viewModel.cancelImageTranslation()
+        } else {
+            viewModel.reportImageTranslationFailure(error, for: request)
+        }
+    }
+}
+
+@available(iOS 18.0, *)
+func isTranslationCancellation(_ error: Error) -> Bool {
+    if error is CancellationError { return true }
+    let cocoaError = error as NSError
+    if cocoaError.domain == NSCocoaErrorDomain,
+       cocoaError.code == CocoaError.userCancelled.rawValue { return true }
+    if #available(iOS 26.0, *), TranslationError.alreadyCancelled ~= error { return true }
+    return false
+}
+
+struct TranslationLanguagePicker: View {
     let targets: [WebTranslationTarget]
     @Binding var selection: String
+    var titleKey = "web_translate_target"
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
 
@@ -649,7 +1089,7 @@ private struct TranslationLanguagePicker: View {
             }
             .buttonStyle(.plain)
         }
-        .navigationTitle(LanguageManager.shared.localizedString("web_translate_target"))
+        .navigationTitle(LanguageManager.shared.localizedString(titleKey))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(
             text: $query,
@@ -663,21 +1103,33 @@ private struct SystemWebPageTranslationView: View {
     let webView: WKWebView?
     let pageURL: URL?
     let onOpenURL: (URL) -> Void
-    let onAppleTranslationApplied: (Locale.Language, Locale.Language) -> Void
+    let onAppleTranslationApplied: (Locale.Language, Locale.Language, Bool) -> Void
     let onGoogleTranslationOpened: (String) -> Void
     let onRestore: () -> Void
+    let onStartImageTranslation: ((Locale.Language) -> Void)?
+    let onStartRegionTranslation: ((Locale.Language) -> Void)?
+    let onStopImageTranslation: (() -> Void)?
+    let onTranslationWorkChanged: ((UUID, Bool) -> Void)?
+    let onTranslationProgress: ((UUID, Int, Int) -> Void)?
+    let isImageTranslationActive: Bool
+    let canStartRegionTranslation: Bool
+    let isPageTranslationApplied: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var provider = WebTranslationProvider.defaultProvider
     @State private var appleTargets: [WebTranslationTarget] = []
     @State private var googleTargets: [WebTranslationTarget] = []
-    @AppStorage("web_translation_apple_target") private var selectedAppleTargetID = ""
+    @AppStorage(WebTranslationPreferences.appleTargetKey) private var selectedAppleTargetID = ""
     @AppStorage("web_translation_google_target") private var selectedGoogleTargetID = ""
+    @AppStorage("web_translation_include_images") private var includeImages = false
+    @AppStorage(WebTranslationPreferences.regionShortcutKey) private var showsRegionShortcut = false
+    @AppStorage(WebTranslationPreferences.regionTargetKey) private var regionTargetID = ""
     @State private var configuration: TranslationSession.Configuration?
     @State private var pendingSnapshot: PageTranslationSnapshot?
     @State private var activeRequestID: UUID?
     @State private var executingRequestID: UUID?
     @State private var activeSession: TranslationSession?
+    @State private var analysisTask: Task<Void, Never>?
     @State private var isLoadingAppleLanguages = true
     @State private var isTranslating = false
     @State private var didTranslate = false
@@ -707,6 +1159,15 @@ private struct SystemWebPageTranslationView: View {
 
     private var selectedTarget: WebTranslationTarget? {
         currentTargets.first { $0.id == selectedTargetID.wrappedValue }
+    }
+
+    private var regionTarget: WebTranslationTarget? {
+        if provider == .apple { return selectedTarget }
+        if let selectedTarget,
+           let match = WebTranslationLanguageCatalog.matchingAppleTarget(for: selectedTarget.id, in: appleTargets) {
+            return match
+        }
+        return appleTargets.first { $0.id == selectedAppleTargetID }
     }
 
     private var canTranslateCurrentPage: Bool {
@@ -746,6 +1207,7 @@ private struct SystemWebPageTranslationView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: true, vertical: false)
                         }
+                        .accessibilityIdentifier("browser.translate.provider")
                     }
                     .disabled(isTranslating)
 
@@ -788,6 +1250,24 @@ private struct SystemWebPageTranslationView: View {
                         }
                         .disabled(isTranslating)
                     }
+                    if provider == .apple, onStartImageTranslation != nil {
+                        let title = LanguageManager.shared.localizedString("web_translate_image_text")
+                        Button {
+                            includeImages.toggle()
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: includeImages ? "checkmark.square.fill" : "square")
+                                    .foregroundStyle(includeImages ? Color.themePrimary : .secondary)
+                                Text(title)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityRepresentation { Toggle(title, isOn: $includeImages) }
+                        .accessibilityIdentifier("browser.translate.imageText")
+                        .disabled(isTranslating || selectedTarget?.appleLanguage == nil)
+                    }
                 } footer: {
                     Text(LanguageManager.shared.localizedString("web_translate_target_desc"))
                 }
@@ -805,12 +1285,18 @@ private struct SystemWebPageTranslationView: View {
                     .buttonStyle(.plain)
                     .opacity((isTranslating || !canTranslateCurrentPage) ? 0.52 : 1)
 
+                    if let onStartRegionTranslation {
+                        regionTranslationRow(onStart: onStartRegionTranslation)
+                    }
+
                     if isTranslating {
                         VStack(alignment: .leading, spacing: 14) {
                             if translationPhase == .analyzing {
                                 HStack(spacing: 10) {
                                     ProgressView().controlSize(.small)
-                                    Text(LanguageManager.shared.localizedString("web_translate_target_desc"))
+                                    Text(LanguageManager.shared.localizedString(
+                                        includeImages ? "web_translate_image_text" : "web_translate_target_desc"
+                                    ))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -872,7 +1358,18 @@ private struct SystemWebPageTranslationView: View {
                     }
                 }
 
-                if didTranslate {
+                if provider == .apple, isImageTranslationActive {
+                    Section {
+                        Button(role: .cancel) { onStopImageTranslation?() } label: {
+                            Label(LanguageManager.shared.localizedString("cancel"),
+                                  systemImage: "xmark.circle")
+                        }
+                    } header: {
+                        Text(LanguageManager.shared.localizedString("web_translate_image_text"))
+                    }
+                }
+
+                if didTranslate || isPageTranslationApplied {
                     Section {
                         Button {
                             restoreOriginalPage()
@@ -940,11 +1437,7 @@ private struct SystemWebPageTranslationView: View {
         provider: WebTranslationProvider
     ) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: provider.systemImage)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(provider.tint)
-                .frame(width: 34, height: 34)
-                .background(provider.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            translationRowIcon(provider.systemImage, tint: provider.tint)
             VStack(alignment: .leading, spacing: 3) {
                 Text(LanguageManager.shared.localizedString(provider.titleKey))
                     .foregroundStyle(.primary)
@@ -959,6 +1452,68 @@ private struct SystemWebPageTranslationView: View {
         .contentShape(Rectangle())
     }
 
+    private func regionTranslationRow(onStart: @escaping (Locale.Language) -> Void) -> some View {
+        let isWebPage = pageURL.map(WebContextLinkPreview.supports) == true
+        let target = regionTarget
+        let showsRegionLanguage = provider == .google && target.map { target in
+            selectedTarget.map { !WebPageLanguageMatcher.representsSameLanguage($0.id, target.id) } ?? true
+        } == true
+        return HStack(spacing: 0) {
+            Button {
+                guard let target, let language = target.appleLanguage else { return }
+                regionTargetID = target.id
+                dismiss()
+                onStart(language)
+            } label: {
+                HStack(spacing: 12) {
+                    translationRowIcon("lasso", tint: WebTranslationProvider.apple.tint)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(LanguageManager.shared.localizedString("web_translate_region"))
+                            .foregroundStyle(.primary)
+                        if showsRegionLanguage, let target {
+                            Text(target.title).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if provider == .google {
+                        Text("Apple").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minHeight: AppControlMetrics.minimumHitSize)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isTranslating || target?.appleLanguage == nil || !canStartRegionTranslation || !isWebPage)
+            .accessibilityIdentifier("browser.translate.region")
+
+            Button {
+                if let target { regionTargetID = target.id }
+                showsRegionShortcut.toggle()
+            } label: {
+                Image(systemName: showsRegionShortcut ? "pin.fill" : "pin")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(showsRegionShortcut ? Color.themePrimary : .secondary)
+                    .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(LanguageManager.shared.localizedString(
+                showsRegionShortcut ? "web_translate_region_shortcut_hide" : "web_translate_region_shortcut_pin"
+            ))
+            .accessibilityIdentifier("browser.translate.region.pin")
+            .disabled(target?.appleLanguage == nil)
+        }
+    }
+
+    private func translationRowIcon(_ symbol: String, tint: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 34, height: 34)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
     private func loadAppleLanguages() async {
         let languages = await LanguageAvailability().supportedLanguages
         guard !Task.isCancelled else { return }
@@ -971,17 +1526,7 @@ private struct SystemWebPageTranslationView: View {
         _ savedTargetID: String,
         in targets: [WebTranslationTarget]
     ) -> String {
-        if !savedTargetID.isEmpty,
-           let saved = WebTranslationLanguageCatalog.bestMatch(
-            for: savedTargetID,
-            in: targets
-           ) {
-            return saved
-        }
-        return WebTranslationLanguageCatalog.bestMatch(
-            for: WebTranslationLanguageCatalog.preferredIdentifier,
-            in: targets
-        ) ?? targets.first?.id ?? ""
+        WebTranslationLanguageCatalog.resolvedTargetID(savedTargetID, in: targets) ?? ""
     }
 
     private func performTranslation() {
@@ -996,24 +1541,36 @@ private struct SystemWebPageTranslationView: View {
     private func beginSystemTranslation() {
         guard !isTranslating,
               let target = selectedTarget?.appleLanguage else { return }
+        if includeImages, let onStartImageTranslation {
+            dismiss()
+            onStartImageTranslation(target)
+            return
+        }
+        onStopImageTranslation?()
         let requestID = UUID()
         activeRequestID = requestID
         executingRequestID = nil
         isTranslating = true
+        onTranslationWorkChanged?(requestID, true)
         translatedFragmentCount = 0
         totalFragmentCount = 0
         translationPhase = .analyzing
         languagePackRequiresDownload = false
         languagePackPrepared = false
 
-        Task { @MainActor in
+        analysisTask = Task { @MainActor in
             do {
                 let snapshot = try await WebPageTranslationBridge.extract(from: webView)
                 guard activeRequestID == requestID, !Task.isCancelled else { return }
+                translatedFragmentCount = 0
+                totalFragmentCount = 0
                 didTranslate = false
 
-                guard let source = WebTranslationSourceDetector.dominantLanguage(in: snapshot.fragments) else {
+                guard let pageLanguage = snapshot.pageLanguage else {
                     throw TranslationError.unableToIdentifyLanguage
+                }
+                guard let source = WebTranslationSourceDetector.translationSource(pageLanguage, target: target) else {
+                    throw WebPageTranslationError.noText
                 }
                 let status = await LanguageAvailability().status(from: source, to: target)
                 guard status != .unsupported else {
@@ -1036,7 +1593,8 @@ private struct SystemWebPageTranslationView: View {
                     token: snapshot.token,
                     pageURL: snapshot.pageURL,
                     fragments: fragments,
-                    wasLimited: snapshot.wasLimited
+                    wasLimited: snapshot.wasLimited,
+                    imageRegions: snapshot.imageRegions
                 )
                 webPageTranslationLogger.debug(
                     "Prepared webpage translation source=\(source.minimalIdentifier, privacy: .public) fragments=\(fragments.count, privacy: .public) extracted=\(snapshot.fragments.count, privacy: .public)"
@@ -1103,6 +1661,7 @@ private struct SystemWebPageTranslationView: View {
                 }
                 processedCount += batch.count
                 translatedFragmentCount = min(processedCount, snapshot.fragments.count)
+                onTranslationProgress?(requestID, translatedFragmentCount, snapshot.fragments.count)
             }
 
             guard activeRequestID == requestID,
@@ -1113,15 +1672,17 @@ private struct SystemWebPageTranslationView: View {
             try await WebPageTranslationBridge.apply(translated, snapshot: snapshot, to: webView)
             guard activeRequestID == requestID else { return }
             if let source = configuration?.source, let target = configuration?.target {
-                onAppleTranslationApplied(source, target)
+                onAppleTranslationApplied(source, target, false)
             }
 
             isTranslating = false
+            onTranslationWorkChanged?(requestID, false)
             didTranslate = true
             activeRequestID = nil
             executingRequestID = nil
             pendingSnapshot = nil
             activeSession = nil
+            analysisTask = nil
             HapticsManager.success()
         } catch is CancellationError {
             finishCancelledTranslation(requestID: requestID)
@@ -1197,17 +1758,11 @@ private struct SystemWebPageTranslationView: View {
         }
     }
 
-    private func isTranslationCancellation(_ error: Error) -> Bool {
-        if error is CancellationError { return true }
-        let cocoaError = error as NSError
-        if cocoaError.domain == NSCocoaErrorDomain,
-           cocoaError.code == CocoaError.userCancelled.rawValue { return true }
-        if #available(iOS 26.0, *), TranslationError.alreadyCancelled ~= error { return true }
-        return false
-    }
-
     private func cancelTranslation() {
         guard isTranslating || activeRequestID != nil else { return }
+        if let activeRequestID { onTranslationWorkChanged?(activeRequestID, false) }
+        analysisTask?.cancel()
+        analysisTask = nil
         if #available(iOS 26.0, *) {
             activeSession?.cancel()
         }
@@ -1226,6 +1781,8 @@ private struct SystemWebPageTranslationView: View {
 
     private func finishCancelledTranslation(requestID: UUID) {
         guard activeRequestID == requestID else { return }
+        onTranslationWorkChanged?(requestID, false)
+        analysisTask = nil
         activeRequestID = nil
         executingRequestID = nil
         pendingSnapshot = nil
@@ -1239,6 +1796,8 @@ private struct SystemWebPageTranslationView: View {
 
     private func finishFailedTranslation(_ error: Error, requestID: UUID) {
         guard activeRequestID == requestID else { return }
+        onTranslationWorkChanged?(requestID, false)
+        analysisTask = nil
         activeRequestID = nil
         executingRequestID = nil
         pendingSnapshot = nil
@@ -1285,6 +1844,7 @@ private struct SystemWebPageTranslationView: View {
             return
         }
 
+        onStopImageTranslation?()
         Task { @MainActor in
             do {
                 try await WebPageTranslationBridge.restore(on: webView)

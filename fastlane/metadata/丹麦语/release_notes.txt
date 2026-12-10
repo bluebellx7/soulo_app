@@ -1,3 +1,1 @@
-Hold fingeren på et weblink for at browse i forhåndsvisningen. Hvis en udvidelse har en indstillingsside, kan du åbne den fra listen over installerede udvidelser.
-
-Stryg hen over den nederste værktøjslinje for at skifte fane med haptisk feedback. Se de nye appsymboler, før du vælger et. Det er blevet lettere at finde rundt i indstillinger og sende feedback.
+Almindelige og private faner er nu i separate grupper. Almindelige faner forbliver åbne, når du åbner et bogmærke i en privat fane.

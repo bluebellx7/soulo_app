@@ -176,6 +176,26 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         try checkToolbarWithFixedPageControl(path: "fixed-bottom-control")
     }
 
+    func testCompactAddressLongPressOpensSiteInformationAndPreservesTap() throws {
+        try open("fixed-bottom-control")
+        let web = app.webViews.firstMatch
+        let compact = app.buttons["browser.toolbar.compact"].firstMatch
+        let full = app.buttons["browser.edit-address"].firstMatch
+        XCTAssertTrue(web.staticTexts["Scrollable page"].waitForExistence(timeout: 10))
+        web.swipeUp(velocity: .slow)
+        XCTAssertTrue(compact.waitForExistence(timeout: 5), app.debugDescription)
+
+        compact.press(forDuration: 0.65)
+        let zoom = app.buttons["site.zoom-in"]
+        XCTAssertTrue(zoom.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(full.exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.08)).tap()
+        XCTAssertTrue(zoom.waitForNonExistence(timeout: 5))
+        tap(compact)
+        XCTAssertTrue(full.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["addressEditor.query"].exists)
+    }
+
     func testToolbarCompactsWhenThePageScrollsInsideAViewportHeightContainer() throws {
         try checkToolbarWithFixedPageControl(path: "nested-scroll-control")
     }

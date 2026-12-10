@@ -21,10 +21,11 @@ struct BrowserTab: Identifiable, Equatable {
     var lastAccessedAt = Date()
 
     init(id: UUID = UUID(), keyword: String? = nil, platform: SearchPlatform? = nil,
-         webViewModel: WebViewModel? = nil, navigationOpenerID: UUID? = nil) {
+         webViewModel: WebViewModel? = nil, navigationOpenerID: UUID? = nil,
+         isPrivate: Bool = UserDefaults.standard.bool(forKey: "is_incognito")) {
         self.id = id
         let webViewModel = webViewModel ?? WebViewModel()
-        webViewModel.configureSnapshotPersistence(id: id)
+        webViewModel.configureSnapshotPersistence(id: id, isPrivate: isPrivate)
         self.webViewModel = webViewModel
         self.keyword = keyword
         self.platform = platform
@@ -105,6 +106,16 @@ struct TabOverviewSwipeSource: Equatable {
 @MainActor
 final class TabManager: ObservableObject {
 
+    private struct TabGroup {
+        var tabs: [BrowserTab] = []
+        var activeIndex = 0
+        var recentTabIDs: [UUID] = []
+        var recentlyClosed: [RecentlyClosedTab] = []
+        var overviewNames: [String: String] = [:]
+        var pinnedOverviewIDs: Set<String> = []
+        var collapsedOverviewIDs: Set<String> = []
+    }
+
     // MARK: - Published State
 
     @Published var tabs: [BrowserTab] = [] {
@@ -149,8 +160,8 @@ final class TabManager: ObservableObject {
     private var lastVisibleScreenStorageKey: String { "\(storageKey).last_visible_screen" }
     private let desktopModeStorageKey: String
     private let overviewGroupPreferencesStorageKey: String
-    private var isPrivateSession = UserDefaults.standard.bool(forKey: "is_incognito")
-    var isPrivateBrowsingSession: Bool { isPrivateSession }
+    @Published private(set) var isPrivateBrowsingSession = false
+    private var inactiveGroup = TabGroup()
 
     // MARK: - Init
 
@@ -188,6 +199,7 @@ final class TabManager: ObservableObject {
             }
         restoreOverviewGroupPreferences()
         restoreFromDisk()
+        if synchronizePrivacyMode() { return }
         if tabs.isEmpty {
             createTab()
         }
@@ -208,7 +220,7 @@ final class TabManager: ObservableObject {
     var tabCount: Int { tabs.count }
 
     func togglePin(for id: UUID) {
-        guard !isPrivateSession, let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        guard !isPrivateBrowsingSession, let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         tabs[index].isPinned.toggle()
         scheduleSaveToDisk()
     }
@@ -264,8 +276,7 @@ final class TabManager: ObservableObject {
         overviewGroupNames = [:]
         pinnedOverviewGroupIDs = []
         collapsedOverviewGroupIDs = []
-        guard !isPrivateSession, !UserDefaults.standard.bool(forKey: "is_incognito"),
-              let data = UserDefaults.standard.data(forKey: overviewGroupPreferencesStorageKey),
+        guard let data = UserDefaults.standard.data(forKey: overviewGroupPreferencesStorageKey),
               let saved = try? JSONDecoder().decode(SavedOverviewGroupPreferences.self, from: data),
               saved.version == 1 else { return }
         overviewGroupNames = saved.names.reduce(into: [:]) { names, entry in
@@ -280,7 +291,7 @@ final class TabManager: ObservableObject {
     private func persistOverviewGroupPreferences() {
         // The shared mode can change in another window before this window has
         // reconciled its tabs. Never let that transition write private choices.
-        guard !isPrivateSession, !UserDefaults.standard.bool(forKey: "is_incognito") else { return }
+        guard !isPrivateBrowsingSession, !UserDefaults.standard.bool(forKey: "is_incognito") else { return }
         let saved = SavedOverviewGroupPreferences(names: overviewGroupNames,
             pinnedIDs: pinnedOverviewGroupIDs.sorted(), collapsedIDs: collapsedOverviewGroupIDs.sorted())
         if let data = try? JSONEncoder().encode(saved) {
@@ -358,7 +369,7 @@ final class TabManager: ObservableObject {
                    switchTo: Bool = true, webViewModel: WebViewModel? = nil, navigationOpenerID: UUID? = nil) -> BrowserTab {
         let sourceID = activeTab?.id
         var tab = BrowserTab(keyword: keyword, platform: platform, webViewModel: webViewModel,
-                             navigationOpenerID: navigationOpenerID)
+                             navigationOpenerID: navigationOpenerID, isPrivate: isPrivateBrowsingSession)
         if url?.scheme?.lowercased() == "webkit-extension", let sourceID {
             tab.webViewModel.returnToSourceTab = { [weak self] in
                 guard let self, self.tabs.contains(where: { $0.id == sourceID }) else { return false }
@@ -453,20 +464,7 @@ final class TabManager: ObservableObject {
         UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
         tab.webViewModel.deletePersistedSnapshot()
 
-        let closed = RecentlyClosedTab(
-            id: tab.id,
-            title: tab.displayTitle,
-            url: tab.webViewModel.currentURL,
-            keyword: tab.keyword,
-            platform: tab.platform,
-            closedAt: Date(),
-            isPinned: tab.isPinned,
-            browserIdentity: tab.webViewModel.browserIdentity
-        )
-        recentlyClosed.insert(closed, at: 0)
-        if recentlyClosed.count > Self.maxRecentlyClosed {
-            recentlyClosed = Array(recentlyClosed.prefix(Self.maxRecentlyClosed))
-        }
+        rememberClosedTabs([tab])
 
         desktopModeTabs.remove(tab.id)
         recentTabIDs.removeAll { $0 == tab.id }
@@ -504,14 +502,7 @@ final class TabManager: ObservableObject {
             : currentID
         if closesCurrent { dismissFindInPage() }
 
-        if !isPrivateSession, !UserDefaults.standard.bool(forKey: "is_incognito") {
-            let closed = tabsForOverview.filter { closingIDs.contains($0.id) }.map { tab in
-                RecentlyClosedTab(id: tab.id, title: tab.displayTitle, url: tab.webViewModel.currentURL ?? tab.suspendedURL,
-                    keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned,
-                    browserIdentity: tab.webViewModel.browserIdentity)
-            }
-            recentlyClosed = Array((closed + recentlyClosed).prefix(Self.maxRecentlyClosed))
-        }
+        rememberClosedTabs(tabsForOverview.filter { closingIDs.contains($0.id) })
         for tab in closing {
             tabSuspensions.removeValue(forKey: tab.id)?.cancel()
             unregisterWebExtensionTab(tab)
@@ -533,63 +524,100 @@ final class TabManager: ObservableObject {
     }
 
     func closeAllTabs() {
-        closeAllTabs(addingToRecentlyClosed: true)
+        dismissFindInPage()
+        rememberClosedTabs(Array(tabs.reversed()))
+        discardTabs(tabs)
+        clearActiveTabGroup()
+        replaceLastClosedTabAndReturnHome()
     }
 
-    /// All windows share the browsing-mode preference. Reconcile each window
-    /// once so a private search can never reuse a persistent WKWebView.
+    /// Keep both groups in memory while exposing only the selected group's tabs.
     @discardableResult
     func synchronizePrivacyMode() -> Bool {
         let isPrivate = UserDefaults.standard.bool(forKey: "is_incognito")
-        guard isPrivate != isPrivateSession else { return false }
-        resetTabsForPrivacy()
+        guard isPrivate != isPrivateBrowsingSession else { return false }
+        if !isPrivateBrowsingSession, !tabs.isEmpty { saveToDisk() }
+        dismissFindInPage()
+        finishTabOverviewSwipe()
+
+        var outgoing = tabs
+        for index in outgoing.indices {
+            let tab = outgoing[index]
+            let model = tab.webViewModel
+            model.mediaSession.setActive(false)
+            tabSuspensions.removeValue(forKey: tab.id)?.cancel()
+            // Keep one warm page in the other group so switching back keeps
+            // the current document, including forms and scroll position.
+            if index == activeTabIndex { continue }
+            releaseInactiveGroupTab(&outgoing[index])
+        }
+        let incoming = inactiveGroup
+        inactiveGroup = TabGroup(tabs: outgoing, activeIndex: activeTabIndex, recentTabIDs: recentTabIDs,
+            recentlyClosed: recentlyClosed, overviewNames: overviewGroupNames,
+            pinnedOverviewIDs: pinnedOverviewGroupIDs, collapsedOverviewIDs: collapsedOverviewGroupIDs)
+        isPrivateBrowsingSession = isPrivate
+        tabs = incoming.tabs
+        activeTabIndex = incoming.activeIndex
+        recentTabIDs = incoming.recentTabIDs
+        recentlyClosed = incoming.recentlyClosed
+        overviewGroupNames = incoming.overviewNames
+        pinnedOverviewGroupIDs = incoming.pinnedOverviewIDs
+        collapsedOverviewGroupIDs = incoming.collapsedOverviewIDs
+        desktopModeTabs = Set(tabs.filter { $0.webViewModel.isDesktopModeEnabled }.map(\.id))
+        if tabs.isEmpty { createTab() }
+        else { manageTabLifecycles(recordAccess: true) }
         return true
     }
 
     func resetTabsForPrivacy() {
-        isPrivateSession = UserDefaults.standard.bool(forKey: "is_incognito")
-        restoreOverviewGroupPreferences()
-        closeAllTabs(addingToRecentlyClosed: false)
+        dismissFindInPage()
+        discardTabs(tabs)
+        discardTabs(inactiveGroup.tabs)
+        inactiveGroup = TabGroup()
+        clearActiveTabGroup()
         recentlyClosed.removeAll()
+        isPrivateBrowsingSession = UserDefaults.standard.bool(forKey: "is_incognito")
+        restoreOverviewGroupPreferences()
+        if isPrivateBrowsingSession {
+            inactiveGroup.overviewNames = overviewGroupNames
+            inactiveGroup.pinnedOverviewIDs = pinnedOverviewGroupIDs
+            inactiveGroup.collapsedOverviewIDs = collapsedOverviewGroupIDs
+            overviewGroupNames = [:]
+            pinnedOverviewGroupIDs = []
+            collapsedOverviewGroupIDs = []
+        }
         WebViewModel.deleteAllPersistedSnapshots()
         UserDefaults.standard.removeObject(forKey: storageKey)
         UserDefaults.standard.removeObject(forKey: lastVisibleScreenStorageKey)
-        scheduleSaveToDisk()
+        createTab()
     }
 
-    private func closeAllTabs(addingToRecentlyClosed: Bool) {
-        tabSuspensions.values.forEach { $0.cancel() }
-        tabSuspensions.removeAll()
+    private func discardTabs(_ tabs: [BrowserTab]) {
         for tab in tabs {
+            tabSuspensions.removeValue(forKey: tab.id)?.cancel()
+            tab.webViewModel.mediaSession.setActive(false)
             unregisterWebExtensionTab(tab)
             tab.webViewModel.releaseWebViewRuntime()
             UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
             tab.webViewModel.deletePersistedSnapshot()
-            if addingToRecentlyClosed {
-                let closed = RecentlyClosedTab(
-                    id: tab.id,
-                    title: tab.displayTitle,
-                    url: tab.webViewModel.currentURL,
-                    keyword: tab.keyword,
-                    platform: tab.platform,
-                    closedAt: Date(),
-                    isPinned: tab.isPinned,
-                    browserIdentity: tab.webViewModel.browserIdentity
-                )
-                recentlyClosed.insert(closed, at: 0)
-            }
         }
-        if addingToRecentlyClosed, recentlyClosed.count > Self.maxRecentlyClosed {
-            recentlyClosed = Array(recentlyClosed.prefix(Self.maxRecentlyClosed))
-        }
+    }
+
+    private func clearActiveTabGroup() {
         desktopModeTabs.removeAll()
         recentTabIDs.removeAll()
         tabs.removeAll()
-        if addingToRecentlyClosed {
-            replaceLastClosedTabAndReturnHome()
-        } else {
-            createTab()
+        activeTabIndex = 0
+    }
+
+    private func rememberClosedTabs(_ closing: [BrowserTab]) {
+        guard !isPrivateBrowsingSession, !UserDefaults.standard.bool(forKey: "is_incognito") else { return }
+        let closed = closing.map { tab in
+            RecentlyClosedTab(id: tab.id, title: tab.displayTitle, url: tab.webViewModel.currentURL ?? tab.suspendedURL,
+                keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned,
+                browserIdentity: tab.webViewModel.browserIdentity)
         }
+        recentlyClosed = Array((closed + recentlyClosed).prefix(Self.maxRecentlyClosed))
     }
 
     private func replaceLastClosedTabAndReturnHome() {
@@ -600,24 +628,10 @@ final class TabManager: ObservableObject {
 
     func closeOtherTabs() {
         guard let current = activeTab else { return }
-        for tab in tabs where tab.id != current.id {
-            tabSuspensions.removeValue(forKey: tab.id)?.cancel()
-            unregisterWebExtensionTab(tab)
-            tab.webViewModel.releaseWebViewRuntime()
-            UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
-            tab.webViewModel.deletePersistedSnapshot()
-            let closed = RecentlyClosedTab(
-                id: tab.id, title: tab.displayTitle,
-                url: tab.webViewModel.currentURL,
-                keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned,
-                browserIdentity: tab.webViewModel.browserIdentity
-            )
-            recentlyClosed.insert(closed, at: 0)
-            desktopModeTabs.remove(tab.id)
-        }
-        if recentlyClosed.count > Self.maxRecentlyClosed {
-            recentlyClosed = Array(recentlyClosed.prefix(Self.maxRecentlyClosed))
-        }
+        let closing = tabs.filter { $0.id != current.id }
+        rememberClosedTabs(Array(closing.reversed()))
+        discardTabs(closing)
+        desktopModeTabs.subtract(closing.map(\.id))
         tabs = [current]
         recentTabIDs = [current.id]
         activeTabIndex = 0
@@ -628,6 +642,7 @@ final class TabManager: ObservableObject {
     // MARK: - Restore Closed Tab
 
     func restoreClosedTab(_ closed: RecentlyClosedTab) {
+        guard !isPrivateBrowsingSession else { return }
         recentlyClosed.removeAll { $0.id == closed.id }
         let model = WebViewModel()
         model.setBrowserIdentity(closed.browserIdentity)
@@ -734,7 +749,7 @@ final class TabManager: ObservableObject {
     }
 
     private func scheduleExtensionRuntimeRefresh() {
-        for tab in tabs { tab.webViewModel.invalidateExtensionRuntime() }
+        for tab in tabs + inactiveGroup.tabs { tab.webViewModel.invalidateExtensionRuntime() }
         guard extensionRefreshTask == nil else { return }
         // Rebuild only the visible browser surface. Retained tabs adopt the
         // new document-start configuration when they become active again.
@@ -748,6 +763,9 @@ final class TabManager: ObservableObject {
 
     func releaseInactiveTabsForMemoryPressure() {
         memoryPressureUntil = ContinuousClock.now.advanced(by: .seconds(60))
+        for index in inactiveGroup.tabs.indices {
+            releaseInactiveGroupTab(&inactiveGroup.tabs[index])
+        }
         let retainedID = retainedExtensionMediaTabID
         recentTabIDs = activeTab.map { [$0.id] } ?? []
         if let retainedID { recentTabIDs.append(retainedID) }
@@ -757,6 +775,18 @@ final class TabManager: ObservableObject {
             guard tab.id != retainedID, tab.isAlive || tabSuspensions[tab.id] != nil else { continue }
             suspendTab(at: i, waitForPreview: false)
         }
+    }
+
+    private func releaseInactiveGroupTab(_ tab: inout BrowserTab) {
+        let model = tab.webViewModel
+        guard !model.hasActivePageDownload, !model.isDownloading, model.activeDownloadCount == 0 else { return }
+        if model.webView != nil {
+            tab.suspendedURL = model.currentURL ?? tab.suspendedURL
+            tab.isAlive = false
+            unregisterWebExtensionTab(tab)
+            model.releaseWebViewRuntime()
+        }
+        model.releaseSnapshotMemory()
     }
 
     private func suspendTab(at index: Int, waitForPreview: Bool) {
@@ -859,7 +889,7 @@ final class TabManager: ObservableObject {
         let activeModel = activeWebViewModel
         let previousActiveMode = activeModel?.isDesktopModeEnabled
         prefersDesktopMode = enabled
-        for tab in tabs {
+        for tab in tabs + inactiveGroup.tabs {
             tab.webViewModel.setDesktopModeEnabled(enabled)
         }
         desktopModeTabs = Set(tabs.filter { $0.webViewModel.isDesktopModeEnabled }.map(\.id))
@@ -916,7 +946,7 @@ final class TabManager: ObservableObject {
 
     func rememberVisibleScreen(isBrowsing: Bool) {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "is_incognito") else { return }
+        guard !isPrivateBrowsingSession, !defaults.bool(forKey: "is_incognito") else { return }
         if didLeaveBrowserVisible != isBrowsing {
             defaults.set(isBrowsing, forKey: lastVisibleScreenStorageKey)
         }
@@ -926,10 +956,9 @@ final class TabManager: ObservableObject {
     func saveToDisk() {
         saveTask?.cancel()
         saveTask = nil
-        guard !UserDefaults.standard.bool(forKey: "is_incognito") else {
-            UserDefaults.standard.removeObject(forKey: storageKey)
-            return
-        }
+        let tabs = isPrivateBrowsingSession ? inactiveGroup.tabs : self.tabs
+        let activeTabIndex = isPrivateBrowsingSession ? inactiveGroup.activeIndex : self.activeTabIndex
+        guard !tabs.isEmpty else { return }
 
         // WKWebExtension origins are scoped to the loaded extension context.
         // Persisting them across launches restores a stale, unresolvable page.
@@ -952,7 +981,7 @@ final class TabManager: ObservableObject {
             )
         }
         let restoredActiveIndex: Int
-        if let activeID = activeTab?.id,
+        if let activeID = tabs.indices.contains(activeTabIndex) ? tabs[activeTabIndex].id : nil,
            let index = restorableTabs.firstIndex(where: { $0.id == activeID }) {
             restoredActiveIndex = index
         } else {
@@ -970,7 +999,6 @@ final class TabManager: ObservableObject {
     /// Recover the last normal window when older versions generated a new
     /// default window identity on each cold launch. Other windows stay intact.
     static func mostRecentSavedWindowID(userDefaults: UserDefaults = .standard) -> UUID? {
-        guard !userDefaults.bool(forKey: "is_incognito") else { return nil }
         let prefix = "soulo_saved_tabs."
         let candidates = userDefaults.dictionaryRepresentation().compactMap { key, value -> (UUID, Date, Int)? in
             guard key.hasPrefix(prefix), let id = UUID(uuidString: String(key.dropFirst(prefix.count))),
@@ -991,12 +1019,6 @@ final class TabManager: ObservableObject {
 
     /// Restore tabs from UserDefaults. Called once at init.
     private func restoreFromDisk() {
-        guard !UserDefaults.standard.bool(forKey: "is_incognito") else {
-            UserDefaults.standard.removeObject(forKey: storageKey)
-            UserDefaults.standard.removeObject(forKey: lastVisibleScreenStorageKey)
-            return
-        }
-
         guard let data = UserDefaults.standard.data(forKey: storageKey),
               let state = try? JSONDecoder().decode(SavedState.self, from: data) else { return }
 
@@ -1019,7 +1041,8 @@ final class TabManager: ObservableObject {
             var tab = BrowserTab(
                 id: id,
                 keyword: saved.keyword,
-                platform: platform
+                platform: platform,
+                isPrivate: false
             )
             tab.createdAt = saved.createdAt ?? state.savedAt ?? .distantPast
             tab.lastAccessedAt = saved.lastAccessedAt ?? .distantPast

@@ -81,6 +81,32 @@ final class ReadingToolsTests: XCTestCase {
         let folder = try ArchiveService.extract(archive, to: root, password: "测试-pass")
         XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("中文.txt")), try Data(contentsOf: input))
     }
+    func testArchiveEntryPreviewUsesTheSelectedPathAndRemovesTemporaryFiles() throws {
+        let selected = try file("报告.txt", Data("Selected document".utf8))
+        let other = try file("other.txt", Data("Other document".utf8))
+        let archive = root.appendingPathComponent("preview.zip")
+        let zip = SSZipArchive(path: archive.path)
+        XCTAssertTrue(zip.open())
+        XCTAssertTrue(zip.writeFile(atPath: other.path, withFileName: "Other/报告.txt", compressionLevel: 6, password: "pass", aes: true))
+        XCTAssertTrue(zip.writeFile(atPath: selected.path, withFileName: "Selected/报告.txt", compressionLevel: 6, password: "pass", aes: true))
+        XCTAssertTrue(zip.close())
+
+        let entry = try XCTUnwrap(ArchiveService.list(archive).first { $0.path == "Selected/报告.txt" })
+        XCTAssertThrowsError(try ArchiveService.preview(entry, in: archive, password: "wrong"))
+        let canceled = FileOperationProgress()
+        canceled.progress.cancel()
+        XCTAssertThrowsError(try ArchiveService.preview(entry, in: archive, password: "pass", operation: canceled))
+
+        var preview: ArchiveEntryPreview? = try ArchiveService.preview(entry, in: archive, password: "pass")
+        let url = try XCTUnwrap(preview?.url)
+        let workspace = url.deletingLastPathComponent().deletingLastPathComponent()
+        XCTAssertEqual(url.lastPathComponent, "报告.txt")
+        XCTAssertEqual(try Data(contentsOf: url), try Data(contentsOf: selected))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: workspace.path), ["preview"])
+        preview = nil
+        XCTAssertFalse(FileManager.default.fileExists(atPath: workspace.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+    }
     func testArchiveCancellationLeavesNoOutput() throws {
         let operation = FileOperationProgress(); operation.progress.cancel()
         let input = try file("original.txt")

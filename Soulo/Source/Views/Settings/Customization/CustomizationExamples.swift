@@ -747,6 +747,7 @@ enum CustomizationExamples {
                 const query = document.getElementById('query');
                 const labels = {
                   newTab: \(jsonString(AppLocalization.string("tab_open_new"))),
+                  privateTab: \(jsonString(AppLocalization.string("quick_action_private_tab"))),
                   rename: \(jsonString(ToolText.text("favorites_rename"))),
                   favorite: \(jsonString(FeatureText.text("Add to Quick Links"))),
                   share: \(jsonString(ToolText.text("share"))),

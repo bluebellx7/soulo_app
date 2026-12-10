@@ -2,6 +2,7 @@ import SwiftUI
 import CoreData
 import SafariServices
 import Combine
+import Translation
 
 private struct BrowserEpisodeDock: View {
     private struct DockShape: Shape {
@@ -587,6 +588,11 @@ private struct WebExtensionInstallPresentation: Identifiable {
     let link: String
 }
 
+private struct BrowserPackageInstallPresentation: Identifiable {
+    let id = UUID()
+    let source: BrowserPackageInstallView.Source
+}
+
 enum BrowserChromeSymbol {
     /// A browser viewport with its bottom control area highlighted. Using the
     /// same object symbol for both states avoids implying navigation direction.
@@ -612,26 +618,47 @@ private enum FloatingMoreAttachment: Equatable {
     case right
 }
 
+enum FullscreenHandleEdge: String, CaseIterable {
+    static let preferenceKey = "browser_fullscreen_handle_edge"
+
+    case bottom
+    case top
+
+    var titleKey: String {
+        self == .bottom ? "fullscreen_handle_swipe_up" : "fullscreen_handle_swipe_down"
+    }
+
+    var exitHintKey: String {
+        self == .bottom ? "fullscreen_exit_hint" : "fullscreen_exit_hint_top"
+    }
+
+    func inwardTravel(_ translation: CGSize) -> CGFloat {
+        self == .bottom ? -translation.height : translation.height
+    }
+}
+
 enum FullscreenExitGesture {
-    static func shouldExit(translation: CGSize) -> Bool {
-        -translation.height >= 28
-            && -translation.height > abs(translation.width) * 1.2
+    static func shouldExit(translation: CGSize, edge: FullscreenHandleEdge = .bottom) -> Bool {
+        let travel = edge.inwardTravel(translation)
+        return travel >= 28 && travel > abs(translation.width) * 1.2
     }
 }
 
 enum FullscreenHandleRevealGesture {
-    private static let bottomEdgeDepth: CGFloat = 32
+    private static let edgeDepth: CGFloat = 32
 
-    static func shouldReveal(translation: CGSize) -> Bool {
-        -translation.height >= 44
-            && -translation.height > abs(translation.width) * 1.5
+    static func shouldReveal(translation: CGSize, edge: FullscreenHandleEdge = .bottom) -> Bool {
+        let travel = edge.inwardTravel(translation)
+        return travel >= 44 && travel > abs(translation.width) * 1.5
     }
 
-    static func beginsNearBottom(startY: CGFloat, viewportHeight: CGFloat, bottomSafeAreaInset: CGFloat) -> Bool {
-        let distanceFromBottom = viewportHeight - startY
-        // Allow the swipe to start just above the system Home gesture area.
-        return startY >= 0 && distanceFromBottom >= 0
-            && distanceFromBottom <= bottomEdgeDepth + bottomSafeAreaInset
+    static func beginsNearEdge(
+        startY: CGFloat, viewportHeight: CGFloat, edge: FullscreenHandleEdge, safeAreaInset: CGFloat
+    ) -> Bool {
+        let distance = edge == .bottom ? viewportHeight - startY : startY
+        // Allow a swipe to start inside the page, next to the system gesture area.
+        let depth = edge == .top ? max(64, edgeDepth + safeAreaInset) : edgeDepth + safeAreaInset
+        return startY >= 0 && startY <= viewportHeight && distance <= depth
     }
 }
 
@@ -776,7 +803,6 @@ struct WebViewContainer: View {
     @State private var pendingShareCapture: Task<Void, Never>?
     @State private var retryShareCapture = false
     @State private var showExternalConfirm: Bool = false
-    @State private var confirmPrivateTab = false
     @State private var showBookmarkToast: Bool = false
     @State private var showLinkCopiedToast: Bool = false
     @State private var externalURL: URL? = nil
@@ -798,13 +824,14 @@ struct WebViewContainer: View {
     @State private var remoteExtensionInstallPresentation: WebExtensionInstallPresentation?
     @State private var marketWorkPresentation: MarketWorkPresentation?
     @State private var marketLoginPresentation: MarketWebLoginRequest?
-    @State private var extensionInstallCandidate: BrowserExtensionInstallCandidate?
+    @State private var packageInstallPresentation: BrowserPackageInstallPresentation?
     @State private var packageInstallNotice: String?
     @State private var showExternalOpenFailed = false
     @State private var showDownloadFailed = false
     @State private var showAddressEditor = false
     @State private var requestVoiceAfterAddressEditorDismisses = false
     @State private var showFullscreenExitHandle = false
+    @AppStorage(FullscreenHandleEdge.preferenceKey) private var fullscreenHandleEdge: FullscreenHandleEdge = .bottom
     @State private var showFullscreenExitHint = false
     @State private var fullscreenControlsPresented = false
     @State private var browserViewportHeight: CGFloat = 0
@@ -830,6 +857,9 @@ struct WebViewContainer: View {
     @State private var captureError: String?
     @State private var archiveNotice: String?
     @State private var showTranslationSheet = false
+    @AppStorage(WebTranslationPreferences.regionShortcutKey) private var showsRegionTranslationShortcut = false
+    @AppStorage(WebTranslationPreferences.appleTargetKey) private var appleTranslationTargetID = ""
+    @AppStorage(WebTranslationPreferences.regionTargetKey) private var regionTranslationTargetID = ""
 
     private var toolbarManuallyHidden: Bool {
         get {
@@ -906,16 +936,23 @@ struct WebViewContainer: View {
                         obscuredBottomInset: webViewObscuredBottomInset,
                         laysOutAboveBottomToolbar: showsBottomToolbar && pageViewportBottomInset > 0,
                         pageEndScrollInset: webPageCovered ? 0 : pageEndScrollInset,
-                        fixedControlBottomInset: !webPageCovered && showsBottomToolbar && usesIPadOverlayToolbar
+                        fixedControlBottomInset: !webPageCovered && showsBottomToolbar && usesWebPageOverlayToolbar
                             ? pageBottomClearance : 0,
                         onFullscreenHandleSwipe: canRevealFullscreenHandle ? revealFullscreenHandleAfterSwipe : nil,
                         onVideoToolsUsed: { url, title in
-                            guard isActiveTab, !searchVM.isIncognito else { return }
+                            guard isActiveTab, !searchVM.isIncognito, webViewModel.isPrivateBrowserTab != true else { return }
                             SearchHistoryService.recordWebVisit(url: url, title: title, usedVideoTools: true, context: modelContext)
                         }
                     )
                         .id(webViewModel.runtimeRevision)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay {
+                            if #available(iOS 18.0, *), isActiveTab, !webPageCovered,
+                               let request = webViewModel.regionTranslationRequest {
+                                WebRegionTranslationView(viewModel: webViewModel, request: request)
+                                    .id(request.id)
+                            }
+                        }
                         .ignoresSafeArea(.container, edges: extendsPageUnderBottomSafeArea ? .bottom : [])
                         .opacity(isShowingNewTabPage ? 0 : 1)
                         .allowsHitTesting(!webPageCovered)
@@ -953,7 +990,8 @@ struct WebViewContainer: View {
                                                else if action == .tabs { tabManager?.showTabOverview = true }
                                                else { actionHandler(action) }
                                            }
-                                       }) { url in
+                                       },
+                                       onOpenPrivateBookmark: { requestPrivateTab(bookmarkURL: $0) }) { url in
                             openURLFromBrowserControls(url)
                         }
                         .padding(.bottom, showsBottomToolbar ? max(0, pageBottomClearance - pageViewportBottomInset) : 0)
@@ -1022,7 +1060,7 @@ struct WebViewContainer: View {
 
             if isActiveTab && isFullscreen && showFullscreenExitHandle {
                 fullscreenExitHandle
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.move(edge: fullscreenHandleEdge == .top ? .top : .bottom).combined(with: .opacity))
                     .zIndex(70)
             }
 
@@ -1033,6 +1071,12 @@ struct WebViewContainer: View {
                     webViewModel.showEpisodes = true
                 }
                 .zIndex(58)
+            }
+
+            if !webPageCovered && canShowRegionTranslationShortcut {
+                regionTranslationShortcut
+                    .environment(\.colorScheme, browserChromeColorScheme ?? appColorScheme)
+                    .zIndex(59)
             }
 
             // Toast overlays
@@ -1243,8 +1287,11 @@ struct WebViewContainer: View {
         }
         .background {
             if #available(iOS 18.0, *) {
-                FollowLinkTranslationRuntime(viewModel: webViewModel)
-                    .frame(width: 0, height: 0)
+                ZStack {
+                    FollowLinkTranslationRuntime(viewModel: webViewModel)
+                    ImageTranslationRuntime(viewModel: webViewModel)
+                }
+                .frame(width: 0, height: 0)
             }
         }
         .animation(.easeOut(duration: 0.18), value: webViewModel.showSnapshotWhileRestoring)
@@ -1271,9 +1318,9 @@ struct WebViewContainer: View {
             Text(ToolText.text("manual_ad_error"))
         }
         .modifier(VideoOrientationErrorAlert(message: $webViewModel.videoOrientationError))
-        .modifier(BrowserPrivateTabConfirmation(isPresented: $confirmPrivateTab, openTab: openPrivateTab))
         .onCompatibleChange(of: isActiveTab) { _, active in
             if !active {
+                webViewModel.cancelRegionTranslation()
                 showAddressEditor = false
                 dismissSwipePanel()
                 webViewModel.clearVideoHoldSpeed()
@@ -1299,6 +1346,7 @@ struct WebViewContainer: View {
             fullscreenHandleRevealGesture,
             including: canRevealFullscreenHandle ? .all : .subviews
         )
+        .defersSystemGestures(on: canRevealFullscreenHandle && fullscreenHandleEdge == .top ? .top : [])
         .onCompatibleChange(of: webViewModel.isScrollingUp) { _, scrollingUp in
             if isActiveTab {
                 guard !voiceOverEnabled, !requiresExpandedToolbar else {
@@ -1309,6 +1357,7 @@ struct WebViewContainer: View {
                 // The first real page scroll after dismissal releases the lock,
                 // but must not also compact the toolbar in the same event.
                 if toolbarInteractionLocked {
+                    if isUsingCompactToolbar { return }
                     toolbarInteractionLocked = false
                     toolbarMinimized = false
                     return
@@ -1361,6 +1410,7 @@ struct WebViewContainer: View {
             if isActiveTab { webViewModel.refreshExtensionRuntimeIfNeeded() }
         }
         .onDisappear {
+            webViewModel.cancelRegionTranslation()
             pendingShareCapture?.cancel()
             pendingShareCapture = nil
             webViewModel.clearVideoHoldSpeed()
@@ -1405,9 +1455,13 @@ struct WebViewContainer: View {
             }
         }
         .modifier(BrowserHandoffModifier(
-            url: BrowserHandoff.eligibleURL(webViewModel.currentURL, isPrivate: searchVM.isIncognito),
+            url: BrowserHandoff.eligibleURL(webViewModel.currentURL,
+                isPrivate: webViewModel.isPrivateBrowserTab ?? searchVM.isIncognito),
             title: webViewModel.pageTitle, enabled: isActiveTab))
         .onCompatibleChange(of: webViewModel.currentURL) { _, url in
+            if let selection = webViewModel.regionTranslationRequest, selection.url != url {
+                webViewModel.cancelRegionTranslation()
+            }
             dismissSwipePanel()
             showExternalConfirm = false
             if isActiveTab { tabManager?.dismissFindInPage() }
@@ -1415,15 +1469,6 @@ struct WebViewContainer: View {
             syncBookmarkState(for: url)
             if url != nil {
                 withAnimation(.easeOut(duration: 0.2)) { showNewTabPage = false }
-            }
-        }
-        .onCompatibleChange(of: videoViewportBottomInset) { _, _ in
-            guard webViewModel.needsVideoViewportClearance else { return }
-            DispatchQueue.main.async {
-                webViewModel.synchronizePageViewport()
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                webViewModel.synchronizePageViewport()
             }
         }
         // Scoped notifications — only process when this is the active tab
@@ -1592,9 +1637,9 @@ struct WebViewContainer: View {
         .sheet(item: $marketLoginPresentation) { request in
             MarketWebLoginSheet(ticket: request.ticket)
         }
-        .sheet(item: $extensionInstallCandidate) { candidate in
-            BrowserPackageInstallView(candidate: candidate) {
-                extensionInstallCandidate = nil
+        .sheet(item: $packageInstallPresentation) { presentation in
+            BrowserPackageInstallView(source: presentation.source) {
+                packageInstallPresentation = nil
                 packageInstallNotice = $0
             }
                 .presentationDetents([.height(580), .large])
@@ -1689,7 +1734,7 @@ struct WebViewContainer: View {
         .statusNotice($archiveNotice)
         .onReceive(NotificationCenter.default.publisher(for: .browserExtensionInstallCandidate)) { notification in
             guard isActiveTab,
-                  extensionInstallCandidate == nil,
+                  packageInstallPresentation == nil,
                   notification.object as AnyObject? === webViewModel,
                   let candidate = notification.userInfo?["candidate"] as? BrowserExtensionInstallCandidate else {
                 return
@@ -1699,7 +1744,14 @@ struct WebViewContainer: View {
                 packageInstallNotice = AppAccessibility.formatted("extension_installed_success_desc", existing.name)
                 return
             }
-            extensionInstallCandidate = candidate
+            packageInstallPresentation = BrowserPackageInstallPresentation(source: .file(candidate))
+            HapticsManager.medium()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .browserUserScriptInstallRequested)) { notification in
+            guard isActiveTab, packageInstallPresentation == nil, remoteExtensionInstallPresentation == nil,
+                  notification.object as AnyObject? === webViewModel,
+                  let url = notification.userInfo?["url"] as? URL else { return }
+            packageInstallPresentation = BrowserPackageInstallPresentation(source: .remote(url))
             HapticsManager.medium()
         }
         .onReceive(NotificationCenter.default.publisher(for: .webExtensionStoreInstallRequested)) { notification in
@@ -1743,7 +1795,8 @@ struct WebViewContainer: View {
     }
 
     private func browserDownloadStatus(badgePlacement: BrowserDownloadControl.BadgePlacement? = nil) -> some View {
-        BrowserDownloadControl(currentURL: webViewModel.currentURL, isPrivate: searchVM.isIncognito,
+        BrowserDownloadControl(currentURL: webViewModel.currentURL,
+                               isPrivate: webViewModel.isPrivateBrowserTab ?? searchVM.isIncognito,
             localName: webViewModel.downloadFileName, localCount: webViewModel.activeDownloadCount,
             tint: toolbarGlassTint, badgePlacement: badgePlacement) {
             libraryDestination = .downloads
@@ -1778,29 +1831,22 @@ struct WebViewContainer: View {
     }
 
     private func setPrivateMode(_ enabled: Bool) {
-        guard searchVM.isIncognito != enabled else { return }
-        let pageURL = webViewModel.currentURL
-        searchVM.isIncognito = enabled
-
         guard let tabManager else { return }
-        tabManager.resetTabsForPrivacy()
-        if let pageURL {
-            tabManager.activeWebViewModel?.loadURL(pageURL)
-        }
-        searchVM.isSearching = true
+        searchVM.setPrivateBrowsing(enabled, tabManager: tabManager, keepBrowsing: true)
     }
 
     private func requestPrivateTab() {
-        if !searchVM.isIncognito, tabManager?.tabs.contains(where: { !$0.isEmpty }) == true {
-            confirmPrivateTab = true
-        } else {
-            openPrivateTab()
-        }
+        requestPrivateTab(bookmarkURL: nil)
     }
 
-    private func openPrivateTab() {
+    private func requestPrivateTab(bookmarkURL: URL?) {
         guard let tabManager else { return }
-        if !searchVM.setPrivateBrowsing(true, tabManager: tabManager) {
+        if let url = bookmarkURL {
+            searchVM.openBookmark(url.absoluteString, tabManager: tabManager, target: .privateTab)
+            return
+        }
+        let switched = searchVM.setPrivateBrowsing(true, tabManager: tabManager)
+        if !switched || tabManager.activeTab?.isEmpty != true {
             tabManager.createTab()
         }
         searchVM.isSearching = true
@@ -1896,7 +1942,7 @@ struct WebViewContainer: View {
     private var videoViewportBottomInset: CGFloat {
         return BrowserChromeLayout.pageViewportBottomInset(
             isActiveTab: isActiveTab,
-            isVideoPage: webViewModel.needsVideoViewportClearance,
+            isVideoPage: webViewModel.hasBottomVideoControls,
             showsBottomToolbar: false,
             bottomClearance: pageBottomClearance
         )
@@ -1913,40 +1959,42 @@ struct WebViewContainer: View {
     }
 
     private var requiresExpandedToolbar: Bool {
-        webViewModel.needsVideoViewportClearance || isExtensionDocument
+        webViewModel.hasBottomVideoControls || isExtensionDocument
     }
 
     private var isExtensionDocument: Bool {
         webViewModel.currentURL?.scheme?.lowercased() == "webkit-extension"
     }
 
-    private var usesIPadOverlayToolbar: Bool {
-        guard UIDevice.current.userInterfaceIdiom == .pad,
-              let scheme = webViewModel.currentURL?.scheme?.lowercased() else { return false }
-        return scheme == "http" || scheme == "https"
+    private var usesWebPageOverlayToolbar: Bool {
+        guard !webViewModel.hasBottomVideoControls, !webViewModel.requiresPlayerViewportInset,
+              let scheme = webViewModel.currentURL?.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return false }
+        if #available(iOS 26.0, *) { return true }
+        return UIDevice.current.userInterfaceIdiom == .pad
     }
 
     private var requiredPageBottomInset: CGFloat {
-        // Move intersecting page controls while allowing the document itself
-        // to continue behind the centered iPad toolbar.
-        if usesIPadOverlayToolbar { return 0 }
+        // Move intersecting page controls without asking WebKit to reserve a
+        // solid background extension under the browser's glass toolbar.
+        if usesWebPageOverlayToolbar { return 0 }
         return BrowserChromeLayout.pageViewportBottomInset(
             isActiveTab: isActiveTab,
-            isVideoPage: webViewModel.needsVideoViewportClearance,
+            isVideoPage: webViewModel.hasBottomVideoControls,
             showsBottomToolbar: showsBottomToolbar,
             bottomClearance: pageBottomClearance
         )
     }
 
     private var pageViewportBottomInset: CGFloat {
-        if #available(iOS 26.0, *), !isExtensionDocument, !webViewModel.hasObscuredFixedControls {
+        if #available(iOS 26.0, *), !isExtensionDocument, !webViewModel.requiresPlayerViewportInset {
             // Native obscured insets clear fixed and sticky controls while allowing
             // ordinary content behind the glass. Keep WebKit's swipe snapshot size.
             // https://bugs.webkit.org/show_bug.cgi?id=294685
             return 0
         }
-        // Reserve layout space on older WebKit and when fixed controls extend
-        // past its native inset. Both toolbar forms reserve the same height.
+        // Reserve layout space on older WebKit and when a viewport-bound
+        // player still extends past the native inset.
         // https://bugs.webkit.org/show_bug.cgi?id=295283
         return requiredPageBottomInset
     }
@@ -1956,7 +2004,7 @@ struct WebViewContainer: View {
     }
 
     private var pageEndScrollInset: CGFloat {
-        guard showsBottomToolbar, !webViewModel.needsVideoViewportClearance,
+        guard showsBottomToolbar, !webViewModel.hasBottomVideoControls,
               let scheme = webViewModel.currentURL?.scheme?.lowercased(),
               scheme == "http" || scheme == "https" else { return 0 }
         return max(0, pageBottomClearance - pageViewportBottomInset) + BrowserChromeLayout.pageEndSpacing
@@ -1992,7 +2040,11 @@ struct WebViewContainer: View {
         return VStack(spacing: 0) {
             Group {
                 if isUsingCompactToolbar {
-                    miniToolbarPill
+                    configuredBrowserToolbar(onExpandCompactToolbar: {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            toolbarMinimized = false
+                        }
+                    })
                         .overlay(alignment: .topTrailing) {
                             if showsDownloadStatus {
                                 browserDownloadStatus(badgePlacement: .init(
@@ -2127,6 +2179,7 @@ struct WebViewContainer: View {
         isFullscreenMenu: Bool = false,
         addressSwipe: BrowserToolbarAddressSwipe? = nil,
         itemProgress: CGFloat = 0,
+        onExpandCompactToolbar: (() -> Void)? = nil,
         onFloatingMoreDragChanged: ((CGSize) -> Void)? = nil,
         onFloatingMoreDragEnded: ((CGSize) -> Void)? = nil
     ) -> some View {
@@ -2164,6 +2217,7 @@ struct WebViewContainer: View {
             onHideToolbar: { hideToolbar() },
             onOpenSettings: onOpenSettings,
             isFullscreen: isFullscreenMenu,
+            fullscreenHandleEdge: fullscreenHandleEdge,
             showsFullscreenExitHint: showFullscreenExitHint,
             onToggleFullscreen: { toggleFullscreen() },
             onOpenSafariCompatibility: { openSafariCompatibilityMode() },
@@ -2178,13 +2232,14 @@ struct WebViewContainer: View {
                     return
                 }
                 toolbarInteractionLocked = isPresented
-                if isPresented, toolbarMinimized {
+                if isPresented, toolbarMinimized, onExpandCompactToolbar == nil {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
                         toolbarMinimized = false
                     }
                 }
             },
             showsOnlyMore: showsOnlyMore,
+            onExpandCompactToolbar: onExpandCompactToolbar,
             onRestoreToolbar: { restoreToolbar() },
             onFloatingMoreDragChanged: onFloatingMoreDragChanged,
             onFloatingMoreDragEnded: onFloatingMoreDragEnded
@@ -2299,14 +2354,13 @@ struct WebViewContainer: View {
         }
     }
 
-    private var fullscreenHandleBottomInset: CGFloat {
-        max(bottomSafeAreaInset, windowSafeAreaInsets.bottom, 8) + FullscreenHandleLayout.bottomSpacing
-    }
-
     private var fullscreenExitHandle: some View {
-        configuredBrowserToolbar(isFullscreenMenu: true)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, fullscreenHandleBottomInset)
+        let isTop = fullscreenHandleEdge == .top
+        let inset = isTop ? max(windowSafeAreaInsets.top, 24) + 8
+            : max(bottomSafeAreaInset, windowSafeAreaInsets.bottom, 8) + FullscreenHandleLayout.bottomSpacing
+        return configuredBrowserToolbar(isFullscreenMenu: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTop ? .top : .bottom)
+            .padding(isTop ? .top : .bottom, inset)
             .padding(.horizontal, 16)
     }
 
@@ -2376,10 +2430,12 @@ struct WebViewContainer: View {
     }
 
     private func revealFullscreenHandleAfterSwipe(startY: CGFloat, viewportHeight: CGFloat, translation: CGSize) {
+        let inset = fullscreenHandleEdge == .top ? windowSafeAreaInsets.top
+            : max(bottomSafeAreaInset, windowSafeAreaInsets.bottom)
         guard canRevealFullscreenHandle, viewportHeight > 0,
-              FullscreenHandleRevealGesture.shouldReveal(translation: translation),
-              FullscreenHandleRevealGesture.beginsNearBottom(startY: startY, viewportHeight: viewportHeight,
-                  bottomSafeAreaInset: max(bottomSafeAreaInset, windowSafeAreaInsets.bottom)) else { return }
+              FullscreenHandleRevealGesture.shouldReveal(translation: translation, edge: fullscreenHandleEdge),
+              FullscreenHandleRevealGesture.beginsNearEdge(startY: startY, viewportHeight: viewportHeight,
+                  edge: fullscreenHandleEdge, safeAreaInset: inset) else { return }
         revealFullscreenExitHandle()
     }
 
@@ -2488,13 +2544,80 @@ struct WebViewContainer: View {
     }
 
     private func handleAddressTranslationAction() {
-        let isTranslated = webViewModel.isPageTranslationApplied
+        let hasTranslation = webViewModel.isPageTranslationApplied
+            || webViewModel.isTranslatingPage
+            || webViewModel.imageTranslationRequest != nil
             || isGoogleTranslationPageURL(webViewModel.currentURL)
-        if !isTranslated {
+        if !hasTranslation {
             presentAddressTranslationForAppLanguage()
             return
         }
         showTranslationSheet = true
+    }
+
+    private var canShowRegionTranslationShortcut: Bool {
+        showsRegionTranslationShortcut && WebPageTranslationSheet.supportsRegionTranslation
+            && isActiveTab && showsBrowserControls && !showAddressEditor && !showTranslationSheet
+            && tabManager?.showTabOverview != true && webViewModel.hasPresentedContent
+            && webViewModel.manualAdSelection == nil && webViewModel.manualAdSavedRuleID == nil
+            && webViewModel.regionTranslationRequest == nil
+            && webViewModel.currentURL.map(WebContextLinkPreview.supports) == true
+    }
+
+    private var regionTranslationShortcut: some View {
+        Button(action: startRegionTranslationFromShortcut) {
+            Image(systemName: "lasso")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 36, height: 36)
+                .background(.regularMaterial, in: Circle())
+                .overlay { Circle().strokeBorder(.primary.opacity(0.13), lineWidth: 0.5) }
+                .frame(width: AppControlMetrics.minimumHitSize, height: AppControlMetrics.minimumHitSize)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(LanguageManager.shared.localizedString("web_translate_region"))
+        .accessibilityIdentifier("browser.translate.region.shortcut")
+        .contextMenu {
+            Button {
+                showsRegionTranslationShortcut = false
+            } label: {
+                Label(LanguageManager.shared.localizedString("web_translate_region_shortcut_hide"), systemImage: "eye.slash")
+            }
+            Button {
+                showTranslationSheet = true
+            } label: {
+                Label(LanguageManager.shared.localizedString("web_translate"), systemImage: "character.book.closed")
+            }
+        }
+        .padding(.trailing, 12)
+        // Leave room for the page's own chapter controls above the browser toolbar.
+        .padding(.bottom, bottomOverlayClearance + 72)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+    }
+
+    private func startRegionTranslationFromShortcut() {
+        guard #available(iOS 18.0, *), let webView = webViewModel.webView, let url = webView.url else { return }
+        if !webViewModel.canStartRegionTranslation {
+            showTranslationSheet = true
+            return
+        }
+        Task { @MainActor in
+            let languages = await LanguageAvailability().supportedLanguages
+            guard canShowRegionTranslationShortcut, webViewModel.webView === webView, webView.url == url else { return }
+            guard webViewModel.canStartRegionTranslation else {
+                showTranslationSheet = true
+                return
+            }
+            let targets = WebTranslationLanguageCatalog.appleTargets(from: languages)
+            let saved = regionTranslationTargetID.isEmpty ? appleTranslationTargetID : regionTranslationTargetID
+            let targetID = WebTranslationLanguageCatalog.resolvedTargetID(saved, in: targets)
+            guard let target = targets.first(where: { $0.id == targetID })?.appleLanguage else {
+                showTranslationSheet = true
+                return
+            }
+            webViewModel.startRegionTranslation(target: target)
+        }
     }
 
     private func presentAddressTranslationForAppLanguage() {
@@ -2503,7 +2626,7 @@ struct WebViewContainer: View {
             defaults.string(forKey: AppConstants.StorageKeys.selectedLanguage)
                 ?? AppConstants.preferredLanguageCode()
         )
-        defaults.set(appLanguage, forKey: "web_translation_apple_target")
+        defaults.set(appLanguage, forKey: WebTranslationPreferences.appleTargetKey)
         defaults.set(appLanguage, forKey: "web_translation_google_target")
         showTranslationSheet = true
     }
@@ -2593,59 +2716,6 @@ struct WebViewContainer: View {
                 showFullscreenExitHandle = false
             }
         }
-    }
-
-    private var miniToolbarPill: some View {
-        let scale = toolbarConfiguration.size
-        let contentScale = BrowserChromeLayout.toolbarContentScale(scale: scale)
-        return Button {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                toolbarMinimized = false
-            }
-        } label: {
-            HStack(spacing: 6) {
-                BrowserChromeSymbol.icon(searchVM.isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage,
-                    size: (searchVM.isIncognito ? 10 : 12) * contentScale)
-                    .foregroundStyle(
-                        searchVM.isIncognito
-                            ? Color.teal.opacity(0.9)
-                            : Color.primary.opacity(0.6)
-                    )
-
-                // Domain
-                if let host = webViewModel.currentURL?.host {
-                    Text(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
-                        .font(.system(size: 12 * contentScale, weight: .medium))
-                        .foregroundStyle(Color.primary.opacity(0.85))
-                        .lineLimit(1)
-                }
-
-                // Loading indicator
-                if webViewModel.isLoading {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .tint(Color.primary.opacity(0.6))
-                }
-
-                // Tab count
-                if let tm = tabManager, tm.tabCount > 1 {
-                    Text("\(tm.tabCount)")
-                        .font(.system(size: 10 * contentScale, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.primary.opacity(0.7))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                }
-            }
-            .padding(.horizontal, 11)
-            .frame(height: BrowserChromeLayout.compactPillHeight * scale)
-            .browserToolbarCapsuleGlass(tint: toolbarGlassTint)
-            .frame(minHeight: BrowserChromeLayout.toolbarHitHeight(scale: scale))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(LanguageManager.shared.localizedString("browser_edit_address"))
-        .accessibilityIdentifier("browser.toolbar.compact")
     }
 
     // MARK: - Bookmark
@@ -2764,16 +2834,46 @@ private struct WebToolsPresentationModifier: ViewModifier {
                     webView: webViewModel.webView,
                     pageURL: webViewModel.currentURL,
                     onOpenURL: onOpenURL,
-                    onAppleTranslationApplied: { source, target in
-                        webViewModel.enableAppleFollowLinkTranslation(source: source, target: target)
+                    onAppleTranslationApplied: { source, target, includeImages in
+                        webViewModel.enableAppleFollowLinkTranslation(source: source, target: target, includeImages: includeImages)
                     },
                     onGoogleTranslationOpened: { target in
                         webViewModel.enableGoogleFollowLinkTranslation(target: target)
                     },
-                    onRestore: { webViewModel.disableFollowLinkTranslation() }
+                    onRestore: {
+                        webViewModel.disableFollowLinkTranslation()
+                        webViewModel.updatePageTranslationApplied(false)
+                    },
+                    onStartImageTranslation: { webViewModel.startImageTranslation(target: $0) },
+                    onStartRegionTranslation: { webViewModel.startRegionTranslation(target: $0) },
+                    onStopImageTranslation: {
+                        webViewModel.cancelRegionTranslation()
+                        webViewModel.stopImageTranslation()
+                    },
+                    onTranslationWorkChanged: { id, active in
+                        if active { webViewModel.beginPageTranslationWork(id) }
+                        else { webViewModel.endPageTranslationWork(id) }
+                    },
+                    onTranslationProgress: { id, completed, total in
+                        webViewModel.updatePageTranslationProgress(id, completed: completed, total: total)
+                    },
+                    isImageTranslationActive: webViewModel.imageTranslationRequest != nil,
+                    canStartRegionTranslation: webViewModel.canStartRegionTranslation,
+                    isPageTranslationApplied: webViewModel.isPageTranslationApplied
                 )
                 .presentationDetents([.fraction(0.68), .large])
                 .presentationDragIndicator(.visible)
+            }
+            .alert(
+                LanguageManager.shared.localizedString("web_translate_failed"),
+                isPresented: Binding(
+                    get: { webViewModel.imageTranslationError != nil },
+                    set: { if !$0 { webViewModel.clearImageTranslationError() } }
+                )
+            ) {
+                Button(LanguageManager.shared.localizedString("confirm"), role: .cancel) {}
+            } message: {
+                Text(webViewModel.imageTranslationError ?? "")
             }
             .alert(
                 LanguageManager.shared.localizedString(capturesWebArchive ? "save_failed" : "web_capture_failed"),

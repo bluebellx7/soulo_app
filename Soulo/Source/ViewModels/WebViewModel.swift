@@ -3,7 +3,6 @@ import UIKit
 import WebKit
 import Combine
 import ImageIO
-import NaturalLanguage
 import SwiftUI
 
 struct UserScriptMenuCommand: Identifiable, Equatable {
@@ -17,6 +16,21 @@ struct FollowLinkTranslation: Equatable {
     let sourceIdentifier: String
     let targetIdentifier: String
     let startAfterPageRevision: Int
+    let includeImages: Bool
+}
+
+struct WebImageTranslationRequest: Equatable {
+    let id = UUID()
+    let url: URL
+    let target: Locale.Language
+    let sourceHint: Locale.Language?
+}
+
+struct WebRegionTranslationRequest: Equatable, Identifiable {
+    let id = UUID()
+    let url: URL
+    let target: Locale.Language
+    let sourceHint: Locale.Language?
 }
 
 struct WebVideoPlaybackRequest: Identifiable {
@@ -90,7 +104,7 @@ final class WebViewModel: ObservableObject {
     var errorPageURL: URL? { failedNavigationURL ?? requestedNavigationURL ?? currentURL }
     @Published var isScrollingUp: Bool = false
     @Published var hasBottomVideoControls = false
-    @Published var hasObscuredFixedControls = false
+    @Published var requiresPlayerViewportInset = false
     @Published private(set) var videoHoldSpeed: Double?
     private var videoHoldSpeedToken: String?
     private var videoHoldSpeedDismissal: Task<Void, Never>?
@@ -105,9 +119,6 @@ final class WebViewModel: ObservableObject {
     @Published private(set) var domainNavigationConfirmation: WebDomainNavigationConfirmation?
     private var domainNavigationDecision: ((Bool) -> Void)?
 
-    var needsVideoViewportClearance: Bool {
-        hasBottomVideoControls || WebCompatibilityService.isDouyinVideoSurface(currentURL)
-    }
     @Published var snapshot: UIImage? {
         didSet { snapshotPosition = nil }
     }
@@ -116,7 +127,13 @@ final class WebViewModel: ObservableObject {
     @Published private(set) var pageZoom: CGFloat = 1
     @Published private(set) var pageLanguageIdentifier: String?
     @Published private(set) var isPageTranslationApplied = false
+    private var pageTranslationWorkID: UUID?
+    @Published private(set) var pageTranslationProgress: Double?
+    var isTranslatingPage: Bool { pageTranslationProgress != nil }
     @Published private(set) var pageRevision = 0
+    @Published private(set) var imageTranslationRequest: WebImageTranslationRequest?
+    @Published private(set) var regionTranslationRequest: WebRegionTranslationRequest?
+    @Published private(set) var imageTranslationError: String?
     @Published private(set) var followLinkTranslation: FollowLinkTranslation?
     @Published private(set) var googleFollowLinkTarget: String?
     @Published private(set) var runtimeRevision = UUID()
@@ -180,6 +197,8 @@ final class WebViewModel: ObservableObject {
     private(set) var mediaFrameInfos: [WKFrameInfo] = []
     private var snapshotPersistenceID: String?
     var isBrowserTab: Bool { snapshotPersistenceID != nil }
+    private(set) var isPrivateBrowserTab: Bool?
+    private(set) var privateWebsiteDataStore: WKWebsiteDataStore?
     private var snapshotGeneration = UUID()
     @Published private(set) var snapshotRevision = 0
     private var isLoadingSnapshot = false
@@ -192,7 +211,7 @@ final class WebViewModel: ObservableObject {
     private var scheduledSnapshotTask: Task<Void, Never>?
     private var snapshotCompletions: [() -> Void] = []
     private(set) var snapshotDocumentGeneration = UUID()
-    private var allowsSnapshotPersistence = false
+    private var allowsSnapshotPersistence: Bool { isPrivateBrowserTab == false }
     private var memorySnapshotData: Data?
     private var pageLanguageDetectionID = UUID()
 
@@ -257,6 +276,9 @@ final class WebViewModel: ObservableObject {
                 isStreamingDownloadHandlerInstalled = false
             }
             guard let webView else { mediaSession.detach(); return }
+            if isPrivateBrowserTab == true, !webView.configuration.websiteDataStore.isPersistent {
+                privateWebsiteDataStore = webView.configuration.websiteDataStore
+            }
             let cancelledBeforeAttachment = mediaSession.navigationWasCancelled
             mediaSession.webView = webView
             restorePageZoom(for: currentURL, force: true)
@@ -269,8 +291,12 @@ final class WebViewModel: ObservableObject {
                 // API. Fall back to the saved URL when it restored no entry.
                 if let item = webView.backForwardList.currentItem, item.url == currentURL {
                     pendingRequest = nil
-                    canGoBack = webView.canGoBack
-                    canGoForward = webView.canGoForward
+                    // The restored view may be attaching during a SwiftUI update.
+                    Task { @MainActor [weak self, weak webView] in
+                        guard let self, let webView, self.webView === webView else { return }
+                        self.updateCanGoBack(webView.canGoBack)
+                        self.updateCanGoForward(webView.canGoForward)
+                    }
                     return
                 }
             }
@@ -434,7 +460,8 @@ final class WebViewModel: ObservableObject {
     }
 
     private var usesPrivatePageZoom: Bool {
-        webView.map { !$0.configuration.websiteDataStore.isPersistent } ?? UserDefaults.standard.bool(forKey: "is_incognito")
+        webView.map { !$0.configuration.websiteDataStore.isPersistent }
+            ?? isPrivateBrowserTab ?? UserDefaults.standard.bool(forKey: "is_incognito")
     }
 
     private func restorePageZoom(for url: URL?, force: Bool = false) {
@@ -483,7 +510,7 @@ final class WebViewModel: ObservableObject {
     /// WebKit's public state is an opaque Data object, including the current
     /// back/forward position. Reading it never creates a suspended web view.
     func browserInteractionState(forPersistence: Bool = false) -> Data? {
-        if forPersistence && (UserDefaults.standard.bool(forKey: "is_incognito")
+        if forPersistence && ((isPrivateBrowserTab ?? UserDefaults.standard.bool(forKey: "is_incognito"))
             || UserDefaults.standard.bool(forKey: BrowsingHistoryExitPolicy.preferenceKey)) { return nil }
         guard currentURL?.scheme?.lowercased() != "webkit-extension" else { return nil }
         guard let webView else { return retainedInteractionURL == currentURL ? retainedInteractionState : nil }
@@ -600,17 +627,6 @@ final class WebViewModel: ObservableObject {
         }
     }
 
-    func synchronizePageViewport() {
-        guard let webView else { return }
-        webView.setNeedsLayout()
-        webView.scrollView.setNeedsLayout()
-        webView.layoutIfNeeded()
-        webView.scrollView.layoutIfNeeded()
-        if WebCompatibilityService.isDouyinVideoSurface(webView.url) {
-            webView.evaluateJavaScript(WebViewScripts.synchronizeViewport, completionHandler: nil)
-        }
-    }
-
     func retryCurrentPage() {
         guard let destination = errorMessage != nil ? errorPageURL : currentURL else { return }
         loadURL(destination, cachePolicy: .reloadRevalidatingCacheData)
@@ -619,6 +635,8 @@ final class WebViewModel: ObservableObject {
     /// Releases the expensive WebKit runtime while preserving the tab URL and snapshot.
     /// The view is recreated lazily the next time the tab becomes active.
     func releaseWebViewRuntime() {
+        cancelImageTranslation()
+        if let pageTranslationWorkID { endPageTranslationWork(pageTranslationWorkID) }
         needsExtensionRuntimeRefresh = false
         retainedInteractionState = browserInteractionState()
         retainedInteractionURL = retainedInteractionState == nil ? nil : currentURL
@@ -629,6 +647,7 @@ final class WebViewModel: ObservableObject {
         historyTransition.cancel()
         resolveDomainNavigationConfirmation(allowed: false)
         hasBottomVideoControls = false
+        requiresPlayerViewportInset = false
         cancelMarkingAdvertisement()
         webView?.stopLoading()
         WebViewRepresentable.forgetContentRules(on: webView)
@@ -933,6 +952,10 @@ final class WebViewModel: ObservableObject {
     }
 
     func resetPageTranslationState() {
+        cancelImageTranslation()
+        cancelRegionTranslation()
+        if let pageTranslationWorkID { endPageTranslationWork(pageTranslationWorkID) }
+        clearImageTranslationError()
         pageLanguageDetectionID = UUID()
         pageLanguageIdentifier = nil
         isPageTranslationApplied = false
@@ -946,22 +969,106 @@ final class WebViewModel: ObservableObject {
         pageRevision += 1
     }
 
-    func enableAppleFollowLinkTranslation(source: Locale.Language, target: Locale.Language) {
+    func beginPageTranslationWork(_ id: UUID) {
+        guard pageTranslationWorkID != id else { return }
+        pageTranslationWorkID = id
+        pageTranslationProgress = 0
+    }
+
+    func updatePageTranslationProgress(_ id: UUID, completed: Int, total: Int) {
+        guard pageTranslationWorkID == id, total > 0 else { return }
+        let progress = Double(min(max(0, completed), total)) / Double(total)
+        if pageTranslationProgress != progress { pageTranslationProgress = progress }
+    }
+
+    func endPageTranslationWork(_ id: UUID) {
+        guard pageTranslationWorkID == id else { return }
+        pageTranslationWorkID = nil
+        pageTranslationProgress = nil
+    }
+
+    func startImageTranslation(target: Locale.Language, sourceHint: Locale.Language? = nil) {
+        guard let url = webView?.url else { return }
+        cancelRegionTranslation()
+        imageTranslationError = nil
+        let request = WebImageTranslationRequest(url: url, target: target, sourceHint: sourceHint)
+        imageTranslationRequest = request
+        beginPageTranslationWork(request.id)
+    }
+
+    func cancelImageTranslation() {
+        guard let request = imageTranslationRequest else { return }
+        endPageTranslationWork(request.id)
+        imageTranslationRequest = nil
+    }
+
+    func stopImageTranslation() {
+        if followLinkTranslation?.includeImages == true { followLinkTranslation = nil }
+        cancelImageTranslation()
+    }
+
+    var canStartRegionTranslation: Bool {
+        guard let url = webView?.url, WebContextLinkPreview.supports(url),
+              errorMessage == nil, !isTranslatingPage,
+              currentURL == nil || currentURL == url else { return false }
+        // Once the current document has painted, pending subresources no
+        // longer prevent a selection. A provisional navigation still does.
+        return !isLoading || (hasVisibleContent && committedPageURL == url)
+    }
+
+    func startRegionTranslation(target: Locale.Language) {
+        guard canStartRegionTranslation, let url = webView?.url else { return }
+        cancelRegionTranslation()
+        clearImageTranslationError()
+        regionTranslationRequest = WebRegionTranslationRequest(
+            url: url, target: target,
+            sourceHint: followLinkTranslation.map { Locale.Language(identifier: $0.sourceIdentifier) }
+        )
+    }
+
+    func cancelRegionTranslation() {
+        guard let request = regionTranslationRequest else { return }
+        endPageTranslationWork(request.id)
+        regionTranslationRequest = nil
+    }
+
+    func reportRegionTranslationFailure(_ error: Error, for request: WebRegionTranslationRequest) {
+        guard regionTranslationRequest == request else { return }
+        cancelRegionTranslation()
+        imageTranslationError = error.localizedDescription
+    }
+
+    func reportImageTranslationFailure(_ error: Error, for request: WebImageTranslationRequest) {
+        guard imageTranslationRequest == request else { return }
+        cancelImageTranslation()
+        if request.sourceHint == nil { imageTranslationError = error.localizedDescription }
+    }
+
+    func clearImageTranslationError() {
+        if imageTranslationError != nil { imageTranslationError = nil }
+    }
+
+    func enableAppleFollowLinkTranslation(source: Locale.Language, target: Locale.Language, includeImages: Bool = false) {
         followLinkTranslation = FollowLinkTranslation(
             sourceIdentifier: source.minimalIdentifier,
             targetIdentifier: target.minimalIdentifier,
-            startAfterPageRevision: pageRevision
+            startAfterPageRevision: pageRevision,
+            includeImages: includeImages
         )
         googleFollowLinkTarget = nil
         isPageTranslationApplied = true
     }
 
     func enableGoogleFollowLinkTranslation(target: String) {
+        cancelImageTranslation()
+        cancelRegionTranslation()
         googleFollowLinkTarget = target
         followLinkTranslation = nil
     }
 
     func disableFollowLinkTranslation() {
+        cancelImageTranslation()
+        cancelRegionTranslation()
         followLinkTranslation = nil
         googleFollowLinkTarget = nil
     }
@@ -1013,24 +1120,9 @@ final class WebViewModel: ObservableObject {
                   let result = value as? [String: Any],
                   (result["url"] as? String) == expectedURL else { return }
 
-            let sample = result["sample"] as? String ?? ""
-            let declaredLanguage = (result["declaredLanguage"] as? String ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let letterCount = sample.unicodeScalars.reduce(into: 0) { count, scalar in
-                if CharacterSet.letters.contains(scalar) { count += 1 }
-            }
-            let detectedLanguage: String?
-            if letterCount >= 20,
-               let language = NLLanguageRecognizer.dominantLanguage(for: sample),
-               language != .undetermined {
-                detectedLanguage = language.rawValue
-            } else if !declaredLanguage.isEmpty {
-                detectedLanguage = declaredLanguage
-            } else {
-                detectedLanguage = nil
-            }
-
-            pageLanguageIdentifier = detectedLanguage
+            pageLanguageIdentifier = WebTranslationSourceDetector.pageLanguage(
+                in: result["sample"] as? String ?? "", declaredLanguage: result["declaredLanguage"] as? String
+            )?.minimalIdentifier
             isPageTranslationApplied = result["translated"] as? Bool ?? false
         } catch {
             guard pageLanguageDetectionID == detectionID else { return }
@@ -1054,10 +1146,10 @@ final class WebViewModel: ObservableObject {
 
     // MARK: - Snapshot
 
-    func configureSnapshotPersistence(id: UUID) {
+    func configureSnapshotPersistence(id: UUID, isPrivate: Bool = UserDefaults.standard.bool(forKey: "is_incognito")) {
         snapshotPersistenceID = id.uuidString
-        mediaSession.recordsWebVideoHistory = true
-        allowsSnapshotPersistence = !UserDefaults.standard.bool(forKey: "is_incognito")
+        isPrivateBrowserTab = isPrivate
+        mediaSession.recordsWebVideoHistory = !isPrivate
     }
 
     /// Decode only the visible cards. Private tabs use compressed memory data;
@@ -1318,6 +1410,7 @@ final class WebViewModel: ObservableObject {
     }
 
     func deletePersistedSnapshot() {
+        privateWebsiteDataStore = nil
         snapshotReadRequest?.cancel(); snapshotReadRequest = nil
         snapshotGeneration = UUID()
         memorySnapshotData = nil

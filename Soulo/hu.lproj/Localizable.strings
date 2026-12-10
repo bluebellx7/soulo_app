@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Böngészés";
 "privacy_section_data" = "Adatkezelés";
 "privacy_incognito" = "Privát böngészés";
-"privacy_incognito_desc" = "A meglévő előzmények, könyvjelzők és a lapváltó továbbra is elérhetők maradnak. Az új kereséseket, az oldallátogatásokat, a platformhasználatot és az élő tevékenységeket nem rögzítjük. A cookie-k és a gyorsítótár ideiglenes tárhelyet használnak; a privát lapok megsemmisülnek, amikor elhagyja, míg a kifejezetten mentett könyvjelzők, letöltések és rögzítések megmaradnak.";
+"privacy_incognito_desc" = "A meglévő előzmények, könyvjelzők és a lapváltó továbbra is elérhetők maradnak. Az új kereséseket, az oldallátogatásokat, a platformhasználatot és az élő tevékenységeket nem rögzítjük. A cookie-k és a gyorsítótár ideiglenes tárhelyet használnak. A kifejezetten mentett könyvjelzők, letöltések és rögzítések megmaradnak.";
 "privacy_https_upgrade" = "Frissítse a HTTP-t HTTPS-re";
 "privacy_https_upgrade_desc" = "Próbálja ki a biztonságos HTTPS-t a HTTP-webhelyek betöltése előtt";
 "privacy_strip_tracking" = "Nyomkövetési paraméterek eltávolítása";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Weboldal exportálása PDF-ként";
 "web_capture_pdf_limited" = "Az oldal túllépte a PDF-korlátot, ezért csak az első része lett exportálva.";
 "web_translate" = "Oldal fordítása";
+"web_translate_image_text" = "Képeken lévő szöveg fordítása";
+"web_translate_region" = "Fordítás körberajzolással";
+"web_translate_region_hint" = "Rajzold körbe a lefordítandó szöveget";
+"web_translate_region_source" = "Forrásnyelv";
+"web_translate_region_shortcut_pin" = "Rögzítés a weboldalon";
+"web_translate_region_shortcut_hide" = "Fordításgomb elrejtése";
 "web_translate_target" = "Fordítás ide";
 "web_translate_target_desc" = "A Soulo automatikusan felismeri az oldal nyelvét.";
 "web_translate_system" = "Fordítás eszközön";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Nincsenek lejátszott videók";
 "web_video_history_open_original" = "Eredeti oldal megnyitása";
 "web_video_history_record_inline" = "Nem teljes képernyős lejátszás rögzítése";
+
+"fullscreen_handle_gesture" = "Teljes képernyő fogantyúja";
+"fullscreen_handle_swipe_up" = "Húzza felfelé alulról";
+"fullscreen_handle_swipe_down" = "Húzza lefelé felülről";
+"fullscreen_exit_hint_top" = "Koppintson a menühöz, húzza lefelé a kilépéshez";
+"web_translate_google_images_hint" = "A weboldalak képein lévő szöveget az Apple fordítja.";

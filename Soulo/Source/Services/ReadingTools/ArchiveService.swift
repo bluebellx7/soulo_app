@@ -10,6 +10,20 @@ struct ArchiveEntryInfo: Identifiable {
     let directory: Bool
 }
 
+final class ArchiveEntryPreview: Identifiable, Sendable {
+    let url: URL
+    private let directory: URL
+
+    fileprivate init(url: URL, directory: URL) {
+        self.url = url
+        self.directory = directory
+    }
+
+    func removeTemporaryFiles() { try? FileManager.default.removeItem(at: directory) }
+
+    deinit { removeTemporaryFiles() }
+}
+
 /// Cooperative cancellation shared by C callbacks and Swift workers.
 final class FileOperationProgress: NSObject, @unchecked Sendable, DecoderDelegate, EncoderDelegate, SSZipArchiveDelegate {
     let progress = Progress(totalUnitCount: 1000)
@@ -61,6 +75,35 @@ enum ArchiveService {
         default: throw ReadingToolError.unsupported
         }
         try validate(entries); return entries
+    }
+
+    static func preview(_ entry: ArchiveEntryInfo, in archive: URL, password: String? = nil,
+                        operation: FileOperationProgress = FileOperationProgress()) throws -> ArchiveEntryPreview {
+        guard !entry.directory else { throw ReadingToolError.unsupported }
+        let path = try FileSafety.relativePath(entry.path)
+        try operation.check()
+
+        let files = FileManager.default
+        let workspace = files.temporaryDirectory.appendingPathComponent("SouloArchivePreview-" + UUID().uuidString, isDirectory: true)
+        let extraction = workspace.appendingPathComponent("extraction", isDirectory: true)
+        let destination = workspace.appendingPathComponent("preview", isDirectory: true)
+        do {
+            try files.createDirectory(at: extraction, withIntermediateDirectories: true)
+            let folder = try extract(archive, to: extraction, password: password, operation: operation)
+            let source = folder.appendingPathComponent(path)
+            let metadata = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard metadata.isRegularFile == true, metadata.isSymbolicLink != true, let size = metadata.fileSize,
+                  UInt64(exactly: size) == entry.size else { throw ReadingToolError.invalid }
+            try operation.check()
+            try files.createDirectory(at: destination, withIntermediateDirectories: false)
+            let output = destination.appendingPathComponent(source.lastPathComponent)
+            try files.moveItem(at: source, to: output)
+            try files.removeItem(at: extraction)
+            return ArchiveEntryPreview(url: output, directory: workspace)
+        } catch {
+            try? files.removeItem(at: workspace)
+            throw error
+        }
     }
 
     static func extract(_ url: URL, to directory: URL, password: String? = nil, operation: FileOperationProgress = FileOperationProgress()) throws -> URL {

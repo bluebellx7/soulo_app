@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Navegació";
 "privacy_section_data" = "Gestió de dades";
 "privacy_incognito" = "Navegació privada";
-"privacy_incognito_desc" = "L'historial existent, les adreces d'interès i el commutador de pestanyes continuen disponibles. Les cerques noves, les visites a la pàgina, l'ús de la plataforma i les activitats en directe no es registren. Les galetes i la memòria cau utilitzen emmagatzematge temporal; Les pestanyes privades es destrueixen quan sortiu, mentre que les adreces d'interès, les baixades i les captures desades explícitament es mantenen.";
+"privacy_incognito_desc" = "L'historial existent, les adreces d'interès i el commutador de pestanyes continuen disponibles. Les cerques noves, les visites a la pàgina, l'ús de la plataforma i les activitats en directe no es registren. Les galetes i la memòria cau utilitzen emmagatzematge temporal. Les adreces d'interès, les baixades i les captures desades explícitament es mantenen.";
 "privacy_https_upgrade" = "Actualitza HTTP a HTTPS";
 "privacy_https_upgrade_desc" = "Proveu HTTPS segur abans de carregar llocs HTTP";
 "privacy_strip_tracking" = "Elimina els paràmetres de seguiment";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Exporta el web en PDF";
 "web_capture_pdf_limited" = "La pàgina supera el límit del PDF; només se n'ha exportat la primera part.";
 "web_translate" = "Tradueix la pàgina";
+"web_translate_image_text" = "Tradueix el text de les imatges";
+"web_translate_region" = "Tradueix encerclant";
+"web_translate_region_hint" = "Encercla el text que vols traduir";
+"web_translate_region_source" = "Llengua original";
+"web_translate_region_shortcut_pin" = "Fixa a la pàgina";
+"web_translate_region_shortcut_hide" = "Amaga el botó de traducció";
 "web_translate_target" = "Traduir a";
 "web_translate_target_desc" = "Soulo detecta automàticament l'idioma de la pàgina.";
 "web_translate_system" = "Traducció al dispositiu";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Cap vídeo reproduït";
 "web_video_history_open_original" = "Obre la pàgina original";
 "web_video_history_record_inline" = "Registra la reproducció fora de pantalla completa";
+
+"fullscreen_handle_gesture" = "Control de pantalla completa";
+"fullscreen_handle_swipe_up" = "Llisca amunt des de baix";
+"fullscreen_handle_swipe_down" = "Llisca avall des de dalt";
+"fullscreen_exit_hint_top" = "Toca per obrir el menú i llisca avall per sortir";
+"web_translate_google_images_hint" = "El text de les imatges web es tradueix amb Apple.";

@@ -74,7 +74,6 @@ struct HomeView: View {
     @State private var showTabOverviewFromHome = false
     @State private var homeTabMenuAnchor: Int?
     @State private var pendingHomeTabMenuAction: (() -> Void)?
-    @State private var confirmHomePrivateTab = false
     @State private var showTitleEditor = false
     @State private var showSubtitleEditor = false
     @State private var editingTitle = ""
@@ -212,6 +211,7 @@ struct HomeView: View {
             tab.webViewModel.loadURL(request.url)
         }
         .overlay { MediaMiniPlayer() }
+        .fullScreenCover(item: $incomingDocument) { ExternalDocumentView(document: $0) }
         #if SOULO_ACCEPTANCE
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.environment["SOULO_ACCEPTANCE_PROBE"] == "1" {
@@ -229,6 +229,9 @@ struct HomeView: View {
                 TabSwitcherOverlay(
                     tabManager: tabManager,
                     hasBrowserPage: searchVM.isSearching,
+                    onSwitchPrivacyMode: { isPrivate in
+                        searchVM.setPrivateBrowsing(isPrivate, tabManager: tabManager, keepBrowsing: true)
+                    },
                     onSelectTab: { index in
                         tabManager.switchToTab(at: index)
                         searchVM.isSearching = true
@@ -242,7 +245,6 @@ struct HomeView: View {
                 .onAppear { tabManager.refreshSnapshotsForSwitcher() }
             }
         }
-        .modifier(BrowserPrivateTabConfirmation(isPresented: $confirmHomePrivateTab, openTab: openPrivateTabFromHome))
     }
 
     private func returnHomeFromTabOverview() {
@@ -378,12 +380,12 @@ struct HomeView: View {
             .presentationDragIndicator(.visible)
         }
         .compatibleNavigationDestination(item: $libraryDestination) { destination in
-            LibraryView(destination: destination, searchVM: searchVM, onClose: { [library = $libraryDestination] in
-                library.wrappedValue = nil
-            })
-        }
-        .compatibleNavigationDestination(item: $incomingDocument) { document in
-            ExternalDocumentView(source: document.url)
+            LibraryView(
+                destination: destination,
+                searchVM: searchVM,
+                bookmarkOpenTarget: showsBrowsingPage ? .currentTab : .emptyTab,
+                onClose: { [library = $libraryDestination] in library.wrappedValue = nil }
+            )
         }
     }
 
@@ -531,14 +533,10 @@ struct HomeView: View {
             downloadCreation = DownloadCreationRequest(url: notification.object as? URL)
         }
         .onReceive(NotificationCenter.default.publisher(for: .openSouloDocument)) { notification in
-            if let url = notification.object as? URL {
-                if url.pathExtension.lowercased() == "torrent" {
-                    downloadCreation = DownloadCreationRequest(url: url)
-                    return
-                }
-                resetNavigationForExternalEntry()
-                incomingDocument = IncomingDocument(url: url)
-            }
+            guard (notification.userInfo?["owner"] as? SearchViewModel) === searchVM,
+                  let url = notification.object as? URL,
+                  incomingDocument?.url.standardizedFileURL != url.standardizedFileURL else { return }
+            incomingDocument = IncomingDocument(url: url)
         }
         .onReceive(NotificationCenter.default.publisher(for: .searchSelectionInSoulo), perform: handleSelectionSearchNotification)
         .onContinueUserActivity(BrowserHandoff.activityType) { activity in
@@ -654,8 +652,8 @@ struct HomeView: View {
 
     private func resetNavigationForExternalEntry(recreateStack: Bool = true) {
         showCustomHomeSearch = false
-        // A widget or Open In request must work even with a reader pushed above
-        // the library. Recreate the navigation stack while retaining tab models.
+        // A widget route must work even with a reader pushed above the library.
+        // Recreate the navigation stack while retaining tab models.
         libraryDestination = nil
         homeToolbarDestination = nil
         extensionStoreRequest = nil
@@ -860,7 +858,14 @@ struct HomeView: View {
                 }
             }, onBackgroundTap: html.usesHomeChrome ? {
                 if searchVM.input.isEditing { keyboardContext.window?.endEditing(true) }
-            } : nil, onAction: performHomeToolbarAction, onNavigate: openCustomHomeLink, onSearch: { query in
+            } : nil, onAction: performHomeToolbarAction, onNavigate: { url in
+                if html.isBuiltInHomeTemplate,
+                   bookmarks.prefix(10).contains(where: { BrowserNavigationResolver.webURL(for: $0.urlString) == url }) {
+                    searchVM.openBookmark(url.absoluteString, tabManager: tabManager, target: .emptyTab)
+                } else {
+                    openCustomHomeLink(url)
+                }
+            }, onSearch: { query in
                 searchVM.searchText = query
                 performSearch()
             }, onSearchScope: selectHomeSearchScope, onSearchPlatform: { query, platform in
@@ -877,6 +882,15 @@ struct HomeView: View {
         switch action {
         case "favorites":
             libraryDestination = .bookmarks
+        case "openBookmarkNew", "openBookmarkPrivate":
+            guard bookmarks.prefix(10).contains(where: {
+                $0.urlString.trimmingCharacters(in: .whitespacesAndNewlines) == value
+            }) else { return }
+            if action == "openBookmarkPrivate" {
+                requestPrivateTabFromHome(bookmarkURL: value)
+            } else {
+                searchVM.openBookmark(value, tabManager: tabManager, target: .newTab)
+            }
         case "deleteBookmark":
             guard let bookmark = bookmarks.prefix(10).first(where: {
                 $0.urlString.trimmingCharacters(in: .whitespacesAndNewlines) == value
@@ -1151,9 +1165,9 @@ struct HomeView: View {
 
     private var homeSearchDetails: some View {
         VStack(spacing: HomeLandingSpacing.detailsGap(for: verticalSizeClass)) {
-            // Bookmark icons
-            if showBookmarksOnHome && !bookmarks.isEmpty {
-                homeBookmarksRow
+            if showBookmarksOnHome {
+                let quickLinks = BookmarkService.quickLinks(from: bookmarks)
+                if !quickLinks.isEmpty { homeBookmarksRow(quickLinks) }
             }
 
             // Recent searches (hidden while typing, shown when empty)
@@ -1236,13 +1250,12 @@ struct HomeView: View {
 
     // MARK: - Home Bookmarks Row
 
-    private var homeBookmarksRow: some View {
+    private func homeBookmarksRow(_ quickLinks: [BookmarkRecord]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: HomeLandingSpacing.bookmarkSpacing) {
-                ForEach(bookmarks.prefix(10)) { bookmark in
+                ForEach(quickLinks) { bookmark in
                     Button {
-                        searchVM.searchText = bookmark.urlString
-                        performSearch()
+                        searchVM.openBookmark(bookmark.urlString, tabManager: tabManager, target: .emptyTab)
                     } label: {
                         HomeBookmarkTile(title: bookmark.title, lightWallpaper: usesLightWallpaperContent) {
                             BookmarkFaviconView(urlString: bookmark.urlString, size: HomeLandingSpacing.bookmarkIconSize, fillsTile: true)
@@ -1255,6 +1268,11 @@ struct HomeView: View {
                         languageManager.localizedString("accessibility_open_bookmark_hint")
                     )
                     .contextMenu {
+                        BookmarkOpeningMenu(
+                            onOpenNew: { searchVM.openBookmark(bookmark.urlString, tabManager: tabManager, target: .newTab) },
+                            onOpenPrivate: { requestPrivateTabFromHome(bookmarkURL: bookmark.urlString) }
+                        )
+                        Divider()
                         Button { libraryDestination = .bookmarks } label: {
                             Label(languageManager.localizedString("my_favorites"), systemImage: "bookmark")
                         }
@@ -1484,7 +1502,7 @@ struct HomeView: View {
                 BrowserTabQuickMenu(
                     tabManager: tabManager,
                     onNewTab: { performHomeToolbarAction(.newTab) },
-                    onNewPrivateTab: requestPrivateTabFromHome,
+                    onNewPrivateTab: { requestPrivateTabFromHome() },
                     onVoiceSearch: { showVoiceInput = true },
                     onScanQR: { showScanner = true },
                     onShowAllTabs: openHomeTabSwitcher,
@@ -1508,16 +1526,13 @@ struct HomeView: View {
             }
     }
 
-    private func requestPrivateTabFromHome() {
-        if !searchVM.isIncognito, tabManager.tabs.contains(where: { !$0.isEmpty }) {
-            confirmHomePrivateTab = true
-        } else {
-            openPrivateTabFromHome()
+    private func requestPrivateTabFromHome(bookmarkURL: String? = nil) {
+        if let url = bookmarkURL {
+            searchVM.openBookmark(url, tabManager: tabManager, target: .privateTab)
+            return
         }
-    }
-
-    private func openPrivateTabFromHome() {
-        if !searchVM.setPrivateBrowsing(true, tabManager: tabManager) {
+        let switched = searchVM.setPrivateBrowsing(true, tabManager: tabManager)
+        if !switched || tabManager.activeTab?.isEmpty != true {
             tabManager.createTab()
         }
         searchVM.isSearching = true
@@ -1654,8 +1669,9 @@ struct HomeView: View {
                 focusHomeSearch()
             }
         case .newPrivateTab:
-            if !searchVM.setPrivateBrowsing(true, tabManager: tabManager) {
-                tabManager.resetTabsForPrivacy()
+            let switched = searchVM.setPrivateBrowsing(true, tabManager: tabManager)
+            if !switched || tabManager.activeTab?.isEmpty != true {
+                tabManager.createTab()
             }
             searchVM.clearSearch()
             DispatchQueue.main.async {

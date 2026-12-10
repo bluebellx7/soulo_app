@@ -87,6 +87,8 @@
 "selected_files_count" = "Wybrano %ld";
 "dock_player" = "Ukryj na krawędzi ekranu";
 "expand_player" = "Rozwiń odtwarzacz";
+"media_mini_enlarge" = "Powiększ okno wideo";
+"media_mini_shrink" = "Zmniejsz okno wideo";
 "play" = "Zagraj";
 "pause" = "Pauza";
 "close" = "Zamknij";

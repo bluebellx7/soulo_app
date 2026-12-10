@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Browsing";
 "privacy_section_data" = "Data Management";
 "privacy_incognito" = "Private Browsing";
-"privacy_incognito_desc" = "Existing history, bookmarks, and the tab switcher remain available. New searches, page visits, platform usage, and Live Activities are not recorded. Cookies and cache use temporary storage; private tabs are destroyed when you leave, while explicitly saved bookmarks, downloads, and captures remain.";
+"privacy_incognito_desc" = "Existing history, bookmarks, and the tab switcher remain available. New searches, page visits, platform usage, and Live Activities are not recorded. Cookies and cache use temporary storage. Explicitly saved bookmarks, downloads, and captures remain.";
 "privacy_https_upgrade" = "Upgrade HTTP to HTTPS";
 "privacy_https_upgrade_desc" = "Try secure HTTPS before loading HTTP sites";
 "privacy_strip_tracking" = "Remove Tracking Parameters";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Export Webpage PDF";
 "web_capture_pdf_limited" = "This page exceeded the PDF limit, so only the first part was exported.";
 "web_translate" = "Translate Page";
+"web_translate_image_text" = "Translate Text in Images";
+"web_translate_region" = "Lasso Translation";
+"web_translate_region_hint" = "Circle the text to translate";
+"web_translate_region_source" = "Source Language";
+"web_translate_region_shortcut_pin" = "Pin to Webpage";
+"web_translate_region_shortcut_hide" = "Hide Translation Button";
 "web_translate_target" = "Translate To";
 "web_translate_target_desc" = "Soulo detects the page language automatically.";
 "web_translate_system" = "On-Device Translation";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "No videos played";
 "web_video_history_open_original" = "Open original page";
 "web_video_history_record_inline" = "Record inline playback";
+
+"fullscreen_handle_gesture" = "Full-Screen Handle";
+"fullscreen_handle_swipe_up" = "Swipe up from bottom";
+"fullscreen_handle_swipe_down" = "Swipe down from top";
+"fullscreen_exit_hint_top" = "Tap for menu, swipe down to exit";
+"web_translate_google_images_hint" = "Text in webpage images is translated with Apple.";

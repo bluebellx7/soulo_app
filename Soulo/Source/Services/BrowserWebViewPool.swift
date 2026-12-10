@@ -80,13 +80,14 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
     }
 
     func makeWebView(isIncognito: Bool, for url: URL?,
+                     privateDataStore: WKWebsiteDataStore? = nil,
                      prepareUserContent: (WKUserContentController) -> Void = { _ in }) -> AccessibleWebView {
         BrowserStartupTrace.mark("acquire_start")
         synchronizeMode(isIncognito)
         let webView: AccessibleWebView
         // Extension origins need their owning extension's configuration, even
         // when the ordinary configuration has the same extension controller.
-        if url?.scheme?.lowercased() != "webkit-extension", let preparedWebView {
+        if privateDataStore == nil, url?.scheme?.lowercased() != "webkit-extension", let preparedWebView {
             BrowserStartupTrace.mark("pool_hit", detail: "ready=\(isPreparedWebViewReady)")
             webView = preparedWebView
             self.preparedWebView = nil
@@ -95,7 +96,7 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
             prepareUserContent(webView.configuration.userContentController)
         } else {
             BrowserStartupTrace.mark("pool_miss")
-            let configuration = Self.configuration(isIncognito: isIncognito, for: url)
+            let configuration = Self.configuration(isIncognito: isIncognito, for: url, privateDataStore: privateDataStore)
             // WebKit can initialize the content process with the complete
             // controller state when it is ready before the view is created.
             prepareUserContent(configuration.userContentController)
@@ -171,7 +172,8 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
         discardPreparedWebView()
     }
 
-    private static func configuration(isIncognito: Bool, for url: URL?) -> WKWebViewConfiguration {
+    private static func configuration(isIncognito: Bool, for url: URL?,
+                                      privateDataStore: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
         let configuration: WKWebViewConfiguration
         if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
            !isIncognito, #available(iOS 18.4, *),
@@ -180,7 +182,7 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
             configuration = extensionConfiguration
         } else {
             configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = isIncognito ? .nonPersistent() : .default()
+            configuration.websiteDataStore = isIncognito ? (privateDataStore ?? .nonPersistent()) : .default()
             if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled, #available(iOS 18.4, *) {
                 NativeWebExtensionRuntime.shared.apply(to: configuration)
             }

@@ -20,7 +20,7 @@ Hold orden med flere faner, stemmesøk, søkehistorikk og plattformgrupper. Bytt
 • Arkiver: pakk ut ZIP, RAR og 7z. Opprett ZIP- og 7z-arkiver med valgfri passordbeskyttelse.
 • Lesing: TXT, PDF, EPUB og støttede DRM-frie MOBI-, AZW- og AZW3-bøker. Juster skrifttype, størrelse, linjeavstand og bakgrunn. Bøker med flytende oppsett kan vises på forenklet eller tradisjonell kinesisk. Lesemodus trekker ut artikler og lar deg fortsette på neste side.
 • Skript og utvidelser: Importer, rediger og kjør JavaScript-brukerskript. Kompatible WebExtensions krever iOS 18.4 eller nyere; støtten varierer mellom utvidelser.
-• Nettverktøy: oversettelse, søk på siden, skjermbilder av hele sider, tekstgjenkjenning i bilder, datamaskin-/mobilmodus, egen brukeragent og nettstedssertifikater.
+• Nettverktøy: Oversett nettsider, tekst i bilder eller et område du tegner en sirkel rundt. Søk på siden, skjermbilde av hele siden, OCR, datamaskin-/mobilmodus, egen brukeragent og sertifikater.
 • Bokmerker: mapper og import/eksport av HTML-bokmerker for Chrome, Edge og andre nettlesere. Lag QR-koder med nettstedets ikon, og del, lagre eller kopier dem.
 • Tilpasning: bakgrunner, verktøylinje og hurtighandlinger på appikonet. Åpne funksjoner via widgeter, Snarveier og URL-skjemaer. Synkroniser innstillinger med iCloud om du ønsker. Separate bakgrunner for lyst og mørkt utseende og en bryter for bildelaget.
 

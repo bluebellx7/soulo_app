@@ -2,6 +2,76 @@ import XCTest
 
 @MainActor
 final class TabOverviewLayoutUITests: XCTestCase {
+    func testOverviewSwitchesBetweenOrdinaryAndPrivateTabs() async throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/ordinary": Data("<title>Ordinary group QA</title><h1>Ordinary group QA</h1>".utf8),
+            "/private": Data("<title>Private group QA</title><h1>Private group QA</h1>".utf8)
+        ])
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-icloud_sync_enabled", "NO",
+            "-soulo_primary_browser_window_id", UUID().uuidString,
+            "-wallpaper_source", "gradient", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-tab_overview_grouped", "YES", "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO",
+            "-keep_fullscreen_browsing", "NO", "-privacy_clear_browsing_on_exit", "NO"]
+        app.launch()
+        defer { app.terminate() }
+
+        func navigate(_ path: String, title: String) {
+            let address = app.buttons["browser.edit-address"].firstMatch
+            XCTAssertTrue(address.waitForExistence(timeout: 5))
+            address.tap()
+            let field = app.textFields["addressEditor.query"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            let clear = app.buttons["addressEditor.clearQuery"]
+            if clear.exists { clear.tap() }
+            field.tap()
+            field.typeText(root.appendingPathComponent(path).absoluteString + "\n")
+            XCTAssertTrue(app.webViews.staticTexts[title].firstMatch.waitForExistence(timeout: 15))
+        }
+
+        let modeButton = app.buttons["tabs.privacy-mode"]
+        let done = app.buttons["tabs.done"]
+        let overview = app.buttons["browser.tabs"]
+        var route = URLComponents()
+        route.scheme = "soulo"
+        route.host = "open"
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("ordinary").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        XCTAssertTrue(app.webViews.staticTexts["Ordinary group QA"].firstMatch.waitForExistence(timeout: 15))
+        overview.tap()
+        XCTAssertTrue(modeButton.waitForExistence(timeout: 5))
+        if modeButton.value as? String == "Private Browsing" {
+            modeButton.tap()
+            done.tap()
+            navigate("ordinary", title: "Ordinary group QA")
+            overview.tap()
+            XCTAssertTrue(modeButton.waitForExistence(timeout: 5))
+        }
+        XCTAssertEqual(modeButton.value as? String, "Tabs")
+        modeButton.tap()
+        XCTAssertEqual(modeButton.value as? String, "Private Browsing")
+        done.tap()
+
+        navigate("private", title: "Private group QA")
+        overview.tap()
+        XCTAssertTrue(modeButton.waitForExistence(timeout: 5))
+        modeButton.tap()
+        XCTAssertEqual(modeButton.value as? String, "Tabs")
+        done.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Ordinary group QA"].firstMatch.waitForExistence(timeout: 10))
+
+        overview.tap()
+        XCTAssertTrue(modeButton.waitForExistence(timeout: 5))
+        modeButton.tap()
+        done.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Private group QA"].firstMatch.waitForExistence(timeout: 10))
+    }
+
     func testPullingUpFromAddressClosesOnlyTheCurrentTab() async throws {
         continueAfterFailure = false
         let server = try DownloadPlaybackHTTPFixture(files: [
@@ -351,7 +421,7 @@ final class TabOverviewLayoutUITests: XCTestCase {
     private func assertDockFits(_ app: XCUIApplication, aboveKeyboard: Bool = false) {
         let bounds = app.frame
         let bottom = aboveKeyboard ? app.keyboards.firstMatch.frame.minY : bounds.maxY
-        for id in ["tabs.view-mode", "tabs.browser_home", "tabs.options", "tabs.done", "tabs.tab_restore_last"] {
+        for id in ["tabs.privacy-mode", "tabs.view-mode", "tabs.browser_home", "tabs.options", "tabs.done", "tabs.tab_restore_last"] {
             let button = app.buttons[id]
             if id == "tabs.tab_restore_last" && !button.exists { continue }
             XCTAssertTrue(button.isHittable, id)
@@ -410,9 +480,10 @@ final class TabOverviewLayoutUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.orientation = .portrait }
+        let overviewTitle = "Overview layout QA \(UUID().uuidString.prefix(8))"
         let server = try DownloadPlaybackHTTPFixture(files: [
             "/companion": Data("<title>Companion tab</title><a target='_blank' href='/overview'>Open overview fixture</a>".utf8),
-            "/overview": Data("<meta name='viewport' content='width=device-width,initial-scale=1'><title>Overview layout QA</title><h1>Overview layout QA</h1>".utf8)
+            "/overview": Data("<meta name='viewport' content='width=device-width,initial-scale=1'><title>\(overviewTitle)</title><h1>\(overviewTitle)</h1>".utf8)
         ])
         let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
@@ -426,15 +497,20 @@ final class TabOverviewLayoutUITests: XCTestCase {
         let openOverview = app.webViews.links["Open overview fixture"]
         XCTAssertTrue(openOverview.waitForExistence(timeout: 15))
         openOverview.tap()
-        XCTAssertTrue(app.webViews.staticTexts["Overview layout QA"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.webViews.staticTexts[overviewTitle].firstMatch.waitForExistence(timeout: 15))
         app.buttons["browser.tabs"].tap()
         XCTAssertTrue(app.buttons["tabs.done"].waitForExistence(timeout: 5))
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
-            "tabs.card.", "Overview layout QA")).firstMatch
+            "tabs.card.", overviewTitle)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 3))
         XCTAssertTrue(card.isSelected)
         let search = app.textFields["tabs.search"]
         XCTAssertLessThan(search.frame.minY - app.frame.minY, 102)
+        let modeButton = app.buttons["tabs.privacy-mode"]
+        let viewModeButton = app.buttons["tabs.view-mode"]
+        XCTAssertTrue(modeButton.isHittable)
+        XCTAssertEqual(modeButton.frame.midY, viewModeButton.frame.midY, accuracy: 1)
+        XCTAssertLessThan(modeButton.frame.midX, viewModeButton.frame.midX)
         card.press(forDuration: 0.8)
         let close = app.buttons["Close Tab"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 5))
@@ -444,7 +520,7 @@ final class TabOverviewLayoutUITests: XCTestCase {
         undo.tap()
         XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
         app.buttons["tabs.done"].tap()
-        XCTAssertTrue(app.webViews.staticTexts["Overview layout QA"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.webViews.staticTexts[overviewTitle].firstMatch.waitForExistence(timeout: 15))
         app.buttons["browser.tabs"].tap()
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         capture(app, "overview-portrait-carousel"); assertDockFits(app)
@@ -465,6 +541,6 @@ final class TabOverviewLayoutUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         capture(app, "overview-with-search-keyboard"); assertDockFits(app, aboveKeyboard: true)
         app.buttons["tabs.done"].tap()
-        XCTAssertTrue(app.webViews.staticTexts["Overview layout QA"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.staticTexts[overviewTitle].firstMatch.waitForExistence(timeout: 5))
     }
 }

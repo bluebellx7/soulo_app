@@ -20,7 +20,7 @@ Brskajte po več zavihkih in uporabite glasovno iskanje, zgodovino ter skupine p
 • Arhivi: razširite ZIP, RAR in 7z. Ustvarite arhive ZIP in 7z z izbirno zaščito z geslom.
 • Branje: TXT, PDF, EPUB ter podprte knjige MOBI, AZW in AZW3 brez DRM. Nastavite pisavo, velikost, razmik vrstic in ozadje. Knjige s prilagodljivo postavitvijo omogočajo poenostavljeni ali tradicionalni kitajski prikaz. Bralni način izlušči članek in omogoča nadaljevanje na naslednji strani.
 • Skripti in razširitve: uvozite, uredite in zaženite uporabniške skripte JavaScript. Združljive WebExtensions zahtevajo iOS 18.4 ali novejši; podpora je odvisna od razširitve.
-• Spletna orodja: prevajanje, iskanje po strani, posnetki celotnih strani, prepoznavanje besedila na slikah, namizni/mobilni način, lasten uporabniški agent in potrdila spletnih mest.
+• Spletna orodja: prevedite spletne strani, besedilo na slikah ali na območju, ki ga obkrožite. Iskanje po strani, posnetki celotnih strani, OCR, namizni/mobilni način, lasten uporabniški agent in potrdila.
 • Zaznamki: mape in uvoz/izvoz zaznamkov HTML za Chrome, Edge in druge brskalnike. Ustvarite kode QR strani z ikono mesta ter jih delite, shranite ali kopirajte.
 • Prilagoditev: ozadja, orodna vrstica in hitra dejanja ikone aplikacije. Dostop prek gradnikov, Bližnjic in shem URL. Izbirna sinhronizacija nastavitev z iCloudom. Ločeni ozadji za svetli in temni videz ter stikalo za plast čez sliko.
 

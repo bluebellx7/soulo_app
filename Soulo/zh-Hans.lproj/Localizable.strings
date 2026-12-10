@@ -159,7 +159,7 @@
 "privacy_section_browsing" = "浏览";
 "privacy_section_data" = "数据管理";
 "privacy_incognito" = "隐私模式";
-"privacy_incognito_desc" = "已有历史、收藏与多标签仍可正常查看；开启后不再新增搜索、网页访问、平台使用次数或实时活动。网站 Cookie 与缓存使用临时存储，退出后销毁隐私标签页；主动保存的收藏、下载与截图仍会保留。";
+"privacy_incognito_desc" = "已有历史、收藏与多标签仍可正常查看；开启后不再新增搜索、网页访问、平台使用次数或实时活动。网站 Cookie 与缓存使用临时存储。主动保存的收藏、下载与截图仍会保留。";
 "privacy_https_upgrade" = "自动升级 HTTPS";
 "privacy_https_upgrade_desc" = "优先尝试使用安全的 HTTPS 打开 HTTP 网站";
 "privacy_strip_tracking" = "移除跟踪参数";
@@ -791,6 +791,12 @@
 "web_capture_pdf" = "导出网页 PDF";
 "web_capture_pdf_limited" = "网页超出 PDF 上限，仅导出了前面部分。";
 "web_translate" = "翻译网页";
+"web_translate_image_text" = "翻译图片文字";
+"web_translate_region" = "圈选翻译";
+"web_translate_region_hint" = "圈出要翻译的文字";
+"web_translate_region_source" = "原文语言";
+"web_translate_region_shortcut_pin" = "固定到网页";
+"web_translate_region_shortcut_hide" = "隐藏圈选按钮";
 "web_translate_target" = "翻译为";
 "web_translate_target_desc" = "Soulo 会自动识别当前网页的语言。";
 "web_translate_system" = "系统内置翻译";
@@ -914,3 +920,9 @@
 "web_video_history_empty" = "暂无播放记录";
 "web_video_history_open_original" = "打开原网页";
 "web_video_history_record_inline" = "记录网页内非全屏播放";
+
+"fullscreen_handle_gesture" = "全屏手柄";
+"fullscreen_handle_swipe_up" = "从底部上滑";
+"fullscreen_handle_swipe_down" = "从顶部下滑";
+"fullscreen_exit_hint_top" = "点按打开菜单，下滑退出全屏";
+"web_translate_google_images_hint" = "网页图片文字使用 Apple 翻译。";

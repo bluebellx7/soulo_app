@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Brskanje";
 "privacy_section_data" = "Upravljanje podatkov";
 "privacy_incognito" = "Zasebno brskanje";
-"privacy_incognito_desc" = "Obstoječa zgodovina, zaznamki in preklop med zavihki ostanejo na voljo. Nova iskanja, obiski strani, uporaba platforme in dejavnosti v živo se ne beležijo. Piškotki in predpomnilnik uporabljajo začasno shranjevanje; zasebni zavihki se uničijo, ko zapustite, izrecno shranjeni zaznamki, prenosi in posnetki pa ostanejo.";
+"privacy_incognito_desc" = "Obstoječa zgodovina, zaznamki in preklop med zavihki ostanejo na voljo. Nova iskanja, obiski strani, uporaba platforme in dejavnosti v živo se ne beležijo. Piškotki in predpomnilnik uporabljajo začasno shranjevanje. Izrecno shranjeni zaznamki, prenosi in posnetki pa ostanejo.";
 "privacy_https_upgrade" = "Nadgradite HTTP na HTTPS";
 "privacy_https_upgrade_desc" = "Poskusite varen HTTPS, preden naložite spletna mesta HTTP";
 "privacy_strip_tracking" = "Odstrani parametre sledenja";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Izvozi spletno stran v PDF";
 "web_capture_pdf_limited" = "Stran je presegla omejitev PDF, zato je bil izvožen le prvi del.";
 "web_translate" = "Prevedi stran";
+"web_translate_image_text" = "Prevedi besedilo na slikah";
+"web_translate_region" = "Prevod z obkrožanjem";
+"web_translate_region_hint" = "Obkrožite besedilo za prevod";
+"web_translate_region_source" = "Izvorni jezik";
+"web_translate_region_shortcut_pin" = "Pripni na spletno stran";
+"web_translate_region_shortcut_hide" = "Skrij gumb za prevajanje";
 "web_translate_target" = "Prevedi v";
 "web_translate_target_desc" = "Soulo samodejno zazna jezik strani.";
 "web_translate_system" = "Prevajanje v napravi";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Ni predvajanih videoposnetkov";
 "web_video_history_open_original" = "Odpri izvirno stran";
 "web_video_history_record_inline" = "Beleži predvajanje zunaj celozaslonskega načina";
+
+"fullscreen_handle_gesture" = "Ročica za celozaslonski način";
+"fullscreen_handle_swipe_up" = "Podrsajte navzgor od spodaj";
+"fullscreen_handle_swipe_down" = "Podrsajte navzdol od zgoraj";
+"fullscreen_exit_hint_top" = "Tapnite za meni in podrsajte navzdol za izhod";
+"web_translate_google_images_hint" = "Besedilo na slikah spletnih strani se prevaja z Apple.";

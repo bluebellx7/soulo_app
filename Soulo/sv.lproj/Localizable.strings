@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Surfar";
 "privacy_section_data" = "Datahantering";
 "privacy_incognito" = "Privat surfning";
-"privacy_incognito_desc" = "Befintlig historik, bokmärken och flikväxlaren förblir tillgängliga. Nya sökningar, sidbesök, plattformsanvändning och liveaktiviteter registreras inte. Cookies och cache använder tillfällig lagring; privata flikar förstörs när du lämnar, medan explicit sparade bokmärken, nedladdningar och bilder finns kvar.";
+"privacy_incognito_desc" = "Befintlig historik, bokmärken och flikväxlaren förblir tillgängliga. Nya sökningar, sidbesök, plattformsanvändning och liveaktiviteter registreras inte. Cookies och cache använder tillfällig lagring. Explicit sparade bokmärken, nedladdningar och bilder finns kvar.";
 "privacy_https_upgrade" = "Uppgradera HTTP till HTTPS";
 "privacy_https_upgrade_desc" = "Prova säker HTTPS innan du laddar HTTP-webbplatser";
 "privacy_strip_tracking" = "Ta bort spårningsparametrar";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Exportera webbsida som PDF";
 "web_capture_pdf_limited" = "Sidan överskred PDF-gränsen, så bara den första delen exporterades.";
 "web_translate" = "Översätt sida";
+"web_translate_image_text" = "Översätt text i bilder";
+"web_translate_region" = "Översätt med lasso";
+"web_translate_region_hint" = "Ringa in texten som ska översättas";
+"web_translate_region_source" = "Källspråk";
+"web_translate_region_shortcut_pin" = "Fäst på webbsidan";
+"web_translate_region_shortcut_hide" = "Dölj översättningsknappen";
 "web_translate_target" = "Översätt till";
 "web_translate_target_desc" = "Soulo upptäcker sidspråket automatiskt.";
 "web_translate_system" = "Översättning på enheten";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Inga videor har spelats upp";
 "web_video_history_open_original" = "Öppna originalsidan";
 "web_video_history_record_inline" = "Spara uppspelning utanför helskärm";
+
+"fullscreen_handle_gesture" = "Helskärmshandtag";
+"fullscreen_handle_swipe_up" = "Svep upp från nederkanten";
+"fullscreen_handle_swipe_down" = "Svep ned från överkanten";
+"fullscreen_exit_hint_top" = "Tryck för menyn, svep ned för att avsluta";
+"web_translate_google_images_hint" = "Text i bilder på webbsidor översätts med Apple.";

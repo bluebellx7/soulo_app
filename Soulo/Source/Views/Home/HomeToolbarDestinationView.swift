@@ -64,6 +64,7 @@ struct HomeToolbarDestinationView: View {
     }
 
     private func library(_ destination: LibraryDestination) -> some View {
-        LibraryView(destination: destination, searchVM: searchVM, onClose: { [dismiss] in dismiss() })
+        LibraryView(destination: destination, searchVM: searchVM, bookmarkOpenTarget: .emptyTab,
+                    onClose: { [dismiss] in dismiss() })
     }
 }

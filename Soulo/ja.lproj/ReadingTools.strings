@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld が選択されました";
 "dock_player" = "画面端に隠す";
 "expand_player" = "プレーヤーを展開する";
+"media_mini_enlarge" = "動画ウインドウを拡大";
+"media_mini_shrink" = "動画ウインドウを縮小";
 "play" = "遊ぶ";
 "pause" = "一時停止";
 "close" = "閉じる";

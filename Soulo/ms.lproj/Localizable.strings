@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Melayari";
 "privacy_section_data" = "Pengurusan Data";
 "privacy_incognito" = "Penyemakan Imbas Peribadi";
-"privacy_incognito_desc" = "Sejarah sedia ada, penanda halaman dan penukar tab kekal tersedia. Carian baharu, lawatan halaman, penggunaan platform dan Aktiviti Langsung tidak direkodkan. Kuki dan cache menggunakan storan sementara; tab peribadi dimusnahkan apabila anda keluar, manakala penanda halaman, muat turun dan tangkapan yang disimpan secara eksplisit kekal.";
+"privacy_incognito_desc" = "Sejarah sedia ada, penanda halaman dan penukar tab kekal tersedia. Carian baharu, lawatan halaman, penggunaan platform dan Aktiviti Langsung tidak direkodkan. Kuki dan cache menggunakan storan sementara. Penanda halaman, muat turun dan tangkapan yang disimpan secara eksplisit kekal.";
 "privacy_https_upgrade" = "Tingkatkan HTTP kepada HTTPS";
 "privacy_https_upgrade_desc" = "Cuba HTTPS selamat sebelum memuatkan tapak HTTP";
 "privacy_strip_tracking" = "Alih Keluar Parameter Penjejakan";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Eksport Halaman Web PDF";
 "web_capture_pdf_limited" = "Halaman melebihi had PDF, jadi hanya bahagian pertama dieksport.";
 "web_translate" = "Halaman Terjemah";
+"web_translate_image_text" = "Terjemah teks dalam imej";
+"web_translate_region" = "Terjemah dengan bulatan";
+"web_translate_region_hint" = "Bulatkan teks yang mahu diterjemahkan";
+"web_translate_region_source" = "Bahasa sumber";
+"web_translate_region_shortcut_pin" = "Semat pada Laman Web";
+"web_translate_region_shortcut_hide" = "Sembunyikan Butang Terjemahan";
 "web_translate_target" = "Terjemah Kepada";
 "web_translate_target_desc" = "Soulo mengesan bahasa halaman secara automatik.";
 "web_translate_system" = "Terjemahan Pada Peranti";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Tiada video dimainkan";
 "web_video_history_open_original" = "Buka halaman asal";
 "web_video_history_record_inline" = "Rekod main balik di luar skrin penuh";
+
+"fullscreen_handle_gesture" = "Pemegang Skrin Penuh";
+"fullscreen_handle_swipe_up" = "Leret ke atas dari bawah";
+"fullscreen_handle_swipe_down" = "Leret ke bawah dari atas";
+"fullscreen_exit_hint_top" = "Ketik untuk menu, leret ke bawah untuk keluar";
+"web_translate_google_images_hint" = "Teks dalam imej halaman web diterjemahkan dengan Apple.";

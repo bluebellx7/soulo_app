@@ -304,6 +304,16 @@ final class DownloadPlaybackUITests: XCTestCase {
 
     @MainActor
     func testMP4MiniPlayerReopensAndTimelineAcceptsFingerDragging() async throws {
+        try await verifyMP4MiniPlayer(timelineOnly: false)
+    }
+
+    @MainActor
+    func testMP4MiniPlayerTimelineSeeksWithoutMovingWindow() async throws {
+        try await verifyMP4MiniPlayer(timelineOnly: true)
+    }
+
+    @MainActor
+    private func verifyMP4MiniPlayer(timelineOnly: Bool) async throws {
         continueAfterFailure = false
         let existingFile = ProcessInfo.processInfo.environment["SOULO_MINI_PLAYER_FILE"]
         let video = try await longVideoFixtureData()
@@ -332,9 +342,7 @@ final class DownloadPlaybackUITests: XCTestCase {
             app.launchEnvironment["SOULO_BROWSER_TRACE"] = "1"
             app.launchEnvironment["SOULO_VIDEO_VOLUME_TRACE"] = "1"
             app.launch()
-            let libraryShortcut = app.buttons["home.toolbar.0"]
-            XCTAssertTrue(libraryShortcut.waitForExistence(timeout: 10), app.debugDescription)
-            libraryShortcut.tap()
+            app.open(try XCTUnwrap(URL(string: "soulo://\(section)")))
             if engine == "system", existingFile == nil {
                 let newDownload = app.buttons["downloads.new"]
                 XCTAssertTrue(newDownload.waitForExistence(timeout: 10))
@@ -364,20 +372,6 @@ final class DownloadPlaybackUITests: XCTestCase {
                 }
                 try await waitFor("The player must pause: " + engine) { play.exists && play.label == "Play" }
             }
-            try await pauseWithVideoGesture()
-            XCTAssertTrue(close.waitForExistence(timeout: 5)); close.tap()
-            let files = app.buttons["library.section.files"]
-            XCTAssertTrue(files.waitForExistence(timeout: 5)); files.tap()
-            let mini = app.descendants(matching: .any)["media.mini-player"].firstMatch
-            XCTAssertTrue(mini.waitForExistence(timeout: 8), app.debugDescription)
-            if AVPictureInPictureController.isPictureInPictureSupported() {
-                let pip = app.buttons.matching(NSPredicate(format: "label == %@", "Picture in Picture")).firstMatch
-                XCTAssertTrue(pip.waitForExistence(timeout: 5), app.debugDescription)
-                try await waitFor("Compatible MP4 must enable the mini-player PiP action: " + engine) { pip.isEnabled }
-            }
-            app.buttons.matching(NSPredicate(format: "label == %@", "Expand player")).firstMatch.tap()
-            XCTAssertTrue(slider.waitForExistence(timeout: 10), "Tapping the MP4 thumbnail must reopen the player: \(engine); \(app.debugDescription)")
-            try await pauseWithVideoGesture()
             func seconds() -> Double {
                 let diagnostics = app.staticTexts["media.volume.diagnostics"]
                 if diagnostics.exists,
@@ -390,31 +384,132 @@ final class DownloadPlaybackUITests: XCTestCase {
                 let parts = elapsed.label.split(separator: ":").compactMap { Double($0) }
                 return parts.reduce(0) { $0 * 60 + $1 }
             }
-            slider.coordinate(withNormalizedOffset: CGVector(dx: startPoint, dy: 0.5)).tap()
-            try await waitFor("Seek to the beginning: " + engine) { seconds() <= max(1, duration * 0.02) }
-            // Exercise actual touch tracking, rather than only accessibility adjustment.
-            slider.coordinate(withNormalizedOffset: CGVector(dx: startPoint, dy: 0.5)).press(forDuration: 0.05,
-                thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
-            try await waitFor("Drag the thumb: " + engine) { seconds() >= duration * 0.5 }
-            slider.coordinate(withNormalizedOffset: CGVector(dx: startPoint, dy: 0.5)).tap()
-            try await waitFor("Seek back to the beginning: " + engine) { seconds() <= max(1, duration * 0.02) }
-            // A video timeline must also allow grabbing the track away from its small thumb.
-            slider.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)).press(forDuration: 0.05,
-                thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)))
-            try await waitFor("Drag from the track: " + engine) { seconds() >= duration * 0.6 }
-            slider.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
-            try await waitFor("Prepare resumed playback: " + engine) { abs(seconds() - duration * 0.25) <= max(1.5, duration * 0.05) }
-            let afterSeek = seconds()
-            if play.label == "Play" { play.tap() }
-            try await waitFor("Playback clock must advance after the seek: " + engine) { seconds() > afterSeek + 1 }
-            let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "MP4 mini-player reopened and scrubbed · " + engine
-            shot.lifetime = .keepAlways; add(shot)
             try await pauseWithVideoGesture()
+            let beforeBackground = seconds()
+            XCTAssertTrue(close.waitForExistence(timeout: 5)); close.tap()
+            let files = app.buttons["library.section.files"]
+            XCTAssertTrue(files.waitForExistence(timeout: 5)); files.tap()
+            let mini = app.descendants(matching: .any)["media.mini-player"].firstMatch
+            XCTAssertTrue(mini.waitForExistence(timeout: 8), app.debugDescription)
+            if AVPictureInPictureController.isPictureInPictureSupported() {
+                let pip = app.buttons.matching(NSPredicate(format: "label == %@", "Picture in Picture")).firstMatch
+                XCTAssertTrue(pip.waitForExistence(timeout: 5), app.debugDescription)
+                try await waitFor("Compatible MP4 must enable the mini-player PiP action: " + engine) { pip.isEnabled }
+            }
+            let preview = app.buttons["Expand player"].firstMatch
+            let dockArrow = app.buttons["Hide at screen edge"].firstMatch
+            let resize = app.buttons.matching(NSPredicate(format: "label IN %@", ["Enlarge video window", "Shrink video window"])).firstMatch
+            let miniClose = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "media.mini-player", "Close")).firstMatch
+            let miniTimeline = app.sliders["media.mini.timeline"]
+            let floatingFullscreen = app.buttons["media.mini.fullscreen"]
+            let compactHeight = preview.frame.height
+            XCTAssertFalse(miniTimeline.exists)
+            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "media.mini-player", name)).firstMatch.exists)
+            XCTAssertTrue(resize.isHittable)
+            XCTAssertTrue(dockArrow.isHittable)
+            XCTAssertEqual(app.frame.maxX - miniClose.frame.maxX, 4, accuracy: 2)
+            XCTAssertEqual(resize.frame.minX - preview.frame.maxX, 4, accuracy: 2)
+            let compactShot = XCTAttachment(screenshot: app.screenshot())
+            compactShot.name = "Compact mini-player · " + engine
+            compactShot.lifetime = .keepAlways; add(compactShot)
+            let originalArrow = dockArrow.frame
+            dockArrow.tap()
+            try await waitFor("Tapping the arrow hides the compact player: " + engine) {
+                guard !resize.exists, preview.exists else { return false }
+                let frame = preview.frame
+                return abs(frame.maxX - app.frame.maxX) < 1 && abs(frame.width - originalArrow.width) < 1
+            }
+            let edgeTab = preview.frame
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: edgeTab.midX - app.frame.minX, dy: edgeTab.midY - app.frame.minY)).tap()
+            try await waitFor("Tapping the edge tab restores the compact player: " + engine) {
+                resize.exists && dockArrow.exists && abs(dockArrow.frame.minX - originalArrow.minX) < 1
+            }
+            func enlarge() async throws {
+                resize.tap()
+                try await waitFor("The enlarged window places the timeline inside the video: " + engine) {
+                    guard resize.label == "Shrink video window", floatingFullscreen.exists,
+                          miniTimeline.exists, miniTimeline.isEnabled else { return false }
+                    return floatingFullscreen.frame.maxY < miniTimeline.frame.minY
+                        && miniTimeline.frame.maxY < resize.frame.minY
+                }
+            }
+            try await enlarge()
+            XCTAssertFalse(slider.exists)
+            let enlargedShot = XCTAttachment(screenshot: app.screenshot())
+            enlargedShot.name = "Enlarged mini-player · " + engine
+            enlargedShot.lifetime = .keepAlways; add(enlargedShot)
+            if !timelineOnly, duration >= 32 {
+                func miniControl(_ label: String) -> XCUIElement {
+                    app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "media.mini-player", label)).firstMatch
+                }
+                miniControl("Play").tap()
+                XCTAssertTrue(miniControl("Pause").waitForExistence(timeout: 5))
+                XCUIDevice.shared.press(.home)
+                XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5))
+                try await Task.sleep(for: .seconds(7))
+                app.activate()
+                XCTAssertTrue(miniControl("Pause").waitForExistence(timeout: 5))
+                miniControl("Pause").tap()
+            }
+            resize.tap()
+            try await waitFor("Video window shrinks to its original preview: " + engine) {
+                resize.label == "Enlarge video window" && preview.exists && preview.frame.height <= compactHeight + 1
+                    && !miniTimeline.exists
+            }
+            preview.tap()
+            XCTAssertTrue(slider.waitForExistence(timeout: 10), "Tapping the MP4 thumbnail must reopen the player: \(engine); \(app.debugDescription)")
+            try await pauseWithVideoGesture()
+            if !timelineOnly, duration >= 32 {
+                XCTAssertGreaterThan(seconds() - beforeBackground, 5.5, "Mini-player playback must advance while the app is in the background: " + engine)
+            }
+            if !timelineOnly {
+                slider.coordinate(withNormalizedOffset: CGVector(dx: startPoint, dy: 0.5)).tap()
+                try await waitFor("Seek to the beginning: " + engine) { seconds() <= max(1, duration * 0.02) }
+                // Exercise actual touch tracking, including a drag that starts away from the thumb.
+                slider.coordinate(withNormalizedOffset: CGVector(dx: startPoint, dy: 0.5)).press(forDuration: 0.05,
+                    thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+                try await waitFor("Drag the thumb: " + engine) { seconds() >= duration * 0.5 }
+                slider.coordinate(withNormalizedOffset: CGVector(dx: startPoint, dy: 0.5)).tap()
+                try await waitFor("Seek back to the beginning: " + engine) { seconds() <= max(1, duration * 0.02) }
+                slider.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)).press(forDuration: 0.05,
+                    thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)))
+                try await waitFor("Drag from the track: " + engine) { seconds() >= duration * 0.6 }
+                slider.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+                try await waitFor("Prepare resumed playback: " + engine) { abs(seconds() - duration * 0.25) <= max(1.5, duration * 0.05) }
+                let afterSeek = seconds()
+                if play.label == "Play" { play.tap() }
+                try await waitFor("Playback clock must advance after the seek: " + engine) { seconds() > afterSeek + 1 }
+                let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "MP4 mini-player reopened and scrubbed · " + engine
+                shot.lifetime = .keepAlways; add(shot)
+                try await pauseWithVideoGesture()
+            }
             XCTAssertTrue(close.waitForExistence(timeout: 5)); close.tap()
             app.buttons["library.section.downloads"].tap()
             XCTAssertTrue(mini.waitForExistence(timeout: 5))
-            app.buttons.matching(NSPredicate(format: "label == %@", "Expand player")).firstMatch.tap()
+            let originalY = preview.frame.midY
+            let dragDistance: CGFloat = 72
+            let compactCenter = (dockArrow.frame.minX + app.frame.maxX) / 2
+            let dragHandle = dockArrow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let dragEnd = dragHandle.withOffset(CGVector(dx: app.frame.midX - compactCenter - 32, dy: -dragDistance))
+            dragHandle.press(forDuration: 0.15, thenDragTo: dragEnd)
+            try await waitFor("Dragging the arrow moves the mini-player to the opposite edge: " + engine) {
+                preview.exists && dockArrow.exists && abs(dockArrow.frame.minX - app.frame.minX) < 1
+                    && abs(preview.frame.midY - (originalY - dragDistance)) < 1
+            }
+            try await enlarge()
+            let beforeMiniSeek = resize.frame
+            let targetFraction = engine == "system" ? 0.67 : 0.43
+            miniTimeline.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.73)).press(forDuration: 0.05,
+                thenDragTo: miniTimeline.coordinate(withNormalizedOffset: CGVector(dx: targetFraction, dy: 0.73)))
+            let afterMiniSeek = resize.frame
+            XCTAssertEqual(afterMiniSeek.midX, beforeMiniSeek.midX, accuracy: 1, "Scrubbing must not move the floating window horizontally")
+            XCTAssertEqual(afterMiniSeek.midY, beforeMiniSeek.midY, accuracy: 1, "Scrubbing must not move the floating window vertically")
+            floatingFullscreen.tap()
             XCTAssertTrue(slider.waitForExistence(timeout: 10), "The Downloads section must also consume expansion: \(engine)")
+            try await waitFor("Playback keeps the position picked in the mini-player: " + engine) {
+                abs(seconds() / duration - targetFraction) < 0.12
+            }
             app.terminate()
         }
     }

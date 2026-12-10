@@ -20,7 +20,7 @@ Organiza la navegación con varias pestañas, búsqueda por voz, historial y gru
 • Archivos comprimidos: extrae ZIP, RAR y 7z. Crea ZIP y 7z con protección por contraseña opcional.
 • Lectura: TXT, PDF, EPUB y libros MOBI, AZW y AZW3 sin DRM compatibles. Ajusta fuente, tamaño, interlineado y fondo. Los libros de diseño adaptable permiten alternar chino simplificado y tradicional. El modo de lectura extrae artículos y permite continuar en la página siguiente.
 • Scripts y extensiones: importa, edita y ejecuta scripts JavaScript. Las WebExtensions compatibles requieren iOS 18.4 o posterior; la compatibilidad varía según la extensión.
-• Herramientas web: traducción, buscar en la página, capturas de página completa, reconocimiento de texto en imágenes, modos escritorio/móvil, agente de usuario personalizado y certificados de sitios.
+• Herramientas web: traduce páginas, texto en imágenes o en un área que encierres en un círculo. Búsqueda, capturas de página completa, OCR, modos escritorio/móvil, agente de usuario y certificados.
 • Marcadores: organízalos en carpetas e importa o exporta marcadores HTML de Chrome, Edge y otros navegadores. Crea códigos QR de páginas con el ícono del sitio para compartirlos, guardarlos o copiarlos.
 • Personalización: fondos, barra de herramientas y acciones rápidas del ícono de la app. Accede mediante widgets, Atajos y esquemas URL. Sincroniza los ajustes con iCloud de forma opcional. Fondos separados para los modos claro y oscuro, con interruptor para la capa de la imagen.
 

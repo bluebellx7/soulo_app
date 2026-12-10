@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Procházení";
 "privacy_section_data" = "Správa dat";
 "privacy_incognito" = "Soukromé prohlížení";
-"privacy_incognito_desc" = "Stávající historie, záložky a přepínač karet zůstávají k dispozici. Nová vyhledávání, návštěvy stránek, používání platformy a živé aktivity se nezaznamenávají. Soubory cookie a mezipaměť využívají dočasné úložiště; soukromé karty jsou při odchodu zničeny, zatímco explicitně uložené záložky, stažené soubory a zachycené snímky zůstanou.";
+"privacy_incognito_desc" = "Stávající historie, záložky a přepínač karet zůstávají k dispozici. Nová vyhledávání, návštěvy stránek, používání platformy a živé aktivity se nezaznamenávají. Soubory cookie a mezipaměť využívají dočasné úložiště. Explicitně uložené záložky, stažené soubory a zachycené snímky zůstanou.";
 "privacy_https_upgrade" = "Upgradujte HTTP na HTTPS";
 "privacy_https_upgrade_desc" = "Před načtením webů HTTP vyzkoušejte zabezpečené HTTPS";
 "privacy_strip_tracking" = "Odebrat parametry sledování";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Exportovat web do PDF";
 "web_capture_pdf_limited" = "Stránka překročila limit PDF, proto byla exportována jen první část.";
 "web_translate" = "Přeložit stránku";
+"web_translate_image_text" = "Překládat text v obrázcích";
+"web_translate_region" = "Překlad zakroužkováním";
+"web_translate_region_hint" = "Zakroužkujte text k překladu";
+"web_translate_region_source" = "Původní jazyk";
+"web_translate_region_shortcut_pin" = "Připnout na stránku";
+"web_translate_region_shortcut_hide" = "Skrýt tlačítko překladu";
 "web_translate_target" = "Přeložit do";
 "web_translate_target_desc" = "Soulo automaticky rozpozná jazyk stránky.";
 "web_translate_system" = "Překlad na zařízení";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Žádná přehraná videa";
 "web_video_history_open_original" = "Otevřít původní stránku";
 "web_video_history_record_inline" = "Zaznamenávat přehrávání mimo celou obrazovku";
+
+"fullscreen_handle_gesture" = "Ovladač celé obrazovky";
+"fullscreen_handle_swipe_up" = "Přejeďte nahoru odspodu";
+"fullscreen_handle_swipe_down" = "Přejeďte dolů shora";
+"fullscreen_exit_hint_top" = "Klepnutím otevřete nabídku, přejetím dolů režim ukončíte";
+"web_translate_google_images_hint" = "Text v obrázcích na webu překládá Apple.";

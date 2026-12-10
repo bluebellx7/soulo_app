@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld sélectionné";
 "dock_player" = "Masquer au bord de l'écran";
 "expand_player" = "Développer le lecteur";
+"media_mini_enlarge" = "Agrandir la fenêtre vidéo";
+"media_mini_shrink" = "Réduire la fenêtre vidéo";
 "play" = "Jouer";
 "pause" = "Pause";
 "close" = "Fermer";

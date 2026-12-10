@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -48,7 +49,7 @@ struct FilePresentation: Sendable, Hashable {
         var ext = url.pathExtension.lowercased()
         // ImageIO identifies bytes, including extensionless JPEG/WebP/HEIF downloads.
         if let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-           let identifier = CGImageSourceGetType(source), let type = UTType(identifier as String) {
+           let identifier = CGImageSourceGetType(source), let type = UTType(identifier as String), type.conforms(to: .image) {
             ext = type.preferredFilenameExtension ?? ext
             return FilePresentation(kind: .image, fileExtension: ext, size: Int64(values?.fileSize ?? 0))
         }
@@ -279,6 +280,8 @@ enum LibraryFileActions {
 
 /// Keep an app-owned copy: external providers can revoke access after handoff.
 enum ExternalDocumentImporter {
+    static let didImport = Notification.Name("soulo.externalDocumentImported")
+
     static func copyToLibrary(_ source: URL) throws -> URL {
         guard source.isFileURL else { throw ReadingToolError.unsafePath }
         let accessing = source.startAccessingSecurityScopedResource()
@@ -291,21 +294,33 @@ enum ExternalDocumentImporter {
         var result: Result<URL, Error> = .failure(ReadingToolError.invalid)
         NSFileCoordinator().coordinate(readingItemAt: source, options: .withoutChanges, error: &coordinationError) { readable in
             result = Result {
-                let info = try readable.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-                guard info.isRegularFile == true else { throw ReadingToolError.unsupported }
+                let info = try readable.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard info.isRegularFile == true, info.isSymbolicLink != true else { throw ReadingToolError.unsupported }
                 // Movies routinely exceed 1 GB. FileManager copies on disk;
                 // the video is never loaded into memory as one Data value.
-                let isVideo = readable.pathExtension.lowercased() == "mkv"
-                    || UTType(filenameExtension: readable.pathExtension)?.conforms(to: .movie) == true
+                let isVideo = FilePresentation.kind(forFileExtension: readable.pathExtension) == .video
                 guard isVideo
                         || (info.fileSize ?? 0) <= 1024 * 1024 * 1024 else { throw ReadingToolError.limit }
-                let target = FileSafety.availableURL(name: readable.lastPathComponent, directory: directory)
-                do { try FileManager.default.copyItem(at: readable, to: target) }
-                catch { try? FileManager.default.removeItem(at: target); throw error }
-                return target
+                let files = FileManager.default
+                let staging = directory.appendingPathComponent(".document-import-" + UUID().uuidString)
+                defer { try? files.removeItem(at: staging) }
+                try files.copyItem(at: readable, to: staging)
+                var occupiedNames = Set<String>()
+                while true {
+                    let target = FileSafety.availableURL(name: source.lastPathComponent, directory: directory, excluding: occupiedNames)
+                    // Publish the complete copy without replacing a concurrent import.
+                    if renamex_np(staging.path, target.path, UInt32(RENAME_EXCL)) == 0 { return target }
+                    let code = errno
+                    guard code == EEXIST else {
+                        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+                    }
+                    occupiedNames.insert(target.lastPathComponent)
+                }
             }
         }
         if let coordinationError { throw coordinationError }
-        return try result.get()
+        let imported = try result.get()
+        NotificationCenter.default.post(name: didImport, object: imported)
+        return imported
     }
 }

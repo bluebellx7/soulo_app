@@ -424,22 +424,6 @@ enum WebViewScripts {
         """
     }
 
-    static let synchronizeViewport = """
-    (function() {
-        var height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-        var width = window.visualViewport ? window.visualViewport.width : window.innerWidth;
-        if (document.documentElement) {
-            document.documentElement.style.setProperty('--soulo-viewport-height', Math.round(height) + 'px');
-            document.documentElement.style.setProperty('--soulo-viewport-width', Math.round(width) + 'px');
-        }
-        try { window.dispatchEvent(new Event('resize')); } catch (_) {}
-        try { window.dispatchEvent(new Event('orientationchange')); } catch (_) {}
-        try {
-            if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize'));
-        } catch (_) {}
-    })();
-    """
-
     static let webAppearanceBootstrap = """
     (function() {
         if (window.__souloApplyWebAppearance) return;
@@ -814,8 +798,10 @@ enum WebViewScripts {
     })();
     """
 
-    /// Captures files created inside the page, which WKDownload cannot reliably
-    /// receive because blob: and data: URLs do not have a network response.
+    enum InstallBannerContent {
+        case extensionStore, userScriptCatalog
+    }
+
     static func extensionInstallBridge(
         title: String,
         message: String,
@@ -824,7 +810,9 @@ enum WebViewScripts {
         logoDataURL: String,
         installedButton: String = "Installed",
         collapseLabel: String = "Less",
-        expandLabel: String = "More"
+        expandLabel: String = "More",
+        content: InstallBannerContent = .extensionStore,
+        selectLabel: String = "Select"
     ) -> String {
         let escapedTitle = title.escapedForJavaScriptString
         let escapedMessage = message.escapedForJavaScriptString
@@ -834,10 +822,47 @@ enum WebViewScripts {
         let escapedInstalledButton = installedButton.escapedForJavaScriptString
         let escapedCollapseLabel = collapseLabel.escapedForJavaScriptString
         let escapedExpandLabel = expandLabel.escapedForJavaScriptString
+        let escapedSelectLabel = selectLabel.escapedForJavaScriptString
         return """
     (function() {
         if (window.__souloExtensionInstallBridgeInstalled) return;
         window.__souloExtensionInstallBridgeInstalled = true;
+
+        var isUserScriptCatalog = \(content == .userScriptCatalog);
+        var catalogHost = location.hostname.toLowerCase();
+        var catalogSelectors = {
+            'greasyfork.org': 'a.install-link[href]',
+            'openuserjs.org': 'a[href^="/install/"]',
+            'userscript.zone': '.script_actions .install a[href^="/go/"]',
+            'www.userscript.zone': '.script_actions .install a[href^="/go/"]',
+            'github.com': 'a[data-testid="raw-button"][href], a[href^="https://raw.githubusercontent.com/"]'
+        };
+        var catalogSelector = isUserScriptCatalog && Object.prototype.hasOwnProperty.call(catalogSelectors, catalogHost)
+            ? catalogSelectors[catalogHost] : null;
+
+        function userScriptOptions() {
+            if (!catalogSelector) return [];
+            var options = new Map();
+            for (var link of document.querySelectorAll(catalogSelector)) {
+                if (link.protocol !== 'https:' || link.username || link.password) continue;
+                var zoneRedirect = (catalogHost === 'userscript.zone' || catalogHost === 'www.userscript.zone')
+                    && link.hostname === catalogHost && link.pathname.startsWith('/go/');
+                if (!zoneRedirect && !link.pathname.toLowerCase().endsWith('.user.js')) continue;
+                var key = link.href;
+                if (catalogHost === 'openuserjs.org') key = key.replace(/\\.min\\.user\\.js(?=[?#]|$)/i, '.user.js');
+                if (options.has(key) && key !== link.href) continue;
+
+                var entry = zoneRedirect ? link.closest('.script') : null;
+                var heading = entry?.querySelector('.name');
+                var version = entry?.querySelector('.version');
+                var filename = link.pathname.split('/').pop().replace(/\\.user\\.js$/i, '');
+                try { filename = decodeURIComponent(filename); } catch (_) {}
+                var name = heading?.textContent.trim() || (zoneRedirect ? link.textContent.trim() : filename);
+                if (version?.textContent.trim()) name += ' · ' + version.textContent.trim();
+                options.set(key, {url:link.href, name:name});
+            }
+            return [...options.values()];
+        }
 
         function supportedExtensionPage() {
             var host = String(location.hostname || '').toLowerCase();
@@ -870,7 +895,7 @@ enum WebViewScripts {
             handler.postMessage({ pageURL: String(location.href || '') });
         }
 
-        var installButton, collapsed = false, lastPageURL = '';
+        var installButton, scriptPicker, subtitle, scriptOptionsKey = '', collapsed = false, lastPageURL = '';
         window.__souloSetExtensionInstallStatus = function(pageURL, installed) {
             if (pageURL !== location.href || !installButton) return;
             installButton.disabled = !!installed;
@@ -882,7 +907,7 @@ enum WebViewScripts {
             if (handler && supportedExtensionPage()) handler.postMessage({action:'status', pageURL:location.href});
         }
         function addInstallBar() {
-            if (!supportedExtensionPage() || document.getElementById('__soulo-extension-install-host')) return;
+            collapsed = false;
             var host = document.createElement('div');
             host.id = '__soulo-extension-install-host';
             host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;left:12px;right:12px;top:max(10px,env(safe-area-inset-top));pointer-events:none;';
@@ -907,20 +932,28 @@ enum WebViewScripts {
             title.textContent = '\(escapedTitle)';
             title.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:700;line-height:18px;';
             var message = document.createElement('div');
+            subtitle = message;
             message.textContent = '\(escapedMessage)';
             message.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px;opacity:.66;font-size:11px;font-weight:450;line-height:15px;';
-            var button = document.createElement('button');
+            var button = document.createElement(isUserScriptCatalog ? 'a' : 'button');
             installButton = button;
-            button.type = 'button';
+            if (!isUserScriptCatalog) button.type = 'button';
             button.textContent = '\(escapedInstallButton)';
             button.style.cssText = 'all:unset;box-sizing:border-box;flex:0 0 auto;min-height:34px;padding:0 14px;border-radius:10px;color:white;background:\(AppTheme.accentCSS(for: .light));cursor:pointer;font-size:13px;font-weight:700;text-align:center;-webkit-tap-highlight-color:transparent;';
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
                 button.style.backgroundColor = '\(AppTheme.accentCSS(for: .dark))';
             }
+            if (isUserScriptCatalog) button.style.lineHeight = '34px';
             button.addEventListener('click', function(event) {
-                event.preventDefault();
                 event.stopPropagation();
-                requestInstall(button);
+                if (isUserScriptCatalog) {
+                    if (!userScriptOptions().some(function(item) { return item.url === scriptPicker.value; })) {
+                        event.preventDefault();
+                    }
+                } else {
+                    event.preventDefault();
+                    requestInstall(button);
+                }
             });
             var toggle = document.createElement('button');
             toggle.type = 'button';
@@ -961,6 +994,13 @@ enum WebViewScripts {
             });
             copy.appendChild(title);
             copy.appendChild(message);
+            if (isUserScriptCatalog) {
+                scriptPicker = document.createElement('select');
+                scriptPicker.setAttribute('aria-label', '\(escapedSelectLabel)');
+                scriptPicker.style.cssText = 'width:100%;margin-top:3px;font:inherit;font-size:12px;';
+                scriptPicker.addEventListener('change', updateScriptInstallLink);
+                copy.appendChild(scriptPicker);
+            }
             bar.appendChild(icon);
             bar.appendChild(copy);
             bar.appendChild(button);
@@ -969,21 +1009,51 @@ enum WebViewScripts {
             (document.documentElement || document.body).appendChild(host);
         }
 
+        function updateScriptInstallLink() {
+            var selectedURL = scriptPicker.value;
+            if (selectedURL) {
+                installButton.href = 'soulo://install-userscript?url=' + encodeURIComponent(selectedURL);
+                installButton.removeAttribute('aria-disabled');
+            } else {
+                installButton.removeAttribute('href');
+                installButton.setAttribute('aria-disabled', 'true');
+            }
+            installButton.style.opacity = selectedURL ? '1' : '.5';
+        }
+
+        function syncScriptOptions(options) {
+            var key = JSON.stringify(options);
+            if (key === scriptOptionsKey) return;
+            scriptOptionsKey = key;
+            var previous = scriptPicker.value;
+            scriptPicker.replaceChildren();
+            var multiple = options.length > 1;
+            scriptPicker.hidden = !multiple;
+            subtitle.hidden = multiple;
+            if (multiple) scriptPicker.appendChild(new Option('\(escapedSelectLabel)', ''));
+            for (var option of options) scriptPicker.appendChild(new Option(option.name, option.url));
+            if (multiple && options.some(function(item) { return item.url === previous; })) scriptPicker.value = previous;
+            updateScriptInstallLink();
+        }
+
         function syncInstallBar() {
             var host = document.getElementById('__soulo-extension-install-host');
-            if (!supportedExtensionPage()) {
+            var options = isUserScriptCatalog ? userScriptOptions() : [];
+            if (isUserScriptCatalog ? !options.length : !supportedExtensionPage()) {
                 if (host) host.remove();
                 return;
             }
-            if (!host) { addInstallBar(); lastPageURL = ''; }
-            if (lastPageURL !== location.href) {
+            if (!host) { addInstallBar(); lastPageURL = ''; scriptOptionsKey = ''; }
+            if (isUserScriptCatalog) {
+                syncScriptOptions(options);
+            } else if (lastPageURL !== location.href) {
                 lastPageURL = location.href;
                 window.__souloSetExtensionInstallStatus(location.href, false);
                 queryStatus();
             }
         }
 
-        document.addEventListener('click', function(event) {
+        if (!isUserScriptCatalog) document.addEventListener('click', function(event) {
             if (event.composedPath().some(function(el){return el && el.id === '__soulo-extension-install-host';})) return;
             var target = event.target;
             if (target && target.nodeType !== 1) target = target.parentElement;
@@ -1007,13 +1077,14 @@ enum WebViewScripts {
             syncInstallBar();
         }
 
-        if (supportedStoreHost()) {
+        if (isUserScriptCatalog ? catalogSelector : supportedStoreHost()) {
             var routeTimer = 0;
             var scheduleSync = function() {
                 window.clearTimeout(routeTimer);
                 routeTimer = window.setTimeout(syncInstallBar, 80);
             };
-            window.addEventListener('pageshow', queryStatus);
+            window.addEventListener('pageshow', isUserScriptCatalog ? scheduleSync : queryStatus);
+            if (isUserScriptCatalog && catalogHost === 'github.com') document.addEventListener('turbo:load', scheduleSync);
             window.addEventListener('popstate', scheduleSync);
             window.addEventListener('hashchange', scheduleSync);
             var root = document.body || document.documentElement;

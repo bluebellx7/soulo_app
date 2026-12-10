@@ -1032,114 +1032,59 @@ enum MiniPlayerDocking {
 }
 
 struct MediaMiniPlayer: View {
+    private static let buttonWidth = AppControlMetrics.minimumHitSize
+    private static let thumbnailWidth: CGFloat = 48
+    private static let spacing: CGFloat = 4
+    private static let rowHeight: CGFloat = 58
+    private static let arrowInset = buttonWidth + spacing
+
     @ObservedObject var session = MediaSession.shared
     @ObservedObject private var pip = MediaSession.shared.pictureInPicture
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var presentationID = UUID()
     @State private var trailing = true
     @State private var docked = false
+    @State private var enlarged = false
     @State private var y: CGFloat = 0
     @State private var seekPreview: Double?
     @GestureState private var drag = CGSize.zero
+
+    private var compactVideoWidth: CGFloat {
+        let buttonCount: CGFloat = pip.supported ? 4 : 3
+        return Self.arrowInset + Self.thumbnailWidth + buttonCount * (Self.buttonWidth + Self.spacing) + Self.spacing
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            if session.url != nil && session.playerSurfaces == 0 && session.playerPages == 0
-                && session.musicPlayerPages == 0 && session.soulo?.hasVisibleSurface != true
-                && !session.expanded && !pip.active && session.retainedPiPController == nil {
-                let width = min(320.0, max(44, geometry.size.width - 24))
-                let center = docked ? (trailing ? geometry.size.width - 18 : 18)
-                    : (trailing ? geometry.size.width - width / 2 - 12 : width / 2 + 12)
-                Group {
+            if session.showsMiniPlayer {
+                let fullWidth = min(session.hasVideo ? 400.0 : 320.0, max(Self.buttonWidth, geometry.size.width - 24))
+                let showLargerVideo = enlarged && session.hasVideo && !docked
+                let isLandscape = session.soulo?.videoLandscape ?? session.videoIsLandscape
+                let videoHeight = showLargerVideo
+                    ? min(fullWidth * (isLandscape ? 9.0 / 16 : 1), max(0, geometry.size.height - 164))
+                    : 0
+                let compactVideo = session.hasVideo && videoHeight == 0
+                let width = docked ? Self.buttonWidth : (compactVideo ? min(compactVideoWidth, geometry.size.width) : fullWidth)
+                let edgeInset: CGFloat = docked || compactVideo ? 0 : 12
+                let center = trailing ? geometry.size.width - width / 2 - edgeInset : width / 2 + edgeInset
+                let controlY = MiniPlayerDocking.verticalPosition(offset: y, height: geometry.size.height)
+                let moveWindow = windowDrag(center: center, size: geometry.size)
+                let shape = panelShape(radius: docked ? 16 : 20, attached: docked || compactVideo)
+                ZStack {
                     if docked {
-                        Button { withAnimation(.compatibleSnappy) { docked = false } } label: {
-                            Image(systemName: trailing ? "chevron.left" : "chevron.right")
-                                .font(.system(size: AppControlMetrics.iconSize, weight: .semibold))
-                                .foregroundStyle(.primary)
-                                .frame(width: 36, height: 52)
-                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                                .frame(width: 44, height: 58)
-                                .contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel(ToolText.text("expand_player"))
-                    } else {
-                        HStack(spacing: 6) {
-                            Button { withAnimation(.compatibleSnappy) { docked = true } } label: {
-                                Image(systemName: trailing ? "chevron.right" : "chevron.left")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.secondary).frame(width: 44, height: 44)
-                            }.buttonStyle(.plain).accessibilityLabel(ToolText.text("dock_player"))
-                            if session.hasVideo {
-                                Button { session.expanded = true } label: {
-                                    Group {
-                                        if let playback = session.soulo { MatroskaSurface(playback: playback, primary: false) }
-                                        else { InlineVideoSurface(countsAsPlayerSurface: false) }
-                                    }
-                                    .allowsHitTesting(false)
-                                    .frame(width: 52, height: 38)
-                                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                                    .frame(height: 44)
-                                    .contentShape(Rectangle())
-                                }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(ToolText.text("expand_player"))
-                                    .accessibilityIdentifier("media.mini.open")
-                                    .highPriorityGesture(
-                                        DragGesture(minimumDistance: 12)
-                                            .onChanged { value in
-                                                guard abs(value.translation.width) > abs(value.translation.height),
-                                                      let target = MiniPlayerDocking.seekTarget(
-                                                        current: session.elapsed,
-                                                        duration: session.duration,
-                                                        translation: value.translation.width
-                                                      ) else { return }
-                                                seekPreview = target
-                                            }
-                                            .onEnded { value in
-                                                if abs(value.translation.width) > abs(value.translation.height),
-                                                   let target = MiniPlayerDocking.seekTarget(
-                                                    current: session.elapsed,
-                                                    duration: session.duration,
-                                                    translation: value.translation.width
-                                                   ) {
-                                                    session.seek(target)
-                                                }
-                                                seekPreview = nil
-                                            }
-                                    )
-                                    .accessibilityHint(ToolText.text("position"))
-                            } else {
-                                Image(systemName: "waveform").foregroundStyle(Color.themePrimary)
-                            }
-                            Button { session.expanded = true } label: {
-                                Text(session.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                                    .foregroundStyle(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(.plain)
-                            if session.hasVideo, pip.supported {
-                                Button {
-                                    if session.soulo != nil { session.restoreSystemFromSoulo(pictureInPicture: true) }
-                                    else { pip.requestStart() }
-                                } label: {
-                                    Group {
-                                        if session.souloSystemAvailabilityPending || pip.launching { ProgressView().controlSize(.small) }
-                                        else { Image(systemName: "pip.enter").font(.system(size: 17)) }
-                                    }.frame(width: 44, height: 44)
-                                }.buttonStyle(.plain)
-                                    .accessibilityLabel(ToolText.text("media_pip"))
-                                    .accessibilityValue(session.souloSystemAvailabilityPending ? ToolText.text("loading") : "")
-                                    .accessibilityIdentifier("media.mini.picture-in-picture")
-                                    .disabled(pip.launching || (session.soulo != nil && !session.souloSystemAvailable))
-                            }
-                            Button { session.toggle() } label: {
-                                CompactIconLabel(systemImage: session.playing ? "pause.fill" : "play.fill")
-                            }.buttonStyle(.plain)
-                                .accessibilityLabel(ToolText.text(session.playing ? "pause" : "play"))
-                            Button { session.stop() } label: {
-                                CompactIconLabel(systemImage: "xmark")
-                            }.buttonStyle(.plain).accessibilityLabel(ToolText.text("close"))
-                        }
-                        .padding(.horizontal, 4).frame(width: width, height: 58)
-                        .accessibilityIdentifier("media.mini-player")
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-                    }
+                        Color.clear.frame(height: Self.rowHeight)
+                    } else { panelContent(width: width, videoHeight: videoHeight, moveWindow: moveWindow) }
                 }
+                .frame(width: width)
+                .overlay(alignment: .bottomLeading) {
+                    dockArrow(moveWindow: moveWindow)
+                }
+                .background(.regularMaterial, in: shape)
+                .clipShape(shape)
+                .accessibilityIdentifier("media.mini-player")
+                .onAppear { session.setMiniPlayerPresentation(presentationID, visible: true) }
+                .onDisappear { session.setMiniPlayerPresentation(presentationID, visible: false) }
                 .overlay(alignment: .top) {
                     if let seekPreview {
                         Text("\(Int(seekPreview) / 60):\(String(format: "%02d", Int(seekPreview) % 60))")
@@ -1155,23 +1100,161 @@ struct MediaMiniPlayer: View {
                     get: { pip.errorMessage != nil }, set: { if !$0 { pip.dismissError() } }
                 )) { Button(ToolText.text("done")) { pip.dismissError() } } message: { Text(pip.errorMessage ?? "") }
                 .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-                .position(x: center, y: MiniPlayerDocking.verticalPosition(offset: y, height: geometry.size.height))
+                .position(x: center, y: max(controlY, videoHeight + 36) - videoHeight / 2)
                 .offset(drag)
-                .gesture(DragGesture(minimumDistance: 12)
-                    .updating($drag) { value, state, _ in state = value.translation }
-                    .onEnded { value in
-                        withAnimation(.compatibleSnappy) {
-                            let end = center + value.translation.width
-                            trailing = end > geometry.size.width / 2
-                            docked = MiniPlayerDocking.shouldDock(center: end, width: geometry.size.width)
-                            y = min(40, max(-geometry.size.height + 180, y + value.translation.height))
-                        }
-                    })
                 .accessibilityAction(named: ToolText.text(docked ? "expand_player" : "dock_player")) {
                     withAnimation(.compatibleSnappy) { docked.toggle() }
                 }
             }
         }
+        .onCompatibleChange(of: session.url) { _, _ in enlarged = false }
+    }
+
+    private func windowDrag(center: CGFloat, size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($drag) { value, state, _ in state = value.translation }
+            .onEnded { value in
+                withAnimation(reduceMotion ? nil : .compatibleSnappy) {
+                    if abs(value.translation.width) >= 12 {
+                        let end = center + value.translation.width
+                        trailing = end > size.width / 2
+                        docked = MiniPlayerDocking.shouldDock(center: end, width: size.width)
+                    }
+                    y = min(40, max(-size.height + 180, y + value.translation.height))
+                }
+            }
+    }
+
+    private func panelContent(width: CGFloat, videoHeight: CGFloat, moveWindow: some Gesture) -> some View {
+        let isLarge = videoHeight > 0
+        let layout = isLarge ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: Self.spacing))
+        return layout {
+            if session.hasVideo {
+                videoPreview(width: isLarge ? width : Self.thumbnailWidth, height: isLarge ? videoHeight : 38, enlarged: isLarge)
+                    .padding(.leading, isLarge ? 0 : Self.arrowInset)
+            }
+            controls(isLarge: isLarge)
+                .padding(.leading, isLarge || !session.hasVideo ? Self.arrowInset : 0)
+                .padding(.trailing, Self.spacing)
+                .contentShape(Rectangle())
+                .gesture(moveWindow)
+        }
+    }
+
+    private func panelShape(radius: CGFloat, attached: Bool) -> UnevenRoundedRectangle {
+        let squareEdge = attached && abs(drag.width) < 1
+        let rightIsTrailing = layoutDirection == .leftToRight
+        let leadingRadius = squareEdge && trailing != rightIsTrailing ? 0 : radius
+        let trailingRadius = squareEdge && trailing == rightIsTrailing ? 0 : radius
+        return UnevenRoundedRectangle(topLeadingRadius: leadingRadius, bottomLeadingRadius: leadingRadius,
+            bottomTrailingRadius: trailingRadius, topTrailingRadius: trailingRadius)
+    }
+
+    private func dockArrow(moveWindow: some Gesture) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .compatibleSnappy) { docked.toggle() }
+        } label: {
+            Image(systemName: trailing != docked ? "chevron.right" : "chevron.left")
+                .font(.system(size: docked ? AppControlMetrics.iconSize : 11, weight: .semibold))
+                .foregroundStyle(docked ? .primary : .secondary)
+                .frame(width: Self.buttonWidth, height: Self.rowHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ToolText.text(docked ? "expand_player" : "dock_player"))
+        .highPriorityGesture(moveWindow)
+    }
+
+    private func videoPreview(width: CGFloat, height: CGFloat, enlarged: Bool) -> some View {
+        Group {
+            if let playback = session.soulo { MatroskaSurface(playback: playback, primary: false) }
+            else { InlineVideoSurface(countsAsPlayerSurface: false) }
+        }
+        .allowsHitTesting(false)
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: enlarged ? 0 : 7))
+        .frame(height: max(height, 44))
+        .overlay {
+            if enlarged {
+                EmbeddedVideoControls(elapsed: session.elapsed, duration: session.duration, playing: session.playing,
+                    buffering: session.soulo?.buffering ?? session.playbackStalled,
+                    cacheProgress: session.soulo?.videoCacheProgress ?? session.videoCacheProgress,
+                    toggle: session.toggle, seek: session.seek, fullscreen: { session.expanded = true })
+            } else {
+                Button { session.expanded = true } label: {
+                    Color.clear.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ToolText.text("expand_player"))
+                .accessibilityIdentifier("media.mini.open")
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { seekPreview = seekTarget($0.translation) }
+                        .onEnded {
+                            if let target = seekTarget($0.translation) { session.seek(target) }
+                            seekPreview = nil
+                        }
+                )
+                .accessibilityHint(ToolText.text("position"))
+            }
+        }
+        .clipped()
+    }
+
+    private func seekTarget(_ translation: CGSize) -> Double? {
+        guard abs(translation.width) > abs(translation.height) else { return nil }
+        return MiniPlayerDocking.seekTarget(current: session.elapsed, duration: session.duration, translation: translation.width)
+    }
+
+    private func controls(isLarge: Bool) -> some View {
+        HStack(spacing: session.hasVideo ? Self.spacing : 6) {
+            if session.hasVideo {
+                if isLarge { Spacer(minLength: 0) }
+            } else {
+                Image(systemName: "waveform").foregroundStyle(Color.themePrimary)
+                Button { session.expanded = true } label: {
+                    Text(session.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }.buttonStyle(.plain)
+            }
+            if session.hasVideo {
+                Button {
+                    withAnimation(reduceMotion ? nil : .compatibleSnappy) { enlarged.toggle() }
+                } label: {
+                    Image(systemName: isLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 16, weight: .medium))
+                    .frame(width: Self.buttonWidth, height: Self.buttonWidth)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ToolText.text(isLarge ? "media_mini_shrink" : "media_mini_enlarge"))
+                .accessibilityIdentifier("media.mini.resize")
+            }
+            if session.hasVideo, pip.supported {
+                Button {
+                    if session.soulo != nil { session.restoreSystemFromSoulo(pictureInPicture: true) }
+                    else { pip.requestStart() }
+                } label: {
+                    Group {
+                        if session.souloSystemAvailabilityPending || pip.launching { ProgressView().controlSize(.small) }
+                        else { Image(systemName: "pip.enter").font(.system(size: 17)) }
+                    }.frame(width: Self.buttonWidth, height: Self.buttonWidth)
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(ToolText.text("media_pip"))
+                    .accessibilityValue(session.souloSystemAvailabilityPending ? ToolText.text("loading") : "")
+                    .accessibilityIdentifier("media.mini.picture-in-picture")
+                    .disabled(pip.launching || (session.soulo != nil && !session.souloSystemAvailable))
+            }
+            Button { session.toggle() } label: {
+                CompactIconLabel(systemImage: session.playing ? "pause.fill" : "play.fill")
+            }.buttonStyle(.plain)
+                .accessibilityLabel(ToolText.text(session.playing ? "pause" : "play"))
+            Button { session.stop() } label: {
+                CompactIconLabel(systemImage: "xmark")
+            }.buttonStyle(.plain).accessibilityLabel(ToolText.text("close"))
+        }
+        .frame(height: Self.rowHeight)
     }
 }
 

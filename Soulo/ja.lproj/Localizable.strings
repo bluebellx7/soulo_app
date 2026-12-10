@@ -783,6 +783,12 @@
 "web_capture_pdf" = "WebページをPDFで書き出す";
 "web_capture_pdf_limited" = "ページがPDFの上限を超えたため、先頭部分のみを書き出しました。";
 "web_translate" = "ページを翻訳";
+"web_translate_image_text" = "画像内のテキストを翻訳";
+"web_translate_region" = "囲んで翻訳";
+"web_translate_region_hint" = "翻訳する文字を囲んでください";
+"web_translate_region_source" = "原文の言語";
+"web_translate_region_shortcut_pin" = "ウェブページに固定";
+"web_translate_region_shortcut_hide" = "翻訳ボタンを隠す";
 "web_translate_target" = "翻訳先";
 "web_translate_target_desc" = "Soulo はページの言語を自動的に検出します。";
 "web_translate_system" = "オンデバイス翻訳";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "再生した動画はありません";
 "web_video_history_open_original" = "元のページを開く";
 "web_video_history_record_inline" = "ページ内の非全画面再生を記録";
+
+"fullscreen_handle_gesture" = "全画面ハンドル";
+"fullscreen_handle_swipe_up" = "下端から上にスワイプ";
+"fullscreen_handle_swipe_down" = "上端から下にスワイプ";
+"fullscreen_exit_hint_top" = "タップでメニュー、下にスワイプで終了";
+"web_translate_google_images_hint" = "ウェブページ内の画像の文字は Apple で翻訳します。";

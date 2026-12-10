@@ -1,3 +1,1 @@
-Maintenez le doigt sur un lien web pour naviguer dans son aperçu. Vous pouvez ouvrir la page de réglages d’une extension depuis la liste des extensions installées.
-
-Balayez la barre d’outils du bas pour changer d’onglet avec un retour haptique. Prévisualisez les nouvelles icônes de l’app avant de les appliquer. La navigation dans les réglages est plus fluide et l’envoi de commentaires plus simple.
+Les onglets ordinaires et privés sont désormais dans des groupes distincts. Vos onglets ordinaires restent ouverts quand vous ouvrez un favori dans un onglet privé.

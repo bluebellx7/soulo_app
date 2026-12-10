@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld odabrano";
 "dock_player" = "Sakrij na rubu zaslona";
 "expand_player" = "Proširi player";
+"media_mini_enlarge" = "Povećaj prozor videozapisa";
+"media_mini_shrink" = "Smanji prozor videozapisa";
 "play" = "igrati";
 "pause" = "Pauza";
 "close" = "Zatvori";

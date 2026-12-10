@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "גלישה";
 "privacy_section_data" = "ניהול נתונים";
 "privacy_incognito" = "גלישה פרטית";
-"privacy_incognito_desc" = "ההיסטוריה הקיימת, הסימניות ומחליף הכרטיסיות נשארים זמינים. חיפושים חדשים, ביקורים בדפים, שימוש בפלטפורמה ופעילויות חיות לא נרשמים. קובצי Cookie ומטמון משתמשים באחסון זמני; כרטיסיות פרטיות נהרסות כשאתה עוזב, בעוד שסימניות, הורדות ותפיסות שנשמרו במפורש נשארות.";
+"privacy_incognito_desc" = "ההיסטוריה הקיימת, הסימניות ומחליף הכרטיסיות נשארים זמינים. חיפושים חדשים, ביקורים בדפים, שימוש בפלטפורמה ופעילויות חיות לא נרשמים. קובצי Cookie ומטמון משתמשים באחסון זמני. סימניות, הורדות ותפיסות שנשמרו במפורש נשארות.";
 "privacy_https_upgrade" = "שדרג את HTTP ל-HTTPS";
 "privacy_https_upgrade_desc" = "נסה HTTPS מאובטח לפני טעינת אתרי HTTP";
 "privacy_strip_tracking" = "הסר פרמטרי מעקב";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "ייצוא דף כ-PDF";
 "web_capture_pdf_limited" = "הדף חרג ממגבלת ה-PDF, ולכן רק החלק הראשון יוצא.";
 "web_translate" = "תרגום הדף";
+"web_translate_image_text" = "תרגום טקסט בתמונות";
+"web_translate_region" = "תרגום באמצעות הקפה";
+"web_translate_region_hint" = "הקיפו את הטקסט שתרצו לתרגם";
+"web_translate_region_source" = "שפת המקור";
+"web_translate_region_shortcut_pin" = "הצמדה לדף";
+"web_translate_region_shortcut_hide" = "הסתרת כפתור התרגום";
 "web_translate_target" = "תרגם ל";
 "web_translate_target_desc" = "Soulo מזהה את שפת הדף באופן אוטומטי.";
 "web_translate_system" = "תרגום במכשיר";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "לא הופעלו סרטונים";
 "web_video_history_open_original" = "פתיחת הדף המקורי";
 "web_video_history_record_inline" = "תיעוד הפעלה מחוץ למסך מלא";
+
+"fullscreen_handle_gesture" = "ידית מסך מלא";
+"fullscreen_handle_swipe_up" = "החליקו למעלה מלמטה";
+"fullscreen_handle_swipe_down" = "החליקו למטה מלמעלה";
+"fullscreen_exit_hint_top" = "הקישו לתפריט והחליקו מטה כדי לצאת";
+"web_translate_google_images_hint" = "טקסט בתמונות בדפי אינטרנט מתורגם באמצעות Apple.";

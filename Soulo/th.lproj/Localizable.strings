@@ -783,6 +783,12 @@
 "web_capture_pdf" = "ส่งออกเว็บเป็น PDF";
 "web_capture_pdf_limited" = "หน้าเว็บเกินขีดจำกัด PDF จึงส่งออกเฉพาะส่วนแรก";
 "web_translate" = "แปลหน้า";
+"web_translate_image_text" = "แปลข้อความในรูปภาพ";
+"web_translate_region" = "วงเพื่อแปล";
+"web_translate_region_hint" = "วงข้อความที่ต้องการแปล";
+"web_translate_region_source" = "ภาษาต้นฉบับ";
+"web_translate_region_shortcut_pin" = "ปักหมุดบนหน้าเว็บ";
+"web_translate_region_shortcut_hide" = "ซ่อนปุ่มแปล";
 "web_translate_target" = "แปลเป็น";
 "web_translate_target_desc" = "Soulo ตรวจจับภาษาของหน้าโดยอัตโนมัติ";
 "web_translate_system" = "การแปลบนอุปกรณ์";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "ยังไม่มีวิดีโอที่เล่น";
 "web_video_history_open_original" = "เปิดหน้าต้นฉบับ";
 "web_video_history_record_inline" = "บันทึกการเล่นวิดีโอแบบไม่เต็มหน้าจอ";
+
+"fullscreen_handle_gesture" = "แถบควบคุมเต็มหน้าจอ";
+"fullscreen_handle_swipe_up" = "ปัดขึ้นจากด้านล่าง";
+"fullscreen_handle_swipe_down" = "ปัดลงจากด้านบน";
+"fullscreen_exit_hint_top" = "แตะเพื่อเปิดเมนู ปัดลงเพื่อออก";
+"web_translate_google_images_hint" = "ข้อความในภาพบนหน้าเว็บแปลด้วย Apple";

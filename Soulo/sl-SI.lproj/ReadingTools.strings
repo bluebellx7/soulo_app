@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld izbrano";
 "dock_player" = "Skrij se na robu zaslona";
 "expand_player" = "Razširi predvajalnik";
+"media_mini_enlarge" = "Povečaj okno videoposnetka";
+"media_mini_shrink" = "Pomanjšaj okno videoposnetka";
 "play" = "Igraj";
 "pause" = "Premor";
 "close" = "Zapri";

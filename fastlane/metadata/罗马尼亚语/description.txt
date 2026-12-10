@@ -20,7 +20,7 @@ Păstrează paginile în mai multe file și folosește căutarea vocală, istori
 • Arhive: extrage ZIP, RAR și 7z. Creează ZIP și 7z cu protecție opțională prin parolă.
 • Lectură: TXT, PDF, EPUB și cărți MOBI, AZW, AZW3 compatibile fără DRM. Ajustează fontul, mărimea, spațierea și fundalul. Cărțile cu aspect adaptabil permit afișare în chineză simplificată sau tradițională. Modul de lectură extrage articolul și permite continuarea pe pagina următoare.
 • Scripturi și extensii: importă, editează și rulează scripturi JavaScript. WebExtensions compatibile necesită iOS 18.4 sau ulterior; funcțiile acceptate diferă în funcție de extensie.
-• Instrumente web: traducere, căutare în pagină, capturi ale întregii pagini, recunoașterea textului din imagini, mod desktop/mobil, agent utilizator personalizat și certificatele site-urilor.
+• Instrumente web: traduce pagini, text din imagini sau dintr-o zonă pe care o încercuiești. Căutare în pagină, captură completă, OCR, mod desktop/mobil, agent utilizator personalizat și certificate.
 • Marcaje: dosare și import/export de marcaje HTML pentru Chrome, Edge și alte browsere. Creează coduri QR ale paginilor cu pictograma site-ului, apoi distribuie, salvează sau copiază.
 • Personalizare: fundaluri, bară de instrumente și acțiuni rapide ale pictogramei aplicației. Acces prin widgeturi, Scurtături și scheme URL. Sincronizare opțională a configurărilor cu iCloud. Fundaluri separate pentru aspectul luminos și întunecat și un comutator pentru stratul imaginii.
 

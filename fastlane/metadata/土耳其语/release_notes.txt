@@ -1,3 +1,1 @@
-Önizlemede gezinmek için bir web bağlantısına basılı tutun. Ayarlar sayfası olan uzantıların ayarlarını yüklü uzantılar listesinden açabilirsiniz.
-
-Dokunsal geri bildirimle sekme değiştirmek için alt araç çubuğunu kaydırın. Yeni uygulama simgelerini uygulamadan önce önizleyin. Ayarlarda gezinmek daha akıcı, geri bildirim göndermek daha kolay.
+Normal ve özel sekmeler artık ayrı gruplarda yer alıyor. Bir yer işaretini özel sekmede açtığınızda normal sekmeleriniz açık kalır.

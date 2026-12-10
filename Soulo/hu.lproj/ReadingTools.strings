@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld kiválasztva";
 "dock_player" = "Elrejteni a képernyő szélén";
 "expand_player" = "A lejátszó bővítése";
+"media_mini_enlarge" = "Videóablak nagyítása";
+"media_mini_shrink" = "Videóablak kicsinyítése";
 "play" = "Játssz";
 "pause" = "Szünet";
 "close" = "Bezárás";

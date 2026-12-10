@@ -1,3 +1,1 @@
-Halte einen Weblink gedrückt, um in der Vorschau zu surfen. Wenn eine Erweiterung eine Einstellungsseite hat, kannst du sie aus der Liste der installierten Erweiterungen öffnen.
-
-Wische über die untere Symbolleiste, um Tabs mit haptischem Feedback zu wechseln. Sieh dir die neuen App-Symbole vor der Übernahme in der Vorschau an. Die Navigation in den Einstellungen ist flüssiger und Feedback lässt sich einfacher senden.
+Normale und private Tabs befinden sich jetzt in separaten Gruppen. Deine normalen Tabs bleiben geöffnet, wenn du ein Lesezeichen in einem privaten Tab öffnest.

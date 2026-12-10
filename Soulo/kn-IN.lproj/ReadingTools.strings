@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld ಆಯ್ಕೆಮಾಡಲಾಗಿದೆ";
 "dock_player" = "ಪರದೆಯ ಅಂಚಿನಲ್ಲಿ ಮರೆಮಾಡಿ";
 "expand_player" = "ಪ್ಲೇಯರ್ ಅನ್ನು ವಿಸ್ತರಿಸಿ";
+"media_mini_enlarge" = "ವೀಡಿಯೊ ವಿಂಡೋವನ್ನು ಹಿಗ್ಗಿಸಿ";
+"media_mini_shrink" = "ವೀಡಿಯೊ ವಿಂಡೋವನ್ನು ಕುಗ್ಗಿಸಿ";
 "play" = "ಪ್ಲೇ ಮಾಡಿ";
 "pause" = "ವಿರಾಮ";
 "close" = "ಮುಚ್ಚಿ";

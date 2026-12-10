@@ -102,6 +102,7 @@ import UniformTypeIdentifiers
         player?.layer.removeFromSuperlayer()
         player?.stop(retaining: resourceLease)
         player = decoder
+        MediaSession.shared.prepareMiniPlayerDecoderForBackground(self)
         if let extended = decoder as? ExtendedPlaybackDecoder {
             extended.onFirstFrame = { [weak self, weak extended] in
                 guard let self, let extended, self.player === extended, !self.waitingForSurface,

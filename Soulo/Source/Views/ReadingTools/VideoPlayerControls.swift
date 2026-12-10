@@ -1286,12 +1286,15 @@ struct VideoTransportButtons: View {
     let toggle: () -> Void
     let seek: (Double) -> Void
     var interaction: (() -> Void)?
+    var compact = false
 
     var body: some View {
-        HStack(spacing: 28) {
+        let skipSize: CGFloat = compact ? 44 : 64
+        let playSize: CGFloat = compact ? 52 : 80
+        HStack(spacing: compact ? 12 : 28) {
             Button { seek(-10); interaction?() } label: {
-                Image(systemName: "gobackward.10").font(.system(size: 27, weight: .medium))
-                    .frame(width: 64, height: 64).background(.black.opacity(0.22), in: Circle())
+                Image(systemName: "gobackward.10").font(.system(size: compact ? 19 : 27, weight: .medium))
+                    .frame(width: skipSize, height: skipSize).background(.black.opacity(0.22), in: Circle())
             }
             Button { toggle(); interaction?() } label: {
                 ZStack {
@@ -1299,16 +1302,16 @@ struct VideoTransportButtons: View {
                         VideoBufferingIndicator(identifier: identifier + ".buffering")
                     } else {
                         Image(systemName: playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: 40, weight: .semibold))
+                            .font(.system(size: compact ? 26 : 40, weight: .semibold))
                     }
                 }
-                .frame(width: 80, height: 80).background(.black.opacity(0.22), in: Circle())
+                .frame(width: playSize, height: playSize).background(.black.opacity(0.22), in: Circle())
             }
             .accessibilityIdentifier(identifier)
             .accessibilityLabel(ToolText.text(playing || buffering ? "pause" : "play"))
             Button { seek(10); interaction?() } label: {
-                Image(systemName: "goforward.10").font(.system(size: 27, weight: .medium))
-                    .frame(width: 64, height: 64).background(.black.opacity(0.22), in: Circle())
+                Image(systemName: "goforward.10").font(.system(size: compact ? 19 : 27, weight: .medium))
+                    .frame(width: skipSize, height: skipSize).background(.black.opacity(0.22), in: Circle())
             }
         }
         .buttonStyle(.plain).foregroundStyle(.white.opacity(0.94))
@@ -1358,13 +1361,14 @@ struct VideoTransportOverlay: ViewModifier {
     let identifier: String
     let toggle: () -> Void
     let seek: (Double) -> Void
+    var compact = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     func body(content: Content) -> some View {
         content.overlay {
             if enabled && visibility.visible {
                 VideoTransportButtons(playing: playing, buffering: buffering, identifier: identifier, toggle: toggle, seek: seek,
-                                      interaction: visibility.show)
+                                      interaction: visibility.show, compact: compact)
             }
         }
         .onAppear { visibility.show(); update() }
@@ -1377,6 +1381,61 @@ struct VideoTransportOverlay: ViewModifier {
     private func update() { visibility.update(enabled: enabled, playing: playing, buffering: buffering, voiceOver: voiceOver) }
 }
 
+struct EmbeddedVideoControls: View {
+    let elapsed: Double
+    let duration: Double
+    let playing: Bool
+    let buffering: Bool
+    let cacheProgress: VideoCacheProgress
+    let toggle: () -> Void
+    let seek: (Double) -> Void
+    let fullscreen: () -> Void
+    @StateObject private var visibility = VideoControlsVisibility()
+
+    var body: some View {
+        Color.clear.contentShape(Rectangle())
+            .gesture(TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { tap in
+                switch tap {
+                case .first: toggle(); visibility.show()
+                case .second: visibility.toggle()
+                }
+            })
+            .accessibilityHidden(true)
+            .modifier(VideoTransportOverlay(visibility: visibility, playing: playing, buffering: buffering,
+                identifier: "media.mini.play", toggle: toggle, seek: { seek(elapsed + $0) }, compact: true))
+            .overlay(alignment: .topTrailing) {
+                if visibility.visible {
+                    VideoPlayerIconButton(symbol: "arrow.up.left.and.arrow.down.right", label: ToolText.text("media_fullscreen"),
+                        identifier: "media.mini.fullscreen", tintColor: .white, action: fullscreen)
+                        .frame(width: 44, height: 44)
+                        .background(.black.opacity(0.28), in: Circle().inset(by: 5))
+                        .padding(4)
+                        .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if visibility.visible {
+                    VideoPlaybackTimeline(elapsed: elapsed, duration: duration, identifier: "media.mini.timeline",
+                        cacheProgress: cacheProgress, seek: seek, interactionChanged: visibility.interaction,
+                        compact: true, animatesProgress: false)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
+                        .background(alignment: .bottom) {
+                            LinearGradient(colors: [.clear, .black.opacity(0.82)], startPoint: .top, endPoint: .bottom)
+                                .padding(.top, -22)
+                                .allowsHitTesting(false)
+                        }
+                        .transition(.opacity)
+                }
+            }
+            .foregroundStyle(.white.opacity(0.94))
+            .environment(\.colorScheme, .dark)
+            .tint(.white)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("media.mini.video")
+    }
+}
+
 struct VideoPlaybackTimeline: View {
     let elapsed: Double
     let duration: Double
@@ -1385,6 +1444,7 @@ struct VideoPlaybackTimeline: View {
     let seek: (Double) -> Void
     var interactionChanged: ((Bool) -> Void)?
     var compact = false
+    var animatesProgress = true
     @State private var scrubTime: Double?
 
     private func clock(_ value: Double) -> String {
@@ -1405,7 +1465,7 @@ struct VideoPlaybackTimeline: View {
 
     private var slider: some View {
         PlaybackTimelineSlider(elapsed: elapsed, duration: duration, identifier: identifier, cacheProgress: cacheProgress,
-            trackOffset: compact ? 10 : 0, seek: seek, preview: { scrubTime = $0 }, interaction: { active in
+            trackOffset: compact ? 10 : 0, animatesProgress: animatesProgress, seek: seek, preview: { scrubTime = $0 }, interaction: { active in
                 if !active { scrubTime = nil }
                 interactionChanged?(active)
             })
@@ -1560,6 +1620,7 @@ private struct PlaybackTimelineSlider: UIViewRepresentable {
     let identifier: String
     let cacheProgress: VideoCacheProgress
     let trackOffset: CGFloat
+    let animatesProgress: Bool
     let seek: (Double) -> Void
     let preview: (Double?) -> Void
     let interaction: (Bool) -> Void
@@ -1617,7 +1678,7 @@ private struct PlaybackTimelineSlider: UIViewRepresentable {
         guard !slider.isTracking, !context.coordinator.editing else { return }
         // Unknown duration is unavailable, never a fictitious one-second video.
         let value = slider.isEnabled ? Float(min(max(0, elapsed.isFinite ? elapsed : 0), Double(slider.maximumValue))) : 0
-        if slider.value != value { slider.setValue(value, animated: abs(slider.value - value) < 2) }
+        if slider.value != value { slider.setValue(value, animated: animatesProgress && abs(slider.value - value) < 2) }
     }
     static func dismantleUIView(_ control: PlaybackPositionControl, coordinator: Coordinator) {
         if coordinator.editing { coordinator.cancelled(control.slider) }

@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "ব্রাউজিং";
 "privacy_section_data" = "ডেটা ম্যানেজমেন্ট";
 "privacy_incognito" = "ব্যক্তিগত ব্রাউজিং";
-"privacy_incognito_desc" = "বিদ্যমান ইতিহাস, বুকমার্ক এবং ট্যাব সুইচার উপলব্ধ থাকে। নতুন অনুসন্ধান, পৃষ্ঠা পরিদর্শন, প্ল্যাটফর্ম ব্যবহার এবং লাইভ কার্যকলাপ রেকর্ড করা হয় না। কুকিজ এবং ক্যাশে অস্থায়ী স্টোরেজ ব্যবহার করে; আপনি চলে গেলে ব্যক্তিগত ট্যাবগুলি ধ্বংস হয়ে যায়, যখন স্পষ্টভাবে সংরক্ষিত বুকমার্ক, ডাউনলোড এবং ক্যাপচারগুলি থেকে যায়৷";
+"privacy_incognito_desc" = "বিদ্যমান ইতিহাস, বুকমার্ক এবং ট্যাব সুইচার উপলব্ধ থাকে। নতুন অনুসন্ধান, পৃষ্ঠা পরিদর্শন, প্ল্যাটফর্ম ব্যবহার এবং লাইভ কার্যকলাপ রেকর্ড করা হয় না। কুকিজ এবং ক্যাশে অস্থায়ী স্টোরেজ ব্যবহার করে. স্পষ্টভাবে সংরক্ষিত বুকমার্ক, ডাউনলোড এবং ক্যাপচারগুলি থেকে যায়৷";
 "privacy_https_upgrade" = "HTTPS-এ HTTP আপগ্রেড করুন";
 "privacy_https_upgrade_desc" = "HTTP সাইট লোড করার আগে নিরাপদ HTTPS ব্যবহার করে দেখুন";
 "privacy_strip_tracking" = "ট্র্যাকিং পরামিতি সরান";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "ওয়েবপৃষ্ঠা PDF রপ্তানি";
 "web_capture_pdf_limited" = "PDF সীমা ছাড়ানোয় শুধু প্রথম অংশটি রপ্তানি হয়েছে।";
 "web_translate" = "পৃষ্ঠা অনুবাদ করুন";
+"web_translate_image_text" = "ছবির লেখা অনুবাদ করুন";
+"web_translate_region" = "বৃত্ত এঁকে অনুবাদ";
+"web_translate_region_hint" = "অনুবাদ করতে লেখার চারপাশে বৃত্ত আঁকুন";
+"web_translate_region_source" = "মূল ভাষা";
+"web_translate_region_shortcut_pin" = "ওয়েবপেজে পিন করুন";
+"web_translate_region_shortcut_hide" = "অনুবাদের বোতাম লুকান";
 "web_translate_target" = "এতে অনুবাদ করুন";
 "web_translate_target_desc" = "Soulo স্বয়ংক্রিয়ভাবে পৃষ্ঠার ভাষা সনাক্ত করে।";
 "web_translate_system" = "অন-ডিভাইস অনুবাদ";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "কোনো ভিডিও চালানো হয়নি";
 "web_video_history_open_original" = "মূল পৃষ্ঠা খুলুন";
 "web_video_history_record_inline" = "ওয়েবপৃষ্ঠায় পূর্ণস্ক্রিন ছাড়া প্লেব্যাক রেকর্ড করুন";
+
+"fullscreen_handle_gesture" = "পূর্ণস্ক্রিন হ্যান্ডেল";
+"fullscreen_handle_swipe_up" = "নিচ থেকে ওপরে সোয়াইপ করুন";
+"fullscreen_handle_swipe_down" = "ওপর থেকে নিচে সোয়াইপ করুন";
+"fullscreen_exit_hint_top" = "মেনুর জন্য ট্যাপ করুন, বের হতে নিচে সোয়াইপ করুন";
+"web_translate_google_images_hint" = "ওয়েবপেজের ছবির লেখা Apple দিয়ে অনুবাদ করা হয়।";

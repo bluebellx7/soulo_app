@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld પસંદ કર્યું";
 "dock_player" = "સ્ક્રીનની ધાર પર છુપાવો";
 "expand_player" = "પ્લેયરને વિસ્તૃત કરો";
+"media_mini_enlarge" = "વિડિયો વિન્ડો મોટી કરો";
+"media_mini_shrink" = "વિડિયો વિન્ડો નાની કરો";
 "play" = "રમો";
 "pause" = "વિરામ";
 "close" = "બંધ કરો";

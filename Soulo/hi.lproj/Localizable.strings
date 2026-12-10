@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "ब्राउजिंग";
 "privacy_section_data" = "डेटा प्रबंधन";
 "privacy_incognito" = "निजी ब्राउज़िंग";
-"privacy_incognito_desc" = "मौजूदा इतिहास, बुकमार्क और टैब स्विचर उपलब्ध रहते हैं। नई खोजें, पृष्ठ विज़िट, प्लेटफ़ॉर्म उपयोग और लाइव गतिविधियाँ रिकॉर्ड नहीं की जाती हैं। कुकीज़ और कैश अस्थायी भंडारण का उपयोग करते हैं; आपके जाने पर निजी टैब नष्ट हो जाते हैं, जबकि स्पष्ट रूप से सहेजे गए बुकमार्क, डाउनलोड और कैप्चर बने रहते हैं।";
+"privacy_incognito_desc" = "मौजूदा इतिहास, बुकमार्क और टैब स्विचर उपलब्ध रहते हैं। नई खोजें, पृष्ठ विज़िट, प्लेटफ़ॉर्म उपयोग और लाइव गतिविधियाँ रिकॉर्ड नहीं की जाती हैं। कुकीज़ और कैश अस्थायी भंडारण का उपयोग करते हैं. स्पष्ट रूप से सहेजे गए बुकमार्क, डाउनलोड और कैप्चर बने रहते हैं।";
 "privacy_https_upgrade" = "HTTP को HTTPS में अपग्रेड करें";
 "privacy_https_upgrade_desc" = "HTTP साइटें लोड करने से पहले सुरक्षित HTTPS आज़माएँ";
 "privacy_strip_tracking" = "ट्रैकिंग पैरामीटर हटाएँ";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "वेबपेज PDF निर्यात करें";
 "web_capture_pdf_limited" = "पेज PDF सीमा से बड़ा था, इसलिए केवल पहला भाग निर्यात हुआ।";
 "web_translate" = "पृष्ठ का अनुवाद करें";
+"web_translate_image_text" = "चित्रों में लिखे टेक्स्ट का अनुवाद करें";
+"web_translate_region" = "घेरा बनाकर अनुवाद";
+"web_translate_region_hint" = "अनुवाद के लिए टेक्स्ट के चारों ओर घेरा बनाएँ";
+"web_translate_region_source" = "मूल भाषा";
+"web_translate_region_shortcut_pin" = "वेबपेज पर पिन करें";
+"web_translate_region_shortcut_hide" = "अनुवाद बटन छिपाएँ";
 "web_translate_target" = "में अनुवाद करें";
 "web_translate_target_desc" = "Soulo स्वचालित रूप से पृष्ठ भाषा का पता लगाता है।";
 "web_translate_system" = "ऑन-डिवाइस अनुवाद";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "कोई वीडियो नहीं चलाया गया";
 "web_video_history_open_original" = "मूल पेज खोलें";
 "web_video_history_record_inline" = "बिना फ़ुल स्क्रीन वाला प्लेबैक रिकॉर्ड करें";
+
+"fullscreen_handle_gesture" = "फ़ुलस्क्रीन हैंडल";
+"fullscreen_handle_swipe_up" = "नीचे से ऊपर स्वाइप करें";
+"fullscreen_handle_swipe_down" = "ऊपर से नीचे स्वाइप करें";
+"fullscreen_exit_hint_top" = "मेनू के लिए टैप करें, बाहर निकलने के लिए नीचे स्वाइप करें";
+"web_translate_google_images_hint" = "वेबपेज की इमेज के टेक्स्ट का अनुवाद Apple से होता है।";

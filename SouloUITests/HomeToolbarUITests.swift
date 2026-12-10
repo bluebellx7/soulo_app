@@ -1377,12 +1377,20 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertEqual(homeTabs.value as? String, countLabel.split(separator: " ").first.map(String.init), app.debugDescription)
     }
 
-    func testBookmarkFromHomeOpensNewTabWithoutReplacingTheOriginalPage() async throws {
-        try await checkLibrarySelectionUsesSeparateTab(section: "bookmarks", returnHome: true)
+    func testBookmarkFromHomeOpensSeparateTabAndKeepsPreviousPage() async throws {
+        try await checkLibrarySelection(section: "bookmarks", returnHome: true)
+    }
+
+    func testBookmarkFromBrowserReusesCurrentTabAndKeepsBackNavigation() async throws {
+        try await checkLibrarySelection(section: "bookmarks", returnHome: false)
+    }
+
+    func testBookmarkLongPressOffersNewAndPrivateTabs() async throws {
+        try await checkLibrarySelection(section: "bookmarks", returnHome: true, openInNewTab: true)
     }
 
     func testHistoryFromBrowserOpensNewTabWithoutReplacingTheOriginalPage() async throws {
-        try await checkLibrarySelectionUsesSeparateTab(section: "history", returnHome: false)
+        try await checkLibrarySelection(section: "history", returnHome: false)
     }
 
     func testHistoryKeepsOneEntryPerVisitedPageAfterVideoToolUse() async throws {
@@ -1443,20 +1451,29 @@ final class HomeToolbarUITests: XCTestCase {
     }
 
     func testBookmarkFromHomeReusesTheExplicitBlankTab() async throws {
-        try await checkLibrarySelectionUsesSeparateTab(section: "bookmarks", returnHome: true, createBlank: true)
+        try await checkLibrarySelection(section: "bookmarks", returnHome: true, createBlank: true)
     }
 
-    private func checkLibrarySelectionUsesSeparateTab(section: String, returnHome: Bool, createBlank: Bool = false) async throws {
+    private func checkLibrarySelection(section: String, returnHome: Bool, createBlank: Bool = false,
+                                       openInNewTab: Bool = false) async throws {
         continueAfterFailure = false
         let token = UUID().uuidString.prefix(8)
         let savedTitle = "Saved \(token)"
         let originalTitle = "Original \(token)"
         let state = "Keep state \(token)"
+        let reusesOriginal = section == "bookmarks" && !returnHome && !openInNewTab
+        let leadingTool = reusesOriginal ? "back" : "home"
         let server = try DownloadPlaybackHTTPFixture(files: [
-            "/saved.html": Data("<title>\(savedTitle)</title><h1>\(savedTitle)</h1>".utf8),
+            "/saved.html": Data("""
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>\(savedTitle)</title><h1>\(savedTitle)</h1>
+                <a href="/original.html">Visit original page</a>
+                """.utf8),
             "/original.html": Data("""
+                <meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>\(originalTitle)</title><h1>\(originalTitle)</h1>
-                <input aria-label="Original note" onkeydown="if(event.key==='Enter'){this.blur();return false}">
+                <button onclick="document.getElementById('note').hidden=false">Show note</button>
+                <p id="note" hidden>\(state)</p>
                 """.utf8)
         ])
         let root = try await server.start(); defer { server.stop() }
@@ -1465,7 +1482,7 @@ final class HomeToolbarUITests: XCTestCase {
             "-soulo_primary_browser_window_id", UUID().uuidString,
             "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO", "-privacy_https_upgrade_enabled", "NO",
             "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-show_top_tab_bar", "YES",
-            "-browser_toolbar_actions", "(home,bookmark,library,tabs)"]
+            "-browser_toolbar_actions", "(\(leadingTool),bookmark,library,tabs)"]
         if createBlank { app.launchArguments += ["-home_toolbar_actions", "(newTab)"] }
         app.launch(); defer { app.terminate() }
         var route = URLComponents(); route.scheme = "soulo"; route.host = "open"
@@ -1478,30 +1495,16 @@ final class HomeToolbarUITests: XCTestCase {
             XCTAssertTrue(bookmark.waitForExistence(timeout: 5))
             bookmark.tap()
         }
-        app.buttons["Edit Address or Search"].firstMatch.tap()
-        let address = app.textFields["addressEditor.query"].firstMatch
-        XCTAssertTrue(address.waitForExistence(timeout: 5))
-        app.buttons["addressEditor.clearQuery"].tap()
-        address.tap(); address.typeText(root.appendingPathComponent("original.html").absoluteString + "\n")
-        let note = app.webViews.textFields["Original note"].firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 15), app.debugDescription)
-        // Finish typing before sending the page's blur-on-Enter action, then
-        // verify that the keyboard no longer covers the bottom toolbar.
-        note.tap(); note.typeText(state)
-        let returnKey = app.keyboards.buttons["Return"]
-        guard returnKey.waitForExistence(timeout: 3) else {
-            XCTFail("The page input must have its return key available")
-            return
-        }
-        returnKey.tap()
-        guard app.keyboards.firstMatch.waitForNonExistence(timeout: 5) else {
-            XCTFail("Finish page input before tapping browser toolbar controls")
-            return
-        }
+        app.webViews.links["Visit original page"].firstMatch.tap()
+        let originalPage = app.webViews.staticTexts[originalTitle]
+        XCTAssertTrue(originalPage.waitForExistence(timeout: 15), app.debugDescription)
+        app.webViews.buttons["Show note"].firstMatch.tap()
+        let note = app.webViews.staticTexts[state]
+        XCTAssertTrue(note.waitForExistence(timeout: 5), app.debugDescription)
         // Restored simulator sessions can contain earlier tabs. Measure from the
         // occupied original document rather than assuming a single-tab session.
         let initialCount = try XCTUnwrap(Int(tabs.label.split(separator: " ").first.map(String.init) ?? ""))
-        let expectedCount = initialCount + 1
+        let expectedCount = initialCount + (reusesOriginal ? 0 : 1)
         if createBlank {
             app.buttons["Home Screen"].firstMatch.tap()
             let newTab = app.buttons["home.toolbar.0"]
@@ -1514,8 +1517,12 @@ final class HomeToolbarUITests: XCTestCase {
             XCTAssertEqual(tabs.label, "\(expectedCount) Tabs")
         }
         if returnHome {
-            tabs.tap()
-            app.buttons["tabs.browser_home"].tap()
+            if createBlank {
+                tabs.tap()
+                app.buttons["tabs.browser_home"].tap()
+            } else {
+                app.buttons["browser.action.home"].tap()
+            }
             XCTAssertTrue(app.buttons["home.menu"].waitForExistence(timeout: 5))
             app.buttons["home.menu"].tap()
             let favorites = app.buttons["My Favorites"].firstMatch
@@ -1523,26 +1530,38 @@ final class HomeToolbarUITests: XCTestCase {
             favorites.tap()
         } else {
             app.buttons["Library"].firstMatch.tap()
-            let history = app.buttons["library.section.history"]
-            guard history.waitForExistence(timeout: 5) else {
-                XCTFail("Opening Library must reveal its History section: \(app.debugDescription)")
-                return
+            if section == "history" {
+                let history = app.buttons["library.section.history"]
+                XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
+                history.tap()
             }
-            history.tap()
         }
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", savedTitle)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
-        row.tap()
+        if openInNewTab {
+            row.press(forDuration: 0.65)
+            XCTAssertTrue(app.buttons["New Private Tab"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+            app.buttons["Open in New Tab"].firstMatch.tap()
+        } else {
+            row.tap()
+        }
         XCTAssertTrue(app.webViews.staticTexts[savedTitle].waitForExistence(timeout: 15), app.debugDescription)
         // Clean only the bookmark created by this fixture, including on the pre-fix failure.
         if section == "bookmarks", app.buttons["bookmark.fill"].exists { app.buttons["Bookmarks"].firstMatch.tap() }
-        XCTAssertEqual(tabs.label, "\(expectedCount) Tabs", "A library selection must preserve the occupied tab and reuse an explicit blank tab")
+        XCTAssertEqual(tabs.label, "\(expectedCount) Tabs")
         guard tabs.label == "\(expectedCount) Tabs" else { return }
+        if reusesOriginal {
+            let back = app.buttons["Back"].firstMatch
+            XCTAssertTrue(back.waitForExistence(timeout: 5), app.debugDescription)
+            back.tap()
+            XCTAssertTrue(app.webViews.staticTexts[originalTitle].waitForExistence(timeout: 10), app.debugDescription)
+            return
+        }
         let original = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", originalTitle + ", tab ")).firstMatch
         XCTAssertTrue(original.waitForExistence(timeout: 5), app.debugDescription)
+        if openInNewTab { return }
         original.tap()
-        XCTAssertTrue(note.waitForExistence(timeout: 10))
-        XCTAssertEqual(note.value as? String, state, "The original document must retain its live form state")
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "The previous tab should retain its live page state")
         app.buttons["Edit Address or Search"].firstMatch.tap()
         let pageURL = app.textFields["addressEditor.pageURL"]
         XCTAssertTrue(pageURL.waitForExistence(timeout: 5))

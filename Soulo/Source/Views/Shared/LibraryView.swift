@@ -58,6 +58,7 @@ struct LibraryView: View {
     @Environment(\.managedObjectContext) private var modelContext
     @EnvironmentObject private var tabManager: TabManager
     @ObservedObject var searchVM: SearchViewModel
+    private let bookmarkOpenTarget: BookmarkOpenTarget
     private let onClose: (() -> Void)?
     @AppStorage(LibrarySection.orderKey) private var sectionOrder = ""
     @State private var selectedSection: LibrarySection
@@ -72,9 +73,11 @@ struct LibraryView: View {
     init(
         destination: LibraryDestination = .bookmarks,
         searchVM: SearchViewModel,
+        bookmarkOpenTarget: BookmarkOpenTarget = .currentTab,
         onClose: (() -> Void)? = nil
     ) {
         self.searchVM = searchVM
+        self.bookmarkOpenTarget = bookmarkOpenTarget
         self.onClose = onClose
         _selectedSection = State(initialValue: destination.section)
         let saved = UserDefaults.standard.string(forKey: LibrarySection.orderKey) ?? ""
@@ -135,9 +138,10 @@ struct LibraryView: View {
             let onClose = closeForDownloadSource
             LibraryPager(selectedSection: $selectedSection, progress: $pageProgress,
                          bottomClearance: sectionSwitcherHeight, sections: sections) {
-                [searchVM, onOpen, onOpenVideoSource, onClose, showsPlayback = $showsPlaybackHistory] section in
+                [searchVM, onOpen, onOpenVideoSource, onClose, bookmarkOpenTarget, showsPlayback = $showsPlaybackHistory] section in
                 LegacyLibraryPage(section: section, searchVM: searchVM, onOpen: onOpen,
-                                  onOpenVideoSource: onOpenVideoSource, onClose: onClose, showsPlayback: showsPlayback)
+                                  onOpenVideoSource: onOpenVideoSource, onClose: onClose,
+                                  bookmarkOpenTarget: bookmarkOpenTarget, showsPlayback: showsPlayback)
             }
         }
     }
@@ -145,7 +149,9 @@ struct LibraryView: View {
     @ViewBuilder
     private func page(_ section: LibrarySection) -> some View {
         switch section {
-        case .bookmarks: BookmarksContentView(searchVM: searchVM, onOpen: openSelection, embeddedInLibrary: true)
+        case .bookmarks:
+            BookmarksContentView(searchVM: searchVM, openTarget: bookmarkOpenTarget,
+                                 onClose: closeForDownloadSource, embeddedInLibrary: true)
         case .history:
             LibraryHistoryContentView(searchVM: searchVM, onOpen: openSelection, onOpenVideoSource: openVideoSource,
                                       embeddedInLibrary: true, showsPlayback: $showsPlaybackHistory)
@@ -275,11 +281,12 @@ private struct LegacyLibraryPage: View {
     let onOpen: (String) -> Void
     let onOpenVideoSource: (WebVideoHistoryEntry) -> Void
     let onClose: () -> Void
+    let bookmarkOpenTarget: BookmarkOpenTarget
     let showsPlayback: Binding<Bool>
 
     @ViewBuilder var body: some View {
         switch section {
-        case .bookmarks: BookmarksContentView(searchVM: searchVM, onOpen: onOpen)
+        case .bookmarks: BookmarksContentView(searchVM: searchVM, openTarget: bookmarkOpenTarget, onClose: onClose)
         case .history:
             LibraryHistoryContentView(searchVM: searchVM, onOpen: onOpen, onOpenVideoSource: onOpenVideoSource,
                                       showsPlayback: showsPlayback)

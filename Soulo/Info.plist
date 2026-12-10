@@ -35,7 +35,14 @@
 				<string>public.image</string>
 				<string>public.movie</string>
 				<string>org.matroska.mkv</string>
+				<string>org.webmproject.webm</string>
+				<string>com.adobe.flash.video</string>
+				<string>com.microsoft.windows-media-wmv</string>
+				<string>com.real.realmedia-vbr</string>
 				<string>public.audio</string>
+				<string>org.xiph.flac</string>
+				<string>org.xiph.ogg-audio</string>
+				<string>com.dkluge.soulo.extra-audio</string>
 				<string>org.bittorrent.torrent</string>
 				<string>public.zip-archive</string>
 				<string>com.dkluge.soulo.ebook</string>
@@ -52,6 +59,8 @@
 				<string>com.rarlab.rar-archive</string>
 				<string>org.7-zip.7-zip-archive</string>
 				<string>com.amazon.mobi8-ebook</string>
+				<string>com.apple.webarchive</string>
+				<string>public.m3u-playlist</string>
 			</array>
 		</dict>
 	</array>
@@ -211,6 +220,29 @@
 				</array>
 				<key>public.mime-type</key>
 				<string>application/x-bittorrent</string>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.audio</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Audio File</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.dkluge.soulo.extra-audio</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mka</string>
+					<string>ape</string>
+					<string>wv</string>
+					<string>dts</string>
+					<string>amr</string>
+					<string>dsf</string>
+					<string>dff</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>

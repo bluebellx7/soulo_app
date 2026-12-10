@@ -1,3 +1,1 @@
-Selaa sivua esikatselussa painamalla verkkolinkkiä pitkään. Jos laajennuksella on asetussivu, voit avata sen asennettujen laajennusten luettelosta.
-
-Vaihda välilehteä pyyhkäisemällä alatyökaluriviä ja saat tuntopalautteen. Esikatsele uusia appikuvakkeita ennen käyttöönottoa. Asetuksissa liikkuminen on sujuvampaa ja palautteen lähettäminen helpompaa.
+Tavalliset ja yksityiset välilehdet ovat nyt eri ryhmissä. Tavalliset välilehdet pysyvät auki, kun avaat kirjanmerkin yksityisellä välilehdellä.

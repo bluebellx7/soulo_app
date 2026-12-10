@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld निवडले";
 "dock_player" = "स्क्रीनच्या काठावर लपवा";
 "expand_player" = "प्लेअरचा विस्तार करा";
+"media_mini_enlarge" = "व्हिडिओ विंडो मोठी करा";
+"media_mini_shrink" = "व्हिडिओ विंडो लहान करा";
 "play" = "खेळा";
 "pause" = "विराम द्या";
 "close" = "बंद करा";

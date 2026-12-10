@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "બ્રાઉઝિંગ";
 "privacy_section_data" = "ડેટા મેનેજમેન્ટ";
 "privacy_incognito" = "ખાનગી બ્રાઉઝિંગ";
-"privacy_incognito_desc" = "હાલનો ઇતિહાસ, બુકમાર્ક્સ અને ટેબ સ્વિચર ઉપલબ્ધ રહે છે. નવી શોધો, પૃષ્ઠ મુલાકાતો, પ્લેટફોર્મ વપરાશ અને જીવંત પ્રવૃત્તિઓ રેકોર્ડ કરવામાં આવતી નથી. કૂકીઝ અને કેશ અસ્થાયી સંગ્રહનો ઉપયોગ કરે છે; જ્યારે તમે છોડો છો ત્યારે ખાનગી ટેબ્સ નાશ પામે છે, જ્યારે સ્પષ્ટ રીતે સાચવેલા બુકમાર્ક્સ, ડાઉનલોડ્સ અને કેપ્ચર બાકી રહે છે.";
+"privacy_incognito_desc" = "હાલનો ઇતિહાસ, બુકમાર્ક્સ અને ટેબ સ્વિચર ઉપલબ્ધ રહે છે. નવી શોધો, પૃષ્ઠ મુલાકાતો, પ્લેટફોર્મ વપરાશ અને જીવંત પ્રવૃત્તિઓ રેકોર્ડ કરવામાં આવતી નથી. કૂકીઝ અને કેશ અસ્થાયી સંગ્રહનો ઉપયોગ કરે છે. સ્પષ્ટ રીતે સાચવેલા બુકમાર્ક્સ, ડાઉનલોડ્સ અને કેપ્ચર બાકી રહે છે.";
 "privacy_https_upgrade" = "HTTP ને HTTPS માં અપગ્રેડ કરો";
 "privacy_https_upgrade_desc" = "HTTP સાઇટ લોડ કરતા પહેલા સુરક્ષિત HTTPS અજમાવી જુઓ";
 "privacy_strip_tracking" = "ટ્રેકિંગ પરિમાણો દૂર કરો";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "વેબપેજ PDF નિકાસ";
 "web_capture_pdf_limited" = "પેજ PDF મર્યાદાથી મોટું હોવાથી ફક્ત પહેલો ભાગ નિકાસ થયો.";
 "web_translate" = "પૃષ્ઠનો અનુવાદ કરો";
+"web_translate_image_text" = "છબીઓમાંનું લખાણ અનુવાદિત કરો";
+"web_translate_region" = "વર્તુળ દોરીને અનુવાદ";
+"web_translate_region_hint" = "અનુવાદ કરવા માટે લખાણની આસપાસ વર્તુળ દોરો";
+"web_translate_region_source" = "મૂળ ભાષા";
+"web_translate_region_shortcut_pin" = "વેબપેજ પર પિન કરો";
+"web_translate_region_shortcut_hide" = "અનુવાદ બટન છુપાવો";
 "web_translate_target" = "માં અનુવાદ કરો";
 "web_translate_target_desc" = "Soulo પૃષ્ઠની ભાષા આપમેળે શોધે છે.";
 "web_translate_system" = "ઉપકરણ પર અનુવાદ";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "કોઈ વિડિયો ચલાવ્યો નથી";
 "web_video_history_open_original" = "મૂળ પેજ ખોલો";
 "web_video_history_record_inline" = "પૂર્ણ સ્ક્રીન વિના પ્લેબૅક નોંધો";
+
+"fullscreen_handle_gesture" = "પૂર્ણસ્ક્રીન હૅન્ડલ";
+"fullscreen_handle_swipe_up" = "નીચેથી ઉપર સ્વાઇપ કરો";
+"fullscreen_handle_swipe_down" = "ઉપરથી નીચે સ્વાઇપ કરો";
+"fullscreen_exit_hint_top" = "મેનૂ માટે ટૅપ કરો, બહાર નીકળવા નીચે સ્વાઇપ કરો";
+"web_translate_google_images_hint" = "વેબપેજની છબીઓમાંનું લખાણ Apple વડે અનુવાદિત થાય છે.";

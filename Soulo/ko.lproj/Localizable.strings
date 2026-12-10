@@ -783,6 +783,12 @@
 "web_capture_pdf" = "웹페이지 PDF 내보내기";
 "web_capture_pdf_limited" = "페이지가 PDF 한도를 초과하여 앞부분만 내보냈습니다.";
 "web_translate" = "페이지 번역";
+"web_translate_image_text" = "이미지 속 텍스트 번역";
+"web_translate_region" = "둘러싸서 번역";
+"web_translate_region_hint" = "번역할 텍스트에 원을 그리세요";
+"web_translate_region_source" = "원문 언어";
+"web_translate_region_shortcut_pin" = "웹페이지에 고정";
+"web_translate_region_shortcut_hide" = "번역 버튼 숨기기";
 "web_translate_target" = "번역 대상";
 "web_translate_target_desc" = "Soulo은 페이지 언어를 자동으로 감지합니다.";
 "web_translate_system" = "기기 내 번역";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "재생한 동영상이 없습니다";
 "web_video_history_open_original" = "원본 페이지 열기";
 "web_video_history_record_inline" = "웹페이지 내 비전체 화면 재생 기록";
+
+"fullscreen_handle_gesture" = "전체 화면 핸들";
+"fullscreen_handle_swipe_up" = "아래에서 위로 쓸어올리기";
+"fullscreen_handle_swipe_down" = "위에서 아래로 쓸어내리기";
+"fullscreen_exit_hint_top" = "탭하여 메뉴 열기, 아래로 쓸어내려 종료";
+"web_translate_google_images_hint" = "웹페이지 이미지 속 텍스트는 Apple로 번역합니다.";

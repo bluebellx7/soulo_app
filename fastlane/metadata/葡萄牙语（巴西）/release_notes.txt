@@ -1,3 +1,1 @@
-Toque e segure um link para navegar na prévia. Se uma extensão tiver uma página de configurações, você poderá abri-la na lista de extensões instaladas.
-
-Deslize na barra de ferramentas inferior para trocar de aba com resposta tátil. Veja os novos ícones do app antes de aplicá-los. A navegação nos ajustes ficou mais fluida, e enviar comentários ficou mais simples.
+As abas comuns e privadas agora ficam em grupos separados. As abas comuns permanecem abertas quando você abre um favorito em uma aba privada.

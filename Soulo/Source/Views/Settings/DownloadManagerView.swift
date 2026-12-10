@@ -45,6 +45,7 @@ struct DownloadManagerContentView: View {
     @State private var previewItem: BrowserDownloadItem?
     @State private var videoPreviewItem: BrowserDownloadItem?
     @State private var extensionPackage: BrowserDownloadItem?
+    @State private var scriptPackage: BrowserExtensionInstallCandidate?
     @State private var extensionInstallNotice: String?
     @State private var photoSaveNotice: String?
     @State private var playingDownload: BrowserDownloadItem?
@@ -60,6 +61,7 @@ struct DownloadManagerContentView: View {
     @State private var pendingSourcePage: URL?
     @State private var fileSizes: [UUID: Int64] = [:]
     @State private var fileKinds: [UUID: FilePresentation.Kind] = [:]
+    @State private var scriptDownloads: Set<UUID> = []
     @State private var search = ""
     @State private var status: DownloadStatusFilter = .all
     @State private var kind: LibraryFileFilter = .all
@@ -80,10 +82,13 @@ struct DownloadManagerContentView: View {
     private struct SizeRequest: Equatable, Sendable {
         let id: UUID
         let url: URL
+        let sourceURL: URL?
     }
     private var sizeRequests: [SizeRequest] {
         guard libraryPageIsActive else { return [] }
-        return records.filter { $0.status == .finished }.map { SizeRequest(id: $0.id, url: $0.localURL) }
+        return records.filter { $0.status == .finished }.map {
+            SizeRequest(id: $0.id, url: $0.localURL, sourceURL: URL(string: $0.sourceURLString))
+        }
     }
     private var preparingEpisodes: [WebEpisodeDownloadJob] {
         guard sourceHost == nil else { return [] }
@@ -139,8 +144,11 @@ struct DownloadManagerContentView: View {
                 }
                 Section {
                     ForEach(visibleDownloads) { item in
-                        if item.transport == .torrent { TorrentDownloadRow(item: item) }
-                        else { downloadRow(item) }
+                        Group {
+                            if item.transport == .torrent { TorrentDownloadRow(item: item) }
+                            else { downloadRow(item) }
+                        }
+                        .contextMenu { downloadContextMenu(item) }
                     }
                     .onDelete(perform: deleteDownloads)
                 }
@@ -209,6 +217,12 @@ struct DownloadManagerContentView: View {
                 extensionInstallNotice = AppAccessibility.formatted("extension_installed_success_desc", record.name)
             }
         }
+        .sheet(item: $scriptPackage) { candidate in
+            BrowserPackageInstallView(candidate: candidate) { message in
+                scriptPackage = nil
+                extensionInstallNotice = message
+            }
+        }
         .statusNotice($extensionInstallNotice, identifier: "downloads.extension-installed")
         .fullScreenCover(item: $videoPreviewItem) { item in
             LibraryVideoPreview { DownloadContentPreview(item: item) }
@@ -250,16 +264,20 @@ struct DownloadManagerContentView: View {
             let work = Task.detached(priority: .utility) {
                 var sizes: [UUID: Int64] = [:]
                 var kinds: [UUID: FilePresentation.Kind] = [:]
+                var scripts: Set<UUID> = []
                 for request in requests {
                     guard !Task.isCancelled else { break }
                     if let size = FileStorageSize.bytes(at: request.url) { sizes[request.id] = size }
                     kinds[request.id] = FilePresentation.inspect(request.url).kind
+                    if BrowserExtensionInstallCandidate.userScript(fileURL: request.url, sourceURL: request.sourceURL) != nil {
+                        scripts.insert(request.id)
+                    }
                 }
-                return (sizes, kinds)
+                return (sizes, kinds, scripts)
             }
             let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled else { return }
-            fileSizes = result.0; fileKinds = result.1
+            fileSizes = result.0; fileKinds = result.1; scriptDownloads = result.2
         }
     }
 
@@ -295,26 +313,46 @@ struct DownloadManagerContentView: View {
             }.tint(.red)
         }
         .background(LibrarySwipeActionsRegion())
-        .contextMenu {
-            if item.status == .finished, FilePresentation.kind(forFileExtension: item.localURL.pathExtension) == .image {
-                LibrarySaveImageToPhotosButton(url: item.localURL, notice: $photoSaveNotice, error: $fileError)
-            }
-            if item.status == .finished, OfflineVideoConversionService.supports(item.localURL) {
-                Button { exportMP4(item) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
-                    .disabled(videoExports.isExporting(item.localURL))
-            }
-            if item.status == .finished,
-               item.localURL.pathExtension.lowercased() == OfflineHLSReference.fileExtension {
-                Button { exportHLS(item) } label: {
-                    Label(LanguageManager.shared.localizedString("save") + " HLS", systemImage: "square.and.arrow.down")
-                }
-            }
-        }
         .listRowBackground(
             item.id == highlightedItemID
                 ? Color.themePrimary.opacity(0.12)
                 : Color(uiColor: .secondarySystemGroupedBackground)
         )
+    }
+
+    @ViewBuilder
+    private func downloadContextMenu(_ item: BrowserDownloadItem) -> some View {
+        if canPreview(item) {
+            if scriptDownloads.contains(item.id) {
+                Button {
+                    scriptPackage = BrowserExtensionInstallCandidate.userScript(fileURL: item.localURL,
+                        sourceURL: URL(string: item.sourceURLString))
+                } label: { ToolMenuLabel(key: "install", symbol: "arrow.down.app") }
+                .accessibilityIdentifier("downloads.install-userscript")
+            }
+            if FilePresentation.kind(forFileExtension: item.localURL.pathExtension) == .image {
+                LibrarySaveImageToPhotosButton(url: item.localURL, notice: $photoSaveNotice, error: $fileError)
+            }
+            if OfflineVideoConversionService.supports(item.localURL) {
+                Button { exportMP4(item) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
+                    .disabled(videoExports.isExporting(item.localURL))
+            }
+            if item.localURL.pathExtension.lowercased() == OfflineHLSReference.fileExtension {
+                Button { exportHLS(item) } label: {
+                    Label(LanguageManager.shared.localizedString("save") + " HLS", systemImage: "square.and.arrow.down")
+                }
+            }
+            if item.localURL.pathExtension.lowercased() != "movpkg" {
+                Button { shareItem = item } label: { ToolMenuLabel(key: "share", symbol: "square.and.arrow.up") }
+            }
+        }
+        if let page = item.failedSourcePageURL {
+            Button { openSourcePage(page) } label: { ToolMenuLabel(key: "web_video_history_open_original", symbol: "safari") }
+        }
+        Button(role: .destructive) { downloadManager.delete(item) } label: {
+            Label([.inProgress, .paused].contains(item.status) ? LanguageManager.shared.localizedString("cancel")
+                  : ToolText.text("remove_download_record"), systemImage: "trash")
+        }
     }
 
     private func downloadPrimaryRow(_ item: BrowserDownloadItem) -> some View {
@@ -421,11 +459,7 @@ struct DownloadManagerContentView: View {
 
             if let page = item.failedSourcePageURL {
                 Button {
-                    guard pendingSourcePage == nil else { return }
-                    // Leave the current presentation before changing the active tab.
-                    pendingSourcePage = page
-                    if let onCloseForSourcePage { onCloseForSourcePage() }
-                    else { dismiss() }
+                    openSourcePage(page)
                 } label: {
                     Image(systemName: "safari")
                         .frame(minWidth: 44, minHeight: 44)
@@ -437,6 +471,13 @@ struct DownloadManagerContentView: View {
                 .accessibilityIdentifier("downloads.open-original.\(item.id)")
             }
         }
+    }
+
+    private func openSourcePage(_ page: URL) {
+        guard pendingSourcePage == nil else { return }
+        pendingSourcePage = page
+        if let onCloseForSourcePage { onCloseForSourcePage() }
+        else { dismiss() }
     }
 
     private func exportMP4(_ item: BrowserDownloadItem) {
@@ -922,29 +963,57 @@ struct DownloadQuickLookPreview: UIViewControllerRepresentable {
     }
 }
 
-struct IncomingDocument: Identifiable, Hashable {
+struct IncomingDocument: Identifiable {
     let id = UUID()
     let url: URL
+    let importTask: Task<LocalFile, Error>
+
+    init(url: URL) {
+        self.url = url
+        importTask = Task.detached(priority: .userInitiated) {
+            let copy = try ExternalDocumentImporter.copyToLibrary(url)
+            return LocalFile(url: copy, directory: false, info: FilePresentation.inspect(copy))
+        }
+    }
 }
 
 struct ExternalDocumentView: View {
-    let source: URL
-    @State private var localURL: URL?
+    let document: IncomingDocument
+    @Environment(\.dismiss) private var dismiss
+    @State private var file: LocalFile?
     @State private var error: String?
     var body: some View {
         Group {
-            if let localURL { LocalDocumentContent(url: localURL) }
-            else if let error { CompatibleUnavailableView(ToolText.text("reading_failed"), systemImage: "doc", description: Text(error)) }
-            else { ProgressView() }
+            if let file, file.info.fileExtension == "torrent" {
+                NewDownloadTaskView(initialURL: file.url)
+            } else {
+                NavigationStack {
+                    Group {
+                        if let file {
+                            if file.info.kind == .pdf { DownloadQuickLookPreview(url: file.url) }
+                            else if file.info.kind == .image { LocalImagePreview(url: file.url) }
+                            else { LocalDocumentContent(url: file.url) }
+                        } else if let error {
+                            CompatibleUnavailableView(ToolText.text("reading_failed"), systemImage: "doc", description: Text(error))
+                        } else { ProgressView() }
+                    }
+                    .navigationTitle((file?.url ?? document.url).lastPathComponent)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(ToolText.text("done")) { dismiss() }
+                                .accessibilityIdentifier("external.document.close")
+                        }
+                    }
+                }
+            }
         }
-        .task(id: source) {
+        .task(id: document.id) {
             do {
-                let imported = try await Task.detached(priority: .userInitiated) {
-                    try ExternalDocumentImporter.copyToLibrary(source)
-                }.value
+                let imported = try await document.importTask.value
                 guard !Task.isCancelled else { return }
-                localURL = imported
-            } catch { self.error = error.localizedDescription }
+                file = imported
+            } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
     }
 }

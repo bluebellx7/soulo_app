@@ -20,7 +20,7 @@ Behoud je plek met meerdere tabbladen, spraakgestuurd zoeken, zoekgeschiedenis e
 • Archieven: pak ZIP, RAR en 7z uit. Maak ZIP- en 7z-archieven met optionele wachtwoordbeveiliging.
 • Lezen: TXT, PDF, EPUB en ondersteunde DRM-vrije MOBI-, AZW- en AZW3-boeken. Pas lettertype, grootte, regelafstand en achtergrond aan. Boeken met aanpasbare opmaak bieden vereenvoudigde/traditionele Chinese weergave. De leesmodus haalt artikelen uit webpagina's en laat je op de volgende pagina verder lezen.
 • Scripts en extensies: importeer, bewerk en gebruik JavaScript-gebruikersscripts. Compatibele WebExtensions vereisen iOS 18.4 of nieuwer; de ondersteuning verschilt per extensie.
-• Webtools: vertaling, zoeken op pagina, schermafbeeldingen van hele pagina's, tekstherkenning in afbeeldingen, desktop-/mobiele modus, eigen useragent en sitecertificaten.
+• Webtools: vertaal pagina’s, tekst in afbeeldingen of een gebied dat je omcirkelt. Zoek op pagina, maak volledige schermafbeeldingen, gebruik OCR, kies desktop of mobiel, stel een useragent in en bekijk certificaten.
 • Bladwijzers: mappen en import/export van HTML-bladwijzers voor Chrome, Edge en andere browsers. Maak pagina-QR-codes met het sitepictogram om te delen, bewaren of kopiëren.
 • Personaliseren: achtergronden, werkbalk en snelle taken via het app-pictogram. Open functies met widgets, Opdrachten en URL-schema's. Synchroniseer instellingen desgewenst via iCloud. Aparte achtergronden voor licht en donker, met een schakelaar voor de afbeeldingslaag.
 

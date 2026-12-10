@@ -21,6 +21,7 @@ struct LocalFile: Identifiable, Hashable {
     let info: FilePresentation
     var modifiedAt: Date = .distantPast
     var coverURL: URL?
+    var isUserScript = false
 }
 struct LibraryFilesView: View {
     @Environment(\.libraryPageIsActive) private var libraryPageIsActive
@@ -48,6 +49,7 @@ struct LibraryFilesView: View {
     @State private var webArchivePreview: LocalFile?
     @State private var videoPreview: LocalFile?
     @State private var extensionPackage: LocalFile?
+    @State private var scriptPackage: BrowserExtensionInstallCandidate?
     @State private var extensionInstallNotice: String?
     @State private var photoSaveNotice: String?
     @State private var openedDirectory: LocalFile?
@@ -220,6 +222,12 @@ struct LibraryFilesView: View {
                 reload()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: ExternalDocumentImporter.didImport).receive(on: RunLoop.main)) { notification in
+            if libraryPageIsActive, let output = notification.object as? URL,
+               output.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path {
+                reload()
+            }
+        }
         .onCompatibleChange(of: libraryPageIsActive) { _, active in
             if active { reload() } else { reloadTask?.cancel() }
         }
@@ -309,6 +317,12 @@ struct LibraryFilesView: View {
         .sheet(item: $extensionPackage) { file in
             LocalWebExtensionInstallView(url: file.url) { record in
                 extensionInstallNotice = AppAccessibility.formatted("extension_installed_success_desc", record.name)
+            }
+        }
+        .sheet(item: $scriptPackage) { candidate in
+            BrowserPackageInstallView(candidate: candidate) { message in
+                scriptPackage = nil
+                extensionInstallNotice = message
             }
         }
         .statusNotice($extensionInstallNotice, identifier: "files.extension-installed")
@@ -442,6 +456,7 @@ struct LibraryFilesView: View {
                     .modifier(LibraryFileDragModifier(url: file.url, enabled: !file.directory && !isSelecting && !busy
                         && !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased())))
                     .contextMenu {
+                        if file.isUserScript { installScriptAction(file) }
                         if OfflineVideoConversionService.supports(file.url) {
                             Button { exportMP4(file) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
                                 .disabled(videoExports.isExporting(file.url))
@@ -542,6 +557,7 @@ struct LibraryFilesView: View {
                             .modifier(LibraryFileDragModifier(url: file.url, enabled: !file.directory && !isSelecting && !busy
                                 && !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased())))
                             .contextMenu {
+                                if file.isUserScript { installScriptAction(file) }
                                 if OfflineVideoConversionService.supports(file.url) {
                                     Button { exportMP4(file) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
                                         .disabled(videoExports.isExporting(file.url))
@@ -812,7 +828,8 @@ struct LibraryFilesView: View {
                             return LocalFile(url: url,
                                 directory: values.isDirectory == true && presentation.kind == .folder,
                                 info: presentation, modifiedAt: values.contentModificationDate ?? .distantPast,
-                                coverURL: covers[url.standardizedFileURL])
+                                coverURL: covers[url.standardizedFileURL],
+                                isUserScript: values.isDirectory != true && BrowserExtensionInstallCandidate.userScript(fileURL: url) != nil)
                         }.sorted { $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending }
                 }.value
                 guard !Task.isCancelled else { return }
@@ -821,6 +838,18 @@ struct LibraryFilesView: View {
             } catch { if !Task.isCancelled { hasLoaded = true; self.error = error.localizedDescription } }
         }
     }
+
+    private func installScriptAction(_ file: LocalFile) -> some View {
+        Button {
+            let download = DownloadManagerService.shared.downloads.first { $0.localURL == file.url && $0.status == .finished }
+            scriptPackage = BrowserExtensionInstallCandidate.userScript(
+                fileURL: file.url, sourceURL: download.flatMap { URL(string: $0.sourceURLString) })
+        } label: {
+            ToolMenuLabel(key: "install", symbol: "arrow.down.app")
+        }
+        .accessibilityIdentifier("files.install-userscript")
+    }
+
     private func open(_ file: LocalFile) {
         if isSelecting {
             if !selected.insert(file.id).inserted { selected.remove(file.id) }
@@ -984,6 +1013,7 @@ struct ArchiveBrowserView: View {
     @State private var password = ""
     @State private var destination: URL?
     @State private var entries: [ArchiveEntryInfo] = []
+    @State private var entryPreview: ArchiveEntryPreview?
     @State private var error: String?
     @State private var busy = false
     @State private var operation = FileOperationProgress()
@@ -997,15 +1027,22 @@ struct ArchiveBrowserView: View {
             }
             Section(ToolText.text("contents")) {
                 ForEach(entries) { entry in
-                    Label {
-                        VStack(alignment: .leading) {
-                            Text(entry.path)
-                            Text(ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file)).font(
-                                .caption
-                            ).foregroundStyle(.secondary)
+                    if entry.directory {
+                        entryLabel(entry)
+                    } else {
+                        Button { open(entry) } label: {
+                            HStack {
+                                entryLabel(entry)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.forward")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .foregroundStyle(.primary)
+                            .contentShape(Rectangle())
                         }
-                    } icon: {
-                        Image(systemName: entry.directory ? "folder" : "doc")
+                        .disabled(busy)
+                        .accessibilityIdentifier("archive.entry." + entry.path)
                     }
                 }
             }
@@ -1034,6 +1071,7 @@ struct ArchiveBrowserView: View {
                 Text(ToolText.text("extract_hint")).font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle(url.lastPathComponent).navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $entryPreview) { ArchiveEntryPreviewSheet(preview: $0) }
             .onDisappear { if busy { operation.progress.cancel() } }
             .overlay { if busy { FileOperationOverlay(operation: operation) } }
             .navigationBarBackButtonHidden(busy)
@@ -1041,6 +1079,41 @@ struct ArchiveBrowserView: View {
             .task { if entries.isEmpty { list() } }
 
     }
+
+    private func entryLabel(_ entry: ArchiveEntryInfo) -> some View {
+        Label {
+            VStack(alignment: .leading) {
+                Text(entry.path)
+                Text(ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: entry.directory ? "folder" : "doc")
+        }
+    }
+
+    private func open(_ entry: ArchiveEntryInfo) {
+        guard !busy else { return }
+        let archive = url
+        let pwd = password.isEmpty ? nil : password
+        let progress = FileOperationProgress()
+        operation = progress
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do {
+                let preview = try await Task.detached(priority: .userInitiated) {
+                    try ArchiveService.preview(entry, in: archive, password: pwd, operation: progress)
+                }.value
+                try progress.check()
+                entryPreview = preview
+            } catch {
+                if !progress.progress.isCancelled { self.error = error.localizedDescription }
+            }
+        }
+    }
+
     private func list() {
         guard !busy else { return }
         busy = true
@@ -1053,6 +1126,26 @@ struct ArchiveBrowserView: View {
             }
             busy = false
         }
+    }
+}
+
+private struct ArchiveEntryPreviewSheet: View {
+    let preview: ArchiveEntryPreview
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            DownloadQuickLookPreview(url: preview.url)
+                .navigationTitle(preview.url.lastPathComponent)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ToolText.text("done")) { dismiss() }
+                            .accessibilityIdentifier("archive.preview.done")
+                    }
+                }
+        }
+        .onDisappear { preview.removeTemporaryFiles() }
     }
 }
 

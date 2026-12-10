@@ -206,7 +206,7 @@ private struct SouloWindowRoot: View {
                     BrowserWebViewPool.shared.activate(isIncognito: isIncognito)
                 }
                 if tabManager.synchronizePrivacyMode() {
-                    searchVM.clearSearch()
+                    searchVM.clearSearch(keepBrowsing: true)
                     searchVM.clearSuggestions()
                     searchVM.showClipboardPrompt = false
                 }
@@ -221,7 +221,7 @@ private struct SouloWindowRoot: View {
                 if ["magnet", "ed2k", "thunder"].contains(url.scheme?.lowercased() ?? "") {
                     NotificationCenter.default.post(name: .createSouloDownload, object: url)
                 } else if url.isFileURL {
-                    NotificationCenter.default.post(name: .openSouloDocument, object: url)
+                    NotificationCenter.default.post(name: .openSouloDocument, object: url, userInfo: ["owner": searchVM])
                 } else if url.scheme?.lowercased() == "soulo" && url.host?.lowercased() == "action" {
                     let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
                         .first(where: { $0.name == "id" })?.value.flatMap(UUID.init(uuidString:))

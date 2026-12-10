@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld נבחר";
 "dock_player" = "הסתר בקצה המסך";
 "expand_player" = "הרחב את הנגן";
+"media_mini_enlarge" = "הגדלת חלון הווידאו";
+"media_mini_shrink" = "הקטנת חלון הווידאו";
 "play" = "שחק";
 "pause" = "השהה";
 "close" = "סגור";

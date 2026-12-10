@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld valittu";
 "dock_player" = "Piilota näytön reunaan";
 "expand_player" = "Laajenna soitinta";
+"media_mini_enlarge" = "Suurenna videoikkunaa";
+"media_mini_shrink" = "Pienennä videoikkunaa";
 "play" = "Pelaa";
 "pause" = "Tauko";
 "close" = "Sulje";

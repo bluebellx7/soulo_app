@@ -87,6 +87,8 @@
 "selected_files_count" = "|\n%ld ମନୋନୀତ |";
 "dock_player" = "|\nସ୍କ୍ରିନ୍ ଧାରରେ ଲୁଚାନ୍ତୁ |";
 "expand_player" = "|\nପ୍ଲେୟାର ବିସ୍ତାର କରନ୍ତୁ |";
+"media_mini_enlarge" = "ଭିଡିଓ ୱିଣ୍ଡୋ ବଡ଼ କରନ୍ତୁ";
+"media_mini_shrink" = "ଭିଡିଓ ୱିଣ୍ଡୋ ଛୋଟ କରନ୍ତୁ";
 "play" = "|\nଖେଳନ୍ତୁ |";
 "pause" = "ବିରାମ";
 "close" = "|\nବନ୍ଦ";

@@ -20,7 +20,7 @@ Mějte stránky na více kartách a používejte hlasové hledání, historii a 
 • Archivy: rozbalení ZIP, RAR a 7z; vytváření ZIP a 7z s volitelným heslem.
 • Čtení: TXT, PDF, EPUB a podporované MOBI, AZW a AZW3 bez DRM. Upravte písmo, velikost, řádkování a pozadí. Knihy s přizpůsobivým rozvržením umožňují zjednodušené či tradiční čínské zobrazení. Režim čtení získá text článku a umožní pokračovat na další stránce.
 • Skripty a rozšíření: importujte, upravujte a spouštějte uživatelské skripty JavaScript. Kompatibilní WebExtensions vyžadují iOS 18.4 nebo novější; podpora se liší podle rozšíření.
-• Webové nástroje: překlad, hledání na stránce, snímky celých stránek, rozpoznávání textu v obrázcích, počítačový/mobilní režim, vlastní user agent a certifikáty webů.
+• Webové nástroje: překládejte stránky, text na obrázcích nebo v zakroužkované oblasti. Hledání na stránce, snímky celých stránek, OCR, počítačový/mobilní režim, vlastní user agent a certifikáty.
 • Záložky: složky a import/export HTML záložek pro Chrome, Edge a další prohlížeče. Vytvářejte QR kódy stránek s ikonou webu, sdílejte, ukládejte a kopírujte je.
 • Přizpůsobení: tapety, nástrojová lišta a rychlé akce ikony aplikace. Přístup přes widgety, Zkratky a URL schémata. Volitelná synchronizace nastavení přes iCloud. Samostatná pozadí pro světlý a tmavý vzhled a přepínač vrstvy přes obrázek.
 

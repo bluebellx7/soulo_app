@@ -64,7 +64,8 @@ final class TabOverviewGroupPreferencesTests: XCTestCase {
         manager.toggleCollapsedOverviewGroup("host:secret.test")
         UserDefaults.standard.set(false, forKey: "is_incognito")
         XCTAssertTrue(manager.synchronizePrivacyMode())
-        XCTAssertTrue(manager.collapsedOverviewGroupIDs.isEmpty, "Private choices must not replace the older ordinary preferences")
+        XCTAssertEqual(manager.collapsedOverviewGroupIDs, ["host:example.com"],
+                       "Private choices must not replace the ordinary preferences")
     }
 
     func testNamesAndPinningRestoreWithoutChangingTabsOrOpeningWebViews() throws {
@@ -138,7 +139,10 @@ final class TabOverviewGroupPreferencesTests: XCTestCase {
         manager.saveToDisk()
         XCTAssertEqual(manager.overviewGroupNames["host:example.com"], "Private choice")
         XCTAssertEqual(UserDefaults.standard.data(forKey: key + ".overview_groups"), normalData)
-        XCTAssertNil(UserDefaults.standard.data(forKey: key), "Private tabs themselves must not be saved either")
+        let savedTabs = try XCTUnwrap(UserDefaults.standard.data(forKey: key))
+        let serialized = String(decoding: savedTabs, as: UTF8.self)
+        XCTAssertTrue(serialized.contains("ordinary"))
+        XCTAssertFalse(serialized.contains("secret.test"))
         let (_, privateRestart) = makeManager(restoring: key)
         XCTAssertTrue(privateRestart.overviewGroupNames.isEmpty)
         XCTAssertTrue(privateRestart.pinnedOverviewGroupIDs.isEmpty)

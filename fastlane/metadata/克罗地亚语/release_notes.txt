@@ -1,3 +1,1 @@
-Pritisnite i držite poveznicu da biste pregledavali stranicu u pretpregledu. Postavke proširenja koja ih imaju možete otvoriti iz popisa instaliranih proširenja.
-
-Prijeđite prstom preko donje alatne trake za promjenu kartica uz dodirnu povratnu informaciju. Pregledajte nove ikone aplikacije prije primjene. Kretanje kroz postavke je uglađenije, a slanje povratnih informacija lakše.
+Obične i privatne kartice sada su u zasebnim grupama. Otvaranje knjižne oznake u privatnoj kartici ostavlja obične kartice otvorenima.

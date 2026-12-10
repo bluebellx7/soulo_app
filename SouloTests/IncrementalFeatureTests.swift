@@ -331,7 +331,11 @@ final class IncrementalFeatureTests: XCTestCase {
         let video = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
         let session = MediaSession.shared, oldRate = session.rate
         session.stop(); session.setBackgrounded(false); session.setRate(1)
-        defer { session.setBackgrounded(false); session.stop(); session.setRate(oldRate) }
+        session.playerPages += 1
+        defer {
+            session.setBackgrounded(false); session.stop(); session.setRate(oldRate)
+            session.playerPages -= 1
+        }
         session.open(url: video, persistPosition: false)
         try await wait { session.hasVideo && session.player.currentTime().seconds > 0.2 }
         session.setBackgrounded(true)

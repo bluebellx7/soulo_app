@@ -146,12 +146,14 @@ import XCTest
     func testPrivateGroupClosureDoesNotRecordRecentlyClosedOrPersistPrivateTabs() throws {
         UserDefaults.standard.set(true, forKey: "is_incognito")
         let manager = makeManager()
+        let key = try XCTUnwrap(managers.first?.0)
+        let originalState = UserDefaults.standard.data(forKey: key)
         let closed = manager.createTab(url: URL(string: "https://private.example/sensitive"))
         manager.closeTabs(ids: [closed.id])
         manager.saveToDisk()
         XCTAssertTrue(manager.recentlyClosed.isEmpty)
         XCTAssertEqual(manager.tabs.count, 1)
-        XCTAssertNil(UserDefaults.standard.data(forKey: try XCTUnwrap(managers.first?.0)))
+        XCTAssertEqual(UserDefaults.standard.data(forKey: key), originalState)
     }
 
     func testGroupClosureKeepsTheExistingRecentlyClosedLimit() throws {

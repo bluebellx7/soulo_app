@@ -472,7 +472,8 @@ final class WebResourceDownloadService {
 
     /// Caller owns this original image file and must remove it after preview/sharing.
     func temporaryImageFile(
-        _ url: URL, pageURL: URL? = nil, webView: WKWebView? = nil, frame: WKFrameInfo? = nil
+        _ url: URL, pageURL: URL? = nil, webView: WKWebView? = nil, frame: WKFrameInfo? = nil,
+        requestTimeout: TimeInterval? = nil
     ) async throws -> URL {
         let temporaryURL: URL
         if ["data", "blob"].contains(url.scheme?.lowercased() ?? "") {
@@ -492,7 +493,7 @@ final class WebResourceDownloadService {
             temporaryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try data.write(to: temporaryURL, options: .atomic)
         } else {
-            (temporaryURL, _) = try await temporaryDownload(url, pageURL: pageURL, webView: webView)
+            (temporaryURL, _) = try await temporaryDownload(url, pageURL: pageURL, webView: webView, timeout: requestTimeout)
         }
         do {
             try Task.checkCancellation()
@@ -576,9 +577,11 @@ final class WebResourceDownloadService {
     private func temporaryDownload(
         _ url: URL,
         pageURL: URL?,
-        webView: WKWebView?
+        webView: WKWebView?,
+        timeout: TimeInterval? = nil
     ) async throws -> (URL, URLResponse) {
-        let request = await resourceRequest(url, pageURL: pageURL, webView: webView)
+        var request = await resourceRequest(url, pageURL: pageURL, webView: webView)
+        if let timeout { request.timeoutInterval = timeout }
 
         let (temporaryURL, response) = try await session.download(for: request)
         if let httpResponse = response as? HTTPURLResponse,

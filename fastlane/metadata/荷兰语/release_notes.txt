@@ -1,3 +1,1 @@
-Houd een weblink ingedrukt om in het voorbeeld te browsen. Heeft een extensie een instellingenpagina, dan kun je die openen vanuit de lijst met geïnstalleerde extensies.
-
-Veeg over de onderste werkbalk om met haptische feedback van tabblad te wisselen. Bekijk nieuwe appiconen voordat je ze toepast. Navigeren door de instellingen gaat vloeiender en feedback versturen is eenvoudiger.
+Gewone tabbladen en privétabbladen hebben nu aparte groepen. Je gewone tabbladen blijven open als je een bladwijzer opent in een privétabblad.

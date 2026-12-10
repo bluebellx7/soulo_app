@@ -363,18 +363,48 @@ enum WebPageEdgeRuntime {
 }
 
 enum WebPageFixedControlsRuntime {
+    static let controlOffsetsScript = #"""
+      const moved = new Map();
+
+      function savedOffset(element) {
+        const saved = moved.get(element);
+        if (!saved) return null;
+        if (element.style.getPropertyValue(saved.property) === saved.applied &&
+            element.style.getPropertyPriority(saved.property) === 'important') return saved;
+        moved.delete(element);
+        return null;
+      }
+
+      function restore(element, saved) {
+        if (element.style.getPropertyValue(saved.property) !== saved.applied ||
+            element.style.getPropertyPriority(saved.property) !== 'important') return;
+        if (saved.value) element.style.setProperty(saved.property, saved.value, saved.priority);
+        else element.style.removeProperty(saved.property);
+      }
+
+      function setOffset(element, property, value, shift, saved) {
+        if (shift === saved?.shift) return;
+        const original = saved || { property, value: element.style.getPropertyValue(property),
+          priority: element.style.getPropertyPriority(property) };
+        element.style.setProperty(property, value, 'important');
+        moved.set(element, { ...original, shift, applied: element.style.getPropertyValue(property) });
+      }
+
+      function setBottomOffset(element, cssBottom, shift, saved) {
+        setOffset(element, 'bottom', `${cssBottom - (saved?.shift || 0) + shift}px`, shift, saved);
+      }
+
+      function resetOffsets() {
+        for (const [element, saved] of moved) restore(element, saved);
+        moved.clear();
+      }
+    """#
+
     static let script = #"""
     (() => {
       if (window !== top || !/^https?:$/.test(location.protocol) || globalThis.__souloFixedControls) return;
-      const moved = new Map();
+      \#(controlOffsetsScript)
       let inset = 0, viewWidth = 0, timer = null, observer = null;
-
-      function restore(element, saved) {
-        if (element.style.getPropertyValue('bottom') !== saved.applied ||
-            element.style.getPropertyPriority('bottom') !== 'important') return;
-        if (saved.bottom) element.style.setProperty('bottom', saved.bottom, saved.priority);
-        else element.style.removeProperty('bottom');
-      }
 
       function layout() {
         timer = null;
@@ -407,12 +437,7 @@ enum WebPageFixedControlsRuntime {
         // Read every candidate before writing styles to avoid extra layouts.
         const updates = [];
         for (const element of candidates) {
-          let saved = moved.get(element);
-          if (saved && (element.style.getPropertyValue('bottom') !== saved.applied ||
-                        element.style.getPropertyPriority('bottom') !== 'important')) {
-            moved.delete(element);
-            saved = null;
-          }
+          const saved = savedOffset(element);
           if (!element.isConnected) {
             if (saved) restore(element, saved);
             moved.delete(element);
@@ -428,14 +453,8 @@ enum WebPageFixedControlsRuntime {
             rect.top < bottom && shift > 0 && shift <= clearance + 12;
           if (!anchored && saved) {
             updates.push(() => { restore(element, saved); moved.delete(element); });
-          } else if (anchored && saved?.shift !== shift) {
-            const original = saved || { bottom: element.style.getPropertyValue('bottom'),
-              priority: element.style.getPropertyPriority('bottom') };
-            const applied = `${cssBottom - (saved?.shift || 0) + shift}px`;
-            updates.push(() => {
-              element.style.setProperty('bottom', applied, 'important');
-              moved.set(element, { ...original, shift, applied: element.style.getPropertyValue('bottom') });
-            });
+          } else if (anchored) {
+            updates.push(() => setBottomOffset(element, cssBottom, shift, saved));
           }
         }
         updates.forEach(update => update());
@@ -457,8 +476,7 @@ enum WebPageFixedControlsRuntime {
         if (!inset) {
           clearTimeout(timer); timer = null;
           observer?.disconnect(); observer = null;
-          for (const [element, saved] of moved) restore(element, saved);
-          moved.clear();
+          resetOffsets();
           return;
         }
         schedule();
@@ -476,11 +494,45 @@ enum WebPageFixedControlsRuntime {
 
 enum WebPageViewportShellRuntime {
     static let handler = "souloViewportShell"
+    // Regression pages for fixed reader controls and viewport-sized video players:
+    // https://aquamanga.io/manga/nano-machine/chapter-332/
+    // https://www.douyin.com/video/7670376559123115750
+    // https://so.douyin.com/s?keyword=vitas&actv_aid=7670376559123115750
     static let script = #"""
     (() => {
       if (window !== top || !/^https?:$/.test(location.protocol)) return;
-      const selector = 'button,input,select,textarea,a[href],[role=button],[onclick]';
-      let inset = 0, width = 0, height = 0, timer = null, observer = null, observerTimeout = null;
+      \#(WebPageFixedControlsRuntime.controlOffsetsScript)
+      const seekSelector = 'input[type=range],[role=slider]:not([aria-orientation=vertical])';
+      const selector = 'button,input,select,textarea,a[href],[role=button],[role=slider],[onclick]';
+      const groupSelector = 'nav,footer,dialog,[role=navigation],[role=toolbar],[role=tablist],[role=menu]';
+      const mediaFrameURLs = new Set();
+      let inset = 0, width = 0, height = 0, centered = false;
+      let timer = null, observer = null, observerTimeout = null, observedDocument = false;
+      let controlGroups = null;
+
+      function frameDocumentURL(value) {
+        try {
+          const url = new URL(value, document.baseURI);
+          url.hash = '';
+          return url.href;
+        } catch (_) { return ''; }
+      }
+
+      function noteMediaFrame(value) {
+        const url = frameDocumentURL(value);
+        if (!url || mediaFrameURLs.has(url)) return;
+        if (mediaFrameURLs.size >= 16) mediaFrameURLs.delete(mediaFrameURLs.values().next().value);
+        mediaFrameURLs.add(url);
+        schedule();
+      }
+
+      function isEmbeddedVideo(frame) {
+        // A fixed full-screen frame can also be a prompt, an ad or a reader
+        // overlay. Require a video in the frame before changing the viewport.
+        const video = frame.contentDocument?.querySelector('video');
+        if (video && video.clientWidth >= 100 && video.clientHeight >= 70) return true;
+        return frame.hasAttribute('src') && mediaFrameURLs.has(frameDocumentURL(frame.src));
+      }
 
       function stopObserving() {
         observer?.disconnect();
@@ -491,56 +543,220 @@ enum WebPageViewportShellRuntime {
 
       function probe() {
         timer = null;
-        if (!inset || document.hidden) return;
+        if (!inset || document.hidden || document.fullscreenElement) return;
         const viewport = window.visualViewport;
         if (!viewport || viewport.width <= 0 || Math.abs(viewport.scale - 1) > 0.1) return;
         const scale = viewport.width / width;
         const clearBottom = viewport.offsetTop + (height - inset) * scale;
         if (viewport.height < (height - inset) * scale * 0.7) return;
         const bottom = viewport.offsetTop + height * scale;
-        const controls = document.querySelectorAll(selector);
-        const tail = Math.max(384, controls.length - 96);
-        for (let i = 0; i < controls.length; i = i === 383 ? tail : i + 1) {
-          const control = controls[i], rect = control.getBoundingClientRect();
-          if (rect.width < 1 || rect.height < 1 || rect.top >= bottom || rect.bottom <= clearBottom + 2 ||
-              rect.right <= viewport.offsetLeft || rect.left >= viewport.offsetLeft + viewport.width) continue;
-          for (let box = control; box && box !== document.body; box = box.parentElement) {
-            const style = getComputedStyle(box);
-            if (style.visibility !== 'visible' || Number(style.opacity) === 0) break;
-            if (style.position === 'fixed') {
-              webkit.messageHandlers.souloViewportShell.postMessage({ url: location.href });
-              return;
+        const maximumHeight = viewport.height * 0.6;
+        const center = viewport.offsetLeft + viewport.width / 2;
+        const halfWidth = centered ? Math.min(viewport.width * 0.22, 180 * scale) : viewport.width / 2;
+        const left = center - halfWidth, right = center + halfWidth;
+        const containers = new Set();
+        const embeddedPlayers = new Set();
+        for (const [element, saved] of moved) {
+          (saved.property === 'height' ? embeddedPlayers : containers).add(element);
+        }
+        const playerControls = new Set();
+        const measurements = new Map();
+        function measure(element) {
+          if (!measurements.has(element)) {
+            measurements.set(element, {style: getComputedStyle(element), rect: element.getBoundingClientRect()});
+          }
+          return measurements.get(element);
+        }
+        const intersectsToolbar = rect => rect.width >= 1 && rect.height >= 1 &&
+          rect.top < bottom && rect.bottom > clearBottom + 2 && rect.right > left && rect.left < right;
+        const largePlayer = rect => rect.width >= viewport.width * 0.5 && rect.height >= viewport.height * 0.5 &&
+          rect.top <= viewport.offsetTop + viewport.height * 0.35 && intersectsToolbar(rect);
+
+        function dockedAncestor(element) {
+          let panel = null;
+          for (let box = element, depth = 0; box && box !== document.body && depth < 16;
+               box = box.parentElement || box.getRootNode()?.host, depth++) {
+            const {style, rect} = measure(box);
+            if (style.visibility !== 'visible' || Number(style.opacity) === 0) return null;
+            if (style.position === 'fixed' || (style.position === 'sticky' && style.bottom !== 'auto') ||
+                (style.position === 'absolute' && largePlayer(rect))) {
+              return {box, panel: rect.height <= maximumHeight ? box : panel};
+            }
+            if (style.position === 'absolute' && style.bottom !== 'auto' && rect.height <= maximumHeight) panel = box;
+          }
+          return null;
+        }
+
+        function protectControl(control) {
+          const {rect} = measure(control);
+          if (rect.height > maximumHeight || !intersectsToolbar(rect)) return;
+          const panel = dockedAncestor(control)?.panel;
+          if (panel) containers.add(panel);
+        }
+
+        // WebKit can exclude the obscured strip from hit testing. Cache a
+        // bounded set of control groups so a bar entirely in that strip
+        // can still be moved. Ordinary scroll events never rebuild the list.
+        if (!controlGroups) {
+          const groups = document.querySelectorAll(groupSelector);
+          controlGroups = [];
+          const tail = Math.max(16, groups.length - 16);
+          for (let i = 0; i < groups.length; i = i === 15 ? tail : i + 1) {
+            if (groups[i].querySelector(selector)) controlGroups.push(groups[i]);
+          }
+        }
+        for (const group of controlGroups) {
+          if (group.isConnected) protectControl(group);
+        }
+
+        // Inspect only the pixels occupied by the toolbar. The number of
+        // hit tests stays constant even on long pages with thousands of links.
+        const hits = new Set();
+        for (const fraction of [0.04, 0.2, 0.36, 0.5, 0.64, 0.8, 0.96]) {
+          const x = left + (right - left) * fraction;
+          for (const y of [clearBottom - 3, clearBottom + (bottom - clearBottom) * 0.25,
+                           clearBottom + (bottom - clearBottom) * 0.65, bottom - 2]) {
+            for (const hit of document.elementsFromPoint(x, y).slice(0, 5)) hits.add(hit);
+          }
+        }
+        const checkedMedia = new Set();
+        for (const hit of hits) {
+          if (hit === document.body || hit === document.documentElement) continue;
+          const control = hit.closest(selector);
+          if (control) protectControl(control);
+          const {rect, style} = measure(hit);
+          if (intersectsToolbar(rect) && rect.height <= maximumHeight &&
+              (style.position === 'fixed' || style.position === 'sticky') && !containers.has(hit)) {
+            // A hit can land between buttons on a fixed toolbar.
+            if (hit.querySelector(selector)) protectControl(hit);
+          }
+          const media = hit.matches('video,iframe') ? hit : hit.shadowRoot?.querySelector('video,iframe') ||
+            (largePlayer(rect) && ['fixed','absolute','sticky'].includes(style.position)
+              ? hit.querySelector('video,iframe') : null);
+          if (!media || checkedMedia.has(media)) continue;
+          const mediaRect = measure(media).rect;
+          if (!intersectsToolbar(mediaRect)) continue;
+          checkedMedia.add(media);
+          const anchor = dockedAncestor(media);
+          if (!anchor) continue;
+          if (media.matches('iframe')) {
+            if (anchor.panel) containers.add(anchor.panel);
+            else if (!containers.has(media) && largePlayer(mediaRect) && isEmbeddedVideo(media)) embeddedPlayers.add(media);
+            continue;
+          }
+          const isPlayer = mediaRect.width >= 100 * scale && mediaRect.height >= 70 * scale;
+          if (anchor.panel) {
+            containers.add(anchor.panel);
+            if (isPlayer) playerControls.add(media);
+            continue;
+          }
+          if (!isPlayer || !largePlayer(measure(anchor.box).rect)) continue;
+          // Custom seek bars can move with their panel. Native controls and
+          // unlabelled seek bars may have no DOM target.
+          const seek = media.matches('video:not([controls])')
+            ? (hit.shadowRoot?.querySelector(seekSelector) || anchor.box.querySelector(seekSelector)) : null;
+          if (seek && measure(seek).rect.width >= mediaRect.width * 0.2) {
+            protectControl(seek);
+            playerControls.add(seek);
+          } else {
+            playerControls.add(media);
+          }
+        }
+
+        const updates = [];
+        for (const frame of embeddedPlayers) {
+          const saved = savedOffset(frame);
+          const {style, rect} = measure(frame);
+          const previous = saved?.shift || 0;
+          const height = parseFloat(style.height) + previous;
+          const shift = Math.ceil(rect.bottom + previous - clearBottom + 4);
+          // Resize the embedded document, leaving the parent page's scroll
+          // viewport intact even when a viewport-sized video ad appears.
+          if (frame.isConnected && style.visibility === 'visible' && Number(style.opacity) > 0 &&
+              rect.width >= viewport.width * 0.5 && rect.top <= viewport.offsetTop + viewport.height * 0.35 &&
+              height - shift >= viewport.height * 0.35 && shift > 0 && shift <= bottom - clearBottom + 12 &&
+              dockedAncestor(frame) && isEmbeddedVideo(frame)) {
+            updates.push(() => setOffset(frame, 'height', `${height - shift}px`, shift, saved));
+          } else if (saved) {
+            updates.push(() => { restore(frame, saved); moved.delete(frame); });
+          }
+        }
+        for (const element of containers) {
+          if (embeddedPlayers.has(element)) continue;
+          const saved = savedOffset(element);
+          const {style, rect} = measure(element);
+          const shift = Math.ceil(rect.bottom + (saved?.shift || 0) - clearBottom + 4);
+          if (element.isConnected && style.visibility === 'visible' && Number(style.opacity) > 0 &&
+              (style.position === 'fixed' || style.position === 'sticky' ||
+                (style.position === 'absolute' && dockedAncestor(element)?.panel === element)) &&
+              rect.height > 0 && rect.height <= maximumHeight &&
+              rect.top < bottom && shift > 0 && shift <= (bottom - clearBottom) + 12) {
+            // Translate the whole control group without touching its authored
+            // transform or relying on CSS bottom to win against top/height.
+            if (saved?.property === 'translate' || (!saved && style.translate === 'none')) {
+              updates.push(() => setOffset(element, 'translate', `0 ${-shift}px`, shift, saved));
+              continue;
+            }
+            const cssBottom = parseFloat(style.bottom);
+            if (Number.isFinite(cssBottom)) {
+              updates.push(() => setBottomOffset(element, cssBottom, shift, saved));
+              continue;
             }
           }
+          if (saved) {
+            updates.push(() => { restore(element, saved); moved.delete(element); });
+          }
+        }
+        for (const update of updates) update();
+        // Reserve a shorter viewport only for a player which still overlaps.
+        for (const control of playerControls) {
+          const rect = updates.length ? control.getBoundingClientRect() : measure(control).rect;
+          if (!intersectsToolbar(rect)) continue;
+          webkit.messageHandlers.souloViewportShell.postMessage({ url: location.href });
+          break;
         }
       }
 
       function schedule() {
-        if (inset && !document.hidden && timer === null) timer = setTimeout(probe, 70);
+        if (inset && !document.hidden && timer === null) timer = setTimeout(probe, 110);
       }
 
-      function setViewport(nextInset, nextWidth, nextHeight) {
-        const wasActive = inset > 0;
+      function setViewport(nextInset, nextWidth, nextHeight, centeredToolbar = false) {
         inset = nextWidth > 0 && nextHeight > nextInset ? nextInset : 0;
         width = nextWidth;
         height = nextHeight;
+        centered = centeredToolbar;
         if (!inset) {
           clearTimeout(timer);
           timer = null;
           stopObserving();
-        } else if (!wasActive && document.documentElement) {
-          observer = new MutationObserver(schedule);
+          resetOffsets();
+        } else if (!observedDocument && document.documentElement) {
+          observedDocument = true;
+          observer = new MutationObserver(() => {
+            controlGroups = null;
+            schedule();
+          });
           observer.observe(document.documentElement, { subtree: true, childList: true });
           observerTimeout = setTimeout(stopObserving, 4000);
         }
         schedule();
       }
 
-      for (const event of ['DOMContentLoaded', 'load', 'pageshow', 'resize', 'visibilitychange', 'pointerup']) {
+      for (const event of ['resize', 'visibilitychange', 'pointerup', 'fullscreenchange']) {
         addEventListener(event, schedule, { passive: true });
       }
+      for (const event of ['DOMContentLoaded', 'load', 'pageshow']) {
+        addEventListener(event, () => {
+          controlGroups = null;
+          schedule();
+        }, { passive: true });
+      }
+      document.addEventListener('loadedmetadata', schedule, { capture: true, passive: true });
+      document.addEventListener('play', schedule, { capture: true, passive: true });
+      document.addEventListener('scrollend', schedule, { capture: true, passive: true });
       visualViewport?.addEventListener('resize', schedule, { passive: true });
-      globalThis.__souloViewportShell = { setViewport };
+      globalThis.__souloViewportShell = { setViewport, noteMediaFrame };
     })();
     """#
 }

@@ -661,3 +661,15 @@
 "web_video_history_empty" = "لا توجد مقاطع فيديو مشغّلة";
 "web_video_history_open_original" = "فتح الصفحة الأصلية";
 "web_video_history_record_inline" = "تسجيل التشغيل المضمّن في الصفحة";
+"web_translate_image_text" = "ترجمة النص في الصور";
+"web_translate_region" = "ترجمة بالتحديد";
+"web_translate_region_hint" = "ارسم دائرة حول النص المطلوب ترجمته";
+"web_translate_region_source" = "اللغة الأصلية";
+"web_translate_region_shortcut_pin" = "ثبّت الزر على الصفحة";
+"web_translate_region_shortcut_hide" = "أخفِ زر الترجمة";
+
+"fullscreen_handle_gesture" = "مقبض ملء الشاشة";
+"fullscreen_handle_swipe_up" = "اسحب لأعلى من الأسفل";
+"fullscreen_handle_swipe_down" = "اسحب لأسفل من الأعلى";
+"fullscreen_exit_hint_top" = "اضغط للقائمة واسحب لأسفل للخروج";
+"web_translate_google_images_hint" = "تُستخدم ترجمة Apple لترجمة النص في صور صفحات الويب.";

@@ -222,6 +222,7 @@ struct TabSwitcherOverlay: View {
     @State private var selectedTabID: UUID?
     @ObservedObject var tabManager: TabManager
     var hasBrowserPage = false
+    var onSwitchPrivacyMode: (Bool) -> Void = { _ in }
     let onSelectTab: (Int) -> Void
     let onGoHome: () -> Void
     let onDismiss: () -> Void
@@ -328,6 +329,20 @@ struct TabSwitcherOverlay: View {
             let added = tabManager.tabsForOverview.map(\.id).filter { !knownIDs.contains($0) }
             orderedTabIDs.insert(contentsOf: added, at: 0)
         }
+        .onCompatibleChange(of: tabManager.isPrivateBrowsingSession) { _, _ in
+            if isClosing {
+                finishDismissal()
+                return
+            }
+            withoutAnimation {
+                flight = nil
+                selectedTabID = nil
+                overviewVisible = true
+                tabFilter = .all
+                search = ""
+                orderedTabIDs = tabManager.tabsForOverview.map(\.id)
+            }
+        }
         .transition(.opacity)
         .zIndex(500)
     }
@@ -365,7 +380,7 @@ struct TabSwitcherOverlay: View {
                     TabSwitcherDomainGroups(tabManager: tabManager, tabs: orderedTabs, viewportSize: size,
                         onSelect: { selectTab($0, in: viewport) }, onClose: closeTab,
                         onDismiss: { dismiss(in: viewport) })
-                        .padding(.top, 12)
+                        .padding(.top, 8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
                 } else {
@@ -395,10 +410,22 @@ struct TabSwitcherOverlay: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 bottomDock(viewport: viewport)
-                    .padding(.top, 12)
-                    .padding(.bottom, 12)
+                    .padding(.vertical, 12)
             }
         }
+    }
+
+    private var privacyModeButton: some View {
+        let isPrivate = tabManager.isPrivateBrowsingSession
+        return iconButton(isPrivate ? "eye.slash.fill" : "eye.slash",
+                          label: isPrivate ? "privacy_exit_incognito" : "privacy_enter_incognito",
+                          foreground: isPrivate ? .themePrimary : .white.opacity(0.9)) {
+            guard !isClosing else { return }
+            isSearchFocused = false
+            onSwitchPrivacyMode(!isPrivate)
+        }
+        .accessibilityValue(LanguageManager.shared.localizedString(isPrivate ? "privacy_incognito" : "browser_tabs"))
+        .accessibilityIdentifier("tabs.privacy-mode")
     }
 
     private var tabFilterMenu: some View {
@@ -420,7 +447,12 @@ struct TabSwitcherOverlay: View {
     }
 
     private func bottomDock(viewport: CGRect) -> some View {
-        HStack(spacing: 14) {
+        let padding: CGFloat = 14
+        let buttonCount: CGFloat = tabManager.recentlyClosed.isEmpty ? 5 : 6
+        let spacing = min(14, max(0, (viewport.width - 2 * padding - 44 * buttonCount) / (buttonCount - 1)))
+        return HStack(spacing: spacing) {
+            privacyModeButton
+
             if let closed = tabManager.recentlyClosed.first {
                 iconButton("arrow.uturn.backward", label: "tab_restore_last", foreground: .orange) {
                     HapticsManager.selection()
@@ -464,7 +496,7 @@ struct TabSwitcherOverlay: View {
                 dismiss(in: viewport)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, padding)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tabs.dock")
     }

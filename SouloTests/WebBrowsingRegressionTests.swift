@@ -122,13 +122,17 @@ import Combine
                 const viewport = window.visualViewport;
                 if (!viewport || (document.body?.innerText.trim().length ?? 0) < 25
                     || /just a moment|access denied|verification required|安全验证|访问受限/i.test(document.title)) return null;
-                const marker = document.createElement('div');
-                marker.style.cssText = 'position:fixed!important;left:0!important;bottom:0!important;' +
-                    'width:4px!important;height:4px!important;opacity:0!important;pointer-events:none!important';
-                document.documentElement.append(marker);
-                const bottom = (marker.getBoundingClientRect().bottom - viewport.offsetTop) * viewport.scale;
-                marker.remove();
-                return bottom;
+                let marker = document.getElementById('soulo-toolbar-audit-marker');
+                if (!marker) {
+                    marker = document.createElement('button');
+                    marker.id = 'soulo-toolbar-audit-marker';
+                    marker.setAttribute('aria-label','Toolbar audit');
+                    marker.style.cssText = 'position:fixed!important;left:10%;width:80%;bottom:0!important;' +
+                        'height:18px!important;opacity:.05!important;z-index:2147483647!important';
+                    document.body.append(marker);
+                    return null;
+                }
+                return (marker.getBoundingClientRect().bottom - viewport.offsetTop) * viewport.scale;
             })();
         """
         var renderedCount = 0
@@ -151,11 +155,13 @@ import Combine
             }
             renderedCount += 1
             let nativeInset = web.obscuredContentInsets.bottom
-            let available = Double(web.bounds.height - nativeInset)
+            let overlayInset = BrowserChromeLayout.bottomToolbarHeight(isActiveTab: true, isFullscreen: false)
+                + BrowserChromeLayout.pageContentClearance
+            let available = Double(web.bounds.height - max(nativeInset, overlayInset))
             let delta = bottom * Double(web.pageZoom) - available
-            XCTAssertGreaterThan(nativeInset, 0, host)
             XCTAssertLessThanOrEqual(delta, 2, "Fixed elements at \(host) overlap the browser toolbar")
-            print("TOOLBAR_AUDIT|\(host)|\(nativeInset > 0 && delta <= 2 ? "pass" : "fail")|\(nativeInset)|\(delta)")
+            web.evaluateJavaScript("document.getElementById('soulo-toolbar-audit-marker')?.remove()", completionHandler: nil)
+            print("TOOLBAR_AUDIT|\(host)|\(delta <= 2 ? "pass" : "fail")|\(nativeInset)|\(delta)")
         }
         XCTAssertGreaterThan(renderedCount, 0, "The audit must render at least one requested website")
     }
@@ -241,7 +247,7 @@ import Combine
                 let obstruction: CGFloat
                 if #available(iOS 26.0, *) { obstruction = web.obscuredContentInsets.bottom }
                 else { obstruction = 0 }
-                if model.needsVideoViewportClearance {
+                if model.hasBottomVideoControls {
                     XCTAssertEqual(scroll.contentInset.bottom, 0, label)
                     print("PAGE_END_AUDIT|video|\(label)")
                     continue
@@ -1020,6 +1026,101 @@ import Combine
         print("GROUPED_AD_CSS|\(values)")
     }
 
+    func testPinnedReaderControlsKeepArtworkBehindBrowserToolbar() async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Native obscured content insets require iOS 26") }
+        let url = try XCTUnwrap(URL(string: "https://reader.example/chapter/332"))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
+        let model = WebViewModel(), library = try LibraryStore(inMemory: true)
+        model.updateCurrentURL(url)
+        window.rootViewController = UIHostingController(rootView: VStack(spacing: 0) {
+            Color(uiColor: .systemBackground).frame(height: 44)
+            WebViewContainer(webViewModel: model, bookmarkViewModel: BookmarkViewModel(), isFullscreen: .constant(false))
+                .environmentObject(SearchViewModel()).environment(\.managedObjectContext, library.mainContext)
+        })
+        window.makeKeyAndVisible()
+        defer { close(model, window, previous) }
+        try await wait(model, for: "true")
+        let web = try XCTUnwrap(model.webView)
+        let fullSize = web.bounds.size
+        web.loadHTMLString("""
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+        body{margin:0;background:black}
+        #art{height:250vh;background:#b34324}
+        #art::after{content:"";position:absolute;top:\(fullSize.height - 42)px;left:0;right:0;height:90px;background:#2167df}
+        nav{position:fixed;top:\(fullSize.height - 50)px;bottom:0;left:8px;right:8px;height:46px}
+        </style><main id="art"></main>
+        <nav><button>Previous chapter</button><button>Next chapter</button></nav>
+        """, baseURL: url)
+        try await wait(model, for: "!!document.getElementById('art') && document.readyState === 'complete'")
+        let clearance = fullSize.height - BrowserChromeLayout.bottomToolbarHeight(isActiveTab: true, isFullscreen: false)
+            - BrowserChromeLayout.pageContentClearance
+        try await wait(model, for: "document.querySelector('nav').getBoundingClientRect().bottom <= \(clearance + 1)",
+                       zoomElement: "nav")
+        XCTAssertEqual(web.bounds.size, fullSize)
+        XCTAssertFalse(model.requiresPlayerViewportInset)
+        XCTAssertEqual(web.obscuredContentInsets.bottom, 0)
+
+        let strip = CGRect(x: 20, y: fullSize.height - 24, width: 160, height: 12)
+        let colors = await WebPageEdgeSampler.captureStrip(strip, in: web, base: .black)
+        // Color the covered strip differently from the sampled edge above it.
+        XCTAssertGreaterThan(WebPageEdgePalette.dominant(try XCTUnwrap(colors)).blue, 0.7)
+    }
+
+    func testViewportPlayerKeepsProgressAboveToolbarOnAnyHost() async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Compare the video viewport with native obscured insets") }
+        let html = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>body{margin:0} video{display:block;width:100%;height:100%}</style>
+        <main style="position:absolute;top:0;width:100%;height:100vh">
+          <video playsinline></video>
+          <div id="progress" style="position:absolute;bottom:0;height:12px;width:100%">Progress</div>
+        </main>
+        """
+        let urls = try ["https://player.example/watch", "https://embed.example/watch"].map {
+            try XCTUnwrap(URL(string: $0))
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
+        let model = WebViewModel(), library = try LibraryStore(inMemory: true)
+        model.updateCurrentURL(urls[0])
+        window.rootViewController = UIHostingController(rootView: WebViewContainer(
+            webViewModel: model, bookmarkViewModel: BookmarkViewModel(), isFullscreen: .constant(false))
+            .environmentObject(SearchViewModel()).environment(\.managedObjectContext, library.mainContext))
+        window.makeKeyAndVisible()
+        defer { close(model, window, previous) }
+        try await wait(model, for: "true")
+        let web = try XCTUnwrap(model.webView)
+        let initialHeight = web.bounds.height
+        for url in urls {
+            web.loadHTMLString(html, baseURL: url)
+            try await wait(model, for: "location.href === '\(url.absoluteString)' && !!document.getElementById('progress')")
+            var overlap: CGFloat = .infinity
+            var avoidsToolbar = false
+            var details = ""
+            for _ in 0..<20 {
+                let result = try await web.evaluateJavaScript("""
+                [document.getElementById('progress').getBoundingClientRect().bottom,
+                 visualViewport.width, visualViewport.height, visualViewport.offsetTop, visualViewport.scale,
+                 innerHeight, document.hidden ? 1 : 0]
+                """)
+                let geometry = try XCTUnwrap(result as? [Double])
+                guard web.bounds.width > 0 else { throw ReadingToolError.invalid }
+                let cssScale = CGFloat(geometry[1]) / web.bounds.width
+                let inset = web.obscuredContentInsets.bottom
+                let clearBottom = CGFloat(geometry[3]) + (web.bounds.height - inset) * cssScale
+                overlap = CGFloat(geometry[0]) - clearBottom
+                avoidsToolbar = inset > 0 || initialHeight - web.bounds.height > 30
+                if overlap <= 2, avoidsToolbar { break }
+                details = "\(url) \(geometry) bounds=\(web.bounds) inset=\(inset) video=\(model.hasBottomVideoControls) fallback=\(model.requiresPlayerViewportInset)"
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertTrue(avoidsToolbar, details)
+            XCTAssertLessThanOrEqual(overlap, 2, details)
+        }
+    }
+
     func testVideoClearancePreservesNativeBackSwipeSnapshot() async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Native obscured content insets require iOS 26") }
         let server = try BrowsingHTTPFixture()
@@ -1041,7 +1142,7 @@ import Combine
         try await Task.sleep(for: .milliseconds(400))
         let resultsSize = web.bounds.size
         let resultsBottomInset = web.obscuredContentInsets.bottom
-        XCTAssertGreaterThan(resultsBottomInset, 0, "Ordinary pages must also clear the visible toolbar")
+        XCTAssertEqual(resultsBottomInset, 0, "Ordinary pages should paint through the toolbar without a native background inset")
         var destination = URLComponents(url: root.appendingPathComponent("destination"), resolvingAgainstBaseURL: false)!
         destination.host = "localhost"
         model.loadURL(try XCTUnwrap(destination.url))
@@ -1872,7 +1973,7 @@ import Combine
         web.loadHTMLString("<p id='viewport-fixture'>Viewport</p><script>window.syntheticEvents=0;['resize','orientationchange'].forEach(name=>addEventListener(name,e=>{if(!e.isTrusted)syntheticEvents++}));</script>",
             baseURL: URL(string: "https://example.com/article"))
         try await wait(model, for: "!!document.getElementById('viewport-fixture') && typeof syntheticEvents === 'number'")
-        for _ in 0..<5 { model.synchronizePageViewport(); model.applyPageZoom(to: web) }
+        for _ in 0..<5 { model.applyPageZoom(to: web) }
         let unchanged = try await web.evaluateJavaScript("syntheticEvents === 0 && typeof window.__souloPageZoomWidthState === 'undefined'")
         XCTAssertEqual(unchanged as? Bool, true)
     }

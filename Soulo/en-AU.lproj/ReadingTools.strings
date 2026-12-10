@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld selected";
 "dock_player" = "Hide at screen edge";
 "expand_player" = "Expand player";
+"media_mini_enlarge" = "Enlarge video window";
+"media_mini_shrink" = "Shrink video window";
 "play" = "Play";
 "pause" = "Pause";
 "close" = "Close";

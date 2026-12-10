@@ -18,6 +18,19 @@ enum WebExtensionPackagePreparer {
     static var nativeBindingsSourceForTesting: String { nativeBindingsJavaScript() }
     static var mediaLayoutSourceForTesting: String { ExtensionMediaLayoutScript.javaScript }
 
+    static func containsWebExtensionManifest(inZIP fileURL: URL) -> Bool {
+        guard let archive = try? Data(contentsOf: fileURL, options: .alwaysMapped),
+              let data = try? SafeZIPExtractor.rootManifest(in: archive),
+              let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let manifestVersion = manifest["manifest_version"] as? Int,
+              [2, 3].contains(manifestVersion),
+              let name = manifest["name"] as? String, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let version = manifest["version"] as? String, !version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        return true
+    }
+
     @MainActor
     static func refreshInstalledExtensionIdentity(in root: URL, id: UUID, storeIdentifier: String?) throws {
         let file = root.appendingPathComponent("manifest.json")
@@ -2293,6 +2306,19 @@ private enum SafeZIPExtractor {
     private static let maximumEntryCount = 20_000
     private static let maximumEntrySize = 256 * 1_024 * 1_024
     private static let maximumExpandedSize = 768 * 1_024 * 1_024
+
+    static func rootManifest(in archive: Data) throws -> Data? {
+        guard archive.littleEndianUInt32(at: 0) == 0x04034B50 else { return nil }
+        let manifests = try centralDirectoryEntries(in: archive).filter {
+            $0.path == "manifest.json" || $0.path == "./manifest.json"
+        }
+        let maximumManifestSize = 1_024 * 1_024
+        guard manifests.count == 1, let manifest = manifests.first,
+              (1...maximumManifestSize).contains(manifest.uncompressedSize),
+              manifest.compressedSize <= 2 * maximumManifestSize else { return nil }
+        // Read just the manifest. Other entries are validated during install.
+        return try payload(for: manifest, in: archive)
+    }
 
     static func extract(_ archive: Data, to destination: URL) throws {
         let entries = try centralDirectoryEntries(in: archive)

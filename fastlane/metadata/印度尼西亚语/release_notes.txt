@@ -1,3 +1,1 @@
-Sentuh dan tahan tautan web untuk menjelajah di pratinjau. Jika ekstensi memiliki halaman pengaturan, Anda dapat membukanya dari daftar ekstensi terpasang.
-
-Geser bilah alat bawah untuk berpindah tab dengan umpan balik haptik. Pratinjau ikon aplikasi baru sebelum menerapkannya. Navigasi Pengaturan lebih lancar dan pengiriman masukan lebih mudah.
+Tab biasa dan tab pribadi kini berada dalam grup terpisah. Tab biasa tetap terbuka saat Anda membuka bookmark di tab pribadi.

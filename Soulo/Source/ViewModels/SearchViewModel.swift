@@ -4,6 +4,10 @@ import UIKit
 import CoreSpotlight
 import Combine
 
+enum BookmarkOpenTarget {
+    case currentTab, emptyTab, newTab, privateTab
+}
+
 @MainActor
 class SearchViewModel: ObservableObject {
 
@@ -165,10 +169,10 @@ class SearchViewModel: ObservableObject {
     @AppStorage("last_clipboard_change_count") private var lastClipboardChangeCount: Int = 0
 
     @discardableResult
-    func setPrivateBrowsing(_ enabled: Bool, tabManager: TabManager) -> Bool {
+    func setPrivateBrowsing(_ enabled: Bool, tabManager: TabManager, keepBrowsing: Bool = false) -> Bool {
         isIncognito = enabled
         guard tabManager.synchronizePrivacyMode() else { return false }
-        clearSearch()
+        clearSearch(keepBrowsing: keepBrowsing)
         clearSuggestions()
         showClipboardPrompt = false
         return true
@@ -211,6 +215,33 @@ class SearchViewModel: ObservableObject {
         guard performHomeSearch(tabManager: tabManager, preferredRegion: selectedRegion,
             customGroup: group, context: context) else { return false }
         externalSearchRequestID = searchID
+        return true
+    }
+
+    @discardableResult
+    func openBookmark(_ value: String, tabManager: TabManager, target: BookmarkOpenTarget = .currentTab) -> Bool {
+        let input = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let savedURL = BrowserNavigationResolver.webURL(for: input)
+        // The HTML importer accepts legacy FTP bookmarks. Keep their existing
+        // search fallback because the embedded browser only loads HTTP(S).
+        let ftpSearch = URL(string: input)?.scheme?.lowercased() == "ftp"
+            ? BrowserNavigationResolver.resolve(input, preferredSearchPlatform: selectedPlatform) : nil
+        guard let url = savedURL ?? ftpSearch else { return false }
+        let inNewTab: Bool
+        switch target {
+        case .currentTab:
+            inNewTab = false
+        case .emptyTab:
+            inNewTab = tabManager.activeTab?.isEmpty != true
+        case .newTab:
+            inNewTab = true
+        case .privateTab:
+            let switched = setPrivateBrowsing(true, tabManager: tabManager)
+            inNewTab = !switched || tabManager.activeTab?.isEmpty != true
+        }
+        guard tabManager.openURLFromBrowserControls(url, searchID: searchID, inNewTab: inNewTab) != nil else { return false }
+        clearSearch(keepBrowsing: true)
+        isSearching = true
         return true
     }
 

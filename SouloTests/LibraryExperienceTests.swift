@@ -113,6 +113,47 @@ final class LibraryExperienceTests: XCTestCase {
         XCTAssertTrue((matroska["UTTypeConformsTo"] as? [String])?.contains("public.movie") == true)
     }
 
+    func testExternalDocumentTypesIncludeWebArchivesAndAdditionalMedia() throws {
+        let declarations = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]])
+        let types = Set(declarations.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] })
+        XCTAssertTrue(types.isSuperset(of: ["com.adobe.pdf", "public.image", "public.zip-archive", "org.bittorrent.torrent",
+            "com.apple.webarchive", "org.webmproject.webm", "org.xiph.flac", "com.dkluge.soulo.extra-audio"]))
+    }
+
+    @MainActor func testFileInspectionDistinguishesPDFsFromImages() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let bounds = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let data = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            context.beginPage()
+            context.cgContext.fill(bounds)
+        }
+        try data.write(to: url)
+        XCTAssertEqual(FilePresentation.inspect(url).kind, .pdf)
+    }
+
+    func testConcurrentExternalImportsKeepBothSameNamedDocuments() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let name = "Import-\(UUID().uuidString).txt"
+        let sources = try ["First", "Second"].map { text in
+            let folder = root.appendingPathComponent(text, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let source = folder.appendingPathComponent(name)
+            try Data(text.utf8).write(to: source)
+            return source
+        }
+        let imported = try await withThrowingTaskGroup(of: URL.self, returning: [URL].self) { group in
+            for source in sources { group.addTask { try ExternalDocumentImporter.copyToLibrary(source) } }
+            var results: [URL] = []
+            for try await url in group { results.append(url) }
+            return results
+        }
+        defer { for url in imported { try? FileManager.default.removeItem(at: url) } }
+        XCTAssertEqual(Set(imported).count, 2)
+        XCTAssertEqual(Set(try imported.map { try String(contentsOf: $0, encoding: .utf8) }), ["First", "Second"])
+    }
+
     func testExternalLargeVideoCanBeImportedWithoutChangingTheOriginal() throws {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("External-\(UUID().uuidString).mkv")
         let header = Data([0x1a, 0x45, 0xdf, 0xa3])

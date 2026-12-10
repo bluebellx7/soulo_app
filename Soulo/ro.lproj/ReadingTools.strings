@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld selectat";
 "dock_player" = "Ascundeți la marginea ecranului";
 "expand_player" = "Extinde playerul";
+"media_mini_enlarge" = "Mărește fereastra video";
+"media_mini_shrink" = "Micșorează fereastra video";
 "play" = "Joacă";
 "pause" = "Pauză";
 "close" = "Închide";

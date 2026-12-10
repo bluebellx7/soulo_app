@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Webseite als PDF exportieren";
 "web_capture_pdf_limited" = "Die Seite überschreitet das PDF-Limit. Nur der erste Teil wurde exportiert.";
 "web_translate" = "Seite übersetzen";
+"web_translate_image_text" = "Text in Bildern übersetzen";
+"web_translate_region" = "Mit Lasso übersetzen";
+"web_translate_region_hint" = "Kreise den Text ein, den du übersetzen möchtest";
+"web_translate_region_source" = "Ausgangssprache";
+"web_translate_region_shortcut_pin" = "Auf Seite anheften";
+"web_translate_region_shortcut_hide" = "Übersetzungstaste ausblenden";
 "web_translate_target" = "Übersetzen nach";
 "web_translate_target_desc" = "Soulo erkennt die Seitensprache automatisch.";
 "web_translate_system" = "Übersetzung auf dem Gerät";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Keine abgespielten Videos";
 "web_video_history_open_original" = "Originalseite öffnen";
 "web_video_history_record_inline" = "Wiedergabe außerhalb des Vollbilds erfassen";
+
+"fullscreen_handle_gesture" = "Vollbildgriff";
+"fullscreen_handle_swipe_up" = "Von unten nach oben wischen";
+"fullscreen_handle_swipe_down" = "Von oben nach unten wischen";
+"fullscreen_exit_hint_top" = "Für Menü tippen, zum Beenden nach unten wischen";
+"web_translate_google_images_hint" = "Text in Webseitenbildern wird mit Apple übersetzt.";

@@ -20,7 +20,7 @@ Gardez vos pages dans plusieurs onglets et utilisez la recherche vocale, l’his
 • Archives : extraction ZIP, RAR et 7z ; création d’archives ZIP et 7z avec protection par mot de passe en option.
 • Lecture : TXT, PDF, EPUB et livres MOBI, AZW et AZW3 sans DRM compatibles. Réglez police, taille, interligne et fond. Les livres à mise en page adaptable permettent l’affichage en chinois simplifié ou traditionnel. Le mode lecture extrait les articles et permet de poursuivre à la page suivante.
 • Scripts et extensions : importez, modifiez et exécutez des scripts JavaScript. Les WebExtensions compatibles nécessitent iOS 18.4 ou ultérieur ; leur prise en charge varie.
-• Outils web : traduction, recherche dans la page, capture pleine page, reconnaissance de texte dans les images, modes ordinateur/mobile, agent utilisateur personnalisé et certificats des sites.
+• Outils web : traduction de pages, de texte dans les images ou d’une zone entourée. Recherche, capture pleine page, OCR, modes ordinateur/mobile, agent utilisateur et certificats.
 • Favoris : dossiers et import/export de favoris HTML utilisés par Chrome, Edge et d’autres navigateurs. Créez des codes QR de pages avec l’icône du site pour les partager, les enregistrer ou les copier.
 • Personnalisation : fonds, barre d’outils, actions rapides, widgets, Raccourcis, URL et réglages iCloud en option. Fonds clairs et sombres distincts et interrupteur du voile sur l’image.
 

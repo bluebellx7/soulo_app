@@ -169,7 +169,7 @@ import UIKit
         }
         _ = try await web.evaluateCompatibleJavaScript(WebVideoOrientationRuntime.script(), in: nil, contentWorld: WebVideoOrientationRuntime.world)
         try await Task.sleep(for: .milliseconds(250))
-        XCTAssertFalse(model.needsVideoViewportClearance, "An ordinary inline video must not resize the page")
+        XCTAssertFalse(model.hasBottomVideoControls, "An ordinary inline video must not resize the page")
 
         func update(_ script: String, expected: Bool) async throws {
             _ = try await web.evaluateJavaScript(script + "; null")

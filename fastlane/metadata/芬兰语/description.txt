@@ -20,7 +20,7 @@ Selaa useilla välilehdillä ja käytä puhehakua, hakuhistoriaa sekä palvelury
 • Pakkaus: pura ZIP-, RAR- ja 7z-tiedostoja. Luo ZIP- ja 7z-paketteja halutessasi salasanasuojauksella.
 • Lukeminen: TXT, PDF, EPUB ja tuetut DRM-vapaat MOBI-, AZW- ja AZW3-kirjat. Säädä fonttia, kokoa, riviväliä ja taustaa. Mukautuvan asettelun kirjoissa voit vaihtaa kiinan yksinkertaistetun ja perinteisen kirjoitusasun välillä. Lukutila poimii artikkelin ja antaa jatkaa seuraavalle sivulle.
 • Skriptit ja laajennukset: Tuo, muokkaa ja suorita JavaScript-käyttäjäskriptejä. Yhteensopivat WebExtensions-laajennukset vaativat iOS 18.4:n tai uudemman; tuki vaihtelee laajennuksittain.
-• Verkkotyökalut: käännös, sivulta haku, koko sivun kuvakaappaus, kuvien tekstintunnistus, työpöytä-/mobiilitila, oma käyttäjäagentti ja sivustojen varmenteet.
+• Verkkotyökalut: Käännä sivuja, kuvissa olevaa tekstiä tai ympyröimäsi alue. Sivulta haku, koko sivun kuvakaappaus, OCR, työpöytä-/mobiilitila, oma käyttäjäagentti ja varmenteet.
 • Kirjanmerkit: kansiot sekä Chromen, Edgen ja muiden selainten HTML-kirjanmerkkien tuonti ja vienti. Luo sivun kuvakkeella varustettu QR-koodi ja jaa, tallenna tai kopioi se.
 • Mukautus: taustakuvat, työkalupalkki ja sovelluskuvakkeen pikatoiminnot. Käytä widgettejä, Pikakomentoja ja URL-skeemoja. Synkronoi asetukset halutessasi iCloudiin. Erilliset taustat vaalealle ja tummalle ulkoasulle sekä kuvan peittokerroksen kytkin.
 

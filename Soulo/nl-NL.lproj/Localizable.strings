@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Browsen";
 "privacy_section_data" = "Gegevensbeheer";
 "privacy_incognito" = "Privé browsen";
-"privacy_incognito_desc" = "De bestaande geschiedenis, bladwijzers en de tabbladwisselaar blijven beschikbaar. Nieuwe zoekopdrachten, paginabezoeken, platformgebruik en live-activiteiten worden niet geregistreerd. Cookies en cache maken gebruik van tijdelijke opslag; privétabbladen worden vernietigd wanneer u weggaat, terwijl expliciet opgeslagen bladwijzers, downloads en opnames behouden blijven.";
+"privacy_incognito_desc" = "De bestaande geschiedenis, bladwijzers en de tabbladwisselaar blijven beschikbaar. Nieuwe zoekopdrachten, paginabezoeken, platformgebruik en live-activiteiten worden niet geregistreerd. Cookies en cache maken gebruik van tijdelijke opslag. Expliciet opgeslagen bladwijzers, downloads en opnames behouden blijven.";
 "privacy_https_upgrade" = "Upgrade HTTP naar HTTPS";
 "privacy_https_upgrade_desc" = "Probeer beveiligde HTTPS voordat u HTTP-sites laadt";
 "privacy_strip_tracking" = "Trackingparameters verwijderen";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Webpagina als PDF exporteren";
 "web_capture_pdf_limited" = "De pagina overschreed de PDF-limiet. Alleen het eerste deel is geëxporteerd.";
 "web_translate" = "Vertaal pagina";
+"web_translate_image_text" = "Tekst in afbeeldingen vertalen";
+"web_translate_region" = "Vertaal met lasso";
+"web_translate_region_hint" = "Omcirkel de tekst die je wilt vertalen";
+"web_translate_region_source" = "Brontaal";
+"web_translate_region_shortcut_pin" = "Vastzetten op webpagina";
+"web_translate_region_shortcut_hide" = "Vertaalknop verbergen";
 "web_translate_target" = "Vertalen naar";
 "web_translate_target_desc" = "Soulo detecteert de paginataal automatisch.";
 "web_translate_system" = "Vertaling op apparaat";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Geen video’s afgespeeld";
 "web_video_history_open_original" = "Oorspronkelijke pagina openen";
 "web_video_history_record_inline" = "Afspelen buiten volledig scherm registreren";
+
+"fullscreen_handle_gesture" = "Schermvullende greep";
+"fullscreen_handle_swipe_up" = "Veeg omhoog vanaf onderaan";
+"fullscreen_handle_swipe_down" = "Veeg omlaag vanaf bovenaan";
+"fullscreen_exit_hint_top" = "Tik voor het menu, veeg omlaag om af te sluiten";
+"web_translate_google_images_hint" = "Tekst in afbeeldingen op webpagina’s wordt vertaald met Apple.";

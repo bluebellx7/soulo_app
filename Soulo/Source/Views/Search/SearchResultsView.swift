@@ -1077,7 +1077,7 @@ struct SearchResultsView: View {
     }
 
     private func recordCurrentPageVisit(from webViewModel: WebViewModel) {
-        guard !searchVM.isIncognito,
+        guard !searchVM.isIncognito, webViewModel.isPrivateBrowserTab != true,
               let url = webViewModel.currentURL
         else { return }
 
@@ -1118,7 +1118,7 @@ struct SearchResultsView: View {
         guard let url = notification.userInfo?["url"] as? URL else { return }
         let suppliedModel = notification.userInfo?["windowModel"] as? WebViewModel
         let source = notification.object as? WebViewModel
-        if suppliedModel != nil {
+        if suppliedModel != nil || source?.isBrowserTab == true {
             guard let opener = source,
                   tabManager.tabs.contains(where: { $0.webViewModel === opener }) else { return }
         }

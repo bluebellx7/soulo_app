@@ -334,7 +334,7 @@ final class TabManagerTests: XCTestCase {
         XCTAssertEqual(BrowserWindowConfiguration.primaryID(userDefaults: defaults), restored)
         XCTAssertNotEqual(BrowserWindowConfiguration().id, restored)
         defaults.set(true, forKey: "is_incognito")
-        XCTAssertNil(TabManager.mostRecentSavedWindowID(userDefaults: defaults))
+        XCTAssertEqual(TabManager.mostRecentSavedWindowID(userDefaults: defaults), latest)
         XCTAssertNotNil(defaults.data(forKey: "soulo_saved_tabs.\(older.uuidString)"), "Migrating the default window must preserve other windows")
     }
 
@@ -384,7 +384,7 @@ final class TabManagerTests: XCTestCase {
     }
 
     @MainActor
-    func testPrivateEntryReleasesNormalRuntimeAndDoesNotResetTwice() throws {
+    func testPrivateEntryKeepsNormalRuntimeIsolatedAndDoesNotResetTwice() throws {
         let manager = TabManager()
         let search = SearchViewModel()
         let old = try XCTUnwrap(manager.activeWebViewModel)
@@ -396,8 +396,9 @@ final class TabManagerTests: XCTestCase {
 
         XCTAssertTrue(search.setPrivateBrowsing(true, tabManager: manager))
         XCTAssertTrue(search.isIncognito)
-        XCTAssertNil(old.webView)
+        XCTAssertNotNil(old.webView)
         XCTAssertNil(manager.activeWebViewModel?.currentURL)
+        XCTAssertNil(manager.activeWebViewModel?.webView)
         XCTAssertTrue(search.suggestions.isEmpty)
         XCTAssertFalse(search.showClipboardPrompt)
         let privateTab = try XCTUnwrap(manager.activeTab)
@@ -409,8 +410,13 @@ final class TabManagerTests: XCTestCase {
         XCTAssertNotNil(privateTab.webViewModel.webView)
 
         XCTAssertTrue(search.setPrivateBrowsing(false, tabManager: manager))
-        XCTAssertNil(privateTab.webViewModel.webView)
+        XCTAssertNotNil(privateTab.webViewModel.webView)
         XCTAssertNotEqual(manager.activeTab?.id, privateTab.id)
+        XCTAssertTrue(manager.activeWebViewModel === old)
+        XCTAssertTrue(privateTab.webViewModel.privateWebsiteDataStore === configuration.websiteDataStore)
+        manager.releaseInactiveTabsForMemoryPressure()
+        XCTAssertNil(privateTab.webViewModel.webView)
+        XCTAssertNotNil(old.webView)
     }
 
     @MainActor
@@ -422,7 +428,8 @@ final class TabManagerTests: XCTestCase {
         let search = SearchViewModel()
         search.setPrivateBrowsing(true, tabManager: first)
         XCTAssertTrue(second.synchronizePrivacyMode())
-        XCTAssertNil(old.webView)
+        XCTAssertNotNil(old.webView)
+        XCTAssertNil(second.activeWebViewModel?.webView)
         XCTAssertFalse(second.synchronizePrivacyMode())
     }
 
@@ -498,6 +505,111 @@ final class TabManagerTests: XCTestCase {
         }
         XCTAssertNotEqual(requests[0], requests[1], "Reopening the same record must still load its new tab")
         XCTAssertNotEqual(manager.tabs[1].id, manager.tabs[2].id)
+    }
+
+    @MainActor
+    func testBookmarkOpensInCurrentTabUnlessNewTabIsRequested() throws {
+        UserDefaults.standard.set(true, forKey: "is_incognito")
+        let manager = TabManager()
+        let current = try XCTUnwrap(manager.activeTab)
+        let search = SearchViewModel()
+        current.webViewModel.loadURL(URL(string: "https://example.test/original")!)
+        let bookmark = URL(string: "https://example.test/bookmark")!
+
+        XCTAssertTrue(search.openBookmark(bookmark.absoluteString, tabManager: manager))
+        XCTAssertEqual(manager.activeTab?.id, current.id)
+        XCTAssertEqual(current.webViewModel.currentURL, bookmark)
+        XCTAssertEqual(manager.tabCount, 1)
+        XCTAssertTrue(search.isSearching)
+
+        let separateBookmark = URL(string: "https://example.test/second-bookmark")!
+        XCTAssertTrue(search.openBookmark(separateBookmark.absoluteString, tabManager: manager, target: .newTab))
+        XCTAssertEqual(manager.tabCount, 2)
+        XCTAssertNotEqual(manager.activeTab?.id, current.id)
+        XCTAssertEqual(manager.activeWebViewModel?.currentURL, separateBookmark)
+        XCTAssertEqual(current.webViewModel.currentURL, bookmark)
+    }
+
+    @MainActor
+    func testHomeBookmarkUsesAnEmptyTabAndPreservesOccupiedTabs() throws {
+        UserDefaults.standard.set(true, forKey: "is_incognito")
+        let manager = TabManager()
+        let previous = try XCTUnwrap(manager.activeTab)
+        let previousURL = URL(string: "https://example.test/previous")!
+        previous.webViewModel.loadURL(previousURL)
+        let search = SearchViewModel()
+        let bookmark = URL(string: "https://example.test/bookmark")!
+
+        XCTAssertTrue(search.openBookmark(bookmark.absoluteString, tabManager: manager, target: .emptyTab))
+        XCTAssertEqual(manager.tabCount, 2)
+        XCTAssertNotEqual(manager.activeTab?.id, previous.id)
+        XCTAssertEqual(manager.activeWebViewModel?.currentURL, bookmark)
+        XCTAssertEqual(previous.webViewModel.currentURL, previousURL)
+
+        let blank = manager.createTab()
+        search.clearSearch()
+        XCTAssertTrue(search.openBookmark(bookmark.absoluteString, tabManager: manager, target: .emptyTab))
+        XCTAssertEqual(manager.tabCount, 3)
+        XCTAssertEqual(manager.activeTab?.id, blank.id)
+        XCTAssertEqual(manager.activeWebViewModel?.currentURL, bookmark)
+        XCTAssertEqual(previous.webViewModel.currentURL, previousURL)
+    }
+
+    @MainActor
+    func testBookmarkOpensInTheExistingPrivateSession() throws {
+        UserDefaults.standard.set(true, forKey: "is_incognito")
+        let manager = TabManager()
+        let original = try XCTUnwrap(manager.activeTab)
+        let search = SearchViewModel()
+        let bookmark = URL(string: "https://example.test/private-bookmark")!
+
+        XCTAssertTrue(search.openBookmark(bookmark.absoluteString, tabManager: manager, target: .privateTab))
+        XCTAssertTrue(search.isIncognito)
+        XCTAssertEqual(manager.tabCount, 2)
+        XCTAssertNotEqual(manager.activeTab?.id, original.id)
+        XCTAssertEqual(manager.activeWebViewModel?.currentURL, bookmark)
+        XCTAssertFalse(search.openBookmark("javascript:void(0)", tabManager: manager, target: .privateTab))
+        XCTAssertEqual(manager.tabCount, 2)
+    }
+
+    @MainActor
+    func testPrivateBookmarkPreservesBothGroupsAndOnlySavesOrdinaryTabs() throws {
+        let manager = TabManager()
+        let search = SearchViewModel()
+        let first = try XCTUnwrap(manager.activeTab)
+        first.webViewModel.loadURL(URL(string: "https://example.test/first")!)
+        manager.togglePin(for: first.id)
+        let second = manager.createTab(url: URL(string: "https://example.test/second"))
+        let ordinaryIDs = manager.tabs.map(\.id)
+        let privateURL = URL(string: "https://private.test/bookmark")!
+
+        XCTAssertTrue(search.openBookmark(privateURL.absoluteString, tabManager: manager, target: .privateTab))
+        let privateTab = try XCTUnwrap(manager.activeTab)
+        XCTAssertEqual(privateTab.webViewModel.isPrivateBrowserTab, true)
+        XCTAssertEqual(privateTab.webViewModel.currentURL, privateURL)
+        XCTAssertTrue(Set(ordinaryIDs).isDisjoint(with: manager.tabs.map(\.id)))
+        let extraPrivate = manager.createTab(url: URL(string: "https://private.test/other"))
+        manager.closeTab(id: extraPrivate.id)
+        XCTAssertTrue(manager.recentlyClosed.isEmpty)
+        manager.saveToDisk()
+        let saved = try XCTUnwrap(UserDefaults.standard.data(forKey: storageKey))
+        let serialized = String(decoding: saved, as: UTF8.self)
+        XCTAssertTrue(serialized.contains(first.id.uuidString))
+        XCTAssertTrue(serialized.contains(second.id.uuidString))
+        XCTAssertFalse(serialized.contains("private.test"))
+
+        let restarted = TabManager()
+        XCTAssertTrue(restarted.isPrivateBrowsingSession)
+        XCTAssertTrue(restarted.activeTab?.isEmpty == true)
+        XCTAssertTrue(search.setPrivateBrowsing(false, tabManager: manager))
+        XCTAssertTrue(restarted.synchronizePrivacyMode())
+        XCTAssertEqual(restarted.tabs.map(\.id), ordinaryIDs)
+        XCTAssertEqual(manager.tabs.map(\.id), ordinaryIDs)
+        XCTAssertEqual(manager.activeTab?.id, second.id)
+        XCTAssertTrue(manager.tabs.first?.isPinned == true)
+        XCTAssertTrue(search.setPrivateBrowsing(true, tabManager: manager))
+        XCTAssertEqual(manager.activeTab?.id, privateTab.id)
+        XCTAssertEqual(manager.activeTab?.webViewModel.currentURL, privateURL)
     }
 
     @MainActor

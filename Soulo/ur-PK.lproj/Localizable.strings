@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "براؤزنگ";
 "privacy_section_data" = "ڈیٹا مینجمنٹ";
 "privacy_incognito" = "نجی براؤزنگ";
-"privacy_incognito_desc" = "موجودہ تاریخ، بُک مارکس، اور ٹیب سوئچر دستیاب ہیں۔ نئی تلاشیں، صفحہ کے دورے، پلیٹ فارم کا استعمال، اور لائیو سرگرمیاں ریکارڈ نہیں کی جاتی ہیں۔ کوکیز اور کیشے عارضی اسٹوریج کا استعمال کرتے ہیں؛ جب آپ باہر جاتے ہیں تو نجی ٹیبز تباہ ہو جاتے ہیں، جبکہ واضح طور پر محفوظ کیے گئے بُک مارکس، ڈاؤن لوڈ، اور کیپچر باقی رہتے ہیں۔";
+"privacy_incognito_desc" = "موجودہ تاریخ، بُک مارکس، اور ٹیب سوئچر دستیاب ہیں۔ نئی تلاشیں، صفحہ کے دورے، پلیٹ فارم کا استعمال، اور لائیو سرگرمیاں ریکارڈ نہیں کی جاتی ہیں۔ کوکیز اور کیشے عارضی اسٹوریج کا استعمال کرتے ہیں۔ واضح طور پر محفوظ کیے گئے بُک مارکس، ڈاؤن لوڈ، اور کیپچر باقی رہتے ہیں۔";
 "privacy_https_upgrade" = "HTTP کو HTTPS میں اپ گریڈ کریں۔";
 "privacy_https_upgrade_desc" = "HTTP سائٹس لوڈ کرنے سے پہلے محفوظ HTTPS آزمائیں۔";
 "privacy_strip_tracking" = "ٹریکنگ پیرامیٹرز کو ہٹا دیں۔";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "ویب صفحہ PDF برآمد کریں";
 "web_capture_pdf_limited" = "صفحہ PDF حد سے بڑا تھا، اس لیے صرف پہلا حصہ برآمد ہوا۔";
 "web_translate" = "صفحے کا ترجمہ";
+"web_translate_image_text" = "تصاویر میں موجود متن کا ترجمہ کریں";
+"web_translate_region" = "گھیرا بنا کر ترجمہ";
+"web_translate_region_hint" = "ترجمے کے لیے متن کے گرد گھیرا بنائیں";
+"web_translate_region_source" = "اصل زبان";
+"web_translate_region_shortcut_pin" = "ویب صفحے پر پن کریں";
+"web_translate_region_shortcut_hide" = "ترجمہ بٹن چھپائیں";
 "web_translate_target" = "میں ترجمہ کریں۔";
 "web_translate_target_desc" = "Soulo صفحہ کی زبان کا خود بخود پتہ لگاتا ہے۔";
 "web_translate_system" = "آن ڈیوائس ترجمہ";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "کوئی ویڈیو نہیں چلائی گئی";
 "web_video_history_open_original" = "اصل صفحہ کھولیں";
 "web_video_history_record_inline" = "فل اسکرین کے بغیر پلے بیک ریکارڈ کریں";
+
+"fullscreen_handle_gesture" = "فل اسکرین ہینڈل";
+"fullscreen_handle_swipe_up" = "نیچے سے اوپر سوائپ کریں";
+"fullscreen_handle_swipe_down" = "اوپر سے نیچے سوائپ کریں";
+"fullscreen_exit_hint_top" = "مینو کے لیے ٹیپ کریں، باہر نکلنے کے لیے نیچے سوائپ کریں";
+"web_translate_google_images_hint" = "ویب صفحات کی تصاویر میں موجود متن کا ترجمہ Apple سے ہوتا ہے۔";

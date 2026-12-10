@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Экспорт страницы в PDF";
 "web_capture_pdf_limited" = "Страница превысила лимит PDF, поэтому экспортирована только первая часть.";
 "web_translate" = "Перевести страницу";
+"web_translate_image_text" = "Переводить текст на изображениях";
+"web_translate_region" = "Перевести обведённое";
+"web_translate_region_hint" = "Обведите текст для перевода";
+"web_translate_region_source" = "Исходный язык";
+"web_translate_region_shortcut_pin" = "Закрепить на странице";
+"web_translate_region_shortcut_hide" = "Скрыть кнопку перевода";
 "web_translate_target" = "Перевести на";
 "web_translate_target_desc" = "Soulo автоматически определяет язык страницы.";
 "web_translate_system" = "Перевод на устройстве";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Нет просмотренных видео";
 "web_video_history_open_original" = "Открыть исходную страницу";
 "web_video_history_record_inline" = "Записывать воспроизведение вне полноэкранного режима";
+
+"fullscreen_handle_gesture" = "Ручка полноэкранного режима";
+"fullscreen_handle_swipe_up" = "Смахните вверх от нижнего края";
+"fullscreen_handle_swipe_down" = "Смахните вниз от верхнего края";
+"fullscreen_exit_hint_top" = "Коснитесь для меню, смахните вниз для выхода";
+"web_translate_google_images_hint" = "Текст на изображениях веб-страниц переводится с помощью Apple.";

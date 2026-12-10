@@ -20,7 +20,7 @@ Layari dengan berbilang tab, carian suara, sejarah dan kumpulan platform. Tukar 
 • Arkib: ekstrak ZIP, RAR dan 7z. Cipta ZIP dan 7z dengan perlindungan kata laluan pilihan.
 • Membaca: TXT, PDF, EPUB serta buku MOBI, AZW dan AZW3 tanpa DRM yang disokong. Laraskan fon, saiz, jarak baris dan latar. Buku susun atur fleksibel menyokong paparan Cina ringkas atau tradisional. Mod bacaan mengekstrak artikel dan membolehkan sambungan ke halaman seterusnya.
 • Skrip dan sambungan: import, sunting dan jalankan skrip pengguna JavaScript. WebExtension yang serasi memerlukan iOS 18.4 atau lebih baharu; sokongan berbeza mengikut sambungan.
-• Alat web: terjemahan, cari dalam halaman, tangkapan skrin seluruh halaman, pengecaman teks dalam imej, mod desktop/mudah alih, ejen pengguna tersuai dan sijil laman.
+• Alat web: terjemahkan halaman, teks dalam imej atau kawasan yang anda bulatkan. Cari dalam halaman, tangkapan skrin penuh, OCR, mod desktop/mudah alih, ejen pengguna tersuai dan sijil laman.
 • Penanda buku: folder serta import/eksport penanda HTML untuk Chrome, Edge dan pelayar lain. Cipta kod QR halaman dengan ikon laman untuk dikongsi, disimpan atau disalin.
 • Pemperibadian: kertas dinding, bar alat dan tindakan pantas ikon app. Akses melalui widget, Pintasan dan skema URL. Segerakkan tetapan dengan iCloud jika mahu. Latar berasingan untuk penampilan cerah dan gelap dengan suis lapisan imej.
 

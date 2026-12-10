@@ -1,3 +1,1 @@
-Sentuh dan tahan pautan web untuk menyemak imbas dalam pratonton. Jika sambungan mempunyai halaman tetapan, anda boleh membukanya daripada senarai sambungan yang dipasang.
-
-Leret bar alat bawah untuk bertukar tab dengan maklum balas haptik. Pratonton ikon aplikasi baharu sebelum menggunakannya. Navigasi dalam Tetapan lebih lancar dan maklum balas lebih mudah dihantar.
+Tab biasa dan tab peribadi kini dalam kumpulan berasingan. Tab biasa kekal terbuka apabila anda membuka penanda halaman dalam tab peribadi.

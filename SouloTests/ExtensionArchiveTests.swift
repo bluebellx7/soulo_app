@@ -20,9 +20,11 @@ final class ExtensionArchiveTests: XCTestCase {
 
     private let manifest = Data(#"{"manifest_version":3,"name":"Archive fixture","version":"1.0"}"#.utf8)
 
-    private func archive(extraPath: String = "scripts/test.js", badCRC: Bool = false, encrypted: Bool = false, declaredSize: UInt32? = nil) -> Data {
+    private func archive(extraPath: String = "scripts/test.js", badCRC: Bool = false, encrypted: Bool = false,
+                         declaredSize: UInt32? = nil, entries: [(String, Data)]? = nil) -> Data {
+        let files = entries ?? [("manifest.json", manifest), (extraPath, Data("var answer=42;".utf8))]
         var local = Data(), directory = Data()
-        for (path, payload) in [("manifest.json", manifest), (extraPath, Data("var answer=42;".utf8))] {
+        for (path, payload) in files {
             let name = Data(path.utf8), size = UInt32(payload.count)
             let crc = payload.withUnsafeBytes { UInt32(crc32(0, $0.bindMemory(to: Bytef.self).baseAddress, uInt($0.count))) } ^ (badCRC ? 1 : 0)
             let offset = UInt32(local.count), flags: UInt16 = encrypted ? 1 : 0
@@ -36,9 +38,37 @@ final class ExtensionArchiveTests: XCTestCase {
         }
         var result = local
         result.append(directory)
-        result.u32(0x06054b50); result.u16(0); result.u16(0); result.u16(2); result.u16(2)
+        result.u32(0x06054b50); result.u16(0); result.u16(0); result.u16(UInt16(files.count)); result.u16(UInt16(files.count))
         result.u32(UInt32(directory.count)); result.u32(UInt32(local.count)); result.u16(0)
         return result
+    }
+
+    func testDownloadedZIPOffersInstallationOnlyForWebExtensionManifest() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try XCTUnwrap(URL(string: "https://downloads.example.test/package.zip"))
+        let file = root.appendingPathComponent("package 2.ZIP")
+        XCTAssertFalse(BrowserExtensionInstallCandidate.recognizedDownloadURL(source))
+        XCTAssertTrue(BrowserDownloadPolicy.shouldDownload(mimeType: "application/zip", responseURL: source))
+
+        let ordinaryArchives = [
+            archive(entries: [("document.pdf", Data("%PDF-1.7".utf8))]),
+            archive(entries: [("manifest.json", Data(#"{"name":"Export","version":"1.0"}"#.utf8))]),
+            archive(entries: [("backup/manifest.json", manifest)]),
+            archive(badCRC: true),
+            Data("<html>Server error</html>".utf8)
+        ]
+        for data in ordinaryArchives {
+            try data.write(to: file)
+            XCTAssertNil(BrowserExtensionInstallCandidate.detect(fileURL: file, sourceURL: source))
+            XCTAssertEqual(try Data(contentsOf: file), data)
+        }
+
+        try archive().write(to: file)
+        let candidate = try XCTUnwrap(BrowserExtensionInstallCandidate.detect(fileURL: file, sourceURL: source))
+        XCTAssertEqual(candidate.kind, .webExtension)
+        XCTAssertEqual(candidate.fileURL, file)
     }
 
     private func prepare(_ data: Data, at root: URL, suffix: String = "zip") async throws -> URL {

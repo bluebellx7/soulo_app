@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Navigare";
 "privacy_section_data" = "Managementul datelor";
 "privacy_incognito" = "Navigare privată";
-"privacy_incognito_desc" = "Istoricul existent, marcajele și comutatorul de file rămân disponibile. Căutările noi, vizitele de pagină, utilizarea platformei și activitățile live nu sunt înregistrate. Cookie-urile și memoria cache folosesc stocare temporară; filele private sunt distruse când plecați, în timp ce marcajele, descărcările și capturile salvate în mod explicit rămân.";
+"privacy_incognito_desc" = "Istoricul existent, marcajele și comutatorul de file rămân disponibile. Căutările noi, vizitele de pagină, utilizarea platformei și activitățile live nu sunt înregistrate. Cookie-urile și memoria cache folosesc stocare temporară. Marcajele, descărcările și capturile salvate în mod explicit rămân.";
 "privacy_https_upgrade" = "Actualizați HTTP la HTTPS";
 "privacy_https_upgrade_desc" = "Încercați HTTPS securizat înainte de a încărca site-uri HTTP";
 "privacy_strip_tracking" = "Eliminați parametrii de urmărire";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Exportă pagina web ca PDF";
 "web_capture_pdf_limited" = "Pagina a depășit limita PDF, deci a fost exportată doar prima parte.";
 "web_translate" = "Traduceți pagina";
+"web_translate_image_text" = "Tradu textul din imagini";
+"web_translate_region" = "Tradu prin încercuire";
+"web_translate_region_hint" = "Încercuiește textul de tradus";
+"web_translate_region_source" = "Limba sursă";
+"web_translate_region_shortcut_pin" = "Fixează pe pagină";
+"web_translate_region_shortcut_hide" = "Ascunde butonul de traducere";
 "web_translate_target" = "Traduceți în";
 "web_translate_target_desc" = "Soulo detectează automat limba paginii.";
 "web_translate_system" = "Traducere pe dispozitiv";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Niciun videoclip redat";
 "web_video_history_open_original" = "Deschide pagina originală";
 "web_video_history_record_inline" = "Înregistrează redarea în afara ecranului complet";
+
+"fullscreen_handle_gesture" = "Mâner pentru ecran complet";
+"fullscreen_handle_swipe_up" = "Glisați în sus de jos";
+"fullscreen_handle_swipe_down" = "Glisați în jos de sus";
+"fullscreen_exit_hint_top" = "Atingeți pentru meniu și glisați în jos pentru ieșire";
+"web_translate_google_images_hint" = "Textul din imaginile paginilor web este tradus cu Apple.";

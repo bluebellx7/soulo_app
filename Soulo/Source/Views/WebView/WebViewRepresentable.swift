@@ -673,7 +673,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             return existingWebView
         }
 
-        let webView = makeRuntimeWebView(isIncognito: isIncognito, coordinator: context.coordinator)
+        let webView = makeRuntimeWebView(isIncognito: viewModel.isPrivateBrowserTab ?? isIncognito,
+                                         coordinator: context.coordinator)
         configureWebView(webView, coordinator: context.coordinator)
         // Register only after the model owns this view. Otherwise the native
         // extension controller creates an unmanaged duplicate with no browser
@@ -701,7 +702,8 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     private func makeRuntimeWebView(isIncognito: Bool, coordinator: Coordinator) -> WKWebView {
         var ruleSignature: String?
-        let webView = BrowserWebViewPool.shared.makeWebView(isIncognito: isIncognito, for: viewModel.currentURL) { controller in
+        let webView = BrowserWebViewPool.shared.makeWebView(isIncognito: isIncognito, for: viewModel.currentURL,
+                                                            privateDataStore: viewModel.privateWebsiteDataStore) { controller in
             BrowserStartupTrace.mark("runtime_start")
             ruleSignature = installRuntimeIfNeeded(in: controller, coordinator: coordinator)
             BrowserStartupTrace.mark("runtime_end")
@@ -738,7 +740,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloPageReady")
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloNestedPageScroll")
         contentController.add(coordinator, contentWorld: WebPageEdgeRuntime.world, name: WebPageEdgeRuntime.handler)
-        if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone {
+        if #available(iOS 26.0, *) {
             contentController.add(coordinator, contentWorld: WebPageEdgeRuntime.world, name: WebPageViewportShellRuntime.handler)
         }
         contentController.add(coordinator, contentWorld: .defaultClient, name: "souloMediaFrame")
@@ -761,11 +763,11 @@ struct WebViewRepresentable: UIViewRepresentable {
         guard !viewModel.hasInstalledWebViewScripts else { return nil }
         viewModel.hasInstalledWebViewScripts = true
         contentController.addUserScript(WKUserScript(source: WebPageEdgeRuntime.script(enabled: extendPageBackground), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            contentController.addUserScript(WKUserScript(source: WebPageFixedControlsRuntime.script,
-                injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
-        } else if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone {
+        if #available(iOS 26.0, *) {
             contentController.addUserScript(WKUserScript(source: WebPageViewportShellRuntime.script,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
+        } else if UIDevice.current.userInterfaceIdiom == .pad {
+            contentController.addUserScript(WKUserScript(source: WebPageFixedControlsRuntime.script,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
         }
         if #available(iOS 18.4, *), !isIncognito,
@@ -811,6 +813,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         )
         if !isIncognito {
             let service = BrowserExtensionService.shared
+            contentController.addUserScript(installBannerScript(.userScriptCatalog))
             for script in service.userScripts where script.isEnabled && script.allowsNormalTabs {
                 let injectionTime: WKUserScriptInjectionTime = script.injectionTime == .documentStart
                     ? .atDocumentStart
@@ -829,22 +832,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             viewModel.installedUserScriptStorageRevisions = service.storageRevisions
         }
         if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled {
-            contentController.addUserScript(
-                WKUserScript(
-                    source: WebViewScripts.extensionInstallBridge(
-                        title: LanguageManager.shared.localizedString("extension_page_banner_title"),
-                        message: LanguageManager.shared.localizedString("extension_page_banner_desc"),
-                        installButton: LanguageManager.shared.localizedString("install"),
-                        installingButton: LanguageManager.shared.localizedString("extension_installing_short"),
-                        logoDataURL: WebExtensionInstallBrandAssets.logoDataURL,
-                        installedButton: LanguageManager.shared.localizedString("userscripts_installed"),
-                        collapseLabel: LanguageManager.shared.localizedString("show_less"),
-                        expandLabel: LanguageManager.shared.localizedString("show_more")
-                    ),
-                    injectionTime: .atDocumentEnd,
-                    forMainFrameOnly: true
-                )
-            )
+            contentController.addUserScript(installBannerScript(.extensionStore))
         }
 
         contentController.addUserScript(
@@ -939,6 +927,23 @@ struct WebViewRepresentable: UIViewRepresentable {
             return ruleSignature
         }
         return nil
+    }
+
+    private func installBannerScript(_ content: WebViewScripts.InstallBannerContent) -> WKUserScript {
+        let language = LanguageManager.shared
+        return WKUserScript(source: WebViewScripts.extensionInstallBridge(
+            title: language.localizedString("extension_page_banner_title"),
+            message: language.localizedString("extension_page_banner_desc"),
+            installButton: language.localizedString("install"),
+            installingButton: language.localizedString("extension_installing_short"),
+            logoDataURL: WebExtensionInstallBrandAssets.logoDataURL,
+            installedButton: language.localizedString("userscripts_installed"),
+            collapseLabel: language.localizedString("show_less"),
+            expandLabel: language.localizedString("show_more"),
+            content: content,
+            selectLabel: ToolText.text("select")
+        ), injectionTime: .atDocumentEnd, forMainFrameOnly: true,
+        in: content == .userScriptCatalog ? .defaultClient : .page)
     }
 
     private func configureWebView(_ webView: WKWebView, coordinator: Coordinator) {
@@ -1070,7 +1075,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         // Color the area behind them while leaving the native control insets in place.
         // https://bugs.webkit.org/show_bug.cgi?id=294685
         guard #available(iOS 26.0, *), obscuredBottomInset > 0, extendPageBackground,
-              !viewModel.needsVideoViewportClearance,
+              !viewModel.hasBottomVideoControls,
               let edge = viewModel.pageEdgePalette?.forDisplay(gradients: false).bottom.first else { return nil }
         return UIColor(red: edge.red, green: edge.green, blue: edge.blue, alpha: 1)
     }
@@ -1108,9 +1113,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
         }
         coordinator.pageEndScrollInset = pageEndScrollInset
-        coordinator.updateObscuredBottomInset(obscuredBottomInset, on: webView)
+        coordinator.updateToolbarInsets(obscured: obscuredBottomInset, fixed: fixedControlBottomInset, on: webView)
         coordinator.synchronizePageEndInset(on: webView.scrollView)
-        coordinator.updateFixedControlInset(fixedControlBottomInset, on: webView)
     }
 
     private static func ensureCurrentContentRules(on webView: WKWebView, allowlist: [String], model: WebViewModel) {
@@ -1280,7 +1284,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         coordinator.cancelUserScriptRequests()
         coordinator.dismissNativeVideoSwitch()
         guard uiView.navigationDelegate === coordinator else { return }
-        coordinator.updateFixedControlInset(0, on: uiView)
+        coordinator.updateToolbarInsets(obscured: 0, fixed: 0, on: uiView)
         removeRuntimeMessageHandlers(from: uiView.configuration.userContentController)
         coordinator.cancelManualAdPicker()
         coordinator.markRuntimeDismantled()
@@ -1826,8 +1830,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                 guard message.frameInfo.isMainFrame, message.world == WebPageEdgeRuntime.world,
                       let web = message.webView, web === viewModel.webView, provisionalNavigation == nil,
                       let url = body["url"] as? String, web.url?.absoluteString == url,
-                      obscuredBottomInset > 0, !viewModel.hasObscuredFixedControls else { return }
-                viewModel.hasObscuredFixedControls = true
+                      obscuredBottomInset > 0, viewModel.hasBottomVideoControls,
+                      !viewModel.requiresPlayerViewportInset else { return }
+                viewModel.requiresPlayerViewportInset = true
                 return
             }
             if message.name == "souloPageReady" {
@@ -1980,6 +1985,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                     guard message.frameInfo.isMainFrame, let needed = body["needed"] as? Bool else { return }
                     if viewModel.hasBottomVideoControls != needed {
                         viewModel.hasBottomVideoControls = needed
+                        if let web = message.webView { reapplyToolbarInsets(on: web) }
                     }
                 case "ready":
                     guard let webView = message.webView else { return }
@@ -2010,6 +2016,12 @@ struct WebViewRepresentable: UIViewRepresentable {
                 case "sourceReady":
                     guard !token.isEmpty, let webView = message.webView else { return }
                     viewModel.registerMediaFrame(message.frameInfo)
+                    if #available(iOS 26.0, *), !message.frameInfo.isMainFrame,
+                       provisionalNavigation == nil, let url = message.frameInfo.requestURL {
+                        webView.callAsyncJavaScript("globalThis.__souloViewportShell?.noteMediaFrame(url);",
+                            arguments: ["url": url.absoluteString], in: nil, in: WebPageEdgeRuntime.world,
+                            completionHandler: nil)
+                    }
                     refreshConfiguredVideo(on: webView)
                 case "inlineVideoAvailable":
                     guard !token.isEmpty else { return }
@@ -2794,41 +2806,32 @@ struct WebViewRepresentable: UIViewRepresentable {
         private var obscuredBottomInset: CGFloat = 0
         private var fixedControlBottomInset: CGFloat = 0
 
-        fileprivate func updateFixedControlInset(_ inset: CGFloat, on web: WKWebView) {
-            guard fixedControlBottomInset != inset else { return }
-            fixedControlBottomInset = inset
-            applyFixedControlInset(on: web)
+        fileprivate func updateToolbarInsets(obscured: CGFloat, fixed: CGFloat, on web: WKWebView) {
+            guard obscuredBottomInset != obscured || fixedControlBottomInset != fixed else { return }
+            obscuredBottomInset = obscured
+            fixedControlBottomInset = fixed
+            applyToolbarInsets(on: web)
         }
 
-        private func applyFixedControlInset(on web: WKWebView) {
-            web.evaluateCompatibleJavaScript(
-                "globalThis.__souloFixedControls?.setInset(\(fixedControlBottomInset), \(web.bounds.width));",
-                in: nil, in: WebPageEdgeRuntime.world, completionHandler: nil
-            )
-        }
-
-        fileprivate func updateObscuredBottomInset(_ inset: CGFloat, on web: WKWebView) {
-            guard obscuredBottomInset != inset else { return }
-            obscuredBottomInset = inset
-            applyViewportShellInset(on: web)
-        }
-
-        private func applyViewportShellInset(on web: WKWebView) {
-            guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone else { return }
-            web.evaluateCompatibleJavaScript(
-                "globalThis.__souloViewportShell?.setViewport(\(obscuredBottomInset), \(web.bounds.width), \(web.bounds.height));",
-                in: nil, in: WebPageEdgeRuntime.world, completionHandler: nil
-            )
+        private func applyToolbarInsets(on web: WKWebView) {
+            let script: String
+            if #available(iOS 26.0, *) {
+                let inset = max(obscuredBottomInset, fixedControlBottomInset)
+                let centered = fixedControlBottomInset > 0 && UIDevice.current.userInterfaceIdiom == .pad
+                script = "globalThis.__souloViewportShell?.setViewport(\(inset), \(web.bounds.width), \(web.bounds.height), \(centered));"
+            } else if UIDevice.current.userInterfaceIdiom == .pad {
+                script = "globalThis.__souloFixedControls?.setInset(\(fixedControlBottomInset), \(web.bounds.width));"
+            } else { return }
+            web.evaluateCompatibleJavaScript(script, in: nil, in: WebPageEdgeRuntime.world, completionHandler: nil)
         }
 
         fileprivate func reapplyToolbarInsets(on web: WKWebView) {
-            if fixedControlBottomInset > 0 { applyFixedControlInset(on: web) }
-            if obscuredBottomInset > 0 { applyViewportShellInset(on: web) }
+            if max(obscuredBottomInset, fixedControlBottomInset) > 0 { applyToolbarInsets(on: web) }
         }
 
         fileprivate func synchronizePageEndInset(on scrollView: UIScrollView) {
             guard viewModel.webView?.scrollView === scrollView else { return }
-            let height = scrollView.bounds.height - obscuredBottomInset
+            let height = scrollView.bounds.height - max(obscuredBottomInset, fixedControlBottomInset)
             let canScroll = height > 0 && scrollView.contentSize.height > height + 1
             let systemBottomInset = scrollView.adjustedContentInset.bottom - scrollView.contentInset.bottom
             // Mobile Safari reserves scroll range separately from the obscured viewport inset.
@@ -3159,7 +3162,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             latestNavigation = navigation
             BrowserStartupTrace.mark("navigation_commit")
             viewModel.markDocumentCommitted()
-            if viewModel.hasObscuredFixedControls { viewModel.hasObscuredFixedControls = false }
+            if viewModel.requiresPlayerViewportInset { viewModel.requiresPlayerViewportInset = false }
             viewModel.applyDesktopViewport(to: webView)
             pageEndBackdrop.reset()
             // Each document bootstraps from the user script's initial value.
@@ -3195,7 +3198,6 @@ struct WebViewRepresentable: UIViewRepresentable {
             Task { @MainActor in
                 WebAppearanceService.shared.apply(to: webView, force: true)
             }
-            scheduleVideoViewportSynchronization(on: webView)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -3253,7 +3255,6 @@ struct WebViewRepresentable: UIViewRepresentable {
                 WebAppearanceService.shared.apply(to: webView, force: true)
                 self.viewModel.scheduleSnapshotCapture()
                 self.focusAccessibilityOnLoadedPage(webView)
-                self.scheduleVideoViewportSynchronization(on: webView)
                 await self.viewModel.refreshPageTranslationState()
             }
         }
@@ -3678,21 +3679,6 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
         }
 
-        private func scheduleVideoViewportSynchronization(on webView: WKWebView) {
-            guard WebCompatibilityService.isDouyinVideoSurface(webView.url) else { return }
-            let generation = navigationGeneration
-            let urlString = webView.url?.absoluteString
-            for delay in [0.05, 0.25, 0.7, 1.4, 2.4] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak webView] in
-                    guard let self,
-                          let webView,
-                          self.navigationGeneration == generation,
-                          webView.url?.absoluteString == urlString else { return }
-                    self.viewModel.synchronizePageViewport()
-                }
-            }
-        }
-
         @MainActor
         private func focusAccessibilityOnLoadedPage(_ webView: WKWebView) {
             guard UIAccessibility.isVoiceOverRunning else { return }
@@ -3857,6 +3843,19 @@ struct WebViewRepresentable: UIViewRepresentable {
                 guard navigationAction.sourceFrame.isMainFrame, requestedByTap, let draft else { return }
                 navigationGesture = nil
                 viewModel.searchPlatformDraft = draft
+                return
+            }
+
+            if url.scheme?.lowercased() == "soulo", url.host?.lowercased() == "install-userscript" {
+                decide(.cancel)
+                guard navigationAction.sourceFrame.isMainFrame, navigationAction.navigationType == .linkActivated,
+                      webView.configuration.websiteDataStore.isPersistent,
+                      let page = navigationAction.sourceFrame.requestURL,
+                      let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value,
+                      let source = URL(string: value),
+                      BrowserExtensionInstallCandidate.isInstallLink(source, from: page) else { return }
+                NotificationCenter.default.post(name: .browserUserScriptInstallRequested, object: viewModel,
+                                                userInfo: ["url": source])
                 return
             }
 
@@ -4366,13 +4365,15 @@ struct WebViewRepresentable: UIViewRepresentable {
                   (request.httpMethod ?? "GET").uppercased() == "GET",
                   request.httpBody == nil, request.httpBodyStream == nil else { return false }
             let opensWindow = action.targetFrame == nil
+            let userScript = action.sourceFrame.isMainFrame && BrowserExtensionInstallCandidate.isUserScriptURL(url)
+            if userScript && !opensWindow { return false }
             let mode = viewModel.isBrowserTab ? BrowserLinkOpeningMode.selected() : .website
             let tappedWebLink = mode != .website && action.sourceFrame.isMainFrame && !action.shouldPerformDownload
                 && ["http", "https"].contains(webView.url?.scheme?.lowercased() ?? "")
                 && navigationGesture?.linkURL == url && hasRecentInteraction(action, in: webView)
             let appHandlesLink = tappedWebLink && WebNavigationPolicyService.shared.universalAppScheme(for: url)
                 .flatMap { URL(string: $0 + "://") }.map { UIApplication.shared.canOpenURL($0) } == true
-            let useCurrentTab = opensWindow && action.sourceFrame.isMainFrame && (viewModel.opensTargetedLinksInCurrentPage
+            let useCurrentTab = opensWindow && action.sourceFrame.isMainFrame && (userScript || viewModel.opensTargetedLinksInCurrentPage
                 || (tappedWebLink && !appHandlesLink && mode == .currentTab))
             if useCurrentTab {
                 newTabGesture = nil
@@ -5045,8 +5046,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                         self.viewModel.loadURL(linkURL)
                     })
                 }
-                actions.append(.init(title: LanguageManager.shared.localizedString("tab_open_new"), symbol: "plus.square.on.square") {
-                    NotificationCenter.default.post(name: .openInNewTab, object: nil, userInfo: ["url": linkURL])
+                actions.append(.init(title: LanguageManager.shared.localizedString("tab_open_new"), symbol: "plus.square.on.square") { [weak self] in
+                    guard let self else { return }
+                    NotificationCenter.default.post(name: .openInNewTab, object: self.viewModel, userInfo: ["url": linkURL])
                 })
                 if supportedLink {
                     actions.append(.init(title: LanguageManager.shared.localizedString("tab_open_background"),
@@ -5192,9 +5194,11 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             // Small script and torrent downloads keep WebKit's existing response,
             // cookies and redirect context when a site uses a one-use link.
+            let responseFilename = suggestedFilename.lowercased()
             if !TorrentMetadataFetcher.recognizesTorrentResponse(response),
                !BrowserExtensionInstallCandidate.isUserScriptURL(response.url),
                !BrowserExtensionInstallCandidate.isUserScriptURL(download.originalRequest?.url),
+               !responseFilename.hasSuffix(".user.js"), !responseFilename.hasSuffix("-user.js"),
                WebResourceDownloadService.canDownloadInBackground(download.originalRequest),
                let originalRequest = download.originalRequest {
                 let (item, _) = DownloadManagerService.shared.beginDownload(
@@ -5294,20 +5298,20 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         private func presentDownloadedFile(_ fileURL: URL, sourceURL: URL? = nil) {
-            if let candidate = BrowserExtensionInstallCandidate.detect(
-                fileURL: fileURL,
-                sourceURL: sourceURL
-            ) {
-                NotificationCenter.default.post(
-                    name: .browserExtensionInstallCandidate,
-                    object: viewModel,
-                    userInfo: ["candidate": candidate]
-                )
-                return
-            }
-            guard viewModel.webView?.window != nil, UIApplication.shared.applicationState == .active else { return }
             Task { @MainActor [weak self] in
-                guard await TorrentMetadataFetcher.validTorrentData(at: fileURL) != nil,
+                let candidate = await Task.detached(priority: .utility) {
+                    BrowserExtensionInstallCandidate.detect(fileURL: fileURL, sourceURL: sourceURL)
+                }.value
+                if let candidate, let self {
+                    NotificationCenter.default.post(
+                        name: .browserExtensionInstallCandidate,
+                        object: self.viewModel,
+                        userInfo: ["candidate": candidate]
+                    )
+                    return
+                }
+                guard self?.viewModel.webView?.window != nil, UIApplication.shared.applicationState == .active,
+                      await TorrentMetadataFetcher.validTorrentData(at: fileURL) != nil,
                       self?.viewModel.webView?.window != nil,
                       UIApplication.shared.applicationState == .active else { return }
                 NotificationCenter.default.post(name: .createSouloDownload, object: fileURL)

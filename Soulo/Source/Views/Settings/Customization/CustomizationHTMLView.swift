@@ -474,6 +474,8 @@ enum CustomizationHTMLBridge {
     private static var homeItemMenuScript: String {
         let delete = jsonLiteral(AppLocalization.string("delete"), fallback: "\"Delete\"")
         let favorites = jsonLiteral(AppLocalization.string("my_favorites"), fallback: "\"My Favorites\"")
+        let newTab = jsonLiteral(AppLocalization.string("tab_open_new"), fallback: "\"Open in New Tab\"")
+        let privateTab = jsonLiteral(AppLocalization.string("quick_action_private_tab"), fallback: "\"New Private Tab\"")
         return """
         const menu = document.createElement('dialog');
         menu.className = 'soulo-home-item-menu';
@@ -517,7 +519,7 @@ enum CustomizationHTMLBridge {
           const button = (label, action, value, symbol) => {
             const control = document.createElement('button');
             control.type = 'button';
-            control.className = action === 'favorites' ? '' : 'delete';
+            control.classList.toggle('delete', action.startsWith('delete'));
             const image = document.createElement('img');
             image.className = 'tool-icon';
             image.alt = '';
@@ -530,7 +532,11 @@ enum CustomizationHTMLBridge {
             });
             return control;
           };
-          if (bookmark) menu.append(button(\(favorites), 'favorites', href, 'bookmark'));
+          if (bookmark) menu.append(
+            button(\(newTab), 'openBookmarkNew', href, 'plus.square'),
+            button(\(privateTab), 'openBookmarkPrivate', href, 'eye.slash'),
+            button(\(favorites), 'favorites', href, 'bookmark')
+          );
           menu.append(button(\(delete), bookmark ? 'deleteBookmark' : 'deleteSearch', bookmark ? href : term, 'trash'));
           menu.setAttribute('aria-label', item.querySelector('span')?.textContent || \(delete));
           heldItem = item;

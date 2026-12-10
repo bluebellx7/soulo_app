@@ -1,3 +1,1 @@
-Przytrzymaj link, aby przeglądać stronę w podglądzie. Jeśli rozszerzenie ma stronę ustawień, możesz ją otworzyć z listy zainstalowanych rozszerzeń.
-
-Przesuń palcem po dolnym pasku narzędzi, aby zmienić kartę i poczuć reakcję haptyczną. Zobacz podgląd nowych ikon aplikacji przed ich zastosowaniem. Poruszanie się po ustawieniach jest płynniejsze, a wysyłanie opinii prostsze.
+Zwykłe i prywatne karty mają teraz osobne grupy. Zwykłe karty pozostają otwarte po otwarciu zakładki na prywatnej karcie.

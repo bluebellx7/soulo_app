@@ -8,18 +8,6 @@ import WebKit
 
 @MainActor
 final class WebViewModelTests: XCTestCase {
-    func testVideoPagesRequireClearanceUntilTheirVideoControlsAreReleased() {
-        let model = WebViewModel()
-        model.updateCurrentURL(URL(string: "https://www.douyin.com/video/123"))
-        XCTAssertTrue(model.needsVideoViewportClearance)
-        model.updateCurrentURL(URL(string: "https://example.com/article"))
-        XCTAssertFalse(model.needsVideoViewportClearance)
-        model.hasBottomVideoControls = true
-        XCTAssertTrue(model.needsVideoViewportClearance)
-        model.releaseWebViewRuntime()
-        XCTAssertFalse(model.needsVideoViewportClearance)
-    }
-
     func testCustomSearchURLsValidateWithoutLosingTemplateOrPort() {
         XCTAssertEqual(SearchPlatformURLInput.searchTemplate(" \nhttps://example.com:8443/search?q=%@&lang=zh \n"),
                        "https://example.com:8443/search?q=%@&lang=zh")
@@ -775,26 +763,43 @@ final class WebViewModelTests: XCTestCase {
         )
 
         XCTAssertTrue(
-            FullscreenHandleRevealGesture.beginsNearBottom(
+            FullscreenHandleRevealGesture.beginsNearEdge(
                 startY: 790,
                 viewportHeight: 840,
-                bottomSafeAreaInset: 34
+                edge: .bottom, safeAreaInset: 34
             )
         )
         XCTAssertFalse(
-            FullscreenHandleRevealGesture.beginsNearBottom(
+            FullscreenHandleRevealGesture.beginsNearEdge(
                 startY: 790,
                 viewportHeight: 840,
-                bottomSafeAreaInset: 0
+                edge: .bottom, safeAreaInset: 0
             )
         )
         XCTAssertFalse(
-            FullscreenHandleRevealGesture.beginsNearBottom(
+            FullscreenHandleRevealGesture.beginsNearEdge(
                 startY: 760,
                 viewportHeight: 840,
-                bottomSafeAreaInset: 34
+                edge: .bottom, safeAreaInset: 34
             )
         )
+    }
+
+    func testFullscreenHandleAcceptsOnlyInwardSwipesAtTheSelectedTopEdge() {
+        let downward = CGSize(width: 3, height: 64)
+        XCTAssertTrue(FullscreenHandleRevealGesture.shouldReveal(translation: downward, edge: .top))
+        XCTAssertTrue(FullscreenExitGesture.shouldExit(translation: downward, edge: .top))
+        XCTAssertFalse(FullscreenHandleRevealGesture.shouldReveal(translation: CGSize(width: 3, height: -64), edge: .top))
+        XCTAssertFalse(FullscreenHandleRevealGesture.shouldReveal(translation: CGSize(width: 48, height: 64), edge: .top))
+        XCTAssertTrue(FullscreenHandleRevealGesture.beginsNearEdge(
+            startY: 56, viewportHeight: 840, edge: .top, safeAreaInset: 59
+        ))
+        XCTAssertFalse(FullscreenHandleRevealGesture.beginsNearEdge(
+            startY: 400, viewportHeight: 840, edge: .top, safeAreaInset: 59
+        ))
+        XCTAssertFalse(FullscreenHandleRevealGesture.beginsNearEdge(
+            startY: 820, viewportHeight: 840, edge: .top, safeAreaInset: 59
+        ))
     }
 
     func testFullscreenHandleKeepsAComfortableTouchTarget() {
@@ -891,6 +896,138 @@ final class WebViewModelTests: XCTestCase {
             ),
             34
         )
+    }
+
+    func testFixedPageControlsLiftWhileArtworkRendersBehindToolbar() async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Native obscured content insets require iOS 26") }
+        let configuration = WKWebViewConfiguration()
+        let messages = ViewportShellMessages()
+        configuration.userContentController.add(messages, contentWorld: WebPageEdgeRuntime.world, name: WebPageViewportShellRuntime.handler)
+        configuration.userContentController.addUserScript(WKUserScript(source: WebPageViewportShellRuntime.script,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
+        let (window, webView) = try await makeCaptureWebView(html: """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+        body{margin:0;background:#000;--reader-bottom:env(safe-area-inset-bottom,0px)}
+        #artwork{height:1600px;background:#2167df}
+        #page-controls{position:fixed;left:10px;right:10px;bottom:calc(var(--reader-bottom) + 14px);height:52px;transform:translateX(3px)}
+        #seek-bar{position:fixed;left:0;right:0;bottom:0;height:12px}
+        </style><body><main id="artwork"></main>
+        <nav id="page-controls"><button id="chapter-menu">Chapter 332</button><a href="#top">Next chapter</a></nav>
+        <div id="seek-bar" role="slider" aria-label="Video progress" tabindex="0"></div>
+        </body>
+        """, size: CGSize(width: 390, height: 500),
+        baseURL: URL(string: "https://reader.test/chapter/332"), configuration: configuration)
+        defer { window.isHidden = true }
+
+        let width = webView.bounds.width, height = webView.bounds.height
+        let bottomInset: CGFloat = 74
+        func bottomPositions() async throws -> [Double] {
+            let value = try await webView.evaluateJavaScript(
+                "['page-controls','chapter-menu','seek-bar'].map(id => document.getElementById(id).getBoundingClientRect().bottom)"
+            )
+            return try XCTUnwrap(value as? [Double])
+        }
+        func setToolbarInset(_ inset: CGFloat) async throws {
+            _ = try await webView.callAsyncJavaScript("globalThis.__souloViewportShell.setViewport(inset, width, height);",
+                arguments: ["inset": inset, "width": width, "height": height], in: nil, contentWorld: WebPageEdgeRuntime.world)
+            try await Task.sleep(for: .milliseconds(200))
+        }
+
+        let initial = try await bottomPositions()
+        XCTAssertGreaterThan(initial[0], height - bottomInset)
+        try await setToolbarInset(bottomInset)
+        let lifted = try await bottomPositions()
+        XCTAssertLessThanOrEqual(lifted[0], height - bottomInset + 1)
+        XCTAssertLessThanOrEqual(lifted[2], height - bottomInset + 1)
+        XCTAssertEqual(initial[0] - lifted[0], initial[1] - lifted[1], accuracy: 1)
+        let transform = try await webView.evaluateJavaScript("document.getElementById('page-controls').style.transform")
+        XCTAssertEqual(transform as? String, "", "The reader's transform remains defined by the page stylesheet")
+        XCTAssertEqual(messages.count, 0, "The normal toolbar inset should not switch to a shorter WebView")
+
+        _ = try await webView.evaluateCompatibleJavaScript("""
+        globalThis.toolbarHitTests = 0;
+        const originalHitTest = document.elementsFromPoint.bind(document);
+        document.elementsFromPoint = (...args) => { toolbarHitTests++; return originalHitTest(...args); };
+        for (let i = 0; i < 120; i++) {
+          document.dispatchEvent(new Event('scroll'));
+          document.dispatchEvent(new Event('timeupdate'));
+        }
+        """, in: nil, contentWorld: WebPageEdgeRuntime.world)
+        try await Task.sleep(for: .milliseconds(200))
+        let duringScroll = try await webView.evaluateCompatibleJavaScript(
+            "toolbarHitTests", in: nil, contentWorld: WebPageEdgeRuntime.world)
+        XCTAssertEqual(duringScroll as? Int, 0)
+        _ = try await webView.evaluateCompatibleJavaScript("""
+        for (let i = 0; i < 20; i++) document.dispatchEvent(new Event('scrollend'));
+        """, in: nil, contentWorld: WebPageEdgeRuntime.world)
+        try await Task.sleep(for: .milliseconds(200))
+        let afterScroll = try await webView.evaluateCompatibleJavaScript(
+            "toolbarHitTests", in: nil, contentWorld: WebPageEdgeRuntime.world)
+        XCTAssertEqual(afterScroll as? Int, 28, "Coalesce all end events into one bounded probe")
+
+        webView.obscuredContentInsets = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
+        try await setToolbarInset(bottomInset)
+        let nativeLifted = try await bottomPositions()
+        XCTAssertLessThanOrEqual(nativeLifted[0], height - bottomInset + 1)
+        let capture = WKSnapshotConfiguration()
+        capture.rect = CGRect(x: 20, y: height - 28, width: 160, height: 12)
+        capture.afterScreenUpdates = true
+        let artwork = try await WebPageCaptureService.captureViewport(webView, configuration: capture, timeout: .seconds(3))
+        let colors = try XCTUnwrap(WebPageEdgePalette.edgeColors(artwork, base: .black))
+        XCTAssertGreaterThan(WebPageEdgePalette.dominant(colors).blue, 0.7,
+                             "The web page must still render artwork underneath the toolbar")
+
+        webView.obscuredContentInsets = .zero
+        try await setToolbarInset(0)
+        let restored = try await bottomPositions()
+        XCTAssertEqual(restored[0], initial[0], accuracy: 1)
+        XCTAssertEqual(restored[1], initial[1], accuracy: 1)
+        XCTAssertEqual(restored[2], initial[2], accuracy: 1)
+
+        _ = try await webView.evaluateJavaScript("""
+        document.getElementById('page-controls').style.top = '\(height - 60)px';
+        document.body.insertAdjacentHTML('beforeend',
+          '<div style="position:fixed;inset:0;pointer-events:none"><iframe title="Widget" srcdoc="Widget" style="position:absolute;top:\(height - 26)px;left:0;width:100%;height:24px;border:0;pointer-events:auto"></iframe></div>');
+        """)
+        try await setToolbarInset(bottomInset)
+        let pinned = try await bottomPositions()
+        XCTAssertLessThanOrEqual(pinned[0], height - bottomInset + 1)
+        XCTAssertEqual(messages.count, 0, "A pinned reader toolbar and a small embedded widget must preserve the full viewport")
+
+        _ = try await webView.callAsyncJavaScript("""
+        const frame = document.createElement('iframe');
+        frame.id = 'viewport-frame';
+        frame.allowFullscreen = true;
+        frame.style = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:1000';
+        frame.srcdoc = '<p>Embedded prompt</p>';
+        const loaded = new Promise(resolve => frame.onload = resolve);
+        document.body.append(frame);
+        await loaded;
+        """, arguments: [:], in: nil, contentWorld: .page)
+        try await setToolbarInset(bottomInset)
+        XCTAssertEqual(messages.count, 0, "A viewport-sized frame containing a prompt must not shrink the reader")
+
+        _ = try await webView.callAsyncJavaScript("""
+        const frame = document.getElementById('viewport-frame');
+        const loaded = new Promise(resolve => frame.onload = resolve);
+        frame.srcdoc = '<video controls style="width:100vw;height:100vh"></video>';
+        await loaded;
+        """, arguments: [:], in: nil, contentWorld: .page)
+        try await setToolbarInset(bottomInset)
+        let frameBottom = try await webView.evaluateJavaScript(
+            "document.getElementById('viewport-frame').getBoundingClientRect().bottom"
+        )
+        XCTAssertLessThanOrEqual(try XCTUnwrap(frameBottom as? Double), height - bottomInset + 1)
+        XCTAssertEqual(messages.count, 0, "The embedded video should clear the toolbar without shrinking the parent page")
+    }
+
+    private final class ViewportShellMessages: NSObject, WKScriptMessageHandler {
+        var count = 0
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            count += 1
+        }
     }
 
     func testToolbarVisibilityUsesADedicatedNonNavigationSymbol() {
@@ -1279,7 +1416,9 @@ final class WebViewModelTests: XCTestCase {
 
     private func makeCaptureWebView(
         html: String,
-        size: CGSize
+        size: CGSize,
+        baseURL: URL? = URL(string: "https://capture.test"),
+        configuration: WKWebViewConfiguration? = nil
     ) async throws -> (UIWindow, WKWebView) {
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes
@@ -1290,7 +1429,7 @@ final class WebViewModelTests: XCTestCase {
         window.frame = CGRect(origin: .zero, size: size)
         window.windowLevel = .alert + 1
         let viewController = UIViewController()
-        let webView = WKWebView(frame: CGRect(origin: .zero, size: size))
+        let webView = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: configuration ?? WKWebViewConfiguration())
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         viewController.loadViewIfNeeded()
@@ -1302,7 +1441,7 @@ final class WebViewModelTests: XCTestCase {
         let ready = expectation(description: "Capture fixture navigation finished")
         let navigation = CaptureFixtureNavigation(ready: ready)
         webView.navigationDelegate = navigation
-        webView.loadHTMLString(html, baseURL: URL(string: "https://capture.test"))
+        webView.loadHTMLString(html, baseURL: baseURL)
         await fulfillment(of: [ready], timeout: 20)
         webView.navigationDelegate = nil
         if let error = navigation.error { window.isHidden = true; throw error }
@@ -1487,6 +1626,29 @@ final class WebViewModelTests: XCTestCase {
         XCTAssertFalse(isGoogleTranslationPageURL(URL(string: "https://example.com/article")))
     }
 
+    func testGooglePageTranslationStopsImageWorkAndAllowsAppleLasso() async throws {
+        let target = Locale.Language(identifier: "zh-Hans")
+        let languages = WebTranslationLanguageCatalog.appleTargets(from: [target])
+        XCTAssertEqual(WebTranslationLanguageCatalog.matchingAppleTarget(for: "zh-CN", in: languages)?.appleLanguage, target)
+        XCTAssertNil(WebTranslationLanguageCatalog.matchingAppleTarget(for: "zh-TW", in: languages))
+        XCTAssertNil(WebTranslationLanguageCatalog.matchingAppleTarget(for: "zu", in: languages))
+
+        let url = try XCTUnwrap(URL(string: "https://example-com.translate.goog/chapter?_x_tr_tl=zh-CN"))
+        let (window, web) = try await makeCaptureWebView(html: "<p>已经翻译的正文</p>",
+            size: CGSize(width: 390, height: 500), baseURL: url)
+        defer { window.isHidden = true }
+        let model = WebViewModel()
+        model.webView = web
+        model.startImageTranslation(target: target)
+        XCTAssertNotNil(model.imageTranslationRequest)
+        model.enableGoogleFollowLinkTranslation(target: "zh-CN")
+        model.pageDidFinishLoading()
+        XCTAssertNil(model.imageTranslationRequest)
+        model.startRegionTranslation(target: target)
+        XCTAssertEqual(model.regionTranslationRequest?.target, target)
+        XCTAssertEqual(model.googleFollowLinkTarget, "zh-CN")
+    }
+
     @MainActor
     func testFollowLinkTranslationKeepsChoiceAcrossNavigationUntilRestored() {
         let model = WebViewModel()
@@ -1522,6 +1684,17 @@ final class WebViewModelTests: XCTestCase {
         )
     }
 
+    func testTranslationShortcutResolvesSavedTargetLikeTranslationPanel() {
+        let targets = [
+            WebTranslationTarget(id: "en", title: "English", flag: "", appleLanguage: Locale.Language(identifier: "en")),
+            WebTranslationTarget(id: "zh", title: "Simplified Chinese", flag: "", appleLanguage: Locale.Language(identifier: "zh-Hans")),
+            WebTranslationTarget(id: "zh-TW", title: "Traditional Chinese", flag: "", appleLanguage: Locale.Language(identifier: "zh-Hant"))
+        ]
+        XCTAssertEqual(WebTranslationLanguageCatalog.resolvedTargetID("zh-Hant", in: targets), "zh-TW")
+        XCTAssertEqual(WebTranslationLanguageCatalog.resolvedTargetID("zh-CN", in: targets), "zh")
+        XCTAssertNil(WebTranslationLanguageCatalog.resolvedTargetID("en", in: []))
+    }
+
     func testTranslationSourceDetectorUsesDominantPageLanguageAndFiltersConfidentOutlier() throws {
         let fragments = [
             PageTranslationFragment(
@@ -1547,6 +1720,48 @@ final class WebViewModelTests: XCTestCase {
         XCTAssertTrue(matching.contains { $0.id == "article-2" })
         XCTAssertTrue(matching.contains { $0.id == "short-label" })
         XCTAssertFalse(matching.contains { $0.id == "outlier" })
+    }
+
+    func testImageTranslationDoesNotSelectLanguagePackFromChinesePageBadges() async throws {
+        let html = #"""
+        <!doctype html><html lang="zh-CN"><body>
+        <main><h2>百度搜索结果</h2><p>查看相关网页、图片和最新资讯。</p></main>
+        </body></html>
+        """#
+        let (window, webView) = try await makeCaptureWebView(html: html, size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let snapshot = try await WebPageTranslationBridge.extract(from: webView)
+        let target = Locale.Language(identifier: "zh-Hans")
+        let badges = ["BAIDU", "AI 搜索", "san", "VIP", "news.baidu.com"].map { translationRegion($0) }
+
+        XCTAssertEqual(snapshot.declaredLanguage, "zh-CN")
+        XCTAssertNotNil(snapshot.pageLanguage)
+        XCTAssertNil(WebTranslationSourceDetector.translationSource(snapshot.pageLanguage, target: target))
+        XCTAssertNil(WebTranslationSourceDetector.imageLanguage(in: badges))
+    }
+
+    func testImageTranslationAcceptsForeignDialogueOnPageAlreadyInTargetLanguage() throws {
+        let target = Locale.Language(identifier: "zh-Hans")
+        let dialogue = [
+            ("en", "We need to make sure it fits before we leave the room."),
+            ("tr", "Bugün hava çok güzel olduğu için arkadaşlarımla birlikte parka gitmek istiyorum."),
+            ("zh-Hant", "這部漫畫講述了一群朋友踏上旅程，尋找失落文明的故事。")
+        ]
+
+        for (expected, text) in dialogue {
+            let detected = WebTranslationSourceDetector.imageLanguage(in: [translationRegion(text)])
+            let source = try XCTUnwrap(WebTranslationSourceDetector.translationSource(detected, target: target))
+            XCTAssertTrue(WebPageLanguageMatcher.representsSameLanguage(source.minimalIdentifier, expected))
+        }
+
+        let chinese = translationRegion("这部漫画讲述了一群朋友踏上旅程，寻找失落文明的故事。")
+        let detected = try XCTUnwrap(WebTranslationSourceDetector.imageLanguage(in: [chinese]))
+        XCTAssertNil(WebTranslationSourceDetector.translationSource(detected, target: target))
+    }
+
+    private func translationRegion(_ text: String) -> WebComicTextRegion {
+        WebComicTextRegion(id: text, imageID: "test", text: text, rect: .zero,
+                           lineHeight: 12, background: .light, fillColor: nil)
     }
 
     func testWebViewModelDetectsPageLanguageAndAppliedTranslation() async throws {
@@ -1620,6 +1835,419 @@ final class WebViewModelTests: XCTestCase {
         )
         let restoredHTML = try XCTUnwrap(restoredValue as? String)
         XCTAssertEqual(restoredHTML, originalHTML)
+    }
+
+    func testImageTranslationIsOptInAndFollowsImageLayout() async throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("Image translation requires iOS 18") }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 2_200), format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 2_200))
+            UIColor.black.setFill()
+            context.fill(CGRect(x: 100, y: 1_300, width: 400, height: 190))
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 43, weight: .bold),
+                .foregroundColor: UIColor.white
+            ]
+            ("WAIT FOR ME" as NSString).draw(at: CGPoint(x: 155, y: 1_360), withAttributes: attributes)
+        }
+        let encoded = try XCTUnwrap(image.pngData()).base64EncodedString()
+        let html = """
+        <!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+        <body><p>Plain webpage text</p>
+        <img id="comic" src="data:image/png;base64,\(encoded)" width="300" height="1100">
+        </body></html>
+        """
+        let (window, webView) = try await makeCaptureWebView(html: html, size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let plain = try await WebPageTranslationBridge.extract(from: webView)
+        XCTAssertTrue(plain.imageRegions.isEmpty)
+        XCTAssertEqual(plain.fragments.map(\.text), ["Plain webpage text"])
+
+        let candidates = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: plain)
+        let imageCandidate = try XCTUnwrap(candidates.first)
+        let regions = try await WebImageTranslationBridge.recognize(imageCandidate, in: webView, pageURL: plain.pageURL)
+        let snapshot = plain.withImageRegions(regions)
+        let region = try XCTUnwrap(snapshot.imageRegions.first { $0.text.uppercased().contains("WAIT FOR ME") })
+        XCTAssertGreaterThan(region.rect.minY, 0.60)
+        XCTAssertLessThan(region.rect.minY, 0.68)
+        XCTAssertEqual(region.background, .dark)
+        XCTAssertEqual(region.fillColor, 0)
+        try await WebPageTranslationBridge.apply([(region.id, "等等我")], snapshot: snapshot, to: webView)
+
+        let layout = try await webView.callAsyncJavaScript("""
+            const image = document.getElementById('comic');
+            const host = document.querySelector('[data-soulo-image-translations]');
+            const label = host.shadowRoot.querySelector('span').parentElement;
+            image.width = 240;
+            image.height = 880;
+            window.scrollTo(0, 460);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const imageRect = image.getBoundingClientRect();
+            const labelRect = label.getBoundingClientRect();
+            return {
+                text: label.textContent,
+                x: (labelRect.left - imageRect.left) / imageRect.width,
+                y: (labelRect.top - imageRect.top) / imageRect.height,
+                original: image.src.startsWith('data:image/png')
+            };
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let values = try XCTUnwrap(layout as? [String: Any])
+        XCTAssertEqual(values["text"] as? String, "等等我")
+        XCTAssertEqual(values["original"] as? Bool, true)
+        XCTAssertEqual(try XCTUnwrap(values["x"] as? Double), Double(region.rect.minX), accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(values["y"] as? Double), Double(region.rect.minY), accuracy: 0.01)
+
+        let screenshot = XCTAttachment(image: try await webView.takeSnapshot(configuration: nil))
+        screenshot.name = "Translated image after scrolling"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let cropped = try await webView.callAsyncJavaScript("""
+            const image = document.getElementById('comic');
+            image.height = 420;
+            image.style.objectFit = 'cover';
+            image.style.objectPosition = '50% 100%';
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const label = document.querySelector('[data-soulo-image-translations]').shadowRoot.querySelector('span').parentElement;
+            return label.getBoundingClientRect().top - image.getBoundingClientRect().top;
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(try XCTUnwrap(cropped as? Double), Double(region.rect.minY) * 880 - 460, accuracy: 1)
+
+        try await WebPageTranslationBridge.restore(on: webView)
+        let restored = try await webView.evaluateJavaScript("!document.querySelector('[data-soulo-image-translations]')")
+        XCTAssertEqual(restored as? Bool, true)
+    }
+
+    func testImageTranslationFitsShortDialogueInsideSmallBubble() async throws {
+        let source = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='250'%20height='120'/%3E"
+        let (window, webView) = try await makeCaptureWebView(html: """
+        <!doctype html><body><img src="\(source)" width="250" height="120"></body>
+        """, size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let page = try await WebPageTranslationBridge.extract(from: webView, allowEmpty: true)
+        let candidates = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        let image = try XCTUnwrap(candidates.first)
+        let bubble = WebComicTextRegion(id: "bubble", imageID: image.id, text: "RIGHT NOW?",
+                                        rect: CGRect(x: 0.35, y: 0.2, width: 0.25, height: 0.04),
+                                        lineHeight: 0.03, background: .light, fillColor: 0xFFFFFF)
+        let artwork = WebComicTextRegion(id: "artwork", imageID: image.id, text: "ON THE ARTWORK",
+                                          rect: CGRect(x: 0.2, y: 0.55, width: 0.4, height: 0.1),
+                                          lineHeight: 0.06, background: .artwork, fillColor: nil)
+        try await WebPageTranslationBridge.apply(
+            [(bubble.id, "现在？"), (artwork.id, "画面上的字")],
+            snapshot: page.withImageRegions([bubble, artwork]), to: webView
+        )
+
+        let result = try await webView.evaluateJavaScript("""
+            (() => {
+                const [bubble, artwork] = [...document.querySelector('[data-soulo-image-translations]').shadowRoot.querySelectorAll('span')]
+                    .map(content => [content, content.parentElement]);
+                const text = bubble[0].getBoundingClientRect();
+                const patch = bubble[1].getBoundingClientRect();
+                return {
+                    fill: bubble[1].style.backgroundColor,
+                    top: parseFloat(bubble[1].style.top),
+                    fits: text.top >= patch.top - 0.5 && text.bottom <= patch.bottom + 0.5,
+                    caption: artwork[1].style.backgroundColor
+                };
+            })()
+            """)
+        let styles = try XCTUnwrap(result as? [String: Any])
+        XCTAssertEqual(styles["fill"] as? String, "rgb(255, 255, 255)")
+        XCTAssertEqual(try XCTUnwrap(styles["top"] as? Double), 24, accuracy: 0.5)
+        XCTAssertEqual(styles["fits"] as? Bool, true)
+        XCTAssertEqual(styles["caption"] as? String, "rgba(20, 20, 20, 0.9)")
+    }
+
+    func testRegionTranslationMaskKeepsOnlyPixelsInsideLasso() throws {
+        let viewport = CGSize(width: 100, height: 100)
+        XCTAssertNil(WebTranslationSelection(points: [.zero, CGPoint(x: 25, y: 25), CGPoint(x: 70, y: 70)], viewport: viewport))
+        let selection = try XCTUnwrap(WebTranslationSelection(
+            points: [.zero, CGPoint(x: 100, y: 0), CGPoint(x: 0, y: 100)], viewport: viewport
+        ))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let black = UIGraphicsImageRenderer(size: viewport, format: format).image { renderer in
+            UIColor.black.setFill()
+            renderer.fill(CGRect(origin: .zero, size: viewport))
+        }
+        let image = try XCTUnwrap(selection.maskedImage(black))
+        let inside = try XCTUnwrap(image.cropping(to: CGRect(x: 10, y: 10, width: 2, height: 2)))
+        let outside = try XCTUnwrap(image.cropping(to: CGRect(x: 90, y: 90, width: 2, height: 2)))
+        XCTAssertTrue(WebPageCaptureService.containsPagePixels(UIImage(cgImage: inside)))
+        XCTAssertFalse(WebPageCaptureService.containsPagePixels(UIImage(cgImage: outside)))
+    }
+
+    func testRegionTranslationEditsOnlySelectedWordsAndRestoresTheOriginalNode() async throws {
+        let original = "Left Translate these words Right"
+        let (window, webView) = try await makeCaptureWebView(html: """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <html lang="en"><body style="margin:0;padding:320px 8px 0">
+        <p id="text" style="margin:0;font:18px sans-serif;white-space:nowrap">\(original)</p></body></html>
+        """, size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+
+        func snapshot(selecting phrase: String) async throws -> PageTranslationSnapshot {
+            let value = try await webView.callAsyncJavaScript("""
+                const node = document.querySelector('#text').firstChild;
+                const start = node.nodeValue.indexOf(phrase);
+                const range = document.createRange();
+                range.setStart(node, start);
+                range.setEnd(node, start + phrase.length);
+                const rect = range.getBoundingClientRect();
+                return [rect.left, rect.top, rect.width, rect.height];
+                """, arguments: ["phrase": phrase], in: nil, contentWorld: .page)
+            let rect = try XCTUnwrap(value as? [Double])
+            let bounds = CGRect(x: rect[0], y: rect[1], width: rect[2], height: rect[3]).insetBy(dx: -2, dy: -2)
+            let selection = try XCTUnwrap(WebTranslationSelection(points: [
+                CGPoint(x: bounds.minX, y: bounds.minY), CGPoint(x: bounds.maxX, y: bounds.minY),
+                CGPoint(x: bounds.maxX, y: bounds.maxY), CGPoint(x: bounds.minX, y: bounds.maxY)
+            ], viewport: webView.bounds.size), "\(phrase) at \(bounds) in \(webView.bounds.size)")
+            return try await WebRegionTranslationBridge.text(in: selection, id: UUID().uuidString, from: webView,
+                                                              pageURL: try XCTUnwrap(webView.url))
+        }
+
+        let phrase = try await snapshot(selecting: "Translate these words")
+        XCTAssertEqual(phrase.fragments.map(\.text), ["Translate these words"])
+        let fragment = try XCTUnwrap(phrase.fragments.first)
+        try await WebPageTranslationBridge.apply([(fragment.id, "翻译这些文字")], snapshot: phrase, to: webView)
+        let afterFirst = try await webView.evaluateJavaScript("document.querySelector('#text').textContent")
+        XCTAssertEqual(afterFirst as? String, "Left 翻译这些文字 Right")
+
+        let right = try await snapshot(selecting: "Right")
+        XCTAssertEqual(right.fragments.map(\.text), ["Right"])
+        let rightFragment = try XCTUnwrap(right.fragments.first)
+        try await WebPageTranslationBridge.apply([(rightFragment.id, "右边")], snapshot: right, to: webView)
+        let afterSecond = try await webView.evaluateJavaScript("document.querySelector('#text').textContent")
+        XCTAssertEqual(afterSecond as? String, "Left 翻译这些文字 右边")
+
+        try await WebPageTranslationBridge.restore(on: webView)
+        let restored = try await webView.evaluateJavaScript("document.querySelector('#text').textContent")
+        XCTAssertEqual(restored as? String, original)
+    }
+
+    func testRegionTranslationScrollsWithPageAndRestoresWithExistingTranslation() async throws {
+        let (window, webView) = try await makeCaptureWebView(html: """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <body style="margin:0;min-height:1400px"><p style="margin:0;height:160px">An example heading</p>
+        <canvas id="comic" style="width:390px;height:240px;background:#161616"></canvas></body>
+        """, size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let original = try await WebPageTranslationBridge.extract(from: webView)
+        let heading = try XCTUnwrap(original.fragments.first { $0.text == "An example heading" })
+        try await WebPageTranslationBridge.apply([(heading.id, "示例标题")], snapshot: original, to: webView)
+
+        let selection = try XCTUnwrap(WebTranslationSelection(points: [CGPoint(x: 40, y: 200), CGPoint(x: 160, y: 200),
+            CGPoint(x: 160, y: 260), CGPoint(x: 40, y: 260)], viewport: webView.bounds.size))
+        let direct = try await WebRegionTranslationBridge.text(in: selection, id: UUID().uuidString,
+                                                               from: webView, pageURL: try XCTUnwrap(webView.url))
+        XCTAssertTrue(direct.fragments.isEmpty, "Canvas text still needs the image recognition path")
+        let capture = try await WebRegionTranslationBridge.capture(selection, from: webView)
+        XCTAssertEqual(capture.size.width / capture.size.height, 2, accuracy: 0.04)
+        XCTAssertTrue(WebPageCaptureService.containsPagePixels(capture))
+        let id = UUID().uuidString
+        let anchor = try await WebRegionTranslationBridge.anchor(selection, id: id, in: webView, pageURL: try XCTUnwrap(webView.url))
+        XCTAssertEqual(anchor.token, original.token)
+        let region = WebComicTextRegion(id: "dialogue", imageID: id, text: "Right now?",
+            rect: CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.6), lineHeight: 0.2, background: .light, fillColor: nil)
+        try await WebPageTranslationBridge.apply([(region.id, "现在？")], snapshot: anchor.withImageRegions([region]), to: webView)
+
+        let labelTop = "document.querySelector('[data-soulo-image-translations]').shadowRoot.querySelector('span').getBoundingClientRect().top"
+        let start = try await webView.evaluateJavaScript(labelTop)
+        _ = try await webView.evaluateJavaScript("window.scrollTo(0, 110)")
+        try await Task.sleep(for: .milliseconds(120))
+        let scrolled = try await webView.evaluateJavaScript(labelTop)
+        XCTAssertEqual(try XCTUnwrap(start as? Double) - XCTUnwrap(scrolled as? Double), 110, accuracy: 1)
+        let headingText = try await webView.evaluateJavaScript("document.querySelector('p').textContent")
+        XCTAssertEqual(headingText as? String, "示例标题")
+        try await WebPageTranslationBridge.restore(on: webView)
+        let overlayExists = try await webView.evaluateJavaScript("!!document.querySelector('[data-soulo-image-translations]')")
+        XCTAssertEqual(overlayExists as? Bool, false)
+        let restoredText = try await webView.evaluateJavaScript("document.querySelector('p').textContent")
+        XCTAssertEqual(restoredText as? String, "An example heading")
+    }
+
+    func testTranslationActivityTracksWorkWithoutEndingTheImageWatcher() async throws {
+        let (window, webView) = try await makeCaptureWebView(html: "<p>Example page</p>", size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let model = WebViewModel()
+        model.webView = webView
+        model.updateCurrentURL(webView.url)
+        model.updateLoading(true)
+        XCTAssertFalse(model.canStartRegionTranslation)
+        model.markPageContentVisible()
+        XCTAssertTrue(model.canStartRegionTranslation, "A painted page can still have resources loading")
+        model.startImageTranslation(target: Locale.Language(identifier: "zh-Hans"))
+        let request = try XCTUnwrap(model.imageTranslationRequest)
+        XCTAssertTrue(model.isTranslatingPage)
+        XCTAssertFalse(model.canStartRegionTranslation)
+        XCTAssertEqual(model.pageTranslationProgress, 0)
+        model.updatePageTranslationProgress(request.id, completed: 2, total: 4)
+        XCTAssertEqual(model.pageTranslationProgress, 0.5)
+
+        model.endPageTranslationWork(request.id)
+        XCTAssertFalse(model.isTranslatingPage)
+        XCTAssertNil(model.pageTranslationProgress)
+        XCTAssertEqual(model.imageTranslationRequest, request)
+        model.beginPageTranslationWork(request.id)
+        XCTAssertTrue(model.isTranslatingPage)
+        model.cancelImageTranslation()
+        XCTAssertFalse(model.isTranslatingPage)
+
+        let first = UUID(), next = UUID()
+        model.beginPageTranslationWork(first)
+        model.beginPageTranslationWork(next)
+        model.updatePageTranslationProgress(first, completed: 3, total: 3)
+        model.endPageTranslationWork(first)
+        XCTAssertTrue(model.isTranslatingPage)
+        XCTAssertEqual(model.pageTranslationProgress, 0)
+        model.updatePageTranslationProgress(next, completed: 3, total: 3)
+        XCTAssertEqual(model.pageTranslationProgress, 1)
+        model.resetPageTranslationState()
+        XCTAssertFalse(model.isTranslatingPage)
+    }
+
+    func testImageTranslationJoinsDialogueBeforeSendingItToTranslation() throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("Image translation requires iOS 18") }
+        XCTAssertEqual(WebComicTextRecognition.dialogueText(["WAIT FOR ME", "AT THE GATE."]),
+                       "WAIT FOR ME AT THE GATE.")
+        XCTAssertEqual(WebComicTextRecognition.dialogueText(["一緒に", "帰ろう。"]), "一緒に帰ろう。")
+        XCTAssertEqual(WebComicTextRecognition.dialogueText(["Self-", "defense training."]),
+                       "Self-defense training.")
+        let english = Locale.Language(identifier: "en")
+        XCTAssertEqual(WebComicTranslationInput.text("YOUR COLLAR IS A LITTLE CROOKED. I'LL FIX IT.", source: english),
+                       "Your collar is a little crooked. I'll fix it.")
+        XCTAssertNil(WebComicTranslationInput.text("EXAMPLE.COM |", source: english))
+    }
+
+    func testImageTranslationWakesForLazyImagesAndPrioritizesTheViewport() async throws {
+        let source = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='250'%20height='120'/%3E"
+        let (window, webView) = try await makeCaptureWebView(html: """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="height:3500px">
+        <div class="chapter-images">
+          <img src="\(source)#distant" width="250" height="120" style="position:absolute;top:2400px">
+          <img src="\(source)#nearby" width="250" height="120" style="position:absolute;top:740px">
+          <img src="\(source)#visible" width="250" height="120" style="position:absolute;top:100px">
+        </div>
+        </body>
+        """, size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let page = try await WebPageTranslationBridge.extract(from: webView, allowEmpty: true)
+        let visible = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        XCTAssertEqual(visible.first?.url.fragment, "visible")
+        let nearby = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        XCTAssertEqual(nearby.first?.url.fragment, "nearby")
+        let idle = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        XCTAssertTrue(idle.isEmpty, "A distant comic image should wait until the reader approaches it")
+
+        _ = try await webView.callAsyncJavaScript("""
+            setTimeout(() => {
+                const next = new Image(250, 120);
+                next.loading = 'lazy';
+                next.src = source;
+                next.style.cssText = 'position:absolute;top:330px';
+                document.querySelector('.chapter-images').append(next);
+            }, 150);
+            """, arguments: ["source": source + "#lazy"], in: nil, contentWorld: .page)
+        let start = ContinuousClock.now
+        try await WebImageTranslationBridge.waitForChanges(in: webView, snapshot: page, timeoutMilliseconds: 5_000)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(3), "The DOM change should wake the idle scanner")
+        let discovered = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        XCTAssertEqual(discovered.first?.url.fragment, "lazy")
+
+        _ = try await webView.evaluateJavaScript("window.scrollTo(0, 2200)")
+        try await WebImageTranslationBridge.waitForChanges(in: webView, snapshot: page, timeoutMilliseconds: 5_000)
+        let scrolled = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        XCTAssertEqual(scrolled.first?.url.fragment, "distant")
+        try await WebPageTranslationBridge.restore(on: webView)
+    }
+
+    func testTallComicStreamsDialogueBeforeItsLastTileAndKeepsOverlapTogether() async throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("Image translation requires iOS 18") }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 3400), format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 3400))
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 45, weight: .bold),
+                .foregroundColor: UIColor.black
+            ]
+            for (text, y) in [("FIRST PANEL", 150), ("WAIT FOR ME", 1080), ("AT THE GATE", 1144), ("LATER PANEL", 2680)] {
+                (text as NSString).draw(at: CGPoint(x: 130, y: y), withAttributes: attributes)
+            }
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        try XCTUnwrap(image.pngData()).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let (batches, continuation) = AsyncStream.makeStream(of: WebComicRecognitionBatch.self)
+        let result = try await WebComicTextRecognition.recognize(file: file, imageID: "comic", language: "en") {
+            continuation.yield($0)
+        }
+        continuation.finish()
+        var delivered: [WebComicRecognitionBatch] = []
+        for await batch in batches { delivered.append(batch) }
+
+        XCTAssertEqual(delivered.map(\.completedTiles), [1, 2, 3])
+        XCTAssertEqual(delivered.first?.regions.map(\.text), ["FIRST PANEL"])
+        XCTAssertEqual(delivered.last?.regions.map(\.text), ["LATER PANEL"])
+        XCTAssertEqual(result.map(\.text), ["FIRST PANEL", "WAIT FOR ME AT THE GATE", "LATER PANEL"])
+        XCTAssertEqual(Set(result.map(\.id)).count, result.count)
+    }
+
+    func testImageTranslationKeepsCompletedOverlaysAndFindsLaterImages() async throws {
+        let url = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='250'%20height='120'/%3E"
+        let (window, webView) = try await makeCaptureWebView(html: """
+        <!doctype html><body><img src="\(url)" width="250" height="120"><div id="later"></div></body>
+        """, size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let page = try await WebPageTranslationBridge.extract(from: webView, allowEmpty: true)
+        let firstScan = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        let first = try XCTUnwrap(firstScan.first)
+        XCTAssertEqual(firstScan.count, 1)
+
+        func applyImage(_ image: WebImageTranslationBridge.Candidate, text: String) async throws {
+            let region = WebComicTextRegion(id: image.id + "-text", imageID: image.id, text: "A dialogue bubble.",
+                                            rect: CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.3),
+                                            lineHeight: 0.12, background: .light, fillColor: 0xFFFFFF)
+            try await WebPageTranslationBridge.apply([(region.id, text)], snapshot: page.withImageRegions([region]), to: webView)
+        }
+
+        try await applyImage(first, text: "第一张")
+        _ = try await webView.callAsyncJavaScript("""
+            const host = document.querySelector('[data-soulo-image-translations]');
+            window.firstTranslationLabel = host.shadowRoot.querySelector('span');
+            const image = new Image(250, 120);
+            image.loading = 'lazy';
+            image.src = url;
+            document.getElementById('later').append(image);
+            await image.decode();
+            """, arguments: ["url": url], in: nil, contentWorld: .page)
+
+        let nextScan = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        let second = try XCTUnwrap(nextScan.first)
+        XCTAssertEqual(nextScan.count, 1)
+        XCTAssertNotEqual(second.id, first.id)
+        try await applyImage(second, text: "第二张")
+        let labels = try await webView.evaluateJavaScript("""
+            (() => {
+                const labels = [...document.querySelector('[data-soulo-image-translations]').shadowRoot.querySelectorAll('span')];
+                return [labels[0] === window.firstTranslationLabel, ...labels.map(label => label.textContent)];
+            })()
+            """)
+        let values = try XCTUnwrap(labels as? [Any])
+        XCTAssertEqual(values.first as? Bool, true)
+        XCTAssertEqual(values.dropFirst().compactMap { $0 as? String }, ["第一张", "第二张"])
+        let remaining = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: page)
+        XCTAssertTrue(remaining.isEmpty)
+
+        try await WebPageTranslationBridge.restore(on: webView)
+        do {
+            try await applyImage(second, text: "过期译文")
+            XCTFail("A completed translation must not overwrite a restored page.")
+        } catch WebPageTranslationError.stalePage {}
     }
 
     @MainActor

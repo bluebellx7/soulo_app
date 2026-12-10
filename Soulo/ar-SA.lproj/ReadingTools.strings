@@ -87,6 +87,8 @@
 "selected_files_count" = "تم تحديد %ld";
 "dock_player" = "إخفاء على حافة الشاشة";
 "expand_player" = "قم بتوسيع اللاعب";
+"media_mini_enlarge" = "تكبير نافذة الفيديو";
+"media_mini_shrink" = "تصغير نافذة الفيديو";
 "play" = "العب";
 "pause" = "يوقف";
 "close" = "إغلاق";

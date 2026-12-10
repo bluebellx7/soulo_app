@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Xuất trang web PDF";
 "web_capture_pdf_limited" = "Trang vượt giới hạn PDF nên chỉ phần đầu được xuất.";
 "web_translate" = "Dịch trang";
+"web_translate_image_text" = "Dịch văn bản trong ảnh";
+"web_translate_region" = "Khoanh vùng để dịch";
+"web_translate_region_hint" = "Khoanh vùng văn bản cần dịch";
+"web_translate_region_source" = "Ngôn ngữ gốc";
+"web_translate_region_shortcut_pin" = "Ghim lên trang web";
+"web_translate_region_shortcut_hide" = "Ẩn nút dịch";
 "web_translate_target" = "Dịch sang";
 "web_translate_target_desc" = "Soulo tự động phát hiện ngôn ngữ trang.";
 "web_translate_system" = "Dịch trên thiết bị";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Chưa phát video nào";
 "web_video_history_open_original" = "Mở trang gốc";
 "web_video_history_record_inline" = "Ghi lại lượt phát ngoài chế độ toàn màn hình";
+
+"fullscreen_handle_gesture" = "Tay nắm toàn màn hình";
+"fullscreen_handle_swipe_up" = "Vuốt lên từ cạnh dưới";
+"fullscreen_handle_swipe_down" = "Vuốt xuống từ cạnh trên";
+"fullscreen_exit_hint_top" = "Chạm để mở menu, vuốt xuống để thoát";
+"web_translate_google_images_hint" = "Chữ trong ảnh trên trang web được dịch bằng Apple.";

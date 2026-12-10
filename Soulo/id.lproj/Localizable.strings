@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Menjelajah";
 "privacy_section_data" = "Manajemen Data";
 "privacy_incognito" = "Penjelajahan Pribadi";
-"privacy_incognito_desc" = "Riwayat yang ada, bookmark, dan pengalih tab tetap tersedia. Pencarian baru, kunjungan halaman, penggunaan platform, dan Aktivitas Langsung tidak dicatat. Cookie dan cache menggunakan penyimpanan sementara; tab pribadi akan dimusnahkan saat Anda keluar, sementara bookmark, unduhan, dan tangkapan yang disimpan secara eksplisit tetap ada.";
+"privacy_incognito_desc" = "Riwayat yang ada, bookmark, dan pengalih tab tetap tersedia. Pencarian baru, kunjungan halaman, penggunaan platform, dan Aktivitas Langsung tidak dicatat. Cookie dan cache menggunakan penyimpanan sementara. Bookmark, unduhan, dan tangkapan yang disimpan secara eksplisit tetap ada.";
 "privacy_https_upgrade" = "Tingkatkan HTTP ke HTTPS";
 "privacy_https_upgrade_desc" = "Coba amankan HTTPS sebelum memuat situs HTTP";
 "privacy_strip_tracking" = "Hapus Parameter Pelacakan";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Ekspor Halaman Web PDF";
 "web_capture_pdf_limited" = "Halaman melebihi batas PDF, jadi hanya bagian awal yang diekspor.";
 "web_translate" = "Terjemahkan Halaman";
+"web_translate_image_text" = "Terjemahkan teks dalam gambar";
+"web_translate_region" = "Terjemahkan dengan melingkari";
+"web_translate_region_hint" = "Lingkari teks yang ingin diterjemahkan";
+"web_translate_region_source" = "Bahasa sumber";
+"web_translate_region_shortcut_pin" = "Sematkan ke Halaman";
+"web_translate_region_shortcut_hide" = "Sembunyikan Tombol Terjemahan";
 "web_translate_target" = "Terjemahkan Ke";
 "web_translate_target_desc" = "Soulo mendeteksi bahasa halaman secara otomatis.";
 "web_translate_system" = "Terjemahan Pada Perangkat";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Belum ada video diputar";
 "web_video_history_open_original" = "Buka halaman asli";
 "web_video_history_record_inline" = "Catat pemutaran di luar layar penuh";
+
+"fullscreen_handle_gesture" = "Pegangan Layar Penuh";
+"fullscreen_handle_swipe_up" = "Usap ke atas dari bawah";
+"fullscreen_handle_swipe_down" = "Usap ke bawah dari atas";
+"fullscreen_exit_hint_top" = "Ketuk untuk menu, usap ke bawah untuk keluar";
+"web_translate_google_images_hint" = "Teks pada gambar di halaman web diterjemahkan dengan Apple.";

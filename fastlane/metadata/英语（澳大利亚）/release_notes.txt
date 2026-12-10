@@ -1,3 +1,1 @@
-Touch and hold a web link to browse in its preview. You can now open an extension’s settings page directly from the installed extensions list.
-
-Swipe the bottom toolbar to switch tabs with haptic feedback. Preview new app icons before applying them. Navigation in Settings is smoother, and sending feedback is simpler.
+Switch between separate groups for regular and private tabs. Regular tabs stay open when you open a bookmark in a private tab.

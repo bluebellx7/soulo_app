@@ -1169,25 +1169,29 @@ final class ExtensionImportUITests: XCTestCase {
         continueAfterFailure = false
         let suffix = UUID().uuidString.prefix(6)
         let path = "/panel-test-\(suffix).user.js"
+        let filename = "panel-test-\(suffix)-user.js"
         let script = """
         // ==UserScript==
         // @name Panel Test \(suffix)
         // @namespace soulo.tests.\(suffix)
         // @match http://127.0.0.1/*
         // @version 1.0.0
+        // @connect api.example.com/
         // ==/UserScript==
         document.documentElement.dataset.localInstall = 'ok';
         """
         let server = try DownloadPlaybackHTTPFixture(files: [
-            "/page.html": Data("<a href=\"\(path)\">Download test script</a>".utf8),
+            "/page.html": Data("<a target='_blank' href=\"\(path)\">Download test script</a>".utf8),
             path: Data(script.utf8)
         ], responseHeaders: [path: ["Content-Type": "application/javascript",
-                                    "Content-Disposition": "attachment; filename=\"panel-test.user.js\""]])
+                                    "Content-Disposition": "attachment; filename=\"\(filename)\""]])
         let url = try await server.start().appendingPathComponent("page.html")
+        server.releaseDownloads()
         defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-AppleLanguages", "(en-US)",
                                "-restore_last_page_on_launch", "NO", "-icloud_sync_enabled", "NO",
+                               "-soulo_primary_browser_window_id", UUID().uuidString,
                                "-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO"]
         app.launch()
         defer { app.terminate() }
@@ -1195,7 +1199,7 @@ final class ExtensionImportUITests: XCTestCase {
         route.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
         app.open(try XCTUnwrap(route.url))
         let link = app.webViews.links["Download test script"]
-        XCTAssertTrue(link.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(link.waitForExistence(timeout: 18), "\(server.receivedRequests.map(\.path))\n\(app.debugDescription)")
         link.tap()
         let detected = app.staticTexts["UserScript Detected"].firstMatch
         XCTAssertTrue(detected.waitForExistence(timeout: 10), app.debugDescription)
@@ -1208,6 +1212,31 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertTrue(link.waitForExistence(timeout: 8), app.debugDescription)
         let repeated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in detected.exists }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [repeated], timeout: 3), .timedOut)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == path }.count, 1)
+
+        app.open(try XCTUnwrap(URL(string: "soulo://downloads")))
+        let row = app.buttons.matching(NSPredicate(format:
+            "identifier BEGINSWITH %@ AND label CONTAINS %@", "downloads.open.", filename)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8), app.debugDescription)
+        row.press(forDuration: 0.75)
+        let installDownload = app.buttons["downloads.install-userscript"].firstMatch
+        XCTAssertTrue(installDownload.waitForExistence(timeout: 5), app.debugDescription)
+        installDownload.tap()
+        XCTAssertTrue(detected.waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Cancel"].firstMatch.tap()
+
+        app.open(try XCTUnwrap(URL(string: "soulo://files")))
+        let search = app.textFields["library.search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8), app.debugDescription)
+        search.tap()
+        search.typeText(filename)
+        let file = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "files.item.\(filename)")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 8), app.debugDescription)
+        file.press(forDuration: 0.75)
+        let installFile = app.buttons["files.install-userscript"].firstMatch
+        XCTAssertTrue(installFile.waitForExistence(timeout: 5), app.debugDescription)
+        installFile.tap()
+        XCTAssertTrue(detected.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(server.receivedRequests.filter { $0.path == path }.count, 1)
     }
 

@@ -159,20 +159,7 @@ struct PrivacySettingsView: View {
         .modifier(ProtectionListStyle())
         .modifier(ProtectionPageTitle(embedded: embedded, title: LanguageManager.shared.localizedString("settings_privacy")))
         .onCompatibleChange(of: isIncognito) { _, enabled in
-            let wasBrowsing = searchVM.isSearching
-            let pageURL = tabManager.activeWebViewModel?.currentURL
-            tabManager.resetTabsForPrivacy()
-            searchVM.showClipboardPrompt = false
-            LiveActivityService.shared.end()
-
-            if wasBrowsing {
-                if let pageURL {
-                    tabManager.activeWebViewModel?.loadURL(pageURL)
-                }
-                searchVM.isSearching = true
-            } else if !enabled {
-                searchVM.clearSearch()
-            }
+            searchVM.setPrivateBrowsing(enabled, tabManager: tabManager, keepBrowsing: true)
         }
     }
 

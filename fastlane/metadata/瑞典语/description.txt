@@ -20,7 +20,7 @@ Behåll dina sidor med flera flikar, röstsökning, sökhistorik och grupper av 
 • Arkiv: packa upp ZIP, RAR och 7z. Skapa ZIP- och 7z-arkiv med valfritt lösenordsskydd.
 • Läsning: TXT, PDF, EPUB och kompatibla DRM-fria MOBI-, AZW- och AZW3-böcker. Justera typsnitt, storlek, radavstånd och bakgrund. Böcker med flödande layout kan visas på förenklad eller traditionell kinesiska. Läsläget extraherar artiklar och låter dig fortsätta till nästa sida.
 • Skript och tillägg: Importera, redigera och kör JavaScript-användarskript. Kompatibla WebExtensions kräver iOS 18.4 eller senare; stödet varierar mellan tillägg.
-• Webbverktyg: översättning, sökning på sidan, helsidesskärmbilder, textigenkänning i bilder, dator-/mobilläge, egen användaragent och webbplatscertifikat.
+• Webbverktyg: Översätt sidor, text i bilder eller ett område som du ringar in. Sök på sidan, ta helsidesskärmbilder, använd OCR, växla dator-/mobilläge, ställ in användaragent och visa certifikat.
 • Bokmärken: mappar och import/export av HTML-bokmärken för Chrome, Edge och andra webbläsare. Skapa QR-koder med webbplatsens ikon och dela, spara eller kopiera dem.
 • Anpassning: bakgrunder, verktygsfält och snabbåtgärder på appikonen. Öppna verktyg via widgetar, Genvägar och URL-scheman. Synkronisera inställningar med iCloud om du vill. Separata bakgrunder för ljust och mörkt utseende och en brytare för bildlagret.
 

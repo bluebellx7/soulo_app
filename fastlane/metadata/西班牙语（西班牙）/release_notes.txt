@@ -1,3 +1,1 @@
-Mantén pulsado un enlace para navegar en la vista previa. Si una extensión tiene una página de configuración, puedes abrirla desde la lista de extensiones instaladas.
-
-Desliza sobre la barra de herramientas inferior para cambiar de pestaña con respuesta háptica. Previsualiza los nuevos iconos de la app antes de aplicarlos. Navegar por los ajustes es más fluido y enviar comentarios es más fácil.
+Las pestañas normales y privadas están ahora en grupos separados. Las pestañas normales siguen abiertas al abrir un marcador en una pestaña privada.

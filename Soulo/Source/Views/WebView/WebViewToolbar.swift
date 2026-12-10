@@ -203,17 +203,16 @@ struct BrowserTabQuickMenu: View {
     }
 }
 
-struct BrowserPrivateTabConfirmation: ViewModifier {
-    @Binding var isPresented: Bool
-    let openTab: () -> Void
+struct BookmarkOpeningMenu: View {
+    let onOpenNew: () -> Void
+    let onOpenPrivate: () -> Void
 
-    func body(content: Content) -> some View {
-        let title = LanguageManager.shared.localizedString("quick_action_private_tab")
-        content.alert(title, isPresented: $isPresented) {
-            Button(title, role: .destructive, action: openTab)
-            Button(ToolText.text("cancel"), role: .cancel) {}
-        } message: {
-            Text(FeatureText.text("browser_private_tab_switch_warning"))
+    var body: some View {
+        Button(action: onOpenNew) {
+            Label(AppLocalization.string("tab_open_new"), systemImage: "plus.square")
+        }
+        Button(action: onOpenPrivate) {
+            Label(AppLocalization.string("quick_action_private_tab"), systemImage: "eye.slash")
         }
     }
 }
@@ -422,7 +421,7 @@ struct BrowserToolbarAddressMotion: ViewModifier {
 
 struct WebViewToolbar: View {
     private enum MoreMenuPage { case main, siteInformation, openPage, pageTools, scriptsAndExtensions }
-    private enum PanelAnchor: Equatable { case addressLeading, addressTrailing, addressText, toolbarSlot(Int) }
+    private enum PanelAnchor: Equatable { case addressLeading, addressTrailing, addressText, compactAddress, toolbarSlot(Int) }
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -483,6 +482,7 @@ struct WebViewToolbar: View {
     var onHideToolbar: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var isFullscreen: Bool = false
+    var fullscreenHandleEdge: FullscreenHandleEdge = .bottom
     var showsFullscreenExitHint: Bool = false
     var onToggleFullscreen: (() -> Void)?
     var onOpenSafariCompatibility: (() -> Void)?
@@ -495,6 +495,7 @@ struct WebViewToolbar: View {
     var onTranslatePage: (() -> Void)?
     var onMoreMenuPresentationChange: ((Bool) -> Void)?
     var showsOnlyMore: Bool = false
+    var onExpandCompactToolbar: (() -> Void)? = nil
     var onRestoreToolbar: (() -> Void)?
     var onFloatingMoreDragChanged: ((CGSize) -> Void)?
     var onFloatingMoreDragEnded: ((CGSize) -> Void)?
@@ -600,6 +601,7 @@ struct WebViewToolbar: View {
     }
 
     private var toolbarSurface: AnyView {
+        if let onExpandCompactToolbar { return AnyView(compactAddressPill(onExpand: onExpandCompactToolbar)) }
         if isFullscreen || showsOnlyMore { return moreMenu() }
         let surface: AnyView
         if #available(iOS 26.0, *) {
@@ -870,10 +872,11 @@ struct WebViewToolbar: View {
                         .font(.system(size: 12 * toolbarContentScale, weight: .semibold))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(
-                            isAddressTranslationActive
+                            isAddressTranslationActive || viewModel.isTranslatingPage
                                 ? Color.themePrimary
                                 : Color.primary.opacity(0.68)
                         )
+                        .overlay { translationActivity(for: .translate, diameter: 20 * toolbarContentScale) }
                         .frame(width: 27 * toolbarContentScale, height: 32 * toolbarScale)
                         .contentShape(Rectangle())
                 }
@@ -881,9 +884,11 @@ struct WebViewToolbar: View {
                 .disabled(onAddressTranslation == nil)
                 .accessibilityLabel(
                     LanguageManager.shared.localizedString(
-                        isAddressTranslationActive ? "web_translate_restore" : "web_translate"
+                        isAddressTranslationActive && !viewModel.isTranslatingPage ? "web_translate_restore" : "web_translate"
                     )
                 )
+                .accessibilityValue(translationAccessibilityValue(for: .translate))
+                .accessibilityIdentifier("browser.addressTranslation")
             }
 
             Rectangle()
@@ -924,12 +929,14 @@ struct WebViewToolbar: View {
                         BrowserChromeSymbol.icon(toolbarSymbol(for: trailingAction), size: 12 * toolbarContentScale, weight: .medium)
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(Color.primary.opacity(0.68))
+                            .overlay { translationActivity(for: trailingAction, diameter: 20 * toolbarContentScale) }
                             .frame(width: 27 * toolbarContentScale, height: 32 * toolbarScale)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!isToolbarActionEnabled(trailingAction) && !hasQuickMenu(trailingAction))
                     .accessibilityLabel(trailingAction.localizedTitle)
+                    .accessibilityValue(translationAccessibilityValue(for: trailingAction))
                     .accessibilityIdentifier("browser.addressTrailing." + trailingAction.rawValue)
                 }
             }
@@ -979,9 +986,60 @@ struct WebViewToolbar: View {
     }
 
     private func openAddressSiteInformation() {
+        openSiteInformation(from: .addressText)
+    }
+
+    private func openSiteInformation(from source: PanelAnchor) {
         guard isToolbarActionEnabled(.siteInformation) else { return }
         HapticsManager.selection()
-        presentSiteInformation(from: .addressText)
+        presentSiteInformation(from: source)
+    }
+
+    private func compactAddressPill(onExpand: @escaping () -> Void) -> some View {
+        let showSiteInformation = { openSiteInformation(from: .compactAddress) }
+        return toolbarPanelAnchor(for: .siteInformation, at: .compactAddress) {
+            Button {
+                guard siteInformationSource != .compactAddress,
+                      siteInformationSourceAfterKeyboard != .compactAddress else { return }
+                onExpand()
+            } label: {
+                HStack(spacing: 6) {
+                    BrowserChromeSymbol.icon(isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage,
+                                             size: (isIncognito ? 10 : 12) * toolbarContentScale)
+                        .foregroundStyle(isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(0.6))
+                    if viewModel.currentURL?.host != nil {
+                        Text(displayHost)
+                            .font(.system(size: 12 * toolbarContentScale, weight: .medium))
+                            .foregroundStyle(Color.primary.opacity(0.85))
+                            .lineLimit(1)
+                    }
+                    if viewModel.isLoading {
+                        ProgressView().controlSize(.mini).tint(Color.primary.opacity(0.6))
+                    }
+                    if let tabManager, tabManager.tabCount > 1 {
+                        Text("\(tabManager.tabCount)")
+                            .font(.system(size: 10 * toolbarContentScale, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.primary.opacity(0.7))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
+                }
+                .padding(.horizontal, 11)
+                .frame(height: BrowserChromeLayout.compactPillHeight * toolbarScale)
+                .browserToolbarCapsuleGlass(tint: toolbarGlassTint)
+                .frame(minHeight: BrowserChromeLayout.toolbarHitHeight(scale: toolbarScale))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45, maximumDistance: 12).onEnded { _ in showSiteInformation() })
+            .accessibilityAction(named: Text(LanguageManager.shared.localizedString("site_information")), showSiteInformation)
+            .accessibilityLabel(LanguageManager.shared.localizedString("browser_edit_address"))
+            .accessibilityIdentifier("browser.toolbar.compact")
+            .onDisappear {
+                if siteInformationSource == .compactAddress { onMoreMenuPresentationChange?(false) }
+            }
+        }
     }
 
     private var addressLeadingAction: some View {
@@ -993,13 +1051,16 @@ struct WebViewToolbar: View {
             } label: {
                 BrowserChromeSymbol.icon(toolbarSymbol(for: action), size: (siteInfo ? 15 : 12) * toolbarContentScale)
                     .foregroundStyle(siteInfo && isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(isToolbarActionEnabled(action) ? 0.68 : 0.25))
+                    .overlay { translationActivity(for: action, diameter: 20 * toolbarContentScale) }
                     .frame(width: 27 * toolbarContentScale, height: 32 * toolbarScale)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!isToolbarActionEnabled(action) && !hasQuickMenu(action))
             .accessibilityLabel(action.localizedTitle)
-            .accessibilityValue(siteInfo && isIncognito ? LanguageManager.shared.localizedString("privacy_incognito") : "")
+            .accessibilityValue(siteInfo && isIncognito
+                                ? LanguageManager.shared.localizedString("privacy_incognito")
+                                : translationAccessibilityValue(for: action))
             .accessibilityIdentifier(siteInfo ? "browser.siteInformation" : "browser.addressLeading." + action.rawValue)
         }
     }
@@ -1028,6 +1089,18 @@ struct WebViewToolbar: View {
             || isGoogleTranslationPageURL(viewModel.currentURL)
     }
 
+    @ViewBuilder
+    private func translationActivity(for action: BrowserToolbarAction, diameter: CGFloat) -> some View {
+        if action == .translate, let progress = viewModel.pageTranslationProgress {
+            TranslationActivityRing(diameter: diameter, progress: progress)
+        }
+    }
+
+    private func translationAccessibilityValue(for action: BrowserToolbarAction) -> String {
+        guard action == .translate, let progress = viewModel.pageTranslationProgress else { return "" }
+        return progress.formatted(.percent.precision(.fractionLength(0)))
+    }
+
     private var showsAddressTranslationAction: Bool {
         guard !toolbarConfiguration.actions.contains(.translate),
               toolbarConfiguration.leadingAction != .translate,
@@ -1036,7 +1109,7 @@ struct WebViewToolbar: View {
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
             return false
         }
-        return isAddressTranslationActive
+        return isAddressTranslationActive || viewModel.isTranslatingPage || viewModel.imageTranslationRequest != nil
             || WebPageLanguageMatcher.shouldOfferTranslation(
                 pageIdentifier: viewModel.pageLanguageIdentifier,
                 appIdentifier: appLanguage
@@ -1132,7 +1205,7 @@ struct WebViewToolbar: View {
                            height: FullscreenHandleLayout.indicatorSize.height)
 
                 if showsFullscreenExitHint {
-                    Text(LanguageManager.shared.localizedString("fullscreen_exit_hint"))
+                    Text(LanguageManager.shared.localizedString(fullscreenHandleEdge.exitHintKey))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white.opacity(0.94))
                         .lineLimit(1)
@@ -1150,12 +1223,12 @@ struct WebViewToolbar: View {
         }
         .buttonStyle(.plain)
         .simultaneousGesture(DragGesture(minimumDistance: 10).onEnded { value in
-            if FullscreenExitGesture.shouldExit(translation: value.translation) {
+            if FullscreenExitGesture.shouldExit(translation: value.translation, edge: fullscreenHandleEdge) {
                 onToggleFullscreen?()
             }
         })
         .accessibilityLabel(LanguageManager.shared.localizedString("show_more"))
-        .accessibilityHint(LanguageManager.shared.localizedString("fullscreen_exit_hint"))
+        .accessibilityHint(LanguageManager.shared.localizedString(fullscreenHandleEdge.exitHintKey))
     }
 
     private func moreMenu(slot: Int? = nil) -> AnyView {
@@ -1164,7 +1237,7 @@ struct WebViewToolbar: View {
                 get: { showMoreMenu && moreMenuSlot == slot },
                 set: { if !$0 && moreMenuSlot == slot { showMoreMenu = false } }
             ), attachmentAnchor: .rect(.bounds),
-                arrowEdge: .bottom,
+                arrowEdge: isFullscreen && fullscreenHandleEdge == .top ? .top : .bottom,
                 tracksSourceView: true, usesAppAppearance: true, fitsContentHeight: true, animatesFromAnchor: true) {
                 moreMenuPopoverContent
             }
@@ -2201,11 +2274,13 @@ struct WebViewToolbar: View {
                     labelKey: action.titleKey,
                     enabled: isToolbarActionEnabled(action),
                     allowsLongPress: hasQuickMenu(action),
-                    tint: toolbarTint(for: action)
+                    tint: toolbarTint(for: action),
+                    showsTranslationActivity: action == .translate && viewModel.isTranslatingPage
                 ) {
                     performToolbarAction(action, siteInformationSource: .toolbarSlot(slot))
                 }
                 .accessibilityLabel(action.localizedTitle)
+                .accessibilityValue(translationAccessibilityValue(for: action))
                 .accessibilityIdentifier("browser.action." + action.rawValue)
             }
         }
@@ -2372,6 +2447,7 @@ struct WebViewToolbar: View {
         enabled: Bool,
         allowsLongPress: Bool = false,
         tint: Color? = nil,
+        showsTranslationActivity: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button {
@@ -2383,6 +2459,11 @@ struct WebViewToolbar: View {
                     !enabled ? Color.primary.opacity(0.35) :
                     tint ?? Color.primary.opacity(0.85)
                 )
+                .overlay {
+                    if showsTranslationActivity, let progress = viewModel.pageTranslationProgress {
+                        TranslationActivityRing(diameter: 27 * toolbarContentScale, progress: progress)
+                    }
+                }
                 .frame(width: AppControlMetrics.iconDiameter * toolbarScale, height: AppControlMetrics.iconDiameter * toolbarScale)
                 .contentShape(Circle())
                 .browserToolbarButtonGlass(tint: toolbarGlassTint)
@@ -2390,5 +2471,25 @@ struct WebViewToolbar: View {
         }
         .disabled(!enabled && !allowsLongPress)
         .accessibilityLabel(LanguageManager.shared.localizedString(labelKey))
+    }
+}
+
+
+private struct TranslationActivityRing: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let diameter: CGFloat
+    let progress: Double
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(Color.themePrimary.opacity(0.24), lineWidth: 1.25)
+            Circle().trim(from: 0, to: progress)
+                .stroke(Color.themePrimary, style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: progress)
+        .frame(width: diameter, height: diameter)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

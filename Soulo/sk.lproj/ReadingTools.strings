@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld vybraté";
 "dock_player" = "Skryť na okraji obrazovky";
 "expand_player" = "Rozbaliť prehrávač";
+"media_mini_enlarge" = "Zväčšiť okno videa";
+"media_mini_shrink" = "Zmenšiť okno videa";
 "play" = "Hrať";
 "pause" = "Pauza";
 "close" = "Zavrieť";

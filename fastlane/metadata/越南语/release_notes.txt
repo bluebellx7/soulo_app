@@ -1,3 +1,1 @@
-Nhấn giữ liên kết web để duyệt ngay trong bản xem trước. Nếu tiện ích có trang cài đặt, bạn có thể mở trang đó từ danh sách tiện ích đã cài đặt.
-
-Vuốt trên thanh công cụ dưới cùng để chuyển tab với phản hồi xúc giác. Xem trước biểu tượng ứng dụng mới trước khi áp dụng. Di chuyển trong Cài đặt mượt mà hơn và gửi phản hồi đơn giản hơn.
+Các tab thường và tab riêng tư nay được chia thành hai nhóm. Các tab thường vẫn mở khi bạn mở dấu trang trong tab riêng tư.

@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Navegando";
 "privacy_section_data" = "Gerenciamento de dados";
 "privacy_incognito" = "Navegação Privada";
-"privacy_incognito_desc" = "O histórico, os favoritos e o alternador de guias existentes permanecem disponíveis. Novas pesquisas, visitas a páginas, uso da plataforma e atividades ao vivo não são registradas. Cookies e cache utilizam armazenamento temporário; as guias privadas são destruídas quando você sai, enquanto os favoritos, downloads e capturas salvos explicitamente permanecem.";
+"privacy_incognito_desc" = "O histórico, os favoritos e o alternador de guias existentes permanecem disponíveis. Novas pesquisas, visitas a páginas, uso da plataforma e atividades ao vivo não são registradas. Cookies e cache utilizam armazenamento temporário. Os favoritos, downloads e capturas salvos explicitamente permanecem.";
 "privacy_https_upgrade" = "Atualizar HTTP para HTTPS";
 "privacy_https_upgrade_desc" = "Experimente HTTPS seguro antes de carregar sites HTTP";
 "privacy_strip_tracking" = "Remover parâmetros de rastreamento";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Exportar página em PDF";
 "web_capture_pdf_limited" = "A página excedeu o limite do PDF; apenas a primeira parte foi exportada.";
 "web_translate" = "Traduzir página";
+"web_translate_image_text" = "Traduzir texto em imagens";
+"web_translate_region" = "Traduzir com laço";
+"web_translate_region_hint" = "Contorne o texto que quer traduzir";
+"web_translate_region_source" = "Idioma de origem";
+"web_translate_region_shortcut_pin" = "Fixar na página";
+"web_translate_region_shortcut_hide" = "Ocultar botão de tradução";
 "web_translate_target" = "Traduzir para";
 "web_translate_target_desc" = "Soulo detecta o idioma da página automaticamente.";
 "web_translate_system" = "Tradução no dispositivo";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Nenhum vídeo reproduzido";
 "web_video_history_open_original" = "Abrir página original";
 "web_video_history_record_inline" = "Registar reprodução fora do ecrã inteiro";
+
+"fullscreen_handle_gesture" = "Controlo de ecrã inteiro";
+"fullscreen_handle_swipe_up" = "Deslize de baixo para cima";
+"fullscreen_handle_swipe_down" = "Deslize de cima para baixo";
+"fullscreen_exit_hint_top" = "Toque para abrir o menu, deslize para baixo para sair";
+"web_translate_google_images_hint" = "O texto em imagens de páginas web é traduzido com a Apple.";

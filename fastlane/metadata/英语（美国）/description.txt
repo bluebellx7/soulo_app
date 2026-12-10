@@ -20,7 +20,7 @@ Keep your place with multiple tabs, voice search, search history and platform gr
 • Archives: Extract ZIP, RAR and 7z files. Create ZIP and 7z archives with optional password protection.
 • Books and reading: Read TXT, PDF, EPUB and supported DRM-free MOBI, AZW and AZW3 books. Adjust reading fonts, text size, line spacing and backgrounds. Reflowable books support simplified/traditional Chinese display conversion; webpage reading mode extracts articles and lets you continue to the next page.
 • Scripts and extensions: Import, edit and run JavaScript userscripts. Compatible WebExtensions require iOS 18.4 or later; support varies by extension.
-• Web tools: Page translation that continues after following links, find in page, full-page screenshots, image text recognition, desktop/mobile modes, custom user agent and site certificate details.
+• Web tools: Translate pages, image text or an area you circle. Find in page, full-page screenshots, OCR, desktop/mobile modes, custom user agents, and site certificates.
 • Bookmarks and sharing: Organize bookmarks in folders and import or export HTML bookmarks used by Chrome, Edge and other browsers. Create webpage QR codes with the site's icon, then share, save or copy them.
 • Make it yours: Choose a light or dark appearance; customize wallpapers, the toolbar and app icon quick actions. Reach common tools through widgets, Shortcuts and URL schemes. Optionally sync settings with iCloud. Set separate light and dark backgrounds, with an image overlay switch.
 

@@ -1,3 +1,1 @@
-Pridržite spletno povezavo za brskanje v predogledu. Če ima razširitev stran z nastavitvami, jo lahko odprete s seznama nameščenih razširitev.
-
-Podrsajte po spodnji orodni vrstici za menjavo zavihkov s haptičnim odzivom. Pred uporabo si oglejte nove ikone aplikacije. Pomikanje po nastavitvah je bolj tekoče, pošiljanje povratnih informacij pa lažje.
+Navadni in zasebni zavihki so zdaj v ločenih skupinah. Navadni zavihki ostanejo odprti, ko zaznamek odprete v zasebnem zavihku.

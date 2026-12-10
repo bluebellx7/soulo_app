@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld đã chọn";
 "dock_player" = "Ẩn ở cạnh màn hình";
 "expand_player" = "Mở rộng trình phát";
+"media_mini_enlarge" = "Phóng to cửa sổ video";
+"media_mini_shrink" = "Thu nhỏ cửa sổ video";
 "play" = "Chơi";
 "pause" = "Tạm dừng";
 "close" = "Đóng";

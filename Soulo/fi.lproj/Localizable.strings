@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Selaaminen";
 "privacy_section_data" = "Tiedonhallinta";
 "privacy_incognito" = "Yksityinen selaus";
-"privacy_incognito_desc" = "Nykyinen historia, kirjanmerkit ja välilehtien vaihtaja pysyvät käytettävissä. Uusia hakuja, sivukäyntejä, alustan käyttöä ja live-toimintaa ei tallenneta. Evästeet ja välimuisti käyttävät väliaikaista tallennustilaa; yksityiset välilehdet tuhoutuvat poistuessasi, kun taas eksplisiittisesti tallennetut kirjanmerkit, lataukset ja kaappaukset säilyvät.";
+"privacy_incognito_desc" = "Nykyinen historia, kirjanmerkit ja välilehtien vaihtaja pysyvät käytettävissä. Uusia hakuja, sivukäyntejä, alustan käyttöä ja live-toimintaa ei tallenneta. Evästeet ja välimuisti käyttävät väliaikaista tallennustilaa. Eksplisiittisesti tallennetut kirjanmerkit, lataukset ja kaappaukset säilyvät.";
 "privacy_https_upgrade" = "Päivitä HTTP HTTPS:ksi";
 "privacy_https_upgrade_desc" = "Kokeile suojattua HTTPS:ää ennen HTTP-sivustojen lataamista";
 "privacy_strip_tracking" = "Poista seurantaparametrit";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Vie verkkosivu PDF:nä";
 "web_capture_pdf_limited" = "Sivu ylitti PDF-rajan, joten vain alkuosa vietiin.";
 "web_translate" = "Käännä sivu";
+"web_translate_image_text" = "Käännä kuvien teksti";
+"web_translate_region" = "Käännä rajaamalla";
+"web_translate_region_hint" = "Ympyröi käännettävä teksti";
+"web_translate_region_source" = "Lähdekieli";
+"web_translate_region_shortcut_pin" = "Kiinnitä sivulle";
+"web_translate_region_shortcut_hide" = "Piilota käännöspainike";
 "web_translate_target" = "Käännä To";
 "web_translate_target_desc" = "Soulo tunnistaa sivun kielen automaattisesti.";
 "web_translate_system" = "Laitteen käännös";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Ei toistettuja videoita";
 "web_video_history_open_original" = "Avaa alkuperäinen sivu";
 "web_video_history_record_inline" = "Tallenna toisto koko näytön tilan ulkopuolella";
+
+"fullscreen_handle_gesture" = "Koko näytön kahva";
+"fullscreen_handle_swipe_up" = "Pyyhkäise alhaalta ylös";
+"fullscreen_handle_swipe_down" = "Pyyhkäise ylhäältä alas";
+"fullscreen_exit_hint_top" = "Avaa valikko napauttamalla, poistu pyyhkäisemällä alas";
+"web_translate_google_images_hint" = "Verkkosivujen kuvien teksti käännetään Applen avulla.";

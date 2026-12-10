@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Surfer";
 "privacy_section_data" = "Databehandling";
 "privacy_incognito" = "Privat surfing";
-"privacy_incognito_desc" = "Eksisterende historikk, bokmerker og fanebytteren forblir tilgjengelige. Nye søk, sidebesøk, plattformbruk og Live-aktiviteter registreres ikke. Informasjonskapsler og cache bruker midlertidig lagring; private faner blir ødelagt når du forlater, mens eksplisitt lagrede bokmerker, nedlastinger og opptak forblir.";
+"privacy_incognito_desc" = "Eksisterende historikk, bokmerker og fanebytteren forblir tilgjengelige. Nye søk, sidebesøk, plattformbruk og Live-aktiviteter registreres ikke. Informasjonskapsler og cache bruker midlertidig lagring. Eksplisitt lagrede bokmerker, nedlastinger og opptak forblir.";
 "privacy_https_upgrade" = "Oppgrader HTTP til HTTPS";
 "privacy_https_upgrade_desc" = "Prøv sikker HTTPS før du laster inn HTTP-nettsteder";
 "privacy_strip_tracking" = "Fjern sporingsparametre";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Eksporter nettside som PDF";
 "web_capture_pdf_limited" = "Siden overskred PDF-grensen, så bare den første delen ble eksportert.";
 "web_translate" = "Oversett side";
+"web_translate_image_text" = "Oversett tekst i bilder";
+"web_translate_region" = "Oversett med lasso";
+"web_translate_region_hint" = "Tegn en sirkel rundt teksten du vil oversette";
+"web_translate_region_source" = "Kildespråk";
+"web_translate_region_shortcut_pin" = "Fest på nettsiden";
+"web_translate_region_shortcut_hide" = "Skjul oversettelsesknappen";
 "web_translate_target" = "Oversett til";
 "web_translate_target_desc" = "Soulo oppdager sidespråket automatisk.";
 "web_translate_system" = "Oversettelse på enheten";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Ingen videoer spilt av";
 "web_video_history_open_original" = "Åpne originalside";
 "web_video_history_record_inline" = "Registrer avspilling utenfor fullskjerm";
+
+"fullscreen_handle_gesture" = "Fullskjermhåndtak";
+"fullscreen_handle_swipe_up" = "Sveip opp fra bunnen";
+"fullscreen_handle_swipe_down" = "Sveip ned fra toppen";
+"fullscreen_exit_hint_top" = "Trykk for meny, sveip ned for å avslutte";
+"web_translate_google_images_hint" = "Tekst i bilder på nettsider oversettes med Apple.";

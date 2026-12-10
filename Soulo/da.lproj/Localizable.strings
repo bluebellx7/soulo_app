@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Gennemse";
 "privacy_section_data" = "Datahåndtering";
 "privacy_incognito" = "Privat browsing";
-"privacy_incognito_desc" = "Eksisterende historik, bogmærker og faneskifteren forbliver tilgængelige. Nye søgninger, sidebesøg, platformbrug og liveaktiviteter registreres ikke. Cookies og cache bruger midlertidig lagring; private faner ødelægges, når du forlader, mens eksplicit gemte bogmærker, downloads og optagelser forbliver.";
+"privacy_incognito_desc" = "Eksisterende historik, bogmærker og faneskifteren forbliver tilgængelige. Nye søgninger, sidebesøg, platformbrug og liveaktiviteter registreres ikke. Cookies og cache bruger midlertidig lagring. Eksplicit gemte bogmærker, downloads og optagelser forbliver.";
 "privacy_https_upgrade" = "Opgrader HTTP til HTTPS";
 "privacy_https_upgrade_desc" = "Prøv sikker HTTPS, før du indlæser HTTP-websteder";
 "privacy_strip_tracking" = "Fjern sporingsparametre";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Eksportér webside som PDF";
 "web_capture_pdf_limited" = "Siden overskred PDF-grænsen, så kun den første del blev eksporteret.";
 "web_translate" = "Oversæt side";
+"web_translate_image_text" = "Oversæt tekst i billeder";
+"web_translate_region" = "Oversæt med lasso";
+"web_translate_region_hint" = "Tegn en cirkel om teksten, du vil oversætte";
+"web_translate_region_source" = "Oprindeligt sprog";
+"web_translate_region_shortcut_pin" = "Fastgør på siden";
+"web_translate_region_shortcut_hide" = "Skjul oversættelsesknappen";
 "web_translate_target" = "Oversæt til";
 "web_translate_target_desc" = "Soulo registrerer automatisk sidesproget.";
 "web_translate_system" = "Oversættelse på enheden";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Ingen afspillede videoer";
 "web_video_history_open_original" = "Åbn original side";
 "web_video_history_record_inline" = "Gem afspilning uden fuld skærm";
+
+"fullscreen_handle_gesture" = "Fuldskærmshåndtag";
+"fullscreen_handle_swipe_up" = "Stryg op fra bunden";
+"fullscreen_handle_swipe_down" = "Stryg ned fra toppen";
+"fullscreen_exit_hint_top" = "Tryk for menu, stryg ned for at afslutte";
+"web_translate_google_images_hint" = "Tekst i websidens billeder oversættes med Apple.";

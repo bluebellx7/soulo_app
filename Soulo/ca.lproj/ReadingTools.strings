@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld seleccionat";
 "dock_player" = "Amaga a la vora de la pantalla";
 "expand_player" = "Amplia el reproductor";
+"media_mini_enlarge" = "Amplia la finestra de vídeo";
+"media_mini_shrink" = "Redueix la finestra de vídeo";
 "play" = "Jugar";
 "pause" = "Pausa";
 "close" = "Tancar";

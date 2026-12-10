@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld নির্বাচিত";
 "dock_player" = "পর্দা প্রান্তে লুকান";
 "expand_player" = "প্লেয়ার প্রসারিত করুন";
+"media_mini_enlarge" = "ভিডিও উইন্ডো বড় করুন";
+"media_mini_shrink" = "ভিডিও উইন্ডো ছোট করুন";
 "play" = "খেলা";
 "pause" = "বিরতি";
 "close" = "বন্ধ";

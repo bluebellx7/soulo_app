@@ -175,7 +175,7 @@ import PDFKit
                 AnyView(WebViewToolbar(viewModel: webModel, isBookmarked: .constant(false), tabManager: tabs,
                     isFullscreen: true, onToggleFullscreen: {}).moreMenuPanel)
             }),
-            Page(name: "web_translation_shell", make: { AnyView(WebPageTranslationSheet(webView: web, pageURL: url, onOpenURL: { _ in }, onAppleTranslationApplied: { _, _ in }, onGoogleTranslationOpened: { _ in }, onRestore: {})) }),
+            Page(name: "web_translation_shell", make: { AnyView(WebPageTranslationSheet(webView: web, pageURL: url, onOpenURL: { _ in }, onAppleTranslationApplied: { _, _, _ in }, onGoogleTranslationOpened: { _ in }, onRestore: {})) }),
             Page(name: "image_text_result", make: { AnyView(ImageTextRecognitionView(result: ImageTextRecognitionResult(image: image, text: "Audit text", sourceURL: url), onSearch: { _ in })) }),
             Page(name: "scan_result", make: { AnyView(LocalScanResultView(content: ScannedContent(text: "Audit text"))) }),
             Page(name: "archive_browser", make: { AnyView(ArchiveBrowserView(url: archiveURL, directory: directory)) }),

@@ -1,3 +1,1 @@
-Mantén premut un enllaç per navegar dins de la previsualització. Si una extensió té pàgina de configuració, la pots obrir des de la llista d’extensions instal·lades.
-
-Llisca per la barra d’eines inferior per canviar de pestanya amb resposta hàptica. Previsualitza les noves icones de l’app abans d’aplicar-les. La navegació pels ajustos és més fluida i enviar comentaris és més fàcil.
+Les pestanyes normals i privades ara tenen grups separats. En obrir una adreça d’interès en una pestanya privada, les pestanyes normals continuen obertes.

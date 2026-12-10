@@ -29,6 +29,38 @@ import SwiftUI
         try service.saveUserScript(id: nil, fallbackName: "Fixture", source: script("1.9", extra: extra),
             explicitPatterns: nil, injectionTime: nil, sourceURL: URL(string: "https://scripts.example/test.user.js"))
     }
+
+    func testRemoteInstallUsesReviewedSourceWithoutCreatingADownload() async throws {
+        let (service, root, session) = try manager()
+        defer { session.invalidateAndCancel(); try? FileManager.default.removeItem(at: root) }
+        let url = try XCTUnwrap(URL(string: "https://scripts.example/new.user.js"))
+        let source = script("1.0", extra: "// @require ./dependency.js")
+        UpdateFixtureProtocol.set([url.path: source, "/dependency.js": "const dependency = true;"])
+
+        let preview = try await service.previewUserScript(at: url)
+        XCTAssertEqual(preview.source, source)
+        XCTAssertEqual(preview.sourceURL, url)
+        XCTAssertFalse(service.userScripts.contains { $0.source == source })
+        XCTAssertEqual(UpdateFixtureProtocol.requestedPaths(), [url.path])
+
+        let installed = try await service.installReviewedUserScript(preview)
+        XCTAssertEqual(installed.source, source)
+        XCTAssertEqual(installed.requiredSources?["./dependency.js"], "const dependency = true;")
+        XCTAssertEqual(UpdateFixtureProtocol.requestedPaths(), [url.path, "/dependency.js"])
+        XCTAssertFalse(DownloadManagerService.shared.downloads.contains { $0.sourceURLString == url.absoluteString })
+    }
+
+    func testRemoteInstallRejectsAnHTMLResponseInsteadOfImportingIt() async throws {
+        let (service, root, session) = try manager()
+        defer { session.invalidateAndCancel(); try? FileManager.default.removeItem(at: root) }
+        let url = try XCTUnwrap(URL(string: "https://scripts.example/blocked.user.js"))
+        UpdateFixtureProtocol.set([url.path: "<html>Verification required</html>"])
+        do {
+            _ = try await service.previewUserScript(at: url)
+            XCTFail("An HTML response must not become a script preview")
+        } catch BrowserExtensionError.unreadableScript {}
+    }
+
     func testAutomaticMetadataChecksAreThrottledPersistTheirBadgeAndNeverInstallCode() async throws {
         guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { throw XCTSkip("Automatic probes pause in Low Power Mode") }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("auto-updates-" + UUID().uuidString)

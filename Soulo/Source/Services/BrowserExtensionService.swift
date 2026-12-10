@@ -239,20 +239,41 @@ struct BrowserExtensionInstallCandidate: Identifiable, Equatable {
         url?.lastPathComponent.lowercased().hasSuffix(".user.js") == true
     }
 
+    static func isInstallLink(_ source: URL, from page: URL) -> Bool {
+        guard source.scheme?.lowercased() == "https", let sourceHost = source.host?.lowercased(),
+              source.user == nil, source.password == nil,
+              page.scheme?.lowercased() == "https",
+              let pageHost = page.host?.lowercased(),
+              ["greasyfork.org", "openuserjs.org", "userscript.zone", "www.userscript.zone", "github.com"].contains(pageHost) else { return false }
+        return isUserScriptURL(source) || (sourceHost == pageHost && isCatalogRedirect(source))
+    }
+
+    static func isCatalogRedirect(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), ["userscript.zone", "www.userscript.zone"].contains(host),
+              url.scheme?.lowercased() == "https", url.user == nil, url.password == nil else { return false }
+        return url.path.hasPrefix("/go/")
+    }
+
     static func detect(fileURL: URL, sourceURL: URL?) -> Self? {
         let filename = fileURL.lastPathComponent.lowercased()
-        let scriptURL = isUserScriptURL(sourceURL)
-        if filename.hasSuffix(".js") || scriptURL {
-            guard containsUserScriptMetadata(fileURL) else { return nil }
-            return Self(fileURL: fileURL, sourceURL: sourceURL, kind: .userScript)
+        if filename.hasSuffix(".js") || isUserScriptURL(sourceURL) {
+            return userScript(fileURL: fileURL, sourceURL: sourceURL)
         }
 
-        if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
-           ["crx", "xpi", "zip"].contains(fileURL.pathExtension.lowercased())
-            || sourceURL.map(recognizedDownloadURL) == true {
-            return Self(fileURL: fileURL, sourceURL: sourceURL, kind: .webExtension)
+        guard BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled else { return nil }
+        let fileExtension = fileURL.pathExtension.lowercased()
+        if fileExtension == "zip" {
+            guard WebExtensionPackagePreparer.containsWebExtensionManifest(inZIP: fileURL) else { return nil }
+        } else if !["crx", "xpi"].contains(fileExtension) && sourceURL.map(recognizedDownloadURL) != true {
+            return nil
         }
-        return nil
+        return Self(fileURL: fileURL, sourceURL: sourceURL, kind: .webExtension)
+    }
+
+    static func userScript(fileURL: URL, sourceURL: URL? = nil) -> Self? {
+        guard fileURL.pathExtension.lowercased() == "js" || isUserScriptURL(sourceURL),
+              containsUserScriptMetadata(fileURL) else { return nil }
+        return Self(fileURL: fileURL, sourceURL: sourceURL, kind: .userScript)
     }
 
     private static func containsUserScriptMetadata(_ fileURL: URL) -> Bool {
@@ -498,15 +519,24 @@ final class BrowserExtensionService: ObservableObject {
         )
     }
 
+    func previewUserScript(at url: URL) async throws -> UserScriptInstallPreview {
+        let result = try await UserScriptUpdateLoader.loadInstallSource(url, session: requirementSession)
+        return try previewUserScript(source: result.source, sourceURL: result.url)
+    }
+
     func importUserScript(from fileURL: URL, sourceURL: URL? = nil) async throws -> UserScriptRecord {
         let preview = try previewUserScript(from: fileURL, sourceURL: sourceURL)
+        return try await installReviewedUserScript(preview)
+    }
+
+    func installReviewedUserScript(_ preview: UserScriptInstallPreview) async throws -> UserScriptRecord {
         return try await saveUserScriptResolvingRequirements(
             id: nil,
             fallbackName: preview.name,
             source: preview.source,
             explicitPatterns: nil,
             injectionTime: nil,
-            sourceURL: sourceURL
+            sourceURL: preview.sourceURL
         )
     }
 
@@ -3045,7 +3075,9 @@ enum UserScriptConnectPolicy {
     }
 
     private static func canonicalDomain(_ declaration: String) -> String? {
-        let domain = declaration.hasPrefix("*.") ? String(declaration.dropFirst(2)) : declaration
+        // Managers accept a bare host with a trailing root slash as a domain.
+        let hostDeclaration = declaration.hasSuffix("/") ? String(declaration.dropLast()) : declaration
+        let domain = hostDeclaration.hasPrefix("*.") ? String(hostDeclaration.dropFirst(2)) : hostDeclaration
         guard !domain.isEmpty, domain.utf8.count <= 253,
               domain.rangeOfCharacter(from: CharacterSet(charactersIn: "/@?#\\%*").union(.whitespacesAndNewlines)) == nil else { return nil }
         if domain.contains(":") {
@@ -3068,6 +3100,7 @@ extension Notification.Name {
     static let browserExtensionsChanged = Notification.Name("soulo.browserExtensionsChanged")
     static let browserExtensionActionsChanged = Notification.Name("soulo.browserExtensionActionsChanged")
     static let browserExtensionInstallCandidate = Notification.Name("soulo.browserExtensionInstallCandidate")
+    static let browserUserScriptInstallRequested = Notification.Name("soulo.browserUserScriptInstallRequested")
 }
 
 @MainActor

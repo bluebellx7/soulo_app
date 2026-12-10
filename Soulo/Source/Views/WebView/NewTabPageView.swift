@@ -16,6 +16,7 @@ struct NewTabPageView: View {
     var onSearch: ((String, PlatformRegion, UUID?, SearchPlatform?) -> Void)? = nil
     var onVoiceSearch: (() -> Void)? = nil
     var onCustomAction: ((HomeToolbarAction) -> Void)? = nil
+    var onOpenPrivateBookmark: ((URL) -> Void)? = nil
     var previewLayout: CustomizationLanding? = nil
     var onNavigate: (URL) -> Void
 
@@ -247,6 +248,7 @@ struct NewTabPageView: View {
         guard let bookmark = quickLinkBookmarks.first(where: { $0.id == id }) else { return }
         switch action {
         case "newTab": if let url = bookmark.url { tabManager?.createTab(url: url) }
+        case "privateTab": if let url = bookmark.url { onOpenPrivateBookmark?(url) }
         case "rename": renamingBookmark = bookmark; bookmarkName = bookmark.title
         case "favorite": bookmark.isFavorite.toggle(); saveBookmarkChanges()
         case "share": sharingBookmark = bookmark
@@ -310,6 +312,7 @@ struct NewTabPageView: View {
             BookmarkQuickLinkGrid(items: quickLinkBookmarks, foreground: primaryTextColor,
                 onOpen: { if let url = $0.url { HapticsManager.light(); onNavigate(url) } },
                 onOpenNewTab: { if let url = $0.url { tabManager?.createTab(url: url) } },
+                onOpenPrivate: onOpenPrivateBookmark.map { open in { if let url = $0.url { open(url) } } },
                 onRename: { renamingBookmark = $0; bookmarkName = $0.title },
                 onFavorite: { $0.isFavorite.toggle(); saveBookmarkChanges() },
                 onShare: { sharingBookmark = $0 }, onDelete: { deletingBookmark = $0 },
@@ -413,6 +416,7 @@ private struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
     var foreground: Color
     var onOpen: (BookmarkRecord) -> Void
     var onOpenNewTab: (BookmarkRecord) -> Void
+    var onOpenPrivate: ((BookmarkRecord) -> Void)?
     var onRename: (BookmarkRecord) -> Void
     var onFavorite: (BookmarkRecord) -> Void
     var onShare: (BookmarkRecord) -> Void
@@ -490,8 +494,12 @@ private struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
             let item = items[index]
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
                 guard let self, !item.isDeleted else { return nil }
-                return UIMenu(children: [
-                    UIAction(title: LanguageManager.shared.localizedString("tab_open_new"), image: UIImage(systemName: "plus.square")) { [weak self] _ in self?.owner.onOpenNewTab(item) },
+                let openNew = UIAction(title: AppLocalization.string("tab_open_new"), image: UIImage(systemName: "plus.square")) { [weak self] _ in self?.owner.onOpenNewTab(item) }
+                var opening = [openNew]
+                if self.owner.onOpenPrivate != nil {
+                    opening.append(UIAction(title: AppLocalization.string("quick_action_private_tab"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in self?.owner.onOpenPrivate?(item) })
+                }
+                return UIMenu(children: [UIMenu(options: .displayInline, children: opening),
                     UIAction(title: ToolText.text("favorites_rename"), image: UIImage(systemName: "pencil")) { [weak self] _ in self?.owner.onRename(item) },
                     UIAction(title: FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), image: UIImage(systemName: item.isFavorite ? "heart.slash" : "heart")) { [weak self] _ in self?.owner.onFavorite(item) },
                     UIAction(title: ToolText.text("share"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.owner.onShare(item) },

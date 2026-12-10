@@ -87,6 +87,8 @@
 "selected_files_count" = "เลือก %ld แล้ว";
 "dock_player" = "ซ่อนอยู่ที่ขอบหน้าจอ";
 "expand_player" = "ขยายเครื่องเล่น";
+"media_mini_enlarge" = "ขยายหน้าต่างวิดีโอ";
+"media_mini_shrink" = "ย่อหน้าต่างวิดีโอ";
 "play" = "เล่น";
 "pause" = "หยุดชั่วคราว";
 "close" = "ปิด";

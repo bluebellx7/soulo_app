@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Przeglądanie";
 "privacy_section_data" = "Zarządzanie danymi";
 "privacy_incognito" = "Przeglądanie prywatne";
-"privacy_incognito_desc" = "Istniejąca historia, zakładki i przełącznik kart pozostają dostępne. Nowe wyszukiwania, wizyty na stronach, wykorzystanie platformy i aktywności na żywo nie są rejestrowane. Pliki cookie i pamięć podręczna korzystają z pamięci tymczasowej; prywatne karty są niszczone, gdy wychodzisz, natomiast jawnie zapisane zakładki, pobrane i zrzuty pozostają.";
+"privacy_incognito_desc" = "Istniejąca historia, zakładki i przełącznik kart pozostają dostępne. Nowe wyszukiwania, wizyty na stronach, wykorzystanie platformy i aktywności na żywo nie są rejestrowane. Pliki cookie i pamięć podręczna korzystają z pamięci tymczasowej. Jawnie zapisane zakładki, pobrane i zrzuty pozostają.";
 "privacy_https_upgrade" = "Zaktualizuj HTTP do HTTPS";
 "privacy_https_upgrade_desc" = "Wypróbuj bezpieczny protokół HTTPS przed załadowaniem witryn HTTP";
 "privacy_strip_tracking" = "Usuń parametry śledzenia";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Eksportuj stronę do PDF";
 "web_capture_pdf_limited" = "Strona przekroczyła limit PDF, więc wyeksportowano tylko pierwszą część.";
 "web_translate" = "Przetłumacz stronę";
+"web_translate_image_text" = "Tłumacz tekst na obrazach";
+"web_translate_region" = "Tłumacz przez zakreślenie";
+"web_translate_region_hint" = "Zakreśl tekst do przetłumaczenia";
+"web_translate_region_source" = "Język źródłowy";
+"web_translate_region_shortcut_pin" = "Przypnij na stronie";
+"web_translate_region_shortcut_hide" = "Ukryj przycisk tłumaczenia";
 "web_translate_target" = "Przetłumacz na";
 "web_translate_target_desc" = "Soulo automatycznie wykrywa język strony.";
 "web_translate_system" = "Tłumaczenie na urządzeniu";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Nie odtworzono filmów";
 "web_video_history_open_original" = "Otwórz oryginalną stronę";
 "web_video_history_record_inline" = "Zapisuj odtwarzanie poza pełnym ekranem";
+
+"fullscreen_handle_gesture" = "Uchwyt pełnego ekranu";
+"fullscreen_handle_swipe_up" = "Przesuń w górę od dołu";
+"fullscreen_handle_swipe_down" = "Przesuń w dół od góry";
+"fullscreen_exit_hint_top" = "Stuknij, aby otworzyć menu, przesuń w dół, aby wyjść";
+"web_translate_google_images_hint" = "Tekst na obrazach stron tłumaczy Apple.";

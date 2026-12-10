@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import WebKit
 
 private enum ExtensionCenterTab: String, CaseIterable, Identifiable {
     case installed
@@ -1042,7 +1043,12 @@ struct WebExtensionOrderView: View {
 }
 
 struct BrowserPackageInstallView: View {
-    let candidate: BrowserExtensionInstallCandidate
+    enum Source {
+        case file(BrowserExtensionInstallCandidate)
+        case remote(URL)
+    }
+
+    let source: Source
     let onScriptInstalled: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -1050,37 +1056,66 @@ struct BrowserPackageInstallView: View {
     @State private var errorMessage: String?
     @State private var scriptPreview: UserScriptInstallPreview?
     @State private var nativePreview: WebExtensionInstallPreview?
+    @State private var resolvedScriptURL: URL?
+    @State private var loadingPreview = false
+
+    init(source: Source, onScriptInstalled: @escaping (String) -> Void) {
+        self.source = source
+        self.onScriptInstalled = onScriptInstalled
+    }
+
+    init(candidate: BrowserExtensionInstallCandidate, onScriptInstalled: @escaping (String) -> Void) {
+        self.init(source: .file(candidate), onScriptInstalled: onScriptInstalled)
+    }
+
+    private var candidate: BrowserExtensionInstallCandidate? {
+        guard case let .file(candidate) = source else { return nil }
+        return candidate
+    }
+
+    private var remoteURL: URL? {
+        guard case let .remote(url) = source else { return nil }
+        return url
+    }
+
+    private var catalogRedirect: URL? {
+        remoteURL.flatMap { BrowserExtensionInstallCandidate.isCatalogRedirect($0) ? $0 : nil }
+    }
+
+    private var isUserScript: Bool { candidate?.kind != .webExtension }
 
     var body: some View {
         NavigationStack {
             ScrollView {
               VStack(spacing: 20) {
-                Image(systemName: candidate.kind == .userScript
+                Image(systemName: isUserScript
                     ? "chevron.left.forwardslash.chevron.right"
                     : "puzzlepiece.extension")
                     .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(candidate.kind == .userScript ? .orange : Color.themePrimary)
+                    .foregroundStyle(isUserScript ? .orange : Color.themePrimary)
                     .frame(width: 68, height: 68)
                     .background(
-                        (candidate.kind == .userScript ? Color.orange : Color.themePrimary).opacity(0.12),
+                        (isUserScript ? Color.orange : Color.themePrimary).opacity(0.12),
                         in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                     )
 
                 VStack(spacing: 7) {
                     Text(LanguageManager.shared.localizedString(
-                        candidate.kind == .userScript
+                        isUserScript
                             ? "userscript_detected_title"
                             : "extension_detected_title"
                     ))
                     .font(.title3.weight(.semibold))
 
-                    Text(scriptPreview?.name ?? candidate.fileURL.lastPathComponent)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
+                    if let name = scriptPreview?.name ?? candidate?.fileURL.lastPathComponent {
+                        Text(name)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                    }
 
-                    if let host = candidate.sourceURL?.host {
+                    if let host = (scriptPreview?.sourceURL ?? candidate?.sourceURL ?? remoteURL)?.host {
                         Label(host, systemImage: "globe")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
@@ -1088,7 +1123,7 @@ struct BrowserPackageInstallView: View {
                 }
 
                 Text(LanguageManager.shared.localizedString(
-                    candidate.kind == .userScript
+                    isUserScript
                         ? "userscript_detected_desc"
                         : "extension_detected_desc"
                 ))
@@ -1096,6 +1131,17 @@ struct BrowserPackageInstallView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 18)
+
+                if let catalogRedirect, resolvedScriptURL == nil {
+                    UserScriptCatalogRedirectView(url: catalogRedirect) { resolvedScriptURL = $0 } onFailure: {
+                        errorMessage = $0.localizedDescription
+                    }
+                    .frame(height: 310)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal, 20)
+                } else if loadingPreview {
+                    ProgressView(LanguageManager.shared.localizedString("loading"))
+                }
 
                 if let preview = scriptPreview {
                     VStack(spacing: 0) {
@@ -1154,7 +1200,7 @@ struct BrowserPackageInstallView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(CompactActionButtonStyle(prominent: true))
-                .disabled(isInstalling || (candidate.kind == .userScript && scriptPreview == nil))
+                .disabled(isInstalling || (isUserScript && scriptPreview == nil))
                 .padding(.horizontal, 20)
                 .accessibilityIdentifier("browser.package.install")
 
@@ -1163,7 +1209,7 @@ struct BrowserPackageInstallView: View {
             }
             .padding(.top, 24)
             .navigationTitle(LanguageManager.shared.localizedString(
-                candidate.kind == .userScript ? "userscripts_install" : "extensions_install"
+                isUserScript ? "userscripts_install" : "extensions_install"
             ))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1173,24 +1219,14 @@ struct BrowserPackageInstallView: View {
                 }
             }
         }
-        .task {
-            guard candidate.kind == .userScript, scriptPreview == nil else { return }
-            do {
-                scriptPreview = try BrowserExtensionService.shared.previewUserScript(
-                    from: candidate.fileURL,
-                    sourceURL: candidate.sourceURL
-                )
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
+        .task(id: resolvedScriptURL) { await loadScriptPreview() }
         .sheet(item: $nativePreview) { preview in
             WebExtensionReviewView(preview: preview) { _ in dismiss() }
         }
         .interactiveDismissDisabled(isInstalling)
         .alert(
             LanguageManager.shared.localizedString(
-                candidate.kind == .userScript ? "userscript_install_failed" : "extension_install_failed"
+                isUserScript ? "userscript_install_failed" : "extension_install_failed"
             ),
             isPresented: Binding(
                 get: { errorMessage != nil },
@@ -1200,6 +1236,24 @@ struct BrowserPackageInstallView: View {
             Button(LanguageManager.shared.localizedString("confirm"), role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    private func loadScriptPreview() async {
+        guard isUserScript, scriptPreview == nil else { return }
+        do {
+            if let candidate {
+                scriptPreview = try BrowserExtensionService.shared.previewUserScript(from: candidate.fileURL,
+                                                                                      sourceURL: candidate.sourceURL)
+            } else if let url = catalogRedirect == nil ? remoteURL : resolvedScriptURL {
+                loadingPreview = true
+                defer { loadingPreview = false }
+                let preview = try await BrowserExtensionService.shared.previewUserScript(at: url)
+                try Task.checkCancellation()
+                scriptPreview = preview
+            }
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
     }
 
@@ -1245,27 +1299,112 @@ struct BrowserPackageInstallView: View {
         isInstalling = true
         Task { @MainActor in
             do {
-                switch candidate.kind {
-                case .userScript:
-                    let script = try await BrowserExtensionService.shared.importUserScript(
-                        from: candidate.fileURL,
-                        sourceURL: candidate.sourceURL
-                    )
-                    isInstalling = false
+                defer { isInstalling = false }
+                if let scriptPreview {
+                    let script = try await BrowserExtensionService.shared.installReviewedUserScript(scriptPreview)
                     HapticsManager.success()
                     onScriptInstalled(AppAccessibility.formatted("extension_installed_success_desc", script.name))
-                    return
-                case .webExtension:
+                } else if let candidate, candidate.kind == .webExtension {
                     nativePreview = try await BrowserExtensionService.shared.previewWebExtension(
                         from: candidate.fileURL, sourceURL: candidate.sourceURL)
-                    isInstalling = false
-                    return
                 }
             } catch {
                 errorMessage = error.localizedDescription
                 HapticsManager.error()
             }
-            isInstalling = false
+        }
+    }
+}
+
+private struct UserScriptCatalogRedirectView: UIViewRepresentable {
+    let url: URL
+    let onResolve: (URL) -> Void
+    let onFailure: (Error) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onResolve: onResolve, onFailure: onFailure) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = context.coordinator
+        webView.load(URLRequest(url: url))
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.navigationDelegate = nil
+        webView.stopLoading()
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        private let onResolve: (URL) -> Void
+        private let onFailure: (Error) -> Void
+        private var completed = false
+
+        init(onResolve: @escaping (URL) -> Void, onFailure: @escaping (Error) -> Void) {
+            self.onResolve = onResolve
+            self.onFailure = onFailure
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigation: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard !completed, let target = navigation.targetFrame, let url = navigation.request.url,
+                  url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else {
+                decisionHandler(.cancel)
+                return
+            }
+            if target.isMainFrame, BrowserExtensionInstallCandidate.isUserScriptURL(url),
+               (navigation.request.httpMethod ?? "GET") == "GET" {
+                decisionHandler(.cancel)
+                resolve(url)
+            } else if !navigation.shouldPerformDownload && (!target.isMainFrame || BrowserExtensionInstallCandidate.isCatalogRedirect(url)) {
+                decisionHandler(.allow)
+            } else {
+                decisionHandler(.cancel)
+                if target.isMainFrame { fail(URLError(.unsupportedURL)) }
+            }
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigation: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            guard !completed, let url = navigation.response.url else { decisionHandler(.cancel); return }
+            let disposition = (navigation.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
+            let isAttachment = disposition?.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("attachment") == true
+            if navigation.isForMainFrame, BrowserExtensionInstallCandidate.isUserScriptURL(url) {
+                decisionHandler(.cancel)
+                resolve(url)
+            } else if navigation.canShowMIMEType && !isAttachment
+                        && (!navigation.isForMainFrame || BrowserExtensionInstallCandidate.isCatalogRedirect(url)) {
+                decisionHandler(.allow)
+            } else {
+                decisionHandler(.cancel)
+                if navigation.isForMainFrame { fail(URLError(.badServerResponse)) }
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            guard (error as? URLError)?.code != .cancelled else { return }
+            fail(error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            fail(error)
+        }
+
+        private func resolve(_ url: URL) {
+            guard !completed else { return }
+            completed = true
+            onResolve(url)
+        }
+
+        private func fail(_ error: Error) {
+            guard !completed else { return }
+            completed = true
+            onFailure(error)
         }
     }
 }

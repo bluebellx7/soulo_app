@@ -1,3 +1,1 @@
-Tartsa lenyomva a webes hivatkozást az előnézetben való böngészéshez. A beállítási oldallal rendelkező bővítmények beállításait a telepített bővítmények listájából nyithatja meg.
-
-Lapozz az alsó eszköztáron a lapok közötti váltáshoz, rezgő visszajelzéssel. Nézd meg az új appikonok előnézetét az alkalmazásuk előtt. Gördülékenyebb a navigáció a beállításokban, és egyszerűbb visszajelzést küldeni.
+A normál és a privát lapok külön csoportba kerültek. A normál lapok nyitva maradnak, amikor egy könyvjelzőt privát lapon nyitsz meg.

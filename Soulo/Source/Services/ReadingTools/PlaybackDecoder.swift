@@ -123,6 +123,10 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
         wantsPlayback = false
         player.pause()
     }
+    func setBackgroundAudio(_ enabled: Bool) {
+        player.audiovisualBackgroundPlaybackPolicy = enabled ? .continuesIfPossible : .automatic
+        videoLayer.player = enabled ? nil : player
+    }
     func seek(to seconds: Double) {
         finished = false
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)

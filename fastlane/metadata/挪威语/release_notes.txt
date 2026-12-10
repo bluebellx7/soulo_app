@@ -1,3 +1,1 @@
-Trykk og hold på en nettlenke for å surfe i forhåndsvisningen. Har en utvidelse en innstillingsside, kan du åpne den fra listen over installerte utvidelser.
-
-Sveip over den nederste verktøylinjen for å bytte fane med haptisk respons. Forhåndsvis nye appikoner før du tar dem i bruk. Det er blitt enklere å navigere i innstillingene og sende tilbakemeldinger.
+Vanlige og private faner har nå hver sin gruppe. Vanlige faner forblir åpne når du åpner et bokmerke i en privat fane.

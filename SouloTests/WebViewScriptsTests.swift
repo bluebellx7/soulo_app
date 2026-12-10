@@ -8,6 +8,83 @@ import UIKit
 
 final class WebViewScriptsTests: XCTestCase {
     @MainActor
+    func testUserScriptCatalogUsesTheInstallBannerWithoutRewritingOriginalLinks() async throws {
+        let fixtures = [
+            ("https://greasyfork.org/en/scripts/1-example",
+             #"<a class="install-link" href="https://update.greasyfork.org/scripts/1/example.user.js">Install</a>"#,
+             ["https://update.greasyfork.org/scripts/1/example.user.js"]),
+            ("https://openuserjs.org/scripts/Example/Test",
+             #"<a href="/install/Example/Test.user.js">Install</a><a href="/install/Example/Test.min.user.js">Minified</a>"#,
+             ["https://openuserjs.org/install/Example/Test.user.js", "https://openuserjs.org/install/Example/Test.min.user.js"]),
+            ("https://www.userscript.zone/search?q=example",
+             """
+             <article class="script"><h3 class="name">First script</h3>
+               <div class="script_actions"><span class="action install"><a href="/go/first">Install</a></span></div>
+             </article>
+             <article class="script"><h3 class="name">Second script</h3>
+               <div class="script_actions"><span class="action install"><a href="/go/second">Install</a></span></div>
+             </article>
+             """,
+             ["https://www.userscript.zone/go/first", "https://www.userscript.zone/go/second"]),
+            ("https://github.com/example/test/blob/main/example.user.js",
+             #"<a data-testid="raw-button" href="/example/test/raw/refs/heads/main/example.user.js">Raw</a>"#,
+             ["https://github.com/example/test/raw/refs/heads/main/example.user.js"])
+        ]
+        let banner = WebViewScripts.extensionInstallBridge(
+            title: "Install with Soulo", message: "Manage permissions after installation.",
+            installButton: "Install", installingButton: "Installing…", logoDataURL: "", content: .userScriptCatalog
+        )
+        for (page, markup, sources) in fixtures {
+            let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+            let pageURL = try XCTUnwrap(URL(string: page))
+            web.loadHTMLString("<main id='catalog'>\(markup)</main>", baseURL: pageURL)
+            for _ in 0..<80 {
+                if (try? await web.evaluateJavaScript("!!document.querySelector('#catalog')")) as? Bool == true { break }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            _ = try await web.evaluateJavaScript("const attach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(){return attach.call(this,{mode:'open'})};true;")
+            _ = try await web.evaluateJavaScript(banner)
+            let result = try await web.evaluateJavaScript("""
+            (() => {
+                const host = document.querySelector('#__soulo-extension-install-host');
+                const bar = host.shadowRoot.querySelector('[role="banner"]');
+                const button = bar.querySelector('a');
+                const picker = bar.querySelector('select');
+                const initial = button.getAttribute('href') || '';
+                if (!picker.hidden) {
+                    picker.value = picker.options[picker.options.length - 1].value;
+                    picker.dispatchEvent(new Event('change'));
+                }
+                return {
+                    links: Array.from(document.querySelectorAll('#catalog a'), a => a.href),
+                    fixed: getComputedStyle(host).position === 'fixed',
+                    title: bar.textContent.includes('Install with Soulo'),
+                    label: button.textContent,
+                    picker: !picker.hidden,
+                    initial,
+                    href: button.href
+                };
+            })()
+            """) as? [String: Any]
+            let hasMultiple = pageURL.host == "www.userscript.zone"
+            let download = hasMultiple ? try XCTUnwrap(sources.last) : try XCTUnwrap(sources.first)
+            XCTAssertEqual(result?["links"] as? [String], sources, page)
+            XCTAssertEqual(result?["fixed"] as? Bool, true, page)
+            XCTAssertEqual(result?["title"] as? Bool, true, page)
+            XCTAssertEqual(result?["label"] as? String, "Install", page)
+            XCTAssertEqual(result?["picker"] as? Bool, hasMultiple, page)
+            XCTAssertEqual(result?["initial"] as? String, hasMultiple ? "" : result?["href"] as? String, page)
+            let install = try XCTUnwrap((result?["href"] as? String).flatMap { URLComponents(string: $0) })
+            XCTAssertEqual(install.host, "install-userscript")
+            XCTAssertEqual(install.queryItems?.first?.value, download)
+            XCTAssertTrue(BrowserExtensionInstallCandidate.isInstallLink(try XCTUnwrap(URL(string: download)), from: pageURL))
+        }
+        XCTAssertFalse(BrowserExtensionInstallCandidate.isInstallLink(
+            try XCTUnwrap(URL(string: "https://elsewhere.example/go/test")),
+            from: try XCTUnwrap(URL(string: "https://www.userscript.zone/search"))))
+    }
+
+    @MainActor
     func testStoreInstallBarCanCollapseMoveAndReflectOnlyItsOwnInstallState() async throws {
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
         let url = try XCTUnwrap(URL(string: "https://microsoftedge.microsoft.com/addons/detail/example/iikmkjmpaadaobahmlepeloendndfphd"))
@@ -1800,7 +1877,7 @@ final class WebViewScriptsTests: XCTestCase {
                 underlineLinks: true
             )
         )
-        assertJavaScriptParses(WebViewScripts.synchronizeViewport)
+        assertJavaScriptParses(WebPageViewportShellRuntime.script)
         assertJavaScriptParses(WebViewScripts.compensatePageZoomWidth(scale: 1.2))
     }
 
@@ -3394,8 +3471,10 @@ final class WebViewScriptsTests: XCTestCase {
         let script = UserScriptRecord(
             name: "Network",
             source: "",
-            connectDomains: ["api.example.com", "self"]
+            connectDomains: ["api.example.com/", "self"]
         )
+        XCTAssertTrue(UserScriptConnectPolicy.isValid(declaration: "api.example.com/"))
+        XCTAssertFalse(UserScriptConnectPolicy.isValid(declaration: "api.example.com/extra"))
         XCTAssertTrue(UserScriptConnectPolicy.allows(
             url: URL(string: "https://v2.api.example.com/data")!,
             script: script,

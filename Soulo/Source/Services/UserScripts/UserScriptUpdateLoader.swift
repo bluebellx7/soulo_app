@@ -11,6 +11,15 @@ struct UserScriptUpdatePreview: Identifiable {
 /// Checks never run while a webpage loads. The extension manager may probe
 /// bounded metadata; downloading and applying a new script requires review.
 @MainActor enum UserScriptUpdateLoader {
+    static func loadInstallSource(_ url: URL, session: URLSession) async throws -> (source: String, url: URL) {
+        guard url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else {
+            throw URLError(.unsupportedURL)
+        }
+        let result = try await fetch(url, session: session, maximumSize: BrowserExtensionService.maximumUserScriptSize)
+        guard (try? metadata(in: result.source)) != nil else { throw BrowserExtensionError.unreadableScript }
+        return result
+    }
+
     static func checkURL(for script: UserScriptRecord) -> URL? {
         guard script.isBuiltIn != true,
               script.updateURL?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) != "none" else { return nil }

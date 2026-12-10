@@ -147,7 +147,14 @@ targets:
               - public.image
               - public.movie
               - org.matroska.mkv
+              - org.webmproject.webm
+              - com.adobe.flash.video
+              - com.microsoft.windows-media-wmv
+              - com.real.realmedia-vbr
               - public.audio
+              - org.xiph.flac
+              - org.xiph.ogg-audio
+              - com.dkluge.soulo.extra-audio
               - org.bittorrent.torrent
               - public.zip-archive
               - com.dkluge.soulo.ebook
@@ -164,6 +171,8 @@ targets:
               - com.rarlab.rar-archive
               - org.7-zip.7-zip-archive
               - com.amazon.mobi8-ebook
+              - com.apple.webarchive
+              - public.m3u-playlist
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: org.matroska.mkv
             UTTypeDescription: Matroska Video
@@ -177,6 +186,11 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [torrent]
               public.mime-type: application/x-bittorrent
+          - UTTypeIdentifier: com.dkluge.soulo.extra-audio
+            UTTypeDescription: Audio File
+            UTTypeConformsTo: [public.audio]
+            UTTypeTagSpecification:
+              public.filename-extension: [mka, ape, wv, dts, amr, dsf, dff]
           - UTTypeIdentifier: com.dkluge.soulo.ebook
             UTTypeDescription: Mobipocket eBook
             UTTypeConformsTo: [public.data]
@@ -210,7 +224,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Soulo/SouloBrowser.entitlements
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.29"
+        MARKETING_VERSION: "1.2.30"
         CURRENT_PROJECT_VERSION: 71
         ASSETCATALOG_COMPILER_APPICON_NAME: SouloGlass
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES:
@@ -309,7 +323,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: SouloWidget/SouloWidget.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.29"
+        MARKETING_VERSION: "1.2.30"
         CURRENT_PROJECT_VERSION: 71
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_KEY_NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -349,7 +363,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: SouloShareExtension/SouloShareExtension.entitlements
         DEVELOPMENT_TEAM: 7S2LBJA9VA
-        MARKETING_VERSION: "1.2.29"
+        MARKETING_VERSION: "1.2.30"
         CURRENT_PROJECT_VERSION: 71
         SWIFT_OBJC_BRIDGING_HEADER: SouloShareExtension/ShareExtension-Bridging-Header.h
         SKIP_INSTALL: "YES"

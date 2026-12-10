@@ -87,6 +87,8 @@
 "selected_files_count" = "%ld er valgt";
 "dock_player" = "Skjul ved skjermkanten";
 "expand_player" = "Utvid spilleren";
+"media_mini_enlarge" = "Gjør videovinduet større";
+"media_mini_shrink" = "Gjør videovinduet mindre";
 "play" = "Spill";
 "pause" = "Pause";
 "close" = "Lukk";

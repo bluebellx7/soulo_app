@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Prehliadanie";
 "privacy_section_data" = "Správa údajov";
 "privacy_incognito" = "Súkromné prehliadanie";
-"privacy_incognito_desc" = "Existujúca história, záložky a prepínač kariet zostávajú k dispozícii. Nové vyhľadávania, návštevy stránok, používanie platformy a živé aktivity sa nezaznamenávajú. Súbory cookie a vyrovnávacia pamäť využívajú dočasné úložisko; súkromné ​​karty sa pri odchode zničia, zatiaľ čo explicitne uložené záložky, stiahnuté súbory a zábery zostanú.";
+"privacy_incognito_desc" = "Existujúca história, záložky a prepínač kariet zostávajú k dispozícii. Nové vyhľadávania, návštevy stránok, používanie platformy a živé aktivity sa nezaznamenávajú. Súbory cookie a vyrovnávacia pamäť využívajú dočasné úložisko. Explicitne uložené záložky, stiahnuté súbory a zábery zostanú.";
 "privacy_https_upgrade" = "Inovujte HTTP na HTTPS";
 "privacy_https_upgrade_desc" = "Pred načítaním stránok HTTP vyskúšajte zabezpečené HTTPS";
 "privacy_strip_tracking" = "Odstrániť parametre sledovania";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Exportovať stránku do PDF";
 "web_capture_pdf_limited" = "Stránka prekročila limit PDF, preto sa exportovala len prvá časť.";
 "web_translate" = "Preložiť stránku";
+"web_translate_image_text" = "Prekladať text v obrázkoch";
+"web_translate_region" = "Preklad zakrúžkovaním";
+"web_translate_region_hint" = "Zakrúžkujte text na preklad";
+"web_translate_region_source" = "Pôvodný jazyk";
+"web_translate_region_shortcut_pin" = "Pripnúť na stránku";
+"web_translate_region_shortcut_hide" = "Skryť tlačidlo prekladu";
 "web_translate_target" = "Preložiť do";
 "web_translate_target_desc" = "Soulo automaticky rozpozná jazyk stránky.";
 "web_translate_system" = "Preklad na zariadení";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Žiadne prehrané videá";
 "web_video_history_open_original" = "Otvoriť pôvodnú stránku";
 "web_video_history_record_inline" = "Zaznamenávať prehrávanie mimo celej obrazovky";
+
+"fullscreen_handle_gesture" = "Ovládač celej obrazovky";
+"fullscreen_handle_swipe_up" = "Potiahnite nahor zdola";
+"fullscreen_handle_swipe_down" = "Potiahnite nadol zhora";
+"fullscreen_exit_hint_top" = "Klepnutím otvorte ponuku, potiahnutím nadol ukončite režim";
+"web_translate_google_images_hint" = "Text na obrázkoch webových stránok prekladá Apple.";

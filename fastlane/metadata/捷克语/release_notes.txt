@@ -1,3 +1,1 @@
-Podržením odkazu můžete procházet web přímo v náhledu. Pokud má rozšíření stránku nastavení, můžete ji otevřít ze seznamu nainstalovaných rozšíření.
-
-Přejetím po dolní liště přepnete kartu s hmatovou odezvou. Nové ikony aplikace si před použitím můžete prohlédnout. Pohyb v nastavení je plynulejší a odesílání zpětné vazby jednodušší.
+Běžné a anonymní karty jsou nyní v samostatných skupinách. Při otevření záložky na anonymní kartě zůstanou běžné karty otevřené.

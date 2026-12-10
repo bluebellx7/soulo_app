@@ -151,7 +151,7 @@
 "privacy_section_browsing" = "Pregledavanje";
 "privacy_section_data" = "Upravljanje podacima";
 "privacy_incognito" = "Privatno pregledavanje";
-"privacy_incognito_desc" = "Postojeća povijest, knjižne oznake i izmjenjivač kartica ostaju dostupni. Nova pretraživanja, posjeti stranicama, korištenje platforme i aktivnosti uživo se ne bilježe. Kolačići i predmemorija koriste privremenu pohranu; privatne kartice se uništavaju kada odete, dok eksplicitno spremljene oznake, preuzimanja i snimke ostaju.";
+"privacy_incognito_desc" = "Postojeća povijest, knjižne oznake i izmjenjivač kartica ostaju dostupni. Nova pretraživanja, posjeti stranicama, korištenje platforme i aktivnosti uživo se ne bilježe. Kolačići i predmemorija koriste privremenu pohranu. Eksplicitno spremljene oznake, preuzimanja i snimke ostaju.";
 "privacy_https_upgrade" = "Nadogradite HTTP na HTTPS";
 "privacy_https_upgrade_desc" = "Isprobajte sigurni HTTPS prije učitavanja HTTP stranica";
 "privacy_strip_tracking" = "Ukloni parametre praćenja";
@@ -783,6 +783,12 @@
 "web_capture_pdf" = "Izvezi web-stranicu kao PDF";
 "web_capture_pdf_limited" = "Stranica je premašila PDF ograničenje pa je izvezen samo prvi dio.";
 "web_translate" = "Prevedi stranicu";
+"web_translate_image_text" = "Prevedi tekst na slikama";
+"web_translate_region" = "Prijevod zaokruživanjem";
+"web_translate_region_hint" = "Zaokružite tekst koji želite prevesti";
+"web_translate_region_source" = "Izvorni jezik";
+"web_translate_region_shortcut_pin" = "Prikvači na stranicu";
+"web_translate_region_shortcut_hide" = "Sakrij gumb za prijevod";
 "web_translate_target" = "Prevedi na";
 "web_translate_target_desc" = "Soulo automatski otkriva jezik stranice.";
 "web_translate_system" = "Prijevod na uređaju";
@@ -916,3 +922,9 @@
 "web_video_history_empty" = "Nema reproduciranih videozapisa";
 "web_video_history_open_original" = "Otvori izvornu stranicu";
 "web_video_history_record_inline" = "Bilježi reprodukciju izvan cijelog zaslona";
+
+"fullscreen_handle_gesture" = "Ručica cijelog zaslona";
+"fullscreen_handle_swipe_up" = "Povucite prema gore od dna";
+"fullscreen_handle_swipe_down" = "Povucite prema dolje od vrha";
+"fullscreen_exit_hint_top" = "Dodirnite za izbornik, povucite prema dolje za izlaz";
+"web_translate_google_images_hint" = "Tekst na slikama web-stranica prevodi Apple.";

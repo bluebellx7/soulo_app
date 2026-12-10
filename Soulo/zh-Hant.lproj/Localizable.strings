@@ -791,6 +791,12 @@
 "web_capture_pdf" = "匯出網頁 PDF";
 "web_capture_pdf_limited" = "頁面超出 PDF 上限，僅匯出前段內容。";
 "web_translate" = "翻譯網頁";
+"web_translate_image_text" = "翻譯圖片文字";
+"web_translate_region" = "圈選翻譯";
+"web_translate_region_hint" = "圈出要翻譯的文字";
+"web_translate_region_source" = "原文語言";
+"web_translate_region_shortcut_pin" = "固定到網頁";
+"web_translate_region_shortcut_hide" = "隱藏圈選按鈕";
 "web_translate_target" = "翻譯為";
 "web_translate_target_desc" = "Soulo 自動偵測頁面語言。";
 "web_translate_system" = "設備端翻譯";
@@ -914,3 +920,9 @@
 "web_video_history_empty" = "暫無播放記錄";
 "web_video_history_open_original" = "打開原網頁";
 "web_video_history_record_inline" = "記錄網頁內非全螢幕播放";
+
+"fullscreen_handle_gesture" = "全螢幕控制把手";
+"fullscreen_handle_swipe_up" = "從底部向上滑";
+"fullscreen_handle_swipe_down" = "從頂部向下滑";
+"fullscreen_exit_hint_top" = "點一下開啟選單，向下滑退出全螢幕";
+"web_translate_google_images_hint" = "網頁圖片文字使用 Apple 翻譯。";

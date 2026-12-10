@@ -648,3 +648,15 @@ Dites-nous :
 "web_video_history_empty" = "Aucune vidéo lue";
 "web_video_history_open_original" = "Ouvrir la page d’origine";
 "web_video_history_record_inline" = "Enregistrer la lecture hors plein écran";
+"web_translate_image_text" = "Traduire le texte des images";
+"web_translate_region" = "Traduire au lasso";
+"web_translate_region_hint" = "Entourez le texte à traduire";
+"web_translate_region_source" = "Langue source";
+"web_translate_region_shortcut_pin" = "Épingler sur la page";
+"web_translate_region_shortcut_hide" = "Masquer le bouton de traduction";
+
+"fullscreen_handle_gesture" = "Poignée du plein écran";
+"fullscreen_handle_swipe_up" = "Balayer du bas vers le haut";
+"fullscreen_handle_swipe_down" = "Balayer du haut vers le bas";
+"fullscreen_exit_hint_top" = "Touchez pour le menu, balayez vers le bas pour quitter";
+"web_translate_google_images_hint" = "Le texte des images des pages web est traduit avec Apple.";
