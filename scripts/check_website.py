@@ -123,8 +123,11 @@ def check():
     expected_nav = ['custom-market.html', 'movies.html', 'resources.html', 'reading.html', 'music.html', 'stocks.html']
     for file in [*PAGES, 'market-publish.html', 'market-submissions.html']:
         nav = (SITE/file).read_text().split('<!-- site-nav:start -->', 1)[1].split('<!-- site-nav:end -->', 1)[0]
-        links = [a['href'] for t, a in Page(nav).tags if t == 'a']
-        assert links == ['./', *expected_nav], (file, 'shared navigation links')
+        primary, menu = nav.split('<details class="nav-directory"', 1)
+        submenu = Page(menu.split('</details>', 1)[0])
+        assert [a['href'] for t, a in Page(primary).tags if t == 'a'] == ['./', expected_nav[0]], (file, 'primary navigation links')
+        assert sum(t == 'summary' for t, _ in submenu.tags) == 1, (file, 'directory trigger')
+        assert [a['href'] for t, a in submenu.tags if t == 'a'] == expected_nav[1:], (file, 'directory links')
     print('Directory data, sitemap and site summaries OK')
 
 

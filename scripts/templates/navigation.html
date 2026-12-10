@@ -2,14 +2,18 @@
     <header class="site-header" data-shared-nav>
       <nav class="nav wrap" aria-label="主导航" data-label="navigation">
         <a class="brand" href="./" aria-label="Soulo 首页"{{home_current}}><img src="images/web/app-icon-108.webp" width="36" height="36" alt="" /><span>Soulo</span></a>
-        <button class="nav-menu-toggle" type="button" aria-expanded="false" aria-controls="site-directory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span data-i18n="menu" data-nav-i18n="menu">目录</span></button>
-        <div class="nav-links" id="site-directory">
-          <a href="custom-market.html"{{custom_market_current}}>{{nav_store}}<span data-i18n="customMarket" data-nav-i18n="customMarket">自定义市场</span></a>
-          <a href="movies.html"{{movies_current}}>{{nav_play}}<span data-i18n="movies" data-nav-i18n="movies">影视导航</span></a>
-          <a href="resources.html"{{resources_current}}>{{nav_grid}}<span data-i18n="resources" data-nav-i18n="resources">资源搜索</span></a>
-          <a href="reading.html"{{reading_current}}>{{nav_book}}<span data-i18n="reading" data-nav-i18n="reading">阅读导航</span></a>
-          <a href="music.html"{{music_current}}>{{nav_headphones}}<span data-i18n="music" data-nav-i18n="music">音乐资源</span></a>
-          <a href="stocks.html"{{stocks_current}}>{{nav_chart}}<span data-i18n="stocks" data-nav-i18n="stocks">股票导航</span></a>
+        <div class="nav-links">
+          <a class="nav-entry" href="custom-market.html"{{custom_market_current}}>{{nav_store}}<span class="nav-market-full" data-nav-i18n="customMarket">自定义市场</span><span class="nav-market-compact" data-nav-i18n="marketShort">自定义市场</span></a>
+          <details class="nav-directory"{{directory_current}}>
+            <summary class="nav-entry"><span data-nav-i18n="directoryMenu">导航</span>{{nav_chevron}}</summary>
+            <ul class="nav-directory-links">
+              <li><a href="movies.html"{{movies_current}}>{{nav_play}}<span data-nav-i18n="movies">影视导航</span></a></li>
+              <li><a href="resources.html"{{resources_current}}>{{nav_grid}}<span data-nav-i18n="resources">资源搜索</span></a></li>
+              <li><a href="reading.html"{{reading_current}}>{{nav_book}}<span data-nav-i18n="reading">阅读导航</span></a></li>
+              <li><a href="music.html"{{music_current}}>{{nav_headphones}}<span data-nav-i18n="music">音乐资源</span></a></li>
+              <li><a href="stocks.html"{{stocks_current}}>{{nav_chart}}<span data-nav-i18n="stocks">股票导航</span></a></li>
+            </ul>
+          </details>
         </div>
         <div class="nav-tools">
           <button id="language-toggle" type="button" aria-label="Switch navigation to English" title="切换导航语言">EN</button>

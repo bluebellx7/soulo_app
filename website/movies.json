@@ -2,16 +2,22 @@
   "updated": "2026-11-26",
   "categories": [
     {
-      "id": "streaming",
-      "name": "综合影视",
-      "description": "电影、剧集和综艺，一个入口慢慢挑。",
-      "icon": "play"
-    },
-    {
       "id": "official",
       "name": "官方平台",
       "description": "官方影视、视频与直播平台入口。",
       "icon": "tv"
+    },
+    {
+      "id": "discovery",
+      "name": "影评与片单",
+      "description": "不知道看什么时，给自己一点灵感。",
+      "icon": "heart"
+    },
+    {
+      "id": "streaming",
+      "name": "综合影视",
+      "description": "电影、剧集和综艺，一个入口慢慢挑。",
+      "icon": "play"
     },
     {
       "id": "overseas",
@@ -56,12 +62,6 @@
       "icon": "caption"
     },
     {
-      "id": "discovery",
-      "name": "影评与片单",
-      "description": "不知道看什么时，给自己一点灵感。",
-      "icon": "heart"
-    },
-    {
       "id": "documentary",
       "name": "纪录与直播",
       "description": "真实世界的故事，还有正在发生的现场。",
@@ -69,6 +69,238 @@
     }
   ],
   "sites": [
+    {
+      "id": "netflix",
+      "name": "Netflix",
+      "url": "https://www.netflix.com/hk/",
+      "category": "official",
+      "description": "Netflix 官方电影与剧集平台。",
+      "tags": [
+        "官方平台",
+        "订阅"
+      ],
+      "mark": "N",
+      "icon": "images/movie-icons/netflix.png"
+    },
+    {
+      "id": "disney",
+      "name": "Disney+",
+      "url": "https://www.disneyplus.com/zh-hk",
+      "category": "official",
+      "description": "Disney+ 官方电影、动画与剧集。",
+      "tags": [
+        "官方平台",
+        "订阅"
+      ],
+      "mark": "D+",
+      "icon": "images/movie-icons/disney.png"
+    },
+    {
+      "id": "bilibili",
+      "name": "哔哩哔哩",
+      "url": "https://www.bilibili.com/",
+      "category": "official",
+      "description": "动画番剧、国创与弹幕社区。",
+      "tags": [
+        "番剧",
+        "弹幕"
+      ],
+      "mark": "哔",
+      "icon": "images/movie-icons/bilibili.png"
+    },
+    {
+      "id": "cctv",
+      "name": "CCTV 在线",
+      "url": "https://tv.cctv.com/live/cctv1/",
+      "category": "official",
+      "description": "央视网官方电视频道直播。",
+      "tags": [
+        "官方平台",
+        "直播"
+      ],
+      "mark": "C",
+      "icon": "images/movie-icons/cctv.png"
+    },
+    {
+      "id": "site-v-qq-com",
+      "name": "腾讯视频",
+      "url": "https://v.qq.com/",
+      "category": "official",
+      "description": "腾讯视频官方电影、剧集与综艺平台。",
+      "tags": [
+        "官方平台",
+        "影视"
+      ],
+      "mark": "腾",
+      "icon": "images/movie-icons/site-v-qq-com.png"
+    },
+    {
+      "id": "site-iqiyi-com",
+      "name": "爱奇艺",
+      "url": "https://www.iqiyi.com/",
+      "category": "official",
+      "description": "爱奇艺官方电影、剧集与综艺平台。",
+      "tags": [
+        "官方平台",
+        "影视"
+      ],
+      "mark": "爱",
+      "icon": "images/movie-icons/site-iqiyi-com.png"
+    },
+    {
+      "id": "site-apple-com",
+      "name": "Apple TV",
+      "url": "https://www.apple.com/apple-tv-plus",
+      "category": "official",
+      "description": "Apple 官方影视与订阅服务介绍。",
+      "tags": [
+        "官方平台",
+        "订阅"
+      ],
+      "mark": "AT",
+      "icon": "images/movie-icons/site-apple-com.png"
+    },
+    {
+      "id": "site-mgtv-com",
+      "name": "芒果 TV",
+      "url": "https://www.mgtv.com/",
+      "category": "official",
+      "description": "芒果 TV 官方综艺、剧集与电影平台。",
+      "tags": [
+        "官方平台",
+        "综艺"
+      ],
+      "mark": "芒",
+      "icon": "images/movie-icons/site-mgtv-com.png"
+    },
+    {
+      "id": "site-jishi-cctv-com",
+      "name": "央视纪实",
+      "url": "https://jishi.cctv.com/",
+      "category": "official",
+      "description": "央视网官方纪录片与纪实节目片库。",
+      "tags": [
+        "官方平台",
+        "纪录片"
+      ],
+      "mark": "央",
+      "icon": "images/movie-icons/site-jishi-cctv-com.png"
+    },
+    {
+      "id": "rotten",
+      "name": "烂番茄",
+      "url": "https://www.rottentomatoes.com/",
+      "category": "discovery",
+      "description": "电影影评、评分与上映信息。",
+      "tags": [
+        "影评",
+        "评分"
+      ],
+      "mark": "RT",
+      "icon": "images/movie-icons/rotten.png"
+    },
+    {
+      "id": "boxoffice",
+      "name": "Box Office Mojo",
+      "url": "https://www.boxofficemojo.com/",
+      "category": "discovery",
+      "description": "电影票房数据与排行榜。",
+      "tags": [
+        "票房",
+        "榜单"
+      ],
+      "mark": "B",
+      "icon": "images/movie-icons/boxoffice.png"
+    },
+    {
+      "id": "site-movie-douban-com",
+      "name": "豆瓣电影",
+      "url": "https://movie.douban.com/",
+      "category": "discovery",
+      "description": "查评分、读影评，也收藏自己的片单。",
+      "tags": [
+        "评分",
+        "片单"
+      ],
+      "mark": "豆",
+      "icon": "images/movie-icons/site-movie-douban-com.png"
+    },
+    {
+      "id": "site-list-mtime-com",
+      "name": "时光电影榜",
+      "url": "https://list.mtime.com/listIndex",
+      "category": "discovery",
+      "description": "电影榜单、主题片单与观影推荐。",
+      "tags": [
+        "电影榜单",
+        "片单"
+      ],
+      "mark": "时",
+      "icon": "images/movie-icons/site-list-mtime-com.png"
+    },
+    {
+      "id": "site-impawards-com",
+      "name": "IMP Awards",
+      "url": "https://www.impawards.com/",
+      "category": "discovery",
+      "description": "按影片浏览电影海报与视觉设计。",
+      "tags": [
+        "电影海报",
+        "设计"
+      ],
+      "mark": "IA",
+      "icon": "images/movie-icons/site-impawards-com.png"
+    },
+    {
+      "id": "mvcat",
+      "name": "影猫 MVCAT",
+      "url": "https://www.mvcat.com/movie/",
+      "category": "discovery",
+      "description": "从主题片单里寻找观影灵感。",
+      "tags": [
+        "主题片单"
+      ],
+      "mark": "影",
+      "icon": "images/movie-icons/mvcat.png"
+    },
+    {
+      "id": "best",
+      "name": "巅峰剧单",
+      "url": "https://best.i8k.tv/",
+      "category": "discovery",
+      "description": "按剧集介绍发现下一部想看的剧。",
+      "tags": [
+        "剧单",
+        "海外剧"
+      ],
+      "mark": "剧",
+      "icon": "images/movie-icons/best.png"
+    },
+    {
+      "id": "similar",
+      "name": "类似电影",
+      "url": "https://leisidianying.com/",
+      "category": "discovery",
+      "description": "根据喜欢的影片发现相似电影。",
+      "tags": [
+        "电影推荐"
+      ],
+      "mark": "似",
+      "icon": "images/movie-icons/similar.png"
+    },
+    {
+      "id": "site-6huo-com",
+      "name": "预告片世界",
+      "url": "https://www.6huo.com/",
+      "category": "discovery",
+      "description": "电影预告、花絮与即将上映的作品。",
+      "tags": [
+        "预告片",
+        "花絮"
+      ],
+      "mark": "预",
+      "icon": "images/movie-icons/site-6huo-com.png"
+    },
     {
       "id": "pbkan",
       "name": "片吧影视",
@@ -106,32 +338,6 @@
       ],
       "mark": "可",
       "icon": "images/movie-icons/kkys.png"
-    },
-    {
-      "id": "netflix",
-      "name": "Netflix",
-      "url": "https://www.netflix.com/hk/",
-      "category": "official",
-      "description": "Netflix 官方电影与剧集平台。",
-      "tags": [
-        "官方平台",
-        "订阅"
-      ],
-      "mark": "N",
-      "icon": "images/movie-icons/netflix.png"
-    },
-    {
-      "id": "disney",
-      "name": "Disney+",
-      "url": "https://www.disneyplus.com/zh-hk",
-      "category": "official",
-      "description": "Disney+ 官方电影、动画与剧集。",
-      "tags": [
-        "官方平台",
-        "订阅"
-      ],
-      "mark": "D+",
-      "icon": "images/movie-icons/disney.png"
     },
     {
       "id": "6v",
@@ -199,17 +405,29 @@
       "icon": "images/movie-icons/ribenyule.png"
     },
     {
-      "id": "bilibili",
-      "name": "哔哩哔哩",
-      "url": "https://www.bilibili.com/",
-      "category": "official",
-      "description": "动画番剧、国创与弹幕社区。",
+      "id": "trace",
+      "name": "trace.moe",
+      "url": "https://trace.moe/",
+      "category": "anime",
+      "description": "用截图查找对应的动画片段。",
       "tags": [
-        "番剧",
-        "弹幕"
+        "以图搜番"
       ],
-      "mark": "哔",
-      "icon": "images/movie-icons/bilibili.png"
+      "mark": "T",
+      "icon": "images/movie-icons/trace.png"
+    },
+    {
+      "id": "site-bgmlist-com",
+      "name": "番组放送",
+      "url": "https://bgmlist.com/",
+      "category": "anime",
+      "description": "按日期查看动画放送与播出平台。",
+      "tags": [
+        "新番时间表",
+        "追番"
+      ],
+      "mark": "番",
+      "icon": "images/movie-icons/site-bgmlist-com.png"
     },
     {
       "id": "xfani",
@@ -235,30 +453,6 @@
       ],
       "mark": "A1",
       "icon": "images/movie-icons/anime1.png"
-    },
-    {
-      "id": "cycani",
-      "name": "次元城动画",
-      "url": "https://www.cycani.org/",
-      "category": "anime",
-      "description": "动画作品与番剧分类目录。",
-      "tags": [
-        "动画"
-      ],
-      "mark": "次",
-      "icon": "images/movie-icons/cycani.png"
-    },
-    {
-      "id": "trace",
-      "name": "trace.moe",
-      "url": "https://trace.moe/",
-      "category": "anime",
-      "description": "用截图查找对应的动画片段。",
-      "tags": [
-        "以图搜番"
-      ],
-      "mark": "T",
-      "icon": "images/movie-icons/trace.png"
     },
     {
       "id": "y80s",
@@ -360,69 +554,6 @@
       "icon": "images/movie-icons/quodb.png"
     },
     {
-      "id": "mvcat",
-      "name": "影猫 MVCAT",
-      "url": "https://www.mvcat.com/movie/",
-      "category": "discovery",
-      "description": "从主题片单里寻找观影灵感。",
-      "tags": [
-        "主题片单"
-      ],
-      "mark": "影",
-      "icon": "images/movie-icons/mvcat.png"
-    },
-    {
-      "id": "best",
-      "name": "巅峰剧单",
-      "url": "https://best.i8k.tv/",
-      "category": "discovery",
-      "description": "按剧集介绍发现下一部想看的剧。",
-      "tags": [
-        "剧单",
-        "海外剧"
-      ],
-      "mark": "剧",
-      "icon": "images/movie-icons/best.png"
-    },
-    {
-      "id": "rotten",
-      "name": "烂番茄",
-      "url": "https://www.rottentomatoes.com/",
-      "category": "discovery",
-      "description": "电影影评、评分与上映信息。",
-      "tags": [
-        "影评",
-        "评分"
-      ],
-      "mark": "RT",
-      "icon": "images/movie-icons/rotten.png"
-    },
-    {
-      "id": "boxoffice",
-      "name": "Box Office Mojo",
-      "url": "https://www.boxofficemojo.com/",
-      "category": "discovery",
-      "description": "电影票房数据与排行榜。",
-      "tags": [
-        "票房",
-        "榜单"
-      ],
-      "mark": "B",
-      "icon": "images/movie-icons/boxoffice.png"
-    },
-    {
-      "id": "similar",
-      "name": "类似电影",
-      "url": "https://leisidianying.com/",
-      "category": "discovery",
-      "description": "根据喜欢的影片发现相似电影。",
-      "tags": [
-        "电影推荐"
-      ],
-      "mark": "似",
-      "icon": "images/movie-icons/similar.png"
-    },
-    {
       "id": "daofire",
       "name": "盗火线",
       "url": "https://dao-fire.com/",
@@ -433,19 +564,6 @@
       ],
       "mark": "火",
       "icon": "images/movie-icons/daofire.png"
-    },
-    {
-      "id": "cctv",
-      "name": "CCTV 在线",
-      "url": "https://tv.cctv.com/live/cctv1/",
-      "category": "official",
-      "description": "央视网官方电视频道直播。",
-      "tags": [
-        "官方平台",
-        "直播"
-      ],
-      "mark": "C",
-      "icon": "images/movie-icons/cctv.png"
     },
     {
       "id": "zhibo8",
@@ -604,71 +722,6 @@
       "icon": "images/movie-icons/site-kanju1-com.png"
     },
     {
-      "id": "site-v-qq-com",
-      "name": "腾讯视频",
-      "url": "https://v.qq.com/",
-      "category": "official",
-      "description": "腾讯视频官方电影、剧集与综艺平台。",
-      "tags": [
-        "官方平台",
-        "影视"
-      ],
-      "mark": "腾",
-      "icon": "images/movie-icons/site-v-qq-com.png"
-    },
-    {
-      "id": "site-iqiyi-com",
-      "name": "爱奇艺",
-      "url": "https://www.iqiyi.com/",
-      "category": "official",
-      "description": "爱奇艺官方电影、剧集与综艺平台。",
-      "tags": [
-        "官方平台",
-        "影视"
-      ],
-      "mark": "爱",
-      "icon": "images/movie-icons/site-iqiyi-com.png"
-    },
-    {
-      "id": "site-apple-com",
-      "name": "Apple TV",
-      "url": "https://www.apple.com/apple-tv-plus",
-      "category": "official",
-      "description": "Apple 官方影视与订阅服务介绍。",
-      "tags": [
-        "官方平台",
-        "订阅"
-      ],
-      "mark": "AT",
-      "icon": "images/movie-icons/site-apple-com.png"
-    },
-    {
-      "id": "site-movie-douban-com",
-      "name": "豆瓣电影",
-      "url": "https://movie.douban.com/",
-      "category": "discovery",
-      "description": "查评分、读影评，也收藏自己的片单。",
-      "tags": [
-        "评分",
-        "片单"
-      ],
-      "mark": "豆",
-      "icon": "images/movie-icons/site-movie-douban-com.png"
-    },
-    {
-      "id": "site-mgtv-com",
-      "name": "芒果 TV",
-      "url": "https://www.mgtv.com/",
-      "category": "official",
-      "description": "芒果 TV 官方综艺、剧集与电影平台。",
-      "tags": [
-        "官方平台",
-        "综艺"
-      ],
-      "mark": "芒",
-      "icon": "images/movie-icons/site-mgtv-com.png"
-    },
-    {
       "id": "site-xiaomapan-com",
       "name": "小马盘",
       "url": "https://www.xiaomapan.com/#/main/search?restype=1",
@@ -681,17 +734,16 @@
       "icon": "images/movie-icons/site-xiaomapan-com.png"
     },
     {
-      "id": "site-acg-rip",
-      "name": "ACG.RIP",
-      "url": "https://acg.rip/",
+      "id": "cycani",
+      "name": "次元城动画",
+      "url": "https://www.cycani.org/",
       "category": "anime",
-      "description": "动画番剧与 ACG 资源更新列表。",
+      "description": "动画作品与番剧分类目录。",
       "tags": [
-        "番剧",
-        "资源"
+        "动画"
       ],
-      "mark": "A",
-      "icon": "images/movie-icons/site-acg-rip.png"
+      "mark": "次",
+      "icon": "images/movie-icons/cycani.png"
     },
     {
       "id": "site-chaospace-xyz",
@@ -707,17 +759,17 @@
       "icon": "images/movie-icons/site-chaospace-xyz.png"
     },
     {
-      "id": "site-mikanani-me",
-      "name": "蜜柑计划",
-      "url": "https://mikanani.me/",
+      "id": "site-acg-rip",
+      "name": "ACG.RIP",
+      "url": "https://acg.rip/",
       "category": "anime",
-      "description": "按番剧订阅与浏览动画更新资源。",
+      "description": "动画番剧与 ACG 资源更新列表。",
       "tags": [
-        "追番",
-        "订阅"
+        "番剧",
+        "资源"
       ],
-      "mark": "蜜",
-      "icon": "images/movie-icons/site-mikanani-me.png"
+      "mark": "A",
+      "icon": "images/movie-icons/site-acg-rip.png"
     },
     {
       "id": "site-t-rex-tzfile-com",
@@ -824,17 +876,17 @@
       "icon": "images/movie-icons/site-btdx8-net.png"
     },
     {
-      "id": "site-bgmlist-com",
-      "name": "番组放送",
-      "url": "https://bgmlist.com/",
+      "id": "site-mikanani-me",
+      "name": "蜜柑计划",
+      "url": "https://mikanani.me/",
       "category": "anime",
-      "description": "按日期查看动画放送与播出平台。",
+      "description": "按番剧订阅与浏览动画更新资源。",
       "tags": [
-        "新番时间表",
-        "追番"
+        "追番",
+        "订阅"
       ],
-      "mark": "番",
-      "icon": "images/movie-icons/site-bgmlist-com.png"
+      "mark": "蜜",
+      "icon": "images/movie-icons/site-mikanani-me.png"
     },
     {
       "id": "site-animetox-com",
@@ -850,45 +902,6 @@
       "icon": "images/movie-icons/site-animetox-com.png"
     },
     {
-      "id": "site-list-mtime-com",
-      "name": "时光电影榜",
-      "url": "https://list.mtime.com/listIndex",
-      "category": "discovery",
-      "description": "电影榜单、主题片单与观影推荐。",
-      "tags": [
-        "电影榜单",
-        "片单"
-      ],
-      "mark": "时",
-      "icon": "images/movie-icons/site-list-mtime-com.png"
-    },
-    {
-      "id": "site-6huo-com",
-      "name": "预告片世界",
-      "url": "https://www.6huo.com/",
-      "category": "discovery",
-      "description": "电影预告、花絮与即将上映的作品。",
-      "tags": [
-        "预告片",
-        "花絮"
-      ],
-      "mark": "预",
-      "icon": "images/movie-icons/site-6huo-com.png"
-    },
-    {
-      "id": "site-impawards-com",
-      "name": "IMP Awards",
-      "url": "https://www.impawards.com/",
-      "category": "discovery",
-      "description": "按影片浏览电影海报与视觉设计。",
-      "tags": [
-        "电影海报",
-        "设计"
-      ],
-      "mark": "IA",
-      "icon": "images/movie-icons/site-impawards-com.png"
-    },
-    {
       "id": "site-assrt-net",
       "name": "射手网（伪）",
       "url": "https://assrt.net/",
@@ -900,19 +913,6 @@
       ],
       "mark": "射",
       "icon": "images/movie-icons/site-assrt-net.png"
-    },
-    {
-      "id": "site-jishi-cctv-com",
-      "name": "央视纪实",
-      "url": "https://jishi.cctv.com/",
-      "category": "official",
-      "description": "央视网官方纪录片与纪实节目片库。",
-      "tags": [
-        "官方平台",
-        "纪录片"
-      ],
-      "mark": "央",
-      "icon": "images/movie-icons/site-jishi-cctv-com.png"
     },
     {
       "id": "site-cn1-xgcartoon-com",

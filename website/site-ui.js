@@ -11,11 +11,11 @@
 
   const labels = {
     zh: {
-      customMarket: '自定义市场',
+      customMarket: '自定义市场', marketShort: '自定义市场',
       movies: '影视导航',
       resources: '资源搜索',
       stocks: '股票导航',
-      reading: '阅读导航', music: '音乐资源', tools: '在线工具', menu: '目录',
+      reading: '阅读导航', music: '音乐资源', tools: '在线工具', directoryMenu: '导航',
       privacy: '隐私政策',
       support: '技术支持',
       navigation: '主导航',
@@ -24,11 +24,11 @@
       dark: '切换至深色外观'
     },
     en: {
-      customMarket: 'Custom Market',
+      customMarket: 'Custom Market', marketShort: 'Market',
       movies: 'Movies',
       resources: 'Resources',
       stocks: 'Stocks',
-      reading: 'Reading', music: 'Music', tools: 'Tools', menu: 'Menu',
+      reading: 'Reading', music: 'Music', tools: 'Tools', directoryMenu: 'Directory',
       privacy: 'Privacy',
       support: 'Support',
       navigation: 'Main navigation',

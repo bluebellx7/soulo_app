@@ -79,7 +79,9 @@ def navigation(page):
     template = (ROOT/'scripts/templates/navigation.html').read_text().strip()
     for key, file in [('home', 'index.html'), ('custom_market', 'custom-market.html'), ('movies', 'movies.html'), ('resources', 'resources.html'), ('reading', 'reading.html'), ('music', 'music.html'), ('stocks', 'stocks.html')]:
         template = template.replace('{{'+key+'_current}}', ' aria-current="page"' if page == file else '')
-    for name in ['store', 'play', 'grid', 'book', 'headphones', 'chart']:
+    is_directory = page in {'movies.html', 'resources.html', 'reading.html', 'music.html', 'stocks.html'}
+    template = template.replace('{{directory_current}}', ' data-current-directory' if is_directory else '')
+    for name in ['store', 'play', 'grid', 'book', 'headphones', 'chart', 'chevron']:
         template = template.replace('{{nav_'+name+'}}', icon(name))
     return template
 

@@ -2,6 +2,14 @@
   "updated": "2026-11-16",
   "categories": [
     {
+      "id": "official",
+      "name": "网盘工作台",
+      "icon": "cloud",
+      "description": "主流云盘官方网页版入口，方便直接管理转存文件、云端解压与原画在线播放。",
+      "name_en": "Official Web Drives",
+      "description_en": "Official web consoles for managing saved files, cloud extraction, and original-quality playback."
+    },
+    {
       "id": "engine",
       "name": "多盘聚合",
       "icon": "search",
@@ -24,17 +32,93 @@
       "description": "针对电子书、公开课、考公考研题库、4K 原盘片单与实用软件的专项网盘索引。",
       "name_en": "Study & Specialized",
       "description_en": "Dedicated cloud indexes for eBooks, courses, exam prep, 4K UHD lists, and software."
-    },
-    {
-      "id": "official",
-      "name": "网盘工作台",
-      "icon": "cloud",
-      "description": "主流云盘官方网页版入口，方便直接管理转存文件、云端解压与原画在线播放。",
-      "name_en": "Official Web Drives",
-      "description_en": "Official web consoles for managing saved files, cloud extraction, and original-quality playback."
     }
   ],
   "sites": [
+    {
+      "id": "quark-pan",
+      "name": "夸克网盘",
+      "url": "https://pan.quark.cn/",
+      "category": "official",
+      "mark": "夸克",
+      "description": "夸克网盘网页版，支持大文件极速转存、AI 总结与 4K 原画云端播放。",
+      "tags": [
+        "官方网页版",
+        "极速转存",
+        "原画播放"
+      ],
+      "icon": "images/movie-icons/pan-quark-pan.png"
+    },
+    {
+      "id": "alipan",
+      "name": "阿里云盘",
+      "url": "https://www.alipan.com/",
+      "category": "official",
+      "mark": "阿里",
+      "description": "阿里云盘网页版，提供清爽的云端文件管理、高清视频在线预览与备份。",
+      "tags": [
+        "官方网页版",
+        "高清预览",
+        "云端备份"
+      ],
+      "icon": "images/movie-icons/pan-alipan.png"
+    },
+    {
+      "id": "baidu-pan",
+      "name": "百度网盘",
+      "url": "https://pan.baidu.com/",
+      "category": "official",
+      "mark": "百度",
+      "description": "百度网盘网页版，国内资源存量最大的文档、课程与影视云存储平台。",
+      "tags": [
+        "官方网页版",
+        "海量生态",
+        "文档管理"
+      ],
+      "icon": "images/movie-icons/pan-baidu-pan.png"
+    },
+    {
+      "id": "xunlei-pan",
+      "name": "迅雷云盘",
+      "url": "https://pan.xunlei.com/",
+      "category": "official",
+      "mark": "迅雷",
+      "description": "迅雷云盘网页版，支持云端添加磁力链接、BT 离线下载与分享转存。",
+      "tags": [
+        "官方网页版",
+        "云端磁力",
+        "在线播放"
+      ],
+      "icon": "images/movie-icons/magnet-xunleis.png"
+    },
+    {
+      "id": "pan-115",
+      "name": "115生活",
+      "url": "https://115.com/",
+      "category": "official",
+      "mark": "115",
+      "description": "大容量个人云存储平台，支持云端离线任务与蓝光原盘高码率在线播放。",
+      "tags": [
+        "官方网页版",
+        "原盘播放",
+        "云端离线"
+      ],
+      "icon": "images/movie-icons/pan-pan-115.png"
+    },
+    {
+      "id": "lanzou",
+      "name": "蓝奏云盘",
+      "url": "https://www.lanzou.com/",
+      "category": "official",
+      "mark": "蓝奏",
+      "description": "免登录即可高速下载的轻量化网盘，常用于软件安装包、补丁与电子书分享。",
+      "tags": [
+        "官方网页版",
+        "免登录下载",
+        "软件/电子书"
+      ],
+      "icon": "images/movie-icons/pan-lanzou.png"
+    },
     {
       "id": "pan-qianfan",
       "name": "千帆搜索",
@@ -286,90 +370,6 @@
         "精选索引"
       ],
       "icon": "images/movie-icons/pan-zyscj-disk.png"
-    },
-    {
-      "id": "quark-pan",
-      "name": "夸克网盘",
-      "url": "https://pan.quark.cn/",
-      "category": "official",
-      "mark": "夸克",
-      "description": "夸克网盘网页版，支持大文件极速转存、AI 总结与 4K 原画云端播放。",
-      "tags": [
-        "官方网页版",
-        "极速转存",
-        "原画播放"
-      ],
-      "icon": "images/movie-icons/pan-quark-pan.png"
-    },
-    {
-      "id": "alipan",
-      "name": "阿里云盘",
-      "url": "https://www.alipan.com/",
-      "category": "official",
-      "mark": "阿里",
-      "description": "阿里云盘网页版，提供清爽的云端文件管理、高清视频在线预览与备份。",
-      "tags": [
-        "官方网页版",
-        "高清预览",
-        "云端备份"
-      ],
-      "icon": "images/movie-icons/pan-alipan.png"
-    },
-    {
-      "id": "baidu-pan",
-      "name": "百度网盘",
-      "url": "https://pan.baidu.com/",
-      "category": "official",
-      "mark": "百度",
-      "description": "百度网盘网页版，国内资源存量最大的文档、课程与影视云存储平台。",
-      "tags": [
-        "官方网页版",
-        "海量生态",
-        "文档管理"
-      ],
-      "icon": "images/movie-icons/pan-baidu-pan.png"
-    },
-    {
-      "id": "xunlei-pan",
-      "name": "迅雷云盘",
-      "url": "https://pan.xunlei.com/",
-      "category": "official",
-      "mark": "迅雷",
-      "description": "迅雷云盘网页版，支持云端添加磁力链接、BT 离线下载与分享转存。",
-      "tags": [
-        "官方网页版",
-        "云端磁力",
-        "在线播放"
-      ],
-      "icon": "images/movie-icons/magnet-xunleis.png"
-    },
-    {
-      "id": "pan-115",
-      "name": "115生活",
-      "url": "https://115.com/",
-      "category": "official",
-      "mark": "115",
-      "description": "大容量个人云存储平台，支持云端离线任务与蓝光原盘高码率在线播放。",
-      "tags": [
-        "官方网页版",
-        "原盘播放",
-        "云端离线"
-      ],
-      "icon": "images/movie-icons/pan-pan-115.png"
-    },
-    {
-      "id": "lanzou",
-      "name": "蓝奏云盘",
-      "url": "https://www.lanzou.com/",
-      "category": "official",
-      "mark": "蓝奏",
-      "description": "免登录即可高速下载的轻量化网盘，常用于软件安装包、补丁与电子书分享。",
-      "tags": [
-        "官方网页版",
-        "免登录下载",
-        "软件/电子书"
-      ],
-      "icon": "images/movie-icons/pan-lanzou.png"
     }
   ]
 }

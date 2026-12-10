@@ -219,7 +219,7 @@ html[data-resolved-theme="dark"] .privacy-pillar:nth-child(3) .privacy-pillar-ic
 
 .privacy-sidebar {
   position: sticky;
-  top: 24px;
+  top: calc(var(--site-header-height) + 24px);
 }
 
 .privacy-sidebar nav {
@@ -468,12 +468,13 @@ html[data-resolved-theme="dark"] .highlight-icon {
   }
   .privacy-sidebar {
     z-index: 6;
-    top: 0;
+    top: var(--site-header-height);
     margin: 0 calc(-1 * var(--site-inline-gutter)) 18px;
     padding: 10px 0;
     border-block: 1px solid var(--privacy-line);
     background: var(--privacy-bg);
   }
+  .privacy-section { scroll-margin-top: 75px; }
   .privacy-sidebar nav {
     display: flex;
     gap: 5px;
