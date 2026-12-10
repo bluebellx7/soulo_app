@@ -5,7 +5,6 @@ enum WebImageTranslationBridge {
     struct Candidate {
         let id: String
         let url: URL
-        let language: String?
     }
 
     static func nextImages(in webView: WKWebView, snapshot: PageTranslationSnapshot, limit: Int = 1) async throws -> [Candidate] {
@@ -87,8 +86,7 @@ enum WebImageTranslationBridge {
                     delete registry.stopImageScanner;
                 };
             }
-            const language = document.documentElement.lang;
-            if (!registry.imageScanNeeded) return { images: [], language };
+            if (!registry.imageScanNeeded) return { images: [] };
 
             for (const [id, entry] of Object.entries(registry.images)) {
                 if (!entry.image.isConnected || registry.imageSource(entry.image) !== entry.url) {
@@ -130,14 +128,13 @@ enum WebImageTranslationBridge {
                 return { id, url };
             });
             registry.imageScanNeeded = candidates.length > limit;
-            return { images: selected, language };
+            return { images: selected };
             """#, arguments: ["token": snapshot.token, "limit": limit], in: nil, contentWorld: .page)
         guard let result = value as? [String: Any],
               let rows = result["images"] as? [[String: String]] else { throw WebPageTranslationError.stalePage }
-        let language = (result["language"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         return rows.compactMap { row in
             guard let id = row["id"], let address = row["url"], let url = URL(string: address) else { return nil }
-            return Candidate(id: id, url: url, language: language)
+            return Candidate(id: id, url: url)
         }
     }
 
@@ -159,7 +156,7 @@ enum WebImageTranslationBridge {
     }
 
     @available(iOS 18.0, *)
-    static func recognize(_ candidate: Candidate, in webView: WKWebView, pageURL: String,
+    static func recognize(_ candidate: Candidate, in webView: WKWebView, pageURL: String, language: Locale.Language? = nil,
                           onBatch: (@Sendable (WebComicRecognitionBatch) -> Void)? = nil) async throws -> [WebComicTextRegion] {
         let file = try await WebResourceDownloadService.shared.temporaryImageFile(
             candidate.url, pageURL: URL(string: pageURL), webView: webView, requestTimeout: 12
@@ -167,7 +164,7 @@ enum WebImageTranslationBridge {
         defer { try? FileManager.default.removeItem(at: file) }
         let recognition = Task.detached(priority: .utility) {
             try await WebComicTextRecognition.recognize(
-                file: file, imageID: candidate.id, language: candidate.language, onBatch: onBatch
+                file: file, imageID: candidate.id, language: language?.minimalIdentifier, onBatch: onBatch
             )
         }
         return try await withTaskCancellationHandler {

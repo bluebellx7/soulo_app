@@ -1806,6 +1806,60 @@ final class WebViewModelTests: XCTestCase {
         let chinese = translationRegion("这部漫画讲述了一群朋友踏上旅程，寻找失落文明的故事。")
         let detected = try XCTUnwrap(WebTranslationSourceDetector.imageLanguage(in: [chinese]))
         XCTAssertNil(WebTranslationSourceDetector.translationSource(detected, target: target))
+
+        let splitDialogue = ["THE BLAZING KING", "OF SUPREME BLADE WAS", "JUST FORCED BACK!"].map { translationRegion($0) }
+        XCTAssertEqual(WebTranslationSourceDetector.imageLanguage(in: splitDialogue)?.languageCode?.identifier, "en")
+    }
+
+    func testImageTranslationWaitsForDialogueAfterSixBlankImages() async throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("Image recognition requires iOS 18") }
+        func source(_ label: String) -> String {
+            let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='56'><!--\(label)--></svg>"
+            return "data:image/svg+xml;base64," + Data(svg.utf8).base64EncodedString()
+        }
+        let dialogueSource = source("dialogue")
+        let blankImages = String(repeating: "<img src=\"\(source("blank"))\" width=\"100\" height=\"56\">", count: 6)
+        let (window, web) = try await makeCaptureWebView(html: """
+        <!doctype html><html lang="zh-Hans"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <body><main class="chapter-images">\(blankImages)</main></body></html>
+        """, size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let model = WebViewModel()
+        model.webView = web
+        model.startImageTranslation(target: Locale.Language(identifier: "zh-Hans"))
+        let request = try XCTUnwrap(model.imageTranslationRequest)
+        let snapshot = try await WebPageTranslationBridge.extract(from: web, allowEmpty: true)
+        XCTAssertTrue(snapshot.fragments.isEmpty)
+        let sampling = Task {
+            try await ImageTranslationRuntime(viewModel: model).sampleSource(request, snapshot: snapshot, fallback: nil, in: web) { image in
+                guard image.url.absoluteString == dialogueSource else { return [] }
+                return ["THE BLAZING KING", "OF SUPREME BLADE WAS", "JUST FORCED BACK!"].map { translationRegion($0) }
+            }
+        }
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(25))
+            sampling.cancel()
+        }
+        defer { timeout.cancel(); sampling.cancel(); model.cancelImageTranslation() }
+        for _ in 0..<200 {
+            if !model.isTranslatingPage { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertFalse(model.isTranslatingPage, "While waiting, the toolbar should show no active progress")
+        XCTAssertEqual(model.imageTranslationRequest, request)
+        let scanned = try await web.evaluateJavaScript("Object.keys(window.__souloPageTranslation.images).length")
+        XCTAssertEqual(scanned as? Int, 6)
+
+        _ = try await web.callAsyncJavaScript("""
+        const image = new Image(350, 90);
+        image.loading = 'lazy';
+        image.src = source;
+        document.querySelector('main').append(image);
+        """, arguments: ["source": dialogueSource], in: nil, contentWorld: .page)
+        let (source, regions) = try await sampling.value
+        XCTAssertEqual(source.languageCode?.identifier, "en")
+        XCTAssertTrue(regions.contains { $0.text.uppercased().contains("BLAZING KING") })
+        await WebImageTranslationBridge.stopScanning(in: web, token: snapshot.token)
     }
 
     private func translationRegion(_ text: String) -> WebComicTextRegion {
@@ -1916,7 +1970,8 @@ final class WebViewModelTests: XCTestCase {
 
         let candidates = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: plain)
         let imageCandidate = try XCTUnwrap(candidates.first)
-        let regions = try await WebImageTranslationBridge.recognize(imageCandidate, in: webView, pageURL: plain.pageURL)
+        let regions = try await WebImageTranslationBridge.recognize(imageCandidate, in: webView, pageURL: plain.pageURL,
+                                                                  language: Locale.Language(identifier: "en"))
         let snapshot = plain.withImageRegions(regions)
         let region = try XCTUnwrap(snapshot.imageRegions.first { $0.text.uppercased().contains("WAIT FOR ME") })
         XCTAssertGreaterThan(region.rect.minY, 0.60)

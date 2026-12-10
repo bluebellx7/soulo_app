@@ -313,16 +313,31 @@ enum WebTranslationSourceDetector {
         // Logos, short labels and URLs are useful OCR results, but cannot
         // choose a language pack. Keep them eligible for translation once a
         // source has been established from dialogue or page text.
-        let phrases = regions.lazy.map(\.text).filter { text in
-            guard !WebComicTranslationInput.isAddress(text) else { return false }
+        let dialogue = regions.filter { !WebComicTranslationInput.isAddress($0.text) }
+        let phrases = dialogue.map(\.text).filter { text in
             let range = NSRange(text.startIndex..<text.endIndex, in: text)
             if unspacedText.numberOfMatches(in: text, range: range) >= 10 { return true }
-            return text.split(whereSeparator: \.isWhitespace).lazy.filter { word in
-                word.contains(where: \.isLetter)
-            }.prefix(4).count == 4
-                && text.lazy.filter(\.isLetter).prefix(20).count == 20
+            return hasWords(text, atLeast: 4) && text.lazy.filter(\.isLetter).prefix(20).count == 20
         }
-        return confidentLanguage(in: languageSample(phrases), minimumConfidence: 0.80)
+        if !phrases.isEmpty {
+            return confidentLanguage(in: languageSample(phrases), minimumConfidence: 0.80)
+        }
+
+        // Vision can split a single speech bubble into short lines. Combine
+        // lines with enough words from the same image, keeping logos and
+        // isolated labels out of the language sample.
+        let lines = dialogue.filter { hasWords($0.text, atLeast: 3) && $0.text.lazy.filter(\.isLetter).prefix(10).count == 10 }
+        let byImage = Dictionary(grouping: lines, by: \.imageID)
+        let combined = byImage.keys.sorted().compactMap { id -> String? in
+            guard let group = byImage[id], group.count >= 2 else { return nil }
+            let text = group.map(\.text).joined(separator: "\n")
+            return text.lazy.filter(\.isLetter).prefix(30).count == 30 ? text : nil
+        }
+        return confidentLanguage(in: languageSample(combined), minimumConfidence: 0.80)
+    }
+
+    private static func hasWords(_ text: String, atLeast count: Int) -> Bool {
+        text.split(whereSeparator: \.isWhitespace).lazy.filter { $0.contains(where: \.isLetter) }.prefix(count).count == count
     }
 
     static func translationSource(_ source: Locale.Language?, target: Locale.Language) -> Locale.Language? {
@@ -816,36 +831,11 @@ struct ImageTranslationRuntime: View {
             try check(request, on: webView)
             viewModel.updatePageTranslationApplied(false)
             let pageSource = snapshot.pageLanguage
-            let fallback = WebTranslationSourceDetector.translationSource(pageSource ?? request.sourceHint, target: request.target)
-            var firstRegions: [WebComicTextRegion] = []
-            var imageSource: Locale.Language?
-
-            // Sample the visible image first: a manga reader's menus may use
-            // a different language from the dialogue inside its images.
-            var sampledImages = 0
-            let sampleDeadline = ContinuousClock.now.advanced(by: .seconds(20))
-            while sampledImages < 6 && ContinuousClock.now < sampleDeadline {
-                try await waitForRegionSelection(request, on: webView)
-                let images = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: snapshot)
-                try await waitForRegionSelection(request, on: webView)
-                if let image = images.first {
-                    sampledImages += 1
-                    viewModel.beginPageTranslationWork(request.id)
-                    firstRegions += try await recognize(image, in: webView, snapshot: snapshot)
-                    imageSource = WebTranslationSourceDetector.translationSource(
-                        WebTranslationSourceDetector.imageLanguage(in: firstRegions), target: request.target
-                    )
-                    if imageSource != nil { break }
-                } else {
-                    if fallback != nil { break }
-                    viewModel.endPageTranslationWork(request.id)
-                    try await WebImageTranslationBridge.waitForChanges(in: webView, snapshot: snapshot,
-                                                                       timeoutMilliseconds: 1_000)
-                }
-            }
-
-            guard let source = imageSource ?? fallback else {
-                throw WebPageTranslationError.noText
+            let textSource = snapshot.fragments.isEmpty ? nil
+                : WebTranslationSourceDetector.translationSource(pageSource, target: request.target)
+            let fallback = textSource ?? WebTranslationSourceDetector.translationSource(request.sourceHint, target: request.target)
+            let (source, firstRegions) = try await sampleSource(request, snapshot: snapshot, fallback: fallback, in: webView) {
+                try await recognize($0, in: webView, snapshot: snapshot)
             }
             try await waitForRegionSelection(request, on: webView)
             viewModel.beginPageTranslationWork(request.id)
@@ -868,6 +858,47 @@ struct ImageTranslationRuntime: View {
             if let scannerToken { await WebImageTranslationBridge.stopScanning(in: webView, token: scannerToken) }
             viewModel.endPageTranslationWork(request.id)
             handleFailure(error, for: request)
+        }
+    }
+
+    @MainActor
+    func sampleSource(_ request: WebImageTranslationRequest, snapshot: PageTranslationSnapshot, fallback: Locale.Language?,
+                      in webView: WKWebView,
+                      recognize: (WebImageTranslationBridge.Candidate) async throws -> [WebComicTextRegion]) async throws
+        -> (Locale.Language, [WebComicTextRegion]) {
+        let sampleLimit = 6
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+        var sampledImages = 0
+        var recentRegions: [[WebComicTextRegion]] = []
+
+        // The page menu and the comic dialogue can use different languages.
+        // A text fallback can start translation promptly. Without one, keep
+        // watching for dialogue as the reader scrolls or images finish loading.
+        while true {
+            try await waitForRegionSelection(request, on: webView)
+            if let fallback, sampledImages >= sampleLimit || ContinuousClock.now >= deadline {
+                return (fallback, recentRegions.flatMap { $0 })
+            }
+            let images = try await WebImageTranslationBridge.nextImages(in: webView, snapshot: snapshot)
+            try await waitForRegionSelection(request, on: webView)
+            guard let image = images.first else {
+                if let fallback { return (fallback, recentRegions.flatMap { $0 }) }
+                viewModel.endPageTranslationWork(request.id)
+                try await WebImageTranslationBridge.waitForChanges(in: webView, snapshot: snapshot)
+                continue
+            }
+            if fallback != nil { sampledImages += 1 }
+            viewModel.beginPageTranslationWork(request.id)
+            let recognized = try await recognize(image)
+            guard !recognized.isEmpty else { continue }
+            if recentRegions.count == sampleLimit { recentRegions.removeFirst() }
+            recentRegions.append(recognized)
+            let regions = recentRegions.flatMap { $0 }
+            if let source = WebTranslationSourceDetector.translationSource(
+                WebTranslationSourceDetector.imageLanguage(in: regions), target: request.target
+            ) {
+                return (source, regions)
+            }
         }
     }
 
@@ -926,7 +957,7 @@ struct ImageTranslationRuntime: View {
         let (batches, continuation) = AsyncStream.makeStream(of: WebComicRecognitionBatch.self)
         let producer = Task {
             defer { continuation.finish() }
-            _ = try await recognize(image, in: webView, snapshot: job.snapshot) { batch in
+            _ = try await recognize(image, in: webView, snapshot: job.snapshot, language: job.source) { batch in
                 continuation.yield(batch)
             }
         }
@@ -995,10 +1026,11 @@ struct ImageTranslationRuntime: View {
 
     @MainActor
     private func recognize(_ image: WebImageTranslationBridge.Candidate, in webView: WKWebView,
-                           snapshot: PageTranslationSnapshot,
+                           snapshot: PageTranslationSnapshot, language: Locale.Language? = nil,
                            onBatch: (@Sendable (WebComicRecognitionBatch) -> Void)? = nil) async throws -> [WebComicTextRegion] {
         do {
-            return try await WebImageTranslationBridge.recognize(image, in: webView, pageURL: snapshot.pageURL, onBatch: onBatch)
+            return try await WebImageTranslationBridge.recognize(image, in: webView, pageURL: snapshot.pageURL,
+                                                                 language: language, onBatch: onBatch)
         } catch {
             try Task.checkCancellation()
             webPageTranslationLogger.debug("Skipping unreadable translation image: \(String(reflecting: type(of: error)), privacy: .public)")
@@ -1138,7 +1170,7 @@ private struct SystemWebPageTranslationView: View {
     @State private var translationPhase = WebTranslationProgressPhase.analyzing
     @State private var languagePackRequiresDownload = false
     @State private var languagePackPrepared = false
-    @State private var errorMessage: String?
+    @State private var failure: (message: String, offersImageTranslation: Bool)?
 
     private var currentTargets: [WebTranslationTarget] {
         provider == .apple ? appleTargets : googleTargets
@@ -1420,15 +1452,24 @@ private struct SystemWebPageTranslationView: View {
                 activeSession = nil
             }
             .alert(
-                LanguageManager.shared.localizedString("web_translate_failed"),
+                LanguageManager.shared.localizedString(failure?.offersImageTranslation == true
+                    ? "web_translate" : "web_translate_failed"),
                 isPresented: Binding(
-                    get: { errorMessage != nil },
-                    set: { if !$0 { errorMessage = nil } }
-                )
-            ) {
+                    get: { failure != nil },
+                    set: { if !$0 { failure = nil } }
+                ),
+                presenting: failure
+            ) { failure in
+                if failure.offersImageTranslation,
+                   let target = selectedTarget?.appleLanguage, let onStartImageTranslation {
+                    Button(LanguageManager.shared.localizedString("web_translate_image_text")) {
+                        dismiss()
+                        onStartImageTranslation(target)
+                    }
+                }
                 Button(LanguageManager.shared.localizedString("confirm"), role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
+            } message: { failure in
+                Text(failure.message)
             }
         }
     }
@@ -1566,10 +1607,7 @@ private struct SystemWebPageTranslationView: View {
                 totalFragmentCount = 0
                 didTranslate = false
 
-                guard let pageLanguage = snapshot.pageLanguage else {
-                    throw TranslationError.unableToIdentifyLanguage
-                }
-                guard let source = WebTranslationSourceDetector.translationSource(pageLanguage, target: target) else {
+                guard let source = WebTranslationSourceDetector.translationSource(snapshot.pageLanguage, target: target) else {
                     throw WebPageTranslationError.noText
                 }
                 let status = await LanguageAvailability().status(from: source, to: target)
@@ -1587,7 +1625,7 @@ private struct SystemWebPageTranslationView: View {
                     snapshot.fragments,
                     source: source
                 )
-                guard !fragments.isEmpty else { throw TranslationError.nothingToTranslate }
+                guard !fragments.isEmpty else { throw WebPageTranslationError.noText }
 
                 let preparedSnapshot = PageTranslationSnapshot(
                     token: snapshot.token,
@@ -1813,8 +1851,12 @@ private struct SystemWebPageTranslationView: View {
         webPageTranslationLogger.error(
             "Translation failed domain=\(nsError.domain, privacy: .public) code=\(nsError.code, privacy: .public) error=\(String(reflecting: error), privacy: .public)"
         )
-        errorMessage = translationErrorMessage(error)
-        HapticsManager.error()
+        if case WebPageTranslationError.noText = error, onStartImageTranslation != nil {
+            failure = (error.localizedDescription, true)
+        } else {
+            failure = (translationErrorMessage(error), false)
+            HapticsManager.error()
+        }
     }
 
     private func translationErrorMessage(_ error: Error) -> String {
@@ -1852,7 +1894,7 @@ private struct SystemWebPageTranslationView: View {
                 didTranslate = false
                 HapticsManager.success()
             } catch {
-                errorMessage = error.localizedDescription
+                failure = (error.localizedDescription, false)
             }
         }
     }
