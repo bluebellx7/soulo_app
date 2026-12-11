@@ -36,7 +36,7 @@ Follow robots.txt. This file is a convenience summary; the linked pages are the 
 
 ## Reading, music, and tools
 
-- Reading directory: https://soulo.dkluge.com/reading.html — iBooks, SoBooks, book search, eBook downloads, classical texts, open libraries, and reading tools.
+- Reading directory: https://soulo.dkluge.com/reading.html — comics, eBook collections, book search, classical texts, open libraries, and reading tools.
 - Reading data: https://soulo.dkluge.com/reading.json
 - Music directory: https://soulo.dkluge.com/music.html — song search, lossless resources, digital albums, soundtracks, and sound effects.
 - Music data: https://soulo.dkluge.com/music.json

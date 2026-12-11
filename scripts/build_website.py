@@ -347,42 +347,42 @@ def build_content_directory(kind):
     reading = kind == 'reading'
     name = '阅读导航' if reading else '音乐资源'
     name_en = 'Reading' if reading else 'Music'
-    description = f'Soulo 阅读导航整理 {len(data["sites"])} 个找书与电子书资源入口，包括 iBooks、SoBooks、苦瓜书盘，以及古籍、公开书库和阅读工具，支持分类、搜索和本地收藏。' if reading else f'Soulo 音乐资源整理 {len(data["sites"])} 个音乐搜索、无损资源、数字专辑与配乐音效入口，包括歌曲宝、HiFiBa 和 Bandcamp，支持分类、搜索和本地收藏。'
-    en_description = 'Find eBooks with iBooks, SoBooks, book search engines, open libraries, and reading tools.' if reading else 'Find songs, lossless editions, downloadable albums, and background music.'
+    description = f'Soulo 阅读导航整理 {len(data["sites"])} 个阅读入口，涵盖漫画、电子书、找书搜索、古籍与公开书库和阅读工具，支持分类、搜索和本地收藏。' if reading else f'Soulo 音乐资源整理 {len(data["sites"])} 个音乐搜索、无损资源、数字专辑与配乐音效入口，包括歌曲宝、HiFiBa 和 Bandcamp，支持分类、搜索和本地收藏。'
+    en_description = 'Find comics, eBook collections, book search engines, open libraries, and reading tools.' if reading else 'Find songs, lossless editions, downloadable albums, and background music.'
     zh = {
-        'page.title': f'{name} - '+('找书搜索与电子书资源' if reading else '音乐搜索、无损下载与配乐')+' | Soulo',
+        'page.title': f'{name} - '+('漫画、电子书与找书搜索' if reading else '音乐搜索、无损下载与配乐')+' | Soulo',
         'page.description': description,
         'directory.name': name, 'directory.skip': '跳到'+name+'目录',
         'directory.heroTitle': '想读的书，<br />从这里找。' if reading else '想听的歌，<br />在这里找。',
-        'directory.heroDesc': '电子书库、找书搜索与阅读工具。<br />从 iBooks、SoBooks 开始，找到想读的书。' if reading else '找歌、无损音乐、专辑与配乐。<br />把常用的音乐检索和下载入口收在一起。',
+        'directory.heroDesc': '查找漫画、电子书和公开馆藏，也可以浏览常用阅读工具。' if reading else '找歌、无损音乐、专辑与配乐。<br />把常用的音乐检索和下载入口收在一起。',
         'directory.browse': '浏览目录', 'directory.search': '搜索网站、域名或资源类型',
         'directory.all': '全部网站', 'directory.favorites': '我的收藏', 'directory.categories': '全部分类',
         'directory.reset': '查看全部',
         'directory.total': '共 {count} 个阅读网站' if reading else '共 {count} 个音乐网站',
         'directory.emptyFavorites': '点击网站卡片上的爱心，建立自己的阅读收藏夹。' if reading else '点击网站卡片上的爱心，建立自己的音乐收藏夹。',
-        'directory.emptyDescription': '试试网站名称、域名，或“电子书”“EPUB”“古籍”等关键词。' if reading else '试试网站名称、域名，或“无损”“MP3”“配乐”等关键词。',
+        'directory.emptyDescription': '试试网站名称、域名，或“漫画”“EPUB”“古籍”等关键词。' if reading else '试试网站名称、域名，或“无损”“MP3”“配乐”等关键词。',
         'directory.toolsPrompt': '还有文件需要处理？', 'directory.toolsLink': '打开在线工具',
-        'directory.aboutTitle': '把常用的找书入口，收在一起。' if reading else '把找歌和下载入口，放在顺手的地方。',
-        'directory.about': '从电子书库、找书搜索到阅读工具，按用途浏览并前往对应网站。点击爱心保存常用入口，收藏保存在当前浏览器。' if reading else '从音乐检索、无损资源到专辑和配乐，按用途浏览并前往对应网站。点击爱心保存常用入口，收藏保存在当前浏览器。',
+        'directory.aboutTitle': '收藏你常用的阅读网站' if reading else '把找歌和下载入口，放在顺手的地方。',
+        'directory.about': '按用途浏览漫画、电子书库、找书搜索与阅读工具。点击爱心保存常用入口，收藏保存在当前浏览器。' if reading else '从音乐检索、无损资源到专辑和配乐，按用途浏览并前往对应网站。点击爱心保存常用入口，收藏保存在当前浏览器。',
         'directory.faqTitle': '如何保存常用入口？',
         'directory.faq': '点击卡片上的爱心即可收藏，在“我的收藏”中查看。收藏只保存在当前浏览器，清除网站数据后会丢失。',
     }
     en = {
-        'page.title': ('Reading Directory - Book Search & eBook Resources' if reading else 'Music Resources - Search, Lossless Downloads & Soundtracks')+' | Soulo',
+        'page.title': ('Reading Directory - Comics, eBooks & Book Search' if reading else 'Music Resources - Search, Lossless Downloads & Soundtracks')+' | Soulo',
         'page.description': en_description,
         'directory.name': name_en, 'directory.skip': 'Skip to the '+name_en.lower()+' directory',
         'directory.heroTitle': 'Find the book<br />you want to read.' if reading else 'Find the music<br />you want to hear.',
-        'directory.heroDesc': 'eBook collections, book search, and reading tools.<br />Start with iBooks, SoBooks, and more.' if reading else 'Song search, lossless music, albums, and soundtracks.<br />Keep your favorite music resources together.',
+        'directory.heroDesc': 'Find comics, eBooks, open collections, and reading tools.' if reading else 'Song search, lossless music, albums, and soundtracks.<br />Keep your favorite music resources together.',
         'directory.browse': 'Browse directory', 'directory.search': 'Search websites, domains, or resource types',
         'directory.all': 'All websites', 'directory.favorites': 'My favorites', 'directory.categories': 'All categories',
         'directory.reset': 'View all',
         'directory.total': '{count} reading websites' if reading else '{count} music & audio websites',
         'directory.emptyFavoritesTitle': 'Save your go-to reading sites here' if reading else 'Save your go-to music sites here',
         'directory.emptyFavorites': 'Use the heart icon on a card to build your reading list.' if reading else 'Use the heart icon on a card to build your listening list.',
-        'directory.emptyDescription': 'Try a website name, domain, or keywords like eBooks, EPUB, or Classics.' if reading else 'Try a website name, domain, or keywords like Lossless, MP3, or Soundtracks.',
+        'directory.emptyDescription': 'Try a website name, domain, or keywords like Comics, EPUB, or Classics.' if reading else 'Try a website name, domain, or keywords like Lossless, MP3, or Soundtracks.',
         'directory.toolsPrompt': 'Need to work with files?', 'directory.toolsLink': 'Open online tools',
-        'directory.aboutTitle': 'Keep your favorite book resources together.' if reading else 'Keep music search and downloads close.',
-        'directory.about': 'Browse eBook collections, book search engines, and reading tools by purpose. Use the heart to save your favorite resources in this browser.' if reading else 'Browse song search, lossless collections, albums, and soundtracks by purpose. Use the heart to save your favorite resources in this browser.',
+        'directory.aboutTitle': 'Save your favorite reading sites' if reading else 'Keep music search and downloads close.',
+        'directory.about': 'Browse comics, eBook collections, book search engines, and reading tools. Use the heart to save your favorite resources in this browser.' if reading else 'Browse song search, lossless collections, albums, and soundtracks by purpose. Use the heart to save your favorite resources in this browser.',
         'directory.faqTitle': 'How do I save a website?',
         'directory.faq': 'Use the heart button on a card, then open My favorites. Favorites are stored in this browser and are removed when website data is cleared.',
     }
@@ -391,7 +391,7 @@ def build_content_directory(kind):
     if reading:
         artwork = '<img class="app-illustration" src="images/web/illustration-reading.webp" width="720" height="480" loading="lazy" decoding="async" alt="" />'
     extra = {'kind':kind, 'page_title':esc(zh['page.title']), 'page_description':esc(description), 'directory_name':name, 'hero_title':zh['directory.heroTitle'], 'hero_description':zh['directory.heroDesc'], 'artwork':artwork, 'page_locales':jsonld(locales), 'favorites_key':f'soulo-{kind}-favorites', 'about_title':zh['directory.aboutTitle'], 'about_description':zh['directory.about'], 'faq_title':zh['directory.faqTitle'], 'faq_description':zh['directory.faq']}
-    summary = '找书与电子书资源入口，涵盖 iBooks、SoBooks、古籍与阅读工具' if reading else '音乐资源入口，涵盖歌曲检索、无损资源、数字专辑与配乐音效'
+    summary = '阅读入口，涵盖漫画、电子书、找书搜索、古籍与阅读工具' if reading else '音乐资源入口，涵盖歌曲检索、无损资源、数字专辑与配乐音效'
     return build_directory(data, 'content-directory.html', kind+'.html', 'Soulo '+name, name, name+'目录', summary, extra)
 
 

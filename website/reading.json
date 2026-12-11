@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-03",
+  "updated": "2026-12-11",
   "kind": "reading",
   "categories": [
     {
@@ -33,6 +33,14 @@
       "icon": "search",
       "description": "按书名、作者或 ISBN 检索，找到更多版本。",
       "description_en": "Search by title, author, or ISBN to find more editions."
+    },
+    {
+      "id": "comics",
+      "name": "漫画",
+      "name_en": "Comics",
+      "icon": "image",
+      "description": "查找国漫、日漫、韩漫与原创条漫。",
+      "description_en": "Find Chinese comics, Japanese manga, Korean comics, and original webcomics."
     }
   ],
   "sites": [
@@ -266,6 +274,200 @@
       ],
       "mark": "鸠",
       "icon": "images/reading-icons/jiumo.png"
+    },
+    {
+      "id": "dongmanmanhua",
+      "name": "咚漫漫画",
+      "name_en": "Dongman Manhua",
+      "url": "https://www.dongmanmanhua.cn/",
+      "description": "按题材、排行或更新日期浏览中文条漫。",
+      "description_en": "Explore Chinese-language webcomics by genre, ranking, or update date.",
+      "tags": [
+        "条漫",
+        "排行",
+        "连载"
+      ],
+      "tags_en": [
+        "Webcomics",
+        "Rankings",
+        "Serials"
+      ],
+      "mark": "咚",
+      "category": "comics"
+    },
+    {
+      "id": "zymk",
+      "name": "知音漫客",
+      "name_en": "Zhiyin Manke",
+      "url": "https://www.zymk.cn/",
+      "description": "知音漫客旗下漫画平台，收录原创国漫与连载作品。",
+      "description_en": "Browse original Chinese comics and serials from Zhiyin Manke.",
+      "tags": [
+        "国漫",
+        "原创",
+        "连载"
+      ],
+      "tags_en": [
+        "Chinese comics",
+        "Originals",
+        "Serials"
+      ],
+      "mark": "知",
+      "category": "comics"
+    },
+    {
+      "id": "mkzhan",
+      "name": "漫客栈",
+      "name_en": "Manke Inn",
+      "url": "https://www.mkzhan.com/",
+      "description": "在线原创漫画平台，可按题材查找国漫。",
+      "description_en": "An original comics platform with Chinese comics organized by genre.",
+      "tags": [
+        "国漫",
+        "原创",
+        "分类"
+      ],
+      "tags_en": [
+        "Chinese comics",
+        "Originals",
+        "Genres"
+      ],
+      "mark": "栈",
+      "category": "comics"
+    },
+    {
+      "id": "manben",
+      "name": "漫本",
+      "name_en": "Manben",
+      "url": "https://www.manben.com/",
+      "description": "原创漫画发行平台，可按题材或作品名称浏览漫画。",
+      "description_en": "An original comics publisher with browsing by genre or title.",
+      "tags": [
+        "原创",
+        "国漫",
+        "在线阅读"
+      ],
+      "tags_en": [
+        "Originals",
+        "Chinese comics",
+        "Online reading"
+      ],
+      "mark": "本",
+      "category": "comics"
+    },
+    {
+      "id": "manmanapp",
+      "name": "漫漫漫画",
+      "name_en": "Manman Comics",
+      "url": "https://www.manmanapp.com/",
+      "description": "浏览原创条漫、连载作品与作者专题。",
+      "description_en": "Browse original webcomics, serialized works, and creator features.",
+      "tags": [
+        "原创",
+        "条漫",
+        "连载"
+      ],
+      "tags_en": [
+        "Originals",
+        "Webcomics",
+        "Serials"
+      ],
+      "mark": "漫",
+      "category": "comics"
+    },
+    {
+      "id": "bzmanga",
+      "name": "包子漫画",
+      "name_en": "Baozi Manga",
+      "url": "https://cn.bzmanga.com/index2",
+      "description": "包子漫画简体中文入口，可按作品名称搜索。",
+      "description_en": "The Simplified Chinese edition of Baozi Manga, with title search.",
+      "tags": [
+        "简体中文",
+        "漫画搜索"
+      ],
+      "tags_en": [
+        "Simplified Chinese",
+        "Title search"
+      ],
+      "mark": "包",
+      "category": "comics"
+    },
+    {
+      "id": "mangabz",
+      "name": "MangaBZ",
+      "name_en": "MangaBZ",
+      "url": "https://www.mangabz.com/",
+      "description": "以日本漫画为主，提供题材分类、排行和作品搜索。",
+      "description_en": "A Japanese manga directory with genres, rankings, and title search.",
+      "tags": [
+        "日漫",
+        "分类",
+        "排行"
+      ],
+      "tags_en": [
+        "Manga",
+        "Genres",
+        "Rankings"
+      ],
+      "mark": "M",
+      "category": "comics"
+    },
+    {
+      "id": "manhuahao",
+      "name": "漫画号",
+      "name_en": "Manhua Hao",
+      "url": "https://www.manhuahao.com/",
+      "description": "查找国产、日本和韩国漫画，浏览作品章节。",
+      "description_en": "Find Chinese, Japanese, and Korean comics and browse their chapters.",
+      "tags": [
+        "国漫",
+        "日漫",
+        "韩漫"
+      ],
+      "tags_en": [
+        "Chinese comics",
+        "Manga",
+        "Manhwa"
+      ],
+      "mark": "号",
+      "category": "comics"
+    },
+    {
+      "id": "mhw1",
+      "name": "漫画屋",
+      "name_en": "Manhua Wu",
+      "url": "https://www.mhw1.com/",
+      "description": "在线漫画目录，可浏览作品和章节。",
+      "description_en": "An online comics directory with series and chapter listings.",
+      "tags": [
+        "漫画目录",
+        "在线阅读"
+      ],
+      "tags_en": [
+        "Comics directory",
+        "Online reading"
+      ],
+      "mark": "屋",
+      "category": "comics"
+    },
+    {
+      "id": "guazimanhua",
+      "name": "瓜子漫画",
+      "name_en": "Guazi Comics",
+      "url": "https://www.guazimanhua.com/",
+      "description": "在线浏览国漫与连载更新。",
+      "description_en": "Browse Chinese comics and recent chapter updates online.",
+      "tags": [
+        "国漫",
+        "连载"
+      ],
+      "tags_en": [
+        "Chinese comics",
+        "Serials"
+      ],
+      "mark": "瓜",
+      "category": "comics"
     }
   ]
 }

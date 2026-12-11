@@ -85,7 +85,7 @@ Public pages do not require authentication. Main directory content is present in
 Reading: https://soulo.dkluge.com/reading.html
 Data: https://soulo.dkluge.com/reading.json
 
-The reading directory focuses on finding and downloading eBooks. It includes 10 entries covering iBooks, SoBooks, KGBook, book search engines, classical texts, open libraries, and reading tools.
+The reading directory covers comics, eBook collections, book search engines, classical texts, open libraries, and reading tools. The comics category includes Dongman Manhua, Zhiyin Manke, Manben, and MangaBZ.
 
 Music: https://soulo.dkluge.com/music.html
 Data: https://soulo.dkluge.com/music.json
