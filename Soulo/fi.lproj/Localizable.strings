@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Pyyhkäise ylhäältä alas";
 "fullscreen_exit_hint_top" = "Avaa valikko napauttamalla, poistu pyyhkäisemällä alas";
 "web_translate_google_images_hint" = "Verkkosivujen kuvien teksti käännetään Applen avulla.";
+
+"extract_screen_text" = "Poimi teksti näytöltä";
+"context_image_text" = "Kuvan teksti";
+"context_screen_text" = "Näytön teksti";
+"context_open_background" = "Avaa taustalla";
+"context_show_previews" = "Esikatselu pitkällä painalluksella";
+"download_settings_title" = "Latausasetukset";
+"download_mode_standard" = "Vakio";
+"download_mode_urlsession_hint" = "URLSession lataa yhteensopivat HLS-videot taustalla ja saattaa aloittaa myöhemmin. Jotkin sivustot edellyttävät, että Soulo on auki. Videot tallennetaan HLS-muodossa.";

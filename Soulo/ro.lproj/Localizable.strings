@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Glisați în jos de sus";
 "fullscreen_exit_hint_top" = "Atingeți pentru meniu și glisați în jos pentru ieșire";
 "web_translate_google_images_hint" = "Textul din imaginile paginilor web este tradus cu Apple.";
+
+"extract_screen_text" = "Extrage text de pe ecran";
+"context_image_text" = "Text din imagine";
+"context_screen_text" = "Text de pe ecran";
+"context_open_background" = "Deschide în fundal";
+"context_show_previews" = "Previzualizare la apăsare lungă";
+"download_settings_title" = "Setări de descărcare";
+"download_mode_standard" = "Standard";
+"download_mode_urlsession_hint" = "URLSession descarcă în fundal videoclipurile HLS compatibile și poate porni mai târziu. Unele site-uri necesită ca Soulo să rămână deschis. Videoclipurile se salvează în format HLS.";

@@ -926,3 +926,12 @@
 "fullscreen_handle_swipe_down" = "从顶部下滑";
 "fullscreen_exit_hint_top" = "点按打开菜单，下滑退出全屏";
 "web_translate_google_images_hint" = "网页图片文字使用 Apple 翻译。";
+
+"extract_screen_text" = "提取屏幕文字";
+"context_image_text" = "图片文字";
+"context_screen_text" = "屏幕文字";
+"context_open_background" = "后台打开";
+"context_show_previews" = "长按预览";
+"download_settings_title" = "下载设置";
+"download_mode_standard" = "标准";
+"download_mode_urlsession_hint" = "URLSession 可在后台下载兼容的 HLS 视频，系统可能延后开始。部分网站需打开 Soulo 才能继续。视频保存为 HLS。";

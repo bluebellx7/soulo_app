@@ -41,27 +41,15 @@ final class WebImageGalleryUITests: XCTestCase {
         let copy = app.buttons["Copy resource URL"].firstMatch
         XCTAssertTrue(openImage.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(save.exists && copy.exists, app.debugDescription)
-        XCTAssertTrue(app.buttons["Extract Text from Image"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Image Text"].firstMatch.exists)
         XCTAssertTrue(app.buttons["Download"].firstMatch.exists)
         let imageAttachment = XCTAttachment(screenshot: app.screenshot())
         imageAttachment.name = "long-press-image-preview"
         imageAttachment.lifetime = .keepAlways
         add(imageAttachment)
 
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let x = openImage.frame.midX - app.frame.minX
-        let y = min(app.frame.maxY - 45, openImage.frame.midY + 85) - app.frame.minY
-        origin.withOffset(CGVector(dx: x, dy: y)).press(
-            forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: y - 150))
-        )
-        let expanded = XCTAttachment(screenshot: app.screenshot())
-        expanded.name = "native-image-preview-menu-after-swipe"
-        expanded.lifetime = .keepAlways
-        add(expanded)
-        XCTAssertTrue(copy.isHittable, app.debugDescription)
-        let previewX = openImage.frame.midX - app.frame.minX
-        let previewY = min(app.frame.height * 0.27, openImage.frame.minY - app.frame.minY - 60)
-        origin.withOffset(CGVector(dx: previewX, dy: previewY)).tap()
+        XCTAssertTrue(app.images["browser.contextMenu.image"].exists, app.debugDescription)
+        openImage.tap()
         let position = app.staticTexts["browser.imagePreview.position"]
         XCTAssertTrue(position.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(position.label, "2 / 3")
@@ -84,6 +72,20 @@ final class WebImageGalleryUITests: XCTestCase {
         app.buttons["browser.imagePreview.resources"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Web Resources"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["resources.images.select"].waitForExistence(timeout: 10), app.debugDescription)
+        let grid = app.scrollViews["resources.images.grid"].firstMatch
+        let thumbnail = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "resources.image.")).firstMatch
+        XCTAssertTrue(thumbnail.waitForExistence(timeout: 8), app.debugDescription)
+        let compactWidth = thumbnail.frame.width
+        XCTAssertEqual(thumbnail.frame.height, compactWidth, accuracy: 1)
+        grid.pinch(withScale: 1.8, velocity: 2)
+        XCTAssertGreaterThan(thumbnail.frame.width, compactWidth + 20, app.debugDescription)
+        grid.pinch(withScale: 0.55, velocity: -1)
+        XCTAssertEqual(thumbnail.frame.width, compactWidth, accuracy: 2)
+        thumbnail.press(forDuration: 0.8)
+        let copyImage = app.buttons["Copy Link"].firstMatch
+        XCTAssertTrue(copyImage.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(app.buttons["Save to Photos"].firstMatch.exists)
+        copyImage.tap()
         app.buttons["Done"].firstMatch.tap()
     }
 
@@ -95,7 +97,12 @@ final class WebImageGalleryUITests: XCTestCase {
         }.pngData()!
         let page = """
         <meta name='viewport' content='width=device-width,initial-scale=1'>
-        <a href='/destination'><img src='/linked.png' alt='Linked poster' width='160' height='100'></a>
+        <div style="position:relative;width:160px;height:100px">
+          <img src='/linked.png' alt='Linked poster' width='160' height='100' style="pointer-events:none">
+          <a href='/destination' style="position:absolute;inset:0">Linked poster overlay</a>
+          <video src='/clip.mp4' preload='none' style='display:none'></video>
+        </div>
+        <video src='/clip.mp4' preload='none' style='display:block;width:240px;height:132px;background:#555'></video>
         """
         let server = try DownloadPlaybackHTTPFixture(
             files: [
@@ -114,20 +121,98 @@ final class WebImageGalleryUITests: XCTestCase {
         route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("linked").absoluteString)]
         app.open(try XCTUnwrap(route.url))
 
-        let imageLink = app.webViews.images["Linked poster"].firstMatch
+        let imageLink = app.webViews.links["Linked poster overlay"].firstMatch
         XCTAssertTrue(imageLink.waitForExistence(timeout: 15), app.debugDescription)
         let posterRequested = NSPredicate { _, _ in server.receivedRequests.contains { $0.path == "/linked.png" } }
         await fulfillment(of: [expectation(for: posterRequested, evaluatedWith: nil)], timeout: 10)
         XCTAssertTrue(imageLink.isHittable, app.debugDescription)
         imageLink.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8)
-        XCTAssertTrue(app.buttons["Open in New Tab"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        let openNew = app.buttons["Open in New Tab"].firstMatch
+        XCTAssertTrue(openNew.waitForExistence(timeout: 8), app.debugDescription)
         let viewImage = app.buttons["View Image"].firstMatch
-        XCTAssertTrue(viewImage.exists && app.buttons["Save to Photos"].firstMatch.exists, app.debugDescription)
+        let save = app.buttons["Save to Photos"].firstMatch
+        let imageDownload = app.buttons["Download"].firstMatch
+        XCTAssertTrue(viewImage.exists && save.exists && imageDownload.exists, app.debugDescription)
+        let imageDownloadOffset = imageDownload.frame.midX - viewImage.frame.midX
+        XCTAssertFalse(app.buttons["Play"].exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "/linked.png")).firstMatch.exists)
+        XCTAssertEqual(viewImage.frame.midY, app.buttons["Image Text"].firstMatch.frame.midY, accuracy: 1)
+        XCTAssertEqual(viewImage.frame.minX, openNew.frame.minX, accuracy: 1)
+        save.tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Allow", "OK", "允许", "好", "Allow Adding Photos Only", "仅允许添加照片"])).firstMatch
+        let saved = app.descendants(matching: .any)["browser.contextImage.saved"].firstMatch
+        if !saved.waitForExistence(timeout: 1) {
+            if allow.waitForExistence(timeout: 1) { allow.tap() }
+            XCTAssertTrue(saved.waitForExistence(timeout: 12), app.debugDescription)
+        }
+        imageLink.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8)
+        XCTAssertTrue(viewImage.waitForExistence(timeout: 8), app.debugDescription)
         viewImage.tap()
-        XCTAssertTrue(app.buttons["browser.imagePreview.close"].waitForExistence(timeout: 10), app.debugDescription)
+        let dismissImage = app.buttons["browser.imagePreview.close"]
+        XCTAssertTrue(dismissImage.waitForExistence(timeout: 10), app.debugDescription)
+        dismissImage.tap()
+        imageLink.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 65, dy: 164)).press(forDuration: 0.8)
+        let play = app.buttons["Play"].firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(play.frame.midY, app.buttons["Episodes"].firstMatch.frame.midY, accuracy: 1)
+        XCTAssertEqual(app.buttons["Download"].firstMatch.frame.midX - play.frame.midX, imageDownloadOffset, accuracy: 1)
+        XCTAssertFalse(app.buttons["Forward 10s"].exists)
     }
 
-    func testLongPressLinkShowsDestinationWithSystemMenu() async throws {
+    func testLongPressBlankPageOffersScreenTextExtraction() async throws {
+        continueAfterFailure = false
+        let content = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <body style="margin:20px;background:white;color:black;height:115vh">
+        <h1 style="font: bold 32px system-ui">Visible screen words</h1>
+        </body>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/screen": Data(content.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-privacy_https_upgrade_enabled", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("screen").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+
+        let heading = app.webViews.staticTexts["Visible screen words"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 15), app.debugDescription)
+        let textFrame = heading.frame
+        heading.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: 145))
+            .press(forDuration: 0.8)
+        let extract = app.buttons["Screen Text"].firstMatch
+        XCTAssertTrue(extract.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertLessThan(extract.frame.width, 220)
+        XCTAssertTrue(app.buttons["Find in Page"].firstMatch.exists)
+        extract.tap()
+        let copy = app.buttons["browser.screenText.copy"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 15), app.debugDescription)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = origin.withOffset(CGVector(dx: textFrame.minX + 5, dy: textFrame.midY))
+        let end = origin.withOffset(CGVector(dx: textFrame.minX + 106, dy: textFrame.midY))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue((copy.value as? String)?.contains("Visible") == true, app.debugDescription)
+        XCTAssertFalse((copy.value as? String)?.contains("words") == true)
+        let search = app.buttons["browser.screenText.search"]
+        XCTAssertTrue(search.exists)
+        search.tap()
+        XCTAssertTrue(app.buttons["Google"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testLongPressLinkShowsCompactDestination() async throws {
+        try await verifyLinkPreview(enabled: true)
+    }
+
+    func testLongPressLinkHonorsPreviewSetting() async throws {
+        try await verifyLinkPreview(enabled: false)
+    }
+
+    private func verifyLinkPreview(enabled: Bool) async throws {
         continueAfterFailure = false
         let source = """
         <meta name='viewport' content='width=device-width,initial-scale=1'>
@@ -138,6 +223,14 @@ final class WebImageGalleryUITests: XCTestCase {
         <h1>Preview destination</h1>
         <div style='height:1400px'></div>
         <p>Scrolled destination</p>
+        <script>
+          addEventListener('scroll', () => {
+            if (scrollY > 25 && !window.reportedPreviewScroll) {
+              window.reportedPreviewScroll = true;
+              fetch('/preview-scrolled').catch(() => {});
+            }
+          });
+        </script>
         """
         let server = try DownloadPlaybackHTTPFixture(
             files: ["/source": Data(source.utf8), "/destination": Data(destination.utf8)],
@@ -149,7 +242,7 @@ final class WebImageGalleryUITests: XCTestCase {
         let root = try await server.start()
         defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
-        app.launchArguments = ["-app_language", "en-US", "-privacy_https_upgrade_enabled", "NO", "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO"]
+        app.launchArguments = ["-app_language", "en-US", "-privacy_https_upgrade_enabled", "NO", "-browser_toolbar_hidden", "NO", "-browser_long_press_previews", enabled ? "YES" : "NO"]
         app.launch()
         var route = URLComponents()
         route.scheme = "soulo"
@@ -159,19 +252,26 @@ final class WebImageGalleryUITests: XCTestCase {
 
         let link = app.webViews.links["Preview this page"].firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 15), app.debugDescription)
-        link.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5)).press(forDuration: 0.8)
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.8)
 
-        let open = app.buttons["Open"].firstMatch
         let openNew = app.buttons["Open in New Tab"].firstMatch
-        let openBackground = app.buttons["Open in Background Tab"].firstMatch
-        let downloadLink = app.buttons["Download Link"].firstMatch
+        let openBackground = app.buttons["Open in Background"].firstMatch
         let copyLink = app.buttons["Copy Link"].firstMatch
-        let share = app.buttons["Share"].firstMatch
-        let copyResource = app.buttons["Copy resource URL"].firstMatch
+        let resize = app.buttons["browser.contextMenu.preview.resize"]
+        let preview = app.webViews["browser.contextLink.web"].firstMatch
         XCTAssertTrue(openNew.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertTrue(openBackground.exists && downloadLink.exists && copyLink.exists && share.exists && copyResource.exists,
-                      app.debugDescription)
-        XCTAssertFalse(app.buttons["Preview"].exists)
+        XCTAssertTrue(openBackground.exists && copyLink.exists, app.debugDescription)
+        for removedAction in ["Open", "Open in Safari", "Download Link", "Share"] {
+            XCTAssertFalse(app.buttons[removedAction].firstMatch.exists, removedAction)
+        }
+        if !enabled {
+            XCTAssertFalse(resize.exists, app.debugDescription)
+            XCTAssertFalse(preview.exists, app.debugDescription)
+            XCTAssertFalse(server.receivedRequests.contains { $0.path == "/destination" })
+            openNew.tap()
+            XCTAssertTrue(app.webViews.staticTexts["Preview destination"].firstMatch.waitForExistence(timeout: 15))
+            return
+        }
         let previewLoaded = NSPredicate { _, _ in
             server.receivedRequests.contains {
                 $0.path == "/destination" && $0.headers["cookie"]?.contains("browser-session=test") != true
@@ -186,24 +286,33 @@ final class WebImageGalleryUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
 
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let swipeY = min(app.frame.maxY - 45, open.frame.midY + 105)
-        let swipeX = open.frame.midX - app.frame.minX
-        let menuStart = origin.withOffset(CGVector(dx: swipeX, dy: swipeY - app.frame.minY))
-        let menuEnd = origin.withOffset(CGVector(dx: swipeX, dy: swipeY - app.frame.minY - 170))
-        menuStart.press(forDuration: 0.05, thenDragTo: menuEnd)
-        let expanded = XCTAttachment(screenshot: app.screenshot())
-        expanded.name = "native-link-preview-menu-after-swipe"
-        expanded.lifetime = .keepAlways
-        add(expanded)
-        XCTAssertTrue(copyResource.isHittable, app.debugDescription)
-
-        // UIKit may expose the card as a snapshot rather than as a web view.
-        // The fixture places the link near the top, so the card is above the menu.
-        let previewPoint = origin.withOffset(
-            CGVector(dx: app.frame.width / 2, dy: min(app.frame.height * 0.25, open.frame.minY - app.frame.minY - 72))
-        )
-        previewPoint.tap()
+        XCTAssertTrue(preview.exists, app.debugDescription)
+        XCTAssertTrue(resize.exists)
+        let compact = preview.frame
+        XCTAssertLessThanOrEqual(compact.height, 100)
+        XCTAssertLessThanOrEqual(compact.maxY, resize.frame.minY + 1)
+        XCTAssertLessThan(resize.frame.maxY, openNew.frame.minY)
+        XCTAssertEqual(compact.minX + 12, openNew.frame.minX, accuracy: 2)
+        let drag = openNew.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        drag.press(forDuration: 0.05, thenDragTo: drag.withOffset(CGVector(dx: 0, dy: 225)))
+        let enlarged = NSPredicate { _, _ in
+            preview.frame.width >= min(520, app.frame.width - 48) && preview.frame.height > compact.height * 2
+        }
+        await fulfillment(of: [expectation(for: enlarged, evaluatedWith: nil)], timeout: 5)
+        XCTAssertLessThan(preview.frame.minX, compact.minX - 20)
+        XCTAssertEqual(preview.frame.minX + 12, openNew.frame.minX, accuracy: 2)
+        XCTAssertTrue(openNew.isHittable)
+        let scrollStart = preview.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.75))
+        scrollStart.press(forDuration: 0.05, thenDragTo: preview.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.25)))
+        let previewScrolled = NSPredicate { _, _ in
+            server.receivedRequests.contains { $0.path == "/preview-scrolled" }
+        }
+        await fulfillment(of: [expectation(for: previewScrolled, evaluatedWith: nil)], timeout: 6)
+        let shrink = resize.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        shrink.press(forDuration: 0.05, thenDragTo: shrink.withOffset(CGVector(dx: 0, dy: -225)))
+        let restored = NSPredicate { _, _ in abs(preview.frame.height - compact.height) < 2 }
+        await fulfillment(of: [expectation(for: restored, evaluatedWith: nil)], timeout: 5)
+        openNew.tap()
         XCTAssertTrue(openNew.waitForNonExistence(timeout: 10))
         let page = app.webViews.firstMatch
         XCTAssertTrue(page.staticTexts["Preview destination"].waitForExistence(timeout: 15), app.debugDescription)

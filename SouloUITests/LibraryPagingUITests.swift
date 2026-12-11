@@ -5,6 +5,81 @@ import UIKit
 final class LibraryPagingUITests: XCTestCase {
     private let sections = ["bookmarks", "history", "downloads", "files"]
 
+    func testVideoDownloadModeIsAvailableFromLibrary() throws {
+        let app = launch()
+        defer { app.terminate() }
+        try open("downloads", app: app)
+        app.buttons["downloads.settings"].tap()
+        XCTAssertTrue(app.navigationBars["Download Settings"].waitForExistence(timeout: 5), app.debugDescription)
+        let urlSession = app.buttons["URLSession"].firstMatch
+        let standard = app.buttons["Standard"].firstMatch
+        XCTAssertTrue(urlSession.exists && standard.exists, app.debugDescription)
+        urlSession.tap()
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["downloads.settings"].tap()
+        XCTAssertTrue(urlSession.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(urlSession.isSelected, app.debugDescription)
+        standard.tap()
+    }
+
+    func testDownloadedVideoCanBeSavedToPhotosFromFiles() async throws {
+        let video = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4"))
+        let filename = "photos-video-\(UUID().uuidString.prefix(8)).mp4"
+        let path = "/" + filename
+        let page = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <p><a href="\(path)" download>Download video</a></p>
+        """
+        let server = try DownloadPlaybackHTTPFixture(
+            files: ["/index.html": Data(page.utf8), path: try Data(contentsOf: video)],
+            responseHeaders: [path: ["Content-Disposition": "attachment; filename=\(filename)"]]
+        )
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+
+        let app = launch(fileGrid: nil, extra: ["-privacy_https_upgrade_enabled", "NO", "-is_incognito", "NO",
+                                                "-restore_last_page_on_launch", "NO"])
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("index.html").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        let download = app.webViews.links["Download video"]
+        XCTAssertTrue(download.waitForExistence(timeout: 15), app.debugDescription)
+        download.tap()
+        try open("downloads", app: app)
+        let completed = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "downloads.open.", filename)).firstMatch
+        XCTAssertTrue(completed.waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons["library.section.files"].tap()
+        assertSelected("files", app: app)
+        let grid = app.scrollViews["files.grid"]
+        if grid.exists { app.buttons["files.viewMode"].tap() }
+        XCTAssertTrue(app.collectionViews["files.list"].waitForExistence(timeout: 5), app.debugDescription)
+
+        let file = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "files.item." + filename)).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
+        file.press(forDuration: 0.8)
+        let save = app.buttons["Save to Photos"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
+        save.tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Allow", "OK", "允许", "好", "Allow Adding Photos Only", "仅允许添加照片"])).firstMatch
+        let saved = app.descendants(matching: .any)["files.photo-saved"].firstMatch
+        if !saved.waitForExistence(timeout: 1) {
+            if allow.waitForExistence(timeout: 1) { allow.tap() }
+            XCTAssertTrue(saved.waitForExistence(timeout: 12), app.debugDescription)
+        }
+        XCTAssertTrue(file.exists, "Saving to Photos must preserve the downloaded file")
+
+        app.buttons["files.viewMode"].tap()
+        XCTAssertTrue(grid.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(file.waitForExistence(timeout: 5), app.debugDescription)
+        file.press(forDuration: 0.8)
+        XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testExternalPDFAndImageRenderAndStayInFiles() async throws {
         guard let path = ProcessInfo.processInfo.environment["SOULO_EXTERNAL_DOCUMENT_FIXTURES"] else {
             throw XCTSkip("Requires External-QA.pdf and External-QA.png outside the library")
@@ -456,14 +531,16 @@ final class LibraryPagingUITests: XCTestCase {
         XCTAssertTrue(pause.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
     }
 
-    private func launch(appearance: String = "light", extra: [String] = []) -> XCUIApplication {
+    private func launch(appearance: String = "light", fileGrid: Bool? = false, extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-appearance", appearance,
             "-wallpaper_source", "gradient", "-wallpaper_gradient_id", "dawn",
-            "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-files.gridView", "NO",
-            "-icloud_sync_enabled", "NO", "-icloud_bookmarks_sync_enabled", "NO", "-review.requestedOnce", "YES"] + extra
+            "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO",
+            "-icloud_sync_enabled", "NO", "-icloud_bookmarks_sync_enabled", "NO", "-review.requestedOnce", "YES"]
+        if let fileGrid { app.launchArguments += ["-files.gridView", fileGrid ? "YES" : "NO"] }
+        app.launchArguments += extra
         app.launch()
         return app
     }

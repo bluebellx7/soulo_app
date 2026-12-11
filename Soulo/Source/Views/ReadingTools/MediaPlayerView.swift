@@ -757,6 +757,7 @@ private struct NativeFullscreenContent: View {
     @ObservedObject private var session = MediaSession.shared
     @ObservedObject private var pip = MediaSession.shared.pictureInPicture
     @StateObject private var controls = VideoControlsVisibility()
+    @StateObject private var frameCapture = FullscreenFrameOutput()
     @State private var buffering = false
     @State private var retryTask: Task<Void, Never>?
     @State private var automaticRetryURL: URL?
@@ -806,7 +807,10 @@ private struct NativeFullscreenContent: View {
                 error: retryTask == nil ? (session.error ?? session.startupWarning ?? (session.playbackStalled ? ToolText.text("media_playback_stalled") : nil)) : nil,
                 identifier: "media.native", closeIdentifier: "media.fullscreen.close", options: options, videoLoading: session.videoLoading,
                 cacheProgress: session.videoCacheProgress, retry: { retryPlayback() }, subtitlePlayer: session.player,
-                close: close, exitFullscreen: exitFullscreen, toggle: session.toggle, seek: session.seek, setRate: { _ = session.setRate($0) },
+                close: close, exitFullscreen: exitFullscreen, captureFrame: {
+                    session.pause()
+                    return try await session.captureFrame(from: frameCapture.output)
+                }, toggle: session.toggle, seek: session.seek, setRate: { _ = session.setRate($0) },
                 holdBegan: session.beginTemporaryRate, holdEnded: session.endTemporaryRate) {
                     if let audioGroup {
                         trackMenu(audioGroup, title: ToolText.text("media_audio_tracks"), symbol: "waveform", selected: $selectedAudio)
@@ -821,6 +825,9 @@ private struct NativeFullscreenContent: View {
                         FullscreenVideoMenuLabel(title: ToolText.text("media_mirror"), symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right")
                     }
                 })
+        .onAppear { frameCapture.attach(to: session.player.currentItem) }
+        .onReceive(session.player.publisher(for: \.currentItem)) { item in frameCapture.attach(to: item) }
+        .onDisappear { frameCapture.attach(to: nil) }
         .onCompatibleChange(of: session.playbackStalled) { _, stalled in
             guard stalled, session.isPlaybackRequested, options?.playlist?.resolvingID == nil,
                   let url = session.url, automaticRetryURL != url else { return }

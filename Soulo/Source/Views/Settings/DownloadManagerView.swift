@@ -53,6 +53,7 @@ struct DownloadManagerContentView: View {
     @State private var playbackPreparation: Task<Void, Never>?
     @State private var shareItem: BrowserDownloadItem?
     @State private var showDownloadsFolder = false
+    @State private var showsDownloadSettings = false
     @State private var showClearConfirmation = false
     @State private var systemFile: URL?
     @State private var exportedHLSFolder: URL?
@@ -206,9 +207,15 @@ struct DownloadManagerContentView: View {
                         ToolText.text("system_files")
                     )
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showsDownloadSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel(AppLocalization.string("download_settings_title"))
+                        .accessibilityIdentifier("downloads.settings")
+                }
             }
         }
         .sheet(isPresented: $newTask) { NewDownloadTaskView() }
+        .sheet(isPresented: $showsDownloadSettings) { DownloadSettingsView() }
         .sheet(item: $shareItem) { item in
             DownloadShareSheet(items: [item.localURL])
         }
@@ -331,7 +338,7 @@ struct DownloadManagerContentView: View {
                 .accessibilityIdentifier("downloads.install-userscript")
             }
             if FilePresentation.kind(forFileExtension: item.localURL.pathExtension) == .image {
-                LibrarySaveImageToPhotosButton(url: item.localURL, notice: $photoSaveNotice, error: $fileError)
+                LibrarySaveMediaToPhotosButton(url: item.localURL, notice: $photoSaveNotice, error: $fileError)
             }
             if OfflineVideoConversionService.supports(item.localURL) {
                 Button { exportMP4(item) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
@@ -678,6 +685,37 @@ extension Notification.Name {
     static let pauseBrowserDownload = Notification.Name("soulo.pauseBrowserDownload")
     static let resumeBrowserDownload = Notification.Name("soulo.resumeBrowserDownload")
     static let cancelBrowserDownload = Notification.Name("soulo.cancelBrowserDownload")
+}
+
+private struct DownloadSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(VideoDownloadMode.preferenceKey) private var mode = VideoDownloadMode.standard
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker(selection: $mode) {
+                        Text(AppLocalization.string("download_mode_standard")).tag(VideoDownloadMode.standard)
+                        Text("URLSession").tag(VideoDownloadMode.backgroundURLSession)
+                    } label: {
+                        Text(AppLocalization.string("resource_videos"))
+                    }
+                    .pickerStyle(.inline)
+                    .accessibilityIdentifier("downloads.videoMode")
+                } footer: {
+                    Text(AppLocalization.string("download_mode_urlsession_hint"))
+                }
+            }
+            .navigationTitle(AppLocalization.string("download_settings_title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLocalization.string("done")) { dismiss() }
+                }
+            }
+        }
+    }
 }
 
 private struct DownloadFileThumbnail: View {

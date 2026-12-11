@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "ଉପରୁ ତଳକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ";
 "fullscreen_exit_hint_top" = "ମେନୁ ପାଇଁ ଟ୍ୟାପ୍ କରନ୍ତୁ, ବାହାରିବା ପାଇଁ ତଳକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ";
 "web_translate_google_images_hint" = "ୱେବ୍‌ପେଜ୍‌ର ଛବିରେ ଥିବା ପାଠ୍ୟ Apple ଦ୍ୱାରା ଅନୁବାଦ ହୁଏ।";
+
+"extract_screen_text" = "ସ୍କ୍ରିନ୍‌ରୁ ଲେଖା ବାହାର କରନ୍ତୁ";
+"context_image_text" = "ଛବିର ଲେଖା";
+"context_screen_text" = "ସ୍କ୍ରିନ୍‌ର ଲେଖା";
+"context_open_background" = "ପୃଷ୍ଠଭୂମିରେ ଖୋଲନ୍ତୁ";
+"context_show_previews" = "ଦୀର୍ଘ ଦବାଇ ପୂର୍ବାବଲୋକନ";
+"download_settings_title" = "ଡାଉନଲୋଡ୍ ସେଟିଂସ୍";
+"download_mode_standard" = "ମାନକ";
+"download_mode_urlsession_hint" = "URLSession ସୁସଙ୍ଗତ HLS ଭିଡିଓ ପୃଷ୍ଠଭୂମିରେ ଡାଉନଲୋଡ୍ କରେ ଏବଂ ଆରମ୍ଭ ବିଳମ୍ବ ହୋଇପାରେ। କିଛି ସାଇଟ୍ ପାଇଁ Soulo ଖୋଲା ରଖିବାକୁ ପଡ଼େ। ଭିଡିଓ HLS ଭାବରେ ସେଭ୍ ହୁଏ।";

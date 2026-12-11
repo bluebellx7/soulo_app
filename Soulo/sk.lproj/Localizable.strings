@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Potiahnite nadol zhora";
 "fullscreen_exit_hint_top" = "Klepnutím otvorte ponuku, potiahnutím nadol ukončite režim";
 "web_translate_google_images_hint" = "Text na obrázkoch webových stránok prekladá Apple.";
+
+"extract_screen_text" = "Extrahovať text z obrazovky";
+"context_image_text" = "Text z obrázka";
+"context_screen_text" = "Text z obrazovky";
+"context_open_background" = "Otvoriť na pozadí";
+"context_show_previews" = "Náhľad pri podržaní";
+"download_settings_title" = "Nastavenia sťahovania";
+"download_mode_standard" = "Štandardné";
+"download_mode_urlsession_hint" = "URLSession sťahuje kompatibilné videá HLS na pozadí a môže začať neskôr. Niektoré weby vyžadujú otvorené Soulo. Videá sa ukladajú vo formáte HLS.";

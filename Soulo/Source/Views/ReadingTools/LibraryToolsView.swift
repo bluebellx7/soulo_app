@@ -463,9 +463,7 @@ struct LibraryFilesView: View {
                                 .accessibilityIdentifier("files.export-mp4")
                         }
                         if !file.directory {
-                            if file.info.kind == .image {
-                                LibrarySaveImageToPhotosButton(url: file.url, notice: $photoSaveNotice, error: $error)
-                            }
+                            saveToPhotosAction(file)
                             if !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased()) {
                                 Button { plainTextFile = file } label: { ToolMenuLabel(key: "open_as_text", symbol: "doc.text") }
                             }
@@ -564,9 +562,7 @@ struct LibraryFilesView: View {
                                         .accessibilityIdentifier("files.export-mp4")
                                 }
                                 if !file.directory {
-                                    if file.info.kind == .image {
-                                        LibrarySaveImageToPhotosButton(url: file.url, notice: $photoSaveNotice, error: $error)
-                                    }
+                                    saveToPhotosAction(file)
                                     if !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased()) {
                                         Button { plainTextFile = file } label: { ToolMenuLabel(key: "open_as_text", symbol: "doc.text") }
                                     }
@@ -884,6 +880,15 @@ struct LibraryFilesView: View {
             preview = file
         }
     }
+    @ViewBuilder
+    private func saveToPhotosAction(_ file: LocalFile) -> some View {
+        let isVideo = file.info.kind == .video
+        if file.info.kind == .image || (isVideo && !OfflineVideoConversionService.supports(file.url)
+            && !LocalHLSMedia.extensions.contains(file.info.fileExtension)) {
+            LibrarySaveMediaToPhotosButton(url: file.url, isVideo: isVideo, notice: $photoSaveNotice, error: $error)
+        }
+    }
+
     private func exportMP4(_ file: LocalFile) {
         guard !busy else { return }
         videoExports.enqueue(file.url, to: .folder(directory))
@@ -1216,8 +1221,9 @@ private extension View {
     }
 }
 
-struct LibrarySaveImageToPhotosButton: View {
+struct LibrarySaveMediaToPhotosButton: View {
     let url: URL
+    var isVideo = false
     @Binding var notice: String?
     @Binding var error: String?
 
@@ -1225,7 +1231,11 @@ struct LibrarySaveImageToPhotosButton: View {
         Button {
             Task {
                 do {
-                    try await WebResourceDownloadService.shared.saveImageToPhotos(url)
+                    if isVideo {
+                        try await WebResourceDownloadService.shared.saveVideoToPhotos(url)
+                    } else {
+                        try await WebResourceDownloadService.shared.saveImageToPhotos(url)
+                    }
                     notice = AppLocalization.string("resource_saved_to_photos")
                 } catch {
                     self.error = error.localizedDescription
@@ -1234,6 +1244,6 @@ struct LibrarySaveImageToPhotosButton: View {
         } label: {
             Label(AppLocalization.string("save_to_photos"), systemImage: "photo.badge.arrow.down")
         }
-        .accessibilityIdentifier("library.save-image-to-photos")
+        .accessibilityIdentifier(isVideo ? "library.save-video-to-photos" : "library.save-image-to-photos")
     }
 }

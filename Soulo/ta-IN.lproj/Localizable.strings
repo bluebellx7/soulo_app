@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "மேலிருந்து கீழே ஸ்வைப் செய்யவும்";
 "fullscreen_exit_hint_top" = "மெனுவைத் திறக்கத் தட்டவும், வெளியேறக் கீழே ஸ்வைப் செய்யவும்";
 "web_translate_google_images_hint" = "வலைப்பக்கப் படங்களிலுள்ள உரை Apple மூலம் மொழிபெயர்க்கப்படும்.";
+
+"extract_screen_text" = "திரையிலிருந்து உரையைப் பிரித்தெடு";
+"context_image_text" = "படத்தின் உரை";
+"context_screen_text" = "திரையின் உரை";
+"context_open_background" = "பின்னணியில் திற";
+"context_show_previews" = "நீண்ட அழுத்தத்தில் முன்னோட்டம்";
+"download_settings_title" = "பதிவிறக்க அமைப்புகள்";
+"download_mode_standard" = "நிலையானது";
+"download_mode_urlsession_hint" = "URLSession இணக்கமான HLS வீடியோக்களைப் பின்னணியில் பதிவிறக்கும். தொடங்கத் தாமதமாகலாம். சில தளங்களுக்கு Soulo திறந்திருக்க வேண்டும். வீடியோக்கள் HLS வடிவில் சேமிக்கப்படும்.";

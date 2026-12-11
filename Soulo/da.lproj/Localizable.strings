@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Stryg ned fra toppen";
 "fullscreen_exit_hint_top" = "Tryk for menu, stryg ned for at afslutte";
 "web_translate_google_images_hint" = "Tekst i websidens billeder oversættes med Apple.";
+
+"extract_screen_text" = "Udtræk tekst fra skærmen";
+"context_image_text" = "Billedtekst";
+"context_screen_text" = "Skærmtekst";
+"context_open_background" = "Åbn i baggrunden";
+"context_show_previews" = "Vis ved langt tryk";
+"download_settings_title" = "Downloadindstillinger";
+"download_mode_standard" = "Standard";
+"download_mode_urlsession_hint" = "URLSession henter kompatible HLS-videoer i baggrunden og kan starte senere. Nogle websteder kræver, at Soulo er åbent. Videoer gemmes som HLS.";

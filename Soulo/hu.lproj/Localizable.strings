@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Húzza lefelé felülről";
 "fullscreen_exit_hint_top" = "Koppintson a menühöz, húzza lefelé a kilépéshez";
 "web_translate_google_images_hint" = "A weboldalak képein lévő szöveget az Apple fordítja.";
+
+"extract_screen_text" = "Szöveg kinyerése a képernyőről";
+"context_image_text" = "Képszöveg";
+"context_screen_text" = "Képernyőszöveg";
+"context_open_background" = "Megnyitás háttérben";
+"context_show_previews" = "Előnézet hosszan nyomva";
+"download_settings_title" = "Letöltési beállítások";
+"download_mode_standard" = "Normál";
+"download_mode_urlsession_hint" = "Az URLSession a háttérben tölti le a kompatibilis HLS-videókat, és később is indulhat. Egyes oldalakhoz nyitva kell hagyni a Soulót. A videók HLS-formátumban mentődnek.";

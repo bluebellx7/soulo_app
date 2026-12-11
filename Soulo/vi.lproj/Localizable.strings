@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Vuốt xuống từ cạnh trên";
 "fullscreen_exit_hint_top" = "Chạm để mở menu, vuốt xuống để thoát";
 "web_translate_google_images_hint" = "Chữ trong ảnh trên trang web được dịch bằng Apple.";
+
+"extract_screen_text" = "Trích xuất văn bản trên màn hình";
+"context_image_text" = "Chữ trong ảnh";
+"context_screen_text" = "Chữ trên màn hình";
+"context_open_background" = "Mở trong nền";
+"context_show_previews" = "Xem trước khi nhấn giữ";
+"download_settings_title" = "Cài đặt tải xuống";
+"download_mode_standard" = "Tiêu chuẩn";
+"download_mode_urlsession_hint" = "URLSession tải video HLS tương thích trong nền và có thể bắt đầu muộn hơn. Một số trang web yêu cầu mở Soulo. Video được lưu dưới dạng HLS.";

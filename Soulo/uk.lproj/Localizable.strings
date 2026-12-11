@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Проведіть униз від верхнього краю";
 "fullscreen_exit_hint_top" = "Торкніться для меню, проведіть униз для виходу";
 "web_translate_google_images_hint" = "Текст на зображеннях вебсторінок перекладається за допомогою Apple.";
+
+"extract_screen_text" = "Видобути текст з екрана";
+"context_image_text" = "Текст із зображення";
+"context_screen_text" = "Текст з екрана";
+"context_open_background" = "Відкрити у фоні";
+"context_show_previews" = "Передогляд за тривалим натисканням";
+"download_settings_title" = "Параметри завантаження";
+"download_mode_standard" = "Стандартний";
+"download_mode_urlsession_hint" = "URLSession завантажує сумісні відео HLS у фоновому режимі й може почати пізніше. Деякі сайти потребують, щоб Soulo залишався відкритим. Відео зберігаються у форматі HLS.";

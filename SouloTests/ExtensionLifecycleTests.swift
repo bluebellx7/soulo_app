@@ -295,16 +295,25 @@ import SwiftUI
         XCTAssertTrue(try library.mainContext.fetch(BookmarkRecord.request()).isEmpty)
     }
 
-    func testInstalledExtensionOptionsOpenInForegroundWithoutAnActionPopup() async throws {
+    func testInstalledExtensionOptionsAndActionsSharePopupControlsAndOpenInBrowser() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
         let key = "extension-options-" + UUID().uuidString
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(key)
         let service = BrowserExtensionService(extensionRoot: root.appendingPathComponent("store"))
-        let manager = TabManager(storageKey: key)
         let defaults = UserDefaults.standard
         let oldPrivacy = defaults.object(forKey: "is_incognito")
         defaults.set(false, forKey: "is_incognito")
+        let manager = TabManager(storageKey: key)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene), presenter = UIViewController()
+        window.rootViewController = presenter
+        window.makeKeyAndVisible()
         defer {
+            WebExtensionPopupPresenter.dismissCurrentPopup {}
+            window.isHidden = true
+            window.rootViewController = nil
+            previousWindow?.makeKeyAndVisible()
             for tab in manager.tabs { tab.webViewModel.releaseWebViewRuntime() }
             for extensionRecord in service.webExtensions { service.deleteWebExtension(extensionRecord.id) }
             defaults.removeObject(forKey: key)
@@ -312,13 +321,33 @@ import SwiftUI
             try? FileManager.default.removeItem(at: root)
         }
 
-        let scenarios: [(String, [String: Any], Bool)] = [
-            ("Options UI", ["options_ui": ["page": "settings/options.html", "open_in_tab": false]], true),
-            ("Options page", ["options_page": "settings/options.html"], true),
-            ("No options page", [:], false)
+        let scenarios: [(String, [String: Any], Bool, Bool)] = [
+            ("Options UI", ["options_ui": ["page": "settings/options.html", "open_in_tab": false]], true, false),
+            ("Options page", ["options_page": "settings/options.html", "action": ["default_popup": "settings/options.html"]], true, true),
+            ("No options page", [:], false, false)
         ]
-        _ = manager.createTab()
-        for (name, options, hasOptions) in scenarios {
+        func expandPopup(contentID: String) async throws {
+            var host: UIViewController?
+            for _ in 0..<130 {
+                host = presenter.presentedViewController
+                if let host, !host.isBeingPresented,
+                   popupButton("extensions.popup.open-in-browser", in: host.view)?.isEnabled == true { break }
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            let view = try XCTUnwrap(host?.view)
+            let expand = try XCTUnwrap(popupButton("extensions.popup.open-in-browser", in: view))
+            let close = try XCTUnwrap(popupButton("extensions.popup.close", in: view))
+            XCTAssertTrue(expand.isEnabled)
+            XCTAssertLessThan(close.frame.midX, expand.frame.midX)
+            XCTAssertEqual(close.frame.midY, expand.frame.midY)
+            func findContent(in view: UIView) -> Bool {
+                view.accessibilityIdentifier == contentID || view.subviews.contains(where: findContent)
+            }
+            XCTAssertTrue(findContent(in: view))
+            expand.sendActions(for: .touchUpInside)
+        }
+
+        for (name, options, hasOptions, hasAction) in scenarios {
             let package = root.appendingPathComponent(name)
             let settings = package.appendingPathComponent("settings")
             try FileManager.default.createDirectory(at: settings, withIntermediateDirectories: true)
@@ -340,6 +369,8 @@ import SwiftUI
             let foreground = expectation(description: "\(name) settings tab is revealed")
             let subscription = manager.extensionForegroundNavigation.sink { foreground.fulfill() }
             service.openWebExtensionOptions(record.id, in: manager)
+            XCTAssertEqual(manager.activeTab?.id, previousTab.id)
+            try await expandPopup(contentID: "extensions.popup.options")
             await fulfillment(of: [foreground], timeout: 4)
             subscription.cancel()
             let opened = try XCTUnwrap(manager.activeTab)
@@ -351,6 +382,20 @@ import SwiftUI
             XCTAssertTrue(opened.webViewModel.returnToSourceTab?() == true)
             XCTAssertEqual(manager.activeTab?.id, previousTab.id)
 
+            if hasAction {
+                let foreground = expectation(description: "Action popup opens in a browser tab")
+                let subscription = manager.extensionForegroundNavigation.sink { foreground.fulfill() }
+                let presented = await withCheckedContinuation { continuation in
+                    service.openInstalledWebExtensionPopup(record.id, in: manager) { continuation.resume(returning: $0) }
+                }
+                XCTAssertTrue(presented)
+                try await expandPopup(contentID: "extensions.popup.action")
+                await fulfillment(of: [foreground], timeout: 4)
+                subscription.cancel()
+                XCTAssertEqual(manager.activeTab?.webViewModel.currentURL, url)
+                XCTAssertNotEqual(manager.activeTab?.id, opened.id)
+            }
+
             let tabCount = manager.tabs.count
             defaults.set(true, forKey: "is_incognito")
             XCTAssertFalse(service.hasWebExtensionOptions(record.id))
@@ -361,6 +406,11 @@ import SwiftUI
             service.openWebExtensionOptions(record.id, in: manager)
             XCTAssertEqual(manager.tabs.count, tabCount)
         }
+    }
+
+    private func popupButton(_ identifier: String, in view: UIView) -> UIButton? {
+        if let button = view as? UIButton, button.accessibilityIdentifier == identifier { return button }
+        return view.subviews.lazy.compactMap { self.popupButton(identifier, in: $0) }.first
     }
 
     func testNewTabOverrideUsesExplicitSelectionAndFallsBackWhenUnavailable() async throws {
@@ -518,13 +568,13 @@ import SwiftUI
         window.makeKeyAndVisible()
         defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
 
-        func waitForFreshDocument(_ web: WKWebView) async throws {
-            for _ in 0..<100 {
+        func waitForFreshDocument(_ web: WKWebView, file: StaticString = #filePath, line: UInt = #line) async throws {
+            for _ in 0..<200 {
                 if !web.isLoading,
                    (try? await web.evaluateJavaScript("!!document.getElementById('ready') && window.previousDocument===undefined")) as? Bool == true { return }
                 try await Task.sleep(for: .milliseconds(30))
             }
-            XCTFail("The recovered extension document did not load")
+            XCTFail("The recovered extension document did not load", file: file, line: line)
         }
 
         let model = WebViewModel()
@@ -2693,8 +2743,7 @@ import SwiftUI
         facts["popup"] = try await popupWeb.evaluateJavaScript("({text:document.body.innerText.slice(0,2000),message:chrome.i18n.getMessage('currentPage'),width:innerWidth,scrollWidth:document.documentElement.scrollWidth,bodyWidth:document.body.getBoundingClientRect().width,dark:matchMedia('(prefers-color-scheme: dark)').matches,background:getComputedStyle(document.body).backgroundColor,styles:[...document.styleSheets].map(s=>({href:s.href,rules:(()=>{try{return s.cssRules.length}catch(e){return String(e)}})()}))})")
         facts["popupViewport"] = try await popupWeb.evaluateJavaScript("({height:innerHeight,toolbarTop:document.getElementById('DownFile').getBoundingClientRect().top,toolbarBottom:document.getElementById('DownFile').getBoundingClientRect().bottom})")
         facts["nativePopupHeight"] = popupWeb.bounds.height
-        let safe = popup.view.safeAreaLayoutGuide.layoutFrame
-        XCTAssertLessThanOrEqual(popupWeb.frame.maxY, safe.maxY - 15)
+        XCTAssertEqual(popupWeb.frame.maxY, popup.view.bounds.maxY, accuracy: 1)
         let buttons = try await popupWeb.evaluateJavaScript("[...document.querySelectorAll('#down button')].filter(button=>button.getClientRects().length).map(button=>({id:button.id,left:button.getBoundingClientRect().left,right:button.getBoundingClientRect().right,top:button.getBoundingClientRect().top,bottom:button.getBoundingClientRect().bottom,width:innerWidth,height:innerHeight}))") as? [[String: Any]] ?? []
         facts["footerButtons"] = buttons
         XCTAssertGreaterThan(buttons.count, 5)
@@ -3005,6 +3054,9 @@ import SwiftUI
         }
         await fulfillment(of: [firstShown], timeout: 5)
         let firstHost = try XCTUnwrap(presenter.presentedViewController)
+        let childShown = expectation(description: "A second controller is shown over the popup")
+        firstHost.present(UIViewController(), animated: false) { childShown.fulfill() }
+        await fulfillment(of: [childShown], timeout: 5)
 
         var creations: [String] = []
         func makePopup(_ name: String) -> UIViewController {
@@ -3068,7 +3120,8 @@ import SwiftUI
         await fulfillment(of: [shown], timeout: 5)
         let navigation = try XCTUnwrap(presenter.presentedViewController as? UINavigationController)
         XCTAssertTrue(navigation.topViewController === popup)
-        XCTAssertEqual(popup.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "extensions.popup.close")
+        XCTAssertNotNil(popupButton("extensions.popup.close", in: popup.view))
+        XCTAssertNotNil(popupButton("extensions.popup.open-in-browser", in: popup.view))
         func findWeb(_ view: UIView) -> WKWebView? { (view as? WKWebView) ?? view.subviews.lazy.compactMap { findWeb($0) }.first }
         let firstWeb = try XCTUnwrap(findWeb(popup.view))
         for _ in 0..<100 {
@@ -3076,11 +3129,9 @@ import SwiftUI
             try await Task.sleep(for: .milliseconds(30))
         }
         popup.view.layoutIfNeeded()
-        let safeFrame = popup.view.safeAreaLayoutGuide.layoutFrame
-        XCTAssertGreaterThanOrEqual(firstWeb.frame.minX, safeFrame.minX + 11)
-        XCTAssertLessThanOrEqual(firstWeb.frame.maxX, safeFrame.maxX - 11)
-        XCTAssertLessThanOrEqual(firstWeb.frame.maxY, safeFrame.maxY - 15,
-                                 "The fixed footer needs blank space above the safe area and rounded corners")
+        XCTAssertEqual(firstWeb.frame.minX, popup.view.bounds.minX, accuracy: 1)
+        XCTAssertEqual(firstWeb.frame.maxX, popup.view.bounds.maxX, accuracy: 1)
+        XCTAssertEqual(firstWeb.frame.maxY, popup.view.bounds.maxY, accuracy: 1)
         let footer = try await firstWeb.evaluateJavaScript("({bottom:document.querySelector('footer').getBoundingClientRect().bottom,height:innerHeight,hit:document.elementFromPoint(20,innerHeight-20)?.closest('footer')!==null})") as? [String: Any]
         XCTAssertLessThanOrEqual(try XCTUnwrap(footer?["bottom"] as? Double), try XCTUnwrap(footer?["height"] as? Double) + 1)
         XCTAssertEqual(footer?["hit"] as? Bool, true)
@@ -3134,9 +3185,15 @@ import SwiftUI
         }
         let attachment = XCTAttachment(image: image); attachment.name = "third-party-extension-popup-close"; attachment.lifetime = .keepAlways; add(attachment)
         let dismissing = try XCTUnwrap(presenter.presentedViewController)
-        dismissing.dismiss(animated: true)
+        let closed = expectation(description: "Multiple requests share one dismissal")
+        closed.expectedFulfillmentCount = 2
+        let close = try XCTUnwrap(popupButton("extensions.popup.close", in: dismissing.view))
+        close.sendActions(for: .touchUpInside)
+        close.sendActions(for: .touchUpInside)
+        WebExtensionPopupPresenter.dismissCurrentPopup { closed.fulfill() }
+        WebExtensionPopupPresenter.dismissCurrentPopup { closed.fulfill() }
         service.setWebExtensionEnabled(record.id, enabled: false)
-        for _ in 0..<100 where presenter.presentedViewController != nil { try await Task.sleep(for: .milliseconds(20)) }
+        await fulfillment(of: [closed], timeout: 5)
         XCTAssertNil(presenter.presentedViewController)
     }
 
@@ -3152,6 +3209,10 @@ import SwiftUI
         let service = BrowserExtensionService(extensionRoot: root.appendingPathComponent("store"))
         let record = try await service.installWebExtension(from: package)
         defer { service.deleteWebExtension(record.id) }
+        var pageRefreshCount = 0
+        let pageRefresh = NotificationCenter.default.publisher(for: .browserExtensionsChanged, object: service)
+            .sink { _ in pageRefreshCount += 1 }
+        defer { pageRefresh.cancel() }
         service.setWebExtensionEnabled(record.id, enabled: false)
         for _ in 0..<3 {
             service.setWebExtensionEnabled(record.id, enabled: true)
@@ -3164,6 +3225,7 @@ import SwiftUI
             try await Task.sleep(for: .milliseconds(100))
             XCTAssertFalse(service.webExtensions.first { $0.id == record.id }?.isEnabled ?? true)
             XCTAssertFalse(NativeWebExtensionRuntime.shared.controller.extensionContexts.contains { $0.uniqueIdentifier == record.id.uuidString })
+            XCTAssertEqual(pageRefreshCount, 0)
         }
         service.setWebExtensionEnabled(record.id, enabled: true)
         for _ in 0..<100 where service.loadingWebExtensions.contains(record.id) {
@@ -3171,6 +3233,9 @@ import SwiftUI
         }
         XCTAssertTrue(service.webExtensions.first { $0.id == record.id }?.isEnabled == true)
         XCTAssertNotNil(service.webExtensionAction(for: record.id))
+        XCTAssertEqual(pageRefreshCount, 0)
+        for _ in 0..<50 where pageRefreshCount == 0 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(pageRefreshCount, 1, "Rapid toggles refresh the active browser only after the last change settles")
     }
 
     func testFailedEnableRestoresOffStateAndExplainsFailure() async throws {

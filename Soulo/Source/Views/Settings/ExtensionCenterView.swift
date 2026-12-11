@@ -339,7 +339,7 @@ struct ExtensionCenterView: View {
         }
         .contextMenu {
             if hasOptions {
-                Button { service.openWebExtensionOptions(item.id, in: tabManager, asPopup: true) } label: {
+                Button { service.openWebExtensionOptions(item.id, in: tabManager) } label: {
                     Label(LanguageManager.shared.localizedString("settings"), systemImage: "gearshape")
                 }
                 .accessibilityIdentifier("extensions.options-" + item.id.uuidString)
@@ -357,7 +357,7 @@ struct ExtensionCenterView: View {
         .accessibilityActions {
             if hasOptions {
                 Button(LanguageManager.shared.localizedString("settings")) {
-                    service.openWebExtensionOptions(item.id, in: tabManager, asPopup: true)
+                    service.openWebExtensionOptions(item.id, in: tabManager)
                 }
             }
             Button(AppLocalization.string("extension_manage")) { managedExtensionID = item.id }
@@ -385,7 +385,7 @@ struct ExtensionCenterView: View {
                 .accessibilityIdentifier("extensions.installed-check-update." + item.id.uuidString)
             }
             if hasOptions {
-                Button { service.openWebExtensionOptions(item.id, in: tabManager, asPopup: true) } label: {
+                Button { service.openWebExtensionOptions(item.id, in: tabManager) } label: {
                     installedActionLabel(LanguageManager.shared.localizedString("settings"), symbol: "gearshape")
                 }
                 .buttonStyle(.borderless)

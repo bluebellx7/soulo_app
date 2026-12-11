@@ -148,6 +148,7 @@ final class WebViewModel: ObservableObject {
     @Published var manualAdSavedRuleID: UUID?
     @Published var videoOrientationError: String?
     @Published var imagePreview: WebImagePreviewRequest?
+    @Published var showContextImages = false
     @Published var showMediaDownloads = false
     @Published var webVideoPlayback: WebVideoPlaybackRequest?
     @Published var showVideoSettings = false

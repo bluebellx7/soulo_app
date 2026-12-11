@@ -47,6 +47,14 @@ import UniformTypeIdentifiers
     private weak var primarySurface: UIView?
     var hasVisibleSurface: Bool { primarySurface?.window != nil }
     var isPlaybackRequested: Bool { wantsPlayback }
+
+    func captureFullscreenFrame() async throws -> UIImage {
+        guard let player, hasVideo else { throw ReadingToolError.unsupported }
+        pause()
+        let frame = try await player.captureFrame()
+        guard self.player === player else { throw CancellationError() }
+        return frame
+    }
     private var resumeAfterInterruption = false
     private var reportedEnd = false
     private(set) var persistsPosition = false
@@ -1031,7 +1039,8 @@ private struct MatroskaFullscreenContent: View {
                 error: playback.error ?? playback.startupWarning ?? (playback.playbackStalled ? ToolText.text("media_playback_stalled") : nil),
                 identifier: "media.mkv", closeIdentifier: "media.mkv.fullscreen.close", options: options, videoLoading: playback.videoLoading,
                 cacheProgress: playback.videoCacheProgress, retry: playback.retry,
-                close: close, exitFullscreen: exitFullscreen, toggle: playback.togglePlayback, seek: playback.seek, setRate: playback.setRate,
+                close: close, exitFullscreen: exitFullscreen, captureFrame: playback.captureFullscreenFrame,
+                toggle: playback.togglePlayback, seek: playback.seek, setRate: playback.setRate,
                 holdBegan: playback.beginTemporaryRate, holdEnded: playback.endTemporaryRate) { SouloPlaybackMenuOptions(playback: playback) })
             .modifier(VideoOrientationErrorAlert(message: $playback.orientationError))
             .onCompatibleChange(of: playback.playbackStalled) { _, stalled in

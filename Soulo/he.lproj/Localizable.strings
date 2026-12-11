@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "החליקו למטה מלמעלה";
 "fullscreen_exit_hint_top" = "הקישו לתפריט והחליקו מטה כדי לצאת";
 "web_translate_google_images_hint" = "טקסט בתמונות בדפי אינטרנט מתורגם באמצעות Apple.";
+
+"extract_screen_text" = "חילוץ טקסט מהמסך";
+"context_image_text" = "טקסט בתמונה";
+"context_screen_text" = "טקסט מהמסך";
+"context_open_background" = "פתיחה ברקע";
+"context_show_previews" = "תצוגה מקדימה בלחיצה ארוכה";
+"download_settings_title" = "הגדרות הורדה";
+"download_mode_standard" = "רגיל";
+"download_mode_urlsession_hint" = "URLSession מוריד סרטוני HLS תואמים ברקע ועשוי להתחיל מאוחר יותר. אתרים מסוימים דורשים להשאיר את Soulo פתוח. הסרטונים נשמרים בפורמט HLS.";

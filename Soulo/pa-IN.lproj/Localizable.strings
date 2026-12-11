@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "ਉੱਪਰੋਂ ਹੇਠਾਂ ਸਵਾਈਪ ਕਰੋ";
 "fullscreen_exit_hint_top" = "ਮੀਨੂ ਲਈ ਟੈਪ ਕਰੋ, ਬਾਹਰ ਜਾਣ ਲਈ ਹੇਠਾਂ ਸਵਾਈਪ ਕਰੋ";
 "web_translate_google_images_hint" = "ਵੈੱਬਪੇਜ ਦੀਆਂ ਤਸਵੀਰਾਂ ਵਿਚਲੀ ਲਿਖਤ Apple ਨਾਲ ਅਨੁਵਾਦ ਹੁੰਦੀ ਹੈ।";
+
+"extract_screen_text" = "ਸਕ੍ਰੀਨ ਤੋਂ ਲਿਖਤ ਕੱਢੋ";
+"context_image_text" = "ਚਿੱਤਰ ਦੀ ਲਿਖਤ";
+"context_screen_text" = "ਸਕ੍ਰੀਨ ਦੀ ਲਿਖਤ";
+"context_open_background" = "ਪਿਛੋਕੜ ਵਿੱਚ ਖੋਲ੍ਹੋ";
+"context_show_previews" = "ਲੰਮਾ ਦਬਾ ਕੇ ਝਲਕ";
+"download_settings_title" = "ਡਾਊਨਲੋਡ ਸੈਟਿੰਗਾਂ";
+"download_mode_standard" = "ਮਿਆਰੀ";
+"download_mode_urlsession_hint" = "URLSession ਅਨੁਕੂਲ HLS ਵੀਡੀਓ ਪਿਛੋਕੜ ਵਿੱਚ ਡਾਊਨਲੋਡ ਕਰਦਾ ਹੈ ਅਤੇ ਸ਼ੁਰੂ ਹੋਣ ਵਿੱਚ ਦੇਰੀ ਹੋ ਸਕਦੀ ਹੈ। ਕੁਝ ਸਾਈਟਾਂ ਲਈ Soulo ਖੁੱਲ੍ਹਾ ਰੱਖਣਾ ਪੈਂਦਾ ਹੈ। ਵੀਡੀਓ HLS ਵਜੋਂ ਸੇਵ ਹੁੰਦੇ ਹਨ।";

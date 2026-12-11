@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "పై నుంచి కిందికి స్వైప్ చేయండి";
 "fullscreen_exit_hint_top" = "మెనూ కోసం నొక్కండి, నిష్క్రమించడానికి కిందికి స్వైప్ చేయండి";
 "web_translate_google_images_hint" = "వెబ్‌పేజీ చిత్రాల్లోని వచనం Apple ద్వారా అనువదించబడుతుంది.";
+
+"extract_screen_text" = "స్క్రీన్ నుంచి వచనాన్ని సంగ్రహించండి";
+"context_image_text" = "చిత్రంలోని వచనం";
+"context_screen_text" = "స్క్రీన్ వచనం";
+"context_open_background" = "నేపథ్యంలో తెరవండి";
+"context_show_previews" = "ఎక్కువసేపు నొక్కితే ప్రివ్యూ";
+"download_settings_title" = "డౌన్‌లోడ్ సెట్టింగ్‌లు";
+"download_mode_standard" = "ప్రామాణికం";
+"download_mode_urlsession_hint" = "URLSession అనుకూల HLS వీడియోలను నేపథ్యంలో డౌన్‌లోడ్ చేస్తుంది, ప్రారంభం ఆలస్యం కావచ్చు. కొన్ని సైట్‌లకు Soulo తెరిచి ఉండాలి. వీడియోలు HLSగా సేవ్ అవుతాయి.";

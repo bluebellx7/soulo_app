@@ -926,3 +926,12 @@
 "fullscreen_handle_swipe_down" = "從頂部向下滑";
 "fullscreen_exit_hint_top" = "點一下開啟選單，向下滑退出全螢幕";
 "web_translate_google_images_hint" = "網頁圖片文字使用 Apple 翻譯。";
+
+"extract_screen_text" = "擷取螢幕文字";
+"context_image_text" = "圖片文字";
+"context_screen_text" = "螢幕文字";
+"context_open_background" = "在背景開啟";
+"context_show_previews" = "長按預覽";
+"download_settings_title" = "下載設定";
+"download_mode_standard" = "標準";
+"download_mode_urlsession_hint" = "URLSession 可在背景下載相容的 HLS 影片，系統可能延後開始。部分網站需開啟 Soulo 才能繼續。影片儲存為 HLS。";

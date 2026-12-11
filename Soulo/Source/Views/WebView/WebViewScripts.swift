@@ -1350,108 +1350,100 @@ enum WebViewScripts {
     (function() {
         if (window.__souloContextResourceTrackingInstalled) return;
         window.__souloContextResourceTrackingInstalled = true;
-        var lastResource = null;
-
-        function absoluteWebURL(value) {
+        let timer, start, reported = false;
+        function address(value) {
             if (!value) return '';
             try {
-                var url = new URL(String(value), document.baseURI).href;
+                const url = new URL(value, document.baseURI).href;
                 return /^(https?:|blob:|data:image\/)/i.test(url) ? url : '';
-            } catch (_) {
-                return '';
-            }
+            } catch (_) { return ''; }
         }
-
-        function filenameFor(value) {
-            try {
-                var name = new URL(value).pathname.split('/').pop() || '';
-                return decodeURIComponent(name) || 'Download';
-            } catch (_) {
-                return 'Download';
-            }
-        }
-
         function resource(kind, value) {
-            var url = absoluteWebURL(value);
-            return url ? { kind: kind, url: url, filename: filenameFor(url) } : null;
+            const url = address(value);
+            if (!url) return null;
+            const result = { kind, url };
+            try { result.filename = decodeURIComponent(new URL(url).pathname.split('/').pop() || ''); } catch (_) {}
+            return result;
         }
-
-        function resourceForElement(target) {
-            if (!target || target.nodeType !== 1) return null;
-
-            var image = target.closest && target.closest('img');
-            if (image) {
-                var imageResource = resource('image', image.currentSrc || image.src);
-                if (imageResource) {
-                    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-                        imageResource.imageAspectRatio = image.naturalWidth / image.naturalHeight;
-                    }
-                    return imageResource;
+        function contains(node, x, y) {
+            if (!node?.isConnected) return false;
+            const box = node.getBoundingClientRect();
+            return box.width > 0 && box.height > 0 && x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+        }
+        function nearbyImage(target, x, y) {
+            // Media with pointer-events:none can be underneath an interactive sibling.
+            // Check only nearby children whose visual bounds include the press.
+            for (let node = target, depth = 0; node && node !== document.body && depth < 4; node = node.parentElement, ++depth) {
+                if (!contains(node, x, y)) continue;
+                for (let index = 0; index < node.children.length && index < 16; ++index) {
+                    const child = node.children[index];
+                    const image = child.matches('img, image') ? child : child.matches('picture, figure')
+                        ? child.querySelector(':scope > img, :scope > picture > img') : null;
+                    if (!contains(image, x, y)) continue;
+                    const style = getComputedStyle(image);
+                    if (style.visibility === 'visible' && Number(style.opacity) > 0) return image;
                 }
-            }
-
-            var video = target.closest && target.closest('video');
-            if (!video && target.querySelector) video = target.querySelector('video');
-            if (video) {
-                var videoSource = video.currentSrc || video.src;
-                if (!videoSource && video.querySelector('source')) videoSource = video.querySelector('source').src;
-                var videoResource = resource('video', videoSource);
-                if (videoResource) return videoResource;
-            }
-
-            var audio = target.closest && target.closest('audio');
-            if (!audio && target.querySelector) audio = target.querySelector('audio');
-            if (audio) {
-                var audioSource = audio.currentSrc || audio.src;
-                if (!audioSource && audio.querySelector('source')) audioSource = audio.querySelector('source').src;
-                var audioResource = resource('audio', audioSource);
-                if (audioResource) return audioResource;
-            }
-
-            var current = target;
-            for (var depth = 0; current && depth < 4; depth++, current = current.parentElement) {
-                try {
-                    var background = getComputedStyle(current).backgroundImage || '';
-                    var match = background.match(/url\(["']?([^"')]+)["']?\)/);
-                    if (match) {
-                        var backgroundResource = resource('image', match[1]);
-                        if (backgroundResource) return backgroundResource;
-                    }
-                } catch (_) {}
-            }
-
-            var link = target.closest && target.closest('a[href]');
-            if (link && (link.hasAttribute('download') || /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|tar|gz|csv|epub)(?:$|[?#])/i.test(link.href))) {
-                return resource('file', link.href);
             }
             return null;
         }
-
-        function remember(target) {
-            lastResource = resourceForElement(target);
-            if (lastResource) {
-                const link = target?.closest?.('a[href]');
-                if (link && /^https?:/.test(link.href)) lastResource.linkURL = link.href;
+        function imageAt(elements, target, x, y) {
+            const image = elements.map(node => node.closest?.('img, image')).find(node => contains(node, x, y))
+                || nearbyImage(target, x, y);
+            const hit = resource('image', image && (image.currentSrc || image.src || image.dataset.src || image.href?.baseVal));
+            if (hit) {
+                if (image.naturalWidth && image.naturalHeight) hit.imageAspectRatio = image.naturalWidth / image.naturalHeight;
+                return hit;
             }
-            try { window.webkit.messageHandlers.souloContextResource.postMessage(lastResource || {}); } catch (_) {}
+            for (const node of elements.slice(0, 8)) {
+                const background = getComputedStyle(node).backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
+                const backgroundHit = resource('image', background?.[1]);
+                if (backgroundHit) return backgroundHit;
+            }
+            return null;
         }
-
-        document.addEventListener('touchstart', function(event) {
-            if (!event.isTrusted) return;
-            remember(event.touches && event.touches[0]
-                ? document.elementFromPoint(event.touches[0].clientX, event.touches[0].clientY)
-                : event.target);
-        }, true);
-        document.addEventListener('pointerdown', function(event) {
-            if (!event.isTrusted) return;
-            remember(document.elementFromPoint(event.clientX, event.clientY) || event.target);
-        }, true);
-        document.addEventListener('contextmenu', function(event) {
-            if (!event.isTrusted) return;
-            remember(event.target);
-        }, true);
-
-        window.__souloContextResourceInfo = function() { return lastResource; };
+        function report(x, y, eventTarget) {
+            const elements = document.elementsFromPoint(x, y).slice(0, 24);
+            const target = eventTarget?.nodeType === 1 ? eventTarget : elements[0];
+            if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+                send({editable: true}); return;
+            }
+            const link = target?.closest?.('a[href], area[href]') || elements.map(node => node.closest('a[href]')).find(Boolean);
+            const hitStack = target ? [target, ...elements] : elements;
+            const image = imageAt(hitStack, target, x, y);
+            const video = hitStack.map(node => node.closest?.('video')).find(node => contains(node, x, y));
+            const audio = target?.closest?.('audio');
+            const file = link && (link.hasAttribute('download') || /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|tar|gz|csv|epub)(?:$|[?#])/i.test(link.href))
+                ? resource('file', link.href) : null;
+            if (video && !video.dataset.souloMediaId) video.dataset.souloMediaId = crypto.randomUUID?.() || String(Date.now());
+            send({linkURL: link?.href, image, resource: file || resource('audio', audio?.currentSrc || audio?.src),
+                videoToken: video?.dataset.souloMediaId, videoRate: video?.playbackRate,
+                videoURL: address(video?.currentSrc || video?.src || video?.querySelector('source')?.src)});
+        }
+        function send(value) {
+            try { window.webkit.messageHandlers.souloContextResource.postMessage(value); } catch (_) {}
+        }
+        function cancel(event) {
+            clearTimeout(timer);
+            start = null;
+            if (reported && event?.type !== 'touchcancel') send({clear: true});
+            reported = false;
+        }
+        document.addEventListener('touchstart', event => {
+            cancel();
+            if (!event.isTrusted || event.touches.length !== 1) return;
+            const touch = event.touches[0];
+            start = touch;
+            const target = event.composedPath()[0];
+            timer = setTimeout(() => {
+                reported = true;
+                report(touch.clientX, touch.clientY, target);
+            }, 160);
+        }, { capture: true, passive: true });
+        document.addEventListener('touchmove', event => {
+            const touch = event.touches[0];
+            if (start && (!touch || Math.hypot(touch.clientX - start.clientX, touch.clientY - start.clientY) > 10)) cancel();
+        }, {capture:true, passive:true});
+        for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, cancel, {capture:true, passive:true});
     })();
     """#
 

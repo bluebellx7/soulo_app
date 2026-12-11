@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Przesuń w dół od góry";
 "fullscreen_exit_hint_top" = "Stuknij, aby otworzyć menu, przesuń w dół, aby wyjść";
 "web_translate_google_images_hint" = "Tekst na obrazach stron tłumaczy Apple.";
+
+"extract_screen_text" = "Wyodrębnij tekst z ekranu";
+"context_image_text" = "Tekst z obrazu";
+"context_screen_text" = "Tekst z ekranu";
+"context_open_background" = "Otwórz w tle";
+"context_show_previews" = "Podgląd po przytrzymaniu";
+"download_settings_title" = "Ustawienia pobierania";
+"download_mode_standard" = "Standardowe";
+"download_mode_urlsession_hint" = "URLSession pobiera zgodne filmy HLS w tle i może rozpocząć później. Niektóre witryny wymagają otwartej aplikacji Soulo. Filmy są zapisywane w formacie HLS.";

@@ -93,12 +93,23 @@ private actor StreamingTrackWriter {
     }
 }
 
+enum VideoDownloadMode: String, Sendable {
+    case standard
+    case backgroundURLSession
+
+    static let preferenceKey = "video_download_mode"
+    static var current: Self {
+        UserDefaults.standard.string(forKey: preferenceKey).flatMap(Self.init(rawValue:)) ?? .standard
+    }
+}
+
 @MainActor
 final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithReply, @preconcurrency AVAssetDownloadDelegate {
     static let shared = StreamingMediaDownloadService()
     static let messageHandlerName = "souloSABRDownload"
     private static let sabrEngineVersion = 2
     static let hlsSessionIdentifier = "com.dkluge.Soulo.hls-downloads"
+    static let discretionaryHLSSessionIdentifier = "com.dkluge.Soulo.hls-downloads.discretionary"
     private static var streamingTemporaryDirectory: URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("SouloStreamingMedia", isDirectory: true)
@@ -147,6 +158,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
 
     private final class HLSTransfer {
         let itemID: UUID
+        let mode: VideoDownloadMode
         let sourceURL: URL?
         let destinationURL: URL
         let stagingDirectoryURL: URL
@@ -171,9 +183,11 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             destinationURL: URL,
             stagingDirectoryURL: URL,
             continuation: CheckedContinuation<URL, Error>?,
+            mode: VideoDownloadMode,
             requestContext: VideoPlaybackRequestContext? = nil
         ) {
             self.itemID = itemID
+            self.mode = mode
             self.sourceURL = sourceURL
             self.destinationURL = destinationURL
             self.stagingDirectoryURL = stagingDirectoryURL
@@ -184,7 +198,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
 
     private var transfers: [String: Transfer] = [:]
     private var identifiersByItemID: [UUID: String] = [:]
-    private var hlsTransfers: [Int: HLSTransfer] = [:]
+    private var hlsTransfers: [UUID: HLSTransfer] = [:]
     private var cancelObserver: NSObjectProtocol?
     private let directSession: URLSession
     nonisolated static let nativeFetchBridgeScript = #"""
@@ -275,36 +289,59 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         window.__souloNativeFetchBridgeInstalled = true;
     })();
     """#
-    private var finishedHLSEvents = false
+    private var finishedHLSEvents = Set<String>()
+    private var hlsBackgroundCompletionHandlers: [String: () -> Void] = [:]
     var hasPendingHLSFinalization: Bool { hlsTransfers.values.contains { $0.finalizationTask != nil } }
     func pendingTasksForStorageCleanup() async -> Bool {
-        let tasks = await hlsSession.allTasks
+        let tasks = await nativeHLSTasks()
         return !transfers.isEmpty || !hlsTransfers.isEmpty || !AuthenticatedHLSDownloadService.shared.activeIDs.isEmpty
-            || tasks.contains(where: { $0.state != .completed })
+            || tasks.contains(where: { $0.task.state != .completed })
     }
     func cancelTasksForStorageCleanup() async {
         cancelAll()
-        for task in await hlsSession.allTasks { task.cancel() }
+        for (_, task) in await nativeHLSTasks() { task.cancel() }
     }
-    var backgroundEventsCompletionHandler: (() -> Void)? {
-        didSet { finishHLSEventsIfPossible() }
+
+    func handleHLSBackgroundEvents(identifier: String, completion: @escaping () -> Void) {
+        hlsBackgroundCompletionHandlers[identifier] = completion
+        finishHLSEventsIfPossible()
     }
-    private lazy var hlsSession: AVAssetDownloadURLSession = {
-        let configuration = URLSessionConfiguration.background(
-            withIdentifier: Self.hlsSessionIdentifier
-        )
+
+    private lazy var hlsSession = makeHLSSession(discretionary: false)
+    private lazy var discretionaryHLSSession = makeHLSSession(discretionary: true)
+
+    private func makeHLSSession(discretionary: Bool) -> AVAssetDownloadURLSession {
+        let identifier = discretionary ? Self.discretionaryHLSSessionIdentifier : Self.hlsSessionIdentifier
+        let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
         configuration.sessionSendsLaunchEvents = true
-        configuration.isDiscretionary = false
+        configuration.isDiscretionary = discretionary
         configuration.waitsForConnectivity = true
         return AVAssetDownloadURLSession(
             configuration: configuration,
             assetDownloadDelegate: self,
             delegateQueue: .main
         )
-    }()
+    }
+
+    private func nativeHLSTasks() async -> [(mode: VideoDownloadMode, task: URLSessionTask)] {
+        let standard = await hlsSession.allTasks
+        let discretionary = await discretionaryHLSSession.allTasks
+        return standard.map { (.standard, $0) } + discretionary.map { (.backgroundURLSession, $0) }
+    }
+
+    private func nativeHLSTask(for id: UUID) async -> URLSessionTask? {
+        let target = id.uuidString
+        guard let transfer = hlsTransfers[id] else {
+            return await nativeHLSTasks().first { $0.task.taskDescription == target }?.task
+        }
+        let session = transfer.mode == .standard ? hlsSession : discretionaryHLSSession
+        return await session.allTasks.first { $0.taskDescription == target }
+    }
 
     /// iOS 27 reports AVAssetDownloadTask progress with its own Live Activity.
-    var nativeHLSLiveActivityIDs: Set<UUID> { Set(hlsTransfers.values.map(\.itemID)) }
+    var nativeHLSLiveActivityIDs: Set<UUID> {
+        Set(hlsTransfers.values.lazy.filter { $0.mode == .standard }.map(\.itemID))
+    }
 
     private override init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -323,71 +360,80 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         ) { [weak self] _ in
             Task { @MainActor in self?.cancelAll() }
         }
-        _ = hlsSession
-        hlsSession.getAllTasks { tasks in
-            let activeIDs = Set(tasks.compactMap { $0.taskDescription.flatMap(UUID.init(uuidString:)) })
-            Task { @MainActor in
-                let manager = DownloadManagerService.shared
-                for task in tasks {
-                    guard let itemID = task.taskDescription.flatMap(UUID.init(uuidString:)),
-                          let item = manager.downloads.first(where: { $0.id == itemID }),
-                          self.hlsTransfers[task.taskIdentifier] == nil else { continue }
-                    let stagingDirectory = FileManager.default.temporaryDirectory
-                        .appendingPathComponent("SouloHLSDownloads", isDirectory: true)
-                        .appendingPathComponent(itemID.uuidString, isDirectory: true)
-                    try? FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
-                    let sourceURL = URL(string: item.sourceURLString)
-                    let transfer = HLSTransfer(
-                        itemID: itemID,
-                        sourceURL: sourceURL,
-                        destinationURL: item.localURL,
-                        stagingDirectoryURL: stagingDirectory,
-                        continuation: nil
-                    )
-                    transfer.loadedFraction = item.progress
-                    if item.receivedBytes > 0 { transfer.receivedBytes = item.receivedBytes }
-                    self.hlsTransfers[task.taskIdentifier] = transfer
-                    // Restored AVFoundation tasks on iOS 18 can return a nil
-                    // NSURL through the nonnull AVURLAsset.URL getter.
-                    if let assetTask = task as? AVAssetDownloadTask, let sourceURL, sourceURL.scheme != nil {
-                        let resource = WebMediaResource(kind: .video, url: sourceURL,
-                                                        title: item.fileName, posterURL: nil, delivery: .hls)
-                        // Never borrow regular browsing cookies for private or
-                        // legacy downloads whose browsing context is unknown.
-                        let store = item.hlsUsesPersistentCookies == true
-                            ? WKWebsiteDataStore.default().httpCookieStore : nil
-                        let options = await WebResourceMediaService.networkAssetOptions(for: resource, cookieStore: store)
-                        guard self.hlsTransfers[task.taskIdentifier] === transfer,
-                              !transfer.isCanceled, transfer.finalizationTask == nil else { continue }
-                        let context = VideoPlaybackRequestContext(
-                            url: resource.url, referrer: nil,
-                            userAgent: options[AVURLAssetHTTPUserAgentKey] as? String ?? AppConstants.mobileWebViewUserAgent,
-                            cookies: options[AVURLAssetHTTPCookiesKey] as? [HTTPCookie] ?? [])
-                        let loader = HLSKeyResourceLoader(context: context)
-                        let downloadAsset = assetTask.perform(#selector(getter: AVAssetDownloadTask.urlAsset))?
-                            .takeUnretainedValue() as? AVURLAsset
-                        let restoredURL = downloadAsset?.perform(#selector(getter: AVURLAsset.url))?
-                            .takeUnretainedValue() as? URL
-                        let playback = (restoredURL == sourceURL ? downloadAsset : nil)
-                            ?? AVURLAsset(url: sourceURL, options: options)
-                        playback.resourceLoader.setDelegate(loader, queue: .main)
-                        transfer.requestContext = context
-                        transfer.keyLoader = loader
-                        transfer.playbackAsset = playback
-                        manager.registerPlaybackSource(id: itemID, asset: playback,
-                                                       persistPosition: false, downloadAsset: downloadAsset,
-                                                       resourceLease: loader)
-                        self.prepareHLSCachePlayback(transfer)
-                        self.observeHLSProgress(of: assetTask, transfer: transfer)
-                    }
-                    if manager.downloads.first(where: { $0.id == itemID })?.status == .inProgress,
-                       task.state == .suspended {
-                        task.resume()
-                    }
-                }
-                manager.reconcileHLSDownloads(activeIDs: activeIDs.union(self.hlsTransfers.values.map(\.itemID)).union(AuthenticatedHLSDownloadService.shared.activeIDs))
+        Task { @MainActor in
+            await restoreNativeHLSDownloads(nativeHLSTasks())
+        }
+    }
+
+    private func restoreNativeHLSTransfer(for task: URLSessionTask, mode: VideoDownloadMode) -> HLSTransfer? {
+        guard let itemID = task.taskDescription.flatMap(UUID.init(uuidString:)) else { return nil }
+        if let transfer = hlsTransfers[itemID] { return transfer }
+        guard let item = DownloadManagerService.shared.downloads.first(where: {
+            $0.id == itemID && $0.transport == .hls && ($0.status == .inProgress || $0.status == .paused)
+        }) else { return nil }
+
+        let stagingDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SouloHLSDownloads", isDirectory: true)
+            .appendingPathComponent(itemID.uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+        let transfer = HLSTransfer(itemID: itemID, sourceURL: URL(string: item.sourceURLString),
+            destinationURL: item.localURL, stagingDirectoryURL: stagingDirectory,
+            continuation: nil, mode: mode)
+        transfer.loadedFraction = item.progress
+        if item.receivedBytes > 0 { transfer.receivedBytes = item.receivedBytes }
+        hlsTransfers[itemID] = transfer
+        return transfer
+    }
+
+    private func restoreNativeHLSDownloads(_ tasks: [(mode: VideoDownloadMode, task: URLSessionTask)]) async {
+        let activeIDs = Set(tasks.compactMap { $0.task.taskDescription.flatMap(UUID.init(uuidString:)) })
+        let manager = DownloadManagerService.shared
+        for (mode, task) in tasks {
+            guard let assetTask = task as? AVAssetDownloadTask,
+                  let transfer = restoreNativeHLSTransfer(for: task, mode: mode),
+                  let item = manager.downloads.first(where: { $0.id == transfer.itemID }),
+                  !transfer.isCanceled, transfer.finalizationTask == nil else { continue }
+            let itemID = item.id
+            // Restored AVFoundation tasks on iOS 18 can return a nil
+            // NSURL through the nonnull AVURLAsset.URL getter.
+            if transfer.playbackAsset == nil, let sourceURL = transfer.sourceURL, sourceURL.scheme != nil {
+                let resource = WebMediaResource(kind: .video, url: sourceURL,
+                                                title: item.fileName, posterURL: nil, delivery: .hls)
+                // Never borrow regular browsing cookies for private or
+                // legacy downloads whose browsing context is unknown.
+                let store = item.hlsUsesPersistentCookies == true
+                    ? WKWebsiteDataStore.default().httpCookieStore : nil
+                let options = await WebResourceMediaService.networkAssetOptions(for: resource, cookieStore: store)
+                guard self.hlsTransfers[itemID] === transfer,
+                      !transfer.isCanceled, transfer.finalizationTask == nil else { continue }
+                let context = VideoPlaybackRequestContext(
+                    url: resource.url, referrer: nil,
+                    userAgent: options[AVURLAssetHTTPUserAgentKey] as? String ?? AppConstants.mobileWebViewUserAgent,
+                    cookies: options[AVURLAssetHTTPCookiesKey] as? [HTTPCookie] ?? [])
+                let loader = HLSKeyResourceLoader(context: context)
+                let downloadAsset = assetTask.perform(#selector(getter: AVAssetDownloadTask.urlAsset))?
+                    .takeUnretainedValue() as? AVURLAsset
+                let restoredURL = downloadAsset?.perform(#selector(getter: AVURLAsset.url))?
+                    .takeUnretainedValue() as? URL
+                let playback = (restoredURL == sourceURL ? downloadAsset : nil)
+                    ?? AVURLAsset(url: sourceURL, options: options)
+                playback.resourceLoader.setDelegate(loader, queue: .main)
+                transfer.requestContext = context
+                transfer.keyLoader = loader
+                transfer.playbackAsset = playback
+                manager.registerPlaybackSource(id: itemID, asset: playback,
+                                               persistPosition: false, downloadAsset: downloadAsset,
+                                               resourceLease: loader)
+                self.prepareHLSCachePlayback(transfer)
+                self.observeHLSProgress(of: assetTask, transfer: transfer)
+            }
+            if manager.downloads.first(where: { $0.id == itemID })?.status == .inProgress,
+               task.state == .suspended {
+                task.resume()
             }
         }
+        let runningIDs = activeIDs.union(hlsTransfers.keys).union(AuthenticatedHLSDownloadService.shared.activeIDs)
+        manager.reconcileHLSDownloads(activeIDs: runningIDs)
     }
 
     func downloadYouTubeVideo(
@@ -634,6 +680,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         transferURL: URL? = nil
     ) async throws -> URL {
         let origin = originatingPageURL ?? WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL
+        let mode = VideoDownloadMode.current
         guard resource.kind == .video, resource.delivery == .hls else {
             throw StreamingMediaDownloadError.unavailable
         }
@@ -649,7 +696,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             let replacement = WebMediaResource(kind: resource.kind, url: transferURL, title: resource.title,
                 posterURL: resource.posterURL, delivery: .hls, sourcePageURL: resource.sourcePageURL)
             return try await AuthenticatedHLSDownloadService.shared.download(resource: replacement, preferredName: filename,
-                pageURL: pageURL, webView: webView, sourceURL: resource.url, originatingPageURL: origin)
+                pageURL: pageURL, webView: webView, sourceURL: resource.url, originatingPageURL: origin, mode: mode)
         }
         let options = await WebResourceMediaService.networkAssetOptions(for: resource, webView: webView)
         let scopedUserAgent = options[AVURLAssetHTTPUserAgentKey] as? String
@@ -657,7 +704,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         if prefersSegments || (options[AVURLAssetHTTPCookiesKey] as? [HTTPCookie])?.isEmpty == false
             || scopedUserAgent.map({ $0 != AppConstants.mobileWebViewUserAgent }) == true {
             return try await AuthenticatedHLSDownloadService.shared.download(resource: resource, preferredName: filename,
-                pageURL: pageURL, webView: webView, originatingPageURL: origin)
+                pageURL: pageURL, webView: webView, originatingPageURL: origin, mode: mode)
         }
         guard manager.activeDownload(for: resource.url) == nil else {
             throw StreamingMediaDownloadError.alreadyInProgress
@@ -693,8 +740,9 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             throw error
         }
 
+        let session = mode == .standard ? hlsSession : discretionaryHLSSession
         return try await withCheckedThrowingContinuation { continuation in
-            guard let task = hlsSession.makeAssetDownloadTask(asset: asset,
+            guard let task = session.makeAssetDownloadTask(asset: asset,
                 assetTitle: resource.title.isEmpty ? filename : resource.title,
                 assetArtworkData: nil, options: nil) else {
                 manager.markFailed(id: item.id, error: StreamingMediaDownloadError.unavailable)
@@ -708,20 +756,20 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             // can reuse the completed segments of the same variant.
             manager.registerPlaybackSource(id: item.id, asset: asset, pageURL: pageURL,
                                            webView: webView, downloadAsset: asset, resourceLease: keyLoader)
-            hlsTransfers[task.taskIdentifier] = HLSTransfer(
+            let transfer = HLSTransfer(
                 itemID: item.id,
                 sourceURL: resource.url,
                 destinationURL: destinationURL,
                 stagingDirectoryURL: stagingDirectory,
                 continuation: continuation,
+                mode: mode,
                 requestContext: requestContext
             )
-            hlsTransfers[task.taskIdentifier]?.keyLoader = keyLoader
-            hlsTransfers[task.taskIdentifier]?.playbackAsset = asset
-            if let transfer = hlsTransfers[task.taskIdentifier] {
-                prepareHLSCachePlayback(transfer)
-                observeHLSProgress(of: task, transfer: transfer)
-            }
+            transfer.keyLoader = keyLoader
+            transfer.playbackAsset = asset
+            hlsTransfers[item.id] = transfer
+            prepareHLSCachePlayback(transfer)
+            observeHLSProgress(of: task, transfer: transfer)
             if initialStatus == .inProgress { task.resume() }
         }
     }
@@ -748,7 +796,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
 
     func pause(itemID: UUID) {
         if AuthenticatedHLSDownloadService.shared.owns(itemID) { AuthenticatedHLSDownloadService.shared.pause(itemID); return }
-        guard hlsTransfers.values.first(where: { $0.itemID == itemID })?.finalizationTask == nil else { return }
+        guard hlsTransfers[itemID]?.finalizationTask == nil else { return }
         if let identifier = identifiersByItemID[itemID],
            let transfer = transfers[identifier] {
             guard !transfer.isCanceled, !transfer.isPaused, !transfer.isFinalizing else { return }
@@ -761,14 +809,10 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             return
         }
         DownloadManagerService.shared.markPaused(id: itemID)
-        hlsSession.getAllTasks { tasks in
-            guard let task = tasks.first(where: { $0.taskDescription == itemID.uuidString }) else { return }
-            Task { @MainActor in
-                guard DownloadManagerService.shared.downloads.first(where: { $0.id == itemID })?.status == .paused else {
-                    return
-                }
-                task.suspend()
-            }
+        Task {
+            guard let task = await nativeHLSTask(for: itemID),
+                  DownloadManagerService.shared.downloads.first(where: { $0.id == itemID })?.status == .paused else { return }
+            task.suspend()
         }
     }
 
@@ -793,14 +837,10 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         guard DownloadManagerService.shared.downloads.first(where: { $0.id == itemID })?.status == .inProgress else {
             return
         }
-        hlsSession.getAllTasks { tasks in
-            guard let task = tasks.first(where: { $0.taskDescription == itemID.uuidString }) else { return }
-            Task { @MainActor in
-                guard DownloadManagerService.shared.downloads.first(where: { $0.id == itemID })?.status == .inProgress else {
-                    return
-                }
-                task.resume()
-            }
+        Task {
+            guard let task = await nativeHLSTask(for: itemID),
+                  DownloadManagerService.shared.downloads.first(where: { $0.id == itemID })?.status == .inProgress else { return }
+            task.resume()
         }
     }
 
@@ -836,7 +876,8 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
     }
 
     private func publishHLSProgress(_ fraction: Double, for task: AVAssetDownloadTask) {
-        guard let transfer = hlsTransfers[task.taskIdentifier], !transfer.isCanceled, transfer.finalizationTask == nil else { return }
+        guard let id = task.taskDescription.flatMap(UUID.init(uuidString:)),
+              let transfer = hlsTransfers[id], !transfer.isCanceled, transfer.finalizationTask == nil else { return }
         if fraction.isFinite { transfer.loadedFraction = max(transfer.loadedFraction, min(fraction, 1)) }
         let received = task.countOfBytesReceived
         if received > 0 { transfer.receivedBytes = max(transfer.receivedBytes ?? 0, received) }
@@ -848,12 +889,11 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         guard received <= 0, transfer.byteSampleTask == nil,
               now - transfer.byteSampleTime >= 1, let location = transfer.downloadedAssetURL else { return }
         transfer.byteSampleTime = now
-        let taskID = task.taskIdentifier
         transfer.byteSampleTask = Task { @MainActor [weak self] in
             defer { transfer.byteSampleTask = nil }
             let work = Task.detached(priority: .utility) { FileStorageSize.bytes(at: location) }
             let bytes = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-            guard !Task.isCancelled, self?.hlsTransfers[taskID] === transfer,
+            guard !Task.isCancelled, self?.hlsTransfers[id] === transfer,
                   !transfer.isCanceled, let bytes else { return }
             transfer.receivedBytes = max(transfer.receivedBytes ?? 0, bytes)
             DownloadManagerService.shared.updateHLSProgress(id: transfer.itemID,
@@ -866,7 +906,8 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         assetDownloadTask: AVAssetDownloadTask,
         willDownloadTo location: URL
     ) {
-        hlsTransfers[assetDownloadTask.taskIdentifier]?.downloadedAssetURL = location
+        let mode: VideoDownloadMode = session.configuration.isDiscretionary ? .backgroundURLSession : .standard
+        restoreNativeHLSTransfer(for: assetDownloadTask, mode: mode)?.downloadedAssetURL = location
     }
 
     func urlSession(
@@ -874,7 +915,8 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         assetDownloadTask: AVAssetDownloadTask,
         didFinishDownloadingTo location: URL
     ) {
-        guard let transfer = hlsTransfers[assetDownloadTask.taskIdentifier] else { return }
+        let mode: VideoDownloadMode = session.configuration.isDiscretionary ? .backgroundURLSession : .standard
+        guard let transfer = restoreNativeHLSTransfer(for: assetDownloadTask, mode: mode) else { return }
         // AVAssetDownloadURLSession owns this package. Moving it breaks offline playback.
         transfer.downloadedAssetURL = location
     }
@@ -884,7 +926,10 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         task: URLSessionTask,
         didCompleteWithError error: Error?
     ) {
-        guard let transfer = hlsTransfers[task.taskIdentifier], transfer.finalizationTask == nil else { return }
+        let mode: VideoDownloadMode = session.configuration.isDiscretionary ? .backgroundURLSession : .standard
+        guard task is AVAssetDownloadTask,
+              let transfer = restoreNativeHLSTransfer(for: task, mode: mode),
+              transfer.finalizationTask == nil else { return }
         let playbackAsset = transfer.playbackAsset
         // The system HLS Live Activity can cancel a download directly.
         // Treat that action as cancellation before considering a fallback.
@@ -903,7 +948,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
                 if let package = transfer.downloadedAssetURL { removeHLSCache(at: package, playbackAsset: playbackAsset) }
                 cleanupHLSTransfer(transfer)
                 AuthenticatedHLSDownloadService.shared.adopt(id: transfer.itemID, context: context,
-                    preferredName: transfer.destinationURL.lastPathComponent, continuation: continuation)
+                    preferredName: transfer.destinationURL.lastPathComponent, mode: transfer.mode, continuation: continuation)
                 return
             }
             DownloadManagerService.shared.markFailed(id: transfer.itemID, error: error)
@@ -955,7 +1000,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
                 if completedURL != transfer.destinationURL {
                     try? FileManager.default.removeItem(at: transfer.destinationURL)
                 }
-                let deferMP4 = OfflineVideoConversionService.supports(completedURL)
+                let deferMP4 = transfer.mode == .standard && OfflineVideoConversionService.supports(completedURL)
                     && (transfer.deferMP4 || UIApplication.shared.applicationState != .active)
                 manager.markFinished(id: transfer.itemID, savedURL: completedURL, savedBytes: bytes, deferMP4: deferMP4)
                 if deferMP4 { OfflineVideoExportQueue.shared.resumeDeferredDownloads() }
@@ -981,15 +1026,23 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        finishedHLSEvents = true
+        guard let identifier = session.configuration.identifier else { return }
+        didFinishHLSBackgroundEvents(identifier: identifier)
+    }
+
+    func didFinishHLSBackgroundEvents(identifier: String) {
+        finishedHLSEvents.insert(identifier)
         finishHLSEventsIfPossible()
     }
 
     private func finishHLSEventsIfPossible() {
-        guard finishedHLSEvents, !hasPendingHLSFinalization, let handler = backgroundEventsCompletionHandler else { return }
-        finishedHLSEvents = false
-        backgroundEventsCompletionHandler = nil
-        handler()
+        for identifier in finishedHLSEvents {
+            let mode: VideoDownloadMode = identifier == Self.discretionaryHLSSessionIdentifier ? .backgroundURLSession : .standard
+            guard !hlsTransfers.values.contains(where: { $0.mode == mode && $0.finalizationTask != nil }),
+                  let handler = hlsBackgroundCompletionHandlers.removeValue(forKey: identifier) else { continue }
+            finishedHLSEvents.remove(identifier)
+            handler()
+        }
     }
 
     nonisolated func userContentController(
@@ -1340,21 +1393,19 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
     }
 
     private func cancelHLSTransfer(itemID: UUID) {
-        if let transfer = hlsTransfers.values.first(where: { $0.itemID == itemID }) {
+        if let transfer = hlsTransfers[itemID] {
             guard !transfer.isCanceled else { return }
             transfer.isCanceled = true
             transfer.finalizationTask?.cancel()
         }
         DownloadManagerService.shared.markCanceled(id: itemID)
-        hlsSession.getAllTasks { tasks in
-            tasks.first(where: { $0.taskDescription == itemID.uuidString })?.cancel()
-        }
+        Task { await nativeHLSTask(for: itemID)?.cancel() }
     }
 
     private func cleanupHLSTransfer(_ transfer: HLSTransfer) {
         transfer.progressObservation?.invalidate(); transfer.progressObservation = nil
         transfer.byteSampleTask?.cancel(); transfer.byteSampleTask = nil
-        if let key = hlsTransfers.first(where: { $0.value === transfer })?.key { hlsTransfers.removeValue(forKey: key) }
+        hlsTransfers.removeValue(forKey: transfer.itemID)
         transfer.finalizationTask = nil
         endHLSFinalizationAssertion(transfer)
         try? FileManager.default.removeItem(at: transfer.stagingDirectoryURL)
@@ -1427,7 +1478,8 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
 
     private func finalizeHLSAsset(at packageURL: URL, transfer: HLSTransfer) async throws -> URL {
         transfer.deferMP4 = UIApplication.shared.applicationState != .active
-        if UIApplication.shared.applicationState == .active {
+        let exportsAutomatically = transfer.mode == .standard
+        if exportsAutomatically, UIApplication.shared.applicationState == .active {
             do {
                 try await exportHLSAsset(at: packageURL, destinationURL: transfer.destinationURL)
                 return transfer.destinationURL
@@ -1455,7 +1507,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         let reference = transfer.stagingDirectoryURL.appendingPathComponent("Cached.soulohls")
         try OfflineHLSReference.write(packageURL: packageURL, sourceURL: transfer.sourceURL,
                                       encryption: encryption, to: reference)
-        if encryption == nil, UIApplication.shared.applicationState == .active {
+        if encryption == nil, exportsAutomatically, UIApplication.shared.applicationState == .active {
             do {
                 try await Self.convertCachedHLS(reference: reference, to: transfer.destinationURL)
                 return transfer.destinationURL
@@ -1471,7 +1523,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             return destination
         }
         try Task.checkCancellation()
-        if encryption != nil, UIApplication.shared.applicationState == .active {
+        if encryption != nil, exportsAutomatically, UIApplication.shared.applicationState == .active {
             do {
                 try await Self.convertCachedHLS(reference: reference, to: transfer.destinationURL)
                 return transfer.destinationURL

@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Usap ke bawah dari atas";
 "fullscreen_exit_hint_top" = "Ketuk untuk menu, usap ke bawah untuk keluar";
 "web_translate_google_images_hint" = "Teks pada gambar di halaman web diterjemahkan dengan Apple.";
+
+"extract_screen_text" = "Ekstrak teks dari layar";
+"context_image_text" = "Teks gambar";
+"context_screen_text" = "Teks layar";
+"context_open_background" = "Buka di latar belakang";
+"context_show_previews" = "Pratinjau saat ditekan lama";
+"download_settings_title" = "Pengaturan Unduhan";
+"download_mode_standard" = "Standar";
+"download_mode_urlsession_hint" = "URLSession mengunduh video HLS yang kompatibel di latar belakang dan mungkin mulai lebih lambat. Beberapa situs mengharuskan Soulo tetap terbuka. Video disimpan sebagai HLS.";

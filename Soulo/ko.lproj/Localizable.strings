@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "위에서 아래로 쓸어내리기";
 "fullscreen_exit_hint_top" = "탭하여 메뉴 열기, 아래로 쓸어내려 종료";
 "web_translate_google_images_hint" = "웹페이지 이미지 속 텍스트는 Apple로 번역합니다.";
+
+"extract_screen_text" = "화면에서 텍스트 추출";
+"context_image_text" = "이미지 텍스트";
+"context_screen_text" = "화면 텍스트";
+"context_open_background" = "백그라운드에서 열기";
+"context_show_previews" = "길게 눌러 미리보기";
+"download_settings_title" = "다운로드 설정";
+"download_mode_standard" = "표준";
+"download_mode_urlsession_hint" = "URLSession은 호환되는 HLS 동영상을 백그라운드에서 다운로드하며 시작이 늦어질 수 있습니다. 일부 사이트는 Soulo를 열어 두어야 합니다. 동영상은 HLS로 저장됩니다.";

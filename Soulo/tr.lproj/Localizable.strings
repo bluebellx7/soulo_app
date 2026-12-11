@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Üstten aşağı kaydır";
 "fullscreen_exit_hint_top" = "Menü için dokun, çıkmak için aşağı kaydır";
 "web_translate_google_images_hint" = "Web sayfası görsellerindeki metin Apple ile çevrilir.";
+
+"extract_screen_text" = "Ekrandaki metni çıkar";
+"context_image_text" = "Görsel metni";
+"context_screen_text" = "Ekran metni";
+"context_open_background" = "Arka planda aç";
+"context_show_previews" = "Basılı tutarak önizleme";
+"download_settings_title" = "İndirme Ayarları";
+"download_mode_standard" = "Standart";
+"download_mode_urlsession_hint" = "URLSession uyumlu HLS videolarını arka planda indirir ve daha sonra başlayabilir. Bazı siteler Soulo’nun açık kalmasını gerektirir. Videolar HLS olarak kaydedilir.";

@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "ปัดลงจากด้านบน";
 "fullscreen_exit_hint_top" = "แตะเพื่อเปิดเมนู ปัดลงเพื่อออก";
 "web_translate_google_images_hint" = "ข้อความในภาพบนหน้าเว็บแปลด้วย Apple";
+
+"extract_screen_text" = "แยกข้อความจากหน้าจอ";
+"context_image_text" = "ข้อความในภาพ";
+"context_screen_text" = "ข้อความบนหน้าจอ";
+"context_open_background" = "เปิดเบื้องหลัง";
+"context_show_previews" = "แสดงตัวอย่างเมื่อกดค้าง";
+"download_settings_title" = "การตั้งค่าการดาวน์โหลด";
+"download_mode_standard" = "มาตรฐาน";
+"download_mode_urlsession_hint" = "URLSession ดาวน์โหลดวิดีโอ HLS ที่รองรับในเบื้องหลังและอาจเริ่มช้าลง บางเว็บไซต์ต้องเปิด Soulo ค้างไว้ วิดีโอจะบันทึกเป็น HLS";

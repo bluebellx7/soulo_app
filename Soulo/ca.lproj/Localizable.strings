@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Llisca avall des de dalt";
 "fullscreen_exit_hint_top" = "Toca per obrir el menú i llisca avall per sortir";
 "web_translate_google_images_hint" = "El text de les imatges web es tradueix amb Apple.";
+
+"extract_screen_text" = "Extreu text de la pantalla";
+"context_image_text" = "Text de la imatge";
+"context_screen_text" = "Text de la pantalla";
+"context_open_background" = "Obre en segon pla";
+"context_show_previews" = "Previsualitza amb una pulsació llarga";
+"download_settings_title" = "Configuració de descàrregues";
+"download_mode_standard" = "Estàndard";
+"download_mode_urlsession_hint" = "URLSession baixa els vídeos HLS compatibles en segon pla i pot trigar a començar. Alguns llocs requereixen tenir Soulo obert. Els vídeos es desen en format HLS.";

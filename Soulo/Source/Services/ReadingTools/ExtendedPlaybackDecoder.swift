@@ -7,6 +7,7 @@ import UIKit
     private let worker = DecoderWorker()
     private var snapshot = DecoderWorker.Snapshot()
     private var active = true
+    private var frameBuffer: CVPixelBuffer?
     private(set) var decodedFrameCount = 0
     var onFirstFrame: (() -> Void)?
     var layer: CALayer { videoLayer }
@@ -55,6 +56,7 @@ import UIKit
                 if self.videoLayer.status == .failed { self.videoLayer.flush() }
                 if self.videoLayer.isReadyForMoreMediaData {
                     self.videoLayer.enqueue(frame)
+                    self.frameBuffer = CMSampleBufferGetImageBuffer(frame)
                     self.decodedFrameCount += 1
                     if self.decodedFrameCount == 1 { self.onFirstFrame?() }
                 }
@@ -86,8 +88,14 @@ import UIKit
         worker.set(kind == .audio ? "aid" : "sid", id ?? "no")
     }
     func update() {}
+    func captureFrame() async throws -> UIImage {
+        guard let frameBuffer else { throw ReadingToolError.unsupported }
+        return try VideoFrameImage.make(from: frameBuffer, mirrored: videoLayer.affineTransform().a < 0)
+    }
+
     func stop(retaining lease: AnyObject?) {
         active = false
+        frameBuffer = nil
         snapshot = .init(state: .failed)
         videoLayer.flushAndRemoveImage()
         worker.stop(retaining: lease)

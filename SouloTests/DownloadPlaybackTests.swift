@@ -2890,8 +2890,6 @@ final class DownloadPlaybackTests: XCTestCase {
         let resource = WebMediaResource(kind: .video, url: origin.appendingPathComponent("media.m3u8"),
                                        title: "Encrypted offline download", posterURL: nil, delivery: .hls, sourcePageURL: pageURL)
         let service = StreamingMediaDownloadService.shared, manager = DownloadManagerService.shared
-        let oldCompletion = service.backgroundEventsCompletionHandler
-        defer { service.backgroundEventsCompletionHandler = oldCompletion }
         let download = Task { try await service.downloadHLS(resource: resource,
             preferredFilename: "Encrypted offline download.mp4", pageURL: pageURL, webView: WKWebView()) }
         let watchdog = Task {
@@ -2911,8 +2909,9 @@ final class DownloadPlaybackTests: XCTestCase {
         XCTAssertTrue(manager.finalizingHLSDownloadIDs.contains(item.id))
         XCTAssertEqual(item.localURL.pathExtension, "mp4", "Publish the offline reference after its key is available")
         var completions = 0
-        service.backgroundEventsCompletionHandler = { completions += 1 }
-        service.urlSessionDidFinishEvents(forBackgroundURLSession: URLSession.shared)
+        let identifier = StreamingMediaDownloadService.hlsSessionIdentifier
+        service.handleHLSBackgroundEvents(identifier: identifier) { completions += 1 }
+        service.didFinishHLSBackgroundEvents(identifier: identifier)
         XCTAssertEqual(completions, 0, "System completion must wait until saved video is ready")
         service.pause(itemID: item.id)
         XCTAssertEqual(manager.downloads.first(where: { $0.id == item.id })?.status, .inProgress,
@@ -3264,6 +3263,73 @@ final class DownloadPlaybackTests: XCTestCase {
 
     func testNativeBackgroundHLSPlaysFromDownloadedSegmentsAndCompletes() async throws {
         try await checkConcurrentHLS(authenticated: false, userAgent: AppConstants.mobileWebViewUserAgent)
+    }
+
+    func testURLSessionModeRetainsAuthenticatedHLSForOfflinePlayback() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let server = try DownloadPlaybackHTTPFixture(files: fixture.files)
+        let origin = try await server.start()
+        defer { server.stop() }
+        let url = origin.appendingPathComponent("media.m3u8")
+        let resource = WebMediaResource(kind: .video, url: url, title: "URLSession HLS",
+                                        posterURL: nil, delivery: .hls)
+        let manager = DownloadManagerService.shared
+        defer {
+            if let item = manager.downloads.first(where: { $0.sourceURLString == url.absoluteString }) {
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        let file = try await AuthenticatedHLSDownloadService.shared.download(resource: resource,
+            preferredName: "URLSession HLS.mp4", pageURL: nil, webView: WKWebView(), mode: .backgroundURLSession)
+        let item = try XCTUnwrap(manager.downloads.first { $0.sourceURLString == url.absoluteString })
+        XCTAssertEqual(file.pathExtension, "hls")
+        XCTAssertEqual(item.localPath, file.path)
+        XCTAssertEqual(item.status, .finished)
+        XCTAssertNil(item.pendingForegroundMP4)
+        XCTAssertFalse(manager.foregroundRequiredDownloadIDs.contains(item.id))
+        let playlist = try LocalHLSMedia.playlistURL(for: file)
+        XCTAssertTrue(try String(contentsOf: playlist, encoding: .utf8).hasPrefix("#EXTM3U"))
+    }
+
+    func testURLSessionModeCanCancelANativeHLSDownloadWhileQueued() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let server = try DownloadPlaybackHTTPFixture(files: fixture.files, heldPaths: Set(fixture.files.keys.filter { $0.hasSuffix(".ts") }))
+        let origin = try await server.start()
+        defer { server.stop() }
+        let url = origin.appendingPathComponent("media.m3u8")
+        let resource = WebMediaResource(kind: .video, url: url, title: "Queued HLS",
+                                        posterURL: nil, delivery: .hls)
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: VideoDownloadMode.preferenceKey)
+        defaults.set(VideoDownloadMode.backgroundURLSession.rawValue, forKey: VideoDownloadMode.preferenceKey)
+        let service = StreamingMediaDownloadService.shared
+        let manager = DownloadManagerService.shared
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.customUserAgent = AppConstants.mobileWebViewUserAgent
+        let job = Task { try await service.downloadHLS(resource: resource,
+            preferredFilename: "Queued HLS.mp4", pageURL: nil, webView: web) }
+        defer {
+            defaults.set(previous, forKey: VideoDownloadMode.preferenceKey)
+            job.cancel()
+            if let item = manager.downloads.first(where: { $0.sourceURLString == url.absoluteString }) {
+                if item.status == .inProgress { service.cancel(itemID: item.id) }
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        try await waitFor("The native HLS request should be registered") {
+            guard let item = manager.activeDownload(for: url) else { return false }
+            return manager.playbackSource(for: item.id) != nil
+        }
+        let item = try XCTUnwrap(manager.activeDownload(for: url))
+        XCTAssertFalse(AuthenticatedHLSDownloadService.shared.owns(item.id))
+        XCTAssertFalse(service.nativeHLSLiveActivityIDs.contains(item.id))
+        defaults.set(VideoDownloadMode.standard.rawValue, forKey: VideoDownloadMode.preferenceKey)
+        service.cancel(itemID: item.id)
+        XCTAssertEqual(manager.downloads.first(where: { $0.id == item.id })?.status, .canceled)
     }
 
     func testLivePBKanStartsPlaybackDuringDownload() async throws {

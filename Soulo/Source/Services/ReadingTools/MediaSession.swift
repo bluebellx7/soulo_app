@@ -757,16 +757,21 @@ final class MediaSession: ObservableObject {
         clearTemporaryRateFeedback()
         updateNowPlaying(); return true
     }
-    func captureFrame() async throws -> UIImage {
+    func captureFrame(from output: AVPlayerItemVideoOutput? = nil) async throws -> UIImage {
         guard let item = player.currentItem, hasVideo else { throw ReadingToolError.unsupported }
         let token = generation
         let mirror = mirrored
+        let time = player.currentTime()
+        if let buffer = output?.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
+            let frame = try await VideoFrameImage.make(from: buffer, item: item, mirrored: mirror)
+            guard token == generation else { throw CancellationError() }
+            return frame
+        }
         let generator = AVAssetImageGenerator(asset: item.asset)
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         generator.maximumSize = CGSize(width: 3840, height: 3840)
-        let time = player.currentTime()
         let result = try await withTaskCancellationHandler {
             try await generator.image(at: time)
         } onCancel: { generator.cancelAllCGImageGeneration() }

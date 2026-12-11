@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "ऊपर से नीचे स्वाइप करें";
 "fullscreen_exit_hint_top" = "मेनू के लिए टैप करें, बाहर निकलने के लिए नीचे स्वाइप करें";
 "web_translate_google_images_hint" = "वेबपेज की इमेज के टेक्स्ट का अनुवाद Apple से होता है।";
+
+"extract_screen_text" = "स्क्रीन से टेक्स्ट निकालें";
+"context_image_text" = "चित्र का टेक्स्ट";
+"context_screen_text" = "स्क्रीन का टेक्स्ट";
+"context_open_background" = "बैकग्राउंड में खोलें";
+"context_show_previews" = "देर तक दबाकर पूर्वावलोकन";
+"download_settings_title" = "डाउनलोड सेटिंग";
+"download_mode_standard" = "मानक";
+"download_mode_urlsession_hint" = "URLSession संगत HLS वीडियो बैकग्राउंड में डाउनलोड करता है और शुरू होने में देरी हो सकती है। कुछ साइटों के लिए Soulo खुला रखना पड़ता है। वीडियो HLS में सेव होते हैं।";

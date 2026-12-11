@@ -257,7 +257,7 @@ struct SettingsView: View {
             case .toolbar: aliases = ["toolbar_customize", "toolbar_more_panel", "home_toolbar_browser_tools"]
             case .feedbackPreferences: aliases = ["gesture_haptics", "gesture_sound"]
             case .homeDisplay: aliases = ["home_screen", "home_display_settings", "edit_title", "edit_subtitle", "show_bookmarks_home", "show_recent_searches_home", "live_activity"]
-            case .browsingDisplay: aliases = ["browsing_display_settings_legacy", "screen_keep_awake", "browsing_startup_tabs", "browser_link_opening", "popup_open_current_tab", "tab_open_new", "browsing_interface", "browsing_web_display", "restore_last_page_on_launch", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll"]
+            case .browsingDisplay: aliases = ["browsing_display_settings_legacy", "screen_keep_awake", "browsing_startup_tabs", "browser_link_opening", "context_show_previews", "popup_open_current_tab", "tab_open_new", "browsing_interface", "browsing_web_display", "restore_last_page_on_launch", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll"]
             case .backups: aliases = ["settings_backups", "icloud_settings_sync", "icloud_bookmark_sync", "manual_settings_backups"]
             case .quickActions: aliases = ["quick_actions_title", "quick_actions_explanation"]
             case .telegram: aliases = ["feedback_telegram", "feedback_qq_group"]
@@ -693,6 +693,7 @@ struct BrowsingDisplaySettingsView: View {
     private let neutralIconColor = Color(uiColor: .secondaryLabel)
     @AppStorage(BrowserInitialPreferences.restoreLastPageKey) private var restoreLastPage = false
     @AppStorage(BrowserLinkOpeningMode.preferenceKey) private var linkOpeningMode = BrowserLinkOpeningMode.defaultMode
+    @AppStorage(WebContextPreviewPreference.key) private var showsLongPressPreviews = WebContextPreviewPreference.defaultValue
     @AppStorage(FullscreenHandleEdge.preferenceKey) private var fullscreenHandleEdge: FullscreenHandleEdge = .bottom
 
     var body: some View {
@@ -722,9 +723,13 @@ struct BrowsingDisplaySettingsView: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("settings.browsingDisplay.linkOpening")
-
             } header: { Text(ToolText.text("browsing_startup_tabs")) }
             Section {
+                Toggle(isOn: $showsLongPressPreviews) {
+                    SettingsNavigationLabel(icon: "eye", color: neutralIconColor, title: AppLocalization.string("context_show_previews"))
+                }
+                .accessibilityIdentifier("settings.browsingDisplay.longPressPreviews")
+
                 Picker(selection: $fullscreenHandleEdge) {
                     ForEach(FullscreenHandleEdge.allCases, id: \.self) { edge in
                         Text(LanguageManager.shared.localizedString(edge.titleKey)).tag(edge)

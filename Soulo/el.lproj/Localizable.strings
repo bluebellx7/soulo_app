@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Σύρετε προς τα κάτω από πάνω";
 "fullscreen_exit_hint_top" = "Πατήστε για μενού, σύρετε προς τα κάτω για έξοδο";
 "web_translate_google_images_hint" = "Το κείμενο στις εικόνες ιστοσελίδων μεταφράζεται με την Apple.";
+
+"extract_screen_text" = "Εξαγωγή κειμένου από την οθόνη";
+"context_image_text" = "Κείμενο εικόνας";
+"context_screen_text" = "Κείμενο οθόνης";
+"context_open_background" = "Άνοιγμα στο παρασκήνιο";
+"context_show_previews" = "Προεπισκόπηση με παρατεταμένο πάτημα";
+"download_settings_title" = "Ρυθμίσεις λήψεων";
+"download_mode_standard" = "Τυπική λήψη";
+"download_mode_urlsession_hint" = "Το URLSession κατεβάζει συμβατά βίντεο HLS στο παρασκήνιο και μπορεί να ξεκινήσει αργότερα. Ορισμένοι ιστότοποι απαιτούν να παραμένει ανοιχτό το Soulo. Τα βίντεο αποθηκεύονται ως HLS.";

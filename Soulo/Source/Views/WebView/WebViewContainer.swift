@@ -856,6 +856,8 @@ struct WebViewContainer: View {
     @State private var pdfResult: WebPagePDFResult?
     @State private var captureError: String?
     @State private var archiveNotice: String?
+    @State private var contextImageSaveNotice: String?
+    @State private var contextImageSaveError: String?
     @State private var showTranslationSheet = false
     @AppStorage(WebTranslationPreferences.regionShortcutKey) private var showsRegionTranslationShortcut = false
     @AppStorage(WebTranslationPreferences.appleTargetKey) private var appleTranslationTargetID = ""
@@ -1669,9 +1671,9 @@ struct WebViewContainer: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showResourceInspector) {
+        .fullScreenCover(isPresented: $showResourceInspector, onDismiss: { webViewModel.showContextImages = false }) {
             NavigationStack {
-                WebResourceInspectorView(webViewModel: webViewModel)
+                WebResourceInspectorView(webViewModel: webViewModel, preferImages: webViewModel.showContextImages)
             }
         }
         .fullScreenCover(item: $webViewModel.webVideoPlayback, onDismiss: {
@@ -1705,12 +1707,20 @@ struct WebViewContainer: View {
         .onCompatibleChange(of: webViewModel.showMediaDownloads) { _, show in
             if show { showResourceInspector = true; webViewModel.showMediaDownloads = false }
         }
+        .onCompatibleChange(of: webViewModel.showContextImages) { _, show in
+            if show { showResourceInspector = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .webContextFind)) { notification in
+            guard isActiveTab, notification.object as AnyObject? === webViewModel else { return }
+            if let tabManager { tabManager.startFindInPage() }
+            else { webViewModel.webView?.findInteraction?.presentFindNavigator(showingReplace: false) }
+        }
         .modifier(ImageTextRecognitionPresentationModifier(
             webViewModel: webViewModel,
             isActiveTab: isActiveTab,
             result: $imageTextResult,
             errorMessage: $imageTextError,
-            onSearch: { onAddressSearch?($0, nil) }
+            onSearch: { onAddressSearch?($0, $1) }
         ))
         .modifier(
             WebToolsPresentationModifier(
@@ -1732,6 +1742,23 @@ struct WebViewContainer: View {
             )
         )
         .statusNotice($archiveNotice)
+        .statusNotice($contextImageSaveNotice, identifier: "browser.contextImage.saved")
+        .onReceive(NotificationCenter.default.publisher(for: .webContextImageSaveCompleted)) { notification in
+            guard isActiveTab, notification.object as AnyObject? === webViewModel else { return }
+            if let error = notification.userInfo?["error"] as? String {
+                contextImageSaveNotice = nil
+                contextImageSaveError = error
+            } else {
+                contextImageSaveNotice = AppLocalization.string("resource_saved_to_photos")
+            }
+        }
+        .alert(AppLocalization.string("save_failed"),
+               isPresented: Binding(get: { contextImageSaveError != nil },
+                                    set: { if !$0 { contextImageSaveError = nil } })) {
+            Button(AppLocalization.string("done"), role: .cancel) { contextImageSaveError = nil }
+        } message: {
+            Text(contextImageSaveError ?? "")
+        }
         .onReceive(NotificationCenter.default.publisher(for: .browserExtensionInstallCandidate)) { notification in
             guard isActiveTab,
                   packageInstallPresentation == nil,

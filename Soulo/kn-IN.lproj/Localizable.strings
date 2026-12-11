@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "ಮೇಲಿನಿಂದ ಕೆಳಕ್ಕೆ ಸ್ವೈಪ್ ಮಾಡಿ";
 "fullscreen_exit_hint_top" = "ಮೆನುಗಾಗಿ ಟ್ಯಾಪ್ ಮಾಡಿ, ನಿರ್ಗಮಿಸಲು ಕೆಳಕ್ಕೆ ಸ್ವೈಪ್ ಮಾಡಿ";
 "web_translate_google_images_hint" = "ವೆಬ್‌ಪುಟದ ಚಿತ್ರಗಳ ಪಠ್ಯವನ್ನು Apple ಮೂಲಕ ಅನುವಾದಿಸಲಾಗುತ್ತದೆ.";
+
+"extract_screen_text" = "ಪರದೆಯಿಂದ ಪಠ್ಯವನ್ನು ಹೊರತೆಗೆಯಿರಿ";
+"context_image_text" = "ಚಿತ್ರದ ಪಠ್ಯ";
+"context_screen_text" = "ಪರದೆಯ ಪಠ್ಯ";
+"context_open_background" = "ಹಿನ್ನೆಲೆಯಲ್ಲಿ ತೆರೆಯಿರಿ";
+"context_show_previews" = "ದೀರ್ಘ ಒತ್ತುವಿಕೆಯ ಮುನ್ನೋಟ";
+"download_settings_title" = "ಡೌನ್‌ಲೋಡ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳು";
+"download_mode_standard" = "ಪ್ರಮಾಣಿತ";
+"download_mode_urlsession_hint" = "URLSession ಹೊಂದಾಣಿಕೆಯ HLS ವೀಡಿಯೊಗಳನ್ನು ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡುತ್ತದೆ ಮತ್ತು ತಡವಾಗಿ ಪ್ರಾರಂಭವಾಗಬಹುದು. ಕೆಲವು ಸೈಟ್‌ಗಳಿಗೆ Soulo ತೆರೆದಿರಬೇಕು. ವೀಡಿಯೊಗಳನ್ನು HLS ರೂಪದಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ.";

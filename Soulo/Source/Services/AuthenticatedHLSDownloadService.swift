@@ -43,6 +43,7 @@ final class AuthenticatedHLSDownloadService {
         var context: VideoPlaybackRequestContext
         let directory: URL
         let preferredName: String
+        let mode: VideoDownloadMode
         let continuation: CheckedContinuation<URL, Error>
         var operation: Task<Void, Never>?
         var paused = false
@@ -55,10 +56,10 @@ final class AuthenticatedHLSDownloadService {
         var assertion: UIBackgroundTaskIdentifier = .invalid
         var resumeOnActivation = false
         var triedAlternateLine = false
-        init(id: UUID, context: VideoPlaybackRequestContext, directory: URL, preferredName: String,
+        init(id: UUID, context: VideoPlaybackRequestContext, directory: URL, preferredName: String, mode: VideoDownloadMode,
              continuation: CheckedContinuation<URL, Error>) {
             self.id = id; self.context = context; self.directory = directory
-            self.preferredName = preferredName; self.continuation = continuation
+            self.preferredName = preferredName; self.mode = mode; self.continuation = continuation
         }
     }
     private var jobs: [UUID: Job] = [:]
@@ -90,7 +91,8 @@ final class AuthenticatedHLSDownloadService {
     }
     func owns(_ id: UUID) -> Bool { jobs[id] != nil }
     func download(resource: WebMediaResource, preferredName: String, pageURL: URL?, webView: WKWebView,
-                  sourceURL: URL? = nil, originatingPageURL: URL? = nil) async throws -> URL {
+                  sourceURL: URL? = nil, originatingPageURL: URL? = nil,
+                  mode: VideoDownloadMode = .standard) async throws -> URL {
         let manager = DownloadManagerService.shared
         let sourceURL = sourceURL ?? resource.url
         let origin = originatingPageURL ?? WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL
@@ -104,7 +106,7 @@ final class AuthenticatedHLSDownloadService {
         let options = await WebResourceMediaService.networkAssetOptions(for: resource, webView: webView)
         registerPlayback(id: item.id, context: context, options: options, pageURL: pageURL, webView: webView)
         return try await withCheckedThrowingContinuation { continuation in
-            adopt(id: item.id, context: context, preferredName: preferredName, continuation: continuation)
+            adopt(id: item.id, context: context, preferredName: preferredName, mode: mode, continuation: continuation)
         }
     }
 
@@ -116,9 +118,13 @@ final class AuthenticatedHLSDownloadService {
         DownloadManagerService.shared.registerPlaybackSource(id: id, asset: playback,
             pageURL: pageURL, webView: webView, downloadAsset: descriptor, resourceLease: loader)
     }
-    func adopt(id: UUID, context: VideoPlaybackRequestContext, preferredName: String, continuation: CheckedContinuation<URL, Error>) {
+    func adopt(id: UUID, context: VideoPlaybackRequestContext, preferredName: String, mode: VideoDownloadMode,
+               continuation: CheckedContinuation<URL, Error>) {
         let job = Job(id: id, context: context, directory: root.appendingPathComponent(id.uuidString + ".hls", isDirectory: true),
-            preferredName: preferredName, continuation: continuation)
+            preferredName: preferredName, mode: mode, continuation: continuation)
+        if mode == .backgroundURLSession {
+            DownloadManagerService.shared.setForegroundRequired(true, for: id)
+        }
         jobs[id] = job; start(job)
     }
     func pause(_ id: UUID) {
@@ -145,7 +151,7 @@ final class AuthenticatedHLSDownloadService {
                 Task { @MainActor in
                     guard let self, self.jobs[job.id] === job else { return }
                     self.endAssertion(job)
-                    if !MediaExportBackgroundService.shared.isRunning {
+                    if job.mode == .backgroundURLSession || !MediaExportBackgroundService.shared.isRunning {
                         self.pause(job.id); job.resumeOnActivation = true
                     }
                 }
@@ -157,7 +163,11 @@ final class AuthenticatedHLSDownloadService {
         job.operation = Task { [weak self] in
             guard let self else { return }
             do {
-                try await MediaExportBackgroundService.shared.perform(progress: job.progress, work: .hlsDownload(job.id)) {
+                if job.mode == .standard {
+                    try await MediaExportBackgroundService.shared.perform(progress: job.progress, work: .hlsDownload(job.id)) {
+                        try await self.run(job)
+                    }
+                } else {
                     try await self.run(job)
                 }
             } catch {
@@ -298,7 +308,7 @@ final class AuthenticatedHLSDownloadService {
         var deferMP4 = false
         // The completed HLS is usable as soon as it is committed. A conversion
         // started by a background wakeup may outlive the available runtime.
-        if plan.convertible, UIApplication.shared.applicationState == .active {
+        if plan.convertible, job.mode == .standard, UIApplication.shared.applicationState == .active {
             let index = job.directory.appendingPathComponent("index.m3u8")
             if let primary = plan.playlists[plan.primaryMedia] { try primary.write(to: index, options: .atomic) }
             do { result = try await OfflineVideoConversionService.exportMP4(from: job.directory, into: DownloadManagerService.downloadsDirectory,
@@ -315,7 +325,7 @@ final class AuthenticatedHLSDownloadService {
                 result = try await commitBundle(job)
             }
         } else {
-            deferMP4 = plan.convertible
+            deferMP4 = plan.convertible && job.mode == .standard
             result = try await commitBundle(job)
         }
         let bytes = await Task.detached(priority: .utility, operation: { FileStorageSize.bytes(at: result) }).value
@@ -325,6 +335,7 @@ final class AuthenticatedHLSDownloadService {
         }
         job.progress.completedUnitCount = 1000
         job.progress.cancellationHandler = nil
+        manager.setForegroundRequired(false, for: job.id)
         manager.markFinished(id: job.id, savedURL: result, savedBytes: bytes, deferMP4: deferMP4)
         if deferMP4 { OfflineVideoExportQueue.shared.resumeDeferredDownloads() }
         endAssertion(job)
@@ -336,6 +347,7 @@ final class AuthenticatedHLSDownloadService {
         guard jobs.removeValue(forKey: job.id) != nil else { return }
         endAssertion(job)
         let manager = DownloadManagerService.shared
+        manager.setForegroundRequired(false, for: job.id)
         if job.canceled { manager.markCanceled(id: job.id) }
         else { manager.markFailed(id: job.id, error: error) }
         job.continuation.resume(throwing: error)

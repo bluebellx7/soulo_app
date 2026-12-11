@@ -576,6 +576,84 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertTrue(file.isHittable)
     }
 
+    func testExtensionPopupControlsFromSettingsToolbarAndMore() async throws {
+        guard #available(iOS 18.4, *), ProcessInfo.processInfo.environment["SOULO_POPUP_UI_QA"] == "1" else {
+            throw XCTSkip("Requires the Soulo Popup QA extension installed in the simulator")
+        }
+        continueAfterFailure = false
+        let server = try DownloadPlaybackHTTPFixture(files: ["/popup-test.html": Data("""
+        <!doctype html><meta name="viewport" content="width=device-width">
+        <h1>Extension lifecycle test page</h1>
+        <button onclick="document.getElementById('state').textContent = 'Keep this page'">Set page state</button>
+        <p id="state"></p>
+        """.utf8)])
+        let page = try await server.start().appendingPathComponent("popup-test.html")
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-icloud_sync_enabled", "NO",
+            "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
+            "-home_toolbar_actions", "(extensions)", "-browser_toolbar_hidden", "NO",
+            "-privacy_https_upgrade_enabled", "NO", "-browser_toolbar_actions", "(home,back,extensionGrid,more)"]
+        app.launch()
+        defer { app.terminate() }
+
+        let start = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        let actionRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+            "extensions.action-", "Soulo Popup QA")).firstMatch
+        XCTAssertTrue(actionRow.waitForExistence(timeout: 10))
+        let id = String(actionRow.identifier.dropFirst("extensions.action-".count))
+
+        let close = app.buttons["extensions.popup.close"]
+        let expand = app.buttons["extensions.popup.open-in-browser"]
+        func checkHeader() {
+            XCTAssertTrue(close.waitForExistence(timeout: 8), app.debugDescription)
+            XCTAssertTrue(expand.exists)
+            XCTAssertLessThan(close.frame.midX, expand.frame.midX)
+            XCTAssertEqual(close.frame.midY, expand.frame.midY, accuracy: 1)
+        }
+        let options = app.buttons["extensions.installed-options." + id]
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        checkHeader()
+        XCTAssertTrue(app.webViews["extensions.popup.options"].staticTexts["Soulo fixture settings"].waitForExistence(timeout: 8))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+
+        app.open(page)
+        let setState = app.webViews.buttons["Set page state"].firstMatch
+        XCTAssertTrue(setState.waitForExistence(timeout: 15))
+        setState.tap()
+        let state = app.webViews.staticTexts["Keep this page"].firstMatch
+        XCTAssertTrue(state.waitForExistence(timeout: 5))
+        let toolbar = app.buttons["browser.action.extensionGrid"]
+        for _ in 0..<2 {
+            XCTAssertTrue(toolbar.isHittable, app.debugDescription)
+            toolbar.tap()
+            let launcher = app.buttons["browser.extensionGrid.item." + id]
+            XCTAssertTrue(launcher.waitForExistence(timeout: 8), app.debugDescription)
+            launcher.tap()
+            checkHeader()
+            XCTAssertTrue(app.webViews["extensions.popup.action"].staticTexts["Soulo fixture popup"].waitForExistence(timeout: 8))
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(state.exists)
+        }
+
+        app.buttons["browser.more"].tap()
+        let shortcut = app.buttons["browser.moreMenu.extensionAction." + id]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 8))
+        shortcut.tap()
+        checkHeader()
+        XCTAssertTrue(app.webViews["extensions.popup.action"].staticTexts["Soulo fixture popup"].waitForExistence(timeout: 8))
+        XCTAssertTrue(expand.isEnabled)
+        expand.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.staticTexts["Soulo fixture popup"].firstMatch.waitForExistence(timeout: 12))
+    }
+
     func testStoreExtensionsOpenFromHomeAfterRelaunch() async throws {
         guard #available(iOS 18.4, *),
               let runMode = ProcessInfo.processInfo.environment["SOULO_EXTENSION_HOME_QA"] else {

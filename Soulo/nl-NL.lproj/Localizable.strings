@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Veeg omlaag vanaf bovenaan";
 "fullscreen_exit_hint_top" = "Tik voor het menu, veeg omlaag om af te sluiten";
 "web_translate_google_images_hint" = "Tekst in afbeeldingen op webpagina’s wordt vertaald met Apple.";
+
+"extract_screen_text" = "Tekst van scherm extraheren";
+"context_image_text" = "Tekst in afbeelding";
+"context_screen_text" = "Schermtekst";
+"context_open_background" = "Open op achtergrond";
+"context_show_previews" = "Voorvertoning bij lang indrukken";
+"download_settings_title" = "Downloadinstellingen";
+"download_mode_standard" = "Standaard";
+"download_mode_urlsession_hint" = "URLSession downloadt compatibele HLS-video’s op de achtergrond en kan later starten. Voor sommige sites moet Soulo open blijven. Video’s worden opgeslagen als HLS.";

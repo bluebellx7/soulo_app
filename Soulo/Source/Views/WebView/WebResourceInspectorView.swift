@@ -153,7 +153,10 @@ struct WebResourceInspectorView: View {
     @StateObject private var viewModel: WebResourceInspectorViewModel
     @ObservedObject private var downloadManager = DownloadManagerService.shared
     @State private var selectedSection: ResourceSection = .images
+    @Environment(\.horizontalSizeClass) private var imageGridSizeClass
     @State private var minimumImageWidth = WebResourceInspectorDefaults.minimumImageWidth
+    @State private var imageColumnOverride: Int?
+    @State private var imageScrollID: String?
     @State private var unavailableImageIDs = Set<String>()
     @State private var selectedImage: WebImageResource?
     @State private var selectedMedia: WebMediaResource?
@@ -168,8 +171,11 @@ struct WebResourceInspectorView: View {
     @State private var selectedImageIDs = Set<String>()
     @State private var batchSaveMessage: String?
     @State private var batchSaveNotice: String?
+    private let preferImages: Bool
 
-    init(webViewModel: WebViewModel) {
+    init(webViewModel: WebViewModel, preferImages: Bool = false) {
+        self.preferImages = preferImages
+        if preferImages { _minimumImageWidth = State(initialValue: 0) }
         _viewModel = StateObject(
             wrappedValue: WebResourceInspectorViewModel(webViewModel: webViewModel)
         )
@@ -226,7 +232,7 @@ struct WebResourceInspectorView: View {
             downloadManager.removeMissingFiles()
             if viewModel.snapshot.isEmpty {
                 await viewModel.inspect()
-                if count(for: selectedSection) == 0 {
+                if !preferImages && count(for: selectedSection) == 0 {
                     selectedSection = ResourceSection.allCases.first { count(for: $0) > 0 } ?? .images
                 }
             }
@@ -325,7 +331,7 @@ struct WebResourceInspectorView: View {
     }
 
     private var availableSections: [ResourceSection] {
-        ResourceSection.allCases.filter { count(for: $0) > 0 }
+        ResourceSection.allCases.filter { (preferImages && $0 == .images) || count(for: $0) > 0 }
     }
 
     private var resourcesView: some View {
@@ -364,31 +370,31 @@ struct WebResourceInspectorView: View {
             }
             Divider().opacity(0.4)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if count(for: selectedSection) == 0 {
-                        emptyView.frame(maxWidth: .infinity).padding(.top, 50)
-                    } else {
-                        switch selectedSection {
-                        case .videos: videoRows
-                        case .audio: audioRows
-                        case .images:
-                            imageWidthFilter
-                            if filteredImages.isEmpty {
-                                emptyView.padding(.top, 24)
-                            } else { imageGrid }
-                        case .documents: documentRows
-                        case .text:
-                            copyAndShareAllButtons(titleKey: "resource_copy_all_text", value: viewModel.snapshot.textFragments.map(\.text).joined(separator: "\n\n"))
-                            textRows
-                        case .colors: colorGrid
-                        case .links:
-                            copyAndShareAllButtons(titleKey: "resource_copy_all_links", value: viewModel.snapshot.links.map(\.url.absoluteString).joined(separator: "\n"))
-                            linkRows
+            if selectedSection == .images {
+                imageResources
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if count(for: selectedSection) == 0 {
+                            emptyView.frame(maxWidth: .infinity).padding(.top, 50)
+                        } else {
+                            switch selectedSection {
+                            case .videos: videoRows
+                            case .audio: audioRows
+                            case .images: EmptyView()
+                            case .documents: documentRows
+                            case .text:
+                                copyAndShareAllButtons(titleKey: "resource_copy_all_text", value: viewModel.snapshot.textFragments.map(\.text).joined(separator: "\n\n"))
+                                textRows
+                            case .colors: colorGrid
+                            case .links:
+                                copyAndShareAllButtons(titleKey: "resource_copy_all_links", value: viewModel.snapshot.links.map(\.url.absoluteString).joined(separator: "\n"))
+                                linkRows
+                            }
                         }
-                    }
-                }.padding(18)
-            }.id(selectedSection)
+                    }.padding(18)
+                }.id(selectedSection)
+            }
         }.background(Color(uiColor: .systemBackground))
         .onCompatibleChange(of: availableSections, initial: true) { _, sections in
             if !sections.contains(selectedSection) {
@@ -427,48 +433,75 @@ struct WebResourceInspectorView: View {
         }
     }
 
+    private var imageColumns: Int {
+        imageColumnOverride ?? (imageGridSizeClass == .regular ? 6 : 4)
+    }
+
+    @ViewBuilder
+    private var imageResources: some View {
+        let gallery = ScrollView {
+            VStack(spacing: 10) {
+                if count(for: .images) > 0 {
+                    imageWidthFilter.padding(.horizontal, 18).padding(.top, 14)
+                }
+                if filteredImages.isEmpty {
+                    emptyView.frame(maxWidth: .infinity).padding(.top, 30)
+                } else if #available(iOS 17.0, *) {
+                    imageGrid.scrollTargetLayout()
+                } else {
+                    imageGrid
+                }
+            }
+        }
+        .accessibilityIdentifier("resources.images.grid")
+        .simultaneousGesture(MagnificationGesture(minimumScaleDelta: 0.08).onEnded { scale in
+            guard !filteredImages.isEmpty, scale > 0, scale.isFinite, !imageBatchSaver.isSaving else { return }
+            let maximumColumns = imageGridSizeClass == .regular ? 12 : 8
+            let columns = Int(min(Double(maximumColumns), max(2, Double(imageColumns) / Double(scale))).rounded())
+            if imageColumns != columns { imageColumnOverride = columns }
+        })
+
+        if #available(iOS 17.0, *) {
+            gallery.scrollPosition(id: $imageScrollID, anchor: .top)
+        } else {
+            gallery
+        }
+    }
+
     private var imageGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 118, maximum: 180), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 2), count: imageColumns), spacing: 2) {
             ForEach(filteredImages) { image in
-                VStack(alignment: .leading, spacing: 7) {
-                    Button {
-                        if isSelectingImages {
-                            if !selectedImageIDs.insert(image.id).inserted { selectedImageIDs.remove(image.id) }
-                        } else { selectedImage = image }
-                    } label: {
-                        WebResourceImagePreview(resource: image) {
-                            unavailableImageIDs.insert(image.id)
+                Button {
+                    if isSelectingImages {
+                        if !selectedImageIDs.insert(image.id).inserted { selectedImageIDs.remove(image.id) }
+                    } else { selectedImage = image }
+                } label: {
+                    Color(uiColor: .tertiarySystemFill)
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay {
+                            WebResourceImagePreview(resource: image) { unavailableImageIDs.insert(image.id) }
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 124)
-                        .background(Color(uiColor: .tertiarySystemFill))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .clipped()
                         .overlay(alignment: .topTrailing) {
                             if isSelectingImages {
-                                Image(systemName: selectedImageIDs.contains(image.id) ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 21, weight: .medium))
-                                    .foregroundStyle(selectedImageIDs.contains(image.id) ? Color.accentColor : .secondary)
-                                    .padding(4).background(.regularMaterial, in: Circle()).padding(6)
+                                let selected = selectedImageIDs.contains(image.id)
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundStyle(selected ? Color.accentColor : .primary)
+                                    .padding(3).background(.regularMaterial, in: Circle()).padding(3)
                             }
                         }
                         .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(imageBatchSaver.isSaving)
-                    .accessibilityAddTraits(selectedImageIDs.contains(image.id) ? .isSelected : [])
-                    .accessibilityIdentifier("resources.image." + image.id)
-                    .accessibilityLabel(imageAccessibilityLabel(image))
-
-                    HStack(spacing: 5) {
-                        Text(image.width > 0 ? "\(image.width) × \(image.height)" : image.url.host ?? "")
-                            .font(.system(size: 10, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 2)
-                        if !isSelectingImages { resourceDownloadMenu(for: image) }
-                    }
                 }
-                .padding(.bottom, 8)
+                .buttonStyle(.plain)
+                .disabled(imageBatchSaver.isSaving)
+                .accessibilityAddTraits(selectedImageIDs.contains(image.id) ? .isSelected : [])
+                .accessibilityIdentifier("resources.image." + image.id)
+                .accessibilityLabel(imageAccessibilityLabel(image))
+                .contextMenu {
+                    if !isSelectingImages { imageContextActions(for: image) }
+                }
+                .id(image.id)
             }
         }
     }
@@ -532,43 +565,43 @@ struct WebResourceInspectorView: View {
         }
     }
 
-    private func resourceDownloadMenu(for image: WebImageResource) -> some View {
-        Group {
-            if viewModel.activeResourceIDs.contains(image.id) {
-                downloadProgressIndicator(for: image.url)
-            } else if let item = finishedDownload(for: image.url) {
-                openDownloadedItemButton(item)
-            } else {
-                Menu {
-                    Button {
-                        Task {
-                            await viewModel.download(
-                                url: image.url,
-                                preferredFilename: image.url.lastPathComponent,
-                                saveToPhotos: true
-                            )
-                        }
-                    } label: {
-                        Label(LanguageManager.shared.localizedString("save_to_photos"), systemImage: "photo.badge.arrow.down")
-                    }
-                    Button {
-                        Task { await viewModel.download(url: image.url) }
-                    } label: {
-                        Label(LanguageManager.shared.localizedString("download"), systemImage: "arrow.down.circle")
-                    }
-                    Button {
-                        copyToPasteboard(image.url.absoluteString)
-                    } label: {
-                        Label(LanguageManager.shared.localizedString("copy_link"), systemImage: "doc.on.doc")
-                    }
-                    ShareLink(item: image.url) {
-                        Label(LanguageManager.shared.localizedString("share"), systemImage: "square.and.arrow.up")
-                    }
-                } label: {
-                    CompactIconLabel(systemImage: "ellipsis")
-                        .frame(width: 26, height: 26)
-                }
+    @ViewBuilder
+    private func imageContextActions(for image: WebImageResource) -> some View {
+        let isDownloading = viewModel.activeResourceIDs.contains(image.id)
+        Button {
+            selectedImage = image
+        } label: {
+            Label(ToolText.text("image_view_full"), systemImage: "arrow.up.left.and.arrow.down.right")
+        }
+        Button {
+            Task {
+                await viewModel.download(url: image.url, preferredFilename: image.url.lastPathComponent, saveToPhotos: true)
             }
+        } label: {
+            Label(LanguageManager.shared.localizedString("save_to_photos"), systemImage: "photo.badge.arrow.down")
+        }
+        .disabled(isDownloading)
+        if let item = finishedDownload(for: image.url) ?? activeDownload(for: image.url) {
+            Button {
+                selectedDownloadedItem = item
+            } label: {
+                Label(LanguageManager.shared.localizedString("downloads"), systemImage: "folder")
+            }
+        } else {
+            Button {
+                Task { await viewModel.download(url: image.url) }
+            } label: {
+                Label(LanguageManager.shared.localizedString("download"), systemImage: "arrow.down.circle")
+            }
+            .disabled(isDownloading)
+        }
+        Button {
+            copyToPasteboard(image.url.absoluteString)
+        } label: {
+            Label(LanguageManager.shared.localizedString("copy_link"), systemImage: "doc.on.doc")
+        }
+        ShareLink(item: image.url) {
+            Label(LanguageManager.shared.localizedString("share"), systemImage: "square.and.arrow.up")
         }
     }
 
@@ -1035,10 +1068,13 @@ private struct WebResourceImagePreview: View {
         AsyncImage(url: resource.url) { phase in
             switch phase {
             case .success(let image):
-                image
-                    .resizable()
-                    .scaledToFit()
-                    .padding(4)
+                GeometryReader { geometry in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+                .clipped()
             case .failure:
                 Color.clear
                     .onAppear {
@@ -1047,7 +1083,7 @@ private struct WebResourceImagePreview: View {
                         onUnavailable()
                     }
             case .empty:
-                ProgressView()
+                ProgressView().controlSize(.small)
             @unknown default:
                 EmptyView()
             }

@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "മുകളിൽനിന്ന് താഴേക്ക് സ്വൈപ്പ് ചെയ്യുക";
 "fullscreen_exit_hint_top" = "മെനുവിന് ടാപ്പ് ചെയ്യുക, പുറത്തുകടക്കാൻ താഴേക്ക് സ്വൈപ്പ് ചെയ്യുക";
 "web_translate_google_images_hint" = "വെബ്‌പേജിലെ ചിത്രങ്ങളുടെ എഴുത്ത് Apple ഉപയോഗിച്ച് വിവർത്തനം ചെയ്യുന്നു.";
+
+"extract_screen_text" = "സ്ക്രീനിൽ നിന്ന് വാചകം വേർതിരിക്കുക";
+"context_image_text" = "ചിത്രത്തിലെ വാചകം";
+"context_screen_text" = "സ്ക്രീനിലെ വാചകം";
+"context_open_background" = "പശ്ചാത്തലത്തിൽ തുറക്കുക";
+"context_show_previews" = "അമർത്തിപ്പിടിച്ച് പ്രിവ്യൂ";
+"download_settings_title" = "ഡൗൺലോഡ് ക്രമീകരണങ്ങൾ";
+"download_mode_standard" = "സ്റ്റാൻഡേർഡ്";
+"download_mode_urlsession_hint" = "URLSession അനുയോജ്യമായ HLS വീഡിയോകൾ പശ്ചാത്തലത്തിൽ ഡൗൺലോഡ് ചെയ്യും. ആരംഭം വൈകിയേക്കാം. ചില സൈറ്റുകൾക്ക് Soulo തുറന്നുവയ്ക്കണം. വീഡിയോകൾ HLS ആയി സംരക്ഷിക്കും.";

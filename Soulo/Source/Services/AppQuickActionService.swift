@@ -191,8 +191,9 @@ final class SouloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             SeparatedMediaDownloadService.shared.backgroundEventsCompletionHandler = finish
             return
         }
-        if identifier == StreamingMediaDownloadService.hlsSessionIdentifier {
-            StreamingMediaDownloadService.shared.backgroundEventsCompletionHandler = finish
+        if identifier == StreamingMediaDownloadService.hlsSessionIdentifier
+            || identifier == StreamingMediaDownloadService.discretionaryHLSSessionIdentifier {
+            StreamingMediaDownloadService.shared.handleHLSBackgroundEvents(identifier: identifier, completion: finish)
             return
         }
         guard identifier == BackgroundDownloadService.sessionIdentifier else {

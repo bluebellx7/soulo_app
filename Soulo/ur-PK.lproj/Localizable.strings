@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "اوپر سے نیچے سوائپ کریں";
 "fullscreen_exit_hint_top" = "مینو کے لیے ٹیپ کریں، باہر نکلنے کے لیے نیچے سوائپ کریں";
 "web_translate_google_images_hint" = "ویب صفحات کی تصاویر میں موجود متن کا ترجمہ Apple سے ہوتا ہے۔";
+
+"extract_screen_text" = "اسکرین سے متن نکالیں";
+"context_image_text" = "تصویر کا متن";
+"context_screen_text" = "اسکرین کا متن";
+"context_open_background" = "پس منظر میں کھولیں";
+"context_show_previews" = "دیر تک دبانے پر پیش منظر";
+"download_settings_title" = "ڈاؤن لوڈ کی ترتیبات";
+"download_mode_standard" = "معیاری";
+"download_mode_urlsession_hint" = "URLSession موافق HLS ویڈیوز پس منظر میں ڈاؤن لوڈ کرتا ہے اور دیر سے شروع ہو سکتا ہے۔ کچھ سائٹس کے لیے Soulo کو کھلا رکھنا ضروری ہے۔ ویڈیوز HLS کے طور پر محفوظ ہوتی ہیں۔";

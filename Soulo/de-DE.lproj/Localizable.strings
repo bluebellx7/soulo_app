@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Von oben nach unten wischen";
 "fullscreen_exit_hint_top" = "Für Menü tippen, zum Beenden nach unten wischen";
 "web_translate_google_images_hint" = "Text in Webseitenbildern wird mit Apple übersetzt.";
+
+"extract_screen_text" = "Text vom Bildschirm extrahieren";
+"context_image_text" = "Bildtext";
+"context_screen_text" = "Bildschirmtext";
+"context_open_background" = "Im Hintergrund öffnen";
+"context_show_previews" = "Vorschau bei langem Drücken";
+"download_settings_title" = "Download-Einstellungen";
+"download_mode_standard" = "Standard";
+"download_mode_urlsession_hint" = "URLSession lädt kompatible HLS-Videos im Hintergrund und kann später starten. Bei manchen Websites muss Soulo geöffnet bleiben. Videos werden als HLS gespeichert.";

@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Scorri in basso dall’alto";
 "fullscreen_exit_hint_top" = "Tocca per il menu, scorri verso il basso per uscire";
 "web_translate_google_images_hint" = "Il testo nelle immagini delle pagine web viene tradotto con Apple.";
+
+"extract_screen_text" = "Estrai testo dallo schermo";
+"context_image_text" = "Testo immagine";
+"context_screen_text" = "Testo schermo";
+"context_open_background" = "Apri in background";
+"context_show_previews" = "Anteprima con pressione prolungata";
+"download_settings_title" = "Impostazioni download";
+"download_mode_standard" = "Standard";
+"download_mode_urlsession_hint" = "URLSession scarica in background i video HLS compatibili e può iniziare più tardi. Alcuni siti richiedono che Soulo resti aperto. I video sono salvati in formato HLS.";

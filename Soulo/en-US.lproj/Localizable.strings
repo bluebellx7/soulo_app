@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Swipe down from top";
 "fullscreen_exit_hint_top" = "Tap for menu, swipe down to exit";
 "web_translate_google_images_hint" = "Text in webpage images is translated with Apple.";
+
+"extract_screen_text" = "Extract Screen Text";
+"context_image_text" = "Image Text";
+"context_screen_text" = "Screen Text";
+"context_open_background" = "Open in Background";
+"context_show_previews" = "Long-Press Previews";
+"download_settings_title" = "Download Settings";
+"download_mode_standard" = "Standard";
+"download_mode_urlsession_hint" = "URLSession downloads compatible HLS videos in the background and may start later. Some sites require Soulo to stay open. Videos are saved as HLS.";

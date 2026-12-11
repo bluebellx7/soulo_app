@@ -758,6 +758,18 @@ struct VideoFullscreenCanvas<Content: View>: View {
     }
 }
 
+@MainActor final class FullscreenFrameOutput: ObservableObject {
+    let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+    private weak var item: AVPlayerItem?
+
+    func attach(to newItem: AVPlayerItem?) {
+        guard item !== newItem else { return }
+        item?.remove(output)
+        item = newItem
+        newItem?.add(output)
+    }
+}
+
 struct VideoFullscreenChrome<More: View>: ViewModifier {
     @AppStorage(VideoPlaybackPreferences.showsWebDownloadControlsKey) private var showsVideoDownloadControls = true
     @Environment(\.videoFullscreenInsets) private var windowInsets
@@ -783,6 +795,7 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
     var subtitlePlayer: AVPlayer? = nil
     let close: () -> Void
     var exitFullscreen: (() -> Void)? = nil
+    var captureFrame: (() async throws -> UIImage)? = nil
     let toggle: () -> Void
     let seek: (Double) -> Void
     let setRate: (Float) -> Void
@@ -797,6 +810,9 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
     @State private var pendingAction: (() -> Void)?
     @State private var playbackWindow = VideoPlaybackWindow()
     @State private var historyPresentationID = UUID()
+    @State private var capturedFrame: UIImage?
+    @State private var captureTask: Task<Void, Never>?
+    @State private var captureError: String?
 
     private var awaitingEpisode: Bool { options?.playlist?.resolvingID != nil }
     private var recoveryLoading: String? {
@@ -833,6 +849,12 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                             Spacer(minLength: 0)
                             if geometry.size.width > geometry.size.height {
                                 VideoFullscreenClock()
+                            }
+                            if captureFrame != nil {
+                                VideoPlayerIconButton(symbol: "camera.viewfinder", label: ToolText.text("media_snapshot"),
+                                    identifier: "media.fullscreen.capture-frame", tintColor: .white, action: captureCurrentFrame)
+                                    .frame(width: 44, height: 44)
+                                    .disabled(captureTask != nil || awaitingEpisode || error != nil)
                             }
                             if let orientationLock {
                                 VideoPlayerIconButton(symbol: orientationLock.isLocked ? "lock.fill" : "lock.open",
@@ -963,8 +985,8 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                     }
                 }
         }
-        .accessibilityHidden(historyVisible)
-        .allowsHitTesting(!historyVisible)
+        .accessibilityHidden(historyVisible || capturedFrame != nil)
+        .allowsHitTesting(!historyVisible && capturedFrame == nil)
         // Status belongs to the video surface. It must never change the
         // canvas height or move the timeline and transport controls.
         .overlay {
@@ -983,14 +1005,33 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
         .overlay {
             if historyVisible { historyPanel }
         }
+        .overlay {
+            if let capturedFrame {
+                FullscreenFramePreview(image: capturedFrame, safeArea: windowInsets) {
+                    self.capturedFrame = nil
+                    visibility.show()
+                }
+            }
+        }
+        .alert(ToolText.text("media_snapshot"), isPresented: Binding(
+            get: { captureError != nil }, set: { if !$0 { captureError = nil } }
+        )) {
+            Button(AppLocalization.string("confirm"), role: .cancel) {}
+        } message: {
+            Text(captureError ?? "")
+        }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: historyVisible)
         .ignoresSafeArea().foregroundStyle(.white.opacity(0.9)).tint(.white).background(.black)
         .preferredColorScheme(.dark)
-        .background(VideoFullscreenTapReader(controlsVisible: visibility.visible, action: visibility.toggle,
+        .background(VideoFullscreenTapReader(controlsVisible: visibility.visible, action: {
+            if capturedFrame == nil { visibility.toggle() }
+        },
             doubleTap: {
-                guard !awaitingEpisode, recoveryLoading == nil, !historyVisible, error == nil else { return }
+                guard capturedFrame == nil, captureTask == nil, !awaitingEpisode, recoveryLoading == nil,
+                      !historyVisible, error == nil else { return }
                 toggle(); visibility.show()
-            }, holdBegan: playing && !awaitingEpisode && recoveryLoading == nil && !historyVisible && error == nil ? holdBegan : nil, holdEnded: holdEnded))
+            }, holdBegan: capturedFrame == nil && captureTask == nil && playing && !awaitingEpisode
+                && recoveryLoading == nil && !historyVisible && error == nil ? holdBegan : nil, holdEnded: holdEnded))
         .background(VideoPlaybackWindowReader(context: playbackWindow))
         #if DEBUG
         .overlay(alignment: .topLeading) { VideoVolumeDiagnostics() }
@@ -999,7 +1040,10 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
             MediaSession.shared.setHistoryFullscreenPresentation(historyPresentationID, visible: true)
             if options?.showsEpisodesOnAppear == true { episodesVisible = true }
         }
-        .onDisappear { MediaSession.shared.setHistoryFullscreenPresentation(historyPresentationID, visible: false) }
+        .onDisappear {
+            captureTask?.cancel()
+            MediaSession.shared.setHistoryFullscreenPresentation(historyPresentationID, visible: false)
+        }
         .onCompatibleChange(of: awaitingEpisode) { _, _ in visibility.show() }
         .onCompatibleChange(of: error) { _, message in visibility.interaction(message != nil) }
         .onCompatibleChange(of: rotationError) { _, message in visibility.interaction(message != nil) }
@@ -1011,6 +1055,21 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
             NavigationStack { VideoSettingsView().toolbar {
                 ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { settingsVisible = false } }
             } }
+        }
+    }
+
+    private func captureCurrentFrame() {
+        guard let captureFrame, captureTask == nil else { return }
+        captureTask = Task { @MainActor in
+            defer { captureTask = nil }
+            do {
+                let image = try await captureFrame()
+                try Task.checkCancellation()
+                capturedFrame = image
+            } catch is CancellationError {
+            } catch {
+                captureError = error.localizedDescription
+            }
         }
     }
 
@@ -1084,6 +1143,62 @@ private struct VideoVolumeDiagnostics: View {
     }
 }
 #endif
+
+private struct FullscreenFramePreview: View {
+    let image: UIImage
+    let safeArea: EdgeInsets
+    let close: () -> Void
+    @State private var saving = false
+    @State private var saved = false
+    @State private var saveError: String?
+
+    var body: some View {
+        ZStack {
+            Color.black
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityLabel(ToolText.text("media_snapshot"))
+            Button {
+                saving = true
+                Task { @MainActor in
+                    defer { saving = false }
+                    do {
+                        try await WebPageCaptureService.saveToPhotoLibrary(image)
+                        saved = true
+                    } catch { saveError = error.localizedDescription }
+                }
+            } label: {
+                Label(AppLocalization.string(saved ? "web_capture_saved" : "web_capture_save"),
+                      systemImage: saved ? "checkmark" : "square.and.arrow.down")
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(.black.opacity(0.7), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(saving || saved)
+            .accessibilityIdentifier("media.fullscreen.frame.save")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            VideoPlayerIconButton(symbol: "xmark", label: ToolText.text("close"),
+                                  identifier: "media.fullscreen.frame.close", tintColor: .white, action: close)
+                .frame(width: 44, height: 44)
+                .background(.black.opacity(0.7), in: Circle())
+                .padding(.top, max(16, safeArea.top))
+                .padding(.trailing, max(16, safeArea.trailing))
+        }
+        .accessibilityAddTraits(.isModal)
+        .alert(AppLocalization.string("web_capture_save"), isPresented: Binding(
+            get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+        )) {
+            Button(AppLocalization.string("confirm"), role: .cancel) {}
+        } message: {
+            Text(saveError ?? "")
+        }
+    }
+}
 
 private struct VideoFullscreenClock: View {
     var body: some View {

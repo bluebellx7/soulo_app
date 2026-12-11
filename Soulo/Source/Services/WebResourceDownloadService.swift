@@ -404,7 +404,7 @@ final class WebResourceDownloadService {
         }.value
         try Task.checkCancellation()
         do {
-            try await importPhoto(original)
+            try await importAsset(original.url, type: .photo, typeIdentifier: original.typeIdentifier)
         } catch {
             let failure = error as NSError
             guard failure.domain == PHPhotosErrorDomain,
@@ -415,7 +415,7 @@ final class WebResourceDownloadService {
                     filename: filename, convert: true)
             }.value
             try Task.checkCancellation()
-            do { try await importPhoto(compatible) }
+            do { try await importAsset(compatible.url, type: .photo, typeIdentifier: compatible.typeIdentifier) }
             catch {
                 let failure = error as NSError
                 if failure.domain == PHPhotosErrorDomain && failure.code == PHPhotosError.Code.invalidResource.rawValue {
@@ -426,15 +426,38 @@ final class WebResourceDownloadService {
         }
     }
 
-    private func importPhoto(_ resource: PhotoImportPreparation.Resource) async throws {
+    func saveVideoToPhotos(_ url: URL) async throws {
+        guard url.isFileURL,
+              try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw ReadingToolError.unsupported
+        }
+        let status = await photoAuthorizationStatus()
+        guard status == .authorized || status == .limited else {
+            throw WebResourceDownloadError.photoAccessDenied
+        }
+        try Task.checkCancellation()
+
+        do {
+            try await importAsset(url, type: .video)
+        } catch {
+            let failure = error as NSError
+            if failure.domain == PHPhotosErrorDomain,
+               failure.code == PHPhotosError.Code.invalidResource.rawValue {
+                throw ReadingToolError.unsupported
+            }
+            throw error
+        }
+    }
+
+    private func importAsset(_ url: URL, type: PHAssetResourceType, typeIdentifier: String? = nil) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             PHPhotoLibrary.shared().performChanges {
                 let options = PHAssetResourceCreationOptions()
-                options.uniformTypeIdentifier = resource.typeIdentifier
-                options.originalFilename = resource.url.lastPathComponent
+                options.uniformTypeIdentifier = typeIdentifier
+                options.originalFilename = url.lastPathComponent
                 PHAssetCreationRequest.forAsset().addResource(
-                    with: .photo,
-                    fileURL: resource.url,
+                    with: type,
+                    fileURL: url,
                     options: options
                 )
             } completionHandler: { success, error in

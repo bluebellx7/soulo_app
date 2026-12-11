@@ -928,3 +928,12 @@
 "fullscreen_handle_swipe_down" = "Povucite prema dolje od vrha";
 "fullscreen_exit_hint_top" = "Dodirnite za izbornik, povucite prema dolje za izlaz";
 "web_translate_google_images_hint" = "Tekst na slikama web-stranica prevodi Apple.";
+
+"extract_screen_text" = "Izdvoji tekst sa zaslona";
+"context_image_text" = "Tekst slike";
+"context_screen_text" = "Tekst zaslona";
+"context_open_background" = "Otvori u pozadini";
+"context_show_previews" = "Pretpregled dugim pritiskom";
+"download_settings_title" = "Postavke preuzimanja";
+"download_mode_standard" = "Standardno";
+"download_mode_urlsession_hint" = "URLSession preuzima kompatibilne HLS videozapise u pozadini i može početi kasnije. Neka web-mjesta zahtijevaju da Soulo ostane otvoren. Videozapisi se spremaju kao HLS.";

@@ -371,6 +371,7 @@ final class BrowserExtensionService: ObservableObject {
     private var installingExtensionPackageIdentities: Set<String> = []
     private(set) var storageRevisions: [UUID: Int] = [:]
     private var extensionLoadRevisions: [UUID: UUID] = [:]
+    private var extensionPageRefreshTask: Task<Void, Never>?
     private var requirementTasks: [UUID: Task<Void, Never>] = [:]
     private var requirementRevisions: [UUID: UUID] = [:]
     private let requirementSession: URLSession
@@ -835,10 +836,13 @@ final class BrowserExtensionService: ObservableObject {
         guard !installingExtensionIDs.contains(id) else { return }
         guard let index = webExtensions.firstIndex(where: { $0.id == id }) else { return }
         let previous = webExtensions[index].isEnabled
+        guard previous != enabled else { return }
         webExtensions[index].isEnabled = enabled
         do { try writeExtensionStore() } catch {
             webExtensions[index].isEnabled = previous; webExtensionErrors[id] = error.localizedDescription; return
         }
+        extensionPageRefreshTask?.cancel()
+        extensionPageRefreshTask = nil
         updateNativeWebExtensionState(webExtensions[index])
     }
 
@@ -851,7 +855,7 @@ final class BrowserExtensionService: ObservableObject {
         if !record.isEnabled {
             loadingWebExtensions.remove(id)
             NativeWebExtensionRuntime.shared.unload(id: id)
-            NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil)
+            scheduleExtensionPageRefresh()
             return
         }
         loadingWebExtensions.insert(id)
@@ -877,7 +881,17 @@ final class BrowserExtensionService: ObservableObject {
                 webExtensionErrors[id] = error.localizedDescription
                 persistAndNotify(reloadPages: false)
             }
-            NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil)
+            if extensionLoadRevisions[id] == revision { scheduleExtensionPageRefresh() }
+        }
+    }
+
+    private func scheduleExtensionPageRefresh() {
+        extensionPageRefreshTask?.cancel()
+        extensionPageRefreshTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+            guard let self else { return }
+            self.extensionPageRefreshTask = nil
+            NotificationCenter.default.post(name: .browserExtensionsChanged, object: self)
         }
     }
 
@@ -921,13 +935,13 @@ final class BrowserExtensionService: ObservableObject {
         return WebExtensionPackagePreparer.hasPackagedOptionsPage(in: directory)
     }
 
-    func openWebExtensionOptions(_ id: UUID, in tabManager: TabManager, asPopup: Bool = false) {
+    func openWebExtensionOptions(_ id: UUID, in tabManager: TabManager) {
         guard #available(iOS 18.4, *), hasWebExtensionOptions(id), !installingExtensionIDs.contains(id),
               let record = webExtensions.first(where: { $0.id == id && $0.isEnabled }) else { return }
         let runtime = NativeWebExtensionRuntime.shared
         if !loadingWebExtensions.contains(id), runtime.optionsPageURL(for: id) != nil {
             runtime.attach(tabManager: tabManager)
-            runtime.openOptionsPage(id: id, asPopup: asPopup)
+            runtime.presentOptionsPage(id: id)
             return
         }
         let revision = extensionLoadRevisions[id]
@@ -940,7 +954,7 @@ final class BrowserExtensionService: ObservableObject {
                       webExtensions.contains(where: { $0.id == id && $0.isEnabled && $0.storedResourceName == record.storedResourceName })
                 else { return }
                 runtime.attach(tabManager: tabManager)
-                runtime.openOptionsPage(id: id, asPopup: asPopup)
+                runtime.presentOptionsPage(id: id)
             } catch {
                 if extensionLoadRevisions[id] == revision { webExtensionErrors[id] = error.localizedDescription }
             }
@@ -3233,29 +3247,35 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         return url
     }
 
-    func openOptionsPage(id: UUID, asPopup: Bool = false) {
-        guard let context = contexts[id] else { return }
-        if asPopup {
-            guard let url = optionsPageURL(for: context) else { return }
-            let openInBrowser = { [weak self, weak context, weak browserTabs = tabManager] in
-                guard let self, let context, let browserTabs, self.contexts[id] === context,
-                      !UserDefaults.standard.bool(forKey: "is_incognito") else { return }
-                self.attach(tabManager: browserTabs)
-                self.openOptionsPage(id: id)
+    func presentOptionsPage(id: UUID) {
+        guard let context = contexts[id], let url = optionsPageURL(for: context),
+              let window = visibleWindow(for: context), !window.privateBrowsing else { return }
+        let openInBrowser = popupBrowserOpener(for: context)
+        WebExtensionPopupPresenter.present(
+            WebExtensionPopupPresenter.optionsViewController(
+                url: url, context: context, openInBrowser: openInBrowser
+            ),
+            ownerID: id, title: context.webExtension.displayName,
+            reusing: { ($0 as? WebExtensionOptionsContentController)?.optionsURL == url },
+            isActive: { [weak self, weak context] in
+                guard let context else { return false }
+                return self?.contexts[id] === context && self?.visibleWindow(for: context) === window
+            },
+            completionHandler: { _ in }
+        )
+    }
+
+    private func popupBrowserOpener(for context: WKWebExtensionContext) -> ((URL) -> Void)? {
+        guard let tabManager, !browserWindow.privateBrowsing else { return nil }
+        return { [weak self, weak context, weak tabManager] url in
+            guard let self, let context, let tabManager,
+                  let id = UUID(uuidString: context.uniqueIdentifier), self.contexts[id] === context,
+                  !self.browserWindow.privateBrowsing, !tabManager.isPrivateBrowsingSession,
+                  url.scheme == context.baseURL.scheme, url.host == context.baseURL.host else { return }
+            self.attach(tabManager: tabManager)
+            if let tab = try? self.createBrowserTab(url: url, active: true) {
+                self.revealForegroundTab(tab, for: context)
             }
-            WebExtensionPopupPresenter.present(
-                WebExtensionPopupPresenter.optionsViewController(url: url, context: context, openInBrowser: openInBrowser),
-                ownerID: id, title: context.webExtension.displayName,
-                isActive: { [weak self, weak context] in
-                    guard let context, self?.contexts[id] === context else { return false }
-                    return !UserDefaults.standard.bool(forKey: "is_incognito")
-                },
-                completionHandler: { _ in }
-            )
-            return
-        }
-        if let tab = try? openOptionsTab(for: context) {
-            revealForegroundTab(tab, for: context)
         }
     }
 
@@ -3846,7 +3866,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }
 
     private func removeContext(id: UUID) {
-        WebExtensionPopupPresenter.dismissPopup(ownedBy: id)
+        WebExtensionPopupPresenter.dismissPopup(ownedBy: id, unloading: true)
         permissionObservers.removeValue(forKey: id)?.forEach { NotificationCenter.default.removeObserver($0) }
         accessSettings[id] = nil
         accessHandlers[id] = nil
@@ -3917,11 +3937,9 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     fileprivate func revealForegroundTab(_ tab: NativeExtensionTab, for context: WKWebExtensionContext) {
         guard let manager = tabManager, let tabID = tab.browserTabID,
               manager.activeTab?.id == tabID else { return }
-        DispatchQueue.main.async { [weak manager] in
-            WebExtensionPopupPresenter.dismissPopupAfterNavigation(ownedBy: UUID(uuidString: context.uniqueIdentifier)) {
-                guard let manager, manager.activeTab?.id == tabID else { return }
-                manager.extensionForegroundNavigation.send(())
-            }
+        WebExtensionPopupPresenter.dismissPopupAfterNavigation(ownedBy: UUID(uuidString: context.uniqueIdentifier)) { [weak manager] in
+            guard let manager, manager.activeTab?.id == tabID else { return }
+            manager.extensionForegroundNavigation.send(())
         }
     }
 
@@ -4174,9 +4192,12 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
             completionHandler(WebExtensionPopupPresenter.unavailableError)
             return
         }
-        WebExtensionPopupPresenter.present(WebExtensionPopupPresenter.contentViewController(for: action),
+        let openInBrowser = popupBrowserOpener(for: context)
+        WebExtensionPopupPresenter.present(
+            WebExtensionPopupPresenter.contentViewController(for: action, openInBrowser: openInBrowser),
             ownerID: UUID(uuidString: context.uniqueIdentifier),
             title: context.webExtension.displayName,
+            reusing: { ($0 as? WebExtensionPopupContentController)?.represents(action) == true },
             isActive: { [weak self, weak context] in
                 guard let context, let id = UUID(uuidString: context.uniqueIdentifier) else { return false }
                 return self?.contexts[id] === context && self?.visibleWindow(for: context) === window
@@ -4477,28 +4498,26 @@ private enum WebExtensionPermissionPrompter {
 enum WebExtensionPopupPresenter {
     @available(iOS 18.4, *)
     static func optionsViewController(url: URL, context: WKWebExtensionContext,
-                                      openInBrowser: @escaping () -> Void) -> UIViewController? {
-        if let current = (presentedPopup as? UINavigationController)?.topViewController as? WebExtensionOptionsContentController,
-           current.optionsURL == url, presentedPopup?.isBeingDismissed != true { return current }
+                                      openInBrowser: ((URL) -> Void)?) -> UIViewController? {
         guard let configuration = context.webViewConfiguration else { return nil }
         return WebExtensionOptionsContentController(url: url, configuration: configuration, openInBrowser: openInBrowser)
     }
 
     @available(iOS 18.4, *)
-    static func contentViewController(for action: WKWebExtension.Action) -> UIViewController? {
-        if let current = (presentedPopup as? UINavigationController)?.topViewController as? WebExtensionPopupContentController,
-           presentedPopup?.isBeingDismissed != true, current.represents(action) {
+    static func contentViewController(for action: WKWebExtension.Action, openInBrowser: ((URL) -> Void)? = nil) -> UIViewController? {
+        if let current = presentedPopup?.topViewController as? WebExtensionPopupContentController,
+           presentedPopup?.isClosingPopup != true, current.represents(action) {
             return current
         }
         guard let webView = action.popupWebView else { return nil }
-        return WebExtensionPopupContentController(webView: webView, action: action)
+        return WebExtensionPopupContentController(webView: webView, action: action, openInBrowser: openInBrowser)
     }
     static let unavailableError = NSError(
         domain: "com.dkluge.Soulo.WebExtensionPopup",
         code: 1,
         userInfo: [NSLocalizedDescriptionKey: "The extension popup is unavailable."]
     )
-    private static weak var presentedPopup: UIViewController?
+    private static weak var presentedPopup: WebExtensionPopupNavigationController?
     private static var presentedPopupOwner: UUID?
     private static var latestPresentationRequest: UUID?
     private static weak var downloadFolderHost: UIHostingController<WebExtensionDownloadFolderView>?
@@ -4506,8 +4525,8 @@ enum WebExtensionPopupPresenter {
     @available(iOS 18.4, *)
     static func contextDescriptor(for context: WKWebExtensionContext) -> [String: Any]? {
         guard presentedPopupOwner?.uuidString == context.uniqueIdentifier,
-              let popup = presentedPopup as? UINavigationController,
-              popup.presentingViewController != nil, !popup.isBeingDismissed,
+              let popup = presentedPopup,
+              popup.presentingViewController != nil, !popup.isClosingPopup,
               let content = popup.topViewController as? WebExtensionPopupContentController else { return nil }
         return content.contextDescriptor(baseURL: context.baseURL)
     }
@@ -4540,13 +4559,14 @@ enum WebExtensionPopupPresenter {
         _ makeContent: @autoclosure @escaping () -> UIViewController?,
         ownerID: UUID? = nil,
         title: String? = nil,
+        reusing: ((UIViewController) -> Bool)? = nil,
         isActive: @escaping () -> Bool = { true },
         completionHandler: @escaping (Error?) -> Void
     ) {
         let request = UUID()
         latestPresentationRequest = request
         present(request, makeContent: makeContent, ownerID: ownerID, title: title,
-                isActive: isActive, completionHandler: completionHandler, attempt: 0)
+                reusing: reusing, isActive: isActive, completionHandler: completionHandler, attempt: 0)
     }
 
     private static func present(
@@ -4554,6 +4574,7 @@ enum WebExtensionPopupPresenter {
         makeContent: @escaping () -> UIViewController?,
         ownerID: UUID?,
         title: String?,
+        reusing: ((UIViewController) -> Bool)?,
         isActive: @escaping () -> Bool,
         completionHandler: @escaping (Error?) -> Void,
         attempt: Int
@@ -4563,28 +4584,32 @@ enum WebExtensionPopupPresenter {
             return
         }
 
-        if presenter.isBeingPresented || presenter.isBeingDismissed || presenter.presentedViewController?.isBeingDismissed == true
-            || presentedPopup?.isBeingDismissed == true {
-            guard attempt < 8 else {
-                completionHandler(unavailableError)
-                return
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                present(request, makeContent: makeContent, ownerID: ownerID, title: title,
-                        isActive: isActive, completionHandler: completionHandler, attempt: attempt + 1)
+        if let current = presentedPopup {
+            if !current.isClosingPopup, presentedPopupOwner == ownerID,
+               let content = current.topViewController,
+               reusing?(content) ?? (makeContent() === content) {
+                current.afterPresentation { completionHandler(isActive() ? nil : unavailableError) }
+            } else {
+                current.close {
+                    present(request, makeContent: makeContent, ownerID: ownerID, title: title,
+                            reusing: reusing, isActive: isActive, completionHandler: completionHandler, attempt: attempt)
+                }
             }
             return
         }
 
-        if let current = presentedPopup, current.presentingViewController != nil {
-            if presentedPopupOwner == ownerID,
-               let content = makeContent(), (current as? UINavigationController)?.topViewController === content {
-                completionHandler(nil)
-            } else {
-                dismissCurrentPopup {
-                    present(request, makeContent: makeContent, ownerID: ownerID, title: title,
-                            isActive: isActive, completionHandler: completionHandler, attempt: attempt)
-                }
+        let parent = presenter.navigationController ?? presenter
+        if presenter.viewIfLoaded?.window == nil || parent.isBeingPresented || parent.isBeingDismissed
+            || parent.presentedViewController?.isBeingDismissed == true {
+            guard attempt < 45 else { completionHandler(unavailableError); return }
+            let retry = {
+                present(request, makeContent: makeContent, ownerID: ownerID, title: title,
+                        reusing: reusing, isActive: isActive, completionHandler: completionHandler, attempt: attempt + 1)
+            }
+            if parent.transitionCoordinator?.animate(alongsideTransition: nil, completion: { _ in
+                DispatchQueue.main.async(execute: retry)
+            }) != true {
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16), execute: retry)
             }
             return
         }
@@ -4603,8 +4628,8 @@ enum WebExtensionPopupPresenter {
         case "dark": host.overrideUserInterfaceStyle = .dark
         default: host.overrideUserInterfaceStyle = .unspecified
         }
-        if let options = popupViewController as? WebExtensionOptionsContentController {
-            options.title = title
+        if popupViewController is WebExtensionPopupPageController {
+            popupViewController.title = title
             host.setNavigationBarHidden(true, animated: false)
         } else {
             popupViewController.navigationItem.title = title
@@ -4639,49 +4664,31 @@ enum WebExtensionPopupPresenter {
         presentedPopup = host
         presentedPopupOwner = ownerID
         presenter.present(host, animated: true) {
-            if isActive() { completionHandler(nil) }
-            else {
-                host.closeContent()
-                host.dismiss(animated: false) { didDismiss(host) }
-                completionHandler(unavailableError)
-            }
+            let active = isActive()
+            if !active { host.close {} }
+            host.presentationDidFinish()
+            completionHandler(active ? nil : unavailableError)
         }
     }
 
-    static func dismissPopup(ownedBy id: UUID) {
-        guard presentedPopupOwner == id else { return }
-        dismissCurrentPopup(completion: {})
+    static func dismissPopup(ownedBy id: UUID, unloading: Bool = false) {
+        guard presentedPopupOwner == id, let popup = presentedPopup else { return }
+        if unloading { popup.closeContent() }
+        popup.close {}
     }
 
     fileprivate static func dismissPopupAfterNavigation(ownedBy id: UUID?, completion: @escaping () -> Void) {
-        guard id != nil, presentedPopupOwner == id,
-              let popup = presentedPopup as? WebExtensionPopupNavigationController,
-              popup.presentingViewController != nil else {
-            completion()
-            return
-        }
-        if popup.isBeingDismissed {
-            if popup.transitionCoordinator?.animate(alongsideTransition: nil, completion: { _ in completion() }) != true {
-                completion()
-            }
-            return
-        }
-        popup.dismiss(animated: true) { [weak popup] in
-            if let popup {
-                popup.closeContent()
-                didDismiss(popup)
-            }
-            completion()
+        let popup = id != nil && presentedPopupOwner == id ? presentedPopup : nil
+        // The extension may be inside a WebKit tab delegate or a JS callback.
+        DispatchQueue.main.async { [weak popup] in
+            if let popup { popup.close(completion: completion) }
+            else { completion() }
         }
     }
 
-    fileprivate static func dismissPopup(containing content: UIViewController) {
-        guard (presentedPopup as? UINavigationController)?.topViewController === content else { return }
-        if let ownerID = presentedPopupOwner {
-            dismissPopupAfterNavigation(ownedBy: ownerID, completion: {})
-        } else {
-            dismissCurrentPopup(completion: {})
-        }
+    fileprivate static func dismissPopup(containing content: UIViewController, completion: (() -> Void)? = nil) {
+        guard let popup = presentedPopup, popup.topViewController === content, !popup.isClosingPopup else { return }
+        popup.close(completion: completion ?? {})
     }
 
     fileprivate static func didDismiss(_ popup: UIViewController) {
@@ -4691,26 +4698,8 @@ enum WebExtensionPopupPresenter {
     }
 
     static func dismissCurrentPopup(completion: @escaping () -> Void) {
-        let popup = presentedPopup
-        // Unloading an extension can overlap a dismissal transition. Close
-        // its WebKit action while the context is still loaded.
-        (popup as? WebExtensionPopupNavigationController)?.closeContent()
-        guard let popup, popup.presentingViewController != nil else {
-            presentedPopup = nil
-            presentedPopupOwner = nil
-            completion()
-            return
-        }
-        if popup.isBeingDismissed {
-            if popup.transitionCoordinator?.animate(alongsideTransition: nil, completion: { _ in completion() }) != true {
-                completion()
-            }
-            return
-        }
-        popup.dismiss(animated: true) {
-            didDismiss(popup)
-            completion()
-        }
+        if let popup = presentedPopup { popup.close(completion: completion) }
+        else { completion() }
     }
 
     fileprivate static func foregroundPresenter() -> UIViewController? {
@@ -4763,45 +4752,42 @@ private struct WebExtensionDownloadFolderView: View {
 }
 
 @MainActor
-private final class WebExtensionOptionsContentController: UIViewController, WKUIDelegate {
-    let optionsURL: URL
-    private let openInBrowser: () -> Void
-    private let configuration: WKWebViewConfiguration
+private class WebExtensionPopupPageController: UIViewController {
+    private let openInBrowser: ((URL) -> Void)?
+    private weak var expandButton: UIButton?
 
-    init(url: URL, configuration: WKWebViewConfiguration, openInBrowser: @escaping () -> Void) {
-        optionsURL = url
-        self.configuration = configuration
+    init(openInBrowser: ((URL) -> Void)?) {
         self.openInBrowser = openInBrowser
         super.init(nibName: nil, bundle: nil)
-        preferredContentSize = CGSize(width: 640, height: 644)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    override func loadView() {
-        let container = UIView()
-        container.backgroundColor = .systemBackground
+    var urlForOpening: URL? { nil }
+
+    func updateExpandButton() {
+        expandButton?.isEnabled = openInBrowser == nil || urlForOpening != nil
+    }
+
+    func installWebView(_ webView: WKWebView) {
+        view.backgroundColor = .systemBackground
         let header = makeHeader()
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.accessibilityIdentifier = "extensions.popup.options"
-        webView.uiDelegate = self
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
         header.translatesAutoresizingMaskIntoConstraints = false
+        webView.removeFromSuperview()
         webView.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(header)
-        container.addSubview(webView)
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        view.addSubview(header)
+        view.addSubview(webView)
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor),
-            header.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.topAnchor.constraint(equalTo: header.bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        view = container
-        webView.load(URLRequest(url: optionsURL))
     }
 
     private func makeHeader() -> UIView {
@@ -4826,11 +4812,10 @@ private final class WebExtensionOptionsContentController: UIViewController, WKUI
 
         let expand = headerButton(symbol: "arrow.up.left.and.arrow.down.right", prominent: false)
         expand.accessibilityIdentifier = "extensions.popup.open-in-browser"
-        expand.accessibilityLabel = LanguageManager.shared.localizedString("tab_open_new")
-        expand.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            WebExtensionPopupPresenter.dismissCurrentPopup(completion: self.openInBrowser)
-        }, for: .touchUpInside)
+        expand.accessibilityLabel = LanguageManager.shared.localizedString(openInBrowser == nil ? "enter_fullscreen" : "tab_open_new")
+        expand.addAction(UIAction { [weak self] _ in self?.expand() }, for: .touchUpInside)
+        expandButton = expand
+        updateExpandButton()
 
         for element in [close, label, expand] {
             element.translatesAutoresizingMaskIntoConstraints = false
@@ -4868,6 +4853,40 @@ private final class WebExtensionOptionsContentController: UIViewController, WKUI
         return UIButton(configuration: appearance)
     }
 
+    private func expand() {
+        if let openInBrowser {
+            guard let url = urlForOpening else { return }
+            WebExtensionPopupPresenter.dismissPopup(containing: self) { openInBrowser(url) }
+        } else {
+            // Private windows keep extension pages in their existing popup.
+            (navigationController as? WebExtensionPopupNavigationController)?.expandInPlace()
+        }
+    }
+}
+
+@MainActor
+private final class WebExtensionOptionsContentController: WebExtensionPopupPageController, WKUIDelegate {
+    let optionsURL: URL
+    private let configuration: WKWebViewConfiguration
+
+    init(url: URL, configuration: WKWebViewConfiguration, openInBrowser: ((URL) -> Void)?) {
+        optionsURL = url
+        self.configuration = configuration
+        super.init(openInBrowser: openInBrowser)
+        preferredContentSize = CGSize(width: 640, height: 644)
+    }
+
+    override var urlForOpening: URL? { optionsURL }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.accessibilityIdentifier = "extensions.popup.options"
+        webView.uiDelegate = self
+        installWebView(webView)
+        webView.load(URLRequest(url: optionsURL))
+    }
+
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if navigationAction.targetFrame == nil, navigationAction.navigationType == .linkActivated {
@@ -4886,7 +4905,7 @@ private final class WebExtensionOptionsContentController: UIViewController, WKUI
 /// Keeping the action's original webview retains popup API identity and events.
 @MainActor
 @available(iOS 18.4, *)
-private final class WebExtensionPopupContentController: UIViewController {
+private final class WebExtensionPopupContentController: WebExtensionPopupPageController {
     private static let closedWebViews = NSHashTable<WKWebView>.weakObjects()
     private let webView: WKWebView
     private let action: WKWebExtension.Action
@@ -4899,23 +4918,21 @@ private final class WebExtensionPopupContentController: UIViewController {
     private let popupContextID = UUID().uuidString
     private let isIncognito = UserDefaults.standard.bool(forKey: "is_incognito")
 
-    init(webView: WKWebView, action: WKWebExtension.Action) {
+    init(webView: WKWebView, action: WKWebExtension.Action, openInBrowser: ((URL) -> Void)?) {
         self.webView = webView
         self.action = action
-        super.init(nibName: nil, bundle: nil)
+        super.init(openInBrowser: openInBrowser)
         preferredContentSize = CGSize(width: 640, height: 480)
-        // WebKit may reuse the view from a closed popup. Leave the initial
-        // navigation of a new popup intact.
-        if Self.closedWebViews.contains(webView) {
-            Self.closedWebViews.remove(webView)
-            webView.reload()
-        }
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var urlForOpening: URL? {
+        guard let url = webView.url, let origin = action.webExtensionContext?.baseURL,
+              url.scheme == origin.scheme, url.host == origin.host else { return nil }
+        return url
+    }
 
     func represents(_ candidate: WKWebExtension.Action) -> Bool {
-        !closed && candidate.popupWebView === webView
+        !closed && candidate === action
     }
 
     func contextDescriptor(baseURL: URL) -> [String: Any]? {
@@ -4936,24 +4953,24 @@ private final class WebExtensionPopupContentController: UIViewController {
         delegateProxy?.restore(on: webView)
         navigationProxy?.restore(on: webView)
         if webView.pageZoom != 1 { webView.pageZoom = 1 }
-        webView.stopLoading()
-        action.closePopup()
+        if action.webExtensionContext?.isLoaded == true { action.closePopup() }
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
-        webView.removeFromSuperview()
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.accessibilityIdentifier = "extensions.popup.action"
         let proxy = WebExtensionPopupUIDelegate(original: webView.uiDelegate) { [weak self] in
             guard let self, !self.closed else { return }
-            self.closeIfNeeded()
-            WebExtensionPopupPresenter.dismissPopup(containing: self)
+            DispatchQueue.main.async { [weak self] in
+                if let self { WebExtensionPopupPresenter.dismissPopup(containing: self) }
+            }
         }
         delegateProxy = proxy
         webView.uiDelegate = proxy
-        let navigation = WebExtensionPopupNavigationDelegate(original: webView.navigationDelegate, onLoad: { [weak self] in
+        let navigation = WebExtensionPopupNavigationDelegate(original: webView.navigationDelegate, onCommit: { [weak self] in
+            self?.updateExpandButton()
+        }, onLoad: { [weak self] in
+            self?.updateExpandButton()
             self?.adaptTooltipsForTouch()
             self?.fitPopupDocument(force: true)
         }) { [weak self] in
@@ -4962,19 +4979,21 @@ private final class WebExtensionPopupContentController: UIViewController {
                 self.attemptedProcessRecovery = true
                 if self.webView.isLoading || self.webView.reload() != nil { return }
             }
-            self.closeIfNeeded()
-            WebExtensionPopupPresenter.dismissPopup(containing: self)
+            DispatchQueue.main.async { [weak self] in
+                if let self { WebExtensionPopupPresenter.dismissPopup(containing: self) }
+            }
         }
         navigationProxy = navigation
         webView.navigationDelegate = navigation
-        adaptTooltipsForTouch()
-        view.addSubview(webView)
-        NSLayoutConstraint.activate([
-            webView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            webView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16)
-        ])
+        installWebView(webView)
+        // Some WebKit versions return the previous action view after close.
+        // Reload that document only after it is attached to the new popup.
+        if Self.closedWebViews.contains(webView) {
+            Self.closedWebViews.remove(webView)
+            webView.reload()
+        } else {
+            adaptTooltipsForTouch()
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -5056,12 +5075,6 @@ private final class WebExtensionPopupContentController: UIViewController {
         """, in: nil, in: .defaultClient, completionHandler: nil)
     }
 
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        if !closed && (isBeingDismissed || navigationController?.isBeingDismissed == true || navigationController?.presentingViewController == nil) {
-            closeIfNeeded()
-        }
-    }
 }
 
 /// Keep all native action UI callbacks while routing window.close() to the
@@ -5097,11 +5110,14 @@ private final class WebExtensionPopupUIDelegate: NSObject, WKUIDelegate {
 @available(iOS 18.4, *)
 private final class WebExtensionPopupNavigationDelegate: NSObject, WKNavigationDelegate {
     private let original: (any WKNavigationDelegate)?
+    private let onCommit: () -> Void
     private let onLoad: () -> Void
     private let recover: () -> Void
 
-    init(original: (any WKNavigationDelegate)?, onLoad: @escaping () -> Void, recover: @escaping () -> Void) {
+    init(original: (any WKNavigationDelegate)?, onCommit: @escaping () -> Void,
+         onLoad: @escaping () -> Void, recover: @escaping () -> Void) {
         self.original = original
+        self.onCommit = onCommit
         self.onLoad = onLoad
         self.recover = recover
         super.init()
@@ -5119,6 +5135,11 @@ private final class WebExtensionPopupNavigationDelegate: NSObject, WKNavigationD
         if webView.navigationDelegate === self { webView.navigationDelegate = original }
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        original?.webView?(webView, didCommit: navigation)
+        onCommit()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         original?.webView?(webView, didFinish: navigation)
         onLoad()
@@ -5132,15 +5153,101 @@ private final class WebExtensionPopupNavigationDelegate: NSObject, WKNavigationD
 
 @MainActor
 private final class WebExtensionPopupNavigationController: UINavigationController, UIPopoverPresentationControllerDelegate {
+    private var presentingPopup = true
+    private var dismissingPopup = false
+    private var dismissedPopup = false
+    private var presentationCompletions: [() -> Void] = []
+    private var dismissalCompletions: [() -> Void] = []
+    var isClosingPopup: Bool { isBeingDismissed || !dismissalCompletions.isEmpty || dismissedPopup }
+
+    func afterPresentation(_ completion: @escaping () -> Void) {
+        if presentingPopup { presentationCompletions.append(completion) }
+        else { completion() }
+    }
+
+    func presentationDidFinish() {
+        presentingPopup = false
+        let completions = presentationCompletions
+        presentationCompletions.removeAll()
+        completions.forEach { $0() }
+        if !dismissalCompletions.isEmpty { dismissWhenReady() }
+    }
+
+    func close(completion: @escaping () -> Void) {
+        guard !dismissedPopup else { completion(); return }
+        dismissalCompletions.append(completion)
+        dismissWhenReady()
+    }
+
+    private func dismissWhenReady() {
+        guard !presentingPopup, !dismissingPopup, !dismissedPopup else { return }
+        guard let presenter = presentingViewController else { finishDismissal(); return }
+        dismissingPopup = true
+        if isBeingDismissed {
+            // An outside dismissal may be interactive. Keep the live web view
+            // until UIKit confirms that the dismissal actually completed.
+            let wait = transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] transition in
+                guard let self else { return }
+                if transition.isCancelled {
+                    self.dismissingPopup = false
+                    DispatchQueue.main.async { self.dismissWhenReady() }
+                } else {
+                    DispatchQueue.main.async { self.finishDismissal() }
+                }
+            } ?? false
+            if !wait {
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) { [weak self] in
+                    guard let self else { return }
+                    self.dismissingPopup = false
+                    self.dismissWhenReady()
+                }
+            }
+            return
+        }
+        // Dismiss the popup itself even when it presented another controller.
+        presenter.dismiss(animated: true) { self.finishDismissal() }
+    }
+
     func closeContent() {
         if #available(iOS 18.4, *) { (topViewController as? WebExtensionPopupContentController)?.closeIfNeeded() }
     }
 
-    func presentationControllerWillDismiss(_ presentationController: UIPresentationController) { closeContent() }
-
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        WebExtensionPopupPresenter.didDismiss(self)
+        finishDismissal()
     }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.presentingViewController == nil else { return }
+            self.finishDismissal()
+        }
+    }
+
+    private func finishDismissal() {
+        guard !dismissedPopup else { return }
+        dismissedPopup = true
+        WebExtensionPopupPresenter.didDismiss(self)
+        closeContent()
+        let completions = dismissalCompletions
+        dismissalCompletions.removeAll()
+        completions.forEach { $0() }
+    }
+
+    func expandInPlace() {
+        guard let popover = popoverPresentationController, let window = view.window else { return }
+        if let sheet = presentationController as? UISheetPresentationController {
+            sheet.animateChanges { sheet.selectedDetentIdentifier = .large }
+        } else {
+            preferredContentSize = CGSize(
+                width: window.bounds.width - window.safeAreaInsets.left - window.safeAreaInsets.right - 32,
+                height: window.bounds.height - window.safeAreaInsets.top - window.safeAreaInsets.bottom - 32
+            )
+            let sheet = popover.adaptiveSheetPresentationController
+            sheet.animateChanges { sheet.selectedDetentIdentifier = .large }
+        }
+    }
+
     func updatePopupSize() {
         guard let content = topViewController?.preferredContentSize,
               content.width > 0, content.height > 0 else { return }

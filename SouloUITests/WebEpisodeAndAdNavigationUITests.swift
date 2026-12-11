@@ -2929,6 +2929,49 @@ extension WebEpisodeAndAdNavigationUITests {
 }
 
 extension WebEpisodeAndAdNavigationUITests {
+    @MainActor func testFullscreenFrameCaptureShowsPhotoAction() async throws {
+        let media = try await longVideoFixtureData(portrait: true)
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <video src="/capture.mp4" controls playsinline preload="metadata" style="width:100%;height:300px"></video>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/capture": Data(html.utf8), "/capture.mp4": media])
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop(); XCUIDevice.shared.orientation = .portrait }
+        for engine in ["system", "soulo"] {
+            let app = launch(player: engine, grouped: false)
+            defer { app.terminate() }
+            try open(root.appendingPathComponent("capture"), app: app)
+            let tools = app.webViews.buttons["Video tools"].firstMatch
+            XCTAssertTrue(tools.waitForExistence(timeout: 15), app.debugDescription)
+            tools.tap()
+            let fullscreen = app.webViews.buttons["Fullscreen"].firstMatch
+            XCTAssertTrue(fullscreen.waitForExistence(timeout: 8))
+            fullscreen.tap()
+            let diagnostic = app.staticTexts["media.volume.diagnostics"]
+            let ready = NSPredicate { _, _ in diagnostic.exists && diagnostic.label.contains("frameReady=true") }
+            await fulfillment(of: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 15)
+            let capture = app.buttons["media.fullscreen.capture-frame"]
+            let canvas = app.otherElements["media.fullscreen.canvas"].firstMatch
+            XCTAssertTrue(canvas.exists)
+            let playback = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["media.mkv.play", "media.native.play"]))
+                .firstMatch
+            if !(playback.exists && playback.label == "Play") {
+                canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.33)).doubleTap()
+            }
+            XCTAssertTrue(capture.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertEqual(playback.label, "Play")
+            capture.tap()
+            let save = app.buttons["media.fullscreen.frame.save"]
+            XCTAssertTrue(save.waitForExistence(timeout: 8), app.debugDescription)
+            XCTAssertTrue(save.isEnabled)
+            app.buttons["media.fullscreen.frame.close"].tap()
+            XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(playback.label, "Play")
+        }
+    }
+
     @MainActor func testFullscreenPauseButtonStopsTheDecoderWithoutWaitingForHoldSpeedInBothModes() async throws {
         let media = try await longVideoFixtureData()
         let html = """
