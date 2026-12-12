@@ -239,6 +239,208 @@ final class SettingsNavigationUITests: XCTestCase {
         "<" + (try JSONSerialization.data(withJSONObject: value)).map { String(format: "%02x", $0) }.joined() + ">"
     }
 
+    func testTopBarsFollowPageScrollWithoutMovingDocumentContent() async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Native obscured viewport") }
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let html = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Top chrome fixture</title>
+        <style>
+        header{position:fixed;top:0;left:0;width:100%;height:48px;background:#00c8d6;display:grid;place-items:center}
+        main{height:2000px;background:linear-gradient(90deg,#ef795d 50%,#5998cf 50%)}
+        </style>
+        <header><button onclick="this.textContent='Header is tappable'">Web header</button></header>
+        <main><a href="/tab" target="_blank" style="position:absolute;top:54px">Open second tab</a>
+        <span style="position:absolute;top:520px">Scroll reference</span></main>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/search": Data(html.utf8),
+            "/tab": Data("<title>Second chrome fixture</title><h1>Second fixture</h1>".utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("search").absoluteString
+        let platform: [String: Any] = ["id": UUID().uuidString, "name": "QA Top Chrome", "iconName": "icon_google",
+            "searchURLTemplate": url + "?q=%@", "homeURL": url, "region": "international", "isBuiltIn": false,
+            "isVisible": true, "sortOrder": 0, "usageCount": 0, "isCustom": true]
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-wallpaper_source", "gradient",
+            "-icloud_sync_enabled", "NO", "-is_incognito", "YES", "-restore_last_page_on_launch", "NO",
+            "-review.requestedOnce", "YES", "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO",
+            "-extend_page_background", "YES", "-show_top_tab_bar", "YES", "-show_platform_bar", "YES",
+            "-browser_toolbar_hidden", "NO",
+            "-auto_hide_platform_bar", "NO", "-browser_link_opening_mode", "website", "-last_selected_region", "international",
+            "-last_selected_group_id", "", "-platform_config_version", "47", "-platform_config",
+            try platformArgumentData([platform])]
+        app.launch()
+        defer { app.terminate() }
+        app.open(try XCTUnwrap(URL(string: "soulo://search?q=chrome%20fixture")))
+        let picker = app.buttons["search.group-picker"]
+        let header = app.webViews.buttons["Web header"].firstMatch
+        let link = app.webViews.links["Open second tab"].firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+        let singleBarY = header.frame.minY
+        XCTAssertGreaterThanOrEqual(singleBarY, picker.frame.maxY)
+
+        XCTAssertGreaterThanOrEqual(link.frame.minY, picker.frame.maxY)
+        link.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Second fixture"].waitForExistence(timeout: 10), app.debugDescription)
+        let firstTab = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Top chrome fixture, tab ")).firstMatch
+        XCTAssertTrue(firstTab.waitForExistence(timeout: 5))
+        firstTab.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertLessThan(firstTab.frame.maxY, picker.frame.midY)
+        XCTAssertGreaterThanOrEqual(header.frame.minY, picker.frame.maxY)
+        XCTAssertGreaterThanOrEqual(link.frame.minY, picker.frame.maxY)
+        XCTAssertGreaterThan(header.frame.minY, singleBarY + 20)
+        let pinnedY = header.frame.minY
+        let reference = app.webViews.staticTexts["Scroll reference"].firstMatch
+        XCTAssertTrue(reference.exists)
+        let referenceBeforeHiding = reference.frame.minY
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.76))
+        let shortUp = start.withOffset(CGVector(dx: 0, dy: -36))
+        start.press(forDuration: 0.05, thenDragTo: shortUp, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(firstTab.waitForNonExistence(timeout: 4), "The first short swipe should hide the tab bar")
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["browser.toolbar.compact"].exists)
+        XCTAssertLessThan(header.frame.minY, pinnedY - 12)
+        let referenceAfterHiding = reference.frame.minY
+        XCTAssertGreaterThan(referenceBeforeHiding - referenceAfterHiding, 0)
+        XCTAssertLessThan(referenceBeforeHiding - referenceAfterHiding, 56)
+
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.36))
+        start.press(forDuration: 0.05, thenDragTo: middle, withVelocity: .slow, thenHoldForDuration: 0.2)
+        let compactToolbar = app.buttons["browser.toolbar.compact"].firstMatch
+        XCTAssertTrue(compactToolbar.waitForExistence(timeout: 4))
+        let collapsedReferenceY = reference.frame.minY
+        XCTAssertGreaterThan(referenceAfterHiding - collapsedReferenceY, app.frame.height * 0.25)
+        XCTAssertLessThan(header.frame.minY, pinnedY - 45)
+        let collapsed = XCTAttachment(screenshot: app.screenshot())
+        collapsed.name = "Collapsed top glass over the webpage header"
+        collapsed.lifetime = .keepAlways
+        add(collapsed)
+
+        let shortDown = middle.withOffset(CGVector(dx: 0, dy: 36))
+        middle.press(forDuration: 0.05, thenDragTo: shortDown, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(firstTab.waitForExistence(timeout: 4))
+        XCTAssertTrue(picker.waitForExistence(timeout: 4))
+        XCTAssertTrue(compactToolbar.exists)
+        XCTAssertEqual(header.frame.minY, pinnedY, accuracy: 2)
+        XCTAssertEqual(reference.frame.minY - collapsedReferenceY, 36, accuracy: 25)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Unified top glass with tab and platform bars"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        header.tap()
+        XCTAssertTrue(app.webViews.buttons["Header is tappable"].waitForExistence(timeout: 4))
+    }
+
+    func testTopGlassOnConfiguredWebsite() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let host = environment["SOULO_TOP_GLASS_TEST_HOST"] else {
+            throw XCTSkip("Requires a website for top glass verification")
+        }
+        let website = "https://\(host)/"
+        let appearance = environment["SOULO_TOP_GLASS_TEST_APPEARANCE"] ?? "dark"
+        let platform: [String: Any] = ["id": UUID().uuidString, "name": "QA Top Glass", "iconName": "icon_google",
+            "searchURLTemplate": website, "homeURL": website, "region": "international", "isBuiltIn": false,
+            "isVisible": true, "sortOrder": 0, "usageCount": 0, "isCustom": true]
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "zh-Hans", "-appearance", appearance,
+            "-icloud_sync_enabled", "NO", "-is_incognito", "YES", "-restore_last_page_on_launch", "NO",
+            "-review.requestedOnce", "YES", "-extend_page_background", "YES",
+            "-privacy_https_upgrade_enabled", "NO", "-browser_toolbar_hidden", "NO", "-show_platform_bar", "YES",
+            "-auto_hide_platform_bar", "NO", "-last_selected_region", "international", "-last_selected_group_id", "",
+            "-platform_config_version", "47", "-platform_config", try platformArgumentData([platform])]
+        if let adBlock = environment["SOULO_TOP_GLASS_TEST_AD_BLOCK"] {
+            app.launchArguments += ["-ad_block_enabled", adBlock]
+        }
+        app.launch()
+        defer { app.terminate() }
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let cancel = system.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
+        if cancel.exists { cancel.tap() }
+        let field = app.textFields["search.query"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12), app.debugDescription)
+        field.tap()
+        field.typeText("top glass\n")
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 20), app.debugDescription)
+        let marker = environment["SOULO_TOP_GLASS_TEST_TEXT"] ?? host
+        let pageContent = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", marker)).firstMatch
+        let header = environment["SOULO_TOP_GLASS_TEST_HEADER"].map { web.buttons[$0].firstMatch }
+        let retry = app.buttons["browser.error.retry"]
+        let loading = app.descendants(matching: .any)["browser.initial-loading"].firstMatch
+        var loaded = false
+        for attempt in 0..<3 {
+            if attempt > 0, retry.isHittable { retry.tap() }
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                if retry.exists { return true }
+                if loading.exists { return false }
+                if let header { return header.isHittable }
+                return web.label.localizedCaseInsensitiveContains(marker) || pageContent.exists
+            }, object: nil)
+            if XCTWaiter.wait(for: [ready], timeout: 18) == .completed, !retry.exists {
+                loaded = true
+                break
+            }
+        }
+        XCTAssertTrue(loaded, app.debugDescription)
+        let platformPicker = app.buttons["search.group-picker"]
+        XCTAssertTrue(platformPicker.waitForExistence(timeout: 8))
+        let announcement = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "公告通知")).firstMatch
+        if announcement.isHittable {
+            let close = web.descendants(matching: .any).matching(
+                NSPredicate(format: "label IN %@", ["×", "关闭", "Close"])
+            ).firstMatch
+            if close.isHittable {
+                close.tap()
+            } else {
+                announcement.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+            }
+        }
+        let expanded = XCTAttachment(screenshot: app.screenshot())
+        expanded.name = "Configured website with platform bar"
+        expanded.lifetime = .keepAlways
+        add(expanded)
+        let expandedHeaderY = header?.frame.midY
+        let platformFrame = platformPicker.frame
+        for x in [0.3, 0.7, 0.48] where platformPicker.exists {
+            let start = web.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.79))
+            let end = web.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.23))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+            if platformPicker.waitForNonExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(platformPicker.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["browser.toolbar.compact"].waitForExistence(timeout: 8))
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Configured website under top glass"
+        capture.lifetime = .keepAlways
+        add(capture)
+        if let header, let expandedHeaderY {
+            let collapsedHeaderY = header.frame.midY
+            XCTAssertTrue(header.isHittable)
+            XCTAssertGreaterThan(collapsedHeaderY, platformFrame.minY)
+            XCTAssertLessThan(collapsedHeaderY, expandedHeaderY)
+            web.swipeUp(velocity: .fast)
+            XCTAssertEqual(header.frame.midY, collapsedHeaderY, accuracy: 2)
+            let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            let end = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+            XCTAssertTrue(platformPicker.waitForExistence(timeout: 5))
+            XCTAssertEqual(header.frame.midY, expandedHeaderY, accuracy: 2)
+            XCTAssertTrue(header.isHittable)
+            let restored = XCTAttachment(screenshot: app.screenshot())
+            restored.name = "Configured website after reversing scroll"
+            restored.lifetime = .keepAlways
+            add(restored)
+        }
+    }
+
     func testPlatformHighlightFollowsDomainAndExplicitTabSwitchRechecksAutoHide() async throws {
         continueAfterFailure = false
         let alphaHTML = """
@@ -1040,6 +1242,76 @@ final class SettingsNavigationUITests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.15)).tap()
             XCTAssertTrue(item.waitForNonExistence(timeout: 5), app.debugDescription)
         }
+    }
+
+    func testClearingHomeHeadingsTurnsOffTheirVisibility() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        configure(app, enabled: false, fromSettings: true)
+        app.launchArguments += ["-restore_last_page_on_launch", "NO", "-is_incognito", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        let title = app.buttons["home.heading.title"], subtitle = app.buttons["home.heading.subtitle"]
+        let titleVisibility = app.buttons["home-toolbar.visibility.title"]
+        let subtitleVisibility = app.buttons["home-toolbar.visibility.subtitle"]
+
+        func openVisibility() {
+            let settings = app.buttons["home.toolbar.0"]
+            XCTAssertTrue(settings.waitForExistence(timeout: 8))
+            settings.tap()
+            let search = revealSearch(in: app)
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap()
+            search.typeText("Home")
+            app.buttons["settings.homeDisplay"].firstMatch.tap()
+            XCTAssertTrue(titleVisibility.waitForExistence(timeout: 5), app.debugDescription)
+        }
+
+        func restoreHeadings() {
+            for toggle in [titleVisibility, subtitleVisibility] where !toggle.isSelected { toggle.tap() }
+            app.buttons["home-toolbar.save"].tap()
+            app.navigationBars.buttons.firstMatch.tap()
+            let closeSettings = app.buttons["settings.close"]
+            if !closeSettings.isHittable {
+                let closeSearch = app.navigationBars["Settings"].buttons.matching(
+                    NSPredicate(format: "label IN %@", ["Close", "Cancel", "关闭", "取消"])
+                ).firstMatch
+                XCTAssertTrue(closeSearch.waitForExistence(timeout: 5), app.debugDescription)
+                closeSearch.tap()
+            }
+            XCTAssertTrue(closeSettings.waitForExistence(timeout: 5), app.debugDescription)
+            closeSettings.tap()
+        }
+
+        if !title.waitForExistence(timeout: 5) || !subtitle.exists {
+            openVisibility()
+            restoreHeadings()
+        }
+        for heading in [title, subtitle] {
+            XCTAssertTrue(heading.waitForExistence(timeout: 5), app.debugDescription)
+            heading.tap()
+            let input = app.alerts.textFields.firstMatch
+            XCTAssertTrue(input.waitForExistence(timeout: 5))
+            let currentText = try XCTUnwrap(input.value as? String)
+            input.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentText.count))
+            let alert = app.alerts.firstMatch
+            let save = alert.buttons["Save"]
+            XCTAssertTrue(save.isHittable, app.debugDescription)
+            save.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
+            if !alert.waitForNonExistence(timeout: 2) {
+                save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(heading.waitForNonExistence(timeout: 5), app.debugDescription)
+        }
+
+        openVisibility()
+        XCTAssertFalse(titleVisibility.isSelected)
+        XCTAssertFalse(subtitleVisibility.isSelected)
+        restoreHeadings()
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(subtitle.exists)
     }
 
     func testHomeTitleAndSubtitleCanRestoreTheirDefaults() throws {

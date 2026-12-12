@@ -1,1 +1,2 @@
-Filele obișnuite și cele private sunt acum în grupuri separate. Filele obișnuite rămân deschise când deschizi un marcaj într-o filă privată.
+Poți modifica numele și adresa unui marcaj salvat fără să îl creezi din nou.
+Anteturile paginilor sunt mai stabile la derulare. Capturile de ecran ale zonei vizibile a paginii sunt mai fiabile.

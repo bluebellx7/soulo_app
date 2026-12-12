@@ -79,6 +79,62 @@ final class TabManagerTests: XCTestCase {
     }
 
     @MainActor
+    func testExtensionTogglePreservesMountedPagesUntilReloadOrManagementDismissal() async throws {
+        let storageKey = "extension-deferred-" + UUID().uuidString
+        let store = FileManager.default.temporaryDirectory.appendingPathComponent(storageKey)
+        defer {
+            UserDefaults.standard.removeObject(forKey: storageKey)
+            try? FileManager.default.removeItem(at: store)
+        }
+        let service = BrowserExtensionService(extensionRoot: store)
+        let script = try service.saveUserScript(id: nil, fallbackName: "Deferred fixture",
+            source: "document.body.dataset.extensionFixture = 'enabled';",
+            explicitPatterns: ["https://example.test/*"], injectionTime: nil)
+        let manager = TabManager(storageKey: storageKey)
+        let url = try XCTUnwrap(URL(string: "https://example.test/"))
+        let first = try XCTUnwrap(manager.activeTab)
+        first.webViewModel.loadCachedURL(url)
+        let second = manager.createTab()
+        let firstView = WKWebView()
+        let secondView = WKWebView()
+        second.webViewModel.loadCachedURL(url)
+        first.webViewModel.webView = firstView
+        second.webViewModel.webView = secondView
+        first.webViewModel.updateLoading(false)
+        second.webViewModel.updateLoading(false)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(firstView)
+        controller.view.addSubview(secondView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        service.setUserScriptEnabled(script.id, enabled: false)
+        service.setUserScriptEnabled(script.id, enabled: true)
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertTrue(second.webViewModel.webView === secondView)
+        manager.switchToTab(id: first.id)
+        XCTAssertTrue(first.webViewModel.webView === firstView)
+        first.webViewModel.updateLoading(false)
+        first.webViewModel.reload()
+        XCTAssertNil(first.webViewModel.webView)
+        XCTAssertEqual(first.webViewModel.currentURL, url)
+        XCTAssertTrue(second.webViewModel.webView === secondView)
+
+        manager.switchToTab(id: second.id)
+        second.webViewModel.applyExtensionChangesAfterManagement()
+        for _ in 0..<100 where second.webViewModel.webView != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(second.webViewModel.webView)
+        XCTAssertEqual(second.webViewModel.currentURL, url)
+        XCTAssertFalse(second.webViewModel.refreshExtensionRuntimeIfNeeded(includeDeferred: true))
+    }
+
+    @MainActor
     func testRestartRestoreIsOptInPreservesDestinationAndSkipsPrivateBrowsing() throws {
         let suite = "RestartRestore." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

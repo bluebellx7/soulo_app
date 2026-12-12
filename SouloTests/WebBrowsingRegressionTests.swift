@@ -827,8 +827,16 @@ import Combine
         XCTAssertEqual(model.pageEndBackdropColor, endColor, "A small layout change near the end must not flash the toolbar")
         _ = try await web.evaluateJavaScript("document.querySelector('main').style.height = '2200px'; null")
 
+        // WebKit commits the new content size asynchronously and can restore
+        // the pre-layout scroll position in that commit. Scroll after it lands.
+        let restoreDeadline = ContinuousClock.now + .seconds(2)
+        while abs(scroll.contentSize.height - pageHeight) > 1, ContinuousClock.now < restoreDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(scroll.contentSize.height, pageHeight, accuracy: 1)
         scroll.setContentOffset(CGPoint(x: 0, y: maximum - 300), animated: false)
         try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(scroll.contentOffset.y, maximum - 300, accuracy: 1)
         XCTAssertNil(model.pageEndBackdropColor, "Scrolling away from the footer must restore the regular toolbar backdrop")
         scroll.setContentOffset(CGPoint(x: 0, y: maximum), animated: false)
         try await Task.sleep(for: .milliseconds(180))
@@ -3444,8 +3452,12 @@ import Combine
             arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(server.requests.filter { $0.path == "/cache-resource.js" }.count, 1)
         let historyCount = web.backForwardList.backList.count
-        let control = try XCTUnwrap(web.scrollView.refreshControl)
+        let control = try XCTUnwrap(web.scrollView.refreshControl as? BrowserRefreshControl)
         control.beginRefreshing()
+        control.updateTopClearance(96, in: web.scrollView)
+        let indicator = try XCTUnwrap(control.subviews.first { $0.accessibilityIdentifier == "browser.refresh-indicator" })
+        let indicatorTop = indicator.convert(indicator.bounds, to: web.scrollView).minY
+        XCTAssertGreaterThanOrEqual(indicatorTop - web.scrollView.bounds.minY, 96)
         control.sendActions(for: .valueChanged)
         try await wait(model, for: "document.getElementById('revision')?.textContent === '2' && window.fixtureRevision === 2")
         for _ in 0..<100 {

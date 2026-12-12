@@ -1,1 +1,2 @@
-Obične i privatne kartice sada su u zasebnim grupama. Otvaranje knjižne oznake u privatnoj kartici ostavlja obične kartice otvorenima.
+Uredite naziv i adresu spremljene oznake bez brisanja i ponovnog dodavanja.
+Zaglavlja stranica stabilnija su tijekom pomicanja. Poboljšana je pouzdanost snimanja vidljivog dijela stranice.

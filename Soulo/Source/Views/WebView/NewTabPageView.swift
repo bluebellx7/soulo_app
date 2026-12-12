@@ -6,8 +6,7 @@ import UIKit
 struct NewTabPageView: View {
     @Environment(\.managedObjectContext) private var modelContext
     @State private var sharingBookmark: BookmarkRecord?
-    @State private var renamingBookmark: BookmarkRecord?
-    @State private var bookmarkName = ""
+    @State private var editingBookmark: BookmarkRecord?
     @State private var deletingBookmark: BookmarkRecord?
     @State private var notice: String?
     @State private var customDestination: HomeToolbarAction?
@@ -111,16 +110,8 @@ struct NewTabPageView: View {
         .sheet(item: $sharingBookmark) { item in
             if let url = item.url { QuickLinkShareSheet(url: url) }
         }
-        .alert(ToolText.text("favorites_rename"), isPresented: Binding(get: { renamingBookmark != nil }, set: { if !$0 { renamingBookmark = nil } })) {
-            TextField(renamingBookmark?.title ?? "", text: $bookmarkName)
-            Button(ToolText.text("cancel"), role: .cancel) { renamingBookmark = nil }
-            Button(ToolText.text("done")) {
-                if let item = renamingBookmark {
-                    let name = bookmarkName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !name.isEmpty { item.title = name; saveBookmarkChanges() }
-                }
-                renamingBookmark = nil
-            }
+        .sheet(item: $editingBookmark) { item in
+            BookmarkEditor(bookmark: item)
         }
         .confirmationDialog(LanguageManager.shared.localizedString("delete"), isPresented: Binding(get: { deletingBookmark != nil }, set: { if !$0 { deletingBookmark = nil } }), titleVisibility: .visible) {
             Button(LanguageManager.shared.localizedString("delete"), role: .destructive) {
@@ -249,7 +240,7 @@ struct NewTabPageView: View {
         switch action {
         case "newTab": if let url = bookmark.url { tabManager?.createTab(url: url) }
         case "privateTab": if let url = bookmark.url { onOpenPrivateBookmark?(url) }
-        case "rename": renamingBookmark = bookmark; bookmarkName = bookmark.title
+        case "rename": editingBookmark = bookmark
         case "favorite": bookmark.isFavorite.toggle(); saveBookmarkChanges()
         case "share": sharingBookmark = bookmark
         case "delete": deletingBookmark = bookmark
@@ -313,7 +304,7 @@ struct NewTabPageView: View {
                 onOpen: { if let url = $0.url { HapticsManager.light(); onNavigate(url) } },
                 onOpenNewTab: { if let url = $0.url { tabManager?.createTab(url: url) } },
                 onOpenPrivate: onOpenPrivateBookmark.map { open in { if let url = $0.url { open(url) } } },
-                onRename: { renamingBookmark = $0; bookmarkName = $0.title },
+                onEdit: { editingBookmark = $0 },
                 onFavorite: { $0.isFavorite.toggle(); saveBookmarkChanges() },
                 onShare: { sharingBookmark = $0 }, onDelete: { deletingBookmark = $0 },
                 onReorder: reorderBookmarks)
@@ -417,7 +408,7 @@ private struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
     var onOpen: (BookmarkRecord) -> Void
     var onOpenNewTab: (BookmarkRecord) -> Void
     var onOpenPrivate: ((BookmarkRecord) -> Void)?
-    var onRename: (BookmarkRecord) -> Void
+    var onEdit: (BookmarkRecord) -> Void
     var onFavorite: (BookmarkRecord) -> Void
     var onShare: (BookmarkRecord) -> Void
     var onDelete: (BookmarkRecord) -> Void
@@ -500,8 +491,8 @@ private struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
                     opening.append(UIAction(title: AppLocalization.string("quick_action_private_tab"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in self?.owner.onOpenPrivate?(item) })
                 }
                 return UIMenu(children: [UIMenu(options: .displayInline, children: opening),
-                    UIAction(title: ToolText.text("favorites_rename"), image: UIImage(systemName: "pencil")) { [weak self] _ in self?.owner.onRename(item) },
                     UIAction(title: FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), image: UIImage(systemName: item.isFavorite ? "heart.slash" : "heart")) { [weak self] _ in self?.owner.onFavorite(item) },
+                    UIAction(title: AppLocalization.string("edit"), image: UIImage(systemName: "pencil")) { [weak self] _ in self?.owner.onEdit(item) },
                     UIAction(title: ToolText.text("share"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.owner.onShare(item) },
                     UIAction(title: LanguageManager.shared.localizedString("delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.owner.onDelete(item) }
                 ])

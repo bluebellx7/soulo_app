@@ -37,6 +37,8 @@ struct SearchResultsView: View {
     @State private var highlightedPlatformID: UUID?
     @State private var pageReady = false
     @State private var pageEdgePalette: WebPageEdgePalette?
+    @State private var topBrowserBarsHeight: CGFloat = 0
+    @State private var topBarsCollapsed = false
     @State private var toolbarTabSlide: ToolbarTabSlide?
     @State private var toolbarTabSlideCompletion: Task<Void, Never>?
     @State private var toolbarTabBoundary: BrowserToolbarTabBoundary?
@@ -46,6 +48,9 @@ struct SearchResultsView: View {
     private var displayedPageEdgePalette: WebPageEdgePalette? { pageEdgePalette?.forDisplay(gradients: pageBackgroundGradient) }
     private var pageEdgePublisher: AnyPublisher<WebPageEdgePalette?, Never> {
         tabManager.activeWebViewModel?.$pageEdgePalette.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher()
+    }
+    private var topBarsCollapsedPublisher: AnyPublisher<Bool, Never> {
+        tabManager.activeWebViewModel?.$topBarsCollapsed.eraseToAnyPublisher() ?? Just(false).eraseToAnyPublisher()
     }
     @State private var userScriptOpenedTabs: [String: UUID] = [:]
     /// Incremented each time performSearch runs; compared to detect new vs. returning
@@ -140,7 +145,15 @@ struct SearchResultsView: View {
     private var platformObservedSurface: some View {
         browserSurface
         .onReceive(pageEdgePublisher) { pageEdgePalette = $0 }
+        .onReceive(topBarsCollapsedPublisher) { topBarsCollapsed = $0 }
         .onReceive(platformBarURLPublisher) { updatePlatformBarPage($0) }
+        .onCompatibleChange(of: searchVM.selectedPlatform?.id) { _, _ in
+            guard !isFullscreen else { return }
+            synchronizePlatformBarHighlight(for: platformBarPageURL)
+            guard !searchVM.currentKeyword.isValidURL || searchVM.isSelectionSearch else { return }
+            guard tabManager.activeWebViewModel?.currentURL?.scheme?.lowercased() != "webkit-extension" else { return }
+            loadCurrentPlatformURL()
+        }
         .onCompatibleChange(of: currentPlatformBarSources) { _, _ in synchronizePlatformBarMatchingHosts() }
         .onCompatibleChange(of: tabManager.activeTab?.id) { _, _ in
             cancelToolbarTabSlide()
@@ -390,22 +403,31 @@ struct SearchResultsView: View {
 
     private var browserSurface: some View {
         GeometryReader { geo in
-            VStack(spacing: 0) {
-                if !isFullscreen {
-                    Group {
-                        // Tab bar — show when multiple tabs
-                        if showTopTabBar && tabManager.tabs.count > 1 {
-                            BrowserTabBar(tabManager: tabManager, onHidingTabBar: scheduleTopTabRecovery) {
-                                tabManager.openNewTab()
-                            }
-                            .accessibilityIdentifier("browser.top-tab-bar")
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-
-                        platformSwitcher
-                    }
-                    .environment(\.colorScheme, extendedTopScheme ?? (usesDarkBrowserChrome ? .dark : appColorScheme))
+            let topChromeCollapsed = topBarsCollapsed && !voiceOverEnabled
+            let reservedBarsHeight = isFullscreen ? 0 : topBrowserBarsHeight
+            let visibleBarsHeight = topChromeCollapsed ? 0 : reservedBarsHeight
+            let extendsUnderTop = extendsPageUnderTopChrome
+            let topLayoutInset = extendsUnderTop ? 0 : reservedBarsHeight
+            let topInset = extendsUnderTop ? geo.safeAreaInsets.top + visibleBarsHeight : 0
+            let reservedTopInset = extendsUnderTop ? geo.safeAreaInsets.top + reservedBarsHeight : 0
+            let topScheme = extendedTopScheme ?? (usesDarkBrowserChrome ? .dark : appColorScheme)
+            ZStack(alignment: .top) {
+                if topInset > 0 {
+                    topBrowserBackdrop(height: topInset)
+                        .environment(\.colorScheme, topScheme)
+                        .offset(y: -geo.safeAreaInsets.top)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: topChromeCollapsed)
+                        .zIndex(1)
                 }
+                ZStack(alignment: .top) {
+                    if !isFullscreen && !topChromeCollapsed {
+                        topBrowserBars
+                            .environment(\.colorScheme, topScheme)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: topChromeCollapsed)
+                .zIndex(2)
 
                 // WebView — mount only the active tab; WebViewModel keeps the WKWebView alive for instant restores.
                 ZStack {
@@ -477,6 +499,9 @@ struct SearchResultsView: View {
                                 if !pageReady { pageReady = true }
                                 recordCurrentPageVisit(from: activeTab.webViewModel)
                             },
+                            obscuredTopInset: topInset,
+                            reservedTopInset: extendsUnderTop ? reservedTopInset : nil,
+                            topLayoutInset: topLayoutInset,
                             bottomSafeAreaInset: geo.safeAreaInsets.bottom,
                             platformPicker: BrowserPlatformPickerContext(scope: searchVM.selectedSearchScope,
                                 selectedPlatformID: searchVM.selectedPlatform?.id, onSelect: selectPlatformFromPanel,
@@ -518,8 +543,8 @@ struct SearchResultsView: View {
                         }
                     }
                 }
-                // Extend WebView into the bottom safe area.
                 .clipped()
+                .padding(.top, extendsUnderTop ? -geo.safeAreaInsets.top : topLayoutInset)
                 .padding(.bottom, -geo.safeAreaInsets.bottom)
             }
             .onCompatibleChange(of: geo.size) { _, _ in cancelToolbarTabSlide() }
@@ -611,6 +636,51 @@ struct SearchResultsView: View {
         }
     }
 
+    private var extendsPageUnderTopChrome: Bool {
+        guard #available(iOS 26.0, *), extendPageBackground, !isFullscreen,
+              let model = tabManager.activeWebViewModel,
+              model.isLoading || (model.errorMessage ?? "").isEmpty,
+              let scheme = model.currentURL?.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
+    }
+
+    private var topBrowserBars: some View {
+        VStack(spacing: 0) {
+            if showTopTabBar && tabManager.tabs.count > 1 {
+                BrowserTabBar(tabManager: tabManager, onHidingTabBar: scheduleTopTabRecovery) {
+                    tabManager.openNewTab()
+                }
+                .accessibilityIdentifier("browser.top-tab-bar")
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            platformSwitcher
+        }
+        .frame(maxWidth: .infinity)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, -4)
+        .onGeometryChange(for: CGFloat.self) { max(0, $0.size.height) } action: { topBrowserBarsHeight = $0 }
+    }
+
+    private func topBrowserBackdrop(height: CGFloat) -> some View {
+        // Keep the status text readable, then feather the glass into the page
+        // without changing WebKit's safe area or the scrollable leading range.
+        let fade: CGFloat = 10
+        let edge = height / (height + fade)
+        return Rectangle().fill(.ultraThinMaterial)
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.8), location: 0),
+                    .init(color: .black.opacity(0.72), location: edge * 0.55),
+                    .init(color: .black.opacity(0.4), location: edge),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .frame(height: height + fade)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private var extendedTopScheme: ColorScheme? {
         extendPageBackground && !isShowingNewTabPage ? displayedPageEdgePalette?.topScheme : nil
     }
@@ -697,12 +767,6 @@ struct SearchResultsView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: platformBarAutoHidden)
-        .onCompatibleChange(of: searchVM.selectedPlatform?.id) { _, _ in
-            synchronizePlatformBarHighlight(for: platformBarPageURL)
-            guard !searchVM.currentKeyword.isValidURL || searchVM.isSelectionSearch else { return }
-            guard tabManager.activeWebViewModel?.currentURL?.scheme?.lowercased() != "webkit-extension" else { return }
-            loadCurrentPlatformURL()
-        }
     }
 
     private var platformBar: some View {

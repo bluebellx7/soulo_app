@@ -1,1 +1,2 @@
-Normal ve özel sekmeler artık ayrı gruplarda yer alıyor. Bir yer işaretini özel sekmede açtığınızda normal sekmeleriniz açık kalır.
+Yer imini yeniden oluşturmadan adını ve web adresini düzenleyin.
+Kaydırma sırasında sayfa başlıkları daha sabit kalır. Sayfanın görünen kısmının ekran görüntüsünü alırken yaşanan sorunlar azaltıldı.

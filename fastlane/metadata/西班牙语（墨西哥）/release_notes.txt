@@ -1,1 +1,2 @@
-Las pestañas normales y privadas ahora están en grupos separados. Las pestañas normales siguen abiertas cuando abres un marcador en una pestaña privada.
+Edita el nombre y la dirección de un marcador guardado sin tener que crearlo de nuevo.
+Los encabezados se mantienen más estables al desplazarte por la página. La captura de la parte visible de la página es más confiable.

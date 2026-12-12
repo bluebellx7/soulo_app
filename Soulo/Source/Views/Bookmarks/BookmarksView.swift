@@ -50,8 +50,7 @@ struct BookmarksContentView: View {
     @State private var moving: BookmarkMoveTarget?
     @State private var search = ""
     @State private var showOnlyFavorites = false
-    @State private var renamingBookmark: BookmarkRecord?
-    @State private var bookmarkName = ""
+    @State private var editingBookmark: BookmarkRecord?
     @State private var selecting = false
     @State private var selectedIDs = Set<UUID>()
     @State private var confirmDeletion = false
@@ -115,11 +114,8 @@ struct BookmarksContentView: View {
         } message: { removal in
             if removal.hasContents { Text(ToolText.text("favorites_remove_note")) }
         }
-        .alert(ToolText.text("favorites_rename"), isPresented: Binding(
-            get: { renamingBookmark != nil }, set: { if !$0 { renamingBookmark = nil } })) {
-            TextField(renamingBookmark?.title ?? "", text: $bookmarkName)
-            Button(ToolText.text("cancel"), role: .cancel) { renamingBookmark = nil }
-            Button(ToolText.text("done")) { saveBookmarkName() }
+        .sheet(item: $editingBookmark) { item in
+            BookmarkEditor(bookmark: item)
         }
         .statusNotice($successNotice)
         .alert(ToolText.text("favorites_manage"), isPresented: Binding(
@@ -393,10 +389,10 @@ struct BookmarksContentView: View {
             Button { toggleFavorite(item) } label: {
                 Label(FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), systemImage: item.isFavorite ? "heart.slash" : "heart")
             }
-            Button { renamingBookmark = item; bookmarkName = item.title } label: {
-                Label(ToolText.text("favorites_rename"), systemImage: "pencil")
-            }
             Button { moving = .bookmark(item) } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+            Button { editingBookmark = item } label: {
+                Label(AppLocalization.string("edit"), systemImage: "pencil")
+            }
             ShareLink(item: item.urlString) { Label(ToolText.text("share"), systemImage: "square.and.arrow.up") }
             Button(role: .destructive) { BookmarkService.delete(item, context: modelContext) } label: {
                 Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
@@ -423,16 +419,6 @@ struct BookmarksContentView: View {
         item.isFavorite.toggle()
         do { try modelContext.save(); HapticsManager.selection() }
         catch { modelContext.rollback(); notice = error.localizedDescription }
-    }
-
-    private func saveBookmarkName() {
-        guard let item = renamingBookmark, !item.isDeleted else { renamingBookmark = nil; return }
-        let name = bookmarkName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        item.title = name
-        do { try modelContext.save() }
-        catch { modelContext.rollback(); notice = error.localizedDescription }
-        renamingBookmark = nil
     }
 
     private func saveFolder() {
@@ -482,6 +468,84 @@ private enum BookmarkMoveTarget: Identifiable {
     case bookmark(BookmarkRecord), folder(BookmarkFolderRecord)
     var id: UUID { switch self { case .bookmark(let item): item.id; case .folder(let folder): folder.id } }
     var parentID: UUID? { switch self { case .bookmark(let item): item.folderID; case .folder(let folder): folder.parentID } }
+}
+
+struct BookmarkEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.managedObjectContext) private var context
+    private let bookmark: BookmarkRecord
+    private let originalTitle: String
+    private let originalAddress: String
+    @State private var title: String
+    @State private var address: String
+    @State private var saveError: String?
+
+    init(bookmark: BookmarkRecord) {
+        self.bookmark = bookmark
+        originalTitle = bookmark.title
+        originalAddress = bookmark.urlString
+        _title = State(initialValue: originalTitle)
+        _address = State(initialValue: originalAddress)
+    }
+
+    private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var validAddress: String? { BookmarkService.editedURLString(address, original: originalAddress) }
+    private var canSave: Bool { validAddress != nil && (!trimmedTitle.isEmpty || title == originalTitle) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(ToolText.text("home_toolbar_visibility_title"), text: $title)
+                        .accessibilityIdentifier("favorites.editor.title")
+                } header: {
+                    Text(ToolText.text("home_toolbar_visibility_title"))
+                }
+                Section {
+                    TextField(AppLocalization.string("intent_webpage_url"), text: $address, axis: .vertical)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .lineLimit(3...6)
+                        .accessibilityIdentifier("favorites.editor.address")
+                } header: {
+                    Text(AppLocalization.string("intent_webpage_url"))
+                } footer: {
+                    if !address.isEmpty, validAddress == nil {
+                        Text(AppLocalization.string("platform_invalid_web_url"))
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle(AppLocalization.string("edit"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLocalization.string("cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLocalization.string("save"), action: save)
+                        .disabled(!canSave)
+                        .accessibilityIdentifier("favorites.editor.save")
+                }
+            }
+            .alert(AppLocalization.string("save_failed"), isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+                Button(AppLocalization.string("done"), role: .cancel) {}
+            } message: {
+                Text(saveError ?? "")
+            }
+        }
+    }
+
+    private func save() {
+        guard canSave, let validAddress else { return }
+        do {
+            try BookmarkService.update(bookmark, title: title == originalTitle ? nil : trimmedTitle,
+                                       urlString: validAddress == originalAddress ? nil : validAddress, context: context)
+            dismiss()
+        } catch { saveError = error.localizedDescription }
+    }
 }
 
 private struct BookmarkFolderPicker: View {

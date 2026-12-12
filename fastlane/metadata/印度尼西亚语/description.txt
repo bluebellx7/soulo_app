@@ -2,7 +2,7 @@ Soulo adalah browser pencarian multiplatform untuk iPhone dan iPad. Ketik sekali
 
 Pilih Soulo sebagai browser default di Pengaturan untuk membuka tautan dari app lain.
 
-Tab dan grup situs yang baru digunakan tampil lebih dulu, dan tampilan tab dibuka dari atas. Urutan penggunaan tetap tersimpan setelah memulai ulang.
+Tab biasa dan privat berada dalam grup terpisah. Tab yang terakhir digunakan muncul lebih dulu.
 
 Unduhan BT: impor file .torrent atau tautan magnet, pilih file, jeda dan lanjutkan. Di iOS 26, unduhan dapat berlanjut di latar belakang jika sistem mengizinkan; versi sebelumnya menyimpan progres dan menjeda. Putar media BT yang didukung saat diunduh dan buka file MKV. Impor tautan ed2k/thunder. Unduhan memerlukan sumber yang tersedia; pemutaran bergantung pada codec.
 

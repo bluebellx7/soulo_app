@@ -7,8 +7,7 @@ struct HomeToolbarSettingsView: View {
 }
 
 struct HomeDisplayDraft {
-    var title: String?
-    var subtitle: String?
+    var headingTexts: [HomeHeading: String] = [:]
     var liveActivityEnabled: Bool?
 }
 
@@ -25,13 +24,13 @@ struct HomeToolbarEditor: View {
     @ScaledMetric(relativeTo: .subheadline) private var visibilityIconHeight: CGFloat = 17
     @ScaledMetric(relativeTo: .caption) private var visibilityLabelHeight: CGFloat = 31
     @ObservedObject private var wallpaper = WallpaperManager.shared
-    @AppStorage("home_title") private var storedTitle = "Soulo"
-    @AppStorage("home_subtitle") private var storedSubtitle = AppConstants.defaultHomeSubtitle
+    @AppStorage(HomeHeading.title.preferenceKey) private var storedTitle = HomeHeading.title.defaultText
+    @AppStorage(HomeHeading.subtitle.preferenceKey) private var storedSubtitle = HomeHeading.subtitle.defaultText
     @AppStorage(LiveActivityService.enabledKey) private var storedLiveActivityEnabled = LiveActivityService.defaultEnabled
     @AppStorage(HomePageElement.bookmarksKey) private var showsBookmarks = HomePageElement.bookmarks.defaultVisibility
     @AppStorage(HomePageElement.recentSearchesKey) private var showsRecentSearches = HomePageElement.recentSearches.defaultVisibility
     @State private var section: Section
-    @State private var headingEditor: HeadingField?
+    @State private var headingEditor: HomeHeading?
     @State private var editingHeadingText = ""
     @State private var choiceSlot: Int?
     @State private var search = ""
@@ -48,16 +47,6 @@ struct HomeToolbarEditor: View {
         _sharedVisibility = sharedVisibility
         _displayDraft = displayDraft
         _section = State(initialValue: startsAtVisibility ? .visibility : .buttons)
-    }
-
-    private enum HeadingField: String, Identifiable {
-        case title, subtitle
-        var id: String { rawValue }
-
-        @MainActor var label: String {
-            LanguageManager.shared.localizedString(self == .title ? "edit_title" : "edit_subtitle")
-        }
-        var defaultText: String { self == .title ? "Soulo" : AppConstants.defaultHomeSubtitle }
     }
 
     private enum Section: String, CaseIterable {
@@ -83,9 +72,17 @@ struct HomeToolbarEditor: View {
     private var wallpaperAppearance: WallpaperAppearance { WallpaperAppearance(colorScheme) }
     private var usesDarkInk: Bool { wallpaper.prefersDarkForeground(for: wallpaperAppearance) }
     private var previewInk: Color { usesDarkInk ? Color(hex: "242635") : .white }
-    private var title: String { displayDraft.title ?? storedTitle }
-    private var subtitle: String { displayDraft.subtitle ?? storedSubtitle }
+    private var title: String { headingText(.title) }
+    private var subtitle: String { headingText(.subtitle) }
     private var liveActivityEnabled: Bool { displayDraft.liveActivityEnabled ?? storedLiveActivityEnabled }
+
+    private func headingText(_ field: HomeHeading) -> String {
+        displayDraft.headingTexts[field] ?? (field == .title ? storedTitle : storedSubtitle)
+    }
+
+    private func headingLabel(_ field: HomeHeading) -> String {
+        LText(field == .title ? "edit_title" : "edit_subtitle")
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -118,7 +115,7 @@ struct HomeToolbarEditor: View {
         }
     }
 
-    private func headingEditorSheet(_ field: HeadingField) -> some View {
+    private func headingEditorSheet(_ field: HomeHeading) -> some View {
         NavigationStack {
             Form {
                 TextField(field.defaultText, text: $editingHeadingText)
@@ -127,7 +124,7 @@ struct HomeToolbarEditor: View {
                 Button(LText("platform_reset_defaults")) { finishHeadingEdit(field.defaultText, for: field) }
                     .accessibilityIdentifier("home-toolbar.heading.reset")
             }
-            .navigationTitle(field.label)
+            .navigationTitle(headingLabel(field))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -142,12 +139,12 @@ struct HomeToolbarEditor: View {
         .presentationDetents([.medium, .large])
     }
 
-    private func finishHeadingEdit(_ text: String, for field: HeadingField) {
+    private func finishHeadingEdit(_ text: String, for field: HomeHeading) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch field {
-        case .title: displayDraft.title = value
-        case .subtitle: displayDraft.subtitle = value
+        if value.isEmpty || headingText(field).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            layout.setVisibility(!value.isEmpty, for: field.element)
         }
+        displayDraft.headingTexts[field] = value
         headingEditor = nil
     }
 
@@ -654,7 +651,12 @@ struct HomeToolbarEditor: View {
 
     private func visibilityTile(_ element: HomePageElement) -> some View {
         let shown = shows(element)
+        let heading = HomeHeading(rawValue: element.rawValue)
         return Button {
+            if !shown, let heading,
+               headingText(heading).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                displayDraft.headingTexts[heading] = heading.defaultText
+            }
             if element.sharedPreferenceKey != nil { sharedVisibility[element] = !shown }
             else { layout.setVisibility(!shown, for: element) }
             HapticsManager.selection()
@@ -668,27 +670,27 @@ struct HomeToolbarEditor: View {
         .accessibilityAddTraits(shown ? .isSelected : [])
         .accessibilityIdentifier("home-toolbar.visibility." + element.rawValue)
         .overlay(alignment: .topLeading) {
-            if let field = HeadingField(rawValue: element.rawValue) {
+            if let heading {
                 Button {
-                    editingHeadingText = field == .title ? title : subtitle
-                    headingEditor = field
+                    editingHeadingText = headingText(heading)
+                    headingEditor = heading
                 } label: {
                     Image(systemName: "pencil")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Color.themePrimary)
-                        .frame(width: 18, height: 18)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
-                        .overlay { Circle().strokeBorder(Color.themePrimary.opacity(0.22), lineWidth: 1) }
+                        .frame(width: 22, height: 22)
+                        .background(Color.themeBackground, in: Circle())
+                        .overlay { Circle().strokeBorder(Color.themePrimary, lineWidth: 1.5) }
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .offset(x: -13, y: -13)
-                .accessibilityLabel(field.label)
-                .accessibilityIdentifier("home-toolbar.heading.edit." + field.rawValue)
+                .accessibilityLabel(headingLabel(heading))
+                .accessibilityIdentifier("home-toolbar.heading.edit." + heading.rawValue)
             }
         }
-        .zIndex(HeadingField(rawValue: element.rawValue) == nil ? 0 : 1)
+        .zIndex(heading == nil ? 0 : 1)
     }
 
     private func visibilityTileLabel<Symbol: View>(_ label: String, shown: Bool,

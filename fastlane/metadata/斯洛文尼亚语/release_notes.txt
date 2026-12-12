@@ -1,1 +1,2 @@
-Navadni in zasebni zavihki so zdaj v ločenih skupinah. Navadni zavihki ostanejo odprti, ko zaznamek odprete v zasebnem zavihku.
+Spremenite ime in spletni naslov shranjenega zaznamka, ne da bi ga morali znova ustvariti.
+Glave strani med pomikanjem ostanejo na mestu. Zajem vidnega dela strani je zanesljivejši.

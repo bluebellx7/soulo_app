@@ -1,1 +1,2 @@
-Tab biasa dan tab pribadi kini berada dalam grup terpisah. Tab biasa tetap terbuka saat Anda membuka bookmark di tab pribadi.
+Edit nama dan alamat web markah tersimpan tanpa perlu membuatnya lagi.
+Tajuk halaman lebih stabil saat digulir. Pengambilan tangkapan layar bagian halaman yang terlihat kini lebih andal.

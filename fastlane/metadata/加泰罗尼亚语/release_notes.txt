@@ -1,1 +1,2 @@
-Les pestanyes normals i privades ara tenen grups separats. En obrir una adreça d’interès en una pestanya privada, les pestanyes normals continuen obertes.
+Edita el nom i l’adreça d’un marcador desat sense haver de tornar a crear-lo.
+Hem millorat l’estabilitat de les capçaleres en desplaçar-te i la fiabilitat de les captures de la part visible de la pàgina.

@@ -306,6 +306,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
             "The browser toolbar can appear before WebKit has requested the blocked resource")
         XCTAssertFalse(app.webViews.staticTexts["Interactive page"].firstMatch.exists)
         XCTAssertTrue(fixture.hasPendingSlowResource)
+        XCTAssertFalse(app.descendants(matching: .any)["browser.load-progress"].firstMatch.exists)
         checkMoreAndTabs()
     }
 

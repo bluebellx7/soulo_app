@@ -104,6 +104,55 @@ import WebKit
         }
     }
 
+    func testViewportRecoversVisibleContentFromBlankAndStalledSnapshots() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene), controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        let web = DeferredSnapshotWebView(frame: CGRect(x: 0, y: 0, width: 200, height: 300))
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        controller.view.addSubview(web)
+        window.layoutIfNeeded()
+        web.loadHTMLString("""
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>body{margin:0;height:1400px;background:blue}header{height:470px;background:red}</style>
+        <header>Above the viewport</header>
+        """, baseURL: URL(string: "https://capture.example/"))
+        for _ in 0..<150 {
+            if (try? await web.evaluateJavaScript("document.readyState === 'complete' && !!document.querySelector('header')")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        _ = try await web.evaluateJavaScript("scrollTo(0, 400); null")
+        try await Task.sleep(for: .milliseconds(100))
+
+        let renderer = UIGraphicsImageRenderer(size: web.bounds.size)
+        let whiteWithEdge = renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(web.bounds)
+            UIColor.lightGray.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: web.bounds.width, height: 2))
+        }
+        let backgroundOnly = renderer.image { context in
+            UIColor(white: 0.96, alpha: 1).setFill()
+            context.fill(web.bounds)
+        }
+        for snapshot in [whiteWithEdge, backgroundOnly, nil] {
+            web.snapshot = snapshot
+            let result = try await WebPageCaptureService.capture(.viewport, from: web)
+            XCTAssertEqual(result.image.size, web.bounds.size)
+            XCTAssertEqual(web.scrollView.contentOffset.y, 400, accuracy: 1)
+            assertPixel(result.image, x: 80, y: 30, red: 255, green: 0, blue: 0)
+            assertPixel(result.image, x: 80, y: 180, red: 0, green: 0, blue: 255)
+        }
+        web.completeSnapshot?(whiteWithEdge, nil)
+    }
+
     func testSharingCapturesTheScrolledViewportWithoutScrollingOrToolbarArea() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.windows.first(where: \.isKeyWindow)
@@ -166,10 +215,12 @@ import WebKit
 }
 
 private final class DeferredSnapshotWebView: WKWebView {
+    var snapshot: UIImage?
     var completeSnapshot: (@MainActor (UIImage?, (any Error)?) -> Void)?
 
     override func takeSnapshot(with snapshotConfiguration: WKSnapshotConfiguration?,
                                completionHandler: @escaping @MainActor (UIImage?, (any Error)?) -> Void) {
-        completeSnapshot = completionHandler
+        if let snapshot { completionHandler(snapshot, nil) }
+        else { completeSnapshot = completionHandler }
     }
 }

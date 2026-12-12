@@ -1,1 +1,2 @@
-Běžné a anonymní karty jsou nyní v samostatných skupinách. Při otevření záložky na anonymní kartě zůstanou běžné karty otevřené.
+Upravte název a adresu uložené záložky, aniž byste ji museli vytvářet znovu.
+Vylepšili jsme stabilitu záhlaví při posouvání a spolehlivost snímání viditelné části stránky.

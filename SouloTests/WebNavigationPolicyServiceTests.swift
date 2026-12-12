@@ -49,6 +49,8 @@ final class WebNavigationPolicyServiceTests: XCTestCase {
         wrapper.queryItems = [URLQueryItem(name: "scheme", value: appURL.absoluteString),
                               URLQueryItem(name: "target", value: "https://apps.apple.com/app/id123")]
         XCTAssertEqual(WebNavigationPolicyService.shared.decision(for: try XCTUnwrap(wrapper.url)), .external(appURL))
+        XCTAssertFalse(WebNavigationPolicyService.shared.canOfferExternalDestination(appURL, canOpen: { _ in false }))
+        XCTAssertTrue(WebNavigationPolicyService.shared.canOfferExternalDestination(appURL, canOpen: { $0 == appURL }))
     }
 
     func testBaiduHandoffDoesNotMatchOtherHostsPathsOrEmbeddedWebLinks() throws {

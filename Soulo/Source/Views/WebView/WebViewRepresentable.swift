@@ -132,8 +132,8 @@ enum BrowserNavigationGesture {
         const activation = event.type === 'click' || (event.type === 'keydown' && !event.repeat);
         window.webkit.messageHandlers.souloNavigationGesture.postMessage({destinations: destinations.slice(0, 16), form: !!form, newTab, linkURL, activation, event:event.type});
       }
-      window.addEventListener('pointerdown', interacted, {capture:true,passive:true});
-      window.addEventListener('touchstart', interacted, {capture:true,passive:true});
+      window.addEventListener(typeof PointerEvent === 'function' ? 'pointerdown' : 'touchstart',
+        interacted, {capture:true,passive:true});
       window.addEventListener('click', interacted, {capture:true,passive:true});
       window.addEventListener('keydown', interacted, {capture:true,passive:true});
     })();
@@ -323,6 +323,16 @@ final class UserScriptTabStore {
 /// deterministic page scrolling and horizontal platform paging when a site or
 /// custom browser gesture does not respond to VoiceOver's three-finger swipe.
 final class AccessibleWebView: WKWebView {
+    // A native safe area pins fixed/sticky content in WebKit's scrolling
+    // layer without painting a solid header extension over the webpage.
+    fileprivate var chromeTopSafeArea: CGFloat?
+    fileprivate var usesExplicitViewportInsets = false
+
+    override var safeAreaInsets: UIEdgeInsets {
+        guard let top = chromeTopSafeArea else { return super.safeAreaInsets }
+        return UIEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
+    }
+
     var activePageDownloadIDs = Set<UUID>() {
         didSet {
             if activePageDownloadIDs.isEmpty, !oldValue.isEmpty { onPageDownloadsFinished?() }
@@ -501,6 +511,9 @@ struct AdBlockPreparedWebView: View {
     @ObservedObject var viewModel: WebViewModel
     var needsWebView = true
     var onAccessibilityPlatformPage: ((AccessibilityPlatformPagingDirection) -> Bool)?
+    var obscuredTopInset: CGFloat = 0
+    var reservedTopInset: CGFloat? = nil
+    var topLayoutInset: CGFloat = 0
     var obscuredBottomInset: CGFloat = 0
     var laysOutAboveBottomToolbar = false
     var pageEndScrollInset: CGFloat = 0
@@ -534,7 +547,9 @@ struct AdBlockPreparedWebView: View {
                 Color.clear.accessibilityHidden(true)
             } else {
                 WebViewRepresentable(viewModel: viewModel, onAccessibilityPlatformPage: onAccessibilityPlatformPage,
-                    obscuredBottomInset: obscuredBottomInset, laysOutAboveBottomToolbar: laysOutAboveBottomToolbar,
+                    obscuredTopInset: obscuredTopInset, reservedTopInset: reservedTopInset,
+                    topLayoutInset: topLayoutInset, obscuredBottomInset: obscuredBottomInset,
+                    laysOutAboveBottomToolbar: laysOutAboveBottomToolbar,
                     pageEndScrollInset: pageEndScrollInset, fixedControlBottomInset: fixedControlBottomInset,
                     preparedAdScript: preparedScript,
                     onFullscreenHandleSwipe: onFullscreenHandleSwipe, onVideoToolsUsed: onVideoToolsUsed)
@@ -562,6 +577,9 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     @ObservedObject var viewModel: WebViewModel
     var onAccessibilityPlatformPage: ((AccessibilityPlatformPagingDirection) -> Bool)?
+    var obscuredTopInset: CGFloat = 0
+    var reservedTopInset: CGFloat? = nil
+    var topLayoutInset: CGFloat = 0
     var obscuredBottomInset: CGFloat = 0
     var laysOutAboveBottomToolbar = false
     var pageEndScrollInset: CGFloat = 0
@@ -786,6 +804,10 @@ struct WebViewRepresentable: UIViewRepresentable {
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         contentController.addUserScript(WKUserScript(source: WebViewScripts.nestedPageScroll,
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        if #available(iOS 26.0, *) {
+            contentController.addUserScript(WKUserScript(source: WebPageFixedControlsRuntime.topScript,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
+        }
         contentController.addUserScript(WKUserScript(source: WebViewScripts.desktopViewport,
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         contentController.addUserScript(WKUserScript(source: WebViewScripts.bingAppPromptSuppression,
@@ -962,7 +984,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
         webView.allowsBackForwardNavigationGestures = true
         webView.isFindInteractionEnabled = true
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.delaysContentTouches = false
         updateBrowserInsets(on: webView, coordinator: coordinator)
         synchronizePageBackground(on: webView, coordinator: coordinator, isMounting: true)
         webView.isAccessibilityElement = false
@@ -975,8 +997,12 @@ struct WebViewRepresentable: UIViewRepresentable {
                 guard let webView else { return }
                 model?.webViewViewportDidChange(webView)
                 model?.applyDesktopViewport(to: webView)
+                if let coordinator {
+                    coordinator.updatePageStartBackdrop(on: webView)
+                    coordinator.updatePageTopControls(on: webView, clearance: coordinator.topControlClearance)
+                }
                 coordinator?.synchronizePageEndInset(on: webView.scrollView)
-                coordinator?.synchronizePageEdges(on: webView)
+                coordinator?.synchronizePageEdges(on: webView, force: true)
                 coordinator?.reapplyToolbarInsets(on: webView)
             }
         }
@@ -1018,6 +1044,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         if webView.scrollView.refreshControl !== refreshControl {
             webView.scrollView.refreshControl = refreshControl
         }
+        refreshControl.updateTopClearance(obscuredTopInset, in: webView.scrollView)
 
         // Scroll direction detection
         webView.scrollView.delegate = coordinator
@@ -1100,16 +1127,97 @@ struct WebViewRepresentable: UIViewRepresentable {
     }
 
     private func updateBrowserInsets(on webView: WKWebView, coordinator: Coordinator) {
+        let scrollView = webView.scrollView
+        let refreshControl = scrollView.refreshControl as? BrowserRefreshControl
+        refreshControl?.updateTopClearance(obscuredTopInset, in: scrollView)
+        let layoutChange = topLayoutInset - (coordinator.topLayoutInset ?? topLayoutInset)
+        coordinator.topLayoutInset = topLayoutInset
+        let scrollTopInset = reservedTopInset ?? obscuredTopInset
+        let accessible = webView as? AccessibleWebView
+        let oldClearance = accessible?.chromeTopSafeArea
+        let appliedTopInset = coordinator.appliedScrollTopInset ?? (scrollView.contentInset.top + (oldClearance ?? 0))
+        coordinator.appliedScrollTopInset = scrollTopInset
+        let previousTopInset = scrollView.adjustedContentInset.top
+        let previousOffset = scrollView.contentOffset
+        let nativeClearance: CGFloat?
+        if #available(iOS 26.0, *), reservedTopInset != nil, obscuredBottomInset == 0,
+           accessible?.usesExplicitViewportInsets == false, !viewModel.pageCoversSafeArea {
+            nativeClearance = obscuredTopInset
+        } else {
+            nativeClearance = nil
+        }
+        let changesTopInset = appliedTopInset != scrollTopInset || oldClearance != nativeClearance
+        // The translucent browser chrome is an overlay. Leave the top of
+        // WebKit's viewport drawable as the leading scroll range moves away.
+        let webTopObscuredInset = reservedTopInset == nil ? obscuredTopInset : 0
+        coordinator.updatePageStartBackdrop(on: webView, spacing: reservedTopInset ?? 0)
+        let changesTopObscuration: Bool
         if #available(iOS 26.0, *) {
-            let insets = UIEdgeInsets(top: 0, left: 0, bottom: obscuredBottomInset, right: 0)
+            changesTopObscuration = webView.obscuredContentInsets.top != webTopObscuredInset
+        } else {
+            changesTopObscuration = false
+        }
+        let changesTopViewport = changesTopInset || changesTopObscuration || abs(layoutChange) > 0.5
+        if changesTopViewport { coordinator.isUpdatingTopViewport = true }
+        defer {
+            if changesTopViewport { coordinator.finishUpdatingTopViewport(on: scrollView) }
+            let fallback = reservedTopInset != nil && nativeClearance == nil
+            coordinator.updatePageTopControls(on: webView, clearance: fallback ? obscuredTopInset : 0)
+        }
+
+        let behavior: UIScrollView.ContentInsetAdjustmentBehavior = nativeClearance == nil ? .never : .always
+        if oldClearance != nativeClearance {
+            accessible?.chromeTopSafeArea = nativeClearance
+            accessible?.setNeedsLayout()
+        }
+        if scrollView.contentInsetAdjustmentBehavior != behavior {
+            scrollView.contentInsetAdjustmentBehavior = behavior
+        }
+        if #available(iOS 26.0, *) {
+            let insets = UIEdgeInsets(top: webTopObscuredInset, left: 0, bottom: obscuredBottomInset, right: 0)
             if webView.obscuredContentInsets != insets {
+                // Once explicitly set, even .zero takes precedence over automatic
+                // safe-area positioning for the lifetime of this web view.
+                accessible?.usesExplicitViewportInsets = true
                 webView.obscuredContentInsets = insets
+            }
+            if changesTopInset {
+                // The leading scroll range changes with the configured chrome
+                // height. Hiding or revealing the bars keeps that range intact.
+                let refreshInset = refreshControl?.isRefreshing == true
+                    ? max(0, scrollView.contentInset.top - appliedTopInset + (oldClearance ?? 0))
+                    : 0
+                scrollView.contentInset.top = scrollTopInset - (nativeClearance ?? 0) + refreshInset
+            }
+            if changesTopObscuration || oldClearance != nativeClearance {
+                coordinator.reapplyToolbarInsets(on: webView)
+            }
+            // The browser draws its own gradient above the status bar and top controls.
+            let hidesTopEdgeEffect = obscuredTopInset > 0
+            if webView.scrollView.topEdgeEffect.isHidden != hidesTopEdgeEffect {
+                webView.scrollView.topEdgeEffect.isHidden = hidesTopEdgeEffect
             }
             // The system edge effect is unnecessary when the WebView ends above the toolbar.
             // https://developer.apple.com/documentation/uikit/uiscrollview/bottomedgeeffect
             let hidesEdgeEffect = obscuredBottomInset > 0 || laysOutAboveBottomToolbar || pageEndScrollInset > 0
             if webView.scrollView.bottomEdgeEffect.isHidden != hidesEdgeEffect {
                 webView.scrollView.bottomEdgeEffect.isHidden = hidesEdgeEffect
+            }
+        }
+        if changesTopViewport {
+            let distance = previousOffset.y + previousTopInset
+            let inset = scrollTopInset
+            let preservesVisiblePosition = distance > 2
+                && (abs(layoutChange) > 0.5 || (previousTopInset > 0 && inset > 0))
+            if preservesVisiblePosition || (!scrollView.isTracking && !scrollView.isDecelerating) {
+                // A change above the web view moves the whole viewport. An
+                // obscured inset moves only fixed elements inside the page.
+                let target = preservesVisiblePosition
+                    ? max(-inset, previousOffset.y + layoutChange)
+                    : max(0, distance) - inset
+                if abs(scrollView.contentOffset.y - target) > 0.5 {
+                    scrollView.setContentOffset(CGPoint(x: previousOffset.x, y: target), animated: false)
+                }
             }
         }
         coordinator.pageEndScrollInset = pageEndScrollInset
@@ -1271,6 +1379,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         // A SwiftUI tab switch dismantles this wrapper even though TabManager keeps the
         // WKWebView alive. Keep the native extension tab registered until the browser tab
         // is actually closed or suspended so extensions can still enumerate all tabs.
+        coordinator.detachPageStartBackdrop()
         coordinator.invalidateObservations()
         coordinator.cancelDomainConfirmation()
         coordinator.cancelJavaScriptDialog()
@@ -1435,11 +1544,86 @@ struct WebViewRepresentable: UIViewRepresentable {
         private var lastReportedScrollingUp: Bool?
         private var isUserZooming = false
         private var accumulatedScrollDelta: CGFloat = 0
+        private var topBarsScrollDelta: CGFloat = 0
+        private var lastReportedTopBarsCollapsed = false
+        fileprivate var topLayoutInset: CGFloat?
+        fileprivate var appliedScrollTopInset: CGFloat?
+        fileprivate var isUpdatingTopViewport = false
 
         private let viewModel: WebViewModel
         var userScriptBridgeToken: String { viewModel.userScriptBridgeToken }
         private var observations: [NSKeyValueObservation] = []
         private let pageEdgeSampler = WebPageEdgeSampler()
+        private let pageStartBackdrop = WebPageStartBackdrop()
+        private var pageStartSpacing: CGFloat = 0
+        private var pageStartWidth: CGFloat = 0
+        fileprivate private(set) var topControlClearance: CGFloat = 0
+        private var topControlWidth: CGFloat = 0
+        private var lastControlOffset: CGFloat?
+
+        fileprivate func updatePageStartBackdrop(on web: WKWebView, spacing: CGFloat? = nil) {
+            let width = web.bounds.width
+            if pageStartSpacing != (spacing ?? pageStartSpacing) || pageStartWidth != width {
+                pageStartSpacing = spacing ?? pageStartSpacing
+                pageStartWidth = width
+                configureNestedPageStart(on: web)
+            }
+            let color = viewModel.pageStartColor.map { UIColor(red: $0.red, green: $0.green, blue: $0.blue, alpha: 1) }
+                ?? pageStartFallback(in: web)
+            pageStartBackdrop.update(in: web.scrollView, spacing: pageStartSpacing, color: color)
+        }
+
+        fileprivate func detachPageStartBackdrop() { pageStartBackdrop.remove() }
+
+        private func configureNestedPageStart(on web: WKWebView) {
+            web.evaluateCompatibleJavaScript(
+                "globalThis.__souloNestedPageScroll?.setLeadingRange(\(pageStartSpacing), \(pageStartWidth));",
+                in: nil, in: .defaultClient, completionHandler: nil
+            )
+        }
+
+        fileprivate func updatePageTopControls(on web: WKWebView, clearance: CGFloat, force: Bool = false) {
+            guard #available(iOS 26.0, *), clearance > 0 || topControlClearance > 0 else { return }
+            let width = web.bounds.width
+            guard force || clearance != topControlClearance || width != topControlWidth else { return }
+            topControlClearance = clearance
+            topControlWidth = width
+            lastControlOffset = nil
+            positionPageTopControls(on: web)
+        }
+
+        // Only viewport-fit=cover and explicit video viewports need this fallback.
+        // Once the leading space is offscreen, the offset stays constant.
+        private func positionPageTopControls(on web: WKWebView) {
+            let offset = max(0, topControlClearance + min(0, web.scrollView.contentOffset.y))
+            guard offset != lastControlOffset else { return }
+            lastControlOffset = offset
+            web.evaluateCompatibleJavaScript(
+                "globalThis.__souloTopControls?.setClearance(\(offset), \(topControlWidth), \(topControlClearance));",
+                in: nil, in: WebPageEdgeRuntime.world, completionHandler: nil
+            )
+        }
+
+        private func followNestedPageStart(_ offset: CGFloat, on web: WKWebView) {
+            let scroll = web.scrollView
+            guard pageStartSpacing > 0, offset.isFinite,
+                  offset >= 0, offset <= pageStartSpacing,
+                  scroll.contentOffset.y <= 1, scroll.contentOffset.y >= -pageStartSpacing - 1,
+                  scroll.refreshControl?.isRefreshing != true else { return }
+            let target = offset - pageStartSpacing
+            guard abs(target - scroll.contentOffset.y) > 0.25 else { return }
+            isUpdatingTopViewport = true
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: target), animated: false)
+            finishUpdatingTopViewport(on: scroll)
+            if topControlClearance > 0 { positionPageTopControls(on: web) }
+        }
+
+        private func pageStartFallback(in web: WKWebView) -> UIColor {
+            let reportedColor = lastUnderPageBackgroundOverride == nil ? web.underPageBackgroundColor : nil
+            let color = web.themeColor ?? reportedColor?.withAlphaComponent(1) ?? .systemBackground
+            return color.resolvedColor(with: web.traitCollection)
+        }
+
         fileprivate lazy var pageEndBackdrop = WebPageEndBackdrop { [weak self] color in
             guard let self, self.viewModel.webView?.navigationDelegate === self,
                   self.viewModel.pageEndBackdropColor != color else { return }
@@ -1450,12 +1634,16 @@ struct WebViewRepresentable: UIViewRepresentable {
             let settingEnabled = BrowserInitialPreferences.extendsPageBackground()
             if !settingEnabled, viewModel.pageEdgePalette != nil { viewModel.pageEdgePalette = nil }
             let enabled = settingEnabled && !WebPageEdgeSampler.shouldFreeze(viewModel, enabled: freezeOnScroll)
-            if force || lastPageEdgesEnabled != enabled {
+            let configurationChanged = force || lastPageEdgesEnabled != enabled
+            if configurationChanged {
                 lastPageEdgesEnabled = enabled
                 web.evaluateCompatibleJavaScript("globalThis.__souloPageEdges?.setEnabled(\(enabled ? "true" : "false"));", in: nil, in: WebPageEdgeRuntime.world, completionHandler: nil)
             }
-            if enabled { pageEdgeSampler.schedule(on: web, model: viewModel) }
-            else { pageEdgeSampler.reset() }
+            if !enabled {
+                pageEdgeSampler.reset()
+            } else if configurationChanged || viewModel.pageEdgePalette == nil {
+                pageEdgeSampler.schedule(on: web, model: viewModel)
+            }
         }
 
         private var downloadIDs: [ObjectIdentifier: UUID] = [:]
@@ -1501,6 +1689,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         init(viewModel: WebViewModel) {
             self.viewModel = viewModel
+            lastReportedTopBarsCollapsed = viewModel.topBarsCollapsed
             super.init()
             storageObserver = NotificationCenter.default.addObserver(forName: .userScriptStorageChanged,
                 object: BrowserExtensionService.shared, queue: .main) { [weak self] notification in
@@ -1790,6 +1979,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             let press = UILongPressGestureRecognizer(target: self, action: #selector(pageContextPressed(_:)))
             press.minimumPressDuration = 0.4
             press.allowableMovement = 10
+            press.delaysTouchesBegan = false
+            press.delaysTouchesEnded = false
             press.delegate = self
             webView.addGestureRecognizer(press)
             pageContextPress = press
@@ -1851,7 +2042,11 @@ struct WebViewRepresentable: UIViewRepresentable {
             if message.name == WebPageEdgeRuntime.handler {
                 guard message.frameInfo.isMainFrame, message.world == WebPageEdgeRuntime.world,
                       let web = message.webView, web === viewModel.webView, provisionalNavigation == nil else { return }
-                pageEdgeSampler.schedule(on: web, model: viewModel)
+                if let covers = body["viewportCover"] as? Bool {
+                    if viewModel.pageCoversSafeArea != covers { viewModel.pageCoversSafeArea = covers }
+                } else {
+                    pageEdgeSampler.schedule(on: web, model: viewModel)
+                }
                 return
             }
             if message.name == WebPageViewportShellRuntime.handler {
@@ -1880,11 +2075,12 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
 
             if message.name == "souloNestedPageScroll" {
-                guard message.webView === viewModel.webView, message.frameInfo.isMainFrame,
+                guard let web = message.webView, web === viewModel.webView, message.frameInfo.isMainFrame,
                       message.world == .defaultClient, provisionalNavigation == nil,
-                      !UIAccessibility.isVoiceOverRunning, !isUserZooming,
-                      let compact = body["compact"] as? Bool else { return }
-                setScrollingUpIfNeeded(compact)
+                      !UIAccessibility.isVoiceOverRunning, !isUserZooming else { return }
+                if let offset = body["leadingOffset"] as? Double { followNestedPageStart(offset, on: web) }
+                if let compact = body["compact"] as? Bool { setScrollingUpIfNeeded(compact) }
+                if let collapsed = body["topBarsCollapsed"] as? Bool { setTopBarsCollapsedIfNeeded(collapsed) }
                 return
             }
 
@@ -2844,7 +3040,11 @@ struct WebViewRepresentable: UIViewRepresentable {
             if #available(iOS 26.0, *) {
                 let inset = max(obscuredBottomInset, fixedControlBottomInset)
                 let centered = fixedControlBottomInset > 0 && UIDevice.current.userInterfaceIdiom == .pad
-                script = "globalThis.__souloViewportShell?.setViewport(\(inset), \(web.bounds.width), \(web.bounds.height), \(centered));"
+                // DOM coordinates start below the browser's top chrome.
+                let top = (web as? AccessibleWebView)?.chromeTopSafeArea ?? web.obscuredContentInsets.top
+                let viewportHeight = max(0, web.bounds.height - top)
+                let overlay = fixedControlBottomInset > 0
+                script = "globalThis.__souloViewportShell?.setViewport(\(inset), \(web.bounds.width), \(viewportHeight), \(centered), \(overlay));"
             } else if UIDevice.current.userInterfaceIdiom == .pad {
                 script = "globalThis.__souloFixedControls?.setInset(\(fixedControlBottomInset), \(web.bounds.width));"
             } else { return }
@@ -2856,8 +3056,14 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         fileprivate func synchronizePageEndInset(on scrollView: UIScrollView) {
-            guard viewModel.webView?.scrollView === scrollView else { return }
-            let height = scrollView.bounds.height - max(obscuredBottomInset, fixedControlBottomInset)
+            guard let web = viewModel.webView, web.scrollView === scrollView else { return }
+            let topInset: CGFloat
+            if #available(iOS 26.0, *) {
+                topInset = (web as? AccessibleWebView)?.chromeTopSafeArea ?? web.obscuredContentInsets.top
+            } else { topInset = 0 }
+            // Overlay controls don't reduce the document viewport. Counting them
+            // here would add a second, empty scroll range to short pages.
+            let height = scrollView.bounds.height - topInset - obscuredBottomInset
             let canScroll = height > 0 && scrollView.contentSize.height > height + 1
             let systemBottomInset = scrollView.adjustedContentInset.bottom - scrollView.contentInset.bottom
             // Mobile Safari reserves scroll range separately from the obscured viewport inset.
@@ -3195,6 +3401,10 @@ struct WebViewRepresentable: UIViewRepresentable {
             // Each document bootstraps from the user script's initial value.
             // Apply the current preference again after every navigation.
             synchronizePageEdges(on: webView, force: true)
+            if pageStartSpacing > 0 {
+                configureNestedPageStart(on: webView)
+                updatePageTopControls(on: webView, clearance: topControlClearance, force: true)
+            }
             reapplyToolbarInsets(on: webView)
             traceMedia(in: webView, stage: "commit")
             viewModel.errorMessage = nil
@@ -4038,39 +4248,11 @@ struct WebViewRepresentable: UIViewRepresentable {
 
                 switch WebNavigationPolicyService.shared.decision(for: url) {
                 case .allow:
+                    if handleBilibiliWebNavigation(navigationAction, in: webView, nativeRequest: nativeRequest,
+                                                  cancel: { decide(.cancel) }) { return }
                     if routeLinkToTab(navigationAction, in: webView) { decide(.cancel); return }
                     let method = navigationAction.request.httpMethod?.uppercased() ?? "GET"
                     let isMainFrame = navigationAction.targetFrame?.isMainFrame == true
-                    if !nativeRequest, method == "GET",
-                       navigationAction.navigationType == .linkActivated
-                        || (navigationAction.navigationType == .other && userInitiatedNavigationChain),
-                       WebNavigationPolicyService.shared.prefersBrowserForBilibiliHomepage(
-                        url, from: navigationAction.sourceFrame.requestURL ?? webView.url
-                       ) {
-                        if isMainFrame {
-                            decide(.cancel)
-                            webView.load(navigationAction.request)
-                            return
-                        }
-                        if navigationAction.targetFrame == nil, navigationAction.navigationType == .linkActivated {
-                            decide(.cancel)
-                            NotificationCenter.default.post(name: .openInNewTab, object: viewModel,
-                                userInfo: ["url": url, "request": navigationAction.request,
-                                           "mainFrameNavigation": navigationAction.sourceFrame.isMainFrame])
-                            return
-                        }
-                    }
-                    if !nativeRequest, (isMainFrame || navigationAction.targetFrame == nil), method == "GET",
-                       navigationAction.navigationType != .reload,
-                       (navigationAction.navigationType == .linkActivated || userInitiatedNavigationChain
-                        || hasRecentInteraction(navigationAction, in: webView)),
-                       let appScheme = WebNavigationPolicyService.shared.universalAppScheme(for: url),
-                       let appURL = URL(string: appScheme + "://"), UIApplication.shared.canOpenURL(appURL) {
-                        decide(.cancel)
-                        viewModel.mediaSession.finishNavigation()
-                        routeExternalURL(url, browserURL: url)
-                        return
-                    }
                     if isMainFrame, method == "GET", navigationAction.sourceFrame.isMainFrame,
                        navigationAction.navigationType == .other,
                        !nativeRequest, !viewModel.currentDocumentHasUserInteraction,
@@ -4389,6 +4571,38 @@ struct WebViewRepresentable: UIViewRepresentable {
             )
         }
 
+        private func handleBilibiliWebNavigation(_ action: WKNavigationAction, in webView: WKWebView,
+                                                 nativeRequest: Bool, cancel: () -> Void) -> Bool {
+            let isMainFrame = action.targetFrame?.isMainFrame == true
+            guard !nativeRequest, isMainFrame || action.targetFrame == nil,
+                  action.navigationType != .reload, action.navigationType != .backForward,
+                  (action.request.httpMethod ?? "GET").uppercased() == "GET",
+                  !action.shouldPerformDownload, let url = action.request.url else { return false }
+
+            let policy = WebNavigationPolicyService.shared
+            let source = (provisionalNavigation == nil ? nil : navigationOriginURL)
+                ?? action.sourceFrame.requestURL ?? webView.url
+            let prefersBrowser = policy.prefersBrowserForBilibiliHomepage(url, from: source)
+            let installedApp = policy.universalAppScheme(for: url)
+                .flatMap { URL(string: $0 + "://") }.map { UIApplication.shared.canOpenURL($0) } == true
+            guard prefersBrowser || installedApp else { return false }
+
+            cancel()
+            if installedApp, !prefersBrowser,
+               action.navigationType == .linkActivated || userInitiatedNavigationChain || hasRecentInteraction(action, in: webView) {
+                if isMainFrame { viewModel.mediaSession.finishNavigation() }
+                routeExternalURL(url, browserURL: url)
+            } else if isMainFrame {
+                // Programmatic loads stay in WebKit without inheriting the
+                // original result click's Universal Link handoff.
+                webView.load(action.request)
+            } else if !routeLinkToTab(action, in: webView) {
+                NotificationCenter.default.post(name: .openInNewTab, object: viewModel,
+                    userInfo: ["url": url, "request": action.request, "mainFrameNavigation": action.sourceFrame.isMainFrame])
+            }
+            return true
+        }
+
         fileprivate func nativeCosmeticRulesChanged(on webView: WKWebView) {
             viewModel.nativeCosmeticDocumentReady = false
             if webView.url != nil { viewModel.adHidingNeedsBootstrap = true }
@@ -4597,6 +4811,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                 if let url = navigationAction.request.url {
                     switch WebNavigationPolicyService.shared.decision(for: url) {
                     case .allow:
+                        if handleBilibiliWebNavigation(navigationAction, in: webView, nativeRequest: nativeRequest,
+                                                       cancel: {}) { return nil }
                         if routeLinkToTab(navigationAction, in: webView) { return nil }
                         // Keep WebKit's original window, opener and request body,
                         // but present it as a complete browser tab.
@@ -4610,7 +4826,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                     case .external(let externalURL):
                         // Keep this fallback on the same confirmation route as
                         // requests intercepted by the navigation delegate.
-                        routeExternalURL(externalURL)
+                        routeExternalURL(externalURL, browserURL: WebNavigationPolicyService.shared.browserFallbackURL(for: url))
                     }
                 }
             }
@@ -4814,6 +5030,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                 control.endRefreshing()
                 return
             }
+            if viewModel.refreshWithPendingExtensionChanges() {
+                control.endRefreshing()
+                return
+            }
             webView.stopLoading()
             // WKWebView can still use cached subresources when only the main
             // URLRequest asks to ignore cache. Origin reload refreshes both.
@@ -4833,7 +5053,20 @@ struct WebViewRepresentable: UIViewRepresentable {
         // MARK: UIScrollViewDelegate
 
         func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+            guard !isUpdatingTopViewport else { return }
             synchronizePageEndInset(on: scrollView)
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            if pageStartSpacing > 0, viewModel.pageStartColor == nil, viewModel.hasPresentedContent,
+               let web = viewModel.webView {
+                var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+                if pageStartFallback(in: web).getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+                    viewModel.setPageStartColor(WebPageEdgeColor(red: red, green: green, blue: blue))
+                }
+            }
+            topBarsScrollDelta = 0
+            lastContentOffset = scrollView.contentOffset.y
         }
 
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -4855,8 +5088,15 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard !isUpdatingTopViewport else { return }
             updatePageEndBackdrop(on: scrollView)
             let currentOffset = scrollView.contentOffset.y
+            let previousOffset = lastContentOffset
+            lastContentOffset = currentOffset
+            if topControlClearance > 0, currentOffset < 0 || previousOffset < 0,
+               let web = viewModel.webView, web.scrollView === scrollView {
+                positionPageTopControls(on: web)
+            }
             if !viewModel.pageEdgesHaveScrolled,
                abs(currentOffset + scrollView.adjustedContentInset.top) > 2 {
                 viewModel.pageEdgesHaveScrolled = true
@@ -4868,22 +5108,17 @@ struct WebViewRepresentable: UIViewRepresentable {
 
             guard !UIAccessibility.isVoiceOverRunning else {
                 setScrollingUpIfNeeded(false)
+                setTopBarsCollapsedIfNeeded(false)
                 accumulatedScrollDelta = 0
-                lastContentOffset = currentOffset
+                topBarsScrollDelta = 0
                 return
             }
 
             guard !isUserZooming,
                   !scrollView.isZooming,
-                  !scrollView.isZoomBouncing else {
-                lastContentOffset = currentOffset
-                return
-            }
+                  !scrollView.isZoomBouncing else { return }
 
-            guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else {
-                lastContentOffset = currentOffset
-                return
-            }
+            guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else { return }
 
             let minOffset = -scrollView.adjustedContentInset.top
             let maxOffset = max(
@@ -4891,28 +5126,25 @@ struct WebViewRepresentable: UIViewRepresentable {
                 scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
             )
             let scrollableRange = maxOffset - minOffset
+            let currentPageOffset = min(max(currentOffset, minOffset), maxOffset)
+            let previousPageOffset = min(max(previousOffset, minOffset), maxOffset)
+            updateTopBarsScroll(by: currentPageOffset - previousPageOffset, atPageTop: currentPageOffset <= minOffset + 1)
 
             guard scrollableRange > max(180, scrollView.bounds.height * 0.35) else {
                 setScrollingUpIfNeeded(false)
                 accumulatedScrollDelta = 0
-                lastContentOffset = currentOffset
                 return
             }
 
             if currentOffset <= minOffset + 72 {
                 setScrollingUpIfNeeded(false)
                 accumulatedScrollDelta = 0
-                lastContentOffset = currentOffset
                 return
             }
 
-            guard currentOffset <= maxOffset + 24 else {
-                lastContentOffset = currentOffset
-                return
-            }
+            guard currentOffset <= maxOffset + 24 else { return }
 
-            let delta = currentOffset - lastContentOffset
-            lastContentOffset = currentOffset
+            let delta = currentOffset - previousOffset
             guard abs(delta) >= 1 else { return }
 
             if (accumulatedScrollDelta > 0 && delta < 0) || (accumulatedScrollDelta < 0 && delta > 0) {
@@ -4927,6 +5159,24 @@ struct WebViewRepresentable: UIViewRepresentable {
                 setScrollingUpIfNeeded(false)
                 accumulatedScrollDelta = 0
             }
+        }
+
+        private func updateTopBarsScroll(by delta: CGFloat, atPageTop: Bool) {
+            guard delta != 0 else { return }
+            let collapsed = delta > 0
+            guard collapsed != lastReportedTopBarsCollapsed else {
+                topBarsScrollDelta = 0
+                return
+            }
+            topBarsScrollDelta += abs(delta)
+            if topBarsScrollDelta >= WebViewScripts.topBarsScrollThreshold || (!collapsed && atPageTop) {
+                setTopBarsCollapsedIfNeeded(collapsed)
+            }
+        }
+
+        fileprivate func finishUpdatingTopViewport(on scrollView: UIScrollView) {
+            lastContentOffset = scrollView.contentOffset.y
+            isUpdatingTopViewport = false
         }
 
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
@@ -4945,7 +5195,19 @@ struct WebViewRepresentable: UIViewRepresentable {
             isUserZooming = false
             lastContentOffset = scrollView.contentOffset.y
             accumulatedScrollDelta = 0
+            topBarsScrollDelta = 0
             updatePageEndBackdrop(on: scrollView)
+        }
+
+        private func setTopBarsCollapsedIfNeeded(_ collapsed: Bool) {
+            guard lastReportedTopBarsCollapsed != collapsed else { return }
+            lastReportedTopBarsCollapsed = collapsed
+            topBarsScrollDelta = 0
+            Task { @MainActor [weak self] in
+                guard let self, self.lastReportedTopBarsCollapsed == collapsed,
+                      self.viewModel.topBarsCollapsed != collapsed else { return }
+                self.viewModel.topBarsCollapsed = collapsed
+            }
         }
 
         private func setScrollingUpIfNeeded(_ scrollingUp: Bool) {
@@ -4960,6 +5222,8 @@ struct WebViewRepresentable: UIViewRepresentable {
         private func resetScrollChromeState() {
             lastContentOffset = 0
             accumulatedScrollDelta = 0
+            topBarsScrollDelta = 0
+            setTopBarsCollapsedIfNeeded(false)
             lastReportedScrollingUp = nil
             Task { @MainActor [weak self] in
                 guard let self else { return }

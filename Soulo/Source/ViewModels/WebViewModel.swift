@@ -76,7 +76,9 @@ final class WebViewModel: ObservableObject {
 
     // MARK: - Published State
     @Published var pageEdgePalette: WebPageEdgePalette?
+    @Published private(set) var pageStartColor: WebPageEdgeColor?
     @Published var pageEndBackdropColor: UIColor?
+    @Published var pageCoversSafeArea = false
     var pageEdgesHaveScrolled = false
 
     // The address bar can show a provisional request before WebKit commits a page.
@@ -103,6 +105,7 @@ final class WebViewModel: ObservableObject {
     private(set) var requestedNavigationURL: URL?
     var errorPageURL: URL? { failedNavigationURL ?? requestedNavigationURL ?? currentURL }
     @Published var isScrollingUp: Bool = false
+    @Published var topBarsCollapsed = false
     @Published var hasBottomVideoControls = false
     @Published var requiresPlayerViewportInset = false
     @Published private(set) var videoHoldSpeed: Double?
@@ -137,7 +140,12 @@ final class WebViewModel: ObservableObject {
     @Published private(set) var followLinkTranslation: FollowLinkTranslation?
     @Published private(set) var googleFollowLinkTarget: String?
     @Published private(set) var runtimeRevision = UUID()
-    private var needsExtensionRuntimeRefresh = false
+    private enum ExtensionRuntimeRefresh {
+        case automatic
+        case deferred
+    }
+    private var pendingExtensionRuntimeRefresh: ExtensionRuntimeRefresh?
+    private var extensionManagementRefreshTask: Task<Void, Never>?
     @Published private(set) var userScriptMenuCommands: [UserScriptMenuCommand] = []
     private var registeredScriptCommands: [UserScriptMenuCommand] = []
     private var scriptMenuRefresh: Task<Void, Never>?
@@ -236,6 +244,7 @@ final class WebViewModel: ObservableObject {
     private var mediaDownloads: [URL: String] = [:]
 
     deinit {
+        extensionManagementRefreshTask?.cancel()
         let tabID = userScriptTabID
         Task { @MainActor in UserScriptTabStore.shared.remove(tabID: tabID) }
         webView = nil
@@ -618,6 +627,7 @@ final class WebViewModel: ObservableObject {
             updateLoading(false)
         } else {
             mediaSession.allowUserNavigation()
+            if refreshWithPendingExtensionChanges() { return }
             // Stopping the first provisional response leaves WebKit without
             // a document to reload. Retry the address still shown by the tab.
             if webView?.url == nil {
@@ -629,6 +639,7 @@ final class WebViewModel: ObservableObject {
     }
 
     func retryCurrentPage() {
+        if refreshWithPendingExtensionChanges() { return }
         guard let destination = errorMessage != nil ? errorPageURL : currentURL else { return }
         loadURL(destination, cachePolicy: .reloadRevalidatingCacheData)
     }
@@ -638,7 +649,9 @@ final class WebViewModel: ObservableObject {
     func releaseWebViewRuntime() {
         cancelImageTranslation()
         if let pageTranslationWorkID { endPageTranslationWork(pageTranslationWorkID) }
-        needsExtensionRuntimeRefresh = false
+        extensionManagementRefreshTask?.cancel()
+        extensionManagementRefreshTask = nil
+        pendingExtensionRuntimeRefresh = nil
         retainedInteractionState = browserInteractionState()
         retainedInteractionURL = retainedInteractionState == nil ? nil : currentURL
         pendingScriptWindowCoordinator = nil
@@ -674,7 +687,9 @@ final class WebViewModel: ObservableObject {
     /// Recreates WebKit so document-start UserScripts and their permissions are
     /// rebuilt before the next navigation, while preserving the current page.
     func rebuildWebViewRuntime() {
-        needsExtensionRuntimeRefresh = false
+        extensionManagementRefreshTask?.cancel()
+        extensionManagementRefreshTask = nil
+        pendingExtensionRuntimeRefresh = nil
         retainedInteractionState = browserInteractionState()
         retainedInteractionURL = retainedInteractionState == nil ? nil : currentURL
         hasPresentedContent = false
@@ -706,8 +721,9 @@ final class WebViewModel: ObservableObject {
         }
     }
 
-    func invalidateExtensionRuntime() {
-        if webView != nil, currentURL != nil { needsExtensionRuntimeRefresh = true }
+    func invalidateExtensionRuntime(deferred: Bool = false) {
+        guard webView != nil, currentURL != nil, pendingExtensionRuntimeRefresh != .deferred else { return }
+        pendingExtensionRuntimeRefresh = deferred ? .deferred : .automatic
     }
 
     func finishMainFrameDownload(responseURL: URL?, originalURL: URL?, previousPageURL: URL?) {
@@ -728,9 +744,42 @@ final class WebViewModel: ObservableObject {
         updateLoading(false)
     }
 
-    func refreshExtensionRuntimeIfNeeded() {
-        guard needsExtensionRuntimeRefresh, !hasActivePageDownload else { return }
+    @discardableResult
+    func refreshExtensionRuntimeIfNeeded(includeDeferred: Bool = false) -> Bool {
+        guard let pendingExtensionRuntimeRefresh,
+              includeDeferred || pendingExtensionRuntimeRefresh == .automatic,
+              !hasActivePageDownload else { return false }
         rebuildWebViewRuntime()
+        return true
+    }
+
+    func refreshWithPendingExtensionChanges() -> Bool {
+        if pendingExtensionRuntimeRefresh == .deferred, webView?.window != nil,
+           !BrowserExtensionService.shared.loadingWebExtensions.isEmpty {
+            applyExtensionChangesAfterManagement()
+            return true
+        }
+        return refreshExtensionRuntimeIfNeeded(includeDeferred: true)
+    }
+
+    func applyExtensionChangesAfterManagement(isCurrent: @escaping @MainActor () -> Bool = { true }) {
+        guard pendingExtensionRuntimeRefresh == .deferred, let webView, webView.window != nil else { return }
+        extensionManagementRefreshTask?.cancel()
+        let pageURL = currentURL
+        extensionManagementRefreshTask = Task { @MainActor [weak self, weak webView] in
+            let service = BrowserExtensionService.shared
+            let ready = service.$loadingWebExtensions.combineLatest(service.$loadingUserScripts)
+                .first { $0.0.isEmpty && $0.1.isEmpty }
+            for await _ in ready.values {
+                guard !Task.isCancelled, let self, let webView, self.webView === webView,
+                      webView.window != nil, self.currentURL == pageURL, isCurrent() else { return }
+                if self.hasActivePageDownload {
+                    self.pendingExtensionRuntimeRefresh = .automatic
+                } else {
+                    self.refreshExtensionRuntimeIfNeeded(includeDeferred: true)
+                }
+            }
+        }
     }
 
     var hasActivePageDownload: Bool {
@@ -852,6 +901,10 @@ final class WebViewModel: ObservableObject {
         downloadFileName = mediaDownloads.values.first ?? nativeDownloadName
     }
 
+    func setPageStartColor(_ color: WebPageEdgeColor) {
+        if pageStartColor == nil { pageStartColor = color }
+    }
+
     func beginPageNavigation(afterWebContentTermination: Bool = false) {
         pageZoomRequestID = UUID()
         if afterWebContentTermination {
@@ -859,6 +912,7 @@ final class WebViewModel: ObservableObject {
             hasPresentedContent = false
         }
         pageEdgePalette = nil
+        pageStartColor = nil
         pageEdgesHaveScrolled = false
         clearVideoHoldSpeed()
         cancelScheduledSnapshot()

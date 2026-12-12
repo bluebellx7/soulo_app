@@ -1,1 +1,2 @@
-Bežné a súkromné karty sú teraz v samostatných skupinách. Keď otvoríte záložku na súkromnej karte, bežné karty zostanú otvorené.
+Upravte názov a adresu uloženej záložky bez toho, aby ste ju museli znova vytvoriť.
+Hlavičky stránok sú pri posúvaní stabilnejšie. Snímanie viditeľnej časti stránky je spoľahlivejšie.

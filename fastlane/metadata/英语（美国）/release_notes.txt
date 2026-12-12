@@ -1,1 +1,3 @@
-Switch between separate groups for regular and private tabs. Regular tabs stay open when you open a bookmark in a private tab.
+• Edit bookmark names and addresses in place. Long URLs wrap across multiple lines.
+• Page headers stay steadier as you scroll and are less likely to slip behind the status bar.
+• Improved the reliability of screenshots of the visible part of a webpage.

@@ -4,6 +4,38 @@ import SwiftData
 @testable import Soulo
 
 final class BookmarkImportExportTests: XCTestCase {
+    @MainActor
+    func testEditingBookmarkUpdatesItsDestinationInPlace() throws {
+        let store = try LibraryStore(inMemory: true)
+        let context = store.mainContext
+        let item = BookmarkRecord(title: "Original", urlString: "https://old.example", platformName: "Source")
+        let folder = UUID()
+        item.folderID = folder
+        item.isFavorite = true
+        item.sortOrder = 17
+        item.faviconData = Data([1])
+        context.insert(item)
+        try context.save()
+        let id = item.id, dateAdded = item.dateAdded
+        let address = try XCTUnwrap(BookmarkService.editedURLString(" new.example/guide?q=hello%20world#intro ", original: item.urlString))
+        try BookmarkService.update(item, title: "Updated", urlString: address, context: context)
+
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), 1)
+        XCTAssertEqual(item.id, id)
+        XCTAssertEqual(item.dateAdded, dateAdded)
+        XCTAssertEqual(item.title, "Updated")
+        XCTAssertEqual(item.urlString, "https://new.example/guide?q=hello%20world#intro")
+        XCTAssertEqual(item.folderID, folder)
+        XCTAssertEqual(item.sortOrder, 17)
+        XCTAssertTrue(item.isFavorite)
+        XCTAssertNil(item.faviconData)
+        XCTAssertNil(BookmarkService.editedURLString("javascript:alert(1)", original: item.urlString))
+        XCTAssertNil(BookmarkService.editedURLString("just words", original: item.urlString))
+        XCTAssertNil(BookmarkService.editedURLString("https://new.example/guide\nmore", original: item.urlString))
+        XCTAssertEqual(BookmarkService.editedURLString("ftp://old.example/file", original: item.urlString),
+                       "ftp://old.example/file")
+    }
+
     private let chrome = """
     <!DOCTYPE NETSCAPE-Bookmark-file-1>
     <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">

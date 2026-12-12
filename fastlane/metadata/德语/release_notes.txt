@@ -1,1 +1,2 @@
-Normale und private Tabs befinden sich jetzt in separaten Gruppen. Deine normalen Tabs bleiben geöffnet, wenn du ein Lesezeichen in einem privaten Tab öffnest.
+Ändere den Namen und die Webadresse eines gespeicherten Lesezeichens, ohne es neu anzulegen.
+Die Kopfzeilen von Webseiten bleiben beim Scrollen stabiler. Bildschirmfotos des sichtbaren Seitenbereichs gelingen zuverlässiger.

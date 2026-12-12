@@ -1,1 +1,1 @@
-Forhåndsvis, del og lagre bakgrunner i Bilder.
+Endre navnet og nettadressen til et lagret bokmerke uten å opprette det på nytt.

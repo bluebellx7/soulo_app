@@ -1,1 +1,2 @@
-Tab biasa dan tab peribadi kini dalam kumpulan berasingan. Tab biasa kekal terbuka apabila anda membuka penanda halaman dalam tab peribadi.
+Edit nama dan alamat web penanda buku yang disimpan tanpa perlu menciptanya semula.
+Pengepala halaman lebih stabil semasa menatal. Tangkapan skrin bahagian halaman yang kelihatan kini lebih konsisten.

@@ -1,1 +1,1 @@
-Förhandsvisa, dela och spara bakgrunder i Bilder.
+Ändra namnet och webbadressen för ett sparat bokmärke utan att skapa det på nytt.

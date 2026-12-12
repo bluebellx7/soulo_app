@@ -138,7 +138,10 @@ final class ExternalWebLinkUITests: XCTestCase {
     }
 
     @MainActor
-    func testScriptedFooterItemsAndIframeAppHandoffsShowConfirmation() async throws {
+    func testUnavailableBaiduAppHandoffsLeaveThePageOpen() async throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Requires a simulator without the Baidu app")
+        #endif
         let html = """
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <body style="font:20px system-ui"><h1>Footer app actions</h1>
@@ -157,9 +160,9 @@ final class ExternalWebLinkUITests: XCTestCase {
             let item = app.webViews.buttons[label].firstMatch
             guard item.waitForExistence(timeout: 20) else { XCTFail(app.debugDescription); return }
             item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            let cancel = app.buttons["browser.external-app-confirmation.cancel"]
-            guard cancel.waitForExistence(timeout: 5) else { XCTFail(app.debugDescription); return }
-            cancel.tap()
+            XCTAssertFalse(app.buttons["browser.external-app-confirmation.continue"].waitForExistence(timeout: 2), label)
+            XCTAssertTrue(app.webViews.staticTexts["Footer app actions"].exists, label)
+            XCTAssertEqual(app.state, .runningForeground)
         }
     }
 
@@ -226,7 +229,10 @@ final class ExternalWebLinkUITests: XCTestCase {
     }
 
     @MainActor
-    func testBaiduVideoFooterAppActionWithAdBlockingEnabled() throws {
+    func testBaiduVideoFooterStaysInBrowserWhenAppIsUnavailable() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Requires a simulator without the Baidu app")
+        #endif
         let url = URL(string: "https://mbd.baidu.com/newspage/data/videoshare?nid=sv_2439918007444607660&sourceFrom=qmj")!
         let app = try launchFixture(url)
         defer { app.terminate() }
@@ -236,16 +242,14 @@ final class ExternalWebLinkUITests: XCTestCase {
             return
         }
         let cancel = app.buttons["browser.external-app-confirmation.cancel"]
-        if cancel.waitForExistence(timeout: 2) {
-            cancel.tap()
-            XCTAssertTrue(cancel.waitForNonExistence(timeout: 3))
-        }
+        XCTAssertFalse(cancel.waitForExistence(timeout: 2))
         let before = XCTAttachment(screenshot: app.screenshot())
         before.name = "Baidu video footer before app action"; before.lifetime = .keepAlways; add(before)
         comment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(cancel.waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertEqual(app.state, .runningForeground)
         let after = XCTAttachment(screenshot: app.screenshot())
-        after.name = "Baidu video footer app confirmation"; after.lifetime = .keepAlways; add(after)
+        after.name = "Baidu video footer stays in browser"; after.lifetime = .keepAlways; add(after)
     }
 
     func testBingDouyinVideoResultStaysInSouloOnDevice() throws {

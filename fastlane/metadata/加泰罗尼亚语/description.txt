@@ -2,7 +2,7 @@ Soulo és un navegador de cerca multiplataforma per a iPhone i iPad. Escriu una 
 
 Tria Soulo com a navegador per defecte a Configuració per obrir enllaços d’altres apps.
 
-Les pestanyes i els grups de llocs utilitzats recentment apareixen primer, i la vista s'obre a dalt. L'ordre d'ús es conserva en reiniciar.
+Les pestanyes normals i privades s’agrupen per separat. Les més recents apareixen primer.
 
 Descàrregues BT: importa fitxers .torrent o enllaços magnet, tria fitxers, posa en pausa i reprèn. A iOS 26 poden continuar en segon pla si el sistema ho permet; les versions anteriors desen el progrés i les pausen. Reprodueix contingut BT compatible mentre es baixa i obre fitxers MKV. Importa enllaços ed2k/thunder. Les baixades necessiten fonts disponibles; la reproducció depèn dels còdecs.
 

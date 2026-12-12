@@ -1,1 +1,2 @@
-Vanliga och privata flikar har nu separata grupper. Vanliga flikar förblir öppna när du öppnar ett bokmärke i en privat flik.
+Ändra namnet och webbadressen för ett sparat bokmärke utan att skapa det på nytt.
+Sidhuvuden ligger stadigare när du rullar. Det går nu att ta skärmbilder av sidans synliga del med större tillförlitlighet.

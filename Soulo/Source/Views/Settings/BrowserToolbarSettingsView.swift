@@ -380,10 +380,10 @@ struct BrowserToolbarSettingsView: View {
     }
 
     private func saveHomeDraft() {
-        homeService.save(draftHomeActions, layout: draftHomeLayout, sharedVisibility: draftSharedHomeVisibility)
+        homeService.save(draftHomeActions, layout: draftHomeLayout, sharedVisibility: draftSharedHomeVisibility,
+                         headingTexts: draftHomeDisplay.headingTexts)
+        draftHomeLayout = homeService.layout
         draftSharedHomeVisibility.removeAll()
-        if let title = draftHomeDisplay.title { UserDefaults.standard.set(title, forKey: "home_title") }
-        if let subtitle = draftHomeDisplay.subtitle { UserDefaults.standard.set(subtitle, forKey: "home_subtitle") }
         if let enabled = draftHomeDisplay.liveActivityEnabled { LiveActivityService.shared.setEnabled(enabled) }
         draftHomeDisplay = HomeDisplayDraft()
     }

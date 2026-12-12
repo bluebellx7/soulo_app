@@ -54,6 +54,44 @@ struct BookmarkService {
         try? context.save()
     }
 
+    static func editedURLString(_ input: String, original: String) -> String? {
+        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if address == original, !address.isEmpty { return original }
+        guard !address.contains(where: \.isNewline) else { return nil }
+        // Accept the same bare website addresses as the address bar, as well
+        // as explicit FTP links that the bookmark importer already supports.
+        guard let url = BrowserNavigationResolver.webURL(for: address) ?? URL(string: address),
+              ["http", "https", "ftp"].contains(url.scheme?.lowercased() ?? ""),
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else { return nil }
+        return url.absoluteString
+    }
+
+    @MainActor
+    static func update(_ item: BookmarkRecord, title: String?, urlString: String?, context: NSManagedObjectContext) throws {
+        guard item.managedObjectContext === context, !item.isDeleted else {
+            throw CocoaError(.managedObjectReferentialIntegrity)
+        }
+        let previousTitle = item.title
+        let previousURL = item.urlString
+        let updatedTitle = title ?? previousTitle
+        let updatedURL = urlString ?? previousURL
+        guard previousTitle != updatedTitle || previousURL != updatedURL else { return }
+        let previousIcon = item.faviconData
+        item.title = updatedTitle
+        if previousURL != updatedURL {
+            item.urlString = updatedURL
+            item.faviconData = nil
+        }
+        do {
+            try context.save()
+        } catch {
+            item.title = previousTitle
+            item.urlString = previousURL
+            item.faviconData = previousIcon
+            throw error
+        }
+    }
+
     // MARK: - Delete
 
     static func delete(_ item: BookmarkRecord, context: NSManagedObjectContext) {

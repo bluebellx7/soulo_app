@@ -1,1 +1,2 @@
-Gewone tabbladen en privétabbladen hebben nu aparte groepen. Je gewone tabbladen blijven open als je een bladwijzer opent in een privétabblad.
+Wijzig de naam en het webadres van een opgeslagen bladwijzer zonder deze opnieuw aan te maken.
+Paginakoppen blijven beter op hun plek tijdens het scrollen. Schermafbeeldingen van het zichtbare deel van de pagina zijn betrouwbaarder.

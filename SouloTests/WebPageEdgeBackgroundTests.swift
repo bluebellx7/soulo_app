@@ -247,6 +247,130 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
         XCTAssertNil(model.pageEdgePalette)
     }
 
+    func testScrollingPastPageStartKeepsHeaderStable() async throws {
+        try await checkHeaderPosition(position: "fixed")
+    }
+
+    func testStickyNavigationClearsTheStatusBar() async throws {
+        try await checkHeaderPosition(position: "sticky")
+    }
+
+    func testStickyNavigationWithExplicitViewportInsets() async throws {
+        try await checkHeaderPosition(position: "sticky", bottomInset: 56)
+    }
+
+    private func checkHeaderPosition(position: String, bottomInset: CGFloat = 0) async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Extended top chrome") }
+        func page(_ fit: String, lead: Int = 0) -> Data {
+            Data("""
+            <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=\(fit)">
+            <style>
+            body { margin:0; height:3000px }
+            header { position:\(position); top:0; left:0; width:100%; height:48px;
+                     background:#00c8d6; transform:translateX(3px); transition:top 0.4s }
+            </style>
+            <div style="height:\(lead)px"></div>
+            <header><button>Web header</button></header>
+            <script>
+              const header = document.querySelector('header');
+              window.changes = 0;
+              new MutationObserver(records => changes += records.length).observe(header, {attributes:true});
+            </script>
+            """.utf8)
+        }
+        // A sticky bar following a short masthead must remain in flow until it reaches the glass.
+        let lead = position == "sticky" ? 24 : 0
+        let server = try DownloadPlaybackHTTPFixture(files: ["/auto": page("auto"), "/cover": page("cover", lead: lead)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let model = WebViewModel()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: WebViewRepresentable(
+            viewModel: model, obscuredTopInset: 60, reservedTopInset: 100, obscuredBottomInset: bottomInset,
+            fixedControlBottomInset: 60
+        ).ignoresSafeArea())
+        window.makeKeyAndVisible()
+        defer {
+            model.releaseWebViewRuntime()
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        for fit in ["auto", "cover"] {
+            model.loadURL(root.appendingPathComponent(fit))
+            for _ in 0..<150 {
+                if model.hasVisibleContent, !model.isLoading, model.webView?.url?.lastPathComponent == fit { break }
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            let web = try XCTUnwrap(model.webView)
+            let scroll = web.scrollView
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(model.pageCoversSafeArea, fit == "cover")
+            XCTAssertEqual(scroll.adjustedContentInset.top, 100, accuracy: 1)
+            _ = try await web.evaluateCompatibleJavaScript("""
+                globalThis.headerProbes = 0;
+                const original = document.elementsFromPoint.bind(document);
+                document.elementsFromPoint = (x, y) => {
+                    if (y < 100) headerProbes++;
+                    return original(x, y);
+                };
+                true
+                """, in: nil, contentWorld: WebPageEdgeRuntime.world)
+            for y in [-100, -80, -60, -55, -42, -31, -22, -10, 0, 40, 100, 0, -30, -60, -100] {
+                scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                try await Task.sleep(for: .milliseconds(60))
+                // In native mode scrollY includes the safe area. In cover mode
+                // the header moves relative to the viewport instead.
+                let top = try await web.evaluateJavaScript("scrollY + header.getBoundingClientRect().top") as? Double
+                XCTAssertEqual(scroll.contentOffset.y, CGFloat(y), accuracy: 1)
+                let naturalTop = Double((fit == "cover" ? lead : 0) - y)
+                XCTAssertEqual(try XCTUnwrap(top) - scroll.contentOffset.y, max(60, naturalTop),
+                               accuracy: 1, "\(fit), offset \(y)")
+            }
+            let probes = try await web.evaluateCompatibleJavaScript("headerProbes", in: nil,
+                                                                    contentWorld: WebPageEdgeRuntime.world) as? Int
+            let changes = try await web.evaluateJavaScript("changes") as? Int
+            XCTAssertEqual(changes, 0, "Never retrigger the site's style transitions while scrolling")
+            XCTAssertLessThanOrEqual(try XCTUnwrap(probes), fit == "auto" && bottomInset == 0 ? 0 : 12)
+        }
+    }
+
+    func testPageStartColorIsFixedUntilNavigation() {
+        let model = WebViewModel()
+        let red = WebPageEdgeColor(red: 1, green: 0, blue: 0)
+        let green = WebPageEdgeColor(red: 0, green: 1, blue: 0)
+        model.setPageStartColor(red)
+        model.pageEdgesHaveScrolled = true
+        model.pageEdgePalette = WebPageEdgePalette(top: [green], bottom: [green])
+        model.setPageStartColor(green)
+        XCTAssertEqual(model.pageStartColor, red)
+        model.beginPageNavigation()
+        XCTAssertNil(model.pageStartColor)
+        model.setPageStartColor(green)
+        XCTAssertEqual(model.pageStartColor, green)
+    }
+
+    func testPageStartBackdropScrollsWithTheDocument() throws {
+        let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: 320, height: 600))
+        scroll.contentSize = CGSize(width: 320, height: 1400)
+        scroll.contentInset.top = 100
+        let backdrop = WebPageStartBackdrop()
+        backdrop.update(in: scroll, spacing: 100, color: .systemTeal)
+        let pad = try XCTUnwrap(scroll.subviews.first { $0.backgroundColor == .systemTeal })
+
+        XCTAssertEqual(pad.frame.minY, -100)
+        XCTAssertEqual(pad.frame.maxY, 0)
+        scroll.setContentOffset(CGPoint(x: 0, y: -100), animated: false)
+        XCTAssertEqual(pad.frame.intersection(scroll.bounds).height, 100, accuracy: 0.5)
+        scroll.setContentOffset(CGPoint(x: 0, y: 40), animated: false)
+        XCTAssertFalse(pad.frame.intersects(scroll.bounds))
+        XCTAssertFalse(pad.isUserInteractionEnabled)
+
+        backdrop.remove()
+        XCTAssertNil(pad.superview)
+    }
+
     func testChromeContrastDoesNotOverrideExplicitWebAppearance() {
         let defaults = UserDefaults.standard
         let keys = [AppConstants.StorageKeys.extendPageBackground, "appearance", AppConstants.StorageKeys.webFollowsAppColorScheme, AppConstants.StorageKeys.webForceDarkPages]

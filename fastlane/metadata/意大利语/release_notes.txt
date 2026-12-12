@@ -1,1 +1,2 @@
-I pannelli normali e quelli privati ora sono in gruppi separati. I pannelli normali restano aperti quando apri un segnalibro in un pannello privato.
+Modifica il nome e l’indirizzo di un segnalibro salvato senza doverlo creare di nuovo.
+Le intestazioni delle pagine sono più stabili durante lo scorrimento. La cattura della parte visibile della pagina è più affidabile.

@@ -2,7 +2,7 @@ Soulo je brskalnik za iPhone in iPad za iskanje na več platformah. Vnesite poiz
 
 V Nastavitvah izberite Soulo kot privzeti brskalnik za odpiranje povezav iz drugih aplikacij.
 
-Nedavno uporabljeni zavihki in skupine spletnih mest so prikazani najprej, pregled pa se odpre na vrhu. Vrstni red uporabe se ohrani po ponovnem zagonu.
+Navadni in zasebni zavihki so v ločenih skupinah. Nazadnje uporabljeni zavihki so prikazani najprej.
 
 Prenosi BT: uvozite datoteke .torrent ali povezave magnet, izberite datoteke, začasno ustavite in nadaljujte. V iOS 26 se lahko nadaljujejo v ozadju, ko sistem dovoli; starejše različice shranijo napredek in jih začasno ustavijo. Predvajajte podprte BT medije med prenosom in odprite datoteke MKV. Uvozite povezave ed2k/thunder. Prenosi potrebujejo razpoložljive vire; predvajanje je odvisno od kodekov.
 

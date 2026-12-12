@@ -91,6 +91,14 @@ struct WebNavigationPolicyService {
         return nil
     }
 
+    // Only query schemes declared by the app. An undeclared scheme returning
+    // false cannot tell us whether its handler is installed.
+    func canOfferExternalDestination(_ url: URL, canOpen: (URL) -> Bool) -> Bool {
+        guard let scheme = url.scheme?.lowercased(),
+              ["baiduboxapp", "baiduboxlite", "bilibili"].contains(scheme) else { return true }
+        return canOpen(url)
+    }
+
     /// Baidu's share-page SDK wraps its app scheme in an HTTPS Universal Link.
     /// Resolve only that specific SDK link shape, so ordinary cross-site pages
     /// continue through the browser's normal navigation confirmation flow.

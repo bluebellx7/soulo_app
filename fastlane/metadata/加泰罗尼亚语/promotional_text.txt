@@ -1,1 +1,1 @@
-Previsualitza, comparteix i desa fons a Fotos.
+Edita el nom i l’adreça d’un marcador desat sense haver de tornar a crear-lo.

@@ -1,1 +1,1 @@
-Hátterek előnézete, megosztása és mentése a Fotókba.
+Módosítsd a mentett könyvjelző nevét és webcímét anélkül, hogy újra létrehoznád.

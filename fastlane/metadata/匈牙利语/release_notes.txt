@@ -1,1 +1,2 @@
-A normál és a privát lapok külön csoportba kerültek. A normál lapok nyitva maradnak, amikor egy könyvjelzőt privát lapon nyitsz meg.
+Módosítsd a mentett könyvjelző nevét és webcímét anélkül, hogy újra létrehoznád.
+Görgetéskor stabilabbak az oldalak fejlécei. Megbízhatóbban készíthetsz képernyőképet az oldal látható részéről.

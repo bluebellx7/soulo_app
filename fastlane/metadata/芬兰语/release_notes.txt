@@ -1,1 +1,2 @@
-Tavalliset ja yksityiset välilehdet ovat nyt eri ryhmissä. Tavalliset välilehdet pysyvät auki, kun avaat kirjanmerkin yksityisellä välilehdellä.
+Muokkaa tallennetun kirjanmerkin nimeä ja osoitetta luomatta sitä uudelleen.
+Sivun yläosa pysyy paremmin paikallaan vieritettäessä. Kuvakaappaus sivun näkyvästä osasta toimii luotettavammin.

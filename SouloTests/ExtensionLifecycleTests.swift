@@ -383,6 +383,22 @@ import SwiftUI
             XCTAssertEqual(manager.activeTab?.id, previousTab.id)
 
             if hasAction {
+                for _ in 0..<2 {
+                    for _ in 0..<5 {
+                        XCTAssertTrue(service.performWebExtensionAction(record.id, in: manager))
+                    }
+                    for _ in 0..<100 {
+                        if let host = presenter.presentedViewController, !host.isBeingPresented,
+                           popupButton("extensions.popup.close", in: host.view) != nil { break }
+                        try await Task.sleep(for: .milliseconds(30))
+                    }
+                    XCTAssertNotNil(presenter.presentedViewController)
+                    await withCheckedContinuation { continuation in
+                        WebExtensionPopupPresenter.dismissCurrentPopup { continuation.resume() }
+                    }
+                    XCTAssertNil(presenter.presentedViewController)
+                    XCTAssertEqual(manager.activeTab?.id, previousTab.id)
+                }
                 let foreground = expectation(description: "Action popup opens in a browser tab")
                 let subscription = manager.extensionForegroundNavigation.sink { foreground.fulfill() }
                 let presented = await withCheckedContinuation { continuation in
@@ -3197,7 +3213,7 @@ import SwiftUI
         XCTAssertNil(presenter.presentedViewController)
     }
 
-    func testLoadingExtensionCanBeDisabledAndStaleEnableDoesNotRestoreIt() async throws {
+    func testStagedExtensionSwitchesApplyOnlyAfterManagementCloses() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let package = root.appendingPathComponent("package")
@@ -3209,33 +3225,55 @@ import SwiftUI
         let service = BrowserExtensionService(extensionRoot: root.appendingPathComponent("store"))
         let record = try await service.installWebExtension(from: package)
         defer { service.deleteWebExtension(record.id) }
-        var pageRefreshCount = 0
-        let pageRefresh = NotificationCenter.default.publisher(for: .browserExtensionsChanged, object: service)
-            .sink { _ in pageRefreshCount += 1 }
-        defer { pageRefresh.cancel() }
-        service.setWebExtensionEnabled(record.id, enabled: false)
-        for _ in 0..<3 {
-            service.setWebExtensionEnabled(record.id, enabled: true)
-            XCTAssertTrue(service.loadingWebExtensions.contains(record.id))
-            XCTAssertTrue(service.canChangeWebExtensionEnabled(record.id))
-            XCTAssertNil(service.webExtensionAction(for: record.id))
-            XCTAssertFalse(service.performWebExtensionAction(record.id))
-            service.setWebExtensionEnabled(record.id, enabled: false)
-            XCTAssertFalse(service.loadingWebExtensions.contains(record.id))
-            try await Task.sleep(for: .milliseconds(100))
-            XCTAssertFalse(service.webExtensions.first { $0.id == record.id }?.isEnabled ?? true)
-            XCTAssertFalse(NativeWebExtensionRuntime.shared.controller.extensionContexts.contains { $0.uniqueIdentifier == record.id.uuidString })
-            XCTAssertEqual(pageRefreshCount, 0)
+        let controller = NativeWebExtensionRuntime.shared.controller
+        func loadedContext() -> WKWebExtensionContext? {
+            controller.extensionContexts.first { $0.uniqueIdentifier == record.id.uuidString }
         }
-        service.setWebExtensionEnabled(record.id, enabled: true)
+        let original = try XCTUnwrap(loadedContext())
+        var changes: [Bool] = []
+        let observer = NotificationCenter.default.publisher(for: .browserExtensionsChanged, object: service)
+            .sink { changes.append($0.defersExtensionPageRefresh) }
+        defer { observer.cancel() }
+        var publications = 0
+        let recordsObserver = service.$webExtensions.dropFirst().sink { _ in publications += 1 }
+        defer { recordsObserver.cancel() }
+        for index in 0..<40 {
+            let enabled = index % 2 != 0
+            service.stageWebExtensionEnabled(record.id, enabled: enabled)
+            try await Task.sleep(for: .milliseconds(12))
+            XCTAssertEqual(service.stagedWebExtensionEnabled(record.id) ?? record.isEnabled, enabled)
+            XCTAssertFalse(service.loadingWebExtensions.contains(record.id))
+            XCTAssertTrue(loadedContext() === original)
+        }
+        service.applyStagedWebExtensionStates()
+        XCTAssertTrue(loadedContext() === original)
+        XCTAssertTrue(changes.isEmpty)
+        XCTAssertEqual(publications, 0)
+
+        service.stageWebExtensionEnabled(record.id, enabled: false)
+        XCTAssertTrue(service.webExtensions.first { $0.id == record.id }?.isEnabled == true)
+        XCTAssertTrue(loadedContext() === original)
+        service.applyStagedWebExtensionStates()
+        XCTAssertNil(loadedContext())
+        XCTAssertNil(service.webExtensionAction(for: record.id))
+        XCTAssertEqual(changes, [true])
+        XCTAssertEqual(publications, 1)
+
+        service.stageWebExtensionEnabled(record.id, enabled: true)
+        XCTAssertFalse(service.loadingWebExtensions.contains(record.id))
+        XCTAssertNil(loadedContext())
+        XCTAssertEqual(changes, [true])
+        service.applyStagedWebExtensionStates()
+        XCTAssertTrue(service.loadingWebExtensions.contains(record.id))
         for _ in 0..<100 where service.loadingWebExtensions.contains(record.id) {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertTrue(service.webExtensions.first { $0.id == record.id }?.isEnabled == true)
         XCTAssertNotNil(service.webExtensionAction(for: record.id))
-        XCTAssertEqual(pageRefreshCount, 0)
-        for _ in 0..<50 where pageRefreshCount == 0 { try await Task.sleep(for: .milliseconds(25)) }
-        XCTAssertEqual(pageRefreshCount, 1, "Rapid toggles refresh the active browser only after the last change settles")
+        XCTAssertNotNil(loadedContext())
+        XCTAssertFalse(loadedContext() === original)
+        XCTAssertEqual(changes, [true, true])
+        XCTAssertEqual(publications, 2)
     }
 
     func testFailedEnableRestoresOffStateAndExplainsFailure() async throws {

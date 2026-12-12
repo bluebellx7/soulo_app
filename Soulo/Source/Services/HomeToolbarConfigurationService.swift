@@ -130,6 +130,15 @@ enum HomePageElement: String, CaseIterable, Identifiable {
     var defaultVisibility: Bool { self != .bookmarks && self != .recentSearches }
 }
 
+enum HomeHeading: String, CaseIterable, Identifiable {
+    case title, subtitle
+
+    var id: String { rawValue }
+    var preferenceKey: String { "home_" + rawValue }
+    var element: HomePageElement { self == .title ? .title : .subtitle }
+    var defaultText: String { self == .title ? "Soulo" : AppConstants.defaultHomeSubtitle }
+}
+
 struct HomeToolbarLayout: Equatable {
     enum Style: String, CaseIterable { case tiles, capsule, icons }
     enum Placement: String, CaseIterable { case bottom, free }
@@ -276,21 +285,42 @@ final class HomeToolbarConfigurationService: ObservableObject {
         layout = Self.readLayout(from: defaults)
     }
     private static func readLayout(from defaults: UserDefaults) -> HomeToolbarLayout {
-        HomeToolbarLayout(defaults.dictionary(forKey: layoutKey), showsButtonBackground:
+        let stored = HomeToolbarLayout(defaults.dictionary(forKey: layoutKey), showsButtonBackground:
             defaults.object(forKey: backgroundKey) == nil || defaults.bool(forKey: backgroundKey))
+        return hidingEmptyHeadings(in: stored, defaults: defaults)
+    }
+
+    private static func hidingEmptyHeadings(in layout: HomeToolbarLayout, defaults: UserDefaults) -> HomeToolbarLayout {
+        var updated = layout
+        for heading in HomeHeading.allCases {
+            if defaults.string(forKey: heading.preferenceKey)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+                updated.setVisibility(false, for: heading.element)
+            }
+        }
+        return updated
+    }
+
+    func setHeadingText(_ value: String, for heading: HomeHeading) {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        defaults.set(text, forKey: heading.preferenceKey)
+        if text.isEmpty, layout.shows(heading.element, in: actions) {
+            layout.setVisibility(false, for: heading.element)
+            defaults.set(layout.propertyList, forKey: Self.layoutKey)
+        }
     }
 
     func save(_ actions: [HomeToolbarAction], showsButtonBackground: Bool? = nil, layout newLayout: HomeToolbarLayout? = nil,
-              sharedVisibility: [HomePageElement: Bool] = [:]) {
+              sharedVisibility: [HomePageElement: Bool] = [:], headingTexts: [HomeHeading: String] = [:]) {
         self.actions = Self.resolve(actions.map(\.rawValue), slotLimit: slotLimit)
         // Editing the five visible phone slots must not delete iPad-only slots
         // when the same settings are restored or synchronized across devices.
         let extra = Array((defaults.stringArray(forKey: Self.storageKey) ?? []).dropFirst(slotLimit).prefix(Self.maximumSlotCount - slotLimit))
         defaults.set(self.actions.map(\.rawValue) + extra, forKey: Self.storageKey)
+        for (heading, text) in headingTexts { setHeadingText(text, for: heading) }
         if let updated = newLayout {
-            layout = updated
-            defaults.set(updated.propertyList, forKey: Self.layoutKey)
-            defaults.set(updated.style != .icons, forKey: Self.backgroundKey)
+            layout = Self.hidingEmptyHeadings(in: updated, defaults: defaults)
+            defaults.set(layout.propertyList, forKey: Self.layoutKey)
+            defaults.set(layout.style != .icons, forKey: Self.backgroundKey)
         } else if let showsButtonBackground {
             layout.style = showsButtonBackground ? .tiles : .icons
             if defaults.object(forKey: Self.layoutKey) != nil {

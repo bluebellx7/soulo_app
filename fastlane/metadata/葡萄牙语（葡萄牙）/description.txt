@@ -2,7 +2,7 @@ Soulo é um navegador de pesquisa multiplataforma para iPhone e iPad. Escreva um
 
 Escolha o Soulo como navegador predefinido nas Definições para abrir ligações de outras apps.
 
-Os separadores e grupos de sites usados recentemente aparecem primeiro, e a vista abre no topo. A ordem de utilização mantém-se após reiniciar.
+Os separadores normais e privados ficam em grupos separados. Os utilizados recentemente aparecem primeiro.
 
 Transferências BT: importe ficheiros .torrent ou ligações magnet, escolha ficheiros, pause e retome. No iOS 26 podem continuar em segundo plano quando o sistema permite; as versões anteriores guardam o progresso e pausam. Reproduza conteúdos BT compatíveis durante a transferência e abra ficheiros MKV. Importe ligações ed2k/thunder. As transferências exigem fontes disponíveis; a reprodução depende dos codecs.
 

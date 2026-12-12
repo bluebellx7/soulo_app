@@ -785,6 +785,9 @@ struct WebViewContainer: View {
     var toolbarTabTransition: BrowserToolbarTabTransition? = nil
     var onPageStarted: (() -> Void)? = nil
     var onPageLoaded: (() -> Void)? = nil
+    var obscuredTopInset: CGFloat = 0
+    var reservedTopInset: CGFloat? = nil
+    var topLayoutInset: CGFloat = 0
     var bottomSafeAreaInset: CGFloat = 0
     var platformPicker: BrowserPlatformPickerContext? = nil
     @Environment(\.managedObjectContext) private var modelContext
@@ -919,12 +922,7 @@ struct WebViewContainer: View {
         let webPageCovered = isShowingNewTabPage || loadError != nil
         return ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
-                if !isFullscreen {
-                    WebViewProgressBar(
-                        progress: webViewModel.estimatedProgress,
-                        isLoading: webViewModel.isLoading
-                    )
-
+                if !isFullscreen && (reservedTopInset ?? obscuredTopInset) == 0 {
                     Rectangle()
                         .fill(Color(UIColor.separator).opacity(0.2))
                         .frame(height: 0.5)
@@ -935,6 +933,9 @@ struct WebViewContainer: View {
                         viewModel: webViewModel,
                         needsWebView: !isShowingNewTabPage || webViewModel.webView != nil || webViewModel.isScriptOpenedWindow,
                         onAccessibilityPlatformPage: onAccessibilityPlatformPage,
+                        obscuredTopInset: obscuredTopInset,
+                        reservedTopInset: reservedTopInset,
+                        topLayoutInset: topLayoutInset,
                         obscuredBottomInset: webViewObscuredBottomInset,
                         laysOutAboveBottomToolbar: showsBottomToolbar && pageViewportBottomInset > 0,
                         pageEndScrollInset: webPageCovered ? 0 : pageEndScrollInset,
@@ -976,6 +977,7 @@ struct WebViewContainer: View {
                                 if showsInitialLoading, let url = webViewModel.currentURL {
                                     BrowserInitialLoadingView(url: url,
                                         contentBottomInset: showsBottomToolbar ? max(0, pageBottomClearance - pageViewportBottomInset) : 0)
+                                        .padding(.top, obscuredTopInset)
                                 }
                             }
                             .allowsHitTesting(showsInitialLoading)
@@ -1281,12 +1283,6 @@ struct WebViewContainer: View {
                 .accessibilityHidden(true)
             }
         }
-        .overlay(alignment: .top) {
-            if isFullscreen {
-                WebViewProgressBar(progress: webViewModel.estimatedProgress, isLoading: webViewModel.isLoading)
-                    .allowsHitTesting(false)
-            }
-        }
         .background {
             if #available(iOS 18.0, *) {
                 ZStack {
@@ -1477,13 +1473,18 @@ struct WebViewContainer: View {
         .onReceive(NotificationCenter.default.publisher(for: .webViewExternalURLRequest)) { notification in
             guard isActiveTab, notification.object as? WebViewModel === webViewModel else { return }
             if let url = notification.userInfo?["url"] as? URL {
+                let browserURL = notification.userInfo?["browserURL"] as? URL
+                guard WebNavigationPolicyService.shared.canOfferExternalDestination(url, canOpen: UIApplication.shared.canOpenURL) else {
+                    if let browserURL { openURLFromBrowserControls(browserURL) }
+                    return
+                }
                 webViewModel.resolveDomainNavigationConfirmation(allowed: false)
+                externalBrowserURL = browserURL
                 guard ExternalNavigationService.shared.promptEnabled else {
                     openExternalURL(url)
                     return
                 }
                 externalURL = url
-                externalBrowserURL = notification.userInfo?["browserURL"] as? URL
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     showExternalConfirm = true
                 }
@@ -1515,9 +1516,17 @@ struct WebViewContainer: View {
 
     private func openExternalURL(_ url: URL) {
         withAnimation { showExternalConfirm = false }
-        UIApplication.shared.open(url) { success in
+        let browserURL = externalBrowserURL
+        externalBrowserURL = nil
+        let options: [UIApplication.OpenExternalURLOptionsKey: Any] =
+            WebNavigationPolicyService.shared.universalAppScheme(for: url) == nil ? [:] : [.universalLinksOnly: true]
+        UIApplication.shared.open(url, options: options) { success in
             guard !success else { return }
             DispatchQueue.main.async {
+                if let browserURL {
+                    if isActiveTab { openURLFromBrowserControls(browserURL) }
+                    return
+                }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     showExternalOpenFailed = true
                 }
@@ -1602,14 +1611,22 @@ struct WebViewContainer: View {
                 onClose: { [library = $libraryDestination] in library.wrappedValue = nil }
             )
         }
-        .sheet(isPresented: $showExtensionCenter) {
+        .sheet(isPresented: $showExtensionCenter, onDismiss: {
+            BrowserExtensionService.shared.applyStagedWebExtensionStates()
+            let manager = tabManager
+            let model = webViewModel
+            let presented = $showExtensionCenter
+            model.applyExtensionChangesAfterManagement { [weak manager, weak model] in
+                !presented.wrappedValue && (manager == nil || manager?.activeWebViewModel === model)
+            }
+        }) {
             NavigationStack {
                 ExtensionCenterView(onOpenInBrowser: { url in
                     tabManager?.openURLFromBrowserControls(url, searchID: searchVM.searchID, inNewTab: true)
                     showExtensionCenter = false
                 }, onForegroundNavigation: {
                     showExtensionCenter = false
-                })
+                }, appliesChangesOnDisappear: false)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(LanguageManager.shared.localizedString("done")) {
@@ -1807,9 +1824,9 @@ struct WebViewContainer: View {
             webViewModel.showEpisodes = false
             webViewModel.webVideoPlayback = nil
         }
-        .onReceive(NotificationCenter.default.publisher(for: .browserExtensionsChanged)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .browserExtensionsChanged)) { notification in
             guard tabManager == nil else { return }
-            webViewModel.invalidateExtensionRuntime()
+            webViewModel.invalidateExtensionRuntime(deferred: notification.defersExtensionPageRefresh)
             if isActiveTab { webViewModel.refreshExtensionRuntimeIfNeeded() }
         }
     }

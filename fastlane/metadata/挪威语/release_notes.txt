@@ -1,1 +1,2 @@
-Vanlige og private faner har nå hver sin gruppe. Vanlige faner forblir åpne når du åpner et bokmerke i en privat fane.
+Endre navnet og nettadressen til et lagret bokmerke uten å opprette det på nytt.
+Toppteksten på nettsider holder seg bedre på plass når du ruller. Skjermbilder av den synlige delen av siden er mer pålitelige.

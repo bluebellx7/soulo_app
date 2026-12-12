@@ -1,1 +1,2 @@
-As abas comuns e privadas agora ficam em grupos separados. As abas comuns permanecem abertas quando você abre um favorito em uma aba privada.
+Edite o nome e o endereço de um favorito salvo sem precisar adicioná-lo de novo.
+Os cabeçalhos ficam mais estáveis ao rolar a página. A captura da parte visível da página está mais confiável.

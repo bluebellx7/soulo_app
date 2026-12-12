@@ -1,1 +1,2 @@
-Các tab thường và tab riêng tư nay được chia thành hai nhóm. Các tab thường vẫn mở khi bạn mở dấu trang trong tab riêng tư.
+Chỉnh sửa tên và địa chỉ web của dấu trang đã lưu mà không cần tạo lại.
+Phần đầu trang ổn định hơn khi cuộn. Tình trạng ảnh trống khi chụp phần trang web đang hiển thị đã giảm.

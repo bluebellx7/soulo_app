@@ -2,7 +2,7 @@ Soulo är en webbläsare för iPhone och iPad med sökning på flera plattformar
 
 Välj Soulo som förvald webbläsare i Inställningar för att öppna länkar från andra appar.
 
-Senast använda flikar och webbplatsgrupper visas först och översikten öppnas högst upp. Användningsordningen sparas efter omstart.
+Vanliga och privata flikar ligger i separata grupper. De senast använda flikarna visas först.
 
 BT-hämtningar: Importera .torrent-filer eller magnetlänkar, välj filer, pausa och återuppta. På iOS 26 kan hämtningar fortsätta i bakgrunden när systemet tillåter det; äldre versioner sparar förloppet och pausar. Spela upp BT-medier som stöds under nedladdning och öppna MKV-filer. Importera ed2k/thunder-länkar. Nedladdningar kräver tillgängliga källor; uppspelning beror på kodekar.
 

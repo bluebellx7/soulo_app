@@ -1,1 +1,2 @@
-Almindelige og private faner er nu i separate grupper. Almindelige faner forbliver åbne, når du åbner et bogmærke i en privat fane.
+Rediger navnet og adressen på et gemt bogmærke uden at oprette det igen.
+Sidehoveder står mere stabilt, når du ruller. Det er nu mere pålideligt at tage et skærmbillede af den synlige del af siden.

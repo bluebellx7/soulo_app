@@ -371,7 +371,7 @@ final class BrowserExtensionService: ObservableObject {
     private var installingExtensionPackageIdentities: Set<String> = []
     private(set) var storageRevisions: [UUID: Int] = [:]
     private var extensionLoadRevisions: [UUID: UUID] = [:]
-    private var extensionPageRefreshTask: Task<Void, Never>?
+    private var stagedWebExtensionStates: [UUID: Bool] = [:]
     private var requirementTasks: [UUID: Task<Void, Never>] = [:]
     private var requirementRevisions: [UUID: UUID] = [:]
     private let requirementSession: URLSession
@@ -680,16 +680,17 @@ final class BrowserExtensionService: ObservableObject {
     func setUserScriptEnabled(_ id: UUID, enabled: Bool) {
         guard let index = userScripts.firstIndex(where: { $0.id == id }) else { return }
         let previous = userScripts[index].isEnabled
+        guard previous != enabled else { return }
         userScripts[index].isEnabled = enabled
         do { try writeExtensionStore() } catch {
             userScripts[index].isEnabled = previous; userScriptErrors[id] = error.localizedDescription; return
         }
         if enabled && userScripts[index].allowsNormalTabs && !userScripts[index].hasResolvedRequirements {
-            resolveUserScriptRequirements(id)
+            resolveUserScriptRequirements(id, deferPageRefresh: true)
         } else if !enabled {
             cancelRequirementResolution(id)
         }
-        NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil)
+        notifyDeferredPageRefresh()
     }
 
     func deleteUserScript(_ id: UUID) {
@@ -721,7 +722,7 @@ final class BrowserExtensionService: ObservableObject {
         loadingUserScripts.remove(id)
     }
 
-    private func resolveUserScriptRequirements(_ id: UUID) {
+    private func resolveUserScriptRequirements(_ id: UUID, deferPageRefresh: Bool = false) {
         guard let script = userScript(id: id), !script.hasResolvedRequirements else { return }
         cancelRequirementResolution(id)
         let revision = UUID()
@@ -738,13 +739,15 @@ final class BrowserExtensionService: ObservableObject {
                 guard let self, self.requirementRevisions[id] == revision,
                       let index = self.userScripts.firstIndex(where: { $0.id == id }) else { return }
                 self.userScripts[index].requiredSources = sources
-                self.persistAndNotify()
+                self.persistAndNotify(reloadPages: !deferPageRefresh)
+                if deferPageRefresh { self.notifyDeferredPageRefresh() }
             } catch {
                 guard let self, self.requirementRevisions[id] == revision else { return }
                 self.userScriptErrors[id] = error.localizedDescription
                 if let index = self.userScripts.firstIndex(where: { $0.id == id }) {
                     self.userScripts[index].isEnabled = false
-                    self.persistAndNotify()
+                    self.persistAndNotify(reloadPages: !deferPageRefresh)
+                    if deferPageRefresh { self.notifyDeferredPageRefresh() }
                 }
             }
             guard let self, self.requirementRevisions[id] == revision else { return }
@@ -839,14 +842,49 @@ final class BrowserExtensionService: ObservableObject {
         guard previous != enabled else { return }
         webExtensions[index].isEnabled = enabled
         do { try writeExtensionStore() } catch {
-            webExtensions[index].isEnabled = previous; webExtensionErrors[id] = error.localizedDescription; return
+            webExtensions[index].isEnabled = previous
+            webExtensionErrors[id] = error.localizedDescription
+            return
         }
-        extensionPageRefreshTask?.cancel()
-        extensionPageRefreshTask = nil
-        updateNativeWebExtensionState(webExtensions[index])
+        stagedWebExtensionStates[id] = nil
+        updateNativeWebExtensionState(webExtensions[index], deferPageRefresh: true)
+        notifyDeferredPageRefresh()
     }
 
-    private func updateNativeWebExtensionState(_ record: WebExtensionRecord) {
+    func stagedWebExtensionEnabled(_ id: UUID) -> Bool? {
+        stagedWebExtensionStates[id]
+    }
+
+    func stageWebExtensionEnabled(_ id: UUID, enabled: Bool) {
+        guard !installingExtensionIDs.contains(id),
+              let record = webExtensions.first(where: { $0.id == id }) else { return }
+        stagedWebExtensionStates[id] = record.isEnabled == enabled ? nil : enabled
+    }
+
+    func applyStagedWebExtensionStates() {
+        guard !stagedWebExtensionStates.isEmpty else { return }
+        var records = webExtensions
+        var changed: [WebExtensionRecord] = []
+        for index in records.indices {
+            let id = records[index].id
+            guard let enabled = stagedWebExtensionStates.removeValue(forKey: id),
+                  !installingExtensionIDs.contains(id), records[index].isEnabled != enabled else { continue }
+            records[index].isEnabled = enabled
+            changed.append(records[index])
+        }
+        guard !changed.isEmpty else { return }
+        do { try writeExtensionStore(webExtensions: records) } catch {
+            for record in changed { webExtensionErrors[record.id] = error.localizedDescription }
+            return
+        }
+        webExtensions = records
+        for record in changed {
+            updateNativeWebExtensionState(record, deferPageRefresh: true)
+        }
+        notifyDeferredPageRefresh()
+    }
+
+    private func updateNativeWebExtensionState(_ record: WebExtensionRecord, deferPageRefresh: Bool = false) {
         let id = record.id
         let revision = UUID()
         extensionLoadRevisions[id] = revision
@@ -855,7 +893,7 @@ final class BrowserExtensionService: ObservableObject {
         if !record.isEnabled {
             loadingWebExtensions.remove(id)
             NativeWebExtensionRuntime.shared.unload(id: id)
-            scheduleExtensionPageRefresh()
+            if !deferPageRefresh { NotificationCenter.default.post(name: .browserExtensionsChanged, object: self) }
             return
         }
         loadingWebExtensions.insert(id)
@@ -881,18 +919,15 @@ final class BrowserExtensionService: ObservableObject {
                 webExtensionErrors[id] = error.localizedDescription
                 persistAndNotify(reloadPages: false)
             }
-            if extensionLoadRevisions[id] == revision { scheduleExtensionPageRefresh() }
+            if !deferPageRefresh, extensionLoadRevisions[id] == revision {
+                NotificationCenter.default.post(name: .browserExtensionsChanged, object: self)
+            }
         }
     }
 
-    private func scheduleExtensionPageRefresh() {
-        extensionPageRefreshTask?.cancel()
-        extensionPageRefreshTask = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
-            guard let self else { return }
-            self.extensionPageRefreshTask = nil
-            NotificationCenter.default.post(name: .browserExtensionsChanged, object: self)
-        }
+    private func notifyDeferredPageRefresh() {
+        NotificationCenter.default.post(name: .browserExtensionsChanged, object: self,
+                                        userInfo: [Notification.extensionPageRefreshDeferredKey: true])
     }
 
     func webExtensionAction(for id: UUID) -> WebExtensionActionPresentation? {
@@ -1011,6 +1046,7 @@ final class BrowserExtensionService: ObservableObject {
             webExtensions = previous; webExtensionErrors[id] = error.localizedDescription; return
         }
         setNewTabExtension(id, enabled: false)
+        stagedWebExtensionStates[id] = nil
         extensionLoadRevisions[id] = nil
         loadingWebExtensions.remove(id)
         webExtensionErrors[id] = nil
@@ -1163,8 +1199,8 @@ final class BrowserExtensionService: ObservableObject {
         persistAndNotify(reloadPages: false)
     }
 
-    private func writeExtensionStore() throws {
-        let store = BrowserExtensionStore(userScripts: userScripts, webExtensions: webExtensions,
+    private func writeExtensionStore(webExtensions records: [WebExtensionRecord]? = nil) throws {
+        let store = BrowserExtensionStore(userScripts: userScripts, webExtensions: records ?? webExtensions,
                                           suppressedBuiltInNamespaces: suppressedBuiltInNamespaces)
         try fileManager.createDirectory(at: extensionRoot, withIntermediateDirectories: true)
         try JSONEncoder().encode(store).write(to: storeURL, options: .atomic)
@@ -3117,6 +3153,14 @@ extension Notification.Name {
     static let browserUserScriptInstallRequested = Notification.Name("soulo.browserUserScriptInstallRequested")
 }
 
+extension Notification {
+    static let extensionPageRefreshDeferredKey = "deferPageRefresh"
+
+    var defersExtensionPageRefresh: Bool {
+        userInfo?[Self.extensionPageRefreshDeferredKey] as? Bool == true
+    }
+}
+
 @MainActor
 @available(iOS 18.4, *)
 final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegate {
@@ -3157,6 +3201,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         UserDefaults.standard.bool(forKey: "is_incognito") ? privateWindow : normalWindow
     }
     private var contexts: [UUID: WKWebExtensionContext] = [:]
+    private var pendingPopupAction: (owner: UUID, request: UUID)?
     private var pendingLoads: [UUID: (revision: UUID, task: Task<Metadata, Error>)] = [:]
     private var lastContextLoad: (revision: UUID, task: Task<Metadata, Error>)?
     private var contextResourceURLs: [ObjectIdentifier: URL] = [:]
@@ -3837,16 +3882,42 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
                 || manifest["page_action"] != nil else { return false }
         let tab = browserWindow.activeNativeTab
         guard let action = context.action(for: tab), action.isEnabled else { return false }
-        browserWindow.tabs.forEach { $0.refreshMediaState() }
+        if action.presentsPopup {
+            guard pendingPopupAction == nil else { return true }
+            let request = UUID()
+            pendingPopupAction = (id, request)
+            WebExtensionPopupPresenter.afterPendingDismissal { [weak self, weak context, weak tab] in
+                guard let self, self.pendingPopupAction?.request == request else { return }
+                guard let context, self.contexts[id] === context,
+                      let currentWindow = self.visibleWindow(for: context), currentWindow === browserWindow,
+                      currentWindow.activeNativeTab === tab else {
+                    self.pendingPopupAction = nil
+                    return
+                }
+                self.performAction(for: tab, context: context, window: currentWindow, id: id)
+            }
+            // A removed action or an unavailable WebKit process can omit its popup callback.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                if self?.pendingPopupAction?.request == request { self?.pendingPopupAction = nil }
+            }
+        } else {
+            performAction(for: tab, context: context, window: browserWindow, id: id)
+        }
+        return true
+    }
+
+    private func performAction(for tab: NativeExtensionTab?, context: WKWebExtensionContext,
+                               window: NativeExtensionWindow, id: UUID) {
+        window.tabs.forEach { $0.refreshMediaState() }
         context.performAction(for: tab)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak context] in
+            guard let context else { return }
             for issue in context.errors {
                 browserExtensionLogger.error(
                     "Runtime issue in \(context.webExtension.displayName ?? id.uuidString, privacy: .public): \(issue.localizedDescription, privacy: .public)"
                 )
             }
         }
-        return true
     }
 
     func openInstalledPopup(id: UUID, completion: @escaping (Bool) -> Void) {
@@ -3866,6 +3937,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     }
 
     private func removeContext(id: UUID) {
+        if pendingPopupAction?.owner == id { pendingPopupAction = nil }
         WebExtensionPopupPresenter.dismissPopup(ownedBy: id, unloading: true)
         permissionObservers.removeValue(forKey: id)?.forEach { NotificationCenter.default.removeObserver($0) }
         accessSettings[id] = nil
@@ -4188,20 +4260,26 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         for context: WKWebExtensionContext,
         completionHandler: @escaping (Error?) -> Void
     ) {
+        let ownerID = UUID(uuidString: context.uniqueIdentifier)
+        let request = pendingPopupAction?.owner == ownerID ? pendingPopupAction?.request : nil
+        let complete: (Error?) -> Void = { [weak self] error in
+            if let request, self?.pendingPopupAction?.request == request { self?.pendingPopupAction = nil }
+            completionHandler(error)
+        }
         guard let window = visibleWindow(for: context), action.presentsPopup else {
-            completionHandler(WebExtensionPopupPresenter.unavailableError)
+            complete(WebExtensionPopupPresenter.unavailableError)
             return
         }
         let openInBrowser = popupBrowserOpener(for: context)
         WebExtensionPopupPresenter.present(
             WebExtensionPopupPresenter.contentViewController(for: action, openInBrowser: openInBrowser),
-            ownerID: UUID(uuidString: context.uniqueIdentifier),
+            ownerID: ownerID,
             title: context.webExtension.displayName,
             reusing: { ($0 as? WebExtensionPopupContentController)?.represents(action) == true },
             isActive: { [weak self, weak context] in
                 guard let context, let id = UUID(uuidString: context.uniqueIdentifier) else { return false }
                 return self?.contexts[id] === context && self?.visibleWindow(for: context) === window
-            }, completionHandler: completionHandler)
+            }, completionHandler: complete)
     }
 
     func webExtensionController(
@@ -4699,6 +4777,11 @@ enum WebExtensionPopupPresenter {
 
     static func dismissCurrentPopup(completion: @escaping () -> Void) {
         if let popup = presentedPopup { popup.close(completion: completion) }
+        else { completion() }
+    }
+
+    static func afterPendingDismissal(_ completion: @escaping () -> Void) {
+        if let popup = presentedPopup, popup.isClosingPopup { popup.close(completion: completion) }
         else { completion() }
     }
 

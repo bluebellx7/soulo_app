@@ -18,6 +18,34 @@ private struct ExtensionIssue: Identifiable {
 
 private enum ExtensionImportKind { case webExtension, userScript }
 
+@MainActor
+private struct WebExtensionEnabledToggle: View {
+    let record: WebExtensionRecord
+    let service: BrowserExtensionService
+    @State private var draft: Bool?
+
+    init(record: WebExtensionRecord, service: BrowserExtensionService) {
+        self.record = record
+        self.service = service
+        _draft = State(initialValue: service.stagedWebExtensionEnabled(record.id))
+    }
+
+    var body: some View {
+        Toggle("", isOn: Binding(
+            get: { draft ?? record.isEnabled },
+            set: { enabled in
+                service.stageWebExtensionEnabled(record.id, enabled: enabled)
+                draft = service.stagedWebExtensionEnabled(record.id)
+            }
+        ))
+        .labelsHidden()
+        .fixedSize()
+        .disabled(!service.canChangeWebExtensionEnabled(record.id))
+        .accessibilityLabel(record.name)
+        .accessibilityIdentifier("extensions.toggle-" + record.id.uuidString)
+    }
+}
+
 struct ExtensionCenterView: View {
     private let installedIconSize: CGFloat = 34
     private let installedIconSpacing: CGFloat = 8
@@ -27,6 +55,7 @@ struct ExtensionCenterView: View {
 
     var onOpenInBrowser: ((URL) -> Void)? = nil
     var onForegroundNavigation: (() -> Void)? = nil
+    var appliesChangesOnDisappear = true
 
     @ObservedObject private var service = BrowserExtensionService.shared
     @ObservedObject private var store = WebExtensionStoreInstallService.shared
@@ -57,6 +86,15 @@ struct ExtensionCenterView: View {
     @State private var recommendation: CustomMarketPublishDraft?
     @State private var issue: ExtensionIssue?
     @State private var showsRecommendations = false
+
+    private func applyExtensionChangesAfterLeaving() {
+        let manager = tabManager
+        service.applyStagedWebExtensionStates()
+        guard let model = manager.activeWebViewModel else { return }
+        model.applyExtensionChangesAfterManagement { [weak manager, weak model] in
+            manager?.activeWebViewModel === model
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -163,6 +201,12 @@ struct ExtensionCenterView: View {
         .onDisappear {
             extensionUpdateTask?.cancel()
             scriptUpdateTask?.cancel()
+            if appliesChangesOnDisappear, !showScriptUpdates, managedExtensionID == nil, managedScriptID == nil,
+               managedSiteRuleID == nil, !showsRecommendations, !showNewScript {
+                Task { @MainActor in
+                    applyExtensionChangesAfterLeaving()
+                }
+            }
         }
         .onReceive(tabManager.extensionForegroundNavigation) { onForegroundNavigation?() }
         .alert(
@@ -325,15 +369,7 @@ struct ExtensionCenterView: View {
                 .id("\(item.id.uuidString)-\(extensionActionRevision)")
 
                 if service.loadingWebExtensions.contains(item.id) { ProgressView().controlSize(.small) }
-                Toggle("", isOn: Binding(
-                    get: { item.isEnabled },
-                    set: { service.setWebExtensionEnabled(item.id, enabled: $0) }
-                ))
-                .labelsHidden()
-                .fixedSize()
-                .disabled(!service.canChangeWebExtensionEnabled(item.id))
-                .accessibilityLabel(item.name)
-                .accessibilityIdentifier("extensions.toggle-" + item.id.uuidString)
+                WebExtensionEnabledToggle(record: item, service: service)
             }
             webExtensionRowControls(item, hasOptions: hasOptions)
         }

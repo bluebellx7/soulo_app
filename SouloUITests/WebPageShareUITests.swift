@@ -128,7 +128,7 @@ import XCTest
     func testCurrentScreenCaptureKeepsItsActionsInTheBottomBar() async throws {
         let (app, server) = try await start(language: "en-US")
         defer { app.terminate(); server.stop() }
-        checkCurrentScreenCapture(app)
+        checkCurrentScreenCapture(app, checkFixturePixels: true)
     }
 
     func testSaveOfflineWebpageOpensFromFilesWithItsStylesheet() async throws {
@@ -202,7 +202,7 @@ import XCTest
         checkCurrentScreenCapture(app)
     }
 
-    private func checkCurrentScreenCapture(_ app: XCUIApplication) {
+    private func checkCurrentScreenCapture(_ app: XCUIApplication, checkFixturePixels: Bool = false) {
         continueAfterFailure = false
         app.buttons["browser.more"].firstMatch.tap()
         app.buttons["browser.moreMenu.pageTools"].tap()
@@ -224,6 +224,25 @@ import XCTest
         let instructions = "Touch and hold recognized text in the image to select or copy it with Live Text."
         let preview = app.scrollViews.containing(.staticText, identifier: instructions).firstMatch
         XCTAssertTrue(preview.exists, app.debugDescription)
+        if checkFixturePixels {
+            // The sheet and its buttons can be visible even if its image is entirely white.
+            // Check the page's blue header inside the actual preview, below the Live Text hint.
+            let image = preview.screenshot().image
+            guard let source = image.cgImage else { return XCTFail("Missing preview bitmap") }
+            let side = 48
+            var bytes = [UInt8](repeating: 0, count: side * side * 4)
+            let headerPixels = bytes.withUnsafeMutableBytes { pixels -> Int in
+                guard let context = CGContext(data: pixels.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                    bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
+                context.draw(source, in: CGRect(x: 0, y: 0, width: side, height: side))
+                return stride(from: 0, to: pixels.count, by: 4).filter {
+                    abs(Int(pixels[$0]) - 24) < 12 && abs(Int(pixels[$0 + 1]) - 56) < 12
+                        && abs(Int(pixels[$0 + 2]) - 78) < 12
+                }.count
+            }
+            XCTAssertGreaterThan(headerPixels, side * side / 20, "The captured webpage header should be visible")
+        }
         XCTAssertGreaterThan(footerY, preview.staticTexts[instructions].frame.maxY)
         preview.swipeUp()
         XCTAssertEqual(save.frame.midY, footerY, accuracy: 1)

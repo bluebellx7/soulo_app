@@ -1,1 +1,2 @@
-Os separadores normais e privados ficam agora em grupos separados. Os separadores normais permanecem abertos ao abrir um marcador num separador privado.
+Edite o nome e o endereço de um marcador guardado sem ter de o criar de novo.
+Os cabeçalhos ficam mais estáveis ao percorrer a página. A captura da parte visível da página é agora mais fiável.

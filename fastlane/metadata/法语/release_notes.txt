@@ -1,1 +1,2 @@
-Les onglets ordinaires et privés sont désormais dans des groupes distincts. Vos onglets ordinaires restent ouverts quand vous ouvrez un favori dans un onglet privé.
+Modifiez le nom et l’adresse d’un favori sans avoir à le recréer.
+Les en-têtes restent plus stables pendant le défilement. La capture de la partie visible d’une page est plus fiable.

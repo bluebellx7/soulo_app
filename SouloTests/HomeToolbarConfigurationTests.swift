@@ -3,6 +3,31 @@ import XCTest
 
 @MainActor
 final class HomeToolbarConfigurationTests: XCTestCase {
+    func testBlankHomeHeadingsDisableTheirVisibilityAcrossReloads() throws {
+        let name = "HomeHeadingVisibility." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(" \n ", forKey: HomeHeading.title.preferenceKey)
+        let service = HomeToolbarConfigurationService(defaults: defaults, slotLimit: 5)
+        XCTAssertFalse(service.layout.shows(.title, in: service.actions), "Recover a blank title stored by an older build")
+        XCTAssertTrue(service.layout.shows(.subtitle, in: service.actions))
+
+        service.setHeadingText("\n ", for: .subtitle)
+        XCTAssertEqual(defaults.string(forKey: HomeHeading.subtitle.preferenceKey), "")
+        XCTAssertFalse(service.layout.shows(.subtitle, in: service.actions))
+        service.reloadFromDefaults()
+        XCTAssertFalse(service.layout.shows(.title, in: service.actions))
+        XCTAssertFalse(service.layout.shows(.subtitle, in: service.actions))
+
+        var restored = service.layout
+        restored.setVisibility(true, for: .title)
+        service.save(service.actions, layout: restored, headingTexts: [.title: HomeHeading.title.defaultText])
+        service.reloadFromDefaults()
+        XCTAssertTrue(service.layout.shows(.title, in: service.actions))
+        XCTAssertEqual(defaults.string(forKey: HomeHeading.title.preferenceKey), HomeHeading.title.defaultText)
+        XCTAssertFalse(service.layout.shows(.subtitle, in: service.actions))
+    }
+
     func testRecentSearchesAndDynamicIslandShareTheirDisabledCloudDefaults() throws {
         let settings = [
             HomePageElement.recentSearchesKey: HomePageElement.recentSearches.defaultVisibility,

@@ -104,6 +104,8 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>bilibili</string>
+		<string>baiduboxapp</string>
+		<string>baiduboxlite</string>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>

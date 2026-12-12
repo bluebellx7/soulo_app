@@ -187,8 +187,9 @@ final class TabManager: ObservableObject {
                 Task { @MainActor in self?.synchronizeDesktopMode() }
             }
         extensionConfigurationObserver = NotificationCenter.default.publisher(for: .browserExtensionsChanged)
-            .sink { [weak self] _ in
-                MainActor.assumeIsolated { self?.scheduleExtensionRuntimeRefresh() }
+            .sink { [weak self] notification in
+                let deferred = notification.defersExtensionPageRefresh
+                MainActor.assumeIsolated { self?.scheduleExtensionRuntimeRefresh(deferred: deferred) }
             }
         backgroundObserver = NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
             .sink { [weak self] _ in
@@ -748,9 +749,9 @@ final class TabManager: ObservableObject {
         }
     }
 
-    private func scheduleExtensionRuntimeRefresh() {
-        for tab in tabs + inactiveGroup.tabs { tab.webViewModel.invalidateExtensionRuntime() }
-        guard extensionRefreshTask == nil else { return }
+    private func scheduleExtensionRuntimeRefresh(deferred: Bool) {
+        for tab in tabs + inactiveGroup.tabs { tab.webViewModel.invalidateExtensionRuntime(deferred: deferred) }
+        guard !deferred, extensionRefreshTask == nil else { return }
         // Rebuild only the visible browser surface. Retained tabs adopt the
         // new document-start configuration when they become active again.
         extensionRefreshTask = Task { @MainActor [weak self] in

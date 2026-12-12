@@ -3,6 +3,92 @@ import UIKit
 
 @MainActor
 final class DeviceIntegrationUITests: XCTestCase {
+    func testTopBackgroundExtensionKeepsGlassAndFixedHeaderWhileScrolling() async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Native obscured viewport") }
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let html = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+        body { margin:0; }
+        header { position:fixed; top:0; left:25%; width:50%; height:48px; background:white; display:grid; place-items:center; }
+        main { margin-top:48px; height:2500px; background:linear-gradient(90deg,#f43b28 50%,#1355e9 50%); }
+        </style>
+        <header><button onclick="this.textContent='Header responded'">Fixed header</button></header><main></main>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/top-glass": Data(html.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        defer { app.terminate() }
+        let arguments = ["-app_language", "en-US", "-appearance", "light", "-wallpaper_source", "gradient",
+            "-is_incognito", "YES", "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES",
+            "-restore_last_page_on_launch", "NO", "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO",
+            "-show_top_tab_bar", "NO", "-show_platform_bar", "NO", "-freeze_page_background_on_scroll", "YES",
+            "-browser_toolbar_hidden", "NO"]
+
+        func statusBarColorSplit() throws -> Double {
+            let image = try XCTUnwrap(app.screenshot().image.cgImage)
+            let scale = CGFloat(image.width) / app.frame.width
+            func redMinusBlue(x: CGFloat) throws -> Double {
+                let pixel = try XCTUnwrap(image.cropping(to: CGRect(x: x * scale, y: 25 * scale, width: 2, height: 2)))
+                var rgba = [UInt8](repeating: 0, count: 4)
+                try rgba.withUnsafeMutableBytes { bytes in
+                    let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: 1, height: 1,
+                        bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                    context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                }
+                return (Double(rgba[0]) - Double(rgba[2])) / 255
+            }
+            return try redMinusBlue(x: 22) - redMinusBlue(x: app.frame.width - 22)
+        }
+
+        for enabled in [true, false] {
+            app.launchArguments = arguments + ["-extend_page_background", enabled ? "YES" : "NO"]
+            app.launch()
+            app.open(root.appendingPathComponent("top-glass"))
+            let web = app.webViews.firstMatch
+            let header = web.buttons["Fixed header"]
+            XCTAssertTrue(header.waitForExistence(timeout: 12), app.debugDescription)
+            let initialY = header.frame.minY
+            XCTAssertGreaterThan(initialY, 45)
+            XCTAssertLessThan(abs(try statusBarColorSplit()), 0.07)
+
+            let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            let end = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+            let compactToolbar = app.buttons["browser.toolbar.compact"].firstMatch
+            XCTAssertTrue(compactToolbar.waitForExistence(timeout: 4))
+            XCTAssertEqual(header.frame.minY, initialY, accuracy: 2)
+            let scrolledSplit = try statusBarColorSplit()
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = enabled ? "top-glass-while-toolbar-is-compact" : "top-extension-disabled"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+            if enabled {
+                XCTAssertGreaterThan(scrolledSplit, 0.12)
+                XCTAssertLessThan(scrolledSplit, 1.50, "The status bar should still blur the document colors")
+                let down = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+                end.press(forDuration: 0.05, thenDragTo: down, withVelocity: .slow, thenHoldForDuration: 0.15)
+                XCTAssertTrue(compactToolbar.waitForNonExistence(timeout: 4))
+                XCTAssertEqual(header.frame.minY, initialY, accuracy: 2)
+                let restoredSplit = try statusBarColorSplit()
+                XCTAssertGreaterThan(restoredSplit, 0.12)
+                XCTAssertLessThan(restoredSplit, 1.50, "The status bar should stay blurred after reversing direction")
+                let restored = XCTAttachment(screenshot: app.screenshot())
+                restored.name = "top-glass-while-toolbar-is-expanded"
+                restored.lifetime = .keepAlways
+                add(restored)
+            } else {
+                XCTAssertLessThan(abs(scrolledSplit), 0.07)
+            }
+            header.tap()
+            XCTAssertTrue(web.buttons["Header responded"].waitForExistence(timeout: 4))
+            app.terminate()
+        }
+    }
+
     func testPageBackgroundExtensionDoesNotRecolorAppPanels() async throws {
         guard #available(iOS 16.4, *) else { throw XCTSkip("URL-driven automation requires iOS 16.4") }
         continueAfterFailure = false
@@ -248,6 +334,7 @@ final class DeviceIntegrationUITests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "YES",
             "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-show_top_tab_bar", "YES",
+            "-extend_page_background", "YES", "-browser_link_opening_mode", "website",
             "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-wallpaper_source", "gradient",
             "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO"]
         app.launch(); defer { app.terminate() }
@@ -842,7 +929,7 @@ final class DeviceIntegrationUITests: XCTestCase {
         quick("One").press(forDuration: 1, thenDragTo: quick("Two"), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertLessThan(quick("One").frame.midX, quick("Two").frame.midX)
         quick("One").press(forDuration: 1)
-        XCTAssertTrue(app.buttons["Rename"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["Add to Quick Links"].exists)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "new-tab-drag-order-and-context-menu"; shot.lifetime = .keepAlways; add(shot)
     }
@@ -865,11 +952,11 @@ final class DeviceIntegrationUITests: XCTestCase {
         app.buttons["Add to Quick Links"].tap()
         filter.tap(); XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "favorites.bookmark.", "Quicklink QA Two")).firstMatch.exists)
-        row.press(forDuration: 1); app.buttons["Rename"].tap()
-        let input = app.alerts.textFields.firstMatch
+        row.press(forDuration: 1); app.buttons["Edit"].tap()
+        let input = app.textFields["favorites.editor.title"]
         XCTAssertTrue(input.waitForExistence(timeout: 5)); input.tap()
         input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Quicklink QA One".count) + "My quick page")
-        app.alerts.buttons["Done"].tap()
+        app.buttons["favorites.editor.save"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "favorites.bookmark.", "My quick page")).firstMatch.waitForExistence(timeout: 5))
         let image = XCTAttachment(screenshot: app.screenshot()); image.name = "bookmarks-heart-filter-renamed"; image.lifetime = .keepAlways; add(image)
         app.navigationBars.buttons.firstMatch.tap()

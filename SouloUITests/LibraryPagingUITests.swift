@@ -5,6 +5,58 @@ import UIKit
 final class LibraryPagingUITests: XCTestCase {
     private let sections = ["bookmarks", "history", "downloads", "files"]
 
+    func testEditingSavedBookmarkOpensTheNewAddress() async throws {
+        continueAfterFailure = false
+        let title = "Bookmark QA " + UUID().uuidString.prefix(6)
+        let destinationPath = "updated-" + String(repeating: "long-bookmark-address-", count: 6)
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/old": Data("<title>\(title)</title><h1>\(title)</h1>".utf8),
+            "/" + destinationPath: Data("<h1>Updated destination</h1>".utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let source = root.appendingPathComponent("old")
+        let destination = root.appendingPathComponent(destinationPath)
+        let app = launch(extra: ["-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO",
+                                 "-browser_toolbar_actions", "(home,bookmark,tabs,more)"])
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: source.absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 15), app.debugDescription)
+        let saveBookmark = app.buttons["browser.action.bookmark"]
+        XCTAssertTrue(saveBookmark.waitForExistence(timeout: 5))
+        saveBookmark.tap()
+        try open("bookmarks", app: app)
+
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "favorites.bookmark.", title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+        let identifier = row.identifier
+        row.press(forDuration: 0.8)
+        let edit = app.buttons["Edit"].firstMatch
+        let share = app.buttons["Share"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(share.exists)
+        XCTAssertLessThan(edit.frame.midY, share.frame.midY)
+        edit.tap()
+        let address = app.descendants(matching: .any)["favorites.editor.address"].firstMatch
+        let titleField = app.textFields["favorites.editor.title"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertGreaterThan(address.frame.height, titleField.frame.height * 2)
+        XCTAssertEqual(address.value as? String, source.absoluteString)
+        address.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.15)).tap()
+        address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: source.absoluteString.count))
+        XCTAssertFalse(app.buttons["favorites.editor.save"].isEnabled)
+        address.typeText(destination.absoluteString)
+        XCTAssertEqual(address.value as? String, destination.absoluteString)
+        app.buttons["favorites.editor.save"].tap()
+        let edited = app.buttons.matching(NSPredicate(format: "identifier == %@", identifier)).firstMatch
+        XCTAssertTrue(edited.waitForExistence(timeout: 5))
+        edited.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Updated destination"].waitForExistence(timeout: 15), app.debugDescription)
+    }
+
     func testVideoDownloadModeIsAvailableFromLibrary() throws {
         let app = launch()
         defer { app.terminate() }

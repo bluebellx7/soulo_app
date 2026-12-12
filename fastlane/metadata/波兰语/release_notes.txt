@@ -1,1 +1,2 @@
-Zwykłe i prywatne karty mają teraz osobne grupy. Zwykłe karty pozostają otwarte po otwarciu zakładki na prywatnej karcie.
+Zmień nazwę i adres zapisanej zakładki bez dodawania jej od nowa.
+Nagłówki stron są stabilniejsze podczas przewijania. Poprawiliśmy działanie zrzutów ekranu widocznej części strony.

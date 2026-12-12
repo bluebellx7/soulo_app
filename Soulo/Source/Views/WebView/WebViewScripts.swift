@@ -1,13 +1,30 @@
 import Foundation
 
 enum WebViewScripts {
+    static let topBarsScrollThreshold: CGFloat = 10
+
     // Viewport-height sites can scroll inside an element without moving WKWebView's
     // native scroll view. https://bpzhe5.com/
     static let nestedPageScroll = """
     (() => {
         if (!/^https?:$/.test(location.protocol)) return;
         const options = {capture: true, passive: true};
-        let gesture;
+        let gesture, leadingRange = 0, nativeWidth = 0;
+        let reportedLeadingOffset;
+        globalThis.__souloNestedPageScroll = {
+            setLeadingRange(range, width) {
+                leadingRange = range;
+                nativeWidth = width;
+                reportedLeadingOffset = undefined;
+                if (gesture) gesture.leadingScale = undefined;
+            }
+        };
+        function leadingScale() {
+            const viewport = window.visualViewport, root = document.scrollingElement;
+            if (!viewport?.width || !root || Math.abs(viewport.scale - 1) >= 0.1 ||
+                root.scrollHeight - root.clientHeight > 2) return 0;
+            return nativeWidth / viewport.width;
+        }
         function pageScroller(path) {
             const elements = path.filter(node => node instanceof HTMLElement);
             if (elements.some(node => node.matches('dialog,[role=dialog],[aria-modal=true]'))) return;
@@ -28,7 +45,8 @@ enum WebViewScripts {
             if (!scroller) return;
             const point = event.touches[0];
             gesture = {scroller, x: point.clientX, y: point.clientY, offset: scroller.scrollTop,
-                delta: 0, moved: false, until: Infinity};
+                maxOffset: scroller.scrollHeight - scroller.clientHeight,
+                delta: 0, topDelta: 0, moved: false, until: Infinity};
         }, options);
         addEventListener('touchmove', event => {
             if (!gesture || !event.isTrusted) return;
@@ -54,7 +72,9 @@ enum WebViewScripts {
             const now = performance.now(), path = event.composedPath();
             if (!gesture?.wheel || now > gesture.until || !path.includes(gesture.scroller)) {
                 const scroller = pageScroller(path);
-                gesture = scroller ? {scroller, offset: scroller.scrollTop, delta: 0, moved: true, wheel: true} : undefined;
+                gesture = scroller ? {scroller, offset: scroller.scrollTop,
+                    maxOffset: scroller.scrollHeight - scroller.clientHeight,
+                    delta: 0, topDelta: 0, moved: true, wheel: true} : undefined;
             }
             if (gesture) gesture.until = now + 700;
         }, options);
@@ -64,18 +84,44 @@ enum WebViewScripts {
             if (performance.now() > gesture.until) { gesture = undefined; return; }
             if (!gesture.moved) return;
             const offset = gesture.scroller.scrollTop;
-            const delta = offset - gesture.offset;
+            const previous = gesture.offset, delta = offset - previous;
             gesture.offset = offset;
             if (delta === 0) return;
+
+            const pageOffset = Math.min(gesture.maxOffset, Math.max(0, offset));
+            const pageDelta = pageOffset - Math.min(gesture.maxOffset, Math.max(0, previous));
+            if (gesture.topDelta * pageDelta < 0) gesture.topDelta = 0;
+            gesture.topDelta += pageDelta;
+            let topBarsCollapsed;
+            if (pageDelta < 0 && pageOffset <= 1) topBarsCollapsed = false;
+            else if (Math.abs(gesture.topDelta) >= \(topBarsScrollThreshold)) topBarsCollapsed = gesture.topDelta > 0;
+
             if (gesture.delta * delta < 0) gesture.delta = 0;
             gesture.delta += delta;
             let compact;
             if (delta < 0 && (offset <= 72 || gesture.delta <= -40)) compact = false;
             else if (offset > 120 && gesture.delta >= 56) compact = true;
-            if (compact === undefined || compact === gesture.reported) return;
-            gesture.reported = compact;
-            gesture.delta = 0;
-            window.webkit?.messageHandlers?.souloNestedPageScroll?.postMessage({compact});
+
+            const reportTopBars = topBarsCollapsed !== undefined && topBarsCollapsed !== gesture.reportedTopBars;
+            const reportCompact = compact !== undefined && compact !== gesture.reported;
+            const message = {};
+            // Read root geometry once per gesture, only for a moving inner scroller.
+            if (leadingRange && (gesture.leadingScale ??= leadingScale())) {
+                const leadingOffset = Math.min(leadingRange, pageOffset * gesture.leadingScale);
+                if (leadingOffset !== reportedLeadingOffset) {
+                    reportedLeadingOffset = message.leadingOffset = leadingOffset;
+                }
+            }
+            if (!reportTopBars && !reportCompact && message.leadingOffset === undefined) return;
+            if (reportTopBars) {
+                gesture.reportedTopBars = message.topBarsCollapsed = topBarsCollapsed;
+                gesture.topDelta = 0;
+            }
+            if (reportCompact) {
+                gesture.reported = message.compact = compact;
+                gesture.delta = 0;
+            }
+            window.webkit?.messageHandlers?.souloNestedPageScroll?.postMessage(message);
         }, options);
     })();
     """

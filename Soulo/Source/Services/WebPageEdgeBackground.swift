@@ -125,26 +125,34 @@ final class WebPageEdgeSampler {
             // Wait for touch/deceleration to settle instead of competing with scrolling.
             if web.scrollView.isDragging || web.scrollView.isDecelerating { return }
             self.lastCapture = Date()
-            guard let palette = await self.capture(web), self.generation == token, web.url == url, !Task.isCancelled else { return }
+            let scroll = web.scrollView
+            let isAtPageStart = scroll.contentOffset.y + scroll.adjustedContentInset.top <= 1
+            let position = scroll.contentOffset
+            guard let palette = await self.capture(web),
+                  self.generation == token, web.url == url, !Task.isCancelled else { return }
+            if isAtPageStart && scroll.contentOffset == position && !scroll.isDragging {
+                model.setPageStartColor(WebPageEdgePalette.dominant(palette.top))
+            }
             if model.pageEdgePalette != palette { model.pageEdgePalette = palette }
         }
     }
+
     func capture(_ web: WKWebView) async -> WebPageEdgePalette? {
         let bounds = web.bounds
         let scroll = web.scrollView
         let inset = scroll.adjustedContentInset
-        // The browser's bottom content inset adds scroll range. It does not
-        // cover pixels or move the viewport edge that we want to sample.
+        // Scroll range added by the app lies outside the document's painted edges.
         var bottomInset = inset.bottom - scroll.contentInset.bottom
+        var topInset = inset.top - scroll.contentInset.top
         if #available(iOS 26.0, *) {
-            // WKWebView's obscured region can contain only the browser backdrop.
-            // Sample the actual document edge immediately above that region.
-            // https://developer.apple.com/documentation/webkit/wkwebview/obscuredcontentinsets
             bottomInset = max(bottomInset, web.obscuredContentInsets.bottom)
+            topInset = max(topInset, web.obscuredContentInsets.top)
         }
-        let top = max(0, inset.top), bottom = bounds.height - max(0, bottomInset)
+        let top = max(0, topInset, -scroll.contentOffset.y)
+        let bottom = bounds.height - max(0, bottomInset)
         guard bounds.width > 1, bottom - top > 24 else { return nil }
-        let base = web.underPageBackgroundColor ?? web.backgroundColor ?? .systemBackground
+        let base = (web.underPageBackgroundColor ?? web.backgroundColor ?? .systemBackground)
+            .resolvedColor(with: web.traitCollection)
         let height = min(12, (bottom - top) / 4)
         let topRect = CGRect(x: 0, y: top, width: bounds.width, height: height)
         let bottomRect = CGRect(x: 0, y: bottom - height, width: bounds.width, height: height)
@@ -165,8 +173,38 @@ final class WebPageEdgeSampler {
             }
             web.takeSnapshot(with: config) { image, _ in reply.finish(image) }
         }
-        guard !Task.isCancelled, let image else { return nil }
+        guard let image, !Task.isCancelled else { return nil }
         return WebPageEdgePalette.edgeColors(image, base: base)
+    }
+}
+
+/// Extends the document's leading edge into the scroll view's top content inset.
+@MainActor
+final class WebPageStartBackdrop {
+    private let view = UIView()
+
+    init() {
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+    }
+
+    func remove() { view.removeFromSuperview() }
+
+    func update(in scroll: UIScrollView, spacing: CGFloat, color: UIColor) {
+        guard spacing > 0 else {
+            view.removeFromSuperview()
+            return
+        }
+        let frame = CGRect(x: 0, y: -spacing, width: max(scroll.contentSize.width, scroll.bounds.width), height: spacing)
+        if view.frame != frame { view.frame = frame }
+        if view.backgroundColor != color { view.backgroundColor = color }
+        if view.superview !== scroll {
+            if let refreshControl = scroll.refreshControl, refreshControl.superview === scroll {
+                scroll.insertSubview(view, belowSubview: refreshControl)
+            } else {
+                scroll.addSubview(view)
+            }
+        }
     }
 }
 
@@ -180,7 +218,7 @@ final class WebPageEndBackdrop {
         let zoomScale: CGFloat
         let pageZoom: CGFloat
 
-        init(_ web: WKWebView) {
+        @MainActor init(_ web: WKWebView) {
             contentSize = web.scrollView.contentSize
             viewportSize = web.bounds.size
             zoomScale = web.scrollView.zoomScale
@@ -400,6 +438,109 @@ enum WebPageFixedControlsRuntime {
       }
     """#
 
+    // Regression sites: fixed headers at https://4kcz.com/ and https://bpzhe5.com/,
+    // sticky navigation at https://niupanpan.com/ after a video viewport.
+    static let topScript = #"""
+    (() => {
+      if (!/^https?:$/.test(location.protocol)) return;
+      const viewport = window.visualViewport;
+      if (!viewport) return;
+      const interactive = 'a[href],button,input,select,textarea,[role=button],[role=toolbar],[contenteditable=true]';
+      const headers = new Map();
+      let offset = 0, nativeWidth = 0, limit = 0, scale = 0;
+
+      // Pages that opt out of WebKit's safe area position controls themselves.
+      // Report this once per document, including history restores.
+      function reportViewport() {
+        const meta = document.querySelector('meta[name="viewport" i]');
+        const viewportCover = /viewport-fit\s*=\s*cover\b/i.test(meta?.content || '');
+        window.webkit?.messageHandlers?.souloPageEdges?.postMessage({viewportCover});
+      }
+      document.addEventListener('DOMContentLoaded', reportViewport, {once:true});
+      addEventListener('pageshow', event => { if (event.persisted) reportViewport(); });
+
+      function reset() {
+        for (const header of headers.values()) header.animation.cancel();
+        headers.clear();
+        scale = 0;
+      }
+
+      // Move the sticky threshold, not the element in normal document flow.
+      // Paused additive animations preserve inline styles and CSS transitions.
+      function track(element, {top, sticky}) {
+        const travel = viewport.height;
+        const animation = element.animate(
+          sticky ? [{top:'0px'}, {top:travel + 'px'}] : [{translate:'0 0'}, {translate:'0 ' + travel + 'px'}],
+          {duration:travel, fill:'both', composite:'add'}
+        );
+        animation.pause();
+        headers.set(element, {animation, top});
+      }
+
+      function findHeaders(limit) {
+        const visited = new Set(), matches = new Map();
+        for (const column of [0.08, 0.5, 0.92]) {
+          const x = viewport.offsetLeft + viewport.width * column;
+          for (const distance of [2, limit * 0.6]) {
+            for (const hit of document.elementsFromPoint(x, viewport.offsetTop + distance).slice(0, 4)) {
+              for (let node = hit, depth = 0; node && node !== document.body && depth < 12 && !visited.has(node);
+                   node = node.parentElement, depth++) {
+                visited.add(node);
+                if (headers.has(node)) break;
+                const style = getComputedStyle(node);
+                const sticky = style.position === 'sticky';
+                if (!sticky && style.position !== 'fixed') continue;
+                const inset = parseFloat(style.top);
+                if (!Number.isFinite(inset)) continue;
+                const rect = node.getBoundingClientRect();
+                const top = rect.top - viewport.offsetTop;
+                if (sticky && (inset < 0 || inset >= limit || rect.width < viewport.width * 0.5)) continue;
+                if (style.visibility === 'visible' &&
+                    rect.height >= 12 && rect.height < viewport.height * 0.28 &&
+                    top >= -8 && top < limit && (node.matches(interactive) || node.querySelector(interactive))) {
+                  matches.set(node, {top:sticky ? inset : top, sticky});
+                }
+                break;
+              }
+            }
+          }
+        }
+        for (const [node, metrics] of matches) track(node, metrics);
+      }
+
+      function update(discover = false) {
+        if (!offset || !nativeWidth || document.hidden || document.fullscreenElement) { reset(); return; }
+        if (!scale || discover) {
+          if (!viewport.width || Math.abs(viewport.scale - 1) > 0.1) return;
+          scale = viewport.width / nativeWidth;
+          findHeaders(limit * scale);
+        }
+        for (const [node, header] of headers) {
+          if (!node.isConnected) {
+            header.animation.cancel();
+            headers.delete(node);
+            continue;
+          }
+          const shift = Math.max(0, offset * scale - header.top);
+          if (header.animation.currentTime !== shift) header.animation.currentTime = shift;
+        }
+      }
+
+      function setClearance(value, width, maximum) {
+        if (nativeWidth !== width) reset();
+        offset = value;
+        nativeWidth = width;
+        limit = maximum;
+        update();
+      }
+
+      for (const event of ['load', 'pageshow', 'visibilitychange', 'fullscreenchange', 'scrollend']) {
+        addEventListener(event, () => { if (offset) update(true); }, {passive:true});
+      }
+      globalThis.__souloTopControls = {setClearance};
+    })();
+    """#
+
     static let script = #"""
     (() => {
       if (window !== top || !/^https?:$/.test(location.protocol) || globalThis.__souloFixedControls) return;
@@ -507,8 +648,8 @@ enum WebPageViewportShellRuntime {
       const selector = 'button,input,select,textarea,a[href],[role=button],[role=slider],[onclick]';
       const groupSelector = 'nav,footer,dialog,[role=navigation],[role=toolbar],[role=tablist],[role=menu]';
       const mediaFrameURLs = new Set();
-      let inset = 0, width = 0, height = 0, centered = false;
-      let timer = null, observer = null, observerTimeout = null, observedDocument = false;
+      let inset = 0, width = 0, height = 0, centered = false, overlay = false;
+      let timer = null, settling = false, observer = null, observerTimeout = null, observedDocument = false;
       let controlGroups = null;
 
       function frameDocumentURL(value) {
@@ -544,13 +685,17 @@ enum WebPageViewportShellRuntime {
 
       function probe() {
         timer = null;
+        settling = false;
         if (!inset || document.hidden || document.fullscreenElement) return;
         const viewport = window.visualViewport;
         if (!viewport || viewport.width <= 0 || Math.abs(viewport.scale - 1) > 0.1) return;
         const scale = viewport.width / width;
-        const clearBottom = viewport.offsetTop + (height - inset) * scale;
         if (viewport.height < (height - inset) * scale * 0.7) return;
         const bottom = viewport.offsetTop + height * scale;
+        // Until the leading spacer has scrolled away, the visual viewport
+        // ends above the layout viewport. A native video inset already accounts for it.
+        const visibleBottom = overlay ? Math.min(bottom, viewport.offsetTop + viewport.height) : bottom;
+        const clearBottom = visibleBottom - inset * scale;
         const maximumHeight = viewport.height * 0.6;
         const center = viewport.offsetLeft + viewport.width / 2;
         const halfWidth = centered ? Math.min(viewport.width * 0.22, 180 * scale) : viewport.width / 2;
@@ -751,14 +896,26 @@ enum WebPageViewportShellRuntime {
       }
 
       function schedule() {
-        if (inset && !document.hidden && timer === null) timer = setTimeout(probe, 110);
+        if (!inset || document.hidden) return;
+        settling = false;
+        if (timer === null) timer = setTimeout(probe, 110);
       }
 
-      function setViewport(nextInset, nextWidth, nextHeight, centeredToolbar = false) {
+      // The leading scroll range changes the visual viewport on each frame.
+      // Coalesce those resizes without postponing an explicit control update.
+      function scheduleAfterScroll() {
+        if (!inset || document.hidden || (timer !== null && !settling)) return;
+        clearTimeout(timer);
+        settling = true;
+        timer = setTimeout(probe, 110);
+      }
+
+      function setViewport(nextInset, nextWidth, nextHeight, centeredToolbar = false, overlayToolbar = false) {
         inset = nextWidth > 0 && nextHeight > nextInset ? nextInset : 0;
         width = nextWidth;
         height = nextHeight;
         centered = centeredToolbar;
+        overlay = overlayToolbar;
         if (!inset) {
           clearTimeout(timer);
           timer = null;
@@ -776,7 +933,7 @@ enum WebPageViewportShellRuntime {
         schedule();
       }
 
-      for (const event of ['resize', 'visibilitychange', 'pointerup', 'fullscreenchange', 'transitionend', 'animationend']) {
+      for (const event of ['visibilitychange', 'pointerup', 'fullscreenchange', 'transitionend', 'animationend']) {
         addEventListener(event, schedule, { passive: true });
       }
       for (const event of ['DOMContentLoaded', 'load', 'pageshow']) {
@@ -787,8 +944,9 @@ enum WebPageViewportShellRuntime {
       }
       document.addEventListener('loadedmetadata', schedule, { capture: true, passive: true });
       document.addEventListener('play', schedule, { capture: true, passive: true });
-      document.addEventListener('scrollend', schedule, { capture: true, passive: true });
-      visualViewport?.addEventListener('resize', schedule, { passive: true });
+      addEventListener('resize', scheduleAfterScroll, { passive: true });
+      document.addEventListener('scrollend', scheduleAfterScroll, { capture: true, passive: true });
+      visualViewport?.addEventListener('resize', scheduleAfterScroll, { passive: true });
       globalThis.__souloViewportShell = { setViewport, noteMediaFrame };
     })();
     """#

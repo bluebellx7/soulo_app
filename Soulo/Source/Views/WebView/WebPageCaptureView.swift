@@ -288,48 +288,67 @@ enum WebPageCaptureService {
     ) async throws -> UIImage {
         guard webView.window != nil, isCurrentDocument() else { throw WebPageCaptureError.unavailable }
         let url = webView.url
-        let rendered: UIImage?
-        do {
-            // WebKit can wait for screen updates without running a script in the document.
-            // https://developer.apple.com/documentation/webkit/wksnapshotconfiguration/afterscreenupdates
-            rendered = try await captureViewport(webView, configuration: snapshotConfiguration(for: rect),
-                waitsForPageRendering: false, timeout: .seconds(3))
-        } catch WebPageCaptureError.timedOut {
-            throw WebPageCaptureError.timedOut
-        } catch {
-            rendered = nil
-        }
+        // A timed-out WebKit snapshot can still have a fully rendered view on screen.
+        let rendered = try? await captureViewport(webView, configuration: snapshotConfiguration(for: rect),
+            waitsForPageRendering: false, timeout: .seconds(3))
         guard !Task.isCancelled, webView.window != nil, webView.url == url, isCurrentDocument() else {
             throw WebPageCaptureError.unavailable
         }
-        if let rendered, containsPagePixels(rendered) { return rendered }
-        guard let fallback = drawVisibleRect(rect, from: webView) else { throw WebPageCaptureError.captureFailed }
-        return fallback
+        let sample = rendered.map(pagePixels) ?? .empty
+        if let rendered, sample == .content { return rendered }
+
+        // A nearly blank frame can include a scroll indicator or just the page
+        // background. Draw only the WebView, excluding browser controls and dialogs.
+        if let visible = drawVisibleRect(rect, from: webView, afterScreenUpdates: true) {
+            if sample == .empty || pagePixels(visible) == .content { return visible }
+        }
+        if let rendered, sample == .solid { return rendered }
+        throw WebPageCaptureError.captureFailed
     }
 
     nonisolated static func containsPagePixels(_ image: UIImage) -> Bool {
-        guard let source = image.cgImage else { return false }
+        pagePixels(image) != .empty
+    }
+
+    private enum PagePixels { case empty, solid, content }
+
+    nonisolated private static func pagePixels(_ image: UIImage) -> PagePixels {
+        guard let source = image.cgImage else { return .empty }
         let side = 32
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         return pixels.withUnsafeMutableBytes { storage in
             guard let context = CGContext(data: storage.baseAddress, width: side, height: side,
                     bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return .empty }
+            context.setFillColor(UIColor.white.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
             context.draw(source, in: CGRect(x: 0, y: 0, width: side, height: side))
-            return (0..<(side * side)).contains { index in
-                let opacity = Int(storage[index * 4 + 3])
-                guard opacity > 20 else { return false }
-                return (0..<3).contains { Int(storage[index * 4 + $0]) < opacity - 6 }
+            // Ignore the outer sample ring when looking for detail. A single
+            // edge or isolated speck is not enough to confirm the page rendered.
+            let reference = (side + 1) * 4
+            var colored = 0, different = 0
+            for y in 1..<(side - 1) {
+                for x in 1..<(side - 1) {
+                    let i = (y * side + x) * 4
+                    if min(storage[i], storage[i + 1], storage[i + 2]) < 249 { colored += 1 }
+                    if abs(Int(storage[i]) - Int(storage[reference])) > 6 ||
+                        abs(Int(storage[i + 1]) - Int(storage[reference + 1])) > 6 ||
+                        abs(Int(storage[i + 2]) - Int(storage[reference + 2])) > 6 {
+                        different += 1
+                    }
+                    if colored >= 2 && different >= 2 { return .content }
+                }
             }
+            return colored >= 2 ? .solid : .empty
         }
     }
 
-    static func drawVisibleRect(_ rect: CGRect, from webView: WKWebView) -> UIImage? {
+    static func drawVisibleRect(_ rect: CGRect, from webView: WKWebView, afterScreenUpdates: Bool = false) -> UIImage? {
         guard webView.window != nil else { return nil }
         var drewPage = false
         let image = UIGraphicsImageRenderer(size: rect.size).image { context in
             context.cgContext.translateBy(x: -rect.minX, y: -rect.minY)
-            drewPage = webView.drawHierarchy(in: webView.bounds, afterScreenUpdates: false)
+            drewPage = webView.drawHierarchy(in: webView.bounds, afterScreenUpdates: afterScreenUpdates)
         }
         return drewPage && containsPagePixels(image) ? image : nil
     }

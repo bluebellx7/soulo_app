@@ -8,10 +8,13 @@ final class BrowserRefreshControl: UIRefreshControl {
     private let arc = CAShapeLayer()
     private var pullProgress: CGFloat = 0
     private var isApplicationActive = true
+    private weak var browserScrollView: UIScrollView?
+    private var topClearance: CGFloat = 0
 
     override init() {
         super.init()
         tintColor = .clear
+        clipsToBounds = false
         indicator.isUserInteractionEnabled = false
         indicator.alpha = 0
         indicator.accessibilityIdentifier = "browser.refresh-indicator"
@@ -58,13 +61,14 @@ final class BrowserRefreshControl: UIRefreshControl {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        indicator.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        positionIndicator()
         bringSubviewToFront(indicator)
         updateIndicator()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        positionIndicator()
         updateIndicator()
     }
 
@@ -79,12 +83,29 @@ final class BrowserRefreshControl: UIRefreshControl {
         updateIndicator()
     }
 
+    func updateTopClearance(_ clearance: CGFloat, in scrollView: UIScrollView) {
+        guard browserScrollView !== scrollView || topClearance != clearance else { return }
+        browserScrollView = scrollView
+        topClearance = clearance
+        positionIndicator()
+    }
+
     func updatePull(distance: CGFloat) {
+        if isRefreshing || distance > 0 { positionIndicator() }
         guard !isRefreshing else { return }
         let progress = min(1, max(0, distance / 90))
         guard progress != pullProgress else { return }
         pullProgress = progress
         updateIndicator()
+    }
+
+    private func positionIndicator() {
+        var centerY = bounds.midY
+        if topClearance > 0, let scrollView = browserScrollView, window != nil {
+            let minimumY = scrollView.bounds.minY + topClearance + 8 + indicator.bounds.midY
+            centerY = max(centerY, convert(CGPoint(x: scrollView.bounds.midX, y: minimumY), from: scrollView).y)
+        }
+        indicator.center = CGPoint(x: bounds.midX, y: centerY)
     }
 
     @objc private func refreshStarted() { updateIndicator() }

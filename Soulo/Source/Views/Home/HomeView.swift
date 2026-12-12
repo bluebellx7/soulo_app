@@ -79,8 +79,8 @@ struct HomeView: View {
     @State private var editingTitle = ""
     @State private var editingSubtitle = ""
     @State private var wallpaperLoadTask: Task<Void, Never>?
-    @AppStorage("home_title") private var homeTitle: String = "Soulo"
-    @AppStorage("home_subtitle") private var homeSubtitle: String = AppConstants.defaultHomeSubtitle
+    @AppStorage(HomeHeading.title.preferenceKey) private var homeTitle = HomeHeading.title.defaultText
+    @AppStorage(HomeHeading.subtitle.preferenceKey) private var homeSubtitle = HomeHeading.subtitle.defaultText
     @AppStorage(HomePageElement.bookmarksKey) private var showBookmarksOnHome = HomePageElement.bookmarks.defaultVisibility
     @AppStorage(HomePageElement.recentSearchesKey) private var showRecentSearchesOnHome = HomePageElement.recentSearches.defaultVisibility
     @AppStorage("last_selected_region") private var lastRegion: String = ""
@@ -361,13 +361,21 @@ struct HomeView: View {
                     }
             }
         }
-        .sheet(isPresented: $showExtensionCenter) {
+        .sheet(isPresented: $showExtensionCenter, onDismiss: {
+            BrowserExtensionService.shared.applyStagedWebExtensionStates()
+            let manager = tabManager
+            let presented = $showExtensionCenter
+            guard let model = manager.activeWebViewModel else { return }
+            model.applyExtensionChangesAfterManagement { [weak manager, weak model] in
+                !presented.wrappedValue && manager?.activeWebViewModel === model
+            }
+        }) {
             NavigationStack {
                 ExtensionCenterView(onOpenInBrowser: { url in
                     tabManager.openURLFromBrowserControls(url, searchID: searchVM.searchID, inNewTab: true)
                     searchVM.isSearching = true
                     showExtensionCenter = false
-                })
+                }, appliesChangesOnDisappear: false)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(LanguageManager.shared.localizedString("done")) {
@@ -431,19 +439,23 @@ struct HomeView: View {
             ])
         }
         .alert(LanguageManager.shared.localizedString("edit_title"), isPresented: $showTitleEditor) {
-            TextField("Soulo", text: $editingTitle)
+            TextField(HomeHeading.title.defaultText, text: $editingTitle)
             Button(LanguageManager.shared.localizedString("save")) {
-                homeTitle = editingTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                homeToolbar.setHeadingText(editingTitle, for: .title)
             }
-            Button(LanguageManager.shared.localizedString("platform_reset_defaults")) { homeTitle = "Soulo" }
+            Button(LanguageManager.shared.localizedString("platform_reset_defaults")) {
+                homeToolbar.setHeadingText(HomeHeading.title.defaultText, for: .title)
+            }
             Button(LanguageManager.shared.localizedString("cancel"), role: .cancel) {}
         }
         .alert(LanguageManager.shared.localizedString("edit_subtitle"), isPresented: $showSubtitleEditor) {
             TextField(languageManager.localizedString("app_subtitle"), text: $editingSubtitle)
             Button(LanguageManager.shared.localizedString("save")) {
-                homeSubtitle = editingSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                homeToolbar.setHeadingText(editingSubtitle, for: .subtitle)
             }
-            Button(LanguageManager.shared.localizedString("platform_reset_defaults")) { homeSubtitle = AppConstants.defaultHomeSubtitle }
+            Button(LanguageManager.shared.localizedString("platform_reset_defaults")) {
+                homeToolbar.setHeadingText(HomeHeading.subtitle.defaultText, for: .subtitle)
+            }
             Button(LanguageManager.shared.localizedString("cancel"), role: .cancel) {}
         }
     }
@@ -775,14 +787,14 @@ struct HomeView: View {
                 if !hideOverlay {
                     if let frame = customHomeHeadingFrame("title", targets: displayedTargets, size: viewport.size,
                                                           fallback: showsFallback ? searchFrame : nil, offset: 49) {
-                        homeTitleButton(homeTitle.isEmpty ? "Soulo" : homeTitle)
+                        homeTitleButton(homeTitle.isEmpty ? HomeHeading.title.defaultText : homeTitle)
                             .lineLimit(1)
                             .frame(width: frame.width, height: max(44, frame.height))
                             .position(x: frame.midX, y: frame.midY)
                     }
                     if let frame = customHomeHeadingFrame("subtitle", targets: displayedTargets, size: viewport.size,
                                                           fallback: showsFallback ? searchFrame : nil, offset: 19) {
-                        homeSubtitleButton(homeSubtitle.isEmpty ? AppConstants.defaultHomeSubtitle : homeSubtitle)
+                        homeSubtitleButton(homeSubtitle.isEmpty ? HomeHeading.subtitle.defaultText : homeSubtitle)
                             .lineLimit(1)
                             .frame(width: frame.width, height: max(30, frame.height))
                             .position(x: frame.midX, y: frame.midY)
@@ -1032,18 +1044,10 @@ struct HomeView: View {
         VStack(spacing: 6) {
             if !displayedHomeTitle.isEmpty {
                 homeTitleButton(displayedHomeTitle)
-            } else if showsHomeElement(.title) {
-                Text("Soulo")
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
-                    .hidden().accessibilityHidden(true)
             }
 
             if !displayedHomeSubtitle.isEmpty {
                 homeSubtitleButton(displayedHomeSubtitle)
-            } else if showsHomeElement(.subtitle) {
-                Text(" ")
-                    .font(.system(size: 13, weight: .medium))
-                    .hidden().accessibilityHidden(true)
             }
         }
     }

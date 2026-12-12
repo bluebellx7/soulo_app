@@ -2,7 +2,7 @@ Soulo est un navigateur multi-recherche pour iPhone et iPad. Saisissez votre rec
 
 Choisissez Soulo comme navigateur par défaut dans Réglages pour ouvrir les liens des autres apps.
 
-Les onglets et groupes de sites récents apparaissent en premier, et la vue s'ouvre en haut. L'ordre d'utilisation est conservé après un redémarrage.
+Les onglets classiques et privés sont séparés. Les onglets récemment utilisés apparaissent en premier.
 
 Téléchargements BT : importez des fichiers .torrent ou des liens magnet, choisissez les fichiers, mettez en pause et reprenez. Sous iOS 26, ils peuvent continuer en arrière-plan si le système le permet ; les versions antérieures enregistrent la progression et les mettent en pause. Lisez les médias BT compatibles pendant le téléchargement et ouvrez les MKV. Importez les liens ed2k/thunder. Le téléchargement exige des sources disponibles ; la lecture dépend des codecs.
 
