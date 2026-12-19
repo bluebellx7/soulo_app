@@ -12,6 +12,8 @@ struct SouloSharedAction: Codable, Equatable {
         case openURL
         case privateSearch
         case openDownloads
+        case playbackHistory
+        case playLast
         case openHome
     }
 

@@ -2,6 +2,10 @@ import SwiftUI
 import AVFoundation
 import MediaPlayer
 
+enum VideoPlayerSymbols {
+    static let mini = "pip"
+}
+
 struct VideoGestureFeedback {
     enum Kind: Equatable { case rate, brightness, volume, seek }
     let kind: Kind
@@ -12,10 +16,13 @@ struct VideoGestureFeedback {
     }
     var text: String {
         if kind == .seek {
-            let seconds = Int(max(0, value)), change = Int(abs(delta ?? 0))
+            let seconds = VideoPlaybackTime.wholeSeconds(value)
+            let change = VideoPlaybackTime.wholeSeconds(abs(delta ?? 0))
             return String(format: "%d:%02d  %@%d:%02d", seconds / 60, seconds % 60, (delta ?? 0) < 0 ? "−" : "+", change / 60, change % 60)
         }
-        return kind == .rate ? String(format: "%g×", value) : "\(Int((value * 100).rounded()))%"
+        if kind == .rate { return String(format: "%g×", value) }
+        let level = value.isFinite ? min(1, max(0, value)) : 0
+        return "\(Int((level * 100).rounded()))%"
     }
 }
 
@@ -196,7 +203,7 @@ extension EnvironmentValues {
 
 /// A fullscreen session survives decoder changes. Switching modes updates the
 /// content of this controller, preserving its window, geometry and orientation.
-enum VideoFullscreenDismissal { case closePlayback, exitFullscreen }
+enum VideoFullscreenDismissal { case closePlayback, exitFullscreen, audioMode }
 private struct VideoFullscreenRotationKey: EnvironmentKey {
     static let defaultValue: ((Bool, @escaping (Error) -> Void) -> Void)? = nil
 }
@@ -656,7 +663,23 @@ private extension EnvironmentValues {
             cover.frame = sourceWindow.bounds
             sourceWindow.addSubview(cover)
         }
-        screen.dismiss(animated: false) { [weak self] in self?.finished(reason: reason) }
+        // Hand the existing decoder to the music page only after UIKit removes
+        // the video controller. A replacement track must not inherit the handoff.
+        let generation = MediaSession.shared.generation
+        let source = MediaSession.shared.url
+        let decoder = MediaSession.shared.soulo
+        screen.dismiss(animated: false) { [weak self] in
+            guard let self else { return }
+            if reason == .audioMode {
+                let session = MediaSession.shared
+                guard session.generation == generation, session.soulo === decoder, let source,
+                      session.beginVideoAudioMode(owner: UUID(), source: source) else {
+                    self.finished(reason: .exitFullscreen)
+                    return
+                }
+            }
+            self.finished(reason: reason)
+        }
     }
     private func finished(reason: VideoFullscreenDismissal) {
         guard screen != nil else { return }
@@ -671,7 +694,8 @@ private extension EnvironmentValues {
         accessibilitySource = nil
         let cover = exitCover
         exitCover = nil
-        orientation.end(restorePreparedPresentation: dismissalOrientation != nil) {
+        orientation.end(restorePreparedPresentation: dismissalOrientation != nil,
+                        preferPortrait: reason == .audioMode) {
             cover?.removeFromSuperview()
         }
         let callback = onClose; onClose = nil; callback?(reason)
@@ -693,12 +717,14 @@ struct VideoPlaybackControls: View {
     var showEpisodes: (() -> Void)?
     var expand: (() -> Void)?
     var interactionChanged: ((Bool) -> Void)?
+    var scrub: VideoScrubPosition?
+    var gestureActive = false
     let seek: (Double) -> Void
     let setRate: (Float) -> Void
     var body: some View {
         VStack(spacing: 6) {
             VideoPlaybackTimeline(elapsed: elapsed, duration: duration, identifier: identifier + ".timeline", cacheProgress: cacheProgress,
-                                  seek: seek, interactionChanged: interactionChanged)
+                                  seek: seek, interactionChanged: interactionChanged, scrub: scrub, gestureActive: gestureActive)
             HStack(spacing: 12) {
                 FileVideoMenus(rate: rate, playbackState: { (elapsed, playing) }, setRate: setRate,
                     options: options, videoLoading: videoLoading, showEpisodes: showEpisodes, menuInteraction: interactionChanged,
@@ -761,12 +787,28 @@ struct VideoFullscreenCanvas<Content: View>: View {
 @MainActor final class FullscreenFrameOutput: ObservableObject {
     let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
     private weak var item: AVPlayerItem?
+    private var lastFrameTime: Double?
 
     func attach(to newItem: AVPlayerItem?) {
         guard item !== newItem else { return }
         item?.remove(output)
         item = newItem
+        lastFrameTime = nil
         newItem?.add(output)
+    }
+
+    // Reuse the capture output at the existing 1 Hz playback sample rate.
+    // No second decoder, image conversion or retained video buffers.
+    func frameTime(for current: AVPlayerItem) -> Double? {
+        guard item === current else { return nil }
+        let time = output.itemTime(forHostTime: CACurrentMediaTime())
+        guard time.isNumeric else { return nil }
+        guard output.hasNewPixelBuffer(forItemTime: time) else { return lastFrameTime }
+        var presentation = CMTime.invalid
+        guard output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: &presentation) != nil,
+              presentation.isNumeric else { lastFrameTime = nil; return nil }
+        lastFrameTime = presentation.seconds
+        return lastFrameTime
     }
 }
 
@@ -779,12 +821,15 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var rotationError: String?
     @ObservedObject var visibility: VideoControlsVisibility
+    var overlaysPlayer = false
     let title: String
     let elapsed: Double
     let duration: Double
+    var gestureTime: Double? = nil
     let rate: Float
     let playing: Bool
     var buffering = false
+    var startup: VideoStartupInterval? = nil
     var error: String?
     let identifier: String
     let closeIdentifier: String
@@ -793,9 +838,10 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
     var cacheProgress = VideoCacheProgress()
     var retry: (() -> Void)?
     var subtitlePlayer: AVPlayer? = nil
+    var captionURL: URL?
     let close: () -> Void
-    var exitFullscreen: (() -> Void)? = nil
-    var captureFrame: (() async throws -> UIImage)? = nil
+    var exitFullscreen: ((VideoFullscreenDismissal) -> Void)? = nil
+    var captureFrame: ((VideoClip.Format?) async throws -> UIImage)? = nil
     let toggle: () -> Void
     let seek: (Double) -> Void
     let setRate: (Float) -> Void
@@ -803,14 +849,21 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
     var holdEnded: (() -> Void)? = nil
     @ViewBuilder var more: () -> More
     @State private var episodesVisible = false
+    @State private var captionsVisible = false
+    @State private var captionSources: [Locale] = []
     @State private var settingsVisible = false
     @State private var historyVisible = false
     @State private var morePresented = false
     @State private var opensSettings = false
     @State private var pendingAction: (() -> Void)?
+    @State private var mounted = false
     @State private var playbackWindow = VideoPlaybackWindow()
     @State private var historyPresentationID = UUID()
-    @State private var capturedFrame: UIImage?
+    @State private var capturedFrame: VideoCapturePreview?
+    @State private var recording: VideoClip.Recording?
+    @State private var recordingStart: Date?
+    @State private var pauseAfterRecording: (() -> Void)?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var captureTask: Task<Void, Never>?
     @State private var captureError: String?
 
@@ -821,19 +874,33 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
         return nil
     }
     private var displayedTitle: String { options?.playlist?.resolvingEpisode?.title ?? title }
+    private var originalPage: URL? {
+        guard !awaitingEpisode else { return nil }
+        let session = MediaSession.shared
+        return session.webMediaContext?.originalPage
+            ?? WebMediaPlaybackContext.webPage(options?.historyRecovery?.entry.sourcePage ?? session.pageURL, media: session.url)
+    }
 
-    func body(content: Content) -> some View {
+    private func playerContent(_ content: Content) -> some View {
         GeometryReader { geometry in
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottom) {
+                    if #available(iOS 26, *), let captionURL, !awaitingEpisode, error == nil {
+                        VideoCaptionOverlay(url: captionURL, elapsed: elapsed, controlsVisible: visibility.visible)
+                            .padding(.bottom, max(windowInsets.bottom, geometry.safeAreaInsets.bottom) + (visibility.visible ? 106 : 20))
+                            .allowsHitTesting(false)
+                    }
+                }
                 .overlay {
                     if error != nil && !awaitingEpisode {
                         Color.black.opacity(0.75).allowsHitTesting(false)
                     }
                 }
-                .modifier(VideoTransportOverlay(visibility: visibility, enabled: !awaitingEpisode && recoveryLoading == nil && error == nil,
-                    playing: playing, buffering: buffering,
-                    identifier: identifier + ".play", toggle: toggle, seek: { seek(elapsed + $0) }))
+                .modifier(VideoTransportOverlay(visibility: visibility, enabled: recording == nil && !awaitingEpisode && recoveryLoading == nil && error == nil,
+                    playing: playing, buffering: buffering, startup: startup,
+                    identifier: identifier + ".play", duration: duration, gestureTime: gestureTime,
+                    toggle: toggle, seek: { seek(elapsed + $0) }))
                 .overlay {
                     if awaitingEpisode && !episodesVisible {
                         VideoBufferingIndicator(identifier: "media.file.episode-loading")
@@ -843,9 +910,19 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                     }
                 }
                 .overlay(alignment: .top) {
-                    if visibility.visible && !episodesVisible {
-                        HStack(spacing: 12) {
+                    // Keep the popover anchor mounted while UIKit dismisses the recording menu.
+                    if (visibility.visible || recording != nil) && !episodesVisible {
+                        HStack(spacing: geometry.size.width < 500 ? 2 : 10) {
                             VideoFullscreenBackTitle(title: displayedTitle, identifier: closeIdentifier, action: close)
+                            if let originalPage {
+                                VideoPlayerIconButton(symbol: "safari", label: AppLocalization.string("web_video_history_open_original"),
+                                    identifier: "media.fullscreen.original-page", tintColor: .white) {
+                                        guard let window = playbackWindow.window else { return }
+                                        WebVideoHistorySourceRequest.afterClosing(.page(originalPage), in: window, close: close)
+                                    }
+                                    .frame(width: 44, height: 44)
+                                    .padding(.leading, geometry.size.width < 500 ? 0 : -8)
+                            }
                             Spacer(minLength: 0)
                             if geometry.size.width > geometry.size.height {
                                 VideoFullscreenClock()
@@ -855,6 +932,8 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                                     identifier: "media.fullscreen.capture-frame", tintColor: .white, action: captureCurrentFrame)
                                     .frame(width: 44, height: 44)
                                     .disabled(captureTask != nil || awaitingEpisode || error != nil)
+                                VideoClipMenu(visibility: visibility, select: recordClip)
+                                    .disabled(captureTask != nil || awaitingEpisode || buffering || recoveryLoading != nil || error != nil)
                             }
                             if let orientationLock {
                                 VideoPlayerIconButton(symbol: orientationLock.isLocked ? "lock.fill" : "lock.open",
@@ -877,12 +956,35 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                                             pendingAction = { request(elapsed, playing) }
                                             morePresented = false
                                         } label: {
-                                            FullscreenVideoMenuLabel(title: ToolText.text("media_pip"), symbol: "pip.enter")
+                                            FullscreenVideoMenuLabel(title: ToolText.text("media_pip"), symbol: VideoPlayerSymbols.mini)
                                         }
                                         .disabled(options?.systemAvailable == false)
                                         .accessibilityIdentifier("media.picture-in-picture")
                                     }
+                                    if !overlaysPlayer, let exitFullscreen, let source = MediaSession.shared.url,
+                                       MediaSession.shared.hasVideo, MediaSession.shared.pagePlayer == nil {
+                                        Button {
+                                            pendingAction = {
+                                                guard mounted, MediaSession.shared.url == source else { return }
+                                                exitFullscreen(.audioMode)
+                                            }
+                                            morePresented = false
+                                        } label: {
+                                            FullscreenVideoMenuLabel(title: AppLocalization.string("video_audio_mode"), symbol: "headphones")
+                                        }
+                                        .accessibilityIdentifier("media.fullscreen.audio-mode")
+                                    }
                                     more()
+                                    if #available(iOS 26, *), let captionURL, !captionSources.isEmpty,
+                                       VideoCaptionMenuLabel.canOffer(for: captionURL) {
+                                        Button {
+                                            pendingAction = { captionsVisible = true }
+                                            morePresented = false
+                                        } label: {
+                                            VideoCaptionMenuLabel(url: captionURL)
+                                        }
+                                        .accessibilityIdentifier("media.fullscreen.captions")
+                                    }
                                     PlaybackSleepTimerMenu(fullscreen: true)
                                     if let download = options?.download, showsVideoDownloadControls || options?.downloadIsVideo == false {
                                         Button { morePresented = false; download() } label: {
@@ -934,15 +1036,18 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                         .padding(.trailing, max(16, max(windowInsets.trailing, geometry.safeAreaInsets.trailing)))
                         .padding(.top, max(12, max(windowInsets.top, geometry.safeAreaInsets.top))).padding(.bottom, 20)
                         .background(LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
+                        .opacity(recording == nil ? 1 : 0)
+                        .accessibilityHidden(recording != nil)
                         .transition(.opacity)
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    if visibility.visible && !episodesVisible {
+                    if visibility.visible && !episodesVisible && recording == nil {
                         VStack(spacing: 0) {
-                            VideoPlaybackTimeline(elapsed: awaitingEpisode ? 0 : elapsed, duration: awaitingEpisode ? 0 : duration,
+                            VideoPlaybackTimeline(elapsed: awaitingEpisode ? 0 : (gestureTime ?? elapsed), duration: awaitingEpisode ? 0 : duration,
                                 identifier: identifier + ".timeline", cacheProgress: awaitingEpisode ? VideoCacheProgress() : cacheProgress,
-                                seek: seek, interactionChanged: visibility.interaction, compact: true)
+                                seek: seek, interactionChanged: visibility.interaction, compact: true,
+                                scrub: visibility.scrub, gestureActive: gestureTime != nil, visualOffsetY: 10)
                                 .allowsHitTesting(!awaitingEpisode)
                                 .accessibilityHidden(awaitingEpisode)
                             HStack(spacing: 8) {
@@ -972,7 +1077,7 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                                     VideoPlayerIconButton(symbol: "arrow.down.right.and.arrow.up.left",
                                         label: LanguageManager.shared.localizedString("exit_fullscreen"),
                                         identifier: closeIdentifier.replacingOccurrences(of: ".close", with: ".exit"),
-                                        action: exitFullscreen)
+                                        action: { exitFullscreen(.exitFullscreen) })
                                         .frame(width: 44, height: 44)
                                 }
                             }
@@ -985,8 +1090,18 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                     }
                 }
         }
+    }
+
+    private func interactiveContent(_ content: Content) -> some View {
+        playerContent(content)
         .accessibilityHidden(historyVisible || capturedFrame != nil)
-        .allowsHitTesting(!historyVisible && capturedFrame == nil)
+        .allowsHitTesting(!historyVisible && capturedFrame == nil && recording == nil)
+        .overlay(alignment: .top) {
+            if let recording {
+                VideoRecordingIndicator(recording: recording, start: recordingStart, cancel: cancelCapture)
+                    .padding(.top, max(12, windowInsets.top))
+            }
+        }
         // Status belongs to the video surface. It must never change the
         // canvas height or move the timeline and transport controls.
         .overlay {
@@ -1007,7 +1122,7 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
         }
         .overlay {
             if let capturedFrame {
-                FullscreenFramePreview(image: capturedFrame, safeArea: windowInsets) {
+                FullscreenFramePreview(preview: capturedFrame, safeArea: windowInsets) {
                     self.capturedFrame = nil
                     visibility.show()
                 }
@@ -1021,36 +1136,61 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
             Text(captureError ?? "")
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: historyVisible)
-        .ignoresSafeArea().foregroundStyle(.white.opacity(0.9)).tint(.white).background(.black)
+        .ignoresSafeArea().foregroundStyle(.white.opacity(0.9)).tint(.white).background(overlaysPlayer ? Color.clear : Color.black)
         .preferredColorScheme(.dark)
-        .background(VideoFullscreenTapReader(controlsVisible: visibility.visible, action: {
-            if capturedFrame == nil { visibility.toggle() }
-        },
-            doubleTap: {
+        .background {
+            VideoFullscreenTapReader(controlsVisible: visibility.visible, action: {
+                if capturedFrame == nil && captureTask == nil { visibility.toggle() }
+            }, doubleTap: {
                 guard capturedFrame == nil, captureTask == nil, !awaitingEpisode, recoveryLoading == nil,
                       !historyVisible, error == nil else { return }
                 toggle(); visibility.show()
             }, holdBegan: capturedFrame == nil && captureTask == nil && playing && !awaitingEpisode
-                && recoveryLoading == nil && !historyVisible && error == nil ? holdBegan : nil, holdEnded: holdEnded))
+                && recoveryLoading == nil && !historyVisible && error == nil ? holdBegan : nil, holdEnded: holdEnded)
+        }
         .background(VideoPlaybackWindowReader(context: playbackWindow))
         #if DEBUG
         .overlay(alignment: .topLeading) { VideoVolumeDiagnostics() }
         #endif
+    }
+
+    func body(content: Content) -> some View {
+        interactiveContent(content)
         .onAppear {
+            mounted = true
             MediaSession.shared.setHistoryFullscreenPresentation(historyPresentationID, visible: true)
             if options?.showsEpisodesOnAppear == true { episodesVisible = true }
         }
         .onDisappear {
-            captureTask?.cancel()
+            mounted = false
+            pendingAction = nil
+            cancelCapture()
             MediaSession.shared.setHistoryFullscreenPresentation(historyPresentationID, visible: false)
         }
-        .onCompatibleChange(of: awaitingEpisode) { _, _ in visibility.show() }
+        .onCompatibleChange(of: scenePhase) { _, phase in
+            if phase != .active, recording != nil { cancelCapture() }
+        }
+        .onCompatibleChange(of: awaitingEpisode) { _, loading in
+            if loading { cancelCapture() }
+            visibility.show()
+        }
         .onCompatibleChange(of: error) { _, message in visibility.interaction(message != nil) }
         .onCompatibleChange(of: rotationError) { _, message in visibility.interaction(message != nil) }
         .onCompatibleChange(of: episodesVisible) { _, shown in visibility.interaction(shown) }
         .onCompatibleChange(of: settingsVisible) { _, shown in visibility.interaction(shown) }
+        .onCompatibleChange(of: captionsVisible) { _, shown in visibility.interaction(shown) }
         .onCompatibleChange(of: historyVisible) { _, shown in visibility.interaction(shown) }
         .onCompatibleChange(of: morePresented) { _, shown in visibility.interaction(shown) }
+        .task(id: captionURL != nil) {
+            guard captionURL != nil, captionSources.isEmpty else { return }
+            let sources = await VideoCaptions.supportedSources()
+            if !Task.isCancelled { captionSources = sources }
+        }
+        .sheet(isPresented: $captionsVisible) {
+            if #available(iOS 26, *), let captionURL, !captionSources.isEmpty {
+                VideoCaptionSettings(url: captionURL, availableSources: captionSources).id(captionURL)
+            }
+        }
         .sheet(isPresented: $settingsVisible) {
             NavigationStack { VideoSettingsView().toolbar {
                 ToolbarItem(placement: .navigationBarLeading) { Button(ToolText.text("done")) { settingsVisible = false } }
@@ -1058,17 +1198,74 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
         }
     }
 
+    private func cancelCapture() {
+        guard let captureTask else { return }
+        // A decoder can still be waiting for a frame. Release the UI immediately.
+        captureTask.cancel()
+        finishCapture()
+    }
+
+    private func finishCapture() {
+        pauseAfterRecording?()
+        pauseAfterRecording = nil
+        recording = nil
+        recordingStart = nil
+        captureTask = nil
+        visibility.show()
+    }
+
     private func captureCurrentFrame() {
         guard let captureFrame, captureTask == nil else { return }
         captureTask = Task { @MainActor in
-            defer { captureTask = nil }
+            defer { if !Task.isCancelled { finishCapture() } }
             do {
-                let image = try await captureFrame()
                 try Task.checkCancellation()
-                capturedFrame = image
+                let image = try await captureFrame(nil)
+                try Task.checkCancellation()
+                capturedFrame = .frame(image)
             } catch is CancellationError {
             } catch {
-                captureError = error.localizedDescription
+                if !Task.isCancelled { captureError = error.localizedDescription }
+            }
+        }
+    }
+
+    private func recordClip(_ request: VideoClip.Recording) {
+        guard let captureFrame, captureTask == nil else { return }
+        let session = MediaSession.shared
+        let generation = session.generation, url = session.url
+        let resume = !session.isPlaybackRequested
+        recording = request
+        if resume {
+            pauseAfterRecording = {
+                if session.generation == generation, session.url == url { session.pause() }
+            }
+        }
+        captureTask = Task { @MainActor in
+            // A cancelled task may finish after the user has started another clip.
+            defer { if !Task.isCancelled { finishCapture() } }
+            do {
+                try Task.checkCancellation()
+                if resume { session.play() }
+                for _ in 0..<40 where !session.playing {
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                let clip = try await VideoClipCapture().record(request) {
+                    try Task.checkCancellation()
+                    guard session.generation == generation, session.url == url else { throw CancellationError() }
+                    guard session.playing else { throw ReadingToolError.unsupported }
+                    let image = try await captureFrame(request.format)
+                    try Task.checkCancellation()
+                    if recordingStart == nil { recordingStart = Date() }
+                    return image
+                }
+                try Task.checkCancellation()
+                guard session.generation == generation, session.url == url else { return }
+                if !resume { session.pause() }
+                capturedFrame = .clip(clip)
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { captureError = error.localizedDescription }
             }
         }
     }
@@ -1130,22 +1327,28 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
 private struct VideoVolumeDiagnostics: View {
     @ObservedObject private var session = MediaSession.shared
     private var frameReady: Bool {
+        if let page = session.pagePlayer { return page.ready }
         if let playback = session.soulo { return (playback.player?.decodedFrameCount ?? 0) > 0 }
         return session.pictureInPicture.surface?.playerLayer.isReadyForDisplay == true
     }
     var body: some View {
         if ProcessInfo.processInfo.environment["SOULO_VIDEO_VOLUME_TRACE"] == "1" {
-            Text("clock=\(session.soulo.map { ($0.player?.currentTime ?? 0) } ?? session.player.currentTime().seconds) pauseDelay=\(session.pauseInputLatency ?? -1) events=\(session.volumeObservationEvents) raw=\(AVAudioSession.sharedInstance().outputVolume) state=\(UIApplication.shared.applicationState.rawValue) video=\(session.hasVideo) nativeSurfaces=\(session.playerSurfaces) soulo=\(session.soulo != nil) souloVideo=\(session.soulo?.hasVideo == true) visible=\(session.soulo?.hasVisibleSurface == true) frameReady=\(frameReady) duration=\(session.duration) page=\(session.pageURL?.lastPathComponent ?? "") episode=\(session.webMediaContext?.selectedEpisodeID ?? "")")
+            Text("clock=\(session.pagePlayer != nil ? session.elapsed : session.soulo.map { ($0.player?.currentTime ?? 0) } ?? session.player.currentTime().seconds) pauseDelay=\(session.pauseInputLatency ?? -1) events=\(session.volumeObservationEvents) raw=\(AVAudioSession.sharedInstance().outputVolume) state=\(UIApplication.shared.applicationState.rawValue) video=\(session.hasVideo) nativeSurfaces=\(session.playerSurfaces) soulo=\(session.soulo != nil) souloVideo=\(session.soulo?.hasVideo == true) visible=\(session.soulo?.hasVisibleSurface == true) frameReady=\(frameReady) duration=\(session.duration) page=\(session.pageURL?.lastPathComponent ?? "") episode=\(session.webMediaContext?.selectedEpisodeID ?? "")")
                 .font(.system(size: 8)).foregroundStyle(.white.opacity(0.3))
                 .accessibilityIdentifier("media.volume.diagnostics")
                 .allowsHitTesting(false)
+            if #available(iOS 26, *), frameReady, let url = session.url,
+               ProcessInfo.processInfo.environment["SOULO_LIVE_CAPTION_QA"] == "1" {
+                VideoCaptionInputDiagnostic(url: url).allowsHitTesting(false)
+            }
         }
     }
 }
 #endif
 
 private struct FullscreenFramePreview: View {
-    let image: UIImage
+    let preview: VideoCapturePreview
+    @State private var clipReady = false
     let safeArea: EdgeInsets
     let close: () -> Void
     @State private var saving = false
@@ -1153,19 +1356,38 @@ private struct FullscreenFramePreview: View {
     @State private var saveError: String?
 
     var body: some View {
-        ZStack {
-            Color.black
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel(ToolText.text("media_snapshot"))
+        // Size the controls from the player canvas, independent of the photo's
+        // intrinsic size and of the transition from loading to playback.
+        Color.black.overlay {
+            switch preview {
+            case .frame(let image):
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(ToolText.text("media_snapshot"))
+            case .clip(let clip):
+                VideoClipPreview(clip: clip, ready: $clipReady)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, max(16, safeArea.top) + 44)
+                    .padding(.bottom, max(12, safeArea.bottom) + 44)
+            }
+        }
+        .clipped()
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+            let distance = drag.translation
+            if preview.isClip, !saving, distance.height > 64, distance.height > abs(distance.width) * 1.5 {
+                close()
+            }
+        })
+        .overlay(alignment: preview.isClip ? .bottom : .center) {
             Button {
                 saving = true
                 Task { @MainActor in
                     defer { saving = false }
                     do {
-                        try await WebPageCaptureService.saveToPhotoLibrary(image)
+                        try await preview.save()
                         saved = true
                     } catch { saveError = error.localizedDescription }
                 }
@@ -1177,10 +1399,10 @@ private struct FullscreenFramePreview: View {
                     .background(.black.opacity(0.7), in: Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(saving || saved)
+            .disabled(saving || saved || (preview.isClip && !clipReady))
             .accessibilityIdentifier("media.fullscreen.frame.save")
+            .padding(.bottom, preview.isClip ? max(12, safeArea.bottom) : 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
             VideoPlayerIconButton(symbol: "xmark", label: ToolText.text("close"),
                                   identifier: "media.fullscreen.frame.close", tintColor: .white, action: close)
@@ -1190,6 +1412,7 @@ private struct FullscreenFramePreview: View {
                 .padding(.trailing, max(16, safeArea.trailing))
         }
         .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, close)
         .alert(AppLocalization.string("web_capture_save"), isPresented: Binding(
             get: { saveError != nil }, set: { if !$0 { saveError = nil } }
         )) {
@@ -1434,7 +1657,13 @@ struct VideoTransportButtons: View {
     }
 }
 
+@MainActor final class VideoScrubPosition: ObservableObject {
+    @Published var time: Double?
+}
+
 @MainActor final class VideoControlsVisibility: ObservableObject {
+    // High frequency drag updates only invalidate the track and its preview.
+    let scrub = VideoScrubPosition()
     @Published private(set) var visible = true
     private var enabled = true, playing = false, buffering = false, voiceOver = false, interacting = false
     private var hideTask: Task<Void, Never>?
@@ -1468,12 +1697,159 @@ struct VideoTransportButtons: View {
     deinit { hideTask?.cancel() }
 }
 
+/// A single decoder request can be in flight. New drag samples replace only the
+/// pending timestamp. A seek never waits on this preview or mutates its player.
+@MainActor final class VideoScrubImages: ObservableObject {
+    @Published private(set) var image: CGImage?
+    private var generator: AVAssetImageGenerator?
+    private var work: Task<Void, Never>?
+    private var pending: Double?
+    private var last: Double?
+    private var local = false
+
+    func start(asset: AVAsset?, time: Double, duration: Double) {
+        stop()
+        guard let asset else { return }
+        local = (asset as? AVURLAsset)?.url.isFileURL == true
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 360, height: 270)
+        let tolerance = CMTime(seconds: local ? 0.25 : 1, preferredTimescale: 600)
+        generator.requestedTimeToleranceBefore = tolerance
+        generator.requestedTimeToleranceAfter = tolerance
+        self.generator = generator
+        move(to: time, duration: duration)
+    }
+
+    func move(to time: Double, duration: Double) {
+        guard let generator, VideoPlaybackTime.isValid(time), VideoPlaybackTime.isValid(duration), duration > 0 else { return }
+        // Avoid asking for the end-of-stream timestamp, which has no corresponding frame.
+        let target = min(time, max(0, duration - 0.05))
+        pending = target
+        guard work == nil else { return }
+        work = Task { @MainActor [weak self] in
+            do {
+                // A simple tap shouldn't initiate a network read.
+                try await Task.sleep(for: .milliseconds(self?.local == true ? 55 : 170))
+                while let self, let request = self.pending, !Task.isCancelled {
+                    self.pending = nil
+                    if let last = self.last, abs(last - request) < (self.local ? 0.1 : 0.5) { break }
+                    self.last = request
+                    let frame = try await generator.image(at: CMTime(seconds: request, preferredTimescale: 600))
+                    try Task.checkCancellation()
+                    self.image = frame.image
+                    try await Task.sleep(for: .milliseconds(self.local ? 85 : 300))
+                }
+                self?.work = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                // Some streams lack extractable frames. Keep the time preview
+                // and skip further attempts until the next gesture.
+                self?.stop()
+            }
+        }
+    }
+
+    func stop() {
+        work?.cancel()
+        work = nil
+        generator?.cancelAllCGImageGeneration()
+        generator = nil
+        pending = nil
+        last = nil
+        image = nil
+    }
+
+    deinit { work?.cancel() }
+}
+
+private struct VideoScrubOverlay<Controls: View>: View {
+    @ObservedObject var scrub: VideoScrubPosition
+    let gestureTime: Double?
+    let duration: Double
+    let compact: Bool
+    @ViewBuilder let controls: () -> Controls
+
+    var body: some View {
+        if let time = scrub.time ?? gestureTime, VideoPlaybackTime.isValid(time),
+           VideoPlaybackTime.isValid(duration), duration > 0 {
+            VideoScrubPreview(time: min(time, duration), duration: duration, compact: compact)
+                .id(MediaSession.shared.url)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            controls()
+        }
+    }
+}
+
+private struct VideoScrubPreview: View {
+    let time: Double
+    let duration: Double
+    let compact: Bool
+    @StateObject private var frames = VideoScrubImages()
+
+    private var source: AVAsset? {
+        let session = MediaSession.shared
+        guard session.pagePlayer == nil else { return nil }
+        if let soulo = session.soulo { return soulo.scrubPreviewAsset }
+        return session.player.currentItem?.asset
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let height = max(0, geometry.size.height - (compact ? 132 : 204))
+            let width = min(compact ? 100.0 : 152.0, height * 16 / 9, geometry.size.width * 0.6)
+            VStack(spacing: compact ? 5 : 10) {
+                VStack(spacing: 6) {
+                    Text(verbatim: "\(VideoTimelineClock.text(time)) / \(VideoTimelineClock.text(duration))")
+                        .font(.system(size: compact ? 12 : 15, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white)
+                    Capsule().fill(.white.opacity(0.34))
+                        .frame(width: compact ? 86 : 116, height: 4)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.white).frame(width: (compact ? 86 : 116) * CGFloat(time / duration))
+                        }
+                }
+                .padding(.horizontal, 12).padding(.vertical, compact ? 6 : 9)
+                .background(.black.opacity(0.57), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                if width >= 56 {
+                    // Reserve the frame's space so the clock doesn't jump when the first image arrives.
+                    Color.clear.frame(width: width, height: width * 9 / 16)
+                        .overlay {
+                            if let frame = frames.image {
+                                Image(decorative: frame, scale: 1).resizable().scaledToFit()
+                                    .scaleEffect(x: MediaSession.shared.mirrored ? -1 : 1, y: 1)
+                                    .frame(width: width, height: width * 9 / 16)
+                                    .background(Color.black)
+                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .strokeBorder(.white.opacity(0.9), lineWidth: 1))
+                                    .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                            }
+                        }
+                }
+            }
+            .position(x: geometry.size.width / 2, y: geometry.size.height * (compact ? 0.5 : 0.48))
+            .onCompatibleChange(of: width >= 56, initial: true) { _, enoughSpace in
+                if enoughSpace { frames.start(asset: source, time: time, duration: duration) }
+                else { frames.stop() }
+            }
+            .onCompatibleChange(of: time) { _, next in frames.move(to: next, duration: duration) }
+            .onDisappear { frames.stop() }
+        }
+    }
+}
+
 struct VideoTransportOverlay: ViewModifier {
     @ObservedObject var visibility: VideoControlsVisibility
     var enabled = true
     let playing: Bool
     var buffering = false
+    var startup: VideoStartupInterval? = nil
     let identifier: String
+    let duration: Double
+    var gestureTime: Double? = nil
     let toggle: () -> Void
     let seek: (Double) -> Void
     var compact = false
@@ -1481,9 +1857,15 @@ struct VideoTransportOverlay: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay {
-            if enabled && visibility.visible {
-                VideoTransportButtons(playing: playing, buffering: buffering, identifier: identifier, toggle: toggle, seek: seek,
-                                      interaction: visibility.show, compact: compact)
+            if let startup {
+                VideoStartupStatus(interval: startup)
+            } else if enabled {
+                VideoScrubOverlay(scrub: visibility.scrub, gestureTime: gestureTime, duration: duration, compact: compact) {
+                    if visibility.visible {
+                        VideoTransportButtons(playing: playing, buffering: buffering, identifier: identifier, toggle: toggle,
+                                              seek: seek, interaction: visibility.show, compact: compact)
+                    }
+                }
             }
         }
         .onAppear { visibility.show(); update() }
@@ -1496,16 +1878,33 @@ struct VideoTransportOverlay: ViewModifier {
     private func update() { visibility.update(enabled: enabled, playing: playing, buffering: buffering, voiceOver: voiceOver) }
 }
 
-struct EmbeddedVideoControls: View {
+struct EmbeddedVideoControls<WindowDrag: Gesture, PictureInPicture: View>: View {
     let elapsed: Double
     let duration: Double
     let playing: Bool
     let buffering: Bool
+    var startup: VideoStartupInterval? = nil
     let cacheProgress: VideoCacheProgress
     let toggle: () -> Void
     let seek: (Double) -> Void
     let fullscreen: () -> Void
+    let shrink: () -> Void
+    let close: () -> Void
+    let buttonInset: CGFloat
+    let moveWindow: WindowDrag
+    @ViewBuilder var pictureInPicture: () -> PictureInPicture
     @StateObject private var visibility = VideoControlsVisibility()
+
+    private func control(_ symbol: String, _ label: String, _ id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ToolText.text(label))
+        .accessibilityIdentifier("media.mini." + id)
+        .background(.black.opacity(0.32), in: Circle().inset(by: 5))
+    }
 
     var body: some View {
         Color.clear.contentShape(Rectangle())
@@ -1516,23 +1915,30 @@ struct EmbeddedVideoControls: View {
                 }
             })
             .accessibilityHidden(true)
-            .modifier(VideoTransportOverlay(visibility: visibility, playing: playing, buffering: buffering,
-                identifier: "media.mini.play", toggle: toggle, seek: { seek(elapsed + $0) }, compact: true))
-            .overlay(alignment: .topTrailing) {
+            .modifier(VideoTransportOverlay(visibility: visibility, playing: playing, buffering: buffering, startup: startup,
+                identifier: "media.mini.play", duration: duration, toggle: toggle, seek: { seek(elapsed + $0) }, compact: true))
+            .overlay(alignment: .top) {
                 if visibility.visible {
-                    VideoPlayerIconButton(symbol: "arrow.up.left.and.arrow.down.right", label: ToolText.text("media_fullscreen"),
-                        identifier: "media.mini.fullscreen", tintColor: .white, action: fullscreen)
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.28), in: Circle().inset(by: 5))
-                        .padding(4)
-                        .transition(.opacity)
+                    HStack(spacing: 0) {
+                        control("xmark", "close", "close", action: close)
+                        pictureInPicture().background(.black.opacity(0.32), in: Circle().inset(by: 5))
+                        Spacer(minLength: 0)
+                        control("arrow.down.right.and.arrow.up.left", "media_mini_shrink", "resize", action: shrink)
+                        control("viewfinder", "media_fullscreen", "fullscreen", action: fullscreen)
+                    }
+                    .padding(.horizontal, 8).padding(.top, buttonInset + 4)
+                    .transition(.opacity)
                 }
             }
+            // A button moves with the finger, so it can still receive touch-up
+            // inside after a drag. Let a recognized drag cancel that press.
+            // The timeline above this layer owns scrubbing exclusively.
+            .highPriorityGesture(moveWindow)
             .overlay(alignment: .bottom) {
                 if visibility.visible {
                     VideoPlaybackTimeline(elapsed: elapsed, duration: duration, identifier: "media.mini.timeline",
                         cacheProgress: cacheProgress, seek: seek, interactionChanged: visibility.interaction,
-                        compact: true, animatesProgress: false)
+                        compact: true, animatesProgress: false, scrub: visibility.scrub)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 6)
                         .background(alignment: .bottom) {
@@ -1548,6 +1954,17 @@ struct EmbeddedVideoControls: View {
             .tint(.white)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("media.mini.video")
+            #if DEBUG
+            .overlay(alignment: .topLeading) { VideoVolumeDiagnostics() }
+            #endif
+    }
+}
+
+private enum VideoTimelineClock {
+    static func text(_ value: Double) -> String {
+        let seconds = VideoPlaybackTime.wholeSeconds(value)
+        if seconds >= 3600 { return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) }
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
 
@@ -1560,172 +1977,189 @@ struct VideoPlaybackTimeline: View {
     var interactionChanged: ((Bool) -> Void)?
     var compact = false
     var animatesProgress = true
+    var scrub: VideoScrubPosition?
+    var gestureActive = false
+    // Only move the rail and both labels. Keep the full 44 pt touch area.
+    var visualOffsetY: CGFloat = 6
     @State private var scrubTime: Double?
 
-    private func clock(_ value: Double) -> String {
-        let seconds = Int(max(0, value))
-        if seconds >= 3600 { return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) }
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
-
-    private var times: some View {
-        HStack {
-            Text(clock(scrubTime ?? elapsed))
-                .accessibilityIdentifier(identifier + ".elapsed")
-            Spacer()
-            Text(duration.isFinite && duration > 0 ? clock(duration) : "—:—")
-        }
-        .font(.caption.monospacedDigit()).opacity(0.8)
-    }
-
-    private var slider: some View {
-        PlaybackTimelineSlider(elapsed: elapsed, duration: duration, identifier: identifier, cacheProgress: cacheProgress,
-            trackOffset: compact ? 10 : 0, animatesProgress: animatesProgress, seek: seek, preview: { scrubTime = $0 }, interaction: { active in
-                if !active { scrubTime = nil }
-                interactionChanged?(active)
-            })
-            .frame(height: 44)
-    }
-
     var body: some View {
-        if compact {
-            slider.overlay(alignment: .top) {
-                times.padding(.top, 6).allowsHitTesting(false)
+        let total = VideoPlaybackTime.isValid(duration) && duration > 0 ? VideoTimelineClock.text(duration) : "—:—"
+        HStack(spacing: compact ? 7 : 10) {
+            // Keep the gesture's coordinate space fixed across 9:59 / 10:00 and hour boundaries.
+            ZStack(alignment: .leading) {
+                Text(verbatim: total).hidden().accessibilityHidden(true)
+                Text(verbatim: VideoTimelineClock.text(scrubTime ?? elapsed))
+                    .accessibilityIdentifier(identifier + ".elapsed")
             }
-        } else {
-            VStack(spacing: 0) {
-                times
-                slider
-            }
+            .fixedSize()
+            .offset(y: visualOffsetY)
+            PlaybackTimelineSlider(elapsed: elapsed, duration: duration, identifier: identifier, cacheProgress: cacheProgress,
+                visualOffsetY: visualOffsetY, gestureActive: gestureActive, animatesProgress: animatesProgress, seek: seek, preview: { target in
+                    scrubTime = target
+                    scrub?.time = target
+                }, interaction: { interactionChanged?($0) })
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+            Text(verbatim: total).fixedSize().offset(y: visualOffsetY)
         }
+        .font(.caption.weight(.medium).monospacedDigit())
+        .lineLimit(1)
     }
 }
 
-/// Keep the playback clock authoritative whenever no finger is tracking the
-/// native slider. Touch cancellation cannot leave a separate SwiftUI drag
-/// flag pinning the thumb while decoded video continues to advance.
-/// Keep UIKit's slider appearance and adjustable accessibility, while a single
-/// gesture on its 44 pt control owns the complete touch sequence. Native slider
-/// tracking can drop the end event when a new touch starts away from its thumb.
+/// Keep UIKit's adjustable slider for VoiceOver. One 44 pt touch surface handles
+/// direct input, independently of the thin visual track and without a thumb.
 private final class PlaybackPositionControl: UIControl {
-    private final class Slider: UISlider {
-        var trackOffset: CGFloat = 0
-
-        override func trackRect(forBounds bounds: CGRect) -> CGRect {
-            super.trackRect(forBounds: bounds).offsetBy(dx: 0, dy: trackOffset)
-        }
-    }
-
-    private static let compactThumb = {
-        let size = CGSize(width: 24, height: 15)
-        return UIGraphicsImageRenderer(size: size).image { _ in
-            UIColor.white.setFill()
-            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 5).fill()
-        }.withRenderingMode(.alwaysOriginal)
-    }()
-
-    let slider: UISlider
-    private let trackBackground = CAShapeLayer()
+    let slider = UISlider()
+    private let rail = CALayer()
     private let cacheTrack = CAShapeLayer()
-    var cacheProgress = VideoCacheProgress() {
-        didSet {
-            guard oldValue != cacheProgress else { return }
-            setNeedsLayout()
-        }
+    private let played = CALayer()
+    private static let expandedHeight: CGFloat = 9
+    private var expanded = false
+    var visualOffsetY: CGFloat = 0 {
+        didSet { if oldValue != visualOffsetY { setNeedsLayout() } }
     }
-    private var trackingOffset: CGFloat = 0
-    init(trackOffset: CGFloat) {
-        let slider = Slider()
-        slider.trackOffset = trackOffset
-        self.slider = slider
-        super.init(frame: .zero)
-        slider.setThumbImage(Self.compactThumb, for: .normal)
-        slider.setThumbImage(Self.compactThumb, for: .highlighted)
-        // Keep the native played segment and thumb above the buffered ranges.
+    var gestureActive = false {
+        didSet { if oldValue != gestureActive { updateHeight() } }
+    }
+    private var pressing = false
+    var cacheProgress = VideoCacheProgress() {
+        didSet { if oldValue != cacheProgress { setNeedsLayout() } }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        // A transparent UIKit control would disappear from accessibility. Mask
+        // only its stock artwork, including the system's pressed appearance.
+        slider.layer.mask = CALayer()
         slider.maximumTrackTintColor = .clear
+        slider.minimumTrackTintColor = .clear
         addSubview(slider)
-        layer.insertSublayer(cacheTrack, below: slider.layer)
-        layer.insertSublayer(trackBackground, below: cacheTrack)
+        rail.name = "video.timeline.track"
+        rail.masksToBounds = true
+        layer.addSublayer(rail)
+        cacheTrack.name = "video.timeline.buffered"
+        rail.addSublayer(cacheTrack)
+        played.name = "video.timeline.played"
+        rail.addSublayer(played)
+        slider.addTarget(self, action: #selector(beginTrackingPosition), for: .touchDown)
+        slider.addTarget(self, action: #selector(updateTrackingPosition), for: .valueChanged)
+        slider.addTarget(self, action: #selector(endTrackingPosition), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         let gesture = UILongPressGestureRecognizer(target: self, action: #selector(track(_:)))
         gesture.minimumPressDuration = 0
         gesture.allowableMovement = .greatestFiniteMagnitude
         addGestureRecognizer(gesture)
     }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private var reversed: Bool { effectiveUserInterfaceLayoutDirection == .rightToLeft }
+    private var trackHeight: CGFloat { expanded ? Self.expandedHeight : 3 }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         slider.frame = bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        trackBackground.path = nil
-        cacheTrack.path = nil
-        let track = slider.trackRect(forBounds: slider.bounds)
-        guard track.width > 0, track.height > 0 else { return }
-        trackBackground.fillColor = UIColor.label.withAlphaComponent(0.17).resolvedColor(with: traitCollection).cgColor
-        trackBackground.path = UIBezierPath(roundedRect: track, cornerRadius: track.height / 2).cgPath
-
+        let ink = UIColor.label.resolvedColor(with: traitCollection)
+        rail.backgroundColor = ink.withAlphaComponent(0.30).cgColor
+        rail.position = CGPoint(x: bounds.midX, y: bounds.midY + visualOffsetY)
+        rail.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: trackHeight)
+        rail.cornerRadius = trackHeight / 2
+        played.backgroundColor = ink.cgColor
+        cacheTrack.fillColor = UIColor.systemGreen.resolvedColor(with: traitCollection).cgColor
+        updateProgress(animated: false)
         let fractions: [Range<Double>]
         if !cacheProgress.timeFractions.isEmpty {
             fractions = cacheProgress.timeFractions
         } else if let fraction = cacheProgress.fileFraction, fraction > 0 {
             fractions = [0..<min(fraction, 1)]
-        } else { return }
-
-        cacheTrack.fillColor = UIColor.systemGreen.resolvedColor(with: traitCollection).cgColor
-        let thumbs = thumbCenters(track)
-        let reversed = thumbs.start > thumbs.end
-        let path = UIBezierPath()
-        func x(_ fraction: Double) -> CGFloat {
-            if fraction <= 0 { return reversed ? track.maxX : track.minX }
-            if fraction >= 1 { return reversed ? track.minX : track.maxX }
-            return min(track.maxX, max(track.minX, thumbs.start + (thumbs.end - thumbs.start) * CGFloat(fraction)))
-        }
+        } else { cacheTrack.path = nil; return }
+        let path = CGMutablePath()
         for range in fractions {
-            let start = x(range.lowerBound), end = x(range.upperBound)
-            let rect = CGRect(x: min(start, end), y: track.minY, width: abs(end - start), height: track.height)
-            path.append(UIBezierPath(roundedRect: rect, cornerRadius: min(rect.height, rect.width) / 2))
+            let start = reversed ? 1 - range.upperBound : range.lowerBound
+            path.addRect(CGRect(x: CGFloat(start) * bounds.width, y: 0,
+                                width: CGFloat(range.upperBound - range.lowerBound) * bounds.width,
+                                height: Self.expandedHeight))
         }
-        cacheTrack.path = path.cgPath
+        cacheTrack.path = path
     }
+
+    private func updateHeight() {
+        let active = pressing || gestureActive
+        guard expanded != active else { return }
+        expanded = active
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let current = rail.presentation() ?? rail
+        let previousHeight = current.bounds.height
+        rail.bounds.size.height = trackHeight
+        rail.cornerRadius = trackHeight / 2
+        if !UIAccessibility.isReduceMotionEnabled, window != nil, previousHeight > 0 {
+            for key in ["bounds.size.height", "cornerRadius"] {
+                let animation = CABasicAnimation(keyPath: key)
+                animation.fromValue = key == "cornerRadius" ? previousHeight / 2 : previousHeight
+                animation.duration = active ? 0.12 : 0.18
+                animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                rail.add(animation, forKey: key)
+            }
+        }
+        CATransaction.commit()
+    }
+
+    func updateProgress(animated: Bool) {
+        let fraction = slider.isEnabled && slider.maximumValue > 0 ? CGFloat(slider.value / slider.maximumValue) : 0
+        let width = bounds.width * min(1, max(0, fraction))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let from = played.presentation()?.bounds.width ?? played.bounds.width
+        played.anchorPoint = CGPoint(x: reversed ? 1 : 0, y: 0)
+        played.position = CGPoint(x: reversed ? bounds.width : 0, y: 0)
+        played.bounds = CGRect(x: 0, y: 0, width: width, height: Self.expandedHeight)
+        if animated && !expanded && !UIAccessibility.isReduceMotionEnabled && abs(from - width) > 0.5 {
+            let animation = CABasicAnimation(keyPath: "bounds.size.width")
+            animation.fromValue = from
+            animation.duration = 0.15
+            played.add(animation, forKey: "progress")
+        } else {
+            played.removeAnimation(forKey: "progress")
+        }
+        CATransaction.commit()
+    }
+
+    @objc private func beginTrackingPosition() {
+        pressing = true
+        updateHeight()
+        updateTrackingPosition()
+    }
+    @objc private func updateTrackingPosition() { updateProgress(animated: false) }
+    @objc private func endTrackingPosition() {
+        pressing = false
+        updateHeight()
+        updateTrackingPosition()
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // Route physical touches to this control's single recognizer while the
-        // slider remains enabled for VoiceOver and accessibility adjustment.
         super.hitTest(point, with: event) == nil ? nil : self
     }
+
     @objc private func track(_ gesture: UILongPressGestureRecognizer) {
-        guard isEnabled else { return }
-        let point = gesture.location(in: slider)
+        guard isEnabled, bounds.width > 0 else { return }
         switch gesture.state {
-        case .began:
-            let track = slider.trackRect(forBounds: slider.bounds)
-            let thumb = slider.thumbRect(forBounds: slider.bounds, trackRect: track, value: slider.value)
-            trackingOffset = thumb.insetBy(dx: -8, dy: -8).contains(point) ? point.x - thumb.midX : 0
-            updateValue(at: point)
-            slider.sendActions(for: .touchDown)
-        case .changed:
-            updateValue(at: point)
-            slider.sendActions(for: .valueChanged)
-        case .ended:
-            updateValue(at: point)
-            slider.sendActions(for: .touchUpInside)
-            trackingOffset = 0
+        case .began, .changed, .ended:
+            let fraction = min(1, max(0, (gesture.location(in: self).x - bounds.minX) / bounds.width))
+            slider.value = Float(reversed ? 1 - fraction : fraction) * slider.maximumValue
+            slider.sendActions(for: gesture.state == .began ? .touchDown : gesture.state == .ended ? .touchUpInside : .valueChanged)
         case .cancelled, .failed:
             slider.sendActions(for: .touchCancel)
-            trackingOffset = 0
         default: break
         }
-    }
-    private func updateValue(at point: CGPoint) {
-        let track = slider.trackRect(forBounds: slider.bounds)
-        let (start, end) = thumbCenters(track)
-        guard abs(end - start) > .ulpOfOne else { return }
-        let fraction = min(1, max(0, (point.x - trackingOffset - start) / (end - start)))
-        slider.setValue(slider.minimumValue + Float(fraction) * (slider.maximumValue - slider.minimumValue), animated: false)
-    }
-    private func thumbCenters(_ track: CGRect) -> (start: CGFloat, end: CGFloat) {
-        (slider.thumbRect(forBounds: slider.bounds, trackRect: track, value: slider.minimumValue).midX,
-         slider.thumbRect(forBounds: slider.bounds, trackRect: track, value: slider.maximumValue).midX)
     }
 }
 
@@ -1734,7 +2168,8 @@ private struct PlaybackTimelineSlider: UIViewRepresentable {
     let duration: Double
     let identifier: String
     let cacheProgress: VideoCacheProgress
-    let trackOffset: CGFloat
+    let visualOffsetY: CGFloat
+    let gestureActive: Bool
     let animatesProgress: Bool
     let seek: (Double) -> Void
     let preview: (Double?) -> Void
@@ -1758,6 +2193,7 @@ private struct PlaybackTimelineSlider: UIViewRepresentable {
             editing = false; commit(slider.value); parent.preview(nil); parent.interaction(false)
         }
         @objc func cancelled(_ slider: UISlider) {
+            guard editing else { return }
             editing = false; parent.preview(nil); parent.interaction(false)
         }
         private func commit(_ value: Float) {
@@ -1770,7 +2206,7 @@ private struct PlaybackTimelineSlider: UIViewRepresentable {
     }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> PlaybackPositionControl {
-        let control = PlaybackPositionControl(trackOffset: trackOffset)
+        let control = PlaybackPositionControl(frame: .zero)
         let slider = control.slider
         slider.addTarget(context.coordinator, action: #selector(Coordinator.began(_:)), for: .touchDown)
         slider.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
@@ -1780,20 +2216,36 @@ private struct PlaybackTimelineSlider: UIViewRepresentable {
     }
     func updateUIView(_ control: PlaybackPositionControl, context: Context) {
         let slider = control.slider
+        control.visualOffsetY = visualOffsetY
         context.coordinator.parent = self
         slider.minimumValue = 0
-        slider.maximumValue = Float(duration.isFinite && duration > 0 ? duration : 1)
-        slider.isEnabled = duration.isFinite && duration > 0
+        let seekable = VideoPlaybackTime.isValid(duration) && duration > 0
+        let previousMaximum = slider.maximumValue
+        slider.maximumValue = seekable ? Float(duration) : 1
+        if !seekable && context.coordinator.editing {
+            // The source changed mid-drag. Release the preview after the SwiftUI
+            // update, without submitting the previous item's timestamp.
+            DispatchQueue.main.async { [weak control] in
+                guard let control, !control.isEnabled else { return }
+                control.slider.sendActions(for: .touchCancel)
+            }
+        }
+        slider.isEnabled = seekable
         control.isEnabled = slider.isEnabled
-        control.cacheProgress = cacheProgress
+        control.gestureActive = gestureActive
+        control.cacheProgress = seekable ? cacheProgress : VideoCacheProgress()
         slider.accessibilityLabel = ToolText.text("position")
         slider.accessibilityIdentifier = identifier
         // UIKit can stop reporting isTracking before its final release action.
         // Keep the preview until that action commits or explicitly cancels it.
         guard !slider.isTracking, !context.coordinator.editing else { return }
         // Unknown duration is unavailable, never a fictitious one-second video.
-        let value = slider.isEnabled ? Float(min(max(0, elapsed.isFinite ? elapsed : 0), Double(slider.maximumValue))) : 0
-        if slider.value != value { slider.setValue(value, animated: animatesProgress && abs(slider.value - value) < 2) }
+        let value = slider.isEnabled ? Float(min(VideoPlaybackTime.normalized(elapsed), Double(slider.maximumValue))) : 0
+        let difference = value - slider.value
+        if difference != 0 || previousMaximum != slider.maximumValue {
+            slider.setValue(value, animated: false)
+            control.updateProgress(animated: animatesProgress && difference > 0 && difference < 2 && previousMaximum == slider.maximumValue)
+        }
     }
     static func dismantleUIView(_ control: PlaybackPositionControl, coordinator: Coordinator) {
         if coordinator.editing { coordinator.cancelled(control.slider) }

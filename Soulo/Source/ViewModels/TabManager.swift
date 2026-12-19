@@ -97,12 +97,6 @@ private struct SavedOverviewGroupPreferences: Codable {
 
 // MARK: - TabManager
 
-struct TabOverviewSwipeSource: Equatable {
-    let tabID: UUID
-    let frame: CGRect
-    let cornerRadius: CGFloat
-}
-
 @MainActor
 final class TabManager: ObservableObject {
 
@@ -122,12 +116,7 @@ final class TabManager: ObservableObject {
         didSet { synchronizePersistenceObservers() }
     }
     @Published var activeTabIndex: Int = 0
-    @Published var showTabOverview = false {
-        didSet {
-            if !showTabOverview, tabOverviewSwipeSource != nil { tabOverviewSwipeSource = nil }
-        }
-    }
-    @Published private(set) var tabOverviewSwipeSource: TabOverviewSwipeSource?
+    @Published var showTabOverview = false
     @Published private(set) var lastTabClosedRevision = 0
     @Published var recentlyClosed: [RecentlyClosedTab] = []
     @Published private(set) var overviewGroupNames: [String: String] = [:]
@@ -188,8 +177,8 @@ final class TabManager: ObservableObject {
             }
         extensionConfigurationObserver = NotificationCenter.default.publisher(for: .browserExtensionsChanged)
             .sink { [weak self] notification in
-                let deferred = notification.defersExtensionPageRefresh
-                MainActor.assumeIsolated { self?.scheduleExtensionRuntimeRefresh(deferred: deferred) }
+                let refresh = notification.extensionRuntimeRefresh
+                MainActor.assumeIsolated { self?.scheduleExtensionRuntimeRefresh(refresh) }
             }
         backgroundObserver = NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
             .sink { [weak self] _ in
@@ -302,20 +291,10 @@ final class TabManager: ObservableObject {
 
     // MARK: - Snapshots
 
-    func presentTabOverview(from source: TabOverviewSwipeSource?) {
-        guard !showTabOverview else { return }
-        if let source, source.tabID == activeTab?.id { tabOverviewSwipeSource = source }
-        showTabOverview = true
-    }
-
-    func finishTabOverviewSwipe() {
-        tabOverviewSwipeSource = nil
-    }
-
     func refreshSnapshotsForSwitcher() {
         // Background pages retain their last snapshot; no simultaneous WebKit
         // captures across every warm tab when opening the switcher.
-        activeWebViewModel?.takeSnapshot(afterScreenUpdates: true)
+        activeWebViewModel?.refreshOverviewSnapshot(afterScreenUpdates: true)
         scheduleSaveToDisk()
     }
 
@@ -400,6 +379,29 @@ final class TabManager: ObservableObject {
 
         scheduleSaveToDisk()
         return tab
+    }
+
+    /// Append once so a large folder doesn't re-run tab lifecycle and persistence
+    /// work for each link. WebKit is attached only when a tab is selected.
+    func appendBackgroundBookmarks(_ links: ArraySlice<(title: String, url: URL)>, searchID: UUID) {
+        guard !links.isEmpty else { return }
+        // Equal timestamps keep this batch together in the overview, whose
+        // tie-breaker is the original tab order.
+        let openedAt = Date()
+        let pending = links.map { link in
+            var tab = BrowserTab(isPrivate: isPrivateBrowsingSession)
+            tab.isAlive = false
+            tab.createdAt = openedAt
+            tab.lastAccessedAt = openedAt
+            tab.browserControlSearchID = searchID
+            tab.webViewModel.mediaSession.setActive(false)
+            tab.webViewModel.setDesktopModeEnabled(prefersDesktopMode)
+            tab.webViewModel.updateTitle(link.title)
+            tab.webViewModel.loadURL(link.url)
+            return tab
+        }
+        tabs.append(contentsOf: pending)
+        scheduleSaveToDisk()
     }
 
     /// Extension documents use an origin-bound WebKit configuration and may
@@ -539,7 +541,6 @@ final class TabManager: ObservableObject {
         guard isPrivate != isPrivateBrowsingSession else { return false }
         if !isPrivateBrowsingSession, !tabs.isEmpty { saveToDisk() }
         dismissFindInPage()
-        finishTabOverviewSwipe()
 
         var outgoing = tabs
         for index in outgoing.indices {
@@ -664,20 +665,16 @@ final class TabManager: ObservableObject {
             showTabOverview = false
             return
         }
-        // Snapshot the tab we're leaving
-        activeWebViewModel?.takeSnapshot()
+        if showTabOverview {
+            activeWebViewModel?.refreshOverviewSnapshot(afterScreenUpdates: false)
+        } else {
+            activeWebViewModel?.takeSnapshot()
+        }
         dismissFindInPage()
+        activeWebViewModel?.finishTabSwitch()
+        tabs[index].webViewModel.prepareTabSwitch()
         activeTabIndex = index
         showTabOverview = false
-        manageTabLifecycles(recordAccess: true)
-        scheduleSaveToDisk()
-    }
-
-    func focusTabInSwitcher(at index: Int) {
-        guard tabs.indices.contains(index), index != activeTabIndex else { return }
-        activeWebViewModel?.takeSnapshot()
-        dismissFindInPage()
-        activeTabIndex = index
         manageTabLifecycles(recordAccess: true)
         scheduleSaveToDisk()
     }
@@ -749,9 +746,9 @@ final class TabManager: ObservableObject {
         }
     }
 
-    private func scheduleExtensionRuntimeRefresh(deferred: Bool) {
-        for tab in tabs + inactiveGroup.tabs { tab.webViewModel.invalidateExtensionRuntime(deferred: deferred) }
-        guard !deferred, extensionRefreshTask == nil else { return }
+    private func scheduleExtensionRuntimeRefresh(_ refresh: ExtensionRuntimeRefresh) {
+        for tab in tabs + inactiveGroup.tabs { tab.webViewModel.invalidateExtensionRuntime(refresh) }
+        guard refresh != .deferred, extensionRefreshTask == nil else { return }
         // Rebuild only the visible browser surface. Retained tabs adopt the
         // new document-start configuration when they become active again.
         extensionRefreshTask = Task { @MainActor [weak self] in
@@ -1028,6 +1025,7 @@ final class TabManager: ObservableObject {
         var restoredTabs: [BrowserTab] = []
         var restoredIDs: Set<UUID> = []
         var restoredActiveIndex: Int?
+        let discardHistory = UserDefaults.standard.bool(forKey: BrowsingHistoryExitPolicy.preferenceKey)
         restoredTabs.reserveCapacity(state.tabs.count)
         for (savedIndex, saved) in state.tabs.enumerated() {
             let restoredURL = saved.urlString.flatMap(URL.init(string:))
@@ -1052,8 +1050,7 @@ final class TabManager: ObservableObject {
             if let identity = saved.browserIdentity { tab.webViewModel.setBrowserIdentity(identity) }
             tab.webViewModel.updateTitle(saved.pageTitle)
             if let url = restoredURL {
-                let interactionState = UserDefaults.standard.bool(forKey: BrowsingHistoryExitPolicy.preferenceKey) ? nil : saved.interactionState
-                tab.webViewModel.loadCachedURL(url, interactionState: interactionState)
+                tab.webViewModel.restoreSuspendedPage(url, interactionState: discardHistory ? nil : saved.interactionState)
             }
             tab.isAlive = false
             tab.suspendedURL = restoredURL
@@ -1085,6 +1082,7 @@ extension String {
 
 extension Notification.Name {
     static let souloDesktopModeChanged = Notification.Name("souloDesktopModeChanged")
+    static let backgroundTabOpened = Notification.Name("soulo.backgroundTabOpened")
     static let openInNewTab = Notification.Name("soulo.openInNewTab")
     static let closeScriptOpenedTab = Notification.Name("soulo.closeScriptOpenedTab")
     static let closeUserScriptTab = Notification.Name("soulo.closeUserScriptTab")

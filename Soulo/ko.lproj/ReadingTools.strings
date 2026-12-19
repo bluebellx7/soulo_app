@@ -89,6 +89,8 @@
 "expand_player" = "플레이어 확장";
 "media_mini_enlarge" = "동영상 창 확대";
 "media_mini_shrink" = "동영상 창 축소";
+"video_play_in_window" = "미니 플레이어에서 재생";
+"video_mini_label" = "미니";
 "play" = "플레이";
 "pause" = "일시중지";
 "close" = "닫기";
@@ -236,6 +238,7 @@
 "favorites_import" = "가져오기";
 "favorites_export" = "수출";
 "favorites_manage" = "북마크 관리";
+"favorites_open_all" = "모두 열기";
 "favorites_rename" = "이름 바꾸기";
 "favorites_move" = "폴더로 이동";
 "favorites_folder_name" = "폴더 이름";
@@ -299,6 +302,7 @@
 "import_photos" = "사진 가져오기";
 "open_as_text" = "텍스트로 열기";
 "media_snapshot" = "캡처 프레임";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "미러 비디오";
 "chinese_display" = "중국어 텍스트";
 "original_text" = "원본";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "피드백 미리보기";
 
+"media_check_source" = "동영상 소스 확인 중";
+"media_stage_timeout" = "제한 시간까지 %@";
 "media_start_timeout" = "재생이 시작되지 않았습니다. 네트워크를 확인하세요.";
 "media_load_complete" = "로딩 완료";
 "media_playback_stalled" = "재생이 멈췄습니다.";
@@ -665,3 +671,26 @@
 "music_next_track" = "다음 곡";
 "video_skip_hls_ads" = "M3U8 삽입 광고 필터링";
 "video_skip_hls_ads_desc" = "Soulo 플레이어에서 감지된 중간 광고를 건너뜁니다.";
+
+"media_ai_captions" = "AI 자막";
+"media_caption_start" = "자막 생성";
+"media_caption_unavailable" = "기기 내 음성 인식을 사용할 수 없습니다.";
+"media_caption_hint" = "음성 인식과 번역은 기기에서 처리됩니다. 처음에는 언어 팩 다운로드가 필요할 수 있습니다.";
+"media_caption_translation_failed" = "번역하지 못해 원문 자막을 표시합니다.";
+"media_caption_no_audio" = "오디오 트랙을 읽을 수 없어 자막을 생성할 수 없습니다.";
+"media_caption_pack" = "음성 모델";
+"media_caption_download" = "다운로드 후 자막 생성";
+"media_caption_recognizing" = "음성 인식 중…";
+"media_caption_prepare_translation" = "번역 준비 중…";
+"media_caption_eta" = "약 %@ 남음";
+"media_caption_first_eta" = "첫 자막까지 약 %@";
+"media_caption_elapsed" = "대기 시간 %@";
+"media_caption_next" = "다음 자막 %@";
+
+// M3U playlists
+"playlist_export" = "M3U 내보내기";
+"playlist_links_only" = "링크만";
+"playlist_with_titles" = "전체 M3U(제목 포함)";
+"playlist_notice" = "링크가 만료되거나 제한될 수 있으며 액세스 토큰이 포함될 수 있습니다. 공개 공유하지 마세요.";
+"playlist_resolve" = "동영상 링크를 찾기 위해 회차별 페이지를 차례로 불러옵니다.";
+"playlist_skipped" = "단독 재생 링크가 없는 항목 %d개를 건너뛰었습니다.";

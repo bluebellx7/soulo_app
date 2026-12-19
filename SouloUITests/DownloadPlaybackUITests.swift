@@ -235,9 +235,9 @@ final class DownloadPlaybackUITests: XCTestCase {
     func testMiniAndVideoMenuStartFloatingWindowWithAutomaticPlayer() async throws {
         try XCTSkipUnless(AVPictureInPictureController.isPictureInPictureSupported(), "Picture in Picture requires a supported device")
         continueAfterFailure = false
-        let video = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4"))
+        let video = try await longVideoFixtureData()
         let name = "PiP-entry-\(UUID()).mp4"
-        let server = try DownloadPlaybackHTTPFixture(files: ["/" + name: Data(contentsOf: video)])
+        let server = try DownloadPlaybackHTTPFixture(files: ["/" + name: video])
         let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
         defer { app.terminate() }
@@ -271,7 +271,11 @@ final class DownloadPlaybackUITests: XCTestCase {
                 XCTAssertTrue(timeline.waitForExistence(timeout: 15))
                 try await wait("Seekable video: \(engine)") { timeline.isEnabled }
                 let play = app.buttons[prefix + ".play"]
-                if play.label == "Pause" { play.tap() }
+                // The overlay may auto-hide between reading the label and tapping it.
+                if !play.exists || play.label == "Pause" {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.38)).doubleTap()
+                }
+                try await wait("Video paused before the PiP handoff: \(engine)") { play.exists && play.label == "Play" }
                 timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
                 let mini = app.descendants(matching: .any)["media.mini-player"].firstMatch
                 if entry == "mini" {
@@ -282,15 +286,24 @@ final class DownloadPlaybackUITests: XCTestCase {
                     try await wait("Mini PiP must be enabled: \(engine)") { button.exists && button.isEnabled }
                     button.tap()
                 } else {
-                    if play.label == "Play" { play.tap() }
+                    let options = app.buttons["media.fullscreen.options"]
+                    let fullscreen = options.exists
+                    if fullscreen {
+                        XCTAssertFalse(app.buttons["media.fullscreen.original-page"].exists)
+                    }
+                    if !fullscreen && play.label == "Play" { play.tap() }
                     let menuOpenedAt = Date()
-                    app.buttons["media.options"].tap()
+                    (fullscreen ? options : app.buttons["media.options"]).tap()
                     let button = app.buttons["media.picture-in-picture"]
                     try await wait("Video menu PiP must be enabled: \(engine)") { button.exists && button.isEnabled }
                     XCTAssertLessThan(Date().timeIntervalSince(menuOpenedAt), 5, "Playback updates must not continually rebuild the open menu")
                     button.tap()
-                    app.navigationBars.buttons.firstMatch.tap()
-                    app.buttons["library.section.files"].tap()
+                    // Fullscreen PiP already dismisses the player. A second
+                    // navigation back would dismiss the library as well.
+                    if !fullscreen { app.navigationBars.buttons.firstMatch.tap() }
+                    let files = app.buttons["library.section.files"]
+                    XCTAssertTrue(files.waitForExistence(timeout: 10))
+                    files.tap()
                 }
                 try await wait("The system window must replace the mini player: \(engine) \(entry)") {
                     !mini.exists && !app.otherElements["media.pip.preparing"].exists && !app.alerts.firstMatch.exists
@@ -425,13 +438,18 @@ final class DownloadPlaybackUITests: XCTestCase {
             try await waitFor("Tapping the edge tab restores the compact player: " + engine) {
                 resize.exists && dockArrow.exists && abs(dockArrow.frame.minX - originalArrow.minX) < 1
             }
+            let pictureFrame = app.otherElements.matching(NSPredicate(format: "identifier IN %@",
+                ["media.mini.video", "media.mini-player"])).firstMatch
             func enlarge() async throws {
                 resize.tap()
                 try await waitFor("The enlarged window places the timeline inside the video: " + engine) {
                     guard resize.label == "Shrink video window", floatingFullscreen.exists,
                           miniTimeline.exists, miniTimeline.isEnabled else { return false }
                     return floatingFullscreen.frame.maxY < miniTimeline.frame.minY
-                        && miniTimeline.frame.maxY < resize.frame.minY
+                        && abs(resize.frame.midY - floatingFullscreen.frame.midY) < 1
+                        && resize.frame.maxX <= floatingFullscreen.frame.minX + 1
+                        && !dockArrow.exists && pictureFrame.exists
+                        && abs(pictureFrame.frame.width - app.frame.width) < 1
                 }
             }
             try await enlarge()
@@ -441,7 +459,7 @@ final class DownloadPlaybackUITests: XCTestCase {
             enlargedShot.lifetime = .keepAlways; add(enlargedShot)
             if !timelineOnly, duration >= 32 {
                 func miniControl(_ label: String) -> XCUIElement {
-                    app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "media.mini-player", label)).firstMatch
+                    app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "media.mini.play", label)).firstMatch
                 }
                 miniControl("Play").tap()
                 XCTAssertTrue(miniControl("Pause").waitForExistence(timeout: 5))
@@ -449,6 +467,9 @@ final class DownloadPlaybackUITests: XCTestCase {
                 XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5))
                 try await Task.sleep(for: .seconds(7))
                 app.activate()
+                if !miniControl("Pause").exists {
+                    pictureFrame.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.48)).tap()
+                }
                 XCTAssertTrue(miniControl("Pause").waitForExistence(timeout: 5))
                 miniControl("Pause").tap()
             }
@@ -498,6 +519,37 @@ final class DownloadPlaybackUITests: XCTestCase {
                     && abs(preview.frame.midY - (originalY - dragDistance)) < 1
             }
             try await enlarge()
+            if timelineOnly {
+                let video = pictureFrame
+                XCTAssertEqual(app.buttons["media.mini.play"].label, "Play")
+                let handle = video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                let above = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+                    .withOffset(CGVector(dx: 0, dy: 80))
+                handle.press(forDuration: 0.1, thenDragTo: above)
+                try await waitFor("Enlarged player can reach the screen top: " + engine) {
+                    video.exists && abs(video.frame.minY - app.frame.minY) < 3
+                }
+                XCTAssertGreaterThanOrEqual(floatingFullscreen.frame.minY, app.frame.minY + 4)
+                XCTAssertEqual(floatingFullscreen.frame.midY, resize.frame.midY, accuracy: 1)
+                XCTAssertEqual(app.buttons["media.mini.play"].label, "Play", "Moving the video must not toggle playback")
+                XCTAssertEqual(video.frame.minX, app.frame.minX, accuracy: 1)
+                XCTAssertEqual(video.frame.maxX, app.frame.maxX, accuracy: 1)
+                XCTAssertEqual(app.buttons["media.mini.close"].frame.midY, resize.frame.midY, accuracy: 1)
+                let topShot = XCTAttachment(screenshot: app.screenshot())
+                topShot.name = "Top mini-player " + engine
+                topShot.lifetime = .keepAlways; add(topShot)
+                // Verify the actual control action with the video under the status bar.
+                let box = resize.frame
+                app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: box.midX - app.frame.minX, dy: box.midY - app.frame.minY)).tap()
+                XCTAssertTrue(preview.waitForExistence(timeout: 5))
+                try await enlarge()
+                let picture = video.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.56))
+                picture.press(forDuration: 0.1, thenDragTo: picture.withOffset(CGVector(dx: 0, dy: 64)))
+                try await waitFor("Dragging the picture can move it back down: " + engine) {
+                    abs(video.frame.minY - app.frame.minY - 64) < 4
+                }
+            }
             let beforeMiniSeek = resize.frame
             let targetFraction = engine == "system" ? 0.67 : 0.43
             miniTimeline.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.73)).press(forDuration: 0.05,
@@ -509,6 +561,32 @@ final class DownloadPlaybackUITests: XCTestCase {
             XCTAssertTrue(slider.waitForExistence(timeout: 10), "The Downloads section must also consume expansion: \(engine)")
             try await waitFor("Playback keeps the position picked in the mini-player: " + engine) {
                 abs(seconds() / duration - targetFraction) < 0.12
+            }
+            if timelineOnly {
+                let supported = await SouloUITestApplication.supportsVideoCaptions
+                app.buttons["media.fullscreen.options"].tap()
+                let captions = app.buttons["media.fullscreen.captions"]
+                if !supported {
+                    XCTAssertTrue(app.buttons["media.fullscreen.settings"].waitForExistence(timeout: 5))
+                    XCTAssertFalse(captions.exists)
+                    app.terminate()
+                    continue
+                }
+                XCTAssertTrue(captions.waitForExistence(timeout: 5))
+                let menuShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                menuShot.name = "Caption menu " + engine
+                menuShot.lifetime = .keepAlways; add(menuShot)
+                captions.tap()
+                let cancel = app.buttons["media.captions.close"]
+                XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+                try await waitFor("Offer locally supported caption languages") {
+                    app.buttons["media.captions.generate"].exists
+                }
+                let settingsShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                settingsShot.name = "Caption settings " + engine
+                settingsShot.lifetime = .keepAlways; add(settingsShot)
+                cancel.tap()
+                XCTAssertTrue(slider.waitForExistence(timeout: 5))
             }
             app.terminate()
         }
@@ -1078,10 +1156,21 @@ final class DownloadPlaybackUITests: XCTestCase {
         app.open(history)
         let rows = app.buttons.matching(identifier: "media.history.item")
         XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 10))
+        let playlist = app.buttons["media.playlist.open"]
+        playlist.tap()
+        XCTAssertTrue(app.buttons["media.playlist.item.1"].waitForExistence(timeout: 5))
+        app.buttons["media.playlist.cancel"].tap()
         let search = app.textFields["media.history.search"]
         search.tap()
         search.typeText("Alpha")
         XCTAssertTrue(rows.element(boundBy: 1).waitForNonExistence(timeout: 5))
+
+        playlist.tap()
+        let match = app.buttons["media.playlist.item.0"]
+        XCTAssertTrue(match.waitForExistence(timeout: 5))
+        XCTAssertTrue(match.label.contains("Alpha"))
+        XCTAssertFalse(app.buttons["media.playlist.item.1"].exists)
+        app.buttons["media.playlist.cancel"].tap()
 
         clear.tap()
         let confirmation = app.alerts["清除全部播放历史"]
@@ -1242,6 +1331,12 @@ final class DownloadPlaybackUITests: XCTestCase {
             "media.history.item", String(title)))
         let row = records.firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        row.press(forDuration: 1)
+        let copyM3U = app.buttons["media.history.copy-m3u"].firstMatch
+        XCTAssertTrue(copyM3U.waitForExistence(timeout: 4))
+        XCTAssertEqual(copyM3U.label, "Copy M3U")
+        copyM3U.tap()
+        XCTAssertTrue(copyM3U.waitForNonExistence(timeout: 4))
         let pageRequests = site.receivedRequests.filter { $0.path == "/watch.html" }.count
         expired.withLock { $0 = true }
         row.tap()

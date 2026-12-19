@@ -79,6 +79,8 @@ struct PrivacySettingsView: View {
     @AppStorage("is_incognito") private var isIncognito: Bool = false
     @AppStorage(ClipboardPromptPreference.enabledKey)
     private var clipboardPromptEnabled = ClipboardPromptPreference.defaultEnabled
+    @AppStorage(BackgroundPrivacyShield.preference) private var blurSwitcher = false
+    @AppStorage(AppDiagnostics.preference) private var shareDiagnostics = AppDiagnostics.defaultEnabled
     @AppStorage("privacy_https_upgrade_enabled")
     private var httpsUpgradeEnabled = PrivacyFeatureDefaults.httpsUpgradeEnabled
     @AppStorage("privacy_strip_tracking_parameters")
@@ -114,6 +116,14 @@ struct PrivacySettingsView: View {
                     isOn: $clipboardPromptEnabled
                 )
                 .accessibilityIdentifier("privacy.clipboardPrompt")
+                PrivacyToggleRow(icon: "rectangle.on.rectangle", color: .indigo,
+                    title: AppLocalization.string("privacy_blur"), description: AppLocalization.string("privacy_blur_hint"),
+                    isOn: $blurSwitcher)
+                .accessibilityIdentifier("privacy.blur")
+                PrivacyToggleRow(icon: "waveform.path.ecg", color: .teal,
+                    title: AppLocalization.string("privacy_diagnostics"), description: AppLocalization.string("privacy_diagnostics_hint"),
+                    isOn: $shareDiagnostics)
+                .accessibilityIdentifier("privacy.diagnostics")
             }
 
             // MARK: - Browsing Protection

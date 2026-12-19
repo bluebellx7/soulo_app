@@ -1,2 +1,4 @@
-Uredite naziv i adresu spremljene oznake bez brisanja i ponovnog dodavanja.
-Zaglavlja stranica stabilnija su tijekom pomicanja. Poboljšana je pouzdanost snimanja vidljivog dijela stranice.
+• Uključite način rada za zvuk kako biste nastavili slušati videozapis u pozadini.
+• Izdvojite zvuk iz lokalnih videozapisa u MP3 datoteke.
+• Povucite klizač za reprodukciju za pregled kadrova u podržanim videozapisima.
+• Poboljšani su prebacivanje između kartica, vraćanje na prethodni položaj na stranici i kompatibilnost s proširenjima.

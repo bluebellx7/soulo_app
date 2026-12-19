@@ -934,6 +934,14 @@
 "context_screen_text" = "Besedilo zaslona";
 "context_open_background" = "Odpri v ozadju";
 "context_show_previews" = "Predogled z dolgim pritiskom";
+"context_show_previews_desc" = "Pridržite povezavo ali sliko za predogled nad menijem.";
 "download_settings_title" = "Nastavitve prenosa";
 "download_mode_standard" = "Standardno";
 "download_mode_urlsession_hint" = "URLSession prenese združljive videoposnetke HLS v ozadju in lahko začne pozneje. Nekatera spletna mesta zahtevajo, da Soulo ostane odprt. Videoposnetki se shranijo kot HLS.";
+"privacy_blur" = "Zamegli ob preklopu";
+"privacy_blur_hint" = "Skrije stran ob preklopu aplikacij.";
+"privacy_diagnostics" = "Deli diagnostiko";
+"privacy_diagnostics_hint" = "Samodejno pošlje napake razširitev in zrušitve v DKluge z različicami, ID-ji razširitev in kodami napak. Brez naslovov, gesel in skriptov.";
+"context_background_opened" = "Odprto v ozadju";
+"audio_extract" = "Izvleci zvok";
+"video_audio_mode" = "Zvočni način";

@@ -216,7 +216,11 @@ h2 {
 .empty { color: var(--muted); font-size: 0.84rem; padding: 14px 0; }
 
 :is(button, a, input, textarea, select):focus { outline: none; }
-:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
+:is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  button:active { transform: none !important; }
+}
 </style>
 </head>
 <body>
@@ -295,7 +299,10 @@ if (typeof bridge?.voiceSearch === 'function') {
   $('#voice').hidden = false;
   $('#voice').addEventListener('click', () => { haptic('light'); bridge.voiceSearch(); });
 }
+const actionLabels = bridge?.getContext?.()?.actionLabels;
 document.querySelectorAll('[data-soulo-action]').forEach(button => {
+  const label = actionLabels?.[button.dataset.souloAction];
+  if (label) button.setAttribute('aria-label', label);
   button.addEventListener('click', () => { haptic('light'); bridge?.perform(button.dataset.souloAction); });
 });
 

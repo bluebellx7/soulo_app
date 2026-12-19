@@ -35,7 +35,7 @@ struct SearchResultsView: View {
     @State private var platformBarMatchingSources: [PlatformBarDomainPolicy.Source] = []
     @State private var platformBarMatchingEntries: [PlatformBarDomainPolicy.Entry] = []
     @State private var highlightedPlatformID: UUID?
-    @State private var pageReady = false
+    @State private var recordedVisit: RecordedVisit?
     @State private var pageEdgePalette: WebPageEdgePalette?
     @State private var topBrowserBarsHeight: CGFloat = 0
     @State private var topBarsCollapsed = false
@@ -64,6 +64,12 @@ struct SearchResultsView: View {
         let scopeID: String
         let template: String
         let keyword: String
+    }
+
+    private struct RecordedVisit: Equatable {
+        let tab: ObjectIdentifier
+        let url: URL
+        let title: String
     }
 
     private struct ToolbarTabSlide {
@@ -150,7 +156,7 @@ struct SearchResultsView: View {
         .onCompatibleChange(of: searchVM.selectedPlatform?.id) { _, _ in
             guard !isFullscreen else { return }
             synchronizePlatformBarHighlight(for: platformBarPageURL)
-            guard !searchVM.currentKeyword.isValidURL || searchVM.isSelectionSearch else { return }
+            guard !searchVM.currentKeyword.isValidURL || searchVM.treatsInputAsSearch else { return }
             guard tabManager.activeWebViewModel?.currentURL?.scheme?.lowercased() != "webkit-extension" else { return }
             loadCurrentPlatformURL()
         }
@@ -159,9 +165,6 @@ struct SearchResultsView: View {
             cancelToolbarTabSlide()
             synchronizePlatformBarMatchingHosts()
             cancelAIInteraction()
-            if let vm = tabManager.activeWebViewModel {
-                pageReady = vm.hasVisibleContent || vm.estimatedProgress >= 0.98 || (!vm.isLoading && vm.currentURL != nil)
-            }
         }
         .onCompatibleChange(of: tabManager.showTabOverview) { _, isVisible in
             if isVisible { cancelToolbarTabSlide() }
@@ -412,8 +415,8 @@ struct SearchResultsView: View {
             let reservedTopInset = extendsUnderTop ? geo.safeAreaInsets.top + reservedBarsHeight : 0
             let topScheme = extendedTopScheme ?? (usesDarkBrowserChrome ? .dark : appColorScheme)
             ZStack(alignment: .top) {
-                if topInset > 0 {
-                    topBrowserBackdrop(height: topInset)
+                if topInset > 0, let model = tabManager.activeWebViewModel {
+                    WebPageTopBackground(glass: model.topGlass, palette: displayedPageEdgePalette, height: topInset)
                         .environment(\.colorScheme, topScheme)
                         .offset(y: -geo.safeAreaInsets.top)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: topChromeCollapsed)
@@ -492,11 +495,8 @@ struct SearchResultsView: View {
                                     }
                                 )
                             },
-                            onPageStarted: {
-                                if pageReady { pageReady = false }
-                            },
+                            onPageStarted: { recordedVisit = nil },
                             onPageLoaded: {
-                                if !pageReady { pageReady = true }
                                 recordCurrentPageVisit(from: activeTab.webViewModel)
                             },
                             obscuredTopInset: topInset,
@@ -543,6 +543,12 @@ struct SearchResultsView: View {
                         }
                     }
                 }
+                // A preview already covers the handoff. A second opacity
+                // transition here would reveal the background between tabs.
+                .animation(reduceMotion || tabManager.showTabOverview || toolbarTabSlide != nil
+                           || tabManager.activeWebViewModel?.tabSwitchID != nil
+                           || tabManager.activeWebViewModel?.showSnapshotWhileRestoring == true
+                           ? nil : .easeOut(duration: 0.16), value: tabManager.activeTab?.id)
                 .clipped()
                 .padding(.top, extendsUnderTop ? -geo.safeAreaInsets.top : topLayoutInset)
                 .padding(.bottom, -geo.safeAreaInsets.bottom)
@@ -662,25 +668,6 @@ struct SearchResultsView: View {
         .onGeometryChange(for: CGFloat.self) { max(0, $0.size.height) } action: { topBrowserBarsHeight = $0 }
     }
 
-    private func topBrowserBackdrop(height: CGFloat) -> some View {
-        // Keep the status text readable, then feather the glass into the page
-        // without changing WebKit's safe area or the scrollable leading range.
-        let fade: CGFloat = 10
-        let edge = height / (height + fade)
-        return Rectangle().fill(.ultraThinMaterial)
-            .mask {
-                LinearGradient(stops: [
-                    .init(color: .black.opacity(0.8), location: 0),
-                    .init(color: .black.opacity(0.72), location: edge * 0.55),
-                    .init(color: .black.opacity(0.4), location: edge),
-                    .init(color: .clear, location: 1)
-                ], startPoint: .top, endPoint: .bottom)
-            }
-            .frame(height: height + fade)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
     private var extendedTopScheme: ColorScheme? {
         extendPageBackground && !isShowingNewTabPage ? displayedPageEdgePalette?.topScheme : nil
     }
@@ -760,7 +747,7 @@ struct SearchResultsView: View {
 
     private var platformSwitcher: some View {
         Group {
-            if showPlatformBar && hasVisiblePlatforms && (!searchVM.currentKeyword.isValidURL || searchVM.isSelectionSearch)
+            if showPlatformBar && hasVisiblePlatforms && (!searchVM.currentKeyword.isValidURL || searchVM.treatsInputAsSearch)
                 && !platformBarAutoHidden {
                 platformBar
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -896,7 +883,7 @@ struct SearchResultsView: View {
         // Direct webpage/new-tab sessions have no reusable search terms.
         // Opening a platform there should open its home, not reload the old URL.
         if tabManager.activeWebViewModel?.currentURL == nil || searchVM.currentKeyword.isEmpty
-            || (searchVM.currentKeyword.isValidURL && !searchVM.isSelectionSearch) {
+            || (searchVM.currentKeyword.isValidURL && !searchVM.treatsInputAsSearch) {
             let home = platform.homeURL.isEmpty ? platform.searchURL(for: "")?.absoluteString : platform.homeURL
             guard let home, let url = URL(string: home), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
             searchVM.currentKeyword = url.absoluteString; searchVM.searchText = url.absoluteString
@@ -943,7 +930,7 @@ struct SearchResultsView: View {
 
         let target = platforms[targetIndex]
         searchVM.selectedPlatform = target
-        if !searchVM.currentKeyword.isValidURL || searchVM.isSelectionSearch { loadCurrentPlatformURL() }
+        if !searchVM.currentKeyword.isValidURL || searchVM.treatsInputAsSearch { loadCurrentPlatformURL() }
         AppAccessibility.announce(
             AppAccessibility.formatted(
                 "accessibility_platform_loading",
@@ -987,7 +974,7 @@ struct SearchResultsView: View {
         guard lastNavigationRequest != request else { return }
         lastNavigationRequest = request
         cancelAIInteraction()
-        let inputKind = searchVM.isSelectionSearch ? nil : BrowserNavigationResolver.classify(keyword)
+        let inputKind = searchVM.treatsInputAsSearch ? nil : BrowserNavigationResolver.classify(keyword)
         let directURL: URL?
         if case .webpage(let url)? = inputKind {
             directURL = url
@@ -1142,11 +1129,16 @@ struct SearchResultsView: View {
 
     private func recordCurrentPageVisit(from webViewModel: WebViewModel) {
         guard !searchVM.isIncognito, webViewModel.isPrivateBrowserTab != true,
-              let url = webViewModel.currentURL
+              webViewModel.errorMessage == nil, let url = webViewModel.currentURL
         else { return }
 
         let webView = webViewModel.webView
         let title = (webView?.url == url ? webView?.title : nil) ?? webViewModel.pageTitle
+        // First paint, progress and completion can all report the same visit.
+        // Preserve late titles and real reloads without repeating Core Data saves.
+        let visit = RecordedVisit(tab: ObjectIdentifier(webViewModel), url: url, title: title)
+        guard recordedVisit != visit else { return }
+        recordedVisit = visit
         SearchHistoryService.recordWebVisit(
             url: url,
             title: title,
@@ -1200,6 +1192,10 @@ struct SearchResultsView: View {
             navigationOpenerID: navigationOpenerID
         )
         if suppliedModel == nil, let request { tab.webViewModel.loadRequest(request) }
+        if notification.userInfo?["showBackgroundConfirmation"] as? Bool == true, let source,
+           tabManager.activeWebViewModel === source, tabManager.activeTab?.id != tab.id {
+            NotificationCenter.default.post(name: .backgroundTabOpened, object: source)
+        }
         if let scriptTabID = notification.userInfo?["userScriptTabID"] as? String, !scriptTabID.isEmpty {
             userScriptOpenedTabs[scriptTabID] = tab.id
         }

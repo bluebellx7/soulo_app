@@ -1544,13 +1544,16 @@ private struct HTMLEmbed: UIViewRepresentable {
                 owner.onSearchScope?(scope)
             case "searchPlatform":
                 guard let selection = try? JSONDecoder().decode([String].self, from: Data(value.utf8)),
-                      selection.count == 2, case .search(let query)? = BrowserNavigationResolver.classify(selection[0]),
-                      let controls = owner.htmlData.searchControls,
-                      controls.platforms.contains(where: { $0.id == selection[1] }),
+                      selection.count == 2, let controls = owner.htmlData.searchControls,
                       let scope = CustomizationHTMLSearch.scope(id: controls.scopeID),
-                      let platform = CustomizationHTMLSearch.platforms(for: scope).first(where: { $0.id.uuidString == selection[1] })
-                else { return }
-                owner.onSearchPlatform?(query, platform)
+                      let platform = SearchPlatform.shortcut(selection[1], in: CustomizationHTMLSearch.platforms(for: scope)),
+                      controls.platforms.contains(where: { $0.id == platform.id.uuidString }) else { return }
+                let query = selection[0].trimmingCharacters(in: .whitespacesAndNewlines)
+                if query.isEmpty {
+                    owner.onSearchPlatform?("", platform)
+                } else if case .search(let term)? = BrowserNavigationResolver.classify(query) {
+                    owner.onSearchPlatform?(term, platform)
+                }
             case "voice":
                 owner.onVoiceSearch?()
             case "homeItemAction":

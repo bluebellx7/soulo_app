@@ -934,6 +934,14 @@
 "context_screen_text" = "Screen Text";
 "context_open_background" = "Open in Background";
 "context_show_previews" = "Long-Press Previews";
+"context_show_previews_desc" = "Touch and hold a link or image to preview it above the menu.";
 "download_settings_title" = "Download Settings";
 "download_mode_standard" = "Standard";
 "download_mode_urlsession_hint" = "URLSession downloads compatible HLS videos in the background and may start later. Some sites require Soulo to stay open. Videos are saved as HLS.";
+"privacy_blur" = "Blur in App Switcher";
+"privacy_blur_hint" = "Hide page content when you switch apps.";
+"privacy_diagnostics" = "Share diagnostics";
+"privacy_diagnostics_hint" = "Automatically send extension errors and crash reports to DKluge for troubleshooting. Includes versions, extension identifiers and error codes. Excludes page URLs, passwords and script content.";
+"context_background_opened" = "Opened in background";
+"audio_extract" = "Extract Audio";
+"video_audio_mode" = "Audio Mode";

@@ -2,13 +2,13 @@ Soulo è un browser per iPhone e iPad che ti permette di cercare su più piattaf
 
 Scegli Soulo come browser predefinito in Impostazioni per aprire i link da altre app.
 
-Le schede normali e private sono in gruppi separati. Le schede usate di recente compaiono per prime.
+Le schede normali e private sono in gruppi separati. Le schede usate di recente compaiono per prime. Scorri sulla barra degli indirizzi in basso per cambiare scheda.
 
 Download BT: importa file .torrent o link magnet, scegli i file, metti in pausa e riprendi. Su iOS 26 possono continuare in background quando il sistema lo consente; le versioni precedenti salvano i progressi e li mettono in pausa. Riproduci i media BT compatibili durante il download e apri file MKV. Importa link ed2k/thunder. I download richiedono fonti disponibili; la riproduzione dipende dai codec.
 
 Scegli cinque scorciatoie facoltative nella home per download, file, segnalibri, cronologia, sfondi e altre pagine. La barra delle schede della libreria si compatta durante lo scorrimento.
 
-Trova informazioni, leggi articoli, riproduci contenuti e gestisci i download nello stesso browser.
+Salva un video come GIF da 1 a 15 secondi o come Live Photo. Estrai l’audio dei video locali in formato MP3.
 
 Organizza la navigazione con più schede, ricerca vocale, cronologia e gruppi di piattaforme. Cambia piattaforma dalla schermata iniziale e continua a tradurre dopo aver seguito un link. Rileva video, audio e immagini comuni nelle pagine, salva i file supportati e controlla l’avanzamento dei download. Sono disponibili anche vista desktop o mobile, aggiornamento trascinando, condivisione e apertura dei link da altre app.
 

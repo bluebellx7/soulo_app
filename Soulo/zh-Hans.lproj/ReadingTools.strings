@@ -89,6 +89,8 @@
 "expand_player" = "展开播放器";
 "media_mini_enlarge" = "放大视频浮窗";
 "media_mini_shrink" = "缩小视频浮窗";
+"video_play_in_window" = "小窗播放";
+"video_mini_label" = "小窗";
 "play" = "播放";
 "pause" = "暂停";
 "close" = "关闭";
@@ -256,6 +258,7 @@
 "favorites_import" = "导入";
 "favorites_export" = "导出";
 "favorites_manage" = "管理收藏";
+"favorites_open_all" = "打开全部";
 "favorites_rename" = "重命名";
 "favorites_move" = "移动到文件夹";
 "favorites_folder_name" = "文件夹名称";
@@ -329,6 +332,7 @@
 "open_as_text" = "文本打开";
 
 "media_snapshot" = "视频截图";
+"media_live_photo" = "实况照片";
 
 "media_mirror" = "镜像画面";
 
@@ -593,6 +597,8 @@
 
 "gesture_feedback_preview" = "预览反馈";
 
+"media_check_source" = "正在检查片源";
+"media_stage_timeout" = "%@ 后超时";
 "media_start_timeout" = "当前链接暂未播放，请检查网络。";
 "media_load_complete" = "加载完成";
 "media_playback_stalled" = "播放卡住了。";
@@ -732,3 +738,26 @@
 "music_next_track" = "下一首";
 "video_skip_hls_ads" = "过滤 M3U8 插播广告";
 "video_skip_hls_ads_desc" = "在 Soulo 播放器中跳过可识别的点播插播广告。";
+
+"media_ai_captions" = "AI 字幕";
+"media_caption_start" = "生成字幕";
+"media_caption_unavailable" = "此设备暂不支持本地语音识别。";
+"media_caption_hint" = "在设备上识别视频声音并翻译字幕。首次使用可能需要下载语言包。";
+"media_caption_translation_failed" = "翻译失败，已切换为原文字幕。";
+"media_caption_no_audio" = "无法读取此视频的音轨，不能生成字幕。";
+"media_caption_pack" = "语音包";
+"media_caption_download" = "下载并生成字幕";
+"media_caption_recognizing" = "正在识别语音…";
+"media_caption_prepare_translation" = "正在准备翻译…";
+"media_caption_eta" = "预计还需 %@";
+"media_caption_first_eta" = "首条字幕预计还需 %@";
+"media_caption_elapsed" = "已等待 %@";
+"media_caption_next" = "下一条字幕在 %@";
+
+// M3U playlists
+"playlist_export" = "导出 M3U";
+"playlist_links_only" = "纯链接";
+"playlist_with_titles" = "完整 M3U（含名称）";
+"playlist_notice" = "链接可能过期或受限，也可能包含临时访问凭证，请勿公开分享。";
+"playlist_resolve" = "将逐集加载网页以查找视频地址。";
+"playlist_skipped" = "有 %d 项未找到可独立播放的地址，已跳过。";

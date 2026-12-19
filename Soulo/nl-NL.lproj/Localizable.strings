@@ -934,6 +934,14 @@
 "context_screen_text" = "Schermtekst";
 "context_open_background" = "Open op achtergrond";
 "context_show_previews" = "Voorvertoning bij lang indrukken";
+"context_show_previews_desc" = "Houd een link of afbeelding ingedrukt voor een voorvertoning boven het menu.";
 "download_settings_title" = "Downloadinstellingen";
 "download_mode_standard" = "Standaard";
 "download_mode_urlsession_hint" = "URLSession downloadt compatibele HLS-video’s op de achtergrond en kan later starten. Voor sommige sites moet Soulo open blijven. Video’s worden opgeslagen als HLS.";
+"privacy_blur" = "Vervagen bij wisselen";
+"privacy_blur_hint" = "Verberg pagina’s bij het wisselen van apps.";
+"privacy_diagnostics" = "Diagnose delen";
+"privacy_diagnostics_hint" = "Stuur extensiefouten en crashes automatisch naar DKluge met versies, extensie-ID’s en foutcodes. URL’s, wachtwoorden en scripts zijn uitgesloten.";
+"context_background_opened" = "Op de achtergrond geopend";
+"audio_extract" = "Audio extraheren";
+"video_audio_mode" = "Audiomodus";

@@ -934,6 +934,14 @@
 "context_screen_text" = "സ്ക്രീനിലെ വാചകം";
 "context_open_background" = "പശ്ചാത്തലത്തിൽ തുറക്കുക";
 "context_show_previews" = "അമർത്തിപ്പിടിച്ച് പ്രിവ്യൂ";
+"context_show_previews_desc" = "ലിങ്കോ ചിത്രമോ അമർത്തിപ്പിടിച്ചാൽ മെനുവിന് മുകളിൽ പ്രിവ്യൂ കാണാം.";
 "download_settings_title" = "ഡൗൺലോഡ് ക്രമീകരണങ്ങൾ";
 "download_mode_standard" = "സ്റ്റാൻഡേർഡ്";
 "download_mode_urlsession_hint" = "URLSession അനുയോജ്യമായ HLS വീഡിയോകൾ പശ്ചാത്തലത്തിൽ ഡൗൺലോഡ് ചെയ്യും. ആരംഭം വൈകിയേക്കാം. ചില സൈറ്റുകൾക്ക് Soulo തുറന്നുവയ്ക്കണം. വീഡിയോകൾ HLS ആയി സംരക്ഷിക്കും.";
+"privacy_blur" = "ആപ്പ് മാറുമ്പോൾ മങ്ങിക്കുക";
+"privacy_blur_hint" = "ആപ്പ് മാറുമ്പോൾ പേജ് മറയ്ക്കുക.";
+"privacy_diagnostics" = "പരിശോധനാ വിവരങ്ങൾ പങ്കിടുക";
+"privacy_diagnostics_hint" = "പതിപ്പ്, എക്സ്റ്റൻഷൻ ID, പിശക് കോഡ് എന്നിവയോടൊപ്പം പിശകുകളും ക്രാഷ് റിപ്പോർട്ടുകളും DKluge ലേക്ക് സ്വയം അയയ്ക്കുക. URL, പാസ്‌വേഡ്, സ്ക്രിപ്റ്റ് എന്നിവ ഉൾപ്പെടില്ല.";
+"context_background_opened" = "പശ്ചാത്തലത്തിൽ തുറന്നു";
+"audio_extract" = "ഓഡിയോ വേർതിരിക്കുക";
+"video_audio_mode" = "ഓഡിയോ മോഡ്";

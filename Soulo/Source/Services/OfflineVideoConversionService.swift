@@ -4,6 +4,7 @@ import Combine
 import Foundation
 import OSLog
 import SouloHLSMux
+import SouloMP3
 import UIKit
 
 enum OfflineVideoConversionError: LocalizedError {
@@ -18,7 +19,7 @@ enum OfflineVideoConversionError: LocalizedError {
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.dkluge.Soulo", category: "OfflineVideoExport")
 
     enum Phase: String {
-        case preparing, muxing, writing, encoding, validating, saving
+        case preparing, muxing, writing, encoding, validating, saving, extractingAudio
     }
 
     fileprivate enum TranscodingPolicy {
@@ -39,6 +40,120 @@ enum OfflineVideoConversionError: LocalizedError {
 
     nonisolated static func supports(_ url: URL) -> Bool {
         url.isFileURL && [OfflineHLSReference.fileExtension, "movpkg", "hls"].contains(url.pathExtension.lowercased())
+    }
+
+    nonisolated static func canExtractAudio(_ source: URL) -> Bool {
+        guard source.isFileURL else { return false }
+        let ext = source.pathExtension.lowercased()
+        return supports(source) || (!LocalHLSMedia.extensions.contains(ext) && FilePresentation.kind(forFileExtension: ext) == .video)
+    }
+
+    static func extractAudio(from source: URL, into directory: URL,
+                             operation: FileOperationProgress = FileOperationProgress()) async throws -> URL {
+        guard canExtractAudio(source) else { throw ReadingToolError.unsupported }
+        try check(operation)
+        let manager = FileManager.default
+        let scratch = manager.temporaryDirectory.appendingPathComponent("SouloAudio-\(UUID())", isDirectory: true)
+        try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: scratch) }
+        let input: URL
+        if supports(source) {
+            // Resolve only downloaded packages. A loose playlist may point to the network.
+            let preparation = FileOperationProgress()
+            operation.progress.addChild(preparation.progress, withPendingUnitCount: 600)
+            input = try await exportNativeMP4(from: source, into: scratch, operation: preparation).url
+        } else {
+            input = source
+        }
+        try check(operation)
+        let finishing = Progress(totalUnitCount: 1000)
+        operation.progress.addChild(finishing, withPendingUnitCount: supports(source) ? 400 : 1000)
+        let output = scratch.appendingPathComponent("audio.mp3")
+        let expected = try await encodeMP3(from: input, to: output, operation: operation, progress: finishing)
+        try check(operation)
+        let result = AVURLAsset(url: output)
+        let duration = try await result.load(.duration).seconds
+        guard duration.isFinite, duration > 0, abs(duration - expected) < 1,
+              let track = try await result.loadTracks(withMediaType: .audio).first,
+              let format = try await track.load(.formatDescriptions).first,
+              CMFormatDescriptionGetMediaSubType(format) == kAudioFormatMPEGLayer3,
+              try await result.loadTracks(withMediaType: .video).isEmpty else { throw OfflineVideoConversionError.failed }
+        try check(operation)
+        guard manager.fileExists(atPath: source.path) else { throw CocoaError(.fileNoSuchFile) }
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let name = source.deletingPathExtension().lastPathComponent + ".mp3"
+        let reserved = directory.standardizedFileURL == DownloadManagerService.downloadsDirectory.standardizedFileURL
+            ? Set(DownloadManagerService.shared.downloads.filter { [.inProgress, .paused].contains($0.status) }.map(\.fileName)) : []
+        let target = FileSafety.availableURL(name: name, directory: directory, excluding: reserved)
+        try manager.moveItem(at: output, to: target)
+        finishing.completedUnitCount = 1000
+        return target
+    }
+
+    // Read a single language track, never decode the video. Keep both the PCM
+    // and the encoder buffers bounded independently of the length of the movie.
+    nonisolated private static func encodeMP3(from input: URL, to output: URL, operation: FileOperationProgress,
+                                              progress: Progress) async throws -> Double {
+        let asset = AVURLAsset(url: input)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+            throw ReadingToolError.unsupported
+        }
+        let range = try await track.load(.timeRange)
+        let seconds = range.duration.seconds
+        guard range.isValid, seconds.isFinite, seconds > 0 else { throw ReadingToolError.unsupported }
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = range
+        let pcm = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ])
+        pcm.alwaysCopiesSampleData = false
+        guard reader.canAdd(pcm) else { throw ReadingToolError.unsupported }
+        reader.add(pcm)
+        guard let writer = SouloMP3Open(output.path) else { throw OfflineVideoConversionError.failed }
+        defer { SouloMP3Close(writer) }
+        guard reader.startReading() else { throw reader.error ?? OfflineVideoConversionError.failed }
+        defer { if reader.status == .reading { reader.cancelReading() } }
+
+        let capacity = 8192
+        let samples = UnsafeMutablePointer<Int16>.allocate(capacity: capacity * 2)
+        defer { samples.deallocate() }
+        var written: Int64 = 0
+        while true {
+            try Task.checkCancellation()
+            try operation.check()
+            let frames = try autoreleasepool { () throws -> Int in
+                guard let sample = pcm.copyNextSampleBuffer() else { return 0 }
+                guard let description = CMSampleBufferGetFormatDescription(sample),
+                      let format = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee,
+                      format.mSampleRate == 44_100, format.mChannelsPerFrame == 2, format.mBitsPerChannel == 16,
+                      format.mBytesPerFrame == 4, let block = CMSampleBufferGetDataBuffer(sample) else {
+                    throw OfflineVideoConversionError.failed
+                }
+                let count = CMSampleBufferGetNumSamples(sample)
+                guard count > 0, count <= CMBlockBufferGetDataLength(block) / 4 else {
+                    throw OfflineVideoConversionError.failed
+                }
+                for offset in stride(from: 0, to: count, by: capacity) {
+                    let chunk = min(capacity, count - offset)
+                    guard CMBlockBufferCopyDataBytes(block, atOffset: offset * 4, dataLength: chunk * 4,
+                                                     destination: samples) == kCMBlockBufferNoErr,
+                          SouloMP3Append(writer, samples, Int32(chunk)) else {
+                        throw OfflineVideoConversionError.failed
+                    }
+                }
+                return count
+            }
+            if frames == 0 { break }
+            written += Int64(frames)
+            let units = Int64(min(990, 990 * Double(written) / 44_100 / seconds))
+            if units > progress.completedUnitCount { progress.completedUnitCount = units }
+        }
+        guard reader.status == .completed, written > 0, SouloMP3Finish(writer) else {
+            throw reader.error ?? OfflineVideoConversionError.failed
+        }
+        return seconds
     }
 
     static func exportMP4(from source: URL, into directory: URL,
@@ -333,10 +448,11 @@ enum OfflineVideoConversionError: LocalizedError {
     private static func flatten(_ asset: AVAsset, to target: URL, operation: FileOperationProgress, progress: Progress,
                                 videoComposition: AVVideoComposition?) async throws {
         let preset = videoComposition == nil ? AVAssetExportPresetPassthrough : AVAssetExportPresetHighestQuality
+        let fileType: AVFileType = .mp4
         guard try await asset.load(.isExportable), let session = AVAssetExportSession(asset: asset, presetName: preset),
-              session.supportedFileTypes.contains(.mp4) else { throw OfflineVideoConversionError.failed }
+              session.supportedFileTypes.contains(fileType) else { throw OfflineVideoConversionError.failed }
         session.outputURL = target
-        session.outputFileType = .mp4
+        session.outputFileType = fileType
         session.shouldOptimizeForNetworkUse = false
         session.videoComposition = videoComposition
         let handle = ExportHandle(session: session)
@@ -426,6 +542,7 @@ enum OfflineVideoConversionError: LocalizedError {
     private struct Request {
         let operation: FileOperationProgress
         let start: AsyncStream<Void>.Continuation
+        let initialPhase: OfflineVideoConversionService.Phase
     }
 
     @Published private var statuses: [String: Status] = [:]
@@ -468,12 +585,13 @@ enum OfflineVideoConversionError: LocalizedError {
         enqueue(next.localURL, to: .deferredDownload(next))
     }
 
-    func enqueue(_ source: URL, to destination: Destination) {
+    func enqueue(_ source: URL, to destination: Destination, audioOnly: Bool = false) {
         let path = source.standardizedFileURL.path
-        guard !isExporting(source), OfflineVideoConversionService.supports(source) else { return }
+        guard !isExporting(source),
+              audioOnly ? OfflineVideoConversionService.canExtractAudio(source) : OfflineVideoConversionService.supports(source) else { return }
         let deferred: BrowserDownloadItem?
         if case .deferredDownload(let item) = destination {
-            guard deferredDownloadID == nil else { return }
+            guard !audioOnly, deferredDownloadID == nil else { return }
             deferred = item
             deferredDownloadID = item.id
         } else {
@@ -482,7 +600,7 @@ enum OfflineVideoConversionError: LocalizedError {
         let operation = FileOperationProgress()
         let (stream, start) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         operation.progress.cancellationHandler = { start.finish() }
-        requests[path] = Request(operation: operation, start: start)
+        requests[path] = Request(operation: operation, start: start, initialPhase: audioOnly ? .extractingAudio : .preparing)
         waiting.append(path)
         statuses[path] = .queued
         startWaiting()
@@ -511,11 +629,17 @@ enum OfflineVideoConversionError: LocalizedError {
                             Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: directory) }
                         }
                     }
-                    let exported = try await OfflineVideoConversionService.exportNativeMP4(
-                        from: source, into: directory, transcoding: deferred == nil ? .manual : .detectedFormatChanges,
-                        keepPlayableCopy: deferred == nil, operation: operation
-                    ) { phase in
-                        self.statuses[path] = .exporting(phase, operation)
+                    let exported: OfflineVideoConversionService.ExportedVideo
+                    if audioOnly {
+                        let audio = try await OfflineVideoConversionService.extractAudio(from: source, into: directory, operation: operation)
+                        exported = .init(url: audio, needsReview: false)
+                    } else {
+                        exported = try await OfflineVideoConversionService.exportNativeMP4(
+                            from: source, into: directory, transcoding: deferred == nil ? .manual : .detectedFormatChanges,
+                            keepPlayableCopy: deferred == nil, operation: operation
+                        ) { phase in
+                            self.statuses[path] = .exporting(phase, operation)
+                        }
                     }
                     try operation.check()
                     if let deferred {
@@ -528,10 +652,10 @@ enum OfflineVideoConversionError: LocalizedError {
                             $0.id == original.id && $0.localURL.standardizedFileURL.path == path
                         }) else { throw ReadingToolError.canceled }
                         let adopted = try manager.addConvertedVideo(from: exported.url, original: original,
-                                                                    keepExportedName: exported.needsReview)
+                                                                    keepExportedName: exported.needsReview, audioOnly: audioOnly)
                         result = OfflineVideoConversionService.ExportedVideo(url: adopted.localURL, needsReview: exported.needsReview)
                     }
-                    if !exported.needsReview, let original = manager.downloads.first(where: {
+                    if !audioOnly, !exported.needsReview, let original = manager.downloads.first(where: {
                         $0.pendingForegroundMP4 == true && $0.localURL.standardizedFileURL.path == path
                     }) { manager.clearPendingMP4(for: original) }
                     return result
@@ -571,7 +695,7 @@ enum OfflineVideoConversionError: LocalizedError {
             let path = waiting.removeFirst()
             guard let request = requests[path], !request.operation.progress.isCancelled else { continue }
             running.insert(path)
-            statuses[path] = .exporting(.preparing, request.operation)
+            statuses[path] = .exporting(request.initialPhase, request.operation)
             request.start.yield(())
             request.start.finish()
         }

@@ -89,6 +89,8 @@
 "expand_player" = "قم بتوسيع اللاعب";
 "media_mini_enlarge" = "تكبير نافذة الفيديو";
 "media_mini_shrink" = "تصغير نافذة الفيديو";
+"video_play_in_window" = "تشغيل في نافذة صغيرة";
+"video_mini_label" = "مصغّر";
 "play" = "العب";
 "pause" = "يوقف";
 "close" = "إغلاق";
@@ -236,6 +238,7 @@
 "favorites_import" = "استيراد";
 "favorites_export" = "تصدير";
 "favorites_manage" = "إدارة الإشارات المرجعية";
+"favorites_open_all" = "فتح الكل";
 "favorites_rename" = "إعادة تسمية";
 "favorites_move" = "الانتقال إلى المجلد";
 "favorites_folder_name" = "اسم المجلد";
@@ -299,6 +302,7 @@
 "import_photos" = "استيراد الصور";
 "open_as_text" = "فتح كنص";
 "media_snapshot" = "التقاط الإطار";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "فيديو مرآة";
 "chinese_display" = "النص الصيني";
 "original_text" = "أصلي";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "معاينة الاستجابة";
 
+"media_check_source" = "جارٍ التحقق من مصدر الفيديو";
+"media_stage_timeout" = "تنتهي المهلة خلال %@";
 "media_start_timeout" = "لم يبدأ التشغيل. تحقق من الشبكة.";
 "media_load_complete" = "اكتمل التحميل";
 "media_playback_stalled" = "توقف التشغيل مؤقتًا.";
@@ -665,3 +671,26 @@
 "music_next_track" = "المقطع التالي";
 "video_skip_hls_ads" = "تصفية إعلانات M3U8 أثناء الفيديو";
 "video_skip_hls_ads_desc" = "تخطَّ الفواصل الإعلانية التي يتعرّف عليها مشغّل Soulo.";
+
+"media_ai_captions" = "ترجمة بالذكاء الاصطناعي";
+"media_caption_start" = "إنشاء الترجمة";
+"media_caption_unavailable" = "التعرّف على الكلام غير متاح على هذا الجهاز.";
+"media_caption_hint" = "يتم التعرّف على الكلام والترجمة على جهازك. قد تحتاج إلى تنزيل حزم اللغات عند أول استخدام.";
+"media_caption_translation_failed" = "تعذرت الترجمة. يتم عرض النص الأصلي.";
+"media_caption_no_audio" = "يتطلب إنشاء الترجمة مسارًا صوتيًا قابلاً للقراءة.";
+"media_caption_pack" = "نموذج الكلام";
+"media_caption_download" = "تنزيل وإنشاء الترجمة";
+"media_caption_recognizing" = "جارٍ التعرّف على الكلام…";
+"media_caption_prepare_translation" = "جارٍ إعداد الترجمة…";
+"media_caption_eta" = "متبقٍ نحو %@";
+"media_caption_first_eta" = "أول ترجمة بعد نحو %@";
+"media_caption_elapsed" = "مدة الانتظار %@";
+"media_caption_next" = "الترجمة التالية عند %@";
+
+// M3U playlists
+"playlist_export" = "تصدير M3U";
+"playlist_links_only" = "الروابط فقط";
+"playlist_with_titles" = "M3U كامل مع العناوين";
+"playlist_notice" = "قد تنتهي صلاحية الروابط أو تخضع لقيود أو تحتوي على رموز وصول. لا تشاركها علنًا.";
+"playlist_resolve" = "سيتم تحميل صفحات الحلقات تباعًا للبحث عن روابط الفيديو.";
+"playlist_skipped" = "تم تخطي %d من العناصر لعدم توفر رابط تشغيل مستقل.";

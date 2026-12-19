@@ -457,6 +457,7 @@ struct LibraryFilesView: View {
                         && !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased())))
                     .contextMenu {
                         if file.isUserScript { installScriptAction(file) }
+                        extractAudioAction(file)
                         if OfflineVideoConversionService.supports(file.url) {
                             Button { exportMP4(file) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
                                 .disabled(videoExports.isExporting(file.url))
@@ -556,6 +557,7 @@ struct LibraryFilesView: View {
                                 && !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased())))
                             .contextMenu {
                                 if file.isUserScript { installScriptAction(file) }
+                                extractAudioAction(file)
                                 if OfflineVideoConversionService.supports(file.url) {
                                     Button { exportMP4(file) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
                                         .disabled(videoExports.isExporting(file.url))
@@ -889,6 +891,17 @@ struct LibraryFilesView: View {
         }
     }
 
+    @ViewBuilder private func extractAudioAction(_ file: LocalFile) -> some View {
+        if (!file.directory || OfflineVideoConversionService.supports(file.url)),
+           OfflineVideoConversionService.canExtractAudio(file.url) {
+            Button { videoExports.enqueue(file.url, to: .folder(directory), audioOnly: true) } label: {
+                Label(AppLocalization.string("audio_extract"), systemImage: "waveform")
+            }
+            .disabled(busy || videoExports.isExporting(file.url))
+            .accessibilityIdentifier("files.extract-audio")
+        }
+    }
+
     private func exportMP4(_ file: LocalFile) {
         guard !busy else { return }
         videoExports.enqueue(file.url, to: .folder(directory))
@@ -951,7 +964,7 @@ struct OfflineVideoExportStatusView: View {
                     let fraction = min(0.99, max(0, operation.progress.fractionCompleted))
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(ToolText.text(phaseLabel(phase))).lineLimit(1)
+                            Text(phaseLabel(phase)).lineLimit(1)
                             Spacer(minLength: 0)
                             Text(fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
                         }
@@ -987,10 +1000,11 @@ struct OfflineVideoExportStatusView: View {
 
     private func phaseLabel(_ phase: OfflineVideoConversionService.Phase) -> String {
         switch phase {
-        case .preparing: "video_export_mp4"
-        case .muxing: "video_export_converting"
-        case .encoding: "video_export_encoding"
-        case .writing, .validating, .saving: "video_export_writing"
+        case .extractingAudio: AppLocalization.string("audio_extract")
+        case .preparing: ToolText.text("video_export_mp4")
+        case .muxing: ToolText.text("video_export_converting")
+        case .encoding: ToolText.text("video_export_encoding")
+        case .writing, .validating, .saving: ToolText.text("video_export_writing")
         }
     }
 }

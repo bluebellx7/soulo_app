@@ -89,6 +89,8 @@
 "expand_player" = "প্লেয়ার প্রসারিত করুন";
 "media_mini_enlarge" = "ভিডিও উইন্ডো বড় করুন";
 "media_mini_shrink" = "ভিডিও উইন্ডো ছোট করুন";
+"video_play_in_window" = "ছোট উইন্ডোতে চালান";
+"video_mini_label" = "মিনি";
 "play" = "খেলা";
 "pause" = "বিরতি";
 "close" = "বন্ধ";
@@ -236,6 +238,7 @@
 "favorites_import" = "আমদানি";
 "favorites_export" = "রপ্তানি";
 "favorites_manage" = "বুকমার্ক পরিচালনা করুন";
+"favorites_open_all" = "সব খুলুন";
 "favorites_rename" = "নাম পরিবর্তন করুন";
 "favorites_move" = "ফোল্ডারে সরান";
 "favorites_folder_name" = "ফোল্ডারের নাম";
@@ -299,6 +302,7 @@
 "import_photos" = "ছবি আমদানি করুন";
 "open_as_text" = "পাঠ্য হিসাবে খুলুন";
 "media_snapshot" = "ফ্রেম ক্যাপচার করুন";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "মিরর ভিডিও";
 "chinese_display" = "চীনা পাঠ্য";
 "original_text" = "আসল";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "প্রতিক্রিয়া প্রিভিউ";
 
+"media_check_source" = "ভিডিওর উৎস যাচাই করা হচ্ছে";
+"media_stage_timeout" = "%@ পরে সময়সীমা শেষ হবে";
 "media_start_timeout" = "প্লেব্যাক শুরু হয়নি। নেটওয়ার্ক পরীক্ষা করুন।";
 "media_load_complete" = "লোড সম্পন্ন";
 "media_playback_stalled" = "ভিডিও চালানো থেমে গেছে।";
@@ -665,3 +671,26 @@
 "music_next_track" = "পরের গান";
 "video_skip_hls_ads" = "M3U8 ভিডিওর মাঝের বিজ্ঞাপন ফিল্টার করুন";
 "video_skip_hls_ads_desc" = "Soulo প্লেয়ার শনাক্ত করা বিজ্ঞাপন বিরতিগুলো এড়িয়ে যাবে।";
+
+"media_ai_captions" = "AI সাবটাইটেল";
+"media_caption_start" = "সাবটাইটেল তৈরি করুন";
+"media_caption_unavailable" = "ডিভাইসে কথ্য ভাষা শনাক্ত করা যাচ্ছে না।";
+"media_caption_hint" = "কথা শনাক্তকরণ ও অনুবাদ এই ডিভাইসেই হয়। প্রথমবার ভাষা প্যাক ডাউনলোড করতে হতে পারে।";
+"media_caption_translation_failed" = "অনুবাদ হয়নি। মূল সাবটাইটেল দেখানো হচ্ছে।";
+"media_caption_no_audio" = "সাবটাইটেল তৈরি করতে পাঠযোগ্য অডিও ট্র্যাক প্রয়োজন।";
+"media_caption_pack" = "স্পিচ মডেল";
+"media_caption_download" = "ডাউনলোড করে সাবটাইটেল তৈরি করুন";
+"media_caption_recognizing" = "কথা শনাক্ত করা হচ্ছে…";
+"media_caption_prepare_translation" = "অনুবাদের প্রস্তুতি চলছে…";
+"media_caption_eta" = "আর প্রায় %@ বাকি";
+"media_caption_first_eta" = "প্রথম সাবটাইটেল প্রায় %@ পরে";
+"media_caption_elapsed" = "অপেক্ষা %@";
+"media_caption_next" = "পরের সাবটাইটেল %@ সময়ে";
+
+// M3U playlists
+"playlist_export" = "M3U রপ্তানি করুন";
+"playlist_links_only" = "শুধু লিংক";
+"playlist_with_titles" = "শিরোনামসহ পূর্ণ M3U";
+"playlist_notice" = "লিঙ্কের মেয়াদ শেষ হতে পারে, ব্যবহারে সীমা বা অ্যাক্সেস টোকেন থাকতে পারে। প্রকাশ্যে শেয়ার করবেন না।";
+"playlist_resolve" = "ভিডিওর লিঙ্ক খুঁজতে একে একে প্রতিটি পর্বের পেজ লোড হবে।";
+"playlist_skipped" = "আলাদাভাবে চালানোর লিঙ্ক না থাকায় %dটি আইটেম বাদ দেওয়া হয়েছে।";

@@ -934,6 +934,14 @@
 "context_screen_text" = "Text de la pantalla";
 "context_open_background" = "Obre en segon pla";
 "context_show_previews" = "Previsualitza amb una pulsació llarga";
+"context_show_previews_desc" = "Mantén premut un enllaç o una imatge per veure’n la previsualització sobre el menú.";
 "download_settings_title" = "Configuració de descàrregues";
 "download_mode_standard" = "Estàndard";
 "download_mode_urlsession_hint" = "URLSession baixa els vídeos HLS compatibles en segon pla i pot trigar a començar. Alguns llocs requereixen tenir Soulo obert. Els vídeos es desen en format HLS.";
+"privacy_blur" = "Difumina en canviar d’app";
+"privacy_blur_hint" = "Amaga la pàgina en canviar d’app.";
+"privacy_diagnostics" = "Comparteix diagnòstics";
+"privacy_diagnostics_hint" = "Envia automàticament errors i bloquejos a DKluge amb versions, ID d’extensions i codis d’error. Exclou URL, contrasenyes i scripts.";
+"context_background_opened" = "Obert en segon pla";
+"audio_extract" = "Extreu l’àudio";
+"video_audio_mode" = "Mode d’àudio";

@@ -934,6 +934,14 @@
 "context_screen_text" = "Chữ trên màn hình";
 "context_open_background" = "Mở trong nền";
 "context_show_previews" = "Xem trước khi nhấn giữ";
+"context_show_previews_desc" = "Nhấn giữ liên kết hoặc hình ảnh để xem trước phía trên menu.";
 "download_settings_title" = "Cài đặt tải xuống";
 "download_mode_standard" = "Tiêu chuẩn";
 "download_mode_urlsession_hint" = "URLSession tải video HLS tương thích trong nền và có thể bắt đầu muộn hơn. Một số trang web yêu cầu mở Soulo. Video được lưu dưới dạng HLS.";
+"privacy_blur" = "Làm mờ khi chuyển ứng dụng";
+"privacy_blur_hint" = "Ẩn nội dung trang khi chuyển ứng dụng.";
+"privacy_diagnostics" = "Chia sẻ chẩn đoán";
+"privacy_diagnostics_hint" = "Tự động gửi lỗi tiện ích và sự cố ứng dụng cho DKluge, gồm phiên bản, ID tiện ích và mã lỗi. Loại trừ URL, mật khẩu và nội dung tập lệnh.";
+"context_background_opened" = "Đã mở trong nền";
+"audio_extract" = "Trích xuất âm thanh";
+"video_audio_mode" = "Chế độ âm thanh";

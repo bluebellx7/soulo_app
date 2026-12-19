@@ -59,6 +59,11 @@ struct WebVideoHistoryEntry: Codable, Equatable, Identifiable {
         in: .userDomainMask)[0].appendingPathComponent("WebVideoHistory", isDirectory: true))
 
     @Published private(set) var records: [UUID: WebVideoHistoryEntry] = [:]
+    func latestForReplay(isPrivate: Bool) -> WebVideoHistoryEntry? {
+        guard !isPrivate else { return nil }
+        return records.values.max { $0.lastPlayed < $1.lastPlayed }
+    }
+
     private(set) var clearGeneration: UInt64 = 0
     private let directory: URL
     private var directoryPrepared = false

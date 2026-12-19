@@ -5,6 +5,18 @@ import XCTest
 
 @MainActor
 final class KeyboardDismissalTests: XCTestCase {
+    func testHomeSearchIsAlreadyAtItsRestingLayoutWhenKeyboardFinishesHiding() {
+        for bottom in [false, true] {
+            func ratio(_ phase: HomeKeyboardPhase) -> CGFloat {
+                HomeLandingSpacing.searchOffsetRatio(atBottom: bottom, keyboardVisible: phase.occupiesLayout)
+            }
+            XCTAssertEqual(ratio(.hiding), ratio(.hidden))
+            XCTAssertEqual(ratio(.visible), -0.5)
+            XCTAssertEqual(ratio(.hidden), bottom ? -0.5 : 0.5)
+        }
+        XCTAssertFalse(HomeKeyboardPhase.hiding.occupiesLayout)
+    }
+
     func testRepeatedPageAndSheetInstallationKeepsOneGesturePerWindow() {
         let window = UIWindow()
         AppKeyboardDismissal.install(on: window)

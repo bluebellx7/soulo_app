@@ -89,6 +89,8 @@
 "expand_player" = "பிளேயரை விரிவாக்கு";
 "media_mini_enlarge" = "வீடியோ சாளரத்தைப் பெரிதாக்கு";
 "media_mini_shrink" = "வீடியோ சாளரத்தைச் சிறிதாக்கு";
+"video_play_in_window" = "சிறிய சாளரத்தில் இயக்கு";
+"video_mini_label" = "மினி";
 "play" = "விளையாடு";
 "pause" = "இடைநிறுத்தம்";
 "close" = "மூடு";
@@ -236,6 +238,7 @@
 "favorites_import" = "இறக்குமதி";
 "favorites_export" = "ஏற்றுமதி";
 "favorites_manage" = "புக்மார்க்குகளை நிர்வகிக்கவும்";
+"favorites_open_all" = "அனைத்தையும் திற";
 "favorites_rename" = "மறுபெயரிடவும்";
 "favorites_move" = "கோப்புறைக்கு நகர்த்தவும்";
 "favorites_folder_name" = "கோப்புறை பெயர்";
@@ -299,6 +302,7 @@
 "import_photos" = "புகைப்படங்களை இறக்குமதி செய்";
 "open_as_text" = "உரையாகத் திற";
 "media_snapshot" = "பிடிப்பு சட்டகம்";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "மிரர் வீடியோ";
 "chinese_display" = "சீன உரை";
 "original_text" = "அசல்";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "பின்னூட்ட முன்னோட்டம்";
 
+"media_check_source" = "வீடியோ மூலத்தைச் சரிபார்க்கிறது";
+"media_stage_timeout" = "%@ இல் நேரம் முடியும்";
 "media_start_timeout" = "இயக்கம் தொடங்கவில்லை. நெட்வொர்க்கைச் சரிபார்க்கவும்.";
 "media_load_complete" = "ஏற்றம் முடிந்தது";
 "media_playback_stalled" = "வீடியோ இயங்குவது நின்றுவிட்டது.";
@@ -665,3 +671,26 @@
 "music_next_track" = "அடுத்த பாடல்";
 "video_skip_hls_ads" = "M3U8 இடை விளம்பரங்களை வடிகட்டு";
 "video_skip_hls_ads_desc" = "Soulo பிளேயரில் அடையாளம் காணப்பட்ட விளம்பர இடைவெளிகளைத் தவிர்க்கும்.";
+
+"media_ai_captions" = "AI வசனங்கள்";
+"media_caption_start" = "வசனங்களை உருவாக்கு";
+"media_caption_unavailable" = "சாதனத்தில் பேச்சறிதல் கிடைக்கவில்லை.";
+"media_caption_hint" = "பேச்சறிதலும் மொழிபெயர்ப்பும் சாதனத்திலேயே நடக்கும். முதல் முறை மொழித் தொகுப்புகளைப் பதிவிறக்க வேண்டியிருக்கலாம்.";
+"media_caption_translation_failed" = "மொழிபெயர்க்க முடியவில்லை. மூல வசனங்கள் காட்டப்படுகின்றன.";
+"media_caption_no_audio" = "வசனங்களை உருவாக்கப் படிக்கக்கூடிய ஆடியோ டிராக் தேவை.";
+"media_caption_pack" = "பேச்சு மாதிரி";
+"media_caption_download" = "பதிவிறக்கி வசனங்களை உருவாக்கு";
+"media_caption_recognizing" = "பேச்சு அறியப்படுகிறது…";
+"media_caption_prepare_translation" = "மொழிபெயர்ப்பு தயாராகிறது…";
+"media_caption_eta" = "சுமார் %@ மீதம்";
+"media_caption_first_eta" = "முதல் வசனம் சுமார் %@ நேரத்தில்";
+"media_caption_elapsed" = "காத்திருப்பு %@";
+"media_caption_next" = "அடுத்த வசனம் %@ இல்";
+
+// M3U playlists
+"playlist_export" = "M3U ஏற்றுமதி";
+"playlist_links_only" = "இணைப்புகள் மட்டும்";
+"playlist_with_titles" = "தலைப்புகளுடன் முழு M3U";
+"playlist_notice" = "இணைப்புகள் காலாவதியாகலாம், கட்டுப்பாடுகள் அல்லது அணுகல் டோக்கன்கள் இருக்கலாம். பொதுவில் பகிர வேண்டாம்.";
+"playlist_resolve" = "வீடியோ இணைப்புகளைக் கண்டறிய ஒவ்வொரு அத்தியாயத்தின் பக்கமும் வரிசையாக ஏற்றப்படும்.";
+"playlist_skipped" = "தனியாக இயக்கும் இணைப்பு இல்லாத %d உருப்படிகள் தவிர்க்கப்பட்டன.";

@@ -605,7 +605,9 @@ final class ReadingToolsTests: XCTestCase {
         session.open(url: first, reservation: obsolete)
         XCTAssertNotEqual(session.url, first, "An obsolete web request must not claim the player")
         session.open(url: first)
+        session.captions.configure(.init(url: first, source: Locale(identifier: "en_US"), target: nil))
         session.open(url: second)
+        XCTAssertNil(session.captions.selection, "Caption work belongs to one playback item")
         try await wait { session.player.currentItem?.status != .unknown }
         XCTAssertEqual(session.url, second)
         XCTAssertEqual(session.player.currentItem?.status, .readyToPlay)
@@ -620,6 +622,309 @@ final class ReadingToolsTests: XCTestCase {
         try await wait { session.player.currentItem?.status == .readyToPlay }
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(session.player.rate, 0, "An interruption while loading must not auto-resume")
+    }
+
+    func testCaptionLanguageSearchAndOrdering() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("Video captions require iOS 26") }
+        let options = [
+            VideoCaptionLanguage(id: "de_DE", title: "德语（德国）"),
+            VideoCaptionLanguage(id: "en_GB", title: "英语（英国）"),
+            VideoCaptionLanguage(id: "en_US", title: "英语（美国）"),
+            VideoCaptionLanguage(id: "fr_FR", title: "法语（法国）"),
+            VideoCaptionLanguage(id: "ja_JP", title: "日语（日本）", installed: true),
+            VideoCaptionLanguage(id: "ko_KR", title: "韩语（韩国）", installed: true)
+        ]
+        let ordered = VideoCaptionLanguage.ordered(options, selected: "ko_KR", preferred: ["ko", "en", "en-US"])
+        XCTAssertEqual(ordered.map(\.id), ["ko_KR", "ja_JP", "en_US", "de_DE", "en_GB", "fr_FR"])
+        func ids(_ query: String) -> [String] {
+            VideoCaptionLanguage.filtered(ordered, query: query).map(\.id)
+        }
+        for query in [" 韩语 ", "한국어", "korean", "KO_kr", "ko-KR"] {
+            XCTAssertEqual(ids(query), ["ko_KR"], query)
+        }
+        XCTAssertEqual(ids("英语"), ["en_US", "en_GB"])
+        XCTAssertEqual(ids("EN"), ["en_US", "en_GB"])
+        XCTAssertEqual(ids("  "), ordered.map(\.id))
+        XCTAssertTrue(ids("not-a-language").isEmpty)
+    }
+
+    @MainActor func testVideoCaptionWorkerFollowsHostingWindow() async throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("SpeechAnalyzer requires iOS 26") }
+        let notifications = NotificationCenter()
+        var starts = 0
+        var stops = 0
+        let window = host(VideoCaptionWorkerHost(notifications: notifications) {
+            Color.clear.task {
+                starts += 1
+                defer { stops += 1 }
+                try? await Task.sleep(for: .seconds(30))
+            }
+        })
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let scene = try XCTUnwrap(window.windowScene)
+        try await wait { starts == 1 }
+        notifications.post(name: UIScene.didEnterBackgroundNotification, object: scene)
+        try await wait { stops == 1 }
+        notifications.post(name: UIScene.willEnterForegroundNotification, object: scene)
+        try await wait { starts == 2 }
+        window.rootViewController = nil
+        try await wait { stops == 2 }
+        XCTAssertEqual(starts, 2)
+    }
+
+    @MainActor func testVideoCaptionsFollowSeeksAndDiscardStaleResults() throws {
+        let model = VideoCaptions()
+        let choice = VideoCaptions.Selection(url: URL(fileURLWithPath: "/test.mp4"),
+                                              source: Locale(identifier: "en_US"), target: nil)
+        let lines = VideoCaptionLine.joined([
+            .init(start: 0, end: 0.25, text: " Good"), .init(start: 0.3, end: 0.7, text: " morning!"),
+            .init(start: 0.8, end: 1.3, text: " Hello"), .init(start: 2.4, end: 2.7, text: " world"),
+            .init(start: .nan, end: 0, text: "invalid")
+        ])
+        XCTAssertEqual(lines.map(\.text), ["Good morning!", "Hello", "world"])
+        let phrases = VideoCaptionLine.joined([
+            .init(start: 0, end: 4.4, text: "欢迎观看今天的视频"),
+            .init(start: 4.4, end: 4.6, text: " ，"),
+            .init(start: 4.6, end: 6.3, text: "明天见"),
+            .init(start: 6.3, end: 6.5, text: "。")
+        ])
+        XCTAssertEqual(phrases.map(\.text), ["欢迎观看今天的视频，", "明天见。"])
+        model.configure(choice)
+        XCTAssertEqual(model.phase, .preparing)
+        model.follow(10)
+        XCTAssertEqual(model.selection?.id, choice.id, "Seeking during setup must not restart the download")
+        model.follow(0)
+        model.append(lines, for: choice.id)
+        XCTAssertEqual(model.phase, .active)
+        XCTAssertEqual(model.text(at: 0.1), "Good morning!")
+        XCTAssertEqual(model.text(at: 0.85), "Hello")
+        XCTAssertEqual(model.nextCaptionTime, 0.8)
+        model.follow(1.5)
+        XCTAssertEqual(model.nextCaptionTime, 2.4)
+        XCTAssertNil(model.text(at: 2.0))
+        model.append([.init(start: 2.4, end: 3.2, text: "revised")], for: choice.id)
+        XCTAssertEqual(model.lines.count, 3)
+        XCTAssertEqual(model.text(at: 2.5), "revised")
+        model.follow(2.5)
+        XCTAssertEqual(model.selection?.id, choice.id)
+        model.follow(36)
+        let next = try XCTUnwrap(model.selection?.id)
+        XCTAssertNotEqual(next, choice.id)
+        XCTAssertTrue(model.lines.isEmpty)
+        model.append([.init(start: 36, end: 38, text: "stale")], for: choice.id)
+        XCTAssertNil(model.text(at: 37))
+        model.append((36..<236).map { .init(start: Double($0), end: Double($0 + 1), text: String($0)) }, for: next)
+        XCTAssertLessThanOrEqual(model.lines.count, 160)
+        model.follow(0)
+        XCTAssertNotEqual(model.selection?.id, next)
+        model.configure(nil)
+        model.append(lines, for: next)
+        XCTAssertNil(model.selection)
+        XCTAssertEqual(model.lastLanguages?.source, choice.source)
+        XCTAssertNil(model.lastLanguages?.target)
+        XCTAssertEqual(model.phase, .off)
+        XCTAssertNil(model.nextCaptionTime)
+        XCTAssertTrue(model.lines.isEmpty)
+    }
+
+    @MainActor func testVideoCaptionWaitUsesObservedProgressAndStopsEstimatingWhenStalled() {
+        let wait = VideoCaptionWait(at: 0, fraction: 0.25)
+        XCTAssertNil(wait.reading(at: 0, fraction: 0.25))
+        XCTAssertEqual(wait.reading(at: 1, fraction: 0.25), .elapsed(1))
+        XCTAssertEqual(wait.reading(at: 4, fraction: 0.50), .remaining(8))
+        XCTAssertEqual(wait.reading(at: 5, fraction: 0.50, systemEstimate: 5.1), .remaining(6))
+        XCTAssertEqual(wait.reading(at: 11, fraction: 0.50, systemEstimate: 5.1), .elapsed(11))
+        XCTAssertEqual(wait.reading(at: 13, fraction: 1), .elapsed(13))
+
+        let first = VideoCaptionWait(at: 0, expectedDuration: 4.2)
+        XCTAssertEqual(first.reading(at: 2), .remaining(3))
+        XCTAssertEqual(first.reading(at: 5), .elapsed(5))
+        let unknown = VideoCaptionWait(at: 1)
+        XCTAssertEqual(unknown.reading(at: 12, systemEstimate: .infinity), .elapsed(11))
+        XCTAssertEqual(unknown.reading(at: 14, fraction: 0.25), .elapsed(13))
+        XCTAssertEqual(unknown.reading(at: 16, fraction: 0.5), .remaining(4))
+        XCTAssertEqual(unknown.reading(at: 17, fraction: 0.1), .elapsed(16))
+    }
+
+    @MainActor func testVideoCaptionStatusDistinguishesDownloadFromEnabled() {
+        let progress = Progress(totalUnitCount: -1)
+        let phase = VideoCaptions.Phase.downloading(progress)
+        XCTAssertTrue(phase.isPreparing)
+        XCTAssertFalse(phase.isEnabled)
+        XCTAssertNil(phase.fraction)
+        progress.totalUnitCount = 200
+        progress.completedUnitCount = 70
+        XCTAssertEqual(phase.fraction, 0.35)
+        progress.completedUnitCount = 200
+        XCTAssertFalse(phase.isEnabled, "A complete byte count does not mean installation and setup succeeded")
+        XCTAssertFalse(VideoCaptions.Phase.preparingTranslation.isEnabled)
+        XCTAssertTrue(VideoCaptions.Phase.recognizing.isEnabled)
+        XCTAssertTrue(VideoCaptions.Phase.finished.isEnabled)
+        XCTAssertFalse(VideoCaptions.Phase.failed.isEnabled)
+    }
+
+    @MainActor func testHLSCaptionsReadCurrentRenditionAndDetachWithoutChangingPlayback() async throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("Native HLS sample output requires iOS 27") }
+        var files: [String: Data] = [:]
+        var playlist = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+        for index in 0..<4 {
+            let segment = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment\(index)",
+                withExtension: "ts", subdirectory: "ReadingFixtures/HLSFragments"))
+            files["/segment\(index).ts"] = try Data(contentsOf: segment)
+            playlist += "#EXTINF:2.0,\nsegment\(index).ts\n"
+        }
+        files["/index.m3u8"] = Data((playlist + "#EXT-X-ENDLIST\n").utf8)
+        files["/stream"] = files["/index.m3u8"]
+        let server = try DownloadPlaybackHTTPFixture(files: files,
+            responseHeaders: ["/stream": ["Content-Type": "application/vnd.apple.mpegurl"]])
+        let root = try await server.start()
+        defer { server.stop() }
+        server.releaseDownloads()
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000,
+                                                 channels: 1, interleaved: false))
+        for path in ["index.m3u8", "stream"] {
+            let item = AVPlayerItem(url: root.appendingPathComponent(path))
+            let player = AVPlayer(playerItem: item)
+            player.volume = 0
+            player.play()
+            defer { player.pause() }
+            try await wait { player.currentTime().seconds > 0.2 }
+            XCTAssertTrue(VideoCaptionInput.usesPlayer(asset: item.asset, item: item))
+            XCTAssertTrue(VideoCaptionInput.isPlaylist(item))
+            let canDownload = try await VideoCaptionInput.hasAudio(asset: item.asset, track: nil, online: true, item: item)
+            XCTAssertTrue(canDownload, "The playing rendition supplies audio even when the manifest has no asset tracks")
+            let existing = item.outputs
+            var previous: VideoCaptionInput?
+            for pass in 0...1 {
+                if pass == 1 {
+                    await player.seek(to: CMTime(seconds: 3, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                }
+                let input = try await VideoCaptionInput(asset: item.asset, item: item, track: nil, format: format)
+                let position = player.currentTime().seconds
+                try await input.start(at: position)
+                defer { input.stop() }
+                previous?.stop()
+                XCTAssertNil(item.audioMix)
+                XCTAssertEqual(item.outputs.count, existing.count + 1)
+                let deadline = ContinuousClock.now + .seconds(6)
+                var frames = 0
+                var end = position - 0.5
+                while frames < 16000, let chunk = try await input.next(clock: {
+                    if ContinuousClock.now > deadline { throw URLError(.timedOut) }
+                    return player.currentTime().seconds
+                }) {
+                    let start = try XCTUnwrap(chunk.bufferStartTime).seconds
+                    XCTAssertGreaterThanOrEqual(start, end - 0.00001)
+                    XCTAssertEqual(chunk.buffer.format, format)
+                    frames += Int(chunk.buffer.frameLength)
+                    end = start + Double(chunk.buffer.frameLength) / format.sampleRate
+                }
+                XCTAssertGreaterThanOrEqual(frames, 16000, "\(path), pass \(pass), started at \(position)")
+                input.stop()
+                previous = input
+                XCTAssertEqual(item.outputs, existing)
+                let before = player.currentTime().seconds
+                try await wait { player.currentTime().seconds > before + 0.1 }
+            }
+        }
+    }
+
+    @MainActor func testOnlineCaptionAudioUsesPlayerAndDetachesCleanly() async throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("SpeechAnalyzer requires iOS 26") }
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let server = try DownloadPlaybackHTTPFixture(files: ["/movie.mp4": Data(contentsOf: fixture)])
+        let root = try await server.start()
+        defer { server.stop() }
+        server.releaseDownloads()
+        let item = AVPlayerItem(url: root.appendingPathComponent("movie.mp4"))
+        let player = AVPlayer(playerItem: item)
+        player.volume = 0
+        player.play()
+        defer { player.pause() }
+        try await wait { player.currentTime().seconds > 0 }
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000,
+                                                 channels: 1, interleaved: false))
+        let input = try await VideoCaptionInput(asset: item.asset, item: item, track: nil, format: format)
+        try await input.start(at: player.currentTime().seconds)
+        defer { input.stop() }
+        XCTAssertNotNil(item.audioMix)
+        let began = ProcessInfo.processInfo.systemUptime
+        var frames = 0
+        var end: Double = -.infinity
+        while frames < 24000, let chunk = try await input.next(clock: {
+            if ProcessInfo.processInfo.systemUptime - began > 10 { throw URLError(.timedOut) }
+            return player.currentTime().seconds
+        }) {
+            let start = try XCTUnwrap(chunk.bufferStartTime).seconds
+            XCTAssertGreaterThanOrEqual(start, end - 0.00001)
+            let pcm = chunk.buffer
+            XCTAssertEqual(pcm.format.sampleRate, 16000)
+            XCTAssertEqual(pcm.format.channelCount, 1)
+            frames += Int(pcm.frameLength)
+            end = start + Double(pcm.frameLength) / pcm.format.sampleRate
+        }
+        XCTAssertGreaterThanOrEqual(frames, 24000)
+        input.stop()
+        XCTAssertNil(item.audioMix)
+        let before = player.currentTime().seconds
+        try await wait { player.currentTime().seconds > before + 0.25 }
+        let existing = AVMutableAudioMix()
+        item.audioMix = existing
+        let second = try await VideoCaptionInput(asset: item.asset, item: item, track: nil, format: format)
+        do {
+            try await second.start(at: before)
+            XCTFail("Captions must preserve an existing mix")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .featureUnsupported)
+        }
+        second.stop()
+        XCTAssertNotNil(item.audioMix)
+    }
+
+    func testLateLiveCaptionRemainsReadable() {
+        let phrase = VideoCaptionLine(start: 10, end: 12, text: "hello")
+        let late = VideoCaptionLine.live([phrase], at: 13)
+        XCTAssertEqual(late.first?.start, 10)
+        XCTAssertEqual(late.first?.end, 15)
+        XCTAssertEqual(VideoCaptionLine.live([phrase], at: 7), [phrase])
+    }
+
+    @MainActor func testVideoCaptionsDecodeAudioAtPlaybackTime() async throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("SpeechAnalyzer requires iOS 26") }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000,
+                                                 channels: 1, interleaved: false))
+        let asset = AVURLAsset(url: url)
+        let canDownload = try await VideoCaptionInput.hasAudio(asset: asset, track: nil, online: false)
+        XCTAssertTrue(canDownload)
+        let input = try await VideoCaptionAudio(asset: asset, format: format)
+        try await input.startReading(at: 3)
+        var end: Double = 3
+        var samples = 0
+        while let item = try await input.next(clock: { 3 }) {
+            let start = try XCTUnwrap(item.bufferStartTime).seconds
+            XCTAssertEqual(start, end, accuracy: 0.03)
+            XCTAssertEqual(item.buffer.format.sampleRate, 16000)
+            XCTAssertEqual(item.buffer.format.channelCount, 1)
+            samples += Int(item.buffer.frameLength)
+            end = start + Double(item.buffer.frameLength) / 16000
+        }
+        XCTAssertEqual(Double(samples) / 16000, 5, accuracy: 0.05)
+        XCTAssertEqual(end, 8, accuracy: 0.05)
+        let silent = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "playback-hevc-hev1-no-audio", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        for online in [false, true] {
+            let hasAudio = try await VideoCaptionInput.hasAudio(asset: AVURLAsset(url: silent), track: nil, online: online)
+            XCTAssertFalse(hasAudio, "Do not download a language pack for a movie without audio")
+        }
+        do {
+            _ = try await VideoCaptionAudio(asset: AVURLAsset(url: silent), format: format)
+            XCTFail("A silent movie must not start a speech session")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .featureUnsupported)
+        }
     }
 
     @MainActor func testVideoOrientationAndMiniPlayerSeek() {
@@ -784,6 +1089,31 @@ final class ReadingToolsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: moved) }
         XCTAssertEqual(book.url.standardizedFileURL, moved.standardizedFileURL)
     }
+    @MainActor func testPendingAudioActivationCannotRestartPausedOrReplacedMedia() async throws {
+        let session = MediaSession.shared
+        defer { session.stop() }
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        session.open(url: fixture, persistPosition: false, autoplay: false)
+        try await wait { session.player.currentItem?.status == .readyToPlay }
+        session.play()
+        session.pause()
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertFalse(session.isPlaybackRequested)
+        XCTAssertEqual(session.player.rate, 0)
+        session.play()
+        session.open(url: fixture, persistPosition: false, autoplay: false)
+        try await wait { session.player.currentItem?.status == .readyToPlay }
+        XCTAssertFalse(session.isPlaybackRequested)
+        XCTAssertEqual(session.player.rate, 0)
+        session.play()
+        session.stop()
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertNil(session.player.currentItem)
+        XCTAssertFalse(session.isPlaybackRequested)
+        XCTAssertNil(session.error)
+    }
+
     @MainActor func testNativePlaybackActuallyAdvancesAtSupportedRates() async throws {
         let session = MediaSession.shared
         let old = session.rate

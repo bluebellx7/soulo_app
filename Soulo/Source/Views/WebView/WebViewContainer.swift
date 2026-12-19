@@ -77,7 +77,6 @@ enum BrowserChromeLayout {
     static let bottomSpacing: CGFloat = 16
     static let phoneToolbarLift: CGFloat = 10
     static let pageContentClearance: CGFloat = 8
-    static let pageEndSpacing: CGFloat = 48
 
     static func toolbarContentScale(scale: CGFloat) -> CGFloat {
         min(scale, 1)
@@ -180,11 +179,12 @@ struct BrowserToolbarTabTransition {
 private struct ToolbarTabPreview: View {
     @ObservedObject var model: WebViewModel
     let title: String
+    let topInset: CGFloat
 
     var body: some View {
-        Color.themeGroupedBg.overlay {
+        WebPageEdgeBackground(model: model).overlay {
             if let image = model.snapshot {
-                TabSnapshotPreview(image: image)
+                RestoringPageSnapshot(image: image, topInset: topInset)
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "globe").font(.title)
@@ -212,18 +212,12 @@ private final class ToolbarPageDismissal: ObservableObject {
         var scale: CGFloat { 1 - 0.24 * progress }
         var offsetY: CGFloat { -distance * 0.74 }
         var cornerRadius: CGFloat { 26 * progress }
-
-        func frame(in page: CGRect) -> CGRect {
-            page.insetBy(dx: page.width * (1 - scale) / 2, dy: page.height * (1 - scale) / 2)
-                .offsetBy(dx: 0, dy: offsetY)
-        }
     }
 
     @Published var presentation = Presentation()
     @Published var preview: BrowserToolbarTabTransition.Preview?
     var isClosing = false
     var gaveFeedback = false
-    var overviewPageFrame: CGRect?
     var completion: Task<Void, Never>?
 
     func reset() {
@@ -233,12 +227,12 @@ private final class ToolbarPageDismissal: ObservableObject {
         preview = nil
         isClosing = false
         gaveFeedback = false
-        overviewPageFrame = nil
     }
 }
 
 private struct ToolbarPageDismissalMotion: ViewModifier {
     @ObservedObject var dismissal: ToolbarPageDismissal
+    let topInset: CGFloat
     let bottomBleed: CGFloat
 
     func body(content: Content) -> some View {
@@ -250,7 +244,7 @@ private struct ToolbarPageDismissalMotion: ViewModifier {
             .opacity(presentation.opacity)
             .background {
                 if let preview = dismissal.preview {
-                    ToolbarTabPreview(model: preview.model, title: preview.title)
+                    ToolbarTabPreview(model: preview.model, title: preview.title, topInset: topInset)
                         .overlay(Color.themeGroupedBg.opacity(0.14))
                         .opacity(presentation.progress)
                 }
@@ -438,6 +432,7 @@ private struct BrowserDownloadFlightOverlay: UIViewRepresentable {
 
 private struct BrowserToolbarSwipe: UIViewRepresentable {
     var onSwipe: (BrowserToolbarSwipeEvent) -> Void
+    var underlyingPage: UIView?
     var addressFrame: CGRect?
     var onDismissSwipe: ((BrowserToolbarSwipeEvent) -> Void)?
 
@@ -453,6 +448,7 @@ private struct BrowserToolbarSwipe: UIViewRepresentable {
     }
     func updateUIView(_ marker: Marker, context: Context) {
         context.coordinator.onSwipe = onSwipe
+        context.coordinator.underlyingPage = underlyingPage
         context.coordinator.addressFrame = addressFrame
         context.coordinator.onDismissSwipe = onDismissSwipe
         context.coordinator.attach(to: marker)
@@ -472,6 +468,7 @@ private struct BrowserToolbarSwipe: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onSwipe: (BrowserToolbarSwipeEvent) -> Void
+        weak var underlyingPage: UIView?
         var addressFrame: CGRect?
         var onDismissSwipe: ((BrowserToolbarSwipeEvent) -> Void)?
         private weak var marker: Marker?
@@ -508,8 +505,26 @@ private struct BrowserToolbarSwipe: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             let velocity = pan.velocity(in: pan.view)
-            dismissesPage = beganInAddress && onDismissSwipe != nil && -velocity.y > abs(velocity.x) * 1.3
-            return dismissesPage || abs(velocity.x) > abs(velocity.y) * 1.3
+            let translation = pan.translation(in: pan.view)
+            let direction = abs(velocity.x) + abs(velocity.y) > 0.01 ? velocity : translation
+            dismissesPage = beganInAddress && onDismissSwipe != nil && -direction.y > abs(direction.x) * 1.3
+            return dismissesPage || abs(direction.x) > abs(direction.y) * 1.3
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            // Beside the compact pill the touch lands on WebKit. Give the toolbar
+            // first choice of horizontal drags within its row, leaving taps and
+            // vertical scrolling to the page.
+            guard let underlyingPage, other is UIPanGestureRecognizer else { return false }
+            return other.view?.isDescendant(of: underlyingPage) == true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            // WebKit can start tracking touches before either pan has begun.
+            guard let underlyingPage, !(other is UIPanGestureRecognizer) else { return false }
+            return other.view?.isDescendant(of: underlyingPage) == true
         }
 
         private func presentationRoot(for view: UIView) -> UIViewController? {
@@ -808,6 +823,11 @@ struct WebViewContainer: View {
     @State private var showExternalConfirm: Bool = false
     @State private var showBookmarkToast: Bool = false
     @State private var showLinkCopiedToast: Bool = false
+    private struct ContextNotice: Identifiable {
+        let id = UUID()
+        let savedPhoto: Bool
+    }
+    @State private var contextNotice: ContextNotice?
     @State private var externalURL: URL? = nil
     @State private var externalBrowserURL: URL? = nil
     @State private var showNewTabPage: Bool = true
@@ -859,7 +879,6 @@ struct WebViewContainer: View {
     @State private var pdfResult: WebPagePDFResult?
     @State private var captureError: String?
     @State private var archiveNotice: String?
-    @State private var contextImageSaveNotice: String?
     @State private var contextImageSaveError: String?
     @State private var showTranslationSheet = false
     @AppStorage(WebTranslationPreferences.regionShortcutKey) private var showsRegionTranslationShortcut = false
@@ -904,11 +923,6 @@ struct WebViewContainer: View {
         UIDevice.current.userInterfaceIdiom == .pad && showAddressEditor
     }
 
-    private var showsInitialLoading: Bool {
-        webViewModel.isLoading && !webViewModel.hasPresentedContent
-            && !webViewModel.showSnapshotWhileRestoring && webViewModel.currentURL != nil
-    }
-
     private struct PageLayers: View {
         let container: WebViewContainer
 
@@ -920,6 +934,10 @@ struct WebViewContainer: View {
     private var browserPageLayers: some View {
         let loadError = webViewModel.isLoading ? nil : webViewModel.errorMessage.flatMap { $0.isEmpty ? nil : $0 }
         let webPageCovered = isShowingNewTabPage || loadError != nil
+        let footerBackground = webPageCovered ? nil : pinnedFooterBackground
+        let confirmationClearance = bottomOverlayClearance + (footerBackground != nil ? webViewModel.pinnedFooter?.height ?? 0 : 0)
+        let toolbarScheme: ColorScheme = footerBackground.map { $0.luminance < 0.5 ? .dark : .light }
+            ?? browserChromeColorScheme ?? appColorScheme
         return ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
                 if !isFullscreen && (reservedTopInset ?? obscuredTopInset) == 0 {
@@ -938,9 +956,10 @@ struct WebViewContainer: View {
                         topLayoutInset: topLayoutInset,
                         obscuredBottomInset: webViewObscuredBottomInset,
                         laysOutAboveBottomToolbar: showsBottomToolbar && pageViewportBottomInset > 0,
-                        pageEndScrollInset: webPageCovered ? 0 : pageEndScrollInset,
-                        fixedControlBottomInset: !webPageCovered && showsBottomToolbar && usesWebPageOverlayToolbar
+                        tracksPageEnd: !webPageCovered && tracksPageEnd,
+                        fixedControlBottomInset: !webPageCovered && showsBottomToolbar && usesWebPageOverlayToolbar && !usesNativePageViewport
                             ? pageBottomClearance : 0,
+                        usesNativePageViewport: !webPageCovered && usesNativePageViewport,
                         onFullscreenHandleSwipe: canRevealFullscreenHandle ? revealFullscreenHandleAfterSwipe : nil,
                         onVideoToolsUsed: { url, title in
                             guard isActiveTab, !searchVM.isIncognito, webViewModel.isPrivateBrowserTab != true else { return }
@@ -962,26 +981,33 @@ struct WebViewContainer: View {
                         .accessibilityHidden(webPageCovered)
                         .overlay {
                             ZStack {
-                                if webViewModel.showSnapshotWhileRestoring,
+                                if let id = webViewModel.tabSwitchID, !webPageCovered {
+                                    ToolbarTabPreview(model: webViewModel, title: webViewModel.pageTitle,
+                                                      topInset: reservedTopInset ?? obscuredTopInset)
+                                        .task(id: id) { await webViewModel.waitForTabPaint(id) }
+                                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                                } else if webViewModel.showSnapshotWhileRestoring,
                                    let snapshot = webViewModel.snapshot,
                                    webViewModel.currentURL != nil {
-                                    RestoringPageSnapshot(image: snapshot)
+                                    RestoringPageSnapshot(image: snapshot, topInset: reservedTopInset ?? obscuredTopInset)
                                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                                 }
                             }
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: webViewModel.showSnapshotWhileRestoring)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: webViewModel.tabSwitchID)
+                            .accessibilityHidden(true)
                             .allowsHitTesting(false)
                         }
                         .overlay {
                             ZStack {
-                                if showsInitialLoading, let url = webViewModel.currentURL {
+                                if webViewModel.showsInitialLoading, !webPageCovered, let url = webViewModel.currentURL {
                                     BrowserInitialLoadingView(url: url,
+                                        showsCanvas: !webViewModel.hasPresentedContent,
                                         contentBottomInset: showsBottomToolbar ? max(0, pageBottomClearance - pageViewportBottomInset) : 0)
                                         .padding(.top, obscuredTopInset)
                                 }
                             }
-                            .allowsHitTesting(showsInitialLoading)
-                            .accessibilityHidden(!showsInitialLoading)
+                            .allowsHitTesting(false)
                         }
 
                     // New Tab Page overlay
@@ -1021,17 +1047,23 @@ struct WebViewContainer: View {
                 .offset(x: toolbarTabTransition?.offset ?? 0)
                 .overlay {
                     if let preview = toolbarTabTransition?.preview {
-                        ToolbarTabPreview(model: preview.model, title: preview.title)
+                        ToolbarTabPreview(model: preview.model, title: preview.title, topInset: reservedTopInset ?? obscuredTopInset)
                             .offset(x: preview.offset)
                     }
                 }
-                .modifier(ToolbarPageDismissalMotion(dismissal: toolbarPageDismissal, bottomBleed: windowSafeAreaInsets.bottom))
+                .modifier(ToolbarPageDismissalMotion(dismissal: toolbarPageDismissal,
+                    topInset: reservedTopInset ?? obscuredTopInset, bottomBleed: windowSafeAreaInsets.bottom))
                 .padding(.bottom, pageViewportBottomInset)
             }
-
-            if videoViewportBottomInset > 0, pageViewportBottomInset > 0 {
-                videoBottomChromeBackdrop
-                    .zIndex(40)
+            // A fitted player reserves its clearance inside AdBlockPreparedWebView.
+            // Paint behind both layouts so an edge-to-edge page stays visible.
+            .background(alignment: .bottom) {
+                if !webPageCovered, videoViewportBottomInset > 0 {
+                    Color.black
+                        .frame(height: videoViewportBottomInset)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
 
             if showsBottomToolbar, !webPageCovered, pageViewportBottomInset > 0,
@@ -1043,12 +1075,19 @@ struct WebViewContainer: View {
                     .zIndex(39)
             }
 
+            if let footer = footerBackground {
+                footer.color
+                    .frame(height: pageBottomClearance + 4)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .zIndex(41)
+            }
+
             if showsBottomToolbar {
                 browserToolbarChrome
-                    .environment(\.colorScheme, browserChromeColorScheme ?? appColorScheme)
+                    .environment(\.colorScheme, toolbarScheme)
                     .frame(height: bottomToolbarHeight, alignment: .top)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: toolbarMinimized)
                     .zIndex(50)
             }
 
@@ -1140,7 +1179,18 @@ struct WebViewContainer: View {
                 )
             }
 
-            if showLinkCopiedToast {
+            if let contextNotice {
+                toastView(icon: contextNotice.savedPhoto ? "checkmark.circle.fill" : "square.on.square",
+                          text: AppLocalization.string(contextNotice.savedPhoto ? "resource_saved_to_photos" : "context_background_opened"))
+                    .id(contextNotice.id)
+                    .accessibilityIdentifier(contextNotice.savedPhoto ? "browser.contextImage.saved" : "browser.backgroundTab.opened")
+                    .task {
+                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                        if self.contextNotice?.id == contextNotice.id {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { self.contextNotice = nil }
+                        }
+                    }
+            } else if showLinkCopiedToast {
                 toastView(
                     icon: "checkmark",
                     text: LanguageManager.shared.localizedString("link_copied"),
@@ -1210,7 +1260,7 @@ struct WebViewContainer: View {
                         }
                     )
                     .padding(.horizontal, 16)
-                    .padding(.bottom, bottomOverlayClearance)
+                    .padding(.bottom, confirmationClearance)
                 }
                 .id(request.id)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1243,7 +1293,7 @@ struct WebViewContainer: View {
                         }
                     )
                     .padding(.horizontal, 16)
-                    .padding(.bottom, bottomOverlayClearance)
+                    .padding(.bottom, confirmationClearance)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .zIndex(80)
@@ -1345,10 +1395,18 @@ struct WebViewContainer: View {
             including: canRevealFullscreenHandle ? .all : .subviews
         )
         .defersSystemGestures(on: canRevealFullscreenHandle && fullscreenHandleEdge == .top ? .top : [])
-        .onCompatibleChange(of: webViewModel.isScrollingUp) { _, scrollingUp in
+        .onCompatibleChange(of: webViewModel.isScrollingUp, initial: true) { previous, scrollingUp in
             if isActiveTab {
                 guard !voiceOverEnabled, !requiresExpandedToolbar else {
                     toolbarMinimized = false
+                    return
+                }
+                // Switching tabs rebuilds this view. A retained page won't report
+                // another upward scroll until its direction changes.
+                if previous == scrollingUp {
+                    if showsBottomToolbar && !toolbarInteractionLocked {
+                        toolbarMinimized = scrollingUp
+                    }
                     return
                 }
                 // A visible More menu or tool sheet owns the browser chrome.
@@ -1362,14 +1420,8 @@ struct WebViewContainer: View {
                 }
                 // Scrolling can compact browser controls, but full screen is an
                 // explicit user choice handled by the toolbar action.
-                if scrollingUp && !toolbarMinimized && !toolbarManuallyHidden {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        toolbarMinimized = true
-                    }
-                } else if !scrollingUp && toolbarMinimized && !toolbarManuallyHidden {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        toolbarMinimized = false
-                    }
+                if !toolbarManuallyHidden, toolbarMinimized != scrollingUp {
+                    toolbarMinimized = scrollingUp
                 }
             }
         }
@@ -1389,10 +1441,10 @@ struct WebViewContainer: View {
             updateFullscreenPresentation(isFullscreen: fullscreen)
         }
         .onCompatibleChange(of: tabManager?.showTabOverview) { _, shown in
-            if shown == true, tabManager?.tabOverviewSwipeSource == nil { toolbarPageDismissal.reset() }
-        }
-        .onCompatibleChange(of: tabManager?.tabOverviewSwipeSource) { previous, current in
-            if previous != nil, current == nil { toolbarPageDismissal.reset() }
+            guard shown == true else { return }
+            if toolbarPageDismissal.presentation.distance > 0 {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { toolbarPageDismissal.reset() }
+            }
         }
         .onCompatibleChange(of: addressUp) { _, _ in
             toolbarPageDismissal.reset()
@@ -1490,6 +1542,11 @@ struct WebViewContainer: View {
                 }
                 HapticsManager.medium()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .backgroundTabOpened)) { notice in
+            guard isActiveTab, notice.object as? WebViewModel === webViewModel else { return }
+            HapticsManager.success()
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { contextNotice = ContextNotice(savedPhoto: false) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .linkCopied)) { _ in
             guard isActiveTab else { return }
@@ -1759,14 +1816,13 @@ struct WebViewContainer: View {
             )
         )
         .statusNotice($archiveNotice)
-        .statusNotice($contextImageSaveNotice, identifier: "browser.contextImage.saved")
         .onReceive(NotificationCenter.default.publisher(for: .webContextImageSaveCompleted)) { notification in
             guard isActiveTab, notification.object as AnyObject? === webViewModel else { return }
             if let error = notification.userInfo?["error"] as? String {
-                contextImageSaveNotice = nil
+                contextNotice = nil
                 contextImageSaveError = error
             } else {
-                contextImageSaveNotice = AppLocalization.string("resource_saved_to_photos")
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { contextNotice = ContextNotice(savedPhoto: true) }
             }
         }
         .alert(AppLocalization.string("save_failed"),
@@ -1817,7 +1873,8 @@ struct WebViewContainer: View {
             } else { return }
             HapticsManager.medium()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .openSouloWebURL)) { notification in
+        .onReceive(NotificationCenter.default.publisher(for: .openSouloWebURL)
+            .merge(with: NotificationCenter.default.publisher(for: WebVideoHistorySourceRequest.revealPage))) { notification in
             guard isActiveTab, (notification.userInfo?["owner"] as? SearchViewModel) === searchVM else { return }
             libraryDestination = nil
             showResourceInspector = false
@@ -1826,7 +1883,7 @@ struct WebViewContainer: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .browserExtensionsChanged)) { notification in
             guard tabManager == nil else { return }
-            webViewModel.invalidateExtensionRuntime(deferred: notification.defersExtensionPageRefresh)
+            webViewModel.invalidateExtensionRuntime(notification.extensionRuntimeRefresh)
             if isActiveTab { webViewModel.refreshExtensionRuntimeIfNeeded() }
         }
     }
@@ -2018,10 +2075,14 @@ struct WebViewContainer: View {
         return UIDevice.current.userInterfaceIdiom == .pad
     }
 
+    private var usesNativePageViewport: Bool {
+        // A centered tablet toolbar only obscures part of the width.
+        guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        return usesWebPageOverlayToolbar
+    }
+
     private var requiredPageBottomInset: CGFloat {
-        // Move intersecting page controls without asking WebKit to reserve a
-        // solid background extension under the browser's glass toolbar.
-        if usesWebPageOverlayToolbar { return 0 }
+        if usesWebPageOverlayToolbar && !usesNativePageViewport { return 0 }
         return BrowserChromeLayout.pageViewportBottomInset(
             isActiveTab: isActiveTab,
             isVideoPage: webViewModel.hasBottomVideoControls,
@@ -2047,20 +2108,10 @@ struct WebViewContainer: View {
         max(0, requiredPageBottomInset - pageViewportBottomInset)
     }
 
-    private var pageEndScrollInset: CGFloat {
+    private var tracksPageEnd: Bool {
         guard showsBottomToolbar, !webViewModel.hasBottomVideoControls,
-              let scheme = webViewModel.currentURL?.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" else { return 0 }
-        return max(0, pageBottomClearance - pageViewportBottomInset) + BrowserChromeLayout.pageEndSpacing
-    }
-
-    private var videoBottomChromeBackdrop: some View {
-        Rectangle()
-            .fill(Color.black)
-            .frame(maxWidth: .infinity)
-            .frame(height: pageViewportBottomInset)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+              let scheme = webViewModel.currentURL?.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
     }
 
     private var windowSafeAreaInsets: UIEdgeInsets {
@@ -2073,6 +2124,17 @@ struct WebViewContainer: View {
         searchVM.isIncognito ? Color.teal.opacity(0.14) : nil
     }
 
+    private var pinnedFooterBackground: WebPageEdgeColor? {
+        guard showsBottomToolbar, usesWebPageOverlayToolbar,
+              let footer = webViewModel.pinnedFooter else { return nil }
+        if BrowserInitialPreferences.extendsPageBackground() {
+            if let color = footer.color { return color }
+            if let palette = webViewModel.pageEdgePalette { return WebPageEdgePalette.dominant(palette.bottom) }
+        }
+        let value = appColorScheme == .dark ? 0.0 : 1.0
+        return WebPageEdgeColor(red: value, green: value, blue: value)
+    }
+
     private var isUsingCompactToolbar: Bool {
         toolbarMinimized && !requiresExpandedToolbar
     }
@@ -2082,50 +2144,22 @@ struct WebViewContainer: View {
         let progress = toolbarTabTransition?.itemProgress ?? 0
         let scale = toolbarConfiguration.size
         return VStack(spacing: 0) {
-            Group {
-                if isUsingCompactToolbar {
-                    configuredBrowserToolbar(onExpandCompactToolbar: {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                            toolbarMinimized = false
-                        }
-                    })
-                        .overlay(alignment: .topTrailing) {
-                            if showsDownloadStatus {
-                                browserDownloadStatus(badgePlacement: .init(
-                                    capsuleHeight: BrowserChromeLayout.compactPillHeight * scale,
-                                    hitHeight: BrowserChromeLayout.toolbarHitHeight(scale: scale)
-                                ))
-                            }
-                        }
-                        .anchorPreference(key: BrowserToolbarAddressBounds.self, value: .bounds) { $0 }
-                        .modifier(BrowserToolbarAddressMotion(
-                            swipe: addressSwipe, tint: toolbarGlassTint, isIncognito: searchVM.isIncognito,
-                            label: BrowserToolbarAddressLabel(url: webViewModel.currentURL, keyword: nil,
-                                fallback: LanguageManager.shared.localizedString("tab_new_tab")),
-                            scale: scale, compact: true
-                        ))
-                        .padding(.horizontal, 16)
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.6).combined(with: .opacity),
-                            removal: .scale(scale: 0.8).combined(with: .opacity)
-                        ))
-                } else {
-                    configuredBrowserToolbar(addressSwipe: addressSwipe, itemProgress: progress)
-                    .frame(maxWidth: 720)
-                    .padding(.horizontal, 4)
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .bottom).combined(with: .opacity),
-                        removal: .scale(scale: 0.8).combined(with: .opacity)
-                    ))
-                }
-            }
-            .frame(minHeight: BrowserChromeLayout.controlHeight * scale)
+            // The address capsule and swipe recognizer stay mounted while
+            // the side buttons appear or disappear around the same center.
+            configuredBrowserToolbar(
+                addressSwipe: addressSwipe, itemProgress: progress,
+                onExpandCompactToolbar: isUsingCompactToolbar ? { toolbarMinimized = false } : nil
+            )
+            .frame(maxWidth: 720, minHeight: BrowserChromeLayout.toolbarHitHeight(scale: scale))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isUsingCompactToolbar)
+            .padding(.horizontal, 4)
             .backgroundPreferenceValue(BrowserToolbarAddressBounds.self) { address in
                 if !voiceOverEnabled, let onToolbarTabSwipe, tabManager != nil,
                    tabManager?.showTabOverview != true, !showAddressEditor {
                     GeometryReader { proxy in
                         BrowserToolbarSwipe(
                             onSwipe: onToolbarTabSwipe,
+                            underlyingPage: isUsingCompactToolbar ? webViewModel.webView : nil,
                             addressFrame: address.map { proxy[$0] },
                             onDismissSwipe: canHandleAddressBarSwipe ? handleAddressBarSwipe : nil
                         )
@@ -2161,11 +2195,7 @@ struct WebViewContainer: View {
                 dismissal.gaveFeedback = true
             }
             guard !reduceMotion else { return }
-            if addressUpAction == .tabs {
-                if dismissal.overviewPageFrame == nil, let web = webViewModel.webView, let window = web.window {
-                    dismissal.overviewPageFrame = web.convert(web.bounds, to: window)
-                }
-            } else if dismissal.preview == nil {
+            if addressUpAction != .tabs, dismissal.preview == nil {
                 let current = tabManager.activeTabIndex
                 let next = tabManager.tabs.indices.contains(current + 1) ? current + 1 : current - 1
                 if tabManager.tabs.indices.contains(next) {
@@ -2177,13 +2207,7 @@ struct WebViewContainer: View {
         case .ended(let distance, let projected):
             let commits = distance >= threshold || (distance >= 46 && projected >= threshold * 1.25)
             if commits, addressUpAction == .tabs {
-                let source = dismissal.overviewPageFrame.flatMap { page -> TabOverviewSwipeSource? in
-                    guard page.width > 1, page.height > 1, dismissal.presentation.distance > 0 else { return nil }
-                    return TabOverviewSwipeSource(tabID: tabID, frame: dismissal.presentation.frame(in: page),
-                        cornerRadius: dismissal.presentation.cornerRadius * dismissal.presentation.scale)
-                }
-                if source == nil { dismissal.reset() }
-                tabManager.presentTabOverview(from: source)
+                tabManager.showTabOverview = true
             } else {
                 settleToolbarDismissal(closing: commits, tabID: tabID, manager: tabManager)
             }
@@ -3569,15 +3593,17 @@ final class WebPageShareActivityItem: NSObject, UIActivityItemSource, SFAddToHom
 /// A preview must never participate in sizing the live page or its toolbar.
 struct RestoringPageSnapshot: View {
     let image: UIImage
+    var topInset: CGFloat = 0
 
     var body: some View {
         GeometryReader { geometry in
+            let rect = TabPreviewLayout.pageRect(snapshot: image.size, viewport: geometry.size, topInset: topInset)
             Image(uiImage: image)
                 .resizable()
-                .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
         }
+        .clipped()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

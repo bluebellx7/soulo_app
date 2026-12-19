@@ -1,1 +1,1 @@
-privatliv,faner,videodownload,annonceblokering,brugerscript,udvidelser,torrent,magnet,MKV
+privatliv,faner,videodownload,annonceblokering,brugerscript,udvidelser,torrent,magnet,MKV,GIF,MP3

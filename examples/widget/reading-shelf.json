@@ -3,6 +3,11 @@
   "title": "随身书架",
   "subtitle": "从收藏续读未完的篇章",
   "palette": "forest",
+  "colors": {
+    "background": "#154D45",
+    "text": "#FFF8E4",
+    "accent": "#FAD795"
+  },
   "destination": "bookmarks",
   "symbol": "book.closed.fill",
   "shortcuts": [

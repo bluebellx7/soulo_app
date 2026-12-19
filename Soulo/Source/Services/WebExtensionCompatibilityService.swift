@@ -173,24 +173,43 @@ enum WebExtensionPackagePreparer {
         ])
         _ = try WebExtensionTYTYAdapter.prepare(in: resourceDirectory, manifest: &manifest)
         var needsUTF8EventPage = false
+        var adaptedTampermonkey = false
         if let background = manifest["background"] as? [String: Any],
            let worker = background["service_worker"] as? String,
            (background["type"] as? String)?.lowercased() != "module" {
             let original = try originalWorkerURL(worker, isModule: false, in: resourceDirectory)
             try repairImageyePopupSelection(worker: original, manifest: manifest)
-            if let scripts = verifiedEventPageScripts(in: resourceDirectory, worker: original, manifest: manifest)
+            if #available(iOS 27, *), WebExtensionAdGuardAdapter.canHostAsPage(
+                in: resourceDirectory, worker: original, manifest: manifest
+            ) {
+                // These bundled workers exceed the classic retry parser's size
+                // limit. Keep the publisher's script and the normal permission gate.
+                manifest["background"] = ["scripts": [WebExtensionAdGuardAdapter.entry], "persistent": false]
+            } else if let scripts = verifiedEventPageScripts(in: resourceDirectory, worker: original, manifest: manifest)
                 ?? WebExtensionQuickSnipAdapter.eventPageScripts(worker: original, manifest: manifest) {
                 if scripts.last == "abp-background.js" { try prepareAdBlockBackground(in: original) }
                 let isAdblockPlus = manifest["version"] as? String == "4.54.0" && scripts == ["polyfill.js", "background.js"]
                 if isAdblockPlus { try prepareAdblockPlusBackground(in: original) }
+                let isCatCatch = scripts.last == "js/background.js" && manifest["name"] as? String == "__MSG_catCatch__"
+                if isCatCatch, var commands = manifest["commands"] as? [String: Any],
+                   (commands["_execute_action"] as? [String: Any])?.isEmpty == true {
+                    // The empty Chrome shortcut has no binding. Keep the action and all named shortcuts.
+                    commands.removeValue(forKey: "_execute_action")
+                    manifest["commands"] = commands
+                }
                 manifest["background"] = ["scripts": scripts, "persistent": false]
                 // Declare the publisher's UTF-8 encoding in the event page.
                 // https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-charset
                 needsUTF8EventPage = scripts.last == "dist/js/background-script.js"
-                    || scripts.last == "src/service_worker.js" || scripts.last == "abp-background.js" || isAdblockPlus
-            } else if try !WebExtensionTampermonkeyAdapter.prepare(worker: original, root: resourceDirectory,
-                                                                 manifest: &manifest, allowsUserScripts: allowsUserScripts) {
-                try await installClassicBackground(in: resourceDirectory, worker: original, manifest: &manifest)
+                    || scripts.last == "src/service_worker.js" || scripts.last == "abp-background.js"
+                    || scripts.last == "backgrounds/delivery.bundle.js" || isAdblockPlus || isCatCatch
+            } else {
+                adaptedTampermonkey = try WebExtensionTampermonkeyAdapter.prepare(
+                    worker: original, root: resourceDirectory, manifest: &manifest, allowsUserScripts: allowsUserScripts
+                )
+                if !adaptedTampermonkey {
+                    try await installClassicBackground(in: resourceDirectory, worker: original, manifest: &manifest)
+                }
             }
         } else if let background = manifest["background"] as? [String: Any],
                   (background["scripts"] as? [String])?.last == "background.js",
@@ -207,7 +226,13 @@ enum WebExtensionPackagePreparer {
         } else if (manifest["background"] as? [String: Any])?["scripts"] as? [String] == [bitwardenEventPageScript] {
             needsUTF8EventPage = true
         }
-        try WebExtensionScriptCatAdapter.prepare(in: resourceDirectory, manifest: manifest)
+        try WebExtensionScriptCatAdapter.prepare(in: resourceDirectory, manifest: &manifest)
+        try prepareCatCatchHeartbeat(in: resourceDirectory, manifest: manifest)
+        if #available(iOS 27, *) {
+            try prepareNextAITranslatorPorts(in: resourceDirectory, manifest: manifest)
+            try prepareImmersiveTranslateMenus(in: resourceDirectory, manifest: manifest)
+            try prepareUBOLiteFrameStyles(in: resourceDirectory, manifest: manifest)
+        }
         try prepareKeepaCookieChanges(in: resourceDirectory, manifest: manifest)
         try prepareGrammarly(in: resourceDirectory, manifest: manifest)
         try prepareBitwardenPopup(in: resourceDirectory, manifest: manifest)
@@ -259,17 +284,16 @@ enum WebExtensionPackagePreparer {
 
         let compatibilityFilename = "__soulo_webextension_compatibility.js"
         let compatibilityURL = resourceDirectory.appendingPathComponent(compatibilityFilename)
-        try Data((nativeBindings + compatibilityBridgeJavaScript + WebExtensionFastStreamSourceAdapter.source(in: resourceDirectory)).utf8).write(to: compatibilityURL, options: .atomic)
+        // Extensions probe the synchronous API surface before subscribing. A
+        // declared optional permission alone does not grant the native channel.
+        let bridge = !allowsUserScripts && hasOptionalUserScripts(in: manifest)
+            ? bridgeWithoutUserScripts : compatibilityBridgeJavaScript
+        try Data((nativeBindings + bridge + WebExtensionFastStreamSourceAdapter.source(in: resourceDirectory)).utf8).write(to: compatibilityURL, options: .atomic)
 
         if var background = manifest["background"] as? [String: Any] {
             if let serviceWorker = background["service_worker"] as? String {
                 let isModule = (background["type"] as? String)?.lowercased() == "module"
                 let workerURL = try originalWorkerURL(serviceWorker, isModule: isModule, in: resourceDirectory)
-                var adaptedTampermonkey = false
-                if !isModule {
-                    adaptedTampermonkey = try WebExtensionTampermonkeyAdapter.prepare(worker: workerURL, root: resourceDirectory,
-                        manifest: &manifest, allowsUserScripts: allowsUserScripts)
-                }
                 let root = resourceDirectory.resolvingSymlinksInPath().standardizedFileURL
                 let relativeDirectory = String(workerURL.deletingLastPathComponent().path.dropFirst(root.path.count))
                     .split(separator: "/").map(String.init)
@@ -361,6 +385,8 @@ enum WebExtensionPackagePreparer {
             manifest["background"] = ["scripts": [entry], "type": "module", "persistent": false]
         } else if let adapted = try prepareBitwardenEventPage(in: root, worker: original, entry: entry, manifest: manifest) {
             manifest["background"] = ["scripts": [adapted], "persistent": false]
+        } else if let adapted = try prepareVerifiedEventPageRetry(in: root, worker: original, entry: entry, manifest: manifest) {
+            manifest["background"] = ["scripts": [adapted], "persistent": false]
         } else {
             let source = try String(contentsOf: original, encoding: .utf8)
             guard source.utf8.count <= 8_000_000 else { return nil }
@@ -376,6 +402,37 @@ enum WebExtensionPackagePreparer {
         try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
             .write(to: manifestURL, options: .atomic)
         return backup
+    }
+
+    // Only reached after native worker startup failed. Do not relax the generic
+    // parser's rejection of worker globals for unknown programs.
+    private static func prepareVerifiedEventPageRetry(in root: URL, worker: URL, entry: String,
+                                                       manifest: [String: Any]) throws -> String? {
+        guard manifest["manifest_version"] as? Int == 3 else { return nil }
+        switch (entry, manifest["version"] as? String) {
+        case ("main_compiled.js", "2.0.18"):
+            // Google Translate only uses Clients to look for its own offscreen
+            // document. Query the same permission-checked host from the event page.
+            guard (manifest["permissions"] as? [String])?.contains("offscreen") == true,
+                  let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
+                  SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()
+                    == "96eac93a0f13be20a8325a1fd13b1874667e82f7344608581947a5230b1aaf48",
+                  let start = bytes.range(of: Data("function hasDocument(){".utf8)),
+                  let end = bytes.range(of: Data("function setupOffscreenDocument(".utf8),
+                                        in: start.upperBound..<bytes.endIndex) else { return nil }
+            let name = "__soulo_translate_background.js"
+            try writePatchedScript(bytes, replacing: start.lowerBound..<end.lowerBound,
+                                   with: "function hasDocument(){return chrome.offscreen.hasDocument()}\n",
+                                   to: root.appendingPathComponent(name))
+            return name
+        case ("background/index.js", "4.9.135"):
+            // Dark Reader's local variable named caches is not the Worker CacheStorage API.
+            guard let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
+                  SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()
+                    == "0d6d19b154983aca65dc19c6412ce995391595e070ab943a0d0acc8c3f5d97c8" else { return nil }
+            return entry
+        default: return nil
+        }
     }
 
     private static func prepareBitwardenEventPage(in root: URL, worker: URL, entry: String,
@@ -440,16 +497,21 @@ enum WebExtensionPackagePreparer {
 
     private static let bitwardenEventPageScript = "__soulo_bitwarden_background.js"
 
-    private static let onePasswordWorkerHash = "9e47f906215f6bede6c1b90f50ae314d5c3eb1912726e104b3da8eaa3ee0898a"
-    private static let onePasswordSetupWorkerHash = "61db4fc02ab5d415dc6127b054ff4cf81d24da9d1f1697f524ef31e85c7a8f8b"
+    // Accept the publisher worker and the prepared copy on subsequent loads.
+    private static let onePasswordWorkerHashes: [String: Set<String>] = [
+        "8.12.48.25": ["9e47f906215f6bede6c1b90f50ae314d5c3eb1912726e104b3da8eaa3ee0898a",
+                       "61db4fc02ab5d415dc6127b054ff4cf81d24da9d1f1697f524ef31e85c7a8f8b"],
+        "8.12.50.20": ["d5e17d26b69234404f52948072a362b50f320956cf3a056cf0112f5781ab07a9",
+                       "8a694a4dd7083a54dfe5f52337df0f9639b9b8458e042023e572a9170875d6ed"]
+    ]
 
     private static func prefersOnePasswordWorker(_ worker: URL, manifest: [String: Any]) -> Bool {
-        guard manifest["version"] as? String == "8.12.48.25",
+        guard let version = manifest["version"] as? String, let hashes = onePasswordWorkerHashes[version],
               worker.lastPathComponent == "background.js",
               (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup/index.html",
               let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe) else { return false }
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        return digest == onePasswordWorkerHash || digest == onePasswordSetupWorkerHash
+        return hashes.contains(digest)
     }
 
     private static func prepareOnePasswordSetup(in root: URL, manifest: [String: Any]) throws {
@@ -482,10 +544,13 @@ enum WebExtensionPackagePreparer {
         if let action = backgroundSource.range(of: "async function e2(A){return Ql()?") {
             let source = backgroundSource.replacingCharacters(in: action, with: #"async function e2(A){if(A===""&&location.protocol==="webkit-extension:"&&!G.hasAccountHandlers&&!c$())A="/__soulo_onepassword_setup.html";return Ql()?"#)
             try Data(source.utf8).write(to: background, options: .atomic)
+        } else if let action = backgroundSource.range(of: "async function bq(A){return dc()?") {
+            let source = backgroundSource.replacingCharacters(in: action, with: #"async function bq(A){if(A===""&&location.protocol==="webkit-extension:"&&!w.hasAccountHandlers&&!Se())A="/__soulo_onepassword_setup.html";return dc()?"#)
+            try Data(source.utf8).write(to: background, options: .atomic)
         }
     }
 
-    private static let nativeBindingsFilename = "__soulo_webextension_native_bindings.js"
+    static let nativeBindingsFilename = "__soulo_webextension_native_bindings.js"
     private static let localExtensionRulesetID = "__soulo_local_extension_resources"
 
     static func requestedPermissions(in manifest: [String: Any]) -> [String] {
@@ -500,6 +565,11 @@ enum WebExtensionPackagePreparer {
 
     static func managedOptionalPermissions(in manifest: [String: Any]) -> [String] {
         (manifest["optional_permissions"] as? [String] ?? []).filter { managedPermissionNames.contains($0) }
+    }
+
+    static func hasOptionalUserScripts(in manifest: [String: Any]) -> Bool {
+        managedOptionalPermissions(in: manifest).contains("userScripts")
+            && (manifest["permissions"] as? [String])?.contains("userScripts") != true
     }
 
     /// iOS 18 rejects required webRequest during manifest validation, but
@@ -550,6 +620,8 @@ enum WebExtensionPackagePreparer {
             .write(to: root.appendingPathComponent(filename), options: .atomic)
     }
 
+    private static let utf8BackgroundFilename = "__soulo_utf8_background.html"
+
     private static func prepareUTF8BackgroundPage(in root: URL, manifest: inout [String: Any], force: Bool = false) throws {
         guard var background = manifest["background"] as? [String: Any],
               background["page"] == nil, force || background["service_worker"] != nil,
@@ -564,7 +636,7 @@ enum WebExtensionPackagePreparer {
                 .replacingOccurrences(of: "&", with: "&amp;")
             return "<script src=\"\(path)\"></script>"
         }.joined(separator: "\n")
-        let page = "__soulo_utf8_background.html"
+        let page = utf8BackgroundFilename
         try Data(("<!doctype html><meta charset=\"utf-8\">\n" + html).utf8)
             .write(to: root.appendingPathComponent(page), options: .atomic)
         background.removeValue(forKey: "scripts")
@@ -572,7 +644,7 @@ enum WebExtensionPackagePreparer {
         background["page"] = page
         manifest["background"] = background
     }
-    private static let idleCallbacksFilename = "__soulo_content_idle_callbacks.js"
+    static let idleCallbacksFilename = "__soulo_content_idle_callbacks.js"
     private static let idleCallbacks = #"""
     (()=>{
       if(typeof globalThis.requestIdleCallback==='function')return;
@@ -608,11 +680,32 @@ enum WebExtensionPackagePreparer {
         try updated.write(to: worker, options: .atomic)
     }
 
+    private static let immersiveTranslateWorkerHash = "b5110ffed8adcf4fdb437c62558577b26d4ecd3110861d964c631473e0e91f8d"
+
     private static func verifiedEventPageScripts(in root: URL, worker: URL, manifest: [String: Any]) -> [String]? {
         guard let permissions = manifest["permissions"] as? [String] else { return nil }
         let scripts: [String]
         let expectedHash: String
+        var loader: String?
         switch manifest["version"] as? String {
+        case "1.36.5" where manifest["name"] as? String == "__MSG_brandName__":
+            guard #available(iOS 27, *), manifest["manifest_version"] as? Int == 3 else { return nil }
+            scripts = ["background.js"]
+            expectedHash = immersiveTranslateWorkerHash
+        case "7.18.69" where manifest["name"] as? String == "__MSG_appName__" && manifest["short_name"] as? String == "Liner":
+            // This loader only imports scripts. Its first, optional import is
+            // absent in the store package. Leave custom distributions alone.
+            guard !FileManager.default.fileExists(atPath: root.appendingPathComponent("backgrounds/secrets.js").path) else { return nil }
+            loader = "backgrounds.js"
+            scripts = ["constant", "migration", "utils", "adRelayBudget", "nanoAvailabilityProbe",
+                       "endpoints", "quickAnswer", "youtubeSummary", "chatApis", "amplitude",
+                       "messageHandlerSync", "handler", "helper", "delivery.bundle"].map { "backgrounds/" + $0 + ".js" }
+            expectedHash = "b14736e16a61e5b7301d5c465b60fe617c0b472b8c32d123ef72e2c998f0402c"
+        case "2.7.4" where manifest["name"] as? String == "__MSG_catCatch__":
+            // The publisher supports an event page: init.js defines G, so the
+            // worker-only importScripts branch is skipped. Load the same dependencies in order.
+            scripts = ["js/polyfill.js", "js/function.js", "js/templates.js", "js/init.js", "js/background.js"]
+            expectedHash = "20b0810a110e2781d7385651debdf97b2a4da94fd368e59bfcca44b1980ccc7f"
         case "6.56.0" where permissions.contains("declarativeNetRequestWithHostAccess"):
             // AdBlock loads these classic dependencies before its bundled
             // background. The guarded importScripts block skips them in an
@@ -640,16 +733,17 @@ enum WebExtensionPackagePreparer {
             // Its four webpack chunks are loaded in publisher order.
             scripts = ["8161.js", "7633.js", "3252.js", "5610.js", "background-script.js"].map { "dist/js/" + $0 }
             expectedHash = "f4657695de0d2c5ea2662980036d3047397684a3f41aabe48955f3ae426e70be"
-        case "1.5.2" where permissions.contains("userScripts") && permissions.contains("offscreen"):
-            // The Edge build's bundled entry can initialize from an event page
-            // when WebKit cannot start its worker registration.
+        case "1.5.2" where manifest["name"] as? String == "__MSG_scriptcat__"
+                || (permissions.contains("userScripts") && permissions.contains("offscreen")):
+            // The same verified script ships as a worker and as a Firefox
+            // event script. Both need explicit UTF-8 when hosted in a page.
             // https://microsoftedge.microsoft.com/addons/detail/scriptcat/liilgpjgabokdklappibcjfablkpcekh
             scripts = ["src/service_worker.js"]
             expectedHash = WebExtensionScriptCatAdapter.workerHash
         default:
             return nil
         }
-        guard let entry = scripts.last, worker.path == root.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent(entry).path,
+        guard let entry = loader ?? scripts.last, worker.path == root.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent(entry).path,
               let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
               SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == expectedHash else { return nil }
         return scripts
@@ -681,6 +775,103 @@ enum WebExtensionPackagePreparer {
         let source = try String(contentsOf: worker, encoding: .utf8)
         let updated = source.replacingOccurrences(of: ".getAvailableStaticRuleCount()", with: ".getAvailableStaticRuleCount?.()")
         if updated != source { try Data(updated.utf8).write(to: worker, options: .atomic) }
+    }
+
+    private static func prepareNextAITranslatorPorts(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["name"] as? String == "NextAI Translator", manifest["version"] as? String == "0.6.55",
+              manifest["manifest_version"] as? Int == 3 else { return }
+        // The two release bundles have the same fetch listener. Only wrap the
+        // reply channel for this listener, leaving other ports and requests alone.
+        for (path, digest) in [
+            ("assets/background-5743bd1b.js", "e071b17064aad89a91632a955b520d9bc2b9c64fea87e12d1df18f2885dfccaa"),
+            ("assets/src/browser-extension/background/index-f24d73ed.js", "e8d9dc7a263b602475c1ad202535cb57fb45f46e470cbc56527ae8b42b089f70")
+        ] {
+            guard let file = try? resourceURL(path, in: root),
+                  let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+                  SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == digest,
+                  let range = data.range(of: Data(#"case"open":S(e,r,a);break"#.utf8)) else { continue }
+            let replacement = #"case"open":S((\#(nextAIFetchPort))(e,s),r,a);break"#
+            try writePatchedScript(data, replacing: range, with: replacement, to: file)
+        }
+    }
+
+    // A popup can close between a stream read and its reply. WebKit can
+    // reject the send before onDisconnect is delivered to the background.
+    static let nextAIFetchPort = #"""
+    (port,controller)=>{
+      let closed=false;
+      function lost(){
+        if(closed)return;
+        closed=true;
+        controller.abort();
+      }
+      port.onDisconnect.addListener(lost);
+      return {
+        postMessage(message){
+          if(closed)return;
+          try{port.postMessage(message);}
+          catch(error){
+            if(!/\bport is disconnected\b/i.test(String(error?.message)))throw error;
+            lost();
+          }
+        },
+        disconnect(){
+          if(closed)return;
+          closed=true;
+          port.onDisconnect.removeListener(lost);
+          port.disconnect();
+        }
+      };
+    }
+    """#
+
+    private static func prepareImmersiveTranslateMenus(in root: URL, manifest: [String: Any]) throws {
+        // WebKit rejects the entire MV3 menu if it includes a legacy action
+        // context. Use the bundle's existing MV3 path, including on upgrade.
+        guard manifest["name"] as? String == "__MSG_brandName__", manifest["version"] as? String == "1.36.5",
+              manifest["manifest_version"] as? Int == 3,
+              let scripts = (manifest["background"] as? [String: Any])?["scripts"] as? [String],
+              scripts.last == "background.js",
+              let url = try? resourceURL("background.js", in: root),
+              let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
+              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == immersiveTranslateWorkerHash,
+              let range = bytes.range(of: Data(#"K5=_ce()?["action"]:["browser_action","page_action"]"#.utf8)) else { return }
+        // The implicit background page relies on the file's UTF-8 BOM.
+        try writePatchedScript(bytes, replacing: range, with: #"K5=["action"]"#, to: url)
+    }
+
+    private static func prepareUBOLiteFrameStyles(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["name"] as? String == "uBO Lite", manifest["short_name"] as? String == "uBO Lite",
+              manifest["version"] as? String == "2026.1214.1444",
+              let helper = try? resourceURL("js/scripting/css-procedural-api.js", in: root),
+              FileManager.default.isReadableFile(atPath: helper.path) else { return }
+        // WKWebExtension uses webkit-extension: here. insertCSS targeting only
+        // an iframe can change the main document instead. Select the publisher's
+        // WebKit guards and preload path without changing strict blocking.
+        for (path, hash) in [
+            ("js/background.js", "dc9c75957758ef954676a4b6b8124b0fa5aa6c686e6f9837eb9e9a8d621b838e"),
+            ("js/scripting-manager.js", "970356f9b7fd59b3dd6be4b263dbd260f155f83bc2aa67631c466c63db0c6909")
+        ] {
+            guard let url = try? resourceURL(path, in: root), let bytes = try? Data(contentsOf: url),
+                  SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == hash,
+                  let source = String(data: bytes, encoding: .utf8) else { continue }
+            let updated = source.replacingOccurrences(of: "webextFlavor === 'safari'",
+                with: "(webextFlavor === 'safari' || globalThis.location.protocol === 'webkit-extension:')")
+            try Data(updated.utf8).write(to: url, options: .atomic)
+        }
+    }
+
+    private static func prepareCatCatchHeartbeat(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["name"] as? String == "__MSG_catCatch__", manifest["version"] as? String == "2.7.4",
+              let file = try? resourceURL("js/content-script.js", in: root),
+              let data = try? Data(contentsOf: file),
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == "0977c5564b5a40eedc617b891a59253f7b24e4a0c0773e4028537ef5c0d03ff3",
+              let source = String(data: data, encoding: .utf8),
+              let retry = source.range(of: "Port.onDisconnect.addListener(connect);") else { return }
+        // On enable, a page can connect before the background has registered
+        // its listener. An immediate reconnect then spins in every live frame.
+        let updated = source.replacingCharacters(in: retry, with: "Port.onDisconnect.addListener(() => setTimeout(connect, 250));")
+        try Data(updated.utf8).write(to: file, options: .atomic)
     }
 
     private static func prepareKeepaCookieChanges(in root: URL, manifest: [String: Any]) throws {
@@ -1564,9 +1755,15 @@ enum WebExtensionPackagePreparer {
         try Data("globalThis.__souloFrameDocumentRequested=true;globalThis.__souloInstallExtensionFrameDocument?.();".utf8)
             .write(to: root.appendingPathComponent(ExtensionFrameMessagingScript.documentFilename), options: .atomic)
         let declaresDebugger = (manifest["permissions"] as? [String])?.contains("debugger") == true
-        let backgroundBootstrap = "globalThis.__souloInstallExtensionFrameBackground?.();globalThis.__souloInstallCrossExtensionRelay?.();"
+        var backgroundBootstrap = "globalThis.__souloInstallExtensionFrameBackground?.();globalThis.__souloInstallCrossExtensionRelay?.();"
             + (declaresDebugger ? unavailableDebuggerBackground : "")
             + (try WebExtensionQuickSnipAdapter.prepare(in: root, manifest: manifest))
+        if #available(iOS 27, *), WebExtensionAdGuardAdapter.matches(manifest) {
+            if let file = try? resourceURL(WebExtensionAdGuardAdapter.entry, in: root) {
+                try WebExtensionAdGuardAdapter.prepareOptionalFlush(in: file)
+            }
+            backgroundBootstrap += WebExtensionAdGuardAdapter.script
+        }
         try Data(backgroundBootstrap.utf8)
             .write(to: root.appendingPathComponent(ExtensionFrameMessagingScript.backgroundFilename), options: .atomic)
         try Data(#"""
@@ -1583,8 +1780,19 @@ enum WebExtensionPackagePreparer {
           delete globalThis.__souloMediaSourceScope;
         }return {__souloMediaSourceScope:1};})();
         """#.utf8).write(to: root.appendingPathComponent("__soulo_media_source_exit.js"), options: .atomic)
+        // A generated event page owns the background listener. On subsequent
+        // launches it must not also register as a tab frame and intercept fetch.
+        let backgroundPage = (manifest["background"] as? [String: Any])?["page"] as? String
         if let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) {
             for case let page as URL in files where ["html", "htm"].contains(page.pathExtension.lowercased()) {
+                if backgroundPage == utf8BackgroundFilename, page.lastPathComponent == utf8BackgroundFilename,
+                   page.standardizedFileURL == root.appendingPathComponent(utf8BackgroundFilename).standardizedFileURL {
+                    let tag = "<script src=\"/\(ExtensionFrameMessagingScript.documentFilename)\"></script>"
+                    if let html = try? String(contentsOf: page, encoding: .utf8), html.hasPrefix(tag + "<!doctype html>") {
+                        try Data(html.dropFirst(tag.count).utf8).write(to: page, options: .atomic)
+                    }
+                    continue
+                }
                 try injectCompatibilityScript(filename: ExtensionFrameMessagingScript.documentFilename, into: page)
                 try injectCompatibilityScript(filename: nativeBindingsFilename, into: page)
             }
@@ -1820,7 +2028,11 @@ enum WebExtensionPackagePreparer {
         return data.subdata(in: offset..<data.count)
     }
 
-    private static let compatibilityBridgeJavaScript = #"""
+    private static let compatibilityBridgeJavaScript = makeBridge(userScripts: WebExtensionUserScriptsScript.javaScript)
+    private static let bridgeWithoutUserScripts = makeBridge(userScripts: "")
+
+    private static func makeBridge(userScripts: String) -> String {
+        #"""
     (() => {
       'use strict';
       const root = globalThis;
@@ -2006,7 +2218,7 @@ enum WebExtensionPackagePreparer {
         if (root.browser && root.browser !== chrome) setIfMissing(root.browser, 'proxy', proxy);
       }
       \#(WebExtensionDownloadsScript.javaScript)
-      \#(WebExtensionUserScriptsScript.javaScript)
+      \#(userScripts)
       // WebKit can report install again when a context is re-created. All
       // publishers, including welcome-page listeners, share the native version
       // gate; the old adapter entry point uses this same event subscription.
@@ -2290,6 +2502,7 @@ enum WebExtensionPackagePreparer {
       try { chrome.runtime.sendMessage = compatibleSendMessage; } catch (_) {}
     })();
     """#
+    }
 }
 
 private enum SafeZIPExtractor {
@@ -2619,7 +2832,7 @@ private enum ExtensionFrameMessagingScript {
       function protocol(value){return value&&value[marker]===1;}
       function packet(kind,extra){return {[marker]:1,kind,...extra};}
       function isMediaHint(message,sender){
-        return ['mediaSourceChanged','checkObservedMediaAccess'].includes(message.kind)&&sender?.id===runtime.id&&/^https?:/.test(sender.url||'');
+        return ['mediaSourceChanged','checkObservedMediaAccess','coveredAudio','takeReloadAudio'].includes(message.kind)&&sender?.id===runtime.id&&/^https?:/.test(sender.url||'');
       }
       function request(message){return new Promise((resolve,reject)=>{
         try{send(message,value=>{const error=runtime.lastError;error?reject(new Error(error.message||String(error))):resolve(value);});}
@@ -5194,26 +5407,157 @@ private enum WebExtensionUserScriptParser {
     }
 }
 
-private enum WebExtensionScriptCatAdapter {
-    static let workerHash = "648bc2205430fa192ee24f9e599806e632d7d5011aab7f44a78dd08dd58c1e0d"
+// The source can be a read-only memory mapping. In-place replacements,
+// especially shrinking the file, can fault in Foundation's memmove.
+private func writePatchedScript(_ bytes: Data, replacing range: Range<Data.Index>, with text: String, to url: URL) throws {
+    var result = Data(capacity: bytes.count - range.count + text.utf8.count)
+    result.append(bytes[..<range.lowerBound])
+    result.append(contentsOf: text.utf8)
+    result.append(bytes[range.upperBound...])
+    try result.write(to: url, options: .atomic)
+}
 
-    static func prepare(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["version"] as? String == "1.5.2",
-              manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx" else { return }
+enum WebExtensionAdGuardAdapter {
+    static let entry = "pages/background.js"
+
+    static func matches(_ manifest: [String: Any]) -> Bool {
+        guard manifest["manifest_version"] as? Int == 3,
+              manifest["author"] as? String == "Adguard Software Ltd",
+              manifest["name"] as? String == "__MSG_name__",
+              manifest["short_name"] as? String == "__MSG_short_name__",
+              manifest["options_page"] as? String == "pages/options.html",
+              (manifest["action"] as? [String: Any])?["default_popup"] as? String == "pages/popup.html",
+              let version = manifest["version"] as? String,
+              version.range(of: #"^5\.(?:5\.4|6\.[23])\.[0-9]+\z"#, options: .regularExpression) != nil,
+              let rules = manifest["declarative_net_request"] as? [String: Any],
+              let resources = rules["rule_resources"] as? [[String: Any]] else { return false }
+        return resources.contains { $0["id"] as? String == "ruleset_2" }
+    }
+
+    static func canHostAsPage(in root: URL, worker: URL, manifest: [String: Any]) -> Bool {
+        guard matches(manifest),
+              worker.path == root.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent(entry).path,
+              let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
+              bytes.count <= 12_000_000,
+              bytes.starts(with: "(() => {\nvar __webpack_modules__ = ".utf8) else { return false }
+        return !["importScripts(", "skipWaiting(", "clients.claim(", "self.registration", "self.clients",
+                 "ServiceWorkerGlobalScope"].contains { bytes.range(of: Data($0.utf8)) != nil }
+    }
+
+    // Chrome's optional handler cache flush has no WebKit equivalent.
+    // Keep the native call and its error handling where it is implemented.
+    static func prepareOptionalFlush(in file: URL) throws {
+        let call = Data("await browser_polyfill.webRequest.handlerBehaviorChanged();".utf8)
+        guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe), bytes.count <= 12_000_000,
+              let range = bytes.range(of: call),
+              bytes.range(of: Data("static async flushMemoryCache()".utf8),
+                          in: max(0, range.lowerBound - 100)..<range.lowerBound) != nil else { return }
+        try writePatchedScript(bytes, replacing: range, with: "await browser_polyfill.webRequest.handlerBehaviorChanged?.();", to: file)
+    }
+
+    // WebKit does not expose per-ID static overrides on every release. In
+    // that case there are none to restore. Never acknowledge an actual edit.
+    static let script = #"""
+    ;(()=>{
+      for (const api of new Set([globalThis.browser, globalThis.chrome])) {
+        const dnr=api?.declarativeNetRequest;
+        if(!dnr)continue;
+        const install=(name,value)=>{
+          try{Object.defineProperty(dnr,name,{configurable:true,writable:true,value});}catch(_){}
+        };
+        if(!dnr.getDisabledRuleIds&&!dnr.updateStaticRules){
+          const ids=new Set(api.runtime.getManifest().declarative_net_request?.rule_resources?.map(r=>r.id));
+          const check=({rulesetId})=>{if(!ids.has(rulesetId))throw Error('Unknown static ruleset');};
+          install('getDisabledRuleIds',async options=>{check(options);return [];});
+          install('updateStaticRules',async options=>{
+            check(options);
+            if([options.enableRuleIds,options.disableRuleIds].some(v=>v!==undefined&&(!Array.isArray(v)||v.length)))
+              throw Error('This WebKit version cannot edit individual static rules');
+          });
+        }
+        const update=dnr.updateSessionRules;
+        if(typeof update!=='function'||update.__souloAdGuard)continue;
+        const unsupported=new Set(['object','csp_report','webtransport','webbundle']);
+        // A single unsupported resource or redirect expression rejects the
+        // entire batch. Never convert an empty type list into a wildcard.
+        async function compatible(options){
+          const addRules=[];
+          for(const rule of options.addRules){
+            const condition=rule?.condition,types=condition?.resourceTypes;
+            let next=rule;
+            if(Array.isArray(types)&&types.some(t=>unsupported.has(t))){
+              const remaining=types.filter(t=>!unsupported.has(t));
+              if(!remaining.length)continue;
+              next={...rule,condition:{...condition,resourceTypes:remaining}};
+            }
+            if(rule?.action?.type==='redirect' && condition?.regexFilter && typeof dnr.isRegexSupported==='function'){
+              const result=await dnr.isRegexSupported({regex:condition.regexFilter});
+              if(result?.isSupported===false)continue;
+            }
+            addRules.push(next);
+          }
+          // AdGuard also sends batches containing only unsupported targets.
+          // An empty addRules array still lets WebKit apply explicit removals.
+          return {...options,addRules};
+        }
+        let pending=Promise.resolve();
+        const wrapped=function(options){
+          if(arguments.length!==1||!options||typeof options!=='object'||Array.isArray(options))
+            return Reflect.apply(update,dnr,arguments);
+          // Removal-only updates must not overtake an asynchronous regex check.
+          const result=pending.then(async()=>Reflect.apply(update,dnr,[
+            Array.isArray(options.addRules)?await compatible(options):options
+          ]));
+          pending=result.catch(()=>{});
+          return result;
+        };
+        Object.defineProperty(wrapped,'__souloAdGuard',{value:true});
+        install('updateSessionRules',wrapped);
+      }
+    })();
+    """#
+}
+
+enum WebExtensionScriptCatAdapter {
+    static let workerHash = "648bc2205430fa192ee24f9e599806e632d7d5011aab7f44a78dd08dd58c1e0d"
+    private static let previousEdgeHash = "a5307e8b3e60f8481f51e652f9ff8fd2da02218454c6d5931c26fec15e16fbcc"
+
+    // WebKit rejects this entire batch synchronously on the first expression
+    // (rule 1100). Keep the manager running without broadening redirects or
+    // applying only half of an allow/redirect pair.
+    static let installRules = #"""
+    async (api,options)=>{
+      if(typeof api.isRegexSupported==='function'){
+        const regex=options.addRules[0].condition.regexFilter;
+        if((await api.isRegexSupported({regex}))?.isSupported===false){
+          console.warn('ScriptCat install redirects unavailable: unsupported URL expression');
+          return;
+        }
+      }
+      await api.updateSessionRules(options);
+    }
+    """#
+
+    static func prepare(in root: URL, manifest: inout [String: Any]) throws {
+        guard manifest["version"] as? String == "1.5.2", manifest["manifest_version"] as? Int == 3,
+              manifest["name"] as? String == "__MSG_scriptcat__"
+                || manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx" else { return }
         let worker = root.appendingPathComponent("src/service_worker.js")
-        guard let data = try? Data(contentsOf: worker, options: .mappedIfSafe),
-              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == workerHash,
+        guard let data = try? Data(contentsOf: worker, options: .mappedIfSafe) else { return }
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard hash == workerHash || hash == previousEdgeHash,
               let source = String(data: data, encoding: .utf8) else { return }
 
-        // Rule validation can throw synchronously before ScriptCat registers
-        // its manager commands. Keep the publisher's rule options intact and
-        // report failures through its existing error logging path.
-        // https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#method-updateSessionRules
-        // https://microsoftedge.microsoft.com/addons/detail/scriptcat/liilgpjgabokdklappibcjfablkpcekh
         let options = "{removeRuleIds:[...i.map(e=>e.id),...s.map(e=>e.id)],addRules:[...i,...s]}"
         let original = #"chrome.declarativeNetRequest.updateSessionRules(\#(options),()=>{chrome.runtime.lastError&&console.error("chrome.runtime.lastError in chrome.declarativeNetRequest.updateSessionRules:",chrome.runtime.lastError)})"#
-        guard let range = source.range(of: original) else { return }
-        let updated = source.replacingCharacters(in: range, with: #"Promise.resolve().then(()=>chrome.declarativeNetRequest.updateSessionRules(\#(options))).catch(e=>console.error("chrome.declarativeNetRequest.updateSessionRules:",e))"#)
+        let legacy = #"Promise.resolve().then(()=>chrome.declarativeNetRequest.updateSessionRules(\#(options))).catch(e=>console.error("chrome.declarativeNetRequest.updateSessionRules:",e))"#
+        guard let range = source.range(of: hash == workerHash ? original : legacy) else { return }
+        let submit = #"(\#(installRules))(chrome.declarativeNetRequest,\#(options)).catch(e=>console.error(e))"#
+        let updated = source.replacingCharacters(in: range, with: submit)
+            // WebKit accepts (name, info). These callbacks only inspect
+            // runtime.lastError and are misinterpreted as the info argument.
+            .replacingOccurrences(of: #",()=>{let e=chrome.runtime.lastError;e&&(console.error("chrome.runtime.lastError in chrome.alarms.create:",e),console.error("Chrome alarm is unable to create. Please check whether limit is reached."))}"#, with: "")
+            .replacingOccurrences(of: #",()=>{let e=chrome.runtime.lastError;e&&console.error("chrome.runtime.lastError in chrome.alarms.create:",e)}"#, with: "")
             // The event page has no service-worker clients. Use the publisher's
             // in-page sandbox and request queue, which sends no marker header.
             // https://developer.chrome.com/docs/extensions/reference/api/offscreen
@@ -5222,6 +5566,12 @@ private enum WebExtensionScriptCatAdapter {
                                   with: #"if(globalThis.clients&&"function"==typeof chrome.offscreen?.createDocument){let n=new OQ"#)
             .replacingOccurrences(of: "let _Z=_K?new _J:", with: "let _Z=(_K||!globalThis.clients)?new _J:")
         try Data(updated.utf8).write(to: worker, options: .atomic)
+        if var commands = manifest["commands"] as? [String: Any],
+           (commands["_execute_action"] as? [String: Any])?.isEmpty == true {
+            commands.removeValue(forKey: "_execute_action")
+            if commands.isEmpty { manifest.removeValue(forKey: "commands") }
+            else { manifest["commands"] = commands }
+        }
     }
 }
 
@@ -5453,17 +5803,44 @@ private enum WebExtensionSimpleGestureAdapter {
 /// public WebExtension API remains generic; this adapter only connects the
 /// publisher's existing source API to a site's same-document video changes and
 /// media already loaded from the browser cache.
-private enum WebExtensionFastStreamSourceAdapter {
+enum WebExtensionFastStreamSourceAdapter {
     static func source(in root: URL) -> String {
         guard FileManager.default.fileExists(atPath: root.appendingPathComponent("player/FastStreamClient.mjs").path),
               FileManager.default.fileExists(atPath: root.appendingPathComponent("player/VideoSource.mjs").path) else { return "" }
         return javaScript
     }
-    private static let javaScript = #"""
+    static let javaScript = #"""
     ;(()=>{
       const api=globalThis.chrome||globalThis.browser,core=globalThis.__souloFrameMessagingCore;
       if(!api?.runtime||!core||globalThis.__souloFastStreamSourceLifecycle)return;
       Object.defineProperty(globalThis,'__souloFastStreamSourceLifecycle',{value:true});
+      // FastStream switches off by calling tabs.reload. Only a reload by
+      // this extension may carry the previous audio state into a new document.
+      if(api.tabs?.reload && (typeof document==='undefined'||core.ownURL(location.href))){
+        const audio=new Map(),reload=api.tabs.reload.bind(api.tabs);
+        Object.defineProperty(api.tabs,'reload',{configurable:true,writable:true,value:function(id,...args){
+          const item=audio.get(id);
+          if(item)item.expires=Date.now()+15000;
+          return reload(id,...args);
+        }});
+        api.tabs.onRemoved?.addListener(id=>audio.delete(id));
+        core.add((message,sender,reply)=>{
+          if(!core.protocol(message)||sender?.id!==api.runtime.id||sender.frameId!==0||!/^https?:/.test(sender.url||''))return;
+          const id=sender.tab?.id;if(!Number.isSafeInteger(id))return;
+          if(message.kind==='coveredAudio'){
+            audio.delete(id);
+            const {source,volume,defaultMuted}=message;
+            if(typeof source==='string'&&source.length<=8192&&/^https?:/.test(source)&&volume>0&&volume<=1){
+              if(audio.size>=64)audio.delete(audio.keys().next().value);
+              audio.set(id,{page:sender.url,source,volume,defaultMuted,expires:0});
+            }
+            reply(true);
+          }else if(message.kind==='takeReloadAudio'){
+            const item=audio.get(id);audio.delete(id);
+            reply(item && item.expires>Date.now() && item.page===sender.url ? item : null);
+          }
+        });
+      }
       if(typeof document==='undefined')return;
       if(core.ownURL(location.href)&&location.pathname.endsWith('/player/index.html')){
         Object.defineProperty(globalThis,'__souloNativeMediaSource',{value:video=>{
@@ -5495,6 +5872,45 @@ private enum WebExtensionFastStreamSourceAdapter {
       }
       if(!/^https?:$/.test(location.protocol))return;
       const watched=new Map(),reported=new Set();let pending=false,needsSourceCheck=false;
+      // Some sites mute on pause when their player is covered. Restore only
+      // the same source that was audible before FastStream took its place.
+      const coveredAudio=new WeakMap();
+      const audioSource=video=>video.currentSrc||video.src||url(video);
+      const topFrame=window===window.top && !!core.request;
+      let reloadAudio=null;
+      function restoreAudio(video,old){
+        if(!old.source||old.source!==audioSource(video)||video.defaultMuted!==old.defaultMuted)return false;
+        if(video.muted)video.muted=false;
+        if(video.volume===0)video.volume=old.volume;
+        return true;
+      }
+      function restoreReloadAudio(video){
+        if(!reloadAudio||!video.isConnected||video.readyState<1)return;
+        if(Date.now()>=reloadAudio.expires || restoreAudio(video,reloadAudio))reloadAudio=null;
+      }
+      if(topFrame && (performance.getEntriesByType('navigation')[0]?.type==='reload'||performance.navigation?.type===1)){
+        let interacted=false;
+        const cancel=event=>{if(event.isTrusted){interacted=true;reloadAudio=null;}};
+        core.request(core.packet('takeReloadAudio',{})).then(old=>{
+          if(!old||interacted||old.expires<=Date.now())return;
+          reloadAudio=old;
+          for(const video of watched.keys())restoreReloadAudio(video);
+        }).catch(()=>{});
+        addEventListener('pointerdown',cancel,{once:true,capture:true});
+      }
+      function rememberAudio(video,state){
+        if(!video.paused && !video.muted && video.volume>0){
+          state.audible={source:audioSource(video),volume:video.volume,defaultMuted:video.defaultMuted};
+        }else if(video.muted||video.volume===0)state.audible=null;
+      }
+      function updateReplacement(video,state){
+        const old=coveredAudio.get(video);
+        if(!old||!video.isConnected||old.frame.isConnected)return;
+        coveredAudio.delete(video);
+        restoreAudio(video,old);
+        if(topFrame)core.request(core.packet('coveredAudio',{})).catch(()=>{});
+        state.audible=null;
+      }
       const owns=frame=>core.ownURL(frame.src)||frame.src.startsWith('webkit-masked-url:');
       function hasReplacement(video){
         for(let node=video,depth=0;node&&node!==document.body&&depth<8;node=node.parentElement,depth++){
@@ -5550,7 +5966,9 @@ private enum WebExtensionFastStreamSourceAdapter {
         pending=false;
         for(const[video,state]of watched){
           if(!video.isConnected){state.observer.disconnect();watched.delete(video);continue;}
+          if(coveredAudio.has(video))updateReplacement(video,state);
           const next=url(video);if(!next||next===state.url)continue;
+          if(coveredAudio.has(video) && topFrame)core.request(core.packet('coveredAudio',{})).catch(()=>{});
           if(!hasReplacement(video)){state.url=next;continue;}
           state.url=next;
           core.request(core.packet('mediaSourceChanged',{url:next,play:state.play||!video.paused})).catch(()=>{});
@@ -5565,14 +5983,43 @@ private enum WebExtensionFastStreamSourceAdapter {
         if(watched.size>=32){for(const[old,state]of watched)if(!old.isConnected){state.observer.disconnect();watched.delete(old);}}
         if(watched.size>=32)return;
         const observer=new MutationObserver(scheduleSourceCheck);observer.observe(video,{attributes:true,attributeFilter:['src'],childList:true,subtree:true});
-        watched.set(video,{url:url(video),play:!video.paused,observer});
+        const state={url:url(video),play:!video.paused,observer};
+        watched.set(video,state);
+        restoreReloadAudio(video);
+        rememberAudio(video,state);
+        if(coveredAudio.has(video))updateReplacement(video,state);
         scheduleSourceCheck();
       }
       function scan(node){if(node.nodeType!==1&&node.nodeType!==9)return;if(node.tagName==='VIDEO')watch(node);for(const video of node.querySelectorAll('video'))watch(video);}
-      const observer=new MutationObserver(entries=>{for(const entry of entries)for(const node of entry.addedNodes)scan(node);schedule();});
+      const observer=new MutationObserver(entries=>{
+        for(const entry of entries)for(const node of entry.addedNodes){
+          scan(node);
+          if(node.tagName!=='IFRAME'||!owns(node))continue;
+          for(const[video,state]of watched){
+            if(!state.audible||coveredAudio.has(video))continue;
+            // FastStream inserts before the original, replaces it, or overlays the whole page.
+            if(entry.nextSibling?.contains(video)||Array.from(entry.removedNodes).some(root=>root.contains(video))||
+                (entry.target===document.body&&!entry.nextSibling&&watched.size===1)){
+              coveredAudio.set(video,{...state.audible,frame:node});
+              if(topFrame)core.request(core.packet('coveredAudio',state.audible)).catch(()=>{});
+            }
+          }
+        }
+        schedule();
+      });
       observer.observe(document,{childList:true,subtree:true});
-      addEventListener('play',event=>{const state=watched.get(event.target);if(state){state.play=true;scheduleSourceCheck();}},true);
+      addEventListener('play',({target:video})=>{
+        const state=watched.get(video);if(!state)return;
+        // A site can restart the original synchronously before the batched scan.
+        if(coveredAudio.has(video))updateReplacement(video,state);
+        state.play=true;scheduleSourceCheck();
+      },true);
       for(const event of ['loadedmetadata','loadstart','emptied'])addEventListener(event,value=>{if(value.target?.tagName==='VIDEO'){watch(value.target);scheduleSourceCheck();}},true);
+      for(const event of ['loadedmetadata','playing','volumechange'])addEventListener(event,({target:video})=>{
+        const state=watched.get(video);if(!state||coveredAudio.has(video))return;
+        restoreReloadAudio(video);
+        rememberAudio(video,state);
+      },true);
       addEventListener('DOMContentLoaded',()=>scan(document),{once:true});scan(document);
     })();
     """#

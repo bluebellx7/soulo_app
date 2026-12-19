@@ -934,6 +934,14 @@
 "context_screen_text" = "اسکرین کا متن";
 "context_open_background" = "پس منظر میں کھولیں";
 "context_show_previews" = "دیر تک دبانے پر پیش منظر";
+"context_show_previews_desc" = "کسی لنک یا تصویر کو دبا کر رکھیں تاکہ مینو کے اوپر اس کی جھلک دیکھ سکیں۔";
 "download_settings_title" = "ڈاؤن لوڈ کی ترتیبات";
 "download_mode_standard" = "معیاری";
 "download_mode_urlsession_hint" = "URLSession موافق HLS ویڈیوز پس منظر میں ڈاؤن لوڈ کرتا ہے اور دیر سے شروع ہو سکتا ہے۔ کچھ سائٹس کے لیے Soulo کو کھلا رکھنا ضروری ہے۔ ویڈیوز HLS کے طور پر محفوظ ہوتی ہیں۔";
+"privacy_blur" = "ایپ بدلنے پر دھندلا کریں";
+"privacy_blur_hint" = "ایپ بدلتے وقت صفحہ چھپائیں۔";
+"privacy_diagnostics" = "تشخیصی معلومات شیئر کریں";
+"privacy_diagnostics_hint" = "ایکسٹینشن کی خرابیاں اور کریش رپورٹس ورژن، ایکسٹینشن ID اور خرابی کے کوڈ سمیت خودکار طور پر DKluge کو بھیجیں۔ URL، پاس ورڈ اور اسکرپٹ شامل نہیں۔";
+"context_background_opened" = "پس منظر میں کھول دیا گیا";
+"audio_extract" = "آڈیو نکالیں";
+"video_audio_mode" = "آڈیو موڈ";

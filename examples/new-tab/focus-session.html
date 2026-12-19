@@ -251,7 +251,11 @@ h1 { font-size: 0.96rem; font-weight: 650; letter-spacing: 0.04em; }
 .scopes .mark { color: var(--accent); font-weight: 700; }
 
 :is(button, a, input, textarea, select):focus { outline: none; }
-:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
+:is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  button:active { transform: none !important; }
+}
 </style>
 </head>
 <body>

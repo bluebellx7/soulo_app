@@ -261,7 +261,11 @@ h2 { font-size: 0.95rem; font-weight: 700; }
 .planner-tools img { width: 15px; height: 15px; opacity: 0.74; }
 
 :is(button, a, input, textarea, select):focus { outline: none; }
-:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
+:is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  button:active { transform: none !important; }
+}
 </style>
 </head>
 <body>
@@ -333,7 +337,10 @@ mainSearch?.addEventListener('submit', event => {
   if (value) { haptic('light'); bridge?.search(value); }
 });
 $('#engines').addEventListener('click', () => { haptic('light'); bridge?.perform('platforms'); });
+const actionLabels = bridge?.getContext?.()?.actionLabels;
 document.querySelectorAll('.planner-tools [data-soulo-action]').forEach(button => {
+  const label = actionLabels?.[button.dataset.souloAction];
+  if (label) button.setAttribute('aria-label', label);
   button.addEventListener('click', () => { haptic('light'); bridge?.perform(button.dataset.souloAction); });
 });
 if (typeof bridge?.voiceSearch === 'function') {

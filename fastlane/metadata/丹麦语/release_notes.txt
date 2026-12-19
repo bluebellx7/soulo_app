@@ -1,2 +1,4 @@
-Rediger navnet og adressen på et gemt bogmærke uden at oprette det igen.
-Sidehoveder står mere stabilt, når du ruller. Det er nu mere pålideligt at tage et skærmbillede af den synlige del af siden.
+• Skift til lydtilstand for at fortsætte med at lytte til en video i baggrunden.
+• Gem lyden fra lokale videoer som MP3-filer.
+• Træk i afspilningsmærket for at se miniaturebilleder i understøttede videoer.
+• Vi har forbedret skift mellem faner, gendannelse af rullepositionen, når du går tilbage, og kompatibiliteten med udvidelser.

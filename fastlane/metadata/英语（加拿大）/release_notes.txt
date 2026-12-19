@@ -1,3 +1,4 @@
-• Edit bookmark names and addresses in place. Long URLs wrap across multiple lines.
-• Page headers stay steadier as you scroll and are less likely to slip behind the status bar.
-• Improved the reliability of screenshots of the visible part of a webpage.
+• Switch to audio mode to keep listening to a video in the background.
+• Extract audio from local videos as MP3 files.
+• Drag the playback slider to preview frames in supported videos.
+• Switching tabs is smoother, pages remember your position more reliably when you go back, and more extensions work as expected.

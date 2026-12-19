@@ -22,7 +22,7 @@ final class SeparatedMediaDownloadService: NSObject, @preconcurrency URLSessionD
     private var merges: [UUID: Task<Void, Never>] = [:]
     private var exporters: [UUID: AVAssetExportSession] = [:]
     private var deferredMerges = Set<UUID>()
-    private var backgroundAssertions: [UUID: UIBackgroundTaskIdentifier] = [:]
+    private var backgroundAssertions: [UUID: BackgroundTaskLease] = [:]
     private var observers: [NSObjectProtocol] = []
     private var recovery: Task<Void, Never>?
     private var finishedEvents = false
@@ -283,12 +283,9 @@ final class SeparatedMediaDownloadService: NSObject, @preconcurrency URLSessionD
         guard merges[id] == nil, Self.hasCompletedTracks(id: id, directory: rootDirectory),
               let item = manager.downloads.first(where: { $0.id == id }),
               item.status == .inProgress else { return }
-        let assertion = UIApplication.shared.beginBackgroundTask(withName: "Finish media download") { [weak self] in
-            Task { @MainActor in
-                if !MediaExportBackgroundService.shared.isRunning { self?.deferMergeUntilForeground(id: id) }
-            }
+        backgroundAssertions[id] = BackgroundTaskLease.begin("Finish media download") { [weak self] in
+            if !MediaExportBackgroundService.shared.isRunning { self?.deferMergeUntilForeground(id: id) }
         }
-        if assertion != .invalid { backgroundAssertions[id] = assertion }
         merges[id] = Task {
             let output = directory(id: id).appendingPathComponent("merged.mp4")
             defer {
@@ -348,9 +345,7 @@ final class SeparatedMediaDownloadService: NSObject, @preconcurrency URLSessionD
     }
 
     private func endAssertion(id: UUID) {
-        if let assertion = backgroundAssertions.removeValue(forKey: id) {
-            UIApplication.shared.endBackgroundTask(assertion)
-        }
+        backgroundAssertions.removeValue(forKey: id)?.end()
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

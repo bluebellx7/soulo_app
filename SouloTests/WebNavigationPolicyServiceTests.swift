@@ -3,6 +3,30 @@ import WebKit
 @testable import Soulo
 
 final class WebNavigationPolicyServiceTests: XCTestCase {
+    func testAutomaticAppReturnOnlyMatchesAnExplicitSelfReturn() throws {
+        let policy = WebNavigationPolicyService.shared
+        let page = try XCTUnwrap(URL(string: "https://video.example/play?vid=one"))
+        var link = try XCTUnwrap(URLComponents(string: "https://go.example/open"))
+        let auto = URLQueryItem(name: "msite_auto", value: "1")
+        let callback = URLQueryItem(name: "return_url", value: page.absoluteString)
+        link.queryItems = [auto, callback]
+        XCTAssertTrue(policy.isAutomaticAppRoundTrip(try XCTUnwrap(link.url), from: page))
+        for target in ["https://other.example/play", "https://video.example/login", "http://video.example/play"] {
+            link.queryItems = [auto, URLQueryItem(name: "return_url", value: target)]
+            XCTAssertFalse(policy.isAutomaticAppRoundTrip(try XCTUnwrap(link.url), from: page))
+        }
+        for items in [[callback], [auto], [auto, auto, callback], [auto, callback, callback]] {
+            link.queryItems = items
+            XCTAssertFalse(policy.isAutomaticAppRoundTrip(try XCTUnwrap(link.url), from: page))
+        }
+        let full = page.appending(queryItems: [URLQueryItem(name: "cid", value: "series")])
+        XCTAssertTrue(policy.completesVideoURL(full, from: page))
+        for address in ["?vid=two&cid=series", "?vid=one", "?vid=one&cid=series#chapter", "?vid=one&panel=1"] {
+            let changed = try XCTUnwrap(URL(string: address, relativeTo: page)?.absoluteURL)
+            XCTAssertFalse(policy.completesVideoURL(changed, from: page))
+        }
+    }
+
     func testBilibiliEpisodeDownloadWrapperUsesTheExternalConfirmationAndKeepsItsWebFallback() throws {
         let app=try XCTUnwrap(URL(string:"bilibili://pgc/season/ep/733317?from_spmid=main.h5.0.0.0"))
         let web=try XCTUnwrap(URL(string:"https://m.bilibili.com/bangumi/play/ep733317"))

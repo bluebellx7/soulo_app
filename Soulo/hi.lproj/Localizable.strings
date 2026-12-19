@@ -934,6 +934,14 @@
 "context_screen_text" = "स्क्रीन का टेक्स्ट";
 "context_open_background" = "बैकग्राउंड में खोलें";
 "context_show_previews" = "देर तक दबाकर पूर्वावलोकन";
+"context_show_previews_desc" = "लिंक या इमेज को दबाकर रखने पर मेन्यू के ऊपर उसका प्रीव्यू दिखता है।";
 "download_settings_title" = "डाउनलोड सेटिंग";
 "download_mode_standard" = "मानक";
 "download_mode_urlsession_hint" = "URLSession संगत HLS वीडियो बैकग्राउंड में डाउनलोड करता है और शुरू होने में देरी हो सकती है। कुछ साइटों के लिए Soulo खुला रखना पड़ता है। वीडियो HLS में सेव होते हैं।";
+"privacy_blur" = "ऐप बदलते समय धुंधला करें";
+"privacy_blur_hint" = "ऐप बदलते समय पेज छिपाएँ।";
+"privacy_diagnostics" = "निदान साझा करें";
+"privacy_diagnostics_hint" = "एक्सटेंशन की त्रुटियाँ और क्रैश रिपोर्ट अपने आप DKluge को भेजें। इनमें संस्करण, एक्सटेंशन आईडी और त्रुटि कोड होते हैं। URL, पासवर्ड और स्क्रिप्ट शामिल नहीं हैं।";
+"context_background_opened" = "बैकग्राउंड में खोला गया";
+"audio_extract" = "ऑडियो निकालें";
+"video_audio_mode" = "ऑडियो मोड";

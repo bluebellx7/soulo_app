@@ -89,6 +89,7 @@ enum WebExtensionTampermonkeyAdapter {
     private static let originalHash = "7377109daee3340f6f1f89d06f8099e92583229231b25d0f950653a63fb7dd32"
     private static let originalName = "__soulo_tampermonkey_background_original.js"
     private static let originalEditorHash = "4de33a82e08870c32719de1a578320f50d52760fb219de9b6093fd4d3b4bc9aa"
+    private static let originalContentHash = "714e145673e5cc504d140f226e87852fa76eb77231675765aaec872f979b52ce"
 
     static var supportsIsolatedMode: Bool {
         if #available(iOS 27.2, *) { return true }
@@ -118,6 +119,10 @@ enum WebExtensionTampermonkeyAdapter {
               var source = String(data: original, encoding: .utf8) else { return false }
         let defaultRuntime = supportsIsolatedMode && allowsUserScripts ? "userscripts-dynamic" : "content"
         source = source.replacingOccurrences(of: #"runtime_content_mode:"userscripts""#, with: "runtime_content_mode:\"\(defaultRuntime)\"")
+            // This verified worker runs as a document on WebKit. Its optional
+            // worker probe would log a ReferenceError on every background start.
+            .replacingOccurrences(of: #"importScripts("/test.js")"#,
+                                  with: #"if(typeof importScripts==="function")importScripts("/test.js")"#)
             .replacingOccurrences(of: #"INTERNAL_PAGE_PROTOCOLS:["chrome-extension:"]"#,
                                   with: #"INTERNAL_PAGE_PROTOCOLS:[new URL(chrome.runtime.getURL("")).protocol]"#)
             // WebKit rejects the publisher's local-file pattern for web menus.
@@ -132,6 +137,16 @@ enum WebExtensionTampermonkeyAdapter {
             // Normalize only this permission query; keep the actual request URL.
             .replacingOccurrences(of: "Hn(t,{\nnopath:!0})", with: "Hn(t,{\nnopath:!0,noport:!0})")
             .replacingOccurrences(of: "C.runtime.onInstalled.addListener(e)", with: "globalThis.__souloAddInstallationListener(e)")
+        if defaultRuntime == "content" {
+            // The publisher registers both listener pairs even in content mode.
+            // Connecting the optional userScripts port without its grant fails at
+            // startup. Retain normal runtime listeners and restore the original
+            // registrations from the verified backup when the grant changes.
+            source = source
+                .replacingOccurrences(of: #"C.runtime.onUserScriptConnect?C.runtime.onUserScriptConnect.addListener(e):console.error("chrome.runtime.onUserScriptConnect is not available!"),"#, with: "")
+                .replacingOccurrences(of: #"C.runtime.onUserScriptMessage?C.runtime.onUserScriptMessage.addListener(t):console.error("chrome.runtime.onUserScriptMessage is not available!"),"#, with: "")
+                .replacingOccurrences(of: "supported:!0,register:(...e)=>C.userScripts.register", with: "supported:!1,register:(...e)=>C.userScripts.register")
+        }
         let contentOnly = #"select:[{name:Qr.getMessage("Content_Script"),value:"content"}]"#
         let choices: String
         if supportsIsolatedMode {
@@ -166,22 +181,62 @@ enum WebExtensionTampermonkeyAdapter {
         let currentHash = SHA256.hash(data: current).map({ String(format: "%02x", $0) }).joined()
         guard current == original || current == patched || previous?["preparedSHA256"] == currentHash else { return false }
         try prepareEditor(in: root)
+        try prepareTabInfoRetries(in: root)
         if !FileManager.default.fileExists(atPath: backup.path) { try original.write(to: backup, options: .atomic) }
         try patched.write(to: worker, options: .atomic)
         try JSONEncoder().encode(["originalSHA256": originalHash,
             "preparedSHA256": SHA256.hash(data: patched).map({ String(format: "%02x", $0) }).joined()])
             .write(to: stateURL, options: .atomic)
-        var scripts = manifest["content_scripts"] as? [[String: Any]] ?? []
-        if !scripts.contains(where: { $0["js"] as? [String] == ["page.js", "content.js"] }) {
-            scripts.append(["js": ["page.js", "content.js"], "matches": ["<all_urls>"], "all_frames": true, "run_at": "document_start"])
-        }
-        manifest["content_scripts"] = scripts
+        manifest["content_scripts"] = contentScripts(from: manifest["content_scripts"] as? [[String: Any]] ?? [])
         manifest["permissions"] = (manifest["permissions"] as? [String] ?? []).filter { $0 != "userScripts" }
         var optional = manifest["optional_permissions"] as? [String] ?? []
         optional.removeAll { $0 == "userScripts" }
         if supportsIsolatedMode { optional.append("userScripts") }
         manifest["optional_permissions"] = optional
         return true
+    }
+
+    static func contentScripts(from existing: [[String: Any]]) -> [[String: Any]] {
+        let files = ["page.js", "content.js"]
+        let registration: [String: Any] = [
+            "js": files, "matches": ["<all_urls>"], "all_frames": true, "run_at": "document_start"
+        ]
+        // Preparation prepends Soulo helpers. Match both forms when reopening
+        // an installed package and keep the first registration in its original position.
+        var hasPublisherScripts = false
+        var keptRegistration = false
+        var scripts = existing.filter { entry in
+            guard let js = entry["js"] as? [String] else { return true }
+            let publisherFiles = js.filter {
+                $0 != WebExtensionPackagePreparer.nativeBindingsFilename && $0 != WebExtensionPackagePreparer.idleCallbacksFilename
+            }
+            guard publisherFiles == files else { return true }
+            // A customized match scope must not acquire an extra all-URLs registration.
+            hasPublisherScripts = true
+            var normalized = entry
+            normalized["js"] = files
+            guard (normalized as NSDictionary).isEqual(to: registration) else { return true }
+            guard !keptRegistration else { return false }
+            keptRegistration = true
+            return true
+        }
+        if !hasPublisherScripts { scripts.append(registration) }
+        return scripts
+    }
+
+    private static func prepareTabInfoRetries(in root: URL) throws {
+        let url = root.appendingPathComponent("content.js")
+        guard let data = try? Data(contentsOf: url),
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == originalContentHash,
+              var source = String(data: data, encoding: .utf8) else { return }
+        // WebKit may return a port and immediately disconnect it while the background
+        // is starting. Use the publisher's existing 100 ms retry delay for this case too.
+        for retry in ["Rs()", "Ps(e)"] {
+            let callbacks = "t.onDisconnect.addListener((()=>{\(retry)})),t.onError.addListener((()=>{try{t.disconnect()}catch(e){}\(retry)}))"
+            guard let range = source.range(of: callbacks) else { return }
+            source.replaceSubrange(range, with: callbacks.replacingOccurrences(of: retry, with: "no(()=>\(retry),100)"))
+        }
+        try Data(source.utf8).write(to: url, options: .atomic)
     }
 
     private static func prepareEditor(in root: URL) throws {

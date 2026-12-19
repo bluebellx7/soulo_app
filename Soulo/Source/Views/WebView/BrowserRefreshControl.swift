@@ -3,6 +3,10 @@ import UIKit
 /// Keep the native pull gesture and refresh lifecycle, with a quiet monochrome ring.
 /// Core Animation runs the rotation without a display link or per-frame Swift work.
 final class BrowserRefreshControl: UIRefreshControl {
+    // Measured after scroll-view rubber banding, relative to the resting page top.
+    private static let triggerDistance: CGFloat = 44
+    private var startedAtTop = false
+    private var refreshTimeout: Task<Void, Never>?
     private let indicator = UIView(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
     private let track = CAShapeLayer()
     private let arc = CAShapeLayer()
@@ -15,6 +19,8 @@ final class BrowserRefreshControl: UIRefreshControl {
         super.init()
         tintColor = .clear
         clipsToBounds = false
+        // WebKit may reorder its page surface above the control on short pulls.
+        layer.zPosition = 1
         indicator.isUserInteractionEnabled = false
         indicator.alpha = 0
         indicator.accessibilityIdentifier = "browser.refresh-indicator"
@@ -68,19 +74,35 @@ final class BrowserRefreshControl: UIRefreshControl {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window == nil { cancelPull() }
         positionIndicator()
         updateIndicator()
     }
 
     override func beginRefreshing() {
+        cancelPull()
         super.beginRefreshing()
         updateIndicator()
     }
 
     override func endRefreshing() {
-        super.endRefreshing()
+        refreshTimeout?.cancel()
+        refreshTimeout = nil
+        cancelPull()
+        if isRefreshing { super.endRefreshing() }
         pullProgress = 0
         updateIndicator()
+    }
+
+    // A retained tab can reuse this control for another pull before the old deadline.
+    func scheduleTimeout(after delay: Duration = .seconds(15),
+                         isCurrent: @escaping @MainActor (BrowserRefreshControl) -> Bool) {
+        refreshTimeout?.cancel()
+        refreshTimeout = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, !Task.isCancelled, self.isRefreshing, isCurrent(self) else { return }
+            self.endRefreshing()
+        }
     }
 
     func updateTopClearance(_ clearance: CGFloat, in scrollView: UIScrollView) {
@@ -90,10 +112,34 @@ final class BrowserRefreshControl: UIRefreshControl {
         positionIndicator()
     }
 
+    func beginPull(in scrollView: UIScrollView) {
+        // A fast return from the middle of a page can bounce past the top.
+        startedAtTop = !isRefreshing && !scrollView.isZooming && !scrollView.isZoomBouncing
+            && abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top) <= 1
+    }
+
+    func cancelPull() {
+        startedAtTop = false
+    }
+
+    func endPull(in scrollView: UIScrollView, translation: CGPoint) {
+        guard startedAtTop else { return }
+        cancelPull()
+        let pan = scrollView.panGestureRecognizer
+        guard !isRefreshing, isEnabled, !scrollView.isZooming, !scrollView.isZoomBouncing,
+              pan.state != .cancelled, pan.state != .failed,
+              -scrollView.contentOffset.y - scrollView.adjustedContentInset.top >= Self.triggerDistance else { return }
+        guard translation.y > abs(translation.x) else { return }
+
+        // A longer pull may already have started UIKit's native refresh.
+        beginRefreshing()
+        sendActions(for: .valueChanged)
+    }
+
     func updatePull(distance: CGFloat) {
         if isRefreshing || distance > 0 { positionIndicator() }
         guard !isRefreshing else { return }
-        let progress = min(1, max(0, distance / 90))
+        let progress = min(1, max(0, distance / Self.triggerDistance))
         guard progress != pullProgress else { return }
         pullProgress = progress
         updateIndicator()
@@ -108,9 +154,13 @@ final class BrowserRefreshControl: UIRefreshControl {
         indicator.center = CGPoint(x: bounds.midX, y: centerY)
     }
 
-    @objc private func refreshStarted() { updateIndicator() }
+    @objc private func refreshStarted() {
+        cancelPull()
+        updateIndicator()
+    }
     @objc private func motionChanged() { updateIndicator() }
     @objc private func becameInactive() {
+        cancelPull()
         isApplicationActive = false
         updateIndicator()
     }

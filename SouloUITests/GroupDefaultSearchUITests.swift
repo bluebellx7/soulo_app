@@ -20,6 +20,111 @@ final class GroupDefaultSearchUITests: XCTestCase {
         try await checkHomeQuickSearchGroupSwitch(placement: "bottom")
     }
 
+    func testSwipeSearchRevealsKeyboardInBothDirectionsAndKeepsDraft() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO",
+            "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
+            "-show_recent_searches_on_home", "NO", "-show_bookmarks_on_home", "NO",
+            "-home_toolbar_layout", "<dict><key>visibility</key><dict><key>search</key><false/><key>title</key><false/><key>subtitle</key><false/></dict></dict>"]
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["home.menu"].waitForExistence(timeout: 10))
+        let field = app.textFields["search.query"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertFalse(field.exists)
+        func swipe(_ from: CGFloat, _ to: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: from))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: to))
+            start.press(forDuration: 0.04, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        for sign: CGFloat in [1, -1] {
+            swipe(0.46, 0.46 + sign * 0.21)
+            XCTAssertTrue(field.waitForExistence(timeout: 4))
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
+            XCTAssertLessThan(field.frame.maxY, keyboard.frame.minY)
+            if sign > 0 { field.typeText("Swipe draft") }
+            XCTAssertEqual(field.value as? String, "Swipe draft")
+            swipe(0.4, 0.4 - sign * 0.21)
+            XCTAssertTrue(field.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4))
+        }
+    }
+
+    private func historyArguments(root: URL, platformID: String) throws -> [String] {
+        let platform: [String: Any] = [
+            "id": platformID, "name": "History fixture", "iconName": "icon_google",
+            "searchURLTemplate": root.appendingPathComponent("search").absoluteString + "?q=%@",
+            "homeURL": root.absoluteString, "region": "international", "isBuiltIn": false,
+            "isVisible": true, "sortOrder": 0, "usageCount": 0, "isCustom": true
+        ]
+        return ["-app_language", "en-US", "-wallpaper_source", "solid", "-icloud_sync_enabled", "NO",
+            "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
+            "-last_selected_region", "international", "-last_selected_group_id", "",
+            "-show_recent_searches_on_home", "NO", "-privacy_https_upgrade_enabled", "NO",
+            "-home_toolbar_layout", "{placement=bottom;searchPlacement=center;}",
+            "-platform_config_version", "47", "-platform_config", try argumentData([platform])]
+    }
+
+    func testRecentSearchDeletionAndClearConfirmation() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_ISOLATED_HISTORY_TEST"] == "1"
+                          && SouloUITestApplication.bundleIdentifier != "com.dkluge.Soulo",
+                          "Clearing search history requires a separate disposable app installation")
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let server = try DownloadPlaybackHTTPFixture(files: ["/search": Data("<h1>History test</h1>".utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = try historyArguments(root: root, platformID: UUID().uuidString) + ["-home_quick_search", "NO"]
+        let query = app.textFields["search.query"].firstMatch
+        let clear = app.buttons["home.search.clear-history"].firstMatch
+        let delete = app.buttons.matching(identifier: "home.search.delete").firstMatch
+        let keyboard = app.keyboards.firstMatch
+        app.launch()
+        defer { app.terminate() }
+        for term in ["amber river", "green lake"] {
+            XCTAssertTrue(query.waitForExistence(timeout: 10))
+            query.tap()
+            query.typeText(term + "\n")
+            XCTAssertTrue(app.webViews.staticTexts["History test"].firstMatch.waitForExistence(timeout: 12))
+            app.open(try XCTUnwrap(URL(string: "soulo://")))
+        }
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        query.tap()
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        XCTAssertTrue(delete.isHittable)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "recent-search-controls"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        XCTAssertEqual(delete.value as? String, "green lake")
+        delete.tap()
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertEqual(delete.value as? String, "amber river")
+        app.buttons.matching(identifier: "home.search.fill").firstMatch.tap()
+        XCTAssertEqual(query.value as? String, "amber river")
+        XCTAssertFalse(clear.exists)
+        app.buttons["search.clear"].tap()
+        clear.tap()
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(clear.waitForExistence(timeout: 4))
+        XCTAssertTrue(keyboard.exists)
+        clear.tap()
+        app.alerts.buttons["Clear All"].tap()
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertFalse(delete.exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        XCTAssertFalse(clear.exists)
+        XCTAssertFalse(delete.exists)
+    }
+
     func testHiddenRecentSearchesAppearInBothHomeSearchModes() async throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
@@ -28,19 +133,8 @@ final class GroupDefaultSearchUITests: XCTestCase {
         let root = try await server.start()
         defer { server.stop() }
         let platformID = UUID().uuidString
-        let platform: [String: Any] = [
-            "id": platformID, "name": "History fixture", "iconName": "icon_google",
-            "searchURLTemplate": root.appendingPathComponent("search").absoluteString + "?q=%@",
-            "homeURL": root.absoluteString, "region": "international", "isBuiltIn": false,
-            "isVisible": true, "sortOrder": 0, "usageCount": 0, "isCustom": true
-        ]
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
-        let common = ["-app_language", "en-US", "-wallpaper_source", "solid", "-icloud_sync_enabled", "NO",
-            "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
-            "-last_selected_region", "international", "-last_selected_group_id", "",
-            "-show_recent_searches_on_home", "NO", "-privacy_https_upgrade_enabled", "NO",
-            "-home_toolbar_layout", "{placement=bottom;searchPlacement=center;}",
-            "-platform_config_version", "47", "-platform_config", try argumentData([platform])]
+        let common = try historyArguments(root: root, platformID: platformID)
         let home = try XCTUnwrap(URL(string: "soulo://"))
         let term = "marigold atlas"
         let query = app.textFields["search.query"].firstMatch

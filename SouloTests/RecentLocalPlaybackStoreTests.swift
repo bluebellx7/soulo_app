@@ -20,6 +20,24 @@ private final class RecentPlaybackCountingDefaults: UserDefaults {
               posterURL: nil, delivery: .hls, sourcePageURL: page)
     }
 
+    func testReplayShortcutSelectsLatestSavedVideoAndRespectsPrivacyAndDeletion() throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        XCTAssertNil(store.latestForReplay(isPrivate: false))
+        let page = try XCTUnwrap(URL(string: "https://movies.example/watch/1"))
+        let second = try XCTUnwrap(store.record(resource: resource("second.m3u8"), page: page, episode: nil,
+                                                elapsed: 70, duration: 120, now: Date(timeIntervalSince1970: 500)))
+        let first = try XCTUnwrap(store.record(resource: resource("first.m3u8"), page: page, episode: nil,
+                                               elapsed: 120, duration: 120, now: Date(timeIntervalSince1970: 300)))
+        let reloaded = WebVideoHistory(directory: directory)
+        XCTAssertNil(reloaded.latestForReplay(isPrivate: true))
+        XCTAssertEqual(reloaded.latestForReplay(isPrivate: false)?.id, second)
+        XCTAssertEqual(reloaded.latestForReplay(isPrivate: false)?.resumePosition, 70)
+        reloaded.delete(second)
+        XCTAssertEqual(reloaded.latestForReplay(isPrivate: false)?.id, first)
+        XCTAssertEqual(reloaded.latestForReplay(isPrivate: false)?.resumePosition, 0)
+    }
+
     func testSignedAddressUpdatesAndReopeningKeepsTheSameRecord() throws {
         let (store, directory) = makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }

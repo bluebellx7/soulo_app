@@ -12,7 +12,7 @@ final class OnDeviceSpeechSession {
     private var results: Task<Void, Never>?
     private var hasTap = false
     private var canceled = false
-    private var ownsAudioSession = false
+    private let audioOwner = AudioSessionCoordinator.Owner.recording(UUID())
 
     static func installedLocale(equivalentTo locale: Locale) async -> Locale? {
         guard SpeechTranscriber.isAvailable,
@@ -40,10 +40,8 @@ final class OnDeviceSpeechSession {
         guard !canceled else { throw CancellationError() }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         self.analyzer = analyzer
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP])
-        try session.setActive(true, options: .notifyOthersOnDeactivation)
-        ownsAudioSession = true
+        try await AudioSessionCoordinator.shared.activate(audioOwner)
+        guard !canceled else { throw CancellationError() }
         let node = engine.inputNode
         let natural = node.outputFormat(forBus: 0)
         guard natural.sampleRate > 0, natural.channelCount > 0,
@@ -51,7 +49,7 @@ final class OnDeviceSpeechSession {
               let converter = AVAudioConverter(from: natural, to: format) else { return false }
         try await analyzer.prepareToAnalyze(in: format)
         try Task.checkCancellation()
-        guard !canceled else { throw CancellationError() }
+        guard !canceled, AudioSessionCoordinator.shared.ownsSession(audioOwner) else { throw CancellationError() }
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(12))
         input = continuation
         var committed = ""
@@ -68,6 +66,8 @@ final class OnDeviceSpeechSession {
             }
         }
         try await analyzer.start(inputSequence: stream)
+        try Task.checkCancellation()
+        guard !canceled, AudioSessionCoordinator.shared.ownsSession(audioOwner) else { throw CancellationError() }
         node.installTap(onBus: 0, bufferSize: 2048, format: natural) { [weak self] buffer, _ in
             // AVAudioEngine reuses its buffers; conversion copies each packet
             // before handing ownership to the asynchronous analyzer.
@@ -106,9 +106,6 @@ final class OnDeviceSpeechSession {
         results?.cancel(); results = nil
         if let analyzer { Task { await analyzer.cancelAndFinishNow() } }
         analyzer = nil
-        if ownsAudioSession {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            ownsAudioSession = false
-        }
+        AudioSessionCoordinator.shared.deactivate(audioOwner)
     }
 }

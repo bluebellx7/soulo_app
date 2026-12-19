@@ -97,12 +97,19 @@ final class MediaSession: ObservableObject {
     @Published var retainedPiPController: AVPlayerViewController?
     var retainedPiPDelegate: AnyObject?
     let pictureInPicture = MediaPictureInPicture()
-    @Published private(set) var url: URL?
+    let captions = VideoCaptions()
+    @Published private(set) var url: URL? {
+        didSet {
+            if url != oldValue, captions.selection != nil { captions.configure(nil) }
+        }
+    }
     @Published private(set) var title = ""
     @Published private(set) var pageURL: URL?
     @Published private(set) var elapsed = 0.0
     private var pendingSeek: VideoPlaybackSeek?
     private var observedNativeTime = 0.0
+    private var videoFrames = VideoFrameProgressWatch()
+    weak var fullscreenFrameOutput: FullscreenFrameOutput?
     private var latestSeekID: UUID?
     private var hlsAdSkipState: HLSAdSkipState?
     private var pendingHLSAdInspection: HLSAdInspection?
@@ -120,6 +127,9 @@ final class MediaSession: ObservableObject {
     @Published var playerPages = 0
     @Published var musicPlayerPages = 0
     @Published private(set) var webMediaContext: WebMediaPlaybackContext?
+    @Published var pendingWebVideo: PendingWebVideo?
+    @Published private(set) var pagePlayer: YouTubePlayerSource?
+    @Published private(set) var showingPageAd = false
     @Published private(set) var soulo: MatroskaPlayback?
     @Published private(set) var souloSystemAvailable = true
     @Published private(set) var souloSystemAvailabilityPending = false
@@ -153,7 +163,7 @@ final class MediaSession: ObservableObject {
     private var observations = Set<AnyCancellable>()
     private var itemObservation: NSKeyValueObservation?
     private var presentationSizeObservation: NSKeyValueObservation?
-    private var generation = UUID()
+    private(set) var generation = UUID()
     private var preparation = UUID()
     func reservePreparation() -> UUID { preparation = UUID(); return preparation }
     func ownsPreparation(_ token: UUID) -> Bool { preparation == token }
@@ -162,6 +172,10 @@ final class MediaSession: ObservableObject {
     private(set) var playbackIntentRevision = 0
     private var isInBackground = UIApplication.shared.applicationState == .background
     private var miniPlayerPresentations = Set<UUID>()
+    // Audio mode survives dismissing the music page. Stop or replace the
+    // playback session to leave it, just like an ordinary audio track.
+    @Published private(set) var videoAudioOwner: UUID?
+    var isVideoAudioMode: Bool { videoAudioOwner != nil }
     private var backgroundMiniPlayerGeneration: UUID?
     private weak var suspendedMiniPlayerSurface: MediaPictureInPicture.Surface?
     private weak var suspendedMiniPlayerDecoder: AVPlaybackDecoder?
@@ -169,7 +183,7 @@ final class MediaSession: ObservableObject {
     var isPlaybackRequested: Bool { soulo?.isPlaybackRequested ?? wantsPlayback }
     var showsMiniPlayer: Bool {
         url != nil && playerSurfaces == 0 && playerPages == 0 && musicPlayerPages == 0
-            && soulo?.hasVisibleSurface != true && !expanded
+            && soulo?.hasVisibleSurface != true && pagePlayer?.fullscreen != true && !expanded
             && !pictureInPicture.active && retainedPiPController == nil
     }
     private var persistsPosition = true
@@ -234,7 +248,7 @@ final class MediaSession: ObservableObject {
             MainActor.assumeIsolated { self?.updateTime(time) }
         }
         player.publisher(for: \.timeControlStatus).receive(on: DispatchQueue.main).sink { [weak self] _ in
-            guard let self, self.soulo == nil else { return }
+            guard let self, self.soulo == nil, self.pagePlayer == nil else { return }
             self.playing = self.wantsPlayback && self.player.timeControlStatus == .playing && self.player.currentItem != nil
             self.updateScreenAwake()
             self.updateNowPlaying()
@@ -292,6 +306,8 @@ final class MediaSession: ObservableObject {
 
     func open(url: URL, title: String? = nil, pageURL: URL? = nil, asset: AVURLAsset? = nil, webView: WKWebView? = nil, reservation: UUID? = nil, persistPosition: Bool? = nil, downloadSource: DownloadPlaybackSource? = nil, startAt: Double? = nil, autoplay: Bool = true, initialRate: Float? = nil) {
         if let reservation, !ownsPreparation(reservation) { return }
+        if let videoAudioOwner { endVideoAudioMode(owner: videoAudioOwner) }
+        releasePagePlayer()
         finishWebHistoryProgress()
         let audioOnly = downloadSource?.webMediaContext?.resource.kind == .audio || FileVideoEpisodes.isAudio(url.path)
         webMediaContext = downloadSource?.webMediaContext.flatMap { $0.resource.kind == .video ? $0 : nil }
@@ -374,6 +390,7 @@ final class MediaSession: ObservableObject {
         let onlineVideo = VideoLoadingStatus.isOnline(playbackAsset.url) && !url.isFileURL
             && !(downloadSource?.resourceLease is TorrentPlaybackLease)
         let observationStart = ContinuousClock.now
+        videoFrames = VideoFrameProgressWatch()
         let token = generation
         playbackObservationTask = Task { @MainActor [weak self, weak item] in
             var watch = VideoStartupWatch()
@@ -386,6 +403,7 @@ final class MediaSession: ObservableObject {
                 let itemReady = item.status == .readyToPlay
                 let frameReady = itemReady && self.hasVideo
                     && self.pictureInPicture.surface?.playerLayer.isReadyForDisplay == true
+                if frameReady, self.webMediaContext?.miniStartupFailure != nil { self.webMediaContext?.miniStartupFailure = nil }
                 let audioReady = !self.hasVideo && self.webMediaContext?.resource.kind != .video
                     && itemReady && self.playing && self.elapsed > 0.1
                 let active = UIApplication.shared.applicationState == .active
@@ -412,10 +430,19 @@ final class MediaSession: ObservableObject {
                         cache: cacheTransfer?.coverage ?? .init()) : .init()
                     if self.videoCacheProgress != cacheProgress { self.videoCacheProgress = cacheProgress }
                     let position = self.observedNativeTime
-                    let stalled = progress.stalled(at: position,
-                        requested: isVideo && watch.completed && active && self.wantsPlayback && self.pendingSeek?.isPending(actual: position) != true
-                            && self.interruptedGeneration == nil && !self.player.isExternalPlaybackActive,
+                    let requested = isVideo && watch.completed && active && self.wantsPlayback
+                        && self.pendingSeek?.isPending(actual: position) != true
+                        && self.interruptedGeneration == nil && !self.player.isExternalPlaybackActive
+                    let clockStopped = progress.stalled(at: position, requested: requested,
                         receivingData: loadStatus?.isTransferring == true)
+                    let monitoring = requested && itemReady && !self.isVideoAudioMode && !self.isInBackground
+                        && self.player.timeControlStatus == .playing && !self.pictureInPicture.keepsPlaybackInBackground
+                        && self.pictureInPicture.surface?.window != nil && self.latestSeekID == nil
+                        && self.pendingSeek == nil && self.seekPreview == nil && !self.defersAdSeekSpinner
+                    let frame = monitoring ? self.fullscreenFrameOutput?.frameTime(for: item) : nil
+                    let videoStopped = self.videoFrames.stalled(at: position, duration: length.seconds, frame: frame)
+                        && !item.tracks.contains { $0.currentVideoFrameRate > 0 }
+                    let stalled = clockStopped || videoStopped
                     if self.playbackStalled != stalled { self.playbackStalled = stalled }
                 }
                 do { try await Task.sleep(for: watch.completed ? .seconds(1) : .milliseconds(250)) } catch { return }
@@ -456,6 +483,7 @@ final class MediaSession: ObservableObject {
                 guard let self, self.generation == token else { return }
                 if item.status == .failed {
                     self.error = item.error?.localizedDescription ?? ToolText.text("media_unavailable")
+                    self.webMediaContext?.handleMiniStartupFailure()
                     self.updateScreenAwake()
                 } else if item.status == .readyToPlay {
                     if onlineVideo, item.duration.isNumeric,
@@ -465,7 +493,7 @@ final class MediaSession: ObservableObject {
                     }
                     self.updateTime(self.player.currentTime())
                     let saved = startAt ?? (self.persistsPosition ? UserDefaults.standard.double(forKey: Self.positionKey(url)) : 0)
-                    if saved.isFinite, saved > 0, item.duration.seconds.isFinite,
+                    if VideoPlaybackTime.isValid(saved), saved > 0, item.duration.seconds.isFinite,
                        startAt != nil || saved < item.duration.seconds - 2 {
                         // A decoder handoff is an explicit position, including
                         // the final seconds. Only saved history restarts there.
@@ -481,27 +509,54 @@ final class MediaSession: ObservableObject {
 
     func play() {
         playbackIntentRevision &+= 1
+        if let pagePlayer {
+            wantsPlayback = true
+            pauseVideoIfBackgrounded()
+            guard wantsPlayback else { return }
+            interruptedGeneration = nil
+            pagePlayer.command("play")
+            return
+        }
         if let soulo { soulo.play(); return }
         guard player.currentItem != nil else { return }
         wantsPlayback = true
         pauseVideoIfBackgrounded()
         guard wantsPlayback else { return }
         interruptedGeneration = nil
-        do {
-            // Playback supports AirPlay implicitly. Explicit .allowAirPlay is
-            // only valid for playAndRecord and can throw OSStatus -50 on device,
-            // preventing player.play() even though seeking still renders frames.
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
-            try AVAudioSession.sharedInstance().setActive(true)
-            player.defaultRate = rate
+        let token = generation, intent = playbackIntentRevision
+        Task { [weak self] in
+            guard let self, self.canStartPlayback(token, intent: intent) else { return }
+            do {
+                try await AudioSessionCoordinator.shared.activate(.playback)
+            } catch {
+                guard self.canStartPlayback(token, intent: intent) else { return }
+                self.wantsPlayback = false
+                if !(error is CancellationError) { self.error = error.localizedDescription }
+                self.updateScreenAwake()
+                return
+            }
+            guard self.canStartPlayback(token, intent: intent) else { return }
+            self.player.defaultRate = self.rate
             // Let AVPlayer prime its decoding/time-pitch pipeline even for a
             // local file. Bypassing readiness can leave a cold 0.5× clock stalled.
-            player.play()
-            updateScreenAwake()
-        } catch { self.error = error.localizedDescription }
+            self.player.play()
+            self.updateScreenAwake()
+        }
+    }
+    private func canStartPlayback(_ token: UUID, intent: Int) -> Bool {
+        generation == token && playbackIntentRevision == intent && wantsPlayback
+            && interruptedGeneration == nil && soulo == nil && player.currentItem != nil
     }
     func pause() {
+        videoFrames.resetContinuity()
         playbackIntentRevision &+= 1
+        if let pagePlayer {
+            wantsPlayback = false
+            interruptedGeneration = nil
+            endTemporaryRate()
+            pagePlayer.command("pause")
+            return
+        }
         if let soulo { soulo.pause(); return }
         #if DEBUG
         recordVideoPauseInput()
@@ -520,13 +575,35 @@ final class MediaSession: ObservableObject {
         if !isInBackground { updateMiniPlayerBackgroundPolicy() }
     }
 
+    @discardableResult
+    func beginVideoAudioMode(owner: UUID, source: URL) -> Bool {
+        guard url == source, pagePlayer == nil, hasVideo, !isAudioPlayback,
+              !pictureInPicture.active, videoAudioOwner == nil else { return false }
+        videoAudioOwner = owner
+        updateMiniPlayerBackgroundPolicy()
+        updateScreenAwake()
+        return true
+    }
+
+    func endVideoAudioMode(owner: UUID) {
+        guard videoAudioOwner == owner else { return }
+        videoAudioOwner = nil
+        if isInBackground {
+            backgroundMiniPlayerGeneration = nil
+            pauseVideoIfBackgrounded()
+            restoreMiniPlayerVideo()
+        }
+        updateMiniPlayerBackgroundPolicy()
+        updateScreenAwake()
+    }
+
     private func updateMiniPlayerBackgroundPolicy() {
-        player.audiovisualBackgroundPlaybackPolicy = !miniPlayerPresentations.isEmpty && showsMiniPlayer
+        player.audiovisualBackgroundPlaybackPolicy = isVideoAudioMode || (!miniPlayerPresentations.isEmpty && showsMiniPlayer)
             ? .continuesIfPossible : .automatic
     }
 
     private func prepareMiniPlayerBackgroundAudio() {
-        guard !miniPlayerPresentations.isEmpty, showsMiniPlayer else { return }
+        guard isVideoAudioMode || (!miniPlayerPresentations.isEmpty && showsMiniPlayer) else { return }
         backgroundMiniPlayerGeneration = generation
         guard !pictureInPicture.keepsPlaybackInBackground, !player.isExternalPlaybackActive else { return }
         if let soulo {
@@ -557,6 +634,7 @@ final class MediaSession: ObservableObject {
     }
 
     func setBackgrounded(_ backgrounded: Bool) {
+        if isInBackground != backgrounded { videoFrames.resetContinuity() }
         let enteringBackground = backgrounded && !isInBackground
         if enteringBackground { prepareMiniPlayerBackgroundAudio() }
         isInBackground = backgrounded
@@ -584,16 +662,20 @@ final class MediaSession: ObservableObject {
     /// seek completion or an interruption cannot restart it offscreen.
     func pauseVideoIfBackgrounded() {
         guard isInBackground, hasVideo || webMediaContext?.resource.kind == .video, isPlaybackRequested,
-              backgroundMiniPlayerGeneration != generation,
+              !isVideoAudioMode, backgroundMiniPlayerGeneration != generation,
               !pictureInPicture.keepsPlaybackInBackground,
               !player.isExternalPlaybackActive else { return }
         pause()
     }
     func handleInterruption(began: Bool, shouldResume: Bool) {
+        videoFrames.resetContinuity()
         if let soulo { soulo.handleInterruption(began: began, shouldResume: shouldResume); return }
         if began {
             if interruptedGeneration == nil { interruptedGeneration = wantsPlayback ? generation : nil }
-            endTemporaryRate(); player.pause(); savePosition(); updateNowPlaying()
+            endTemporaryRate()
+            if let pagePlayer { pagePlayer.command("pause") }
+            else { player.pause(); savePosition() }
+            updateNowPlaying()
             updateScreenAwake()
         } else {
             let resume = shouldResume && interruptedGeneration == generation && wantsPlayback
@@ -601,9 +683,12 @@ final class MediaSession: ObservableObject {
             if resume { play() } else { wantsPlayback = false; updateScreenAwake() }
         }
     }
+    private var currentPlaybackRate: Float {
+        pagePlayer == nil ? player.rate : (playing ? rate : 0)
+    }
     var canBeginTemporaryRate: Bool {
         gestureFeedback?.kind != .seek && !temporaryRate && hasVideo && wantsPlayback
-            && player.rate > 0 && player.rate < Float(VideoPlaybackPreferences.holdSpeed())
+            && currentPlaybackRate > 0 && currentPlaybackRate < Float(VideoPlaybackPreferences.holdSpeed())
     }
 
     func beginTemporaryRate() {
@@ -611,11 +696,12 @@ final class MediaSession: ObservableObject {
         // Apply the shared setting and read back AVPlayer's rate for feedback.
         let target = Float(VideoPlaybackPreferences.holdSpeed())
         guard canBeginTemporaryRate else { return }
-        rateBeforeTemporary = player.rate
+        rateBeforeTemporary = currentPlaybackRate
         temporaryRate = true
-        player.rate = target
+        if let pagePlayer { pagePlayer.command("rate", Double(target)) }
+        else { player.rate = target }
         rateFeedbackDismissal?.cancel()
-        temporaryRateFeedback = player.rate
+        temporaryRateFeedback = pagePlayer == nil ? player.rate : target
         updateNowPlaying()
     }
     func endTemporaryRate() {
@@ -623,8 +709,9 @@ final class MediaSession: ObservableObject {
         temporaryRate = false
         let restoredRate = rateBeforeTemporary ?? rate
         rateBeforeTemporary = nil
-        if player.rate > 0 { player.rate = restoredRate }
-        temporaryRateFeedback = player.rate > 0 ? player.rate : nil
+        if let pagePlayer { pagePlayer.command("rate", Double(restoredRate)) }
+        else if player.rate > 0 { player.rate = restoredRate }
+        temporaryRateFeedback = currentPlaybackRate > 0 ? currentPlaybackRate : nil
         rateFeedbackDismissal?.cancel()
         rateFeedbackDismissal = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
@@ -654,13 +741,13 @@ final class MediaSession: ObservableObject {
     }
     func outputVolumeChanged(_ value: Double) {
         guard value.isFinite, !isInBackground, UIApplication.shared.applicationState == .active else { return }
-        if musicPlayerPages > 0, !hasVideo, url != nil {
+        if musicPlayerPages > 0, !hasVideo || isVideoAudioMode, url != nil {
             showAdjustment(.volume, value: value)
             finishAdjustment(after: .milliseconds(2200))
         } else if let soulo {
             guard soulo.hasVisibleSurface else { return }
             soulo.showAdjustment(.volume, value: value); soulo.finishAdjustment(after: .milliseconds(2200))
-        } else if player.currentItem != nil, playerSurfaces > 0 || playerPages > 0 {
+        } else if pagePlayer?.fullscreen == true || (player.currentItem != nil && (playerSurfaces > 0 || playerPages > 0)) {
             gestureFeedbackDismissal?.cancel()
             gestureFeedback = VideoGestureFeedback(kind: .volume, value: min(1, max(0, value)))
             finishAdjustment(after: .milliseconds(2200))
@@ -712,6 +799,8 @@ final class MediaSession: ObservableObject {
     }
     func stop() { stop(deactivateAudioSession: true) }
     func stop(deactivateAudioSession: Bool) {
+        if let videoAudioOwner { endVideoAudioMode(owner: videoAudioOwner) }
+        releasePagePlayer()
         finishWebHistoryProgress()
         playbackObservationTask?.cancel(); playbackObservationTask = nil; startupWarning = nil; playbackStalled = false; videoLoading = nil
         clearHLSAdSkipping()
@@ -735,10 +824,17 @@ final class MediaSession: ObservableObject {
         updateScreenAwake()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         if deactivateAudioSession {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            AudioSessionCoordinator.shared.deactivate(.playback)
         }
     }
     @discardableResult func setRate(_ value: Float) -> Bool {
+        if let pagePlayer {
+            guard Self.validRate(value) else { return false }
+            endTemporaryRate()
+            rate = value
+            pagePlayer.command("rate", Double(value))
+            return true
+        }
         if let soulo {
             guard value.isFinite, (0.5...4).contains(value) else { return false }
             soulo.setRate(value); updateSouloState(soulo); return true
@@ -757,16 +853,18 @@ final class MediaSession: ObservableObject {
         clearTemporaryRateFeedback()
         updateNowPlaying(); return true
     }
-    func captureFrame(from output: AVPlayerItemVideoOutput? = nil) async throws -> UIImage {
+    func captureFrame(from output: AVPlayerItemVideoOutput? = nil, clip: VideoClip.Format? = nil) async throws -> UIImage {
         guard let item = player.currentItem, hasVideo else { throw ReadingToolError.unsupported }
         let token = generation
         let mirror = mirrored
         let time = player.currentTime()
         if let buffer = output?.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
-            let frame = try await VideoFrameImage.make(from: buffer, item: item, mirrored: mirror)
+            let frame = try await VideoFrameImage.make(from: buffer, item: item, mirrored: mirror, maximumDimension: clip?.maximumDimension ?? 3840)
             guard token == generation else { throw CancellationError() }
             return frame
         }
+        // Never start a second decoder or network read for each recorded frame.
+        guard clip == nil else { throw ReadingToolError.unsupported }
         let generator = AVAssetImageGenerator(asset: item.asset)
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero
@@ -780,6 +878,11 @@ final class MediaSession: ObservableObject {
         return UIImage(cgImage: result.image, scale: 1, orientation: mirror ? .upMirrored : .up)
     }
     func seek(_ seconds: Double) {
+        if let pagePlayer {
+            guard !showingPageAd, seconds.isFinite, duration > 0 else { return }
+            pagePlayer.command("seek", min(duration, max(0, seconds)))
+            return
+        }
         if let soulo { soulo.seek(seconds); return }
         seekNative(to: seconds)
     }
@@ -787,9 +890,10 @@ final class MediaSession: ObservableObject {
     private func seekNative(to seconds: Double, isAdSkip: Bool = false) {
         guard seconds.isFinite, let item = player.currentItem else { return }
         let limit = item.duration.seconds
-        guard limit.isFinite, limit > 0 else { return }
+        guard VideoPlaybackTime.isValid(limit), limit > 0 else { return }
         let target = min(max(0, seconds), limit)
         let request = VideoPlaybackSeek(target: target), token = generation
+        videoFrames.resetContinuity()
         if isAdSkip { delayAdSeekLoading() }
         else { endAdSeekLoadingDelay() }
         pendingSeek = request
@@ -856,18 +960,19 @@ final class MediaSession: ObservableObject {
         guard soulo == nil, let item = player.currentItem, item.status == .readyToPlay, time.seconds.isFinite else { return }
         // Reading AVPlayerItem.currentTime synchronously while a remote asset
         // opens can block the main queue. Use AVPlayer's clock callback.
-        let actual = max(0, time.seconds)
+        let actual = VideoPlaybackTime.normalized(time.seconds)
         observedNativeTime = actual
         if let pendingSeek, !pendingSeek.isPending(actual: actual) { self.pendingSeek = nil }
         elapsed = pendingSeek?.target ?? actual
         let length = item.duration.seconds
-        duration = length.isFinite ? max(0, length) : 0
+        duration = VideoPlaybackTime.normalized(length)
         if pendingSeek == nil {
             webHistoryProgress?.update(elapsed: actual, duration: duration, playing: player.timeControlStatus == .playing,
                                        presentation: historyPresentation)
         }
-        if Int(elapsed) / 5 != lastSavedSecond {
-            lastSavedSecond = Int(elapsed) / 5; savePosition(); updateNowPlaying()
+        let interval = VideoPlaybackTime.wholeSeconds(elapsed) / 5
+        if interval != lastSavedSecond {
+            lastSavedSecond = interval; savePosition(); updateNowPlaying()
         }
         if latestSeekID == nil, player.timeControlStatus == .playing {
             verifyPendingHLSAd(item: item)
@@ -967,14 +1072,14 @@ final class MediaSession: ObservableObject {
         guard url != nil else { return }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyPlaybackDuration: duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate: playing ? (soulo?.player?.rate ?? player.rate) : 0]
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? (soulo?.player?.rate ?? currentPlaybackRate) : 0]
     }
     private func updateScreenAwake() {
         guard soulo == nil else { VideoScreenAwakeService.shared.setActive(false, owner: screenAwakeOwner); return }
         let shouldStayAwake = UIApplication.shared.applicationState == .active
-            && url != nil && hasVideo && wantsPlayback
+            && url != nil && hasVideo && wantsPlayback && !isVideoAudioMode
             && player.currentItem?.status != .failed
-            && player.timeControlStatus != .paused
+            && (pagePlayer == nil ? player.timeControlStatus != .paused : playing)
         VideoScreenAwakeService.shared.setActive(shouldStayAwake, owner: screenAwakeOwner)
     }
     private func installRemoteControls() {
@@ -995,10 +1100,72 @@ final class MediaSession: ObservableObject {
         }
     }
 
+    func adoptPagePlayer(_ source: YouTubePlayerSource, context: WebMediaPlaybackContext,
+                         time: Double, initialRate: Float, landscape: Bool, fullscreen: Bool) {
+        stop(deactivateAudioSession: false)
+        configureIfNeeded()
+        setLocalAudioPlaylist([])
+        persistsPosition = false
+        webMediaContext = context
+        title = context.resource.title
+        pageURL = context.pageURL
+        url = context.resource.url
+        hasVideo = true
+        videoIsLandscape = landscape
+        rate = Self.validRate(initialRate) ? initialRate : 1
+        elapsed = VideoPlaybackTime.normalized(time)
+        wantsPlayback = true
+        playbackStalled = true
+        pagePlayer = source
+        source.start(time: elapsed, rate: rate, fullscreen: fullscreen)
+    }
+
+    func updatePagePlayer(_ source: YouTubePlayerSource, state: [String: Any]) {
+        guard pagePlayer === source, let event = state["event"] as? String else { return }
+        if event == "ad" {
+            showingPageAd = state["active"] as? Bool == true
+            return
+        }
+        if event == "failed" { source.fail(); return }
+        // Preserve the movie's clock, orientation and history during mid-rolls.
+        guard !showingPageAd else { return }
+        if event == "ended" {
+            endTemporaryRate()
+            if sleepTimer.playbackEnded() || !loop { pause() }
+            else { seek(0); play() }
+            return
+        }
+        guard let time = state["time"] as? Double, VideoPlaybackTime.isValid(time),
+              let length = state["duration"] as? Double, VideoPlaybackTime.isValid(length),
+              let paused = state["paused"] as? Bool else { return }
+        if elapsed != time { elapsed = time }
+        if duration != length { duration = length }
+        if let landscape = state["landscape"] as? Bool, videoIsLandscape != landscape {
+            videoIsLandscape = landscape
+        }
+        let buffering = !paused && state["waiting"] as? Bool == true
+        if playbackStalled != buffering { playbackStalled = buffering }
+        if interruptedGeneration == nil, event == "playing" || event == "pause" { wantsPlayback = !paused }
+        if playing != !paused {
+            playing = !paused
+            updateScreenAwake()
+            updateNowPlaying()
+        } else if event == "seeked" || event == "ratechange" { updateNowPlaying() }
+    }
+
+    private func releasePagePlayer() {
+        guard let source = pagePlayer else { return }
+        pagePlayer = nil
+        showingPageAd = false
+        source.close()
+    }
+
     /// Both decoders publish to one session, so navigation away, the mini player
     /// and lock-screen controls retain the same source and playback clock.
     func adoptSoulo(_ playback: MatroskaPlayback, url: URL, title: String?, source: DownloadPlaybackSource?,
                     pageURL: URL?, systemAvailable: Bool, systemAvailabilityPending: Bool = false) {
+        if let videoAudioOwner { endVideoAudioMode(owner: videoAudioOwner) }
+        releasePagePlayer()
         finishWebHistoryProgress()
         clearHLSAdSkipping()
         cancelSouloCompatibilityCheck()
@@ -1051,14 +1218,18 @@ final class MediaSession: ObservableObject {
         wantsPlayback = playback.isPlaybackRequested
         if error != playback.error { error = playback.error }
         if (playback.player?.decodedFrameCount ?? 0) > 0, let clock = playback.player?.currentTime {
+            if webMediaContext?.miniStartupFailure != nil { webMediaContext?.miniStartupFailure = nil }
             webHistoryProgress?.update(elapsed: clock, duration: duration, playing: playback.playing,
                                        presentation: historyPresentation)
+        } else if playback.error != nil {
+            webMediaContext?.handleMiniStartupFailure()
         }
         updateNowPlaying()
         pauseVideoIfBackgrounded()
     }
     func releaseSoulo(_ playback: MatroskaPlayback) {
         guard soulo === playback else { return }
+        if let videoAudioOwner { endVideoAudioMode(owner: videoAudioOwner) }
         finishWebHistoryProgress()
         cancelSouloCompatibilityCheck()
         soulo = nil; url = nil; playing = false; hasVideo = false; elapsed = 0; duration = 0

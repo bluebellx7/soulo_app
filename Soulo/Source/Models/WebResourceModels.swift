@@ -353,7 +353,7 @@ struct WebContextResource: Equatable {
         case file
 
         var allowsDirectDownload: Bool {
-            true
+            self != .video || VideoPlaybackPreferences.showsWebDownloadControls()
         }
     }
 

@@ -2,13 +2,13 @@ Soulo je preglednik za iPhone i iPad s pretraživanjem na više platformi. Unesi
 
 U Postavkama odaberite Soulo kao zadani preglednik za otvaranje poveznica iz drugih aplikacija.
 
-Obične i privatne kartice su u zasebnim grupama. Nedavno korištene kartice prikazuju se prve.
+Obične i privatne kartice su u zasebnim grupama. Nedavno korištene kartice prikazuju se prve. Prijeđi prstom po donjoj adresnoj traci za promjenu kartice.
 
 BT preuzimanja: uvezite .torrent datoteke ili magnet poveznice, odaberite datoteke, pauzirajte i nastavite. U sustavu iOS 26 preuzimanja mogu raditi u pozadini kada sustav dopusti; starije verzije spremaju napredak i pauziraju. Reproducirajte podržane BT medije tijekom preuzimanja i otvorite MKV datoteke. Uvezite ed2k/thunder poveznice. Preuzimanje traži dostupne izvore; reprodukcija ovisi o kodecima.
 
 Odaberite pet neobaveznih prečaca na početnoj stranici za preuzimanja, datoteke, oznake, povijest, pozadine i druge stranice. Traka kartica biblioteke smanjuje se tijekom pomicanja.
 
-Pronađite informacije, čitajte članke, reproducirajte medije i upravljajte preuzimanjima u jednom pregledniku.
+Spremite dio videozapisa kao GIF od 1 do 15 sekundi ili kao Live Photo. Povucite prema dolje da biste zatvorili pretpregled GIF-a ili fotografije Live Photo. Izdvojite zvuk iz lokalnih videozapisa u MP3 datoteke.
 
 Pregledavajte u više kartica uz glasovno pretraživanje, povijest i grupe platformi. Promijenite platformu na početnom zaslonu i nastavite prijevod nakon otvaranja poveznice. Pronađite uobičajene video, audio i slikovne datoteke na stranicama, spremite podržane datoteke i pratite preuzimanja. Dostupni su i prikaz za računalo ili mobitel, osvježavanje povlačenjem, dijeljenje i poveznice iz drugih aplikacija.
 

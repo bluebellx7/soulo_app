@@ -1,1 +1,1 @@
-integritet,flikar,videonedladdning,annonsblockering,användarskript,tillägg,torrent,magnet,MKV
+integritet,flikar,videonedladdning,annonsblockering,användarskript,tillägg,torrent,magnet,MKV,GIF

@@ -89,6 +89,8 @@
 "expand_player" = "Expandir jugador";
 "media_mini_enlarge" = "Ampliar ventana de vídeo";
 "media_mini_shrink" = "Reducir ventana de vídeo";
+"video_play_in_window" = "Reproducir en ventana pequeña";
+"video_mini_label" = "Mini";
 "play" = "Jugar";
 "pause" = "Pausa";
 "close" = "Cerrar";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importar";
 "favorites_export" = "Exportar";
 "favorites_manage" = "Administrar marcadores";
+"favorites_open_all" = "Abrir todos";
 "favorites_rename" = "Cambiar nombre";
 "favorites_move" = "Mover a la carpeta";
 "favorites_folder_name" = "Nombre de la carpeta";
@@ -299,6 +302,7 @@
 "import_photos" = "Importar fotos";
 "open_as_text" = "Abrir como texto";
 "media_snapshot" = "Capturar fotograma";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Vídeo espejo";
 "chinese_display" = "Texto chino";
 "original_text" = "Originales";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Probar respuesta";
 
+"media_check_source" = "Comprobando el origen del vídeo";
+"media_stage_timeout" = "El tiempo se agota en %@";
 "media_start_timeout" = "La reproducción no ha comenzado. Comprueba la red.";
 "media_load_complete" = "Carga completada";
 "media_playback_stalled" = "La reproducción se ha detenido.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Pista siguiente";
 "video_skip_hls_ads" = "Filtrar pausas publicitarias M3U8";
 "video_skip_hls_ads_desc" = "Omite las pausas publicitarias detectadas en el reproductor de Soulo.";
+
+"media_ai_captions" = "Subtítulos con IA";
+"media_caption_start" = "Generar subtítulos";
+"media_caption_unavailable" = "El reconocimiento de voz local no está disponible.";
+"media_caption_hint" = "El reconocimiento de voz y la traducción se realizan en el dispositivo. La primera vez quizá debas descargar paquetes de idiomas.";
+"media_caption_translation_failed" = "No se pudo traducir. Se muestran los subtítulos originales.";
+"media_caption_no_audio" = "Se necesita una pista de audio legible para generar subtítulos.";
+"media_caption_pack" = "Modelo de voz";
+"media_caption_download" = "Descargar y generar subtítulos";
+"media_caption_recognizing" = "Reconociendo voz…";
+"media_caption_prepare_translation" = "Preparando traducción…";
+"media_caption_eta" = "Quedan unos %@";
+"media_caption_first_eta" = "Primer subtítulo en unos %@";
+"media_caption_elapsed" = "Tiempo de espera %@";
+"media_caption_next" = "Siguiente subtítulo en %@";
+
+// M3U playlists
+"playlist_export" = "Exportar M3U";
+"playlist_links_only" = "Solo enlaces";
+"playlist_with_titles" = "M3U completo con títulos";
+"playlist_notice" = "Los enlaces pueden caducar, tener restricciones o incluir claves de acceso. No los compartas en público.";
+"playlist_resolve" = "Se cargará la página de cada episodio para buscar el enlace al vídeo.";
+"playlist_skipped" = "Se omitieron %d elementos sin enlace de reproducción independiente.";

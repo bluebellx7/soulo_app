@@ -2,13 +2,13 @@ Soulo er en nettleser for iPhone og iPad med søk på flere plattformer. Skriv �
 
 Velg Soulo som standardnettleser i Innstillinger for å åpne lenker fra andre apper.
 
-Vanlige og private faner ligger i hver sin gruppe. De sist brukte fanene vises først.
+Vanlige og private faner ligger i hver sin gruppe. De sist brukte fanene vises først. Sveip på adresselinjen nederst for å bytte fane.
 
 BT-nedlastinger: Importer .torrent-filer eller magnetlenker, velg filer, sett på pause og fortsett. På iOS 26 kan nedlastinger fortsette i bakgrunnen når systemet tillater det; eldre versjoner lagrer fremdriften og setter på pause. Spill støttede BT-medier mens de lastes ned, og åpne MKV-filer. Importer ed2k/thunder-lenker. Nedlastinger krever tilgjengelige kilder; avspilling avhenger av kodeker.
 
 Velg fem valgfrie snarveier på startsiden til nedlastinger, filer, bokmerker, historikk, bakgrunner og andre sider. Bibliotekets fanelinje blir kompakt når du ruller.
 
-Finn informasjon, les artikler, spill av medier og administrer nedlastinger i én nettleser.
+Lagre et videoklipp som en GIF på 1–15 sekunder eller et Live Photo. Sveip ned for å lukke forhåndsvisningen av en GIF eller et Live Photo. Lagre lyden fra lokale videoer som MP3-filer.
 
 Hold orden med flere faner, stemmesøk, søkehistorikk og plattformgrupper. Bytt plattform fra startsiden, og fortsett oversettelsen etter at du følger en lenke. Finn vanlige video-, lyd- og bildefiler på nettsider, lagre støttede filer og følg nedlastinger. Bruk også skrivebords- og mobilvisning, dra for å oppdatere, del sider og åpne lenker fra andre apper.
 

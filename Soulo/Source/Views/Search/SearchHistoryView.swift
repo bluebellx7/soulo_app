@@ -21,25 +21,13 @@ struct SearchHistoryView: View {
 }
 
 struct SearchHistoryContentView: View {
-    private static let pageSize = 100
-
     private static var historyRequest: NSFetchRequest<SearchHistoryRecord> {
         let request = SearchHistoryRecord.request(sortBy: [NSSortDescriptor(key: "timestamp", ascending: false)])
         request.fetchBatchSize = 64
         return request
     }
 
-    private enum Filter {
-        case all, searches, pages
-
-        func includes(_ entry: SearchHistoryRecord) -> Bool {
-            switch self {
-            case .all: true
-            case .searches: !entry.isWebVisit
-            case .pages: entry.isWebVisit
-            }
-        }
-    }
+    private typealias Filter = SearchHistoryService.Filter
 
     @Environment(\.libraryPageIsActive) private var libraryPageIsActive
     @Environment(\.managedObjectContext) private var modelContext
@@ -53,7 +41,7 @@ struct SearchHistoryContentView: View {
     @State private var filterText = ""
     @State private var showClearAlert = false
     @State private var kind: Filter = .all
-    @State private var entryLimit = Self.pageSize
+    @State private var entryLimit = LibraryListPagination.initialLimit
 
     private func grouped(_ history: [SearchHistoryRecord], referenceDate: Date) -> [(title: String, items: [SearchHistoryRecord])] {
         let calendar = Calendar.current
@@ -82,11 +70,11 @@ struct SearchHistoryContentView: View {
         let now = Date()
         let limit = entryLimit
         let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let page = SearchHistoryService.displayPage(in: allHistory, limit: limit, referenceDate: now) {
-            kind.includes($0) && (query.isEmpty || $0.keyword.localizedCaseInsensitiveContains(query)
-                || $0.visitedURLString?.localizedCaseInsensitiveContains(query) == true)
+        let page = SearchHistoryService.displayPage(in: allHistory, limit: limit, referenceDate: now, filter: kind) {
+            query.isEmpty || $0.keyword.localizedCaseInsensitiveContains(query)
+                || $0.visitedURLString?.localizedCaseInsensitiveContains(query) == true
         }
-        let loadMoreAfter = page.hasMore ? page.entries.last?.id : nil
+        let prefetchIDs = LibraryListPagination.prefetchIDs(page.entries, hasMore: page.hasMore, id: \.id)
         return List {
             Section {
                 LibrarySearchControls(search: $filterText, identifier: "history.search") { EmptyView() }
@@ -111,7 +99,9 @@ struct SearchHistoryContentView: View {
                         ForEach(section.items) { item in
                             historyRow(item)
                                 .onAppear {
-                                    if item.id == loadMoreAfter, entryLimit == limit { entryLimit += Self.pageSize }
+                                    if prefetchIDs.contains(item.id), entryLimit == limit {
+                                        entryLimit += LibraryListPagination.increment
+                                    }
                                 }
                         }
                     }
@@ -148,8 +138,8 @@ struct SearchHistoryContentView: View {
             }
             Button(LanguageManager.shared.localizedString("cancel"), role: .cancel) {}
         }
-        .onCompatibleChange(of: filterText) { _, _ in entryLimit = Self.pageSize }
-        .onCompatibleChange(of: kind) { _, _ in entryLimit = Self.pageSize }
+        .onCompatibleChange(of: filterText) { _, _ in entryLimit = LibraryListPagination.initialLimit }
+        .onCompatibleChange(of: kind) { _, _ in entryLimit = LibraryListPagination.initialLimit }
         .task(id: libraryPageIsActive) {
             guard libraryPageIsActive else { return }
             do { try await Task.sleep(for: .milliseconds(400)) } catch { return }

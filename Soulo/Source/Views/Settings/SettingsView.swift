@@ -18,7 +18,6 @@ struct SettingsView: View {
     @State private var settingsQuery = ""
     @State private var settingsPath = NavigationPath()
     @AppStorage(BrowserLinkOpeningMode.preferenceKey) private var linkOpeningMode = BrowserLinkOpeningMode.defaultMode
-    @ObservedObject private var quickCleanup = StorageQuickCleanupService.shared
     @ObservedObject private var marketSubmissions = CustomMarketSubmissionLinkStore.shared
     @State private var quickClearNotice: String?
 
@@ -39,11 +38,13 @@ struct SettingsView: View {
 
                 List {
                     if isSearchingSettings {
-                        if searchEntries.isEmpty && !showsQuickClearSearchResult {
+                        let matches = searchEntries
+                        let showsCleanup = showsQuickClearSearchResult
+                        if matches.isEmpty && !showsCleanup {
                             CompatibleUnavailableView(LanguageManager.shared.localizedString("no_results"), systemImage: "magnifyingglass")
                         } else {
                             Section {
-                                ForEach(searchEntries) { entry in
+                                ForEach(matches) { entry in
                                     if entry.destination == .defaultBrowser {
                                         Button { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } } label: {
                                             SettingsActionLabel(icon: entry.icon, color: neutralIconColor, title: settingsTitle(entry.key))
@@ -54,7 +55,7 @@ struct SettingsView: View {
                                         }.accessibilityIdentifier("settings." + String(describing: entry.destination))
                                     }
                                 }
-                                if showsQuickClearSearchResult { quickClearButton }
+                                if showsCleanup { quickClearButton }
                             }
                         }
                     } else {
@@ -121,7 +122,7 @@ struct SettingsView: View {
             } message: { Text(quickClearNotice ?? "") }
             .searchable(text: $settingsQuery, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: LanguageManager.shared.localizedString("search"))
-            .task { await quickCleanup.refreshSize() }
+            .task { await StorageQuickCleanupService.shared.refreshSize() }
             .navigationDestination(for: Destination.self) { [tabManager, searchVM, dismiss, appVersion] destination in
                 SettingsDestinationView(destination: destination, tabManager: tabManager,
                     searchVM: searchVM, dismiss: dismiss, appVersion: appVersion)
@@ -201,47 +202,9 @@ struct SettingsView: View {
         isSearchingSettings && matchesSettings(["Storage", "storage_quick_clear", "privacy_clear_cache"])
     }
     private var quickClearButton: some View {
-        HStack(spacing: 10) {
-            Button {
-                guard !quickCleanup.isRunning else { return }
-                Task {
-                    guard !quickCleanup.isRunning else { return }
-                    let report = await quickCleanup.clearDefaults(tabManager: tabManager)
-                    if report.failures.isEmpty { HapticsManager.success() }
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    SettingsNavigationLabel(icon: "eraser", color: neutralIconColor, title: ToolText.text("storage_quick_clear"))
-                    Spacer(minLength: 4)
-                    Text(quickCleanup.clearableBytes.map { "≈ " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—")
-                        .foregroundStyle(.secondary).font(.subheadline).monospacedDigit()
-                        .accessibilityValue(quickCleanup.clearableBytes.map { String($0) } ?? "")
-                        .accessibilityIdentifier("settings.quickClear.size")
-                    if quickCleanup.isRunning { ProgressView().controlSize(.small) }
-                    else if quickCleanup.didClear {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                            .accessibilityLabel(ToolText.text("storage_quick_clear_done"))
-                            .accessibilityIdentifier("settings.quickClear.success")
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).disabled(quickCleanup.isRunning)
-            .accessibilityIdentifier("settings.quickClear")
-            if !quickCleanup.isRunning, let notice = quickCleanup.lastReport?.notice {
-                Button { quickClearNotice = notice } label: {
-                    Image(systemName: "info.circle")
-                        .foregroundStyle(.secondary)
-                        .frame(minWidth: 32, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ToolText.text(quickCleanup.didClear ? "storage_quick_clear_done" : "error"))
-                .accessibilityHint(notice)
-                .accessibilityIdentifier("settings.quickClear.result")
-            }
-        }
+        SettingsQuickClearRow(tabManager: tabManager, quickClearNotice: $quickClearNotice)
     }
+
     private var searchEntries: [SearchEntry] {
         Self.searchableEntries.filter { entry in
             let aliases: [String]
@@ -250,7 +213,7 @@ struct SettingsView: View {
             case .wallpaper: aliases = ["appearance_home_settings"]
             case .platforms: aliases = ["settings_platforms", "show_platform_bar", "auto_hide_platform_bar", "home_quick_search"]
             case .adBlock: aliases = ["ad_block_management", "settings_privacy"]
-            case .privacy: aliases = ["clipboard_detected", "paste_from_clipboard"]
+            case .privacy: aliases = ["clipboard_detected", "paste_from_clipboard", "privacy_blur", "privacy_diagnostics"]
             case .storage: aliases = ["privacy_section_data", "privacy_clear_cache", "privacy_clear_history", "privacy_clear_bookmarks", "privacy_clear_browsing_on_exit"]
             case .gestures: aliases = ["gesture_title"]
             case .interaction: aliases = ["gestures_feedback_settings"]
@@ -309,6 +272,57 @@ struct SettingsView: View {
     }
 
 
+}
+
+// Storage scans publish several updates while Settings opens. Only this row
+// needs them, including when it appears in search results.
+private struct SettingsQuickClearRow: View {
+    let tabManager: TabManager
+    @Binding var quickClearNotice: String?
+    @ObservedObject private var quickCleanup = StorageQuickCleanupService.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button {
+                guard !quickCleanup.isRunning else { return }
+                Task {
+                    guard !quickCleanup.isRunning else { return }
+                    let report = await quickCleanup.clearDefaults(tabManager: tabManager)
+                    if report.failures.isEmpty { HapticsManager.success() }
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    SettingsNavigationLabel(icon: "eraser", color: Color(uiColor: .secondaryLabel), title: ToolText.text("storage_quick_clear"))
+                    Spacer(minLength: 4)
+                    Text(quickCleanup.clearableBytes.map { "≈ " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—")
+                        .foregroundStyle(.secondary).font(.subheadline).monospacedDigit()
+                        .accessibilityValue(quickCleanup.clearableBytes.map { String($0) } ?? "")
+                        .accessibilityIdentifier("settings.quickClear.size")
+                    if quickCleanup.isRunning { ProgressView().controlSize(.small) }
+                    else if quickCleanup.didClear {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            .accessibilityLabel(ToolText.text("storage_quick_clear_done"))
+                            .accessibilityIdentifier("settings.quickClear.success")
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(quickCleanup.isRunning)
+            .accessibilityIdentifier("settings.quickClear")
+            if !quickCleanup.isRunning, let notice = quickCleanup.lastReport?.notice {
+                Button { quickClearNotice = notice } label: {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 32, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ToolText.text(quickCleanup.didClear ? "storage_quick_clear_done" : "error"))
+                .accessibilityHint(notice)
+                .accessibilityIdentifier("settings.quickClear.result")
+            }
+        }
+    }
 }
 
 /// Keep one glyph on the navigation bar while UIKit handles taps and the
@@ -726,7 +740,9 @@ struct BrowsingDisplaySettingsView: View {
             } header: { Text(ToolText.text("browsing_startup_tabs")) }
             Section {
                 Toggle(isOn: $showsLongPressPreviews) {
-                    SettingsNavigationLabel(icon: "eye", color: neutralIconColor, title: AppLocalization.string("context_show_previews"))
+                    SettingsDescriptionLabel(icon: "eye", color: neutralIconColor,
+                        title: AppLocalization.string("context_show_previews"),
+                        description: AppLocalization.string("context_show_previews_desc"))
                 }
                 .accessibilityIdentifier("settings.browsingDisplay.longPressPreviews")
 
@@ -735,8 +751,9 @@ struct BrowsingDisplaySettingsView: View {
                         Text(LanguageManager.shared.localizedString(edge.titleKey)).tag(edge)
                     }
                 } label: {
-                    SettingsNavigationLabel(icon: "hand.draw", color: neutralIconColor,
-                        title: LanguageManager.shared.localizedString("fullscreen_handle_gesture"))
+                    SettingsDescriptionLabel(icon: "hand.draw", color: neutralIconColor,
+                        title: LanguageManager.shared.localizedString("fullscreen_handle_gesture"),
+                        description: AppLocalization.string(fullscreenHandleEdge.exitHintKey))
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("settings.browsingDisplay.fullscreenHandle")

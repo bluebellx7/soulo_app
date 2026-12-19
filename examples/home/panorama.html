@@ -139,7 +139,11 @@ nav button:active { background: var(--sl-tone-line, rgba(255, 255, 255, 0.14)); 
 nav button img { width: 18px; height: 18px; filter: brightness(0) invert(1); opacity: 0.90; }
 
 :is(button, a, input, textarea, select):focus { outline: none; }
-:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
+:is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  button:active { transform: none !important; }
+}
 </style>
 </head>
 <body>
@@ -212,7 +216,10 @@ if (typeof bridge?.voiceSearch === 'function') {
   $('#voice').hidden = false;
   $('#voice').addEventListener('click', () => { haptic('light'); bridge.voiceSearch(); });
 }
+const actionLabels = bridge?.getContext?.()?.actionLabels;
 document.querySelectorAll('[data-soulo-action]').forEach(button => {
+  const label = actionLabels?.[button.dataset.souloAction];
+  if (label) button.setAttribute('aria-label', label);
   button.addEventListener('click', () => { haptic('light'); bridge?.perform(button.dataset.souloAction); });
 });
 document.addEventListener('pointerdown', event => {

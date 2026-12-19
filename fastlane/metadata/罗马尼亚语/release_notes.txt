@@ -1,2 +1,4 @@
-Poți modifica numele și adresa unui marcaj salvat fără să îl creezi din nou.
-Anteturile paginilor sunt mai stabile la derulare. Capturile de ecran ale zonei vizibile a paginii sunt mai fiabile.
+• Activează modul audio pentru a asculta în continuare un videoclip în fundal.
+• Extrage sunetul din videoclipurile locale în format MP3.
+• Trage cursorul de redare pentru a vedea miniaturile cadrelor din videoclipurile compatibile.
+• Am îmbunătățit comutarea între file, restabilirea poziției de derulare la revenirea pe o pagină și compatibilitatea cu extensiile.

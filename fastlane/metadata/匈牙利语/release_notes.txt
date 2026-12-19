@@ -1,2 +1,4 @@
-Módosítsd a mentett könyvjelző nevét és webcímét anélkül, hogy újra létrehoznád.
-Görgetéskor stabilabbak az oldalak fejlécei. Megbízhatóbban készíthetsz képernyőképet az oldal látható részéről.
+• Váltson hangmódra, hogy a háttérben is tovább hallgathassa a videót.
+• Mentse az eszközön lévő videók hangját MP3-fájlba.
+• A támogatott videóknál a lejátszás csúszkáját húzva megtekintheti a képkockák előnézetét.
+• Javítottuk a lapváltást, a görgetési helyzet visszaállítását az oldalra való visszalépéskor és a bővítményekkel való kompatibilitást.

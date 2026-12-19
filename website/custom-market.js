@@ -14,6 +14,7 @@
   const categoriesEl = document.getElementById('market-categories');
   const blockedBar = document.getElementById('market-blocked-bar');
   const dialog = document.getElementById('market-detail-dialog');
+  const zoomDialog = document.getElementById('market-zoom-dialog');
   const qrDialog = document.getElementById('market-qr-dialog');
   const dialogBody = document.getElementById('market-dialog-body');
   if (!list || !status || !more || !search || !categoriesEl) return;
@@ -33,7 +34,6 @@
     script: ['用户脚本', 'User Script'],
     webExtension: ['浏览器扩展', 'Extension']
   };
-  const MODULE_MARKS = { home: '⌂', newTab: '+', widget: '▦', platform: '⌕', script: '</>', webExtension: '❖' };
   const REPORT_CATEGORIES = [
     ['malicious', '恶意代码或安全风险', 'Malicious code or security risk'],
     ['inappropriate', '不当或违规内容', 'Inappropriate content'],
@@ -49,6 +49,8 @@
     noMatch: ['没有找到匹配的作品。', 'No matching works found.'],
     error: ['暂时无法加载市场，请稍后重试。', 'The market could not be loaded. Please try again later.'],
     retry: ['重试', 'Retry'],
+    installShort: ['安装', 'Install'],
+    zoom: ['查看大图', 'Enlarge preview'],
     install: ['在 Soulo 中安装', 'Install in Soulo'],
     detail: ['详情', 'Details'],
     getApp: ['获取 / 更新 Soulo', 'Get / Update Soulo'],
@@ -103,7 +105,7 @@
     revoked: ['该作品版本已被管理员停用，无法安装。', 'This work version has been disabled and cannot be installed.'],
     close: ['关闭', 'Close'],
     sortNewest: ['最新上架', 'Newest'],
-    sortUpdated: ['最近更新', 'Recently updated'],
+    sortUpdated: ['最近更新', 'Updated'],
     sortName: ['名称', 'Name']
   };
   const zh = () => !document.documentElement.lang.startsWith('en');
@@ -140,12 +142,38 @@
     return node;
   }
 
-  function resolvePreviewURL(path) {
-    if (!path || typeof path !== 'string') return null;
-    if (/^works\/[0-9a-f-]+\/versions\/\d+\/preview(\?v=[0-9a-f]+)?$/i.test(path)) {
-      return `${API}/${path}`;
-    }
+  // The catalog can return a relative preview path or its absolute API URL.
+  // Bind the image to this exact work and version before creating a request.
+  function resolvePreviewURL(item) {
+    if (typeof item.previewImageUrl !== 'string' || !installLink(item)) return null;
+    try {
+      const url = new URL(item.previewImageUrl, API + '/');
+      const expected = API + '/works/' + item.id + '/versions/' + item.version + '/preview';
+      if (url.origin + url.pathname === expected && !url.username && !url.password &&
+          !url.hash && (!url.search || /^\?v=[a-f\d]+$/i.test(url.search))) return url.href;
+    } catch {}
     return null;
+  }
+
+  function symbol(name) {
+    const paths = {
+      home:'M3 10 12 3l9 7v9q0 2-2 2h-5v-7h-4v7H5q-2 0-2-2Z',
+      newTab:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Zm7 5v8m-4-4h8',
+      widget:'M3 4h7v7H3zm11 0h7v7h-7zM3 15h18v6H3z',
+      platform:'M17 10.5a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0ZM15.5 15.5l5.5 5.5',
+      script:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+      webExtension:'M3 6h6a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v4h-5a3 3 0 1 0-6 0H3z',
+      expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+      installs:'M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3'
+    };
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('aria-hidden','true');
+    svg.setAttribute('class','market-icon');
+    const path = document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',paths[name] || paths.home);
+    svg.append(path);
+    return svg;
   }
 
   function httpsSource(raw) {
@@ -157,7 +185,8 @@
   }
 
   function installLink(item) {
-    if (!UUID.test(item.id) || !Number.isInteger(item.version) || item.version < 1) return null;
+    if (!UUID.test(item.id) || !Number.isSafeInteger(item.version) || item.version < 1) return null;
+    // Always build the deep link from the verified ID and version.
     return `soulo://custom-market/work/${item.id.toLowerCase()}?version=${item.version}`;
   }
 
@@ -179,6 +208,7 @@
   }
 
   function showInstallCode(item) {
+    if (!installLink(item)) return;
     const url = new URL(`/custom-market/work/${item.id.toLowerCase()}`, 'https://soulo.dkluge.com');
     const card = el('div', 'market-dialog-card');
     const header = el('div', 'market-dialog-head');
@@ -228,10 +258,13 @@
   function renderCategories() {
     const tabs = state.visibleModules;
     if (!tabs.includes(state.module)) state.module = tabs[0] || 'home';
+    const focused = categoriesEl.contains(document.activeElement);
     categoriesEl.replaceChildren(...tabs.map(mod => {
       const btn = el('button', 'market-cat', modName(mod));
       btn.type = 'button';
-      btn.role = 'tab';
+      btn.setAttribute('role','tab');
+      btn.tabIndex = state.module === mod ? 0 : -1;
+      btn.prepend(symbol(mod));
       btn.dataset.module = mod;
       btn.setAttribute('aria-selected', String(state.module === mod));
       btn.addEventListener('click', () => {
@@ -243,7 +276,23 @@
       });
       return btn;
     }));
+    const active = categoriesEl.querySelector('[aria-selected="true"]');
+    if (focused) active?.focus({preventScroll:true});
+    if (active && (active.offsetLeft < categoriesEl.scrollLeft ||
+        active.offsetLeft + active.offsetWidth > categoriesEl.scrollLeft + categoriesEl.clientWidth)) {
+      categoriesEl.scrollLeft = active.offsetLeft - (categoriesEl.clientWidth - active.offsetWidth) / 2;
+    }
   }
+  categoriesEl.addEventListener('keydown', event => {
+    const tabs = [...categoriesEl.querySelectorAll('[role=tab]')];
+    const i = tabs.indexOf(event.target);
+    if (i < 0) return;
+    const next = {ArrowLeft:i - 1, ArrowRight:i + 1, Home:0, End:tabs.length - 1}[event.key];
+    if (typeof next === 'number') {
+      event.preventDefault();
+      tabs[(next + tabs.length) % tabs.length].click();
+    }
+  });
 
   function renderBlockedBar() {
     if (!blockedBar) return;
@@ -292,9 +341,10 @@
   }
 
   function workImage(item, fallbackIcon) {
-    const url = resolvePreviewURL(item.previewImageUrl) || fallbackIcon;
+    const url = resolvePreviewURL(item) || fallbackIcon;
     if (!url) return null;
     const image = el('img', 'market-preview-img');
+    image.referrerPolicy = 'no-referrer';
     image.src = url;
     image.alt = '';
     image.loading = 'lazy';
@@ -303,7 +353,19 @@
   }
 
   function workSummary(item, listing) {
-    return (zh() ? listing?.description : listing?.description_en)?.trim() || item.summary?.trim();
+    const summary = (zh() ? listing?.description : listing?.description_en)?.trim() || item.summary?.trim();
+    if (summary) return summary;
+    // Some community works have no description. Show only declared capabilities.
+    const permissions = Array.isArray(item.permissions) ? item.permissions : [];
+    const labels = [
+      ['action:bookmarks', '收藏', 'Bookmarks'], ['action:history', '历史记录', 'History'],
+      ['action:downloads', '下载', 'Downloads'], ['action:files', '文件', 'Files'],
+      ['action:wallpaper', '壁纸', 'Wallpaper'], ['action:tabs', '标签页', 'Tabs']
+    ];
+    const actions = labels.filter(([key]) => permissions.includes(key)).map(label => label[zh() ? 1 : 2]);
+    if (actions.length) return actions.slice(0, 3).join(' · ');
+    if (permissions.includes('wallpaper')) return zh() ? '使用当前壁纸' : 'Uses your current wallpaper';
+    return '';
   }
 
   function storeName(url) {
@@ -316,92 +378,90 @@
     }[host] || host;
   }
 
-  function originalLink(url) {
-    const link = el('a', 'catalog-button', say(storeName(url) === 'Soulo' ? 'archive' : 'store'));
-    link.href = url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    return link;
+  function preview(item, fallbackIcon, compact = false) {
+    const frame = openWorkButton(item, compact ? 'market-avatar' : 'market-preview-wrap');
+    frame.setAttribute('aria-label', say('detail') + ' · ' + item.name);
+    const fallback = el('span', 'market-art-fallback');
+    fallback.append(symbol(item.module));
+    frame.append(fallback);
+    const cover = workImage(item, fallbackIcon);
+    if (cover) {
+      const reveal = () => {
+        if (!cover.naturalWidth) return;
+        fallback.remove();
+        frame.classList.add('is-loaded');
+        if (!compact) {
+          // A single, already cached screenshot also supplies the soft backdrop.
+          frame.style.setProperty('--cover', 'url("' + cover.src + '")');
+        }
+      };
+      cover.addEventListener('load', reveal, {once:true});
+      cover.addEventListener('error', () => cover.remove(), {once:true});
+      frame.append(cover);
+      if (cover.complete) reveal();
+    }
+    if (!compact) {
+      const expand = el('span', 'market-expand');
+      expand.append(symbol('expand'));
+      frame.append(expand);
+    }
+    return frame;
   }
 
   function card(item) {
-    const article = el('article', 'extension-card market-card');
+    const article = el('article', 'market-card');
     article.dataset.work = item.id;
     article.dataset.module = item.module;
-    const landing = ['home', 'newTab'].includes(item.module);
-    const extension = item.module === 'webExtension';
+    const compact = ['webExtension','script','platform'].includes(item.module);
     const source = httpsSource(item.sourceURL);
-    const official = extension && source ? officialExtensions?.byURL.get(source) : null;
-    const cover = workImage(item, official?.icon);
-
+    const official = item.module === 'webExtension' && source ? officialExtensions?.byURL.get(source) : null;
     const body = el('div', 'market-card-body');
-    const identity = el('div', 'extension-identity');
-    if (extension) {
-      const avatar = el('span', 'market-extension-icon');
-      avatar.append(el('span', 'market-mark', MODULE_MARKS.webExtension));
-      if (cover) {
-        cover.addEventListener('load', () => { avatar.dataset.loaded = 'true'; });
-        avatar.append(cover);
-        if (cover.complete && cover.naturalWidth) avatar.dataset.loaded = 'true';
-      }
-      identity.append(avatar);
-    }
     const heading = el('div', 'market-identity-text');
     const title = el('h2');
     title.append(openWorkButton(item, 'market-title-button', item.name));
-    const titleLine = el('div', 'extension-heading');
-    titleLine.append(title);
-    if (source) titleLine.append(el('span', 'extension-source', storeName(source)));
-    heading.append(titleLine);
-    const subtitle = official && (zh() ? official.subtitle : official.subtitle_en);
-    if (subtitle) heading.append(el('p', 'extension-subtitle', subtitle));
-    else heading.append(el('p', 'extension-subtitle', `${item.authorName} · v${item.version}`));
-    const facts = el('div', 'market-card-facts');
-    if (Number.isSafeInteger(item.installCount)) {
-      const count = new Intl.NumberFormat(zh() ? 'zh-CN' : 'en').format(item.installCount);
-      facts.append(el('span', '', zh() ? `${count} 次安装` : `${count} ${item.installCount === 1 ? 'install' : 'installs'}`));
-    }
-    if (item.hasScript && item.module !== 'script') facts.append(el('span', 'market-pill', say('scriptBadge')));
-    if (item.contentRating === 'teen') facts.append(el('span', 'market-pill teen', say('ratingTeen')));
-    if (facts.childNodes.length) heading.append(facts);
-    identity.append(heading);
-    body.append(identity);
-    const summary = workSummary(item, official);
-    if (summary) body.append(el('p', 'extension-description', summary));
-    if (official) {
-      const features = (zh() ? official.tested : official.tested_en) || [];
-      if (features.length) {
-        const checklist = el('ul', 'extension-tested');
-        for (const feature of features) checklist.append(el('li', '', feature));
-        body.append(checklist);
-      }
-      body.append(el('p', 'extension-version', `${say('testedOn')} · ${official.version} / Soulo ${official.souloVersion || officialExtensions.minVersion}`));
-    }
+    const subtitle = el('p','market-byline',item.authorName);
+    subtitle.title = item.authorName;
+    heading.append(title, subtitle);
+    const art = preview(item, official?.icon, compact);
+    if (compact) {
+      article.classList.add('market-compact');
+      body.append(art);
+    } else article.append(art);
+    body.append(heading);
 
-    if (!extension && cover) {
-      const frame = openWorkButton(item, 'market-preview-wrap', '');
-      frame.setAttribute('aria-label', `${say('detail')} · ${item.name}`);
-      cover.addEventListener('error', () => {
-        frame.replaceChildren(el('span', 'market-mark', MODULE_MARKS[item.module]));
-      }, { once: true });
-      frame.append(cover);
-      article.append(frame);
-      if (landing) article.classList.add('market-card-portrait');
-    }
-    article.append(body);
-
-    const actions = el('div', 'extension-actions');
+    const actions = el('div','market-actions');
     const link = installLink(item);
     if (link) {
-      const install = el('a', 'catalog-button primary', say('install'));
+      const install = el('a', 'market-install', say('installShort'));
+      install.setAttribute('aria-label', say('install') + ' · ' + item.name);
       install.href = link;
       install.dataset.installWork = item.id;
-      actions.append(install);
+      actions.append(install, scanButton(item));
     }
-    actions.append(openWorkButton(item, 'catalog-button', say('detail')));
-    if (source && !link) actions.append(originalLink(source));
-    if (link) actions.append(scanButton(item));
-    article.append(actions);
+    const facts = el('div','market-card-facts');
+    if (Number.isSafeInteger(item.installCount)) {
+      const count = el('span', 'market-count', new Intl.NumberFormat(zh() ? 'zh-CN' : 'en').format(item.installCount));
+      count.prepend(symbol('installs'));
+      count.title = zh() ? item.installCount + ' 次安装' : item.installCount + (item.installCount === 1 ? ' install' : ' installs');
+      count.setAttribute('aria-label', count.title);
+      facts.append(count);
+    }
+    facts.append(el('span', '', 'v' + item.version));
+    if (item.hasScript && item.module !== 'script') facts.append(el('span','market-pill',say('scriptBadge')));
+    if (item.contentRating === 'teen') facts.append(el('span','market-pill teen',say('ratingTeen')));
+    if (source) facts.append(el('span','market-store',storeName(source)));
+    const summary = workSummary(item, official);
+    if (compact) {
+      article.append(body);
+      if (summary) article.append(el('p','extension-description',summary));
+      article.append(facts);
+      actions.prepend(openWorkButton(item,'market-more-info',say('detail')));
+      article.append(actions);
+    } else {
+      body.append(actions);
+      article.append(body,facts);
+      if (summary) article.append(el('p','extension-description',summary));
+    }
     return article;
   }
 
@@ -664,7 +724,8 @@
           return;
         }
       }
-      const items = append ? state.items.concat(data.items) : data.items;
+      const valid = data.items.filter(item => item && item.module === state.module && installLink(item));
+      const items = append ? state.items.concat(valid) : valid;
       state.items = [...new Map(items.map(item => [item.id, item])).values()];
       state.cursor = typeof data.nextCursor === 'string' ? data.nextCursor : null;
       state.phase = 'ready';
@@ -696,6 +757,8 @@
     detailController?.abort();
     detailID = null;
     state.activeDetail = null;
+    if (zoomDialog?.open) zoomDialog.close();
+    if (qrDialog?.open) qrDialog.close();
     if (dialog?.open) dialog.close();
   }
 
@@ -740,8 +803,15 @@
       if (res.status === 404) { renderDetailError(say('unavailable')); return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const work = await res.json();
+      if (work.id !== id || !MODULE_ORDER.includes(work.module) || !installLink(work)) throw new Error('Mismatched work');
       if (work.module === 'webExtension') await loadOfficialExtensions().catch(() => {});
       if (!isCurrent()) return;
+      const index = state.items.findIndex(item => item.id === work.id);
+      if (index >= 0 && state.items[index].version !== work.version) {
+        const {package: ignored, ...summary} = work;
+        state.items[index] = summary;
+        render();
+      }
       if (selectCategory && state.visibleModules.includes(work.module) && state.module !== work.module) {
         state.module = work.module;
         saveFilters();
@@ -802,21 +872,52 @@ ${scope}
 ${text}`;
   }
 
-  function renderDetail(work) {
-    const nodes = [];
-    nodes.push(detailHeading(work.name), badgesFor(work));
+  function showPreview(work, url) {
+    const title = el('h2','market-search-label',work.name);
+    title.id = 'market-zoom-title';
+    const image = el('img');
+    image.alt = work.name;
+    image.src = url;
+    const close = el('button','market-dialog-close','×');
+    close.type = 'button';
+    close.setAttribute('aria-label',say('close'));
+    close.addEventListener('click', () => zoomDialog.close());
+    zoomDialog.replaceChildren(title,close,image);
+    zoomDialog.showModal();
+  }
 
-    const previewUrl = resolvePreviewURL(work.previewImageUrl);
-    if (previewUrl) {
-      const img = el('img', 'market-dialog-preview');
-      img.src = previewUrl; img.alt = work.name;
-      img.addEventListener('error', () => img.remove(), { once: true });
-      nodes.push(img);
-    }
-    const source = httpsSource(work.sourceURL || work.package?.script?.sourceURL);
+  function renderDetail(work) {
+    const nodes = [detailHeading(work.name)];
+    const intro = el('div','market-work-intro');
+    intro.dataset.module = work.module;
+    const source = httpsSource(work.sourceURL || work.package?.script?.sourceURL || work.package?.webExtension?.installURL);
     const official = work.module === 'webExtension' ? officialExtensions?.byURL.get(source) : null;
+    const previewUrl = resolvePreviewURL(work) || official?.icon;
+    if (previewUrl) {
+      const frame = el('button','market-dialog-preview');
+      frame.type = 'button';
+      frame.setAttribute('aria-label',say('zoom'));
+      const img = el('img');
+      img.alt = work.name;
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => frame.remove(), {once:true});
+      img.src = previewUrl;
+      frame.addEventListener('click', () => showPreview(work,previewUrl));
+      frame.append(img,symbol('expand'));
+      intro.append(frame);
+    }
+    const info = el('div','market-detail-info');
+    intro.append(info);
+    nodes.push(intro);
+    info.append(badgesFor(work));
     const summary = workSummary(work, official);
-    if (summary) nodes.push(el('p', 'extension-description', summary));
+    if (summary) info.append(el('p','extension-description',summary));
+    if (official) {
+      const features = (zh() ? official.tested : official.tested_en) || [];
+      const checks = el('ul','extension-tested');
+      features.forEach(feature => checks.append(el('li','',feature)));
+      info.append(checks,el('p','market-inline-note', say('testedOn') + ' · ' + official.version + ' / Soulo ' + (official.souloVersion || officialExtensions.minVersion)));
+    }
 
     const dl = el('dl', 'market-meta-list');
     const addMeta = (k, v) => {
@@ -825,7 +926,6 @@ ${text}`;
       if (v instanceof Node) dd.append(v); else dd.textContent = v;
       dl.append(dd);
     };
-    addMeta(say('module'), modName(work.module));
     addMeta(say('author'), work.authorName);
     addMeta(say('version'), `v${work.version}`);
     if (Number.isSafeInteger(work.installCount))
@@ -834,7 +934,7 @@ ${text}`;
     addMeta(say('needs'), work.minSouloVersion);
     addMeta(say('size'), formatBytes(work.packageBytes));
     if (work.packageSha256) addMeta(say('integrity'), el('code', '', work.packageSha256));
-    nodes.push(dl);
+    info.append(dl);
 
     const permBox = el('div', 'market-perm-box');
     permBox.append(el('h3', '', say('permissionsTitle')));
@@ -879,13 +979,13 @@ ${text}`;
       copy.addEventListener('click', () => copyText(prompt, copy));
       actions.append(copy);
     }
-    nodes.push(actions);
+    info.append(actions);
     if (source) {
       const link = el('a', 'market-qr-link', say('sourceLink'));
       link.href = source;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      nodes.push(link);
+      info.append(link);
     }
 
     // Governance: report + block author
@@ -963,8 +1063,12 @@ ${text}`;
     nodes.push(gov);
 
     dialogBody.replaceChildren(...nodes);
+    dialog.scrollTop = 0;
   }
 
+  for (const modal of [zoomDialog, qrDialog]) {
+    modal.addEventListener('click', event => { if (event.target === modal) modal.close(); });
+  }
   if (dialog) {
     dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
     dialog.addEventListener('click', ev => { if (ev.target === dialog) closeDialog(); });

@@ -119,7 +119,7 @@ private struct PlatformTab: View {
                     if isSelected {
                         Capsule()
                             .fill(Color(hex: "6366F1"))
-                            .frame(height: 2)
+                            .frame(width: 18, height: 2)
                             .offset(y: 4)
                             .matchedGeometryEffect(id: "platformTab", in: namespace)
                     }

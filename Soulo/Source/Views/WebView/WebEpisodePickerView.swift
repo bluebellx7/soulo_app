@@ -59,6 +59,11 @@ struct WebEpisodePickerView: View {
                             Text(sourceTitle(source, index: 0)).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        WebVideoPlaylistButton {
+                            let items = selectingDownloads ? episodes.filter { selectedIDs.contains($0.id) } : episodes
+                            return WebVideoPlaylist(episodes: items, source: list.pageURL, webView: viewModel.webView)
+                        }
+                        .disabled(selectingDownloads && selectedIDs.isEmpty)
                         Button { descending.toggle() } label: {
                             Label(ToolText.text(descending ? "episodes_descending" : "episodes_ascending"),
                                 systemImage: descending ? "arrow.down" : "arrow.up")

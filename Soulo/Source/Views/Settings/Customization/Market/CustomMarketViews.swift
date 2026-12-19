@@ -60,7 +60,7 @@ struct CustomMarketWorkDetailView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var scope: SearchGroupScope = .region(.international)
-    @State private var wideWidget = false
+    @State private var widgetSize = CustomWidgetPreviewSize.small
     @State private var busy = false
     @State private var message: String?
     @State private var error: String?
@@ -387,19 +387,20 @@ struct CustomMarketWorkDetailView: View {
             case .widget:
                 if let config = work.package.widget {
                     VStack(spacing: 10) {
-                        SouloCustomWidgetContent(configuration: config, isWide: wideWidget)
+                        SouloCustomWidgetContent(configuration: config, isWide: widgetSize != .small, isLarge: widgetSize == .large)
                             .padding(14)
-                            .frame(maxWidth: wideWidget ? 320 : 156)
-                            .frame(height: 156)
+                            .frame(maxWidth: widgetSize != .small ? 320 : 156)
+                            .frame(height: widgetSize == .large ? 320 : 156)
                             .background {
                                 SouloCustomWidgetBackground(palette: config.palette,
                                     wallpaper: SouloWidgetWallpaper.load().flatMap(UIImage.init(data:)),
                                     customColor: SouloCustomWidgetConfiguration.Colors.color(config.colors?.background))
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 24))
-                        Picker(CustomizationText.text("widget_size"), selection: $wideWidget) {
-                            Text(CustomizationText.text("widget_small")).tag(false)
-                            Text(CustomizationText.text("widget_medium")).tag(true)
+                        Picker(CustomizationText.text("widget_size"), selection: $widgetSize) {
+                            Text(CustomizationText.text("widget_small")).tag(CustomWidgetPreviewSize.small)
+                            Text(CustomizationText.text("widget_medium")).tag(CustomWidgetPreviewSize.medium)
+                            Label("4 × 4", systemImage: "square.grid.3x3").tag(CustomWidgetPreviewSize.large)
                         }
                         .pickerStyle(.segmented)
                         .frame(maxWidth: 220)

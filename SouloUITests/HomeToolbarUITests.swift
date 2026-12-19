@@ -338,6 +338,29 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertFalse(freeze.exists)
     }
 
+    func testBrowsingGestureDescriptionsFollowHandleDirection() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launch()
+        defer { app.terminate() }
+        openCompactSettings(app)
+        compactSettingsTap("settings.browsingDisplay", app: app)
+        let preview = app.switches["settings.browsingDisplay.longPressPreviews"].firstMatch
+        compactSettingsReveal(preview, app: app)
+        XCTAssertTrue(preview.label.contains("link or image"))
+        let handle = app.buttons["settings.browsingDisplay.fullscreenHandle"].firstMatch
+        let startsAtTop = handle.label.contains("swipe down to exit")
+        XCTAssertTrue(startsAtTop || handle.label.contains("swipe up to exit"))
+        compactSettingsCapture(app, name: "Browsing gesture descriptions")
+        for top in [!startsAtTop, startsAtTop] {
+            handle.tap()
+            let item = app.buttons[top ? "Swipe down from top" : "Swipe up from bottom"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 3))
+            item.tap()
+            XCTAssertTrue(handle.label.contains(top ? "swipe down to exit" : "swipe up to exit"), handle.label)
+        }
+    }
+
     func testBrowsingDisplayExamplesAndRenderedPageBackgroundExtension() async throws {
         continueAfterFailure = false
         let html = """

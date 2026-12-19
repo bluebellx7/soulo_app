@@ -477,86 +477,141 @@ enum WebViewScripts {
         var observer = null;
         var scanTimer = null;
         var appliedConfig = null;
-        var pendingDarkRoots = new Set();
+        var pendingDarkRoots = new Map();
 
         function luminance(color) {
-            var match = String(color || '').match(/rgba?\\((\\d+)[, ]+(\\d+)[, ]+(\\d+)/i);
-            if (!match) return null;
+            var match = String(color || '').match(/rgba?\\((\\d+)[, ]+(\\d+)[, ]+(\\d+)(?:[, /]+([\\d.]+))?/i);
+            if (!match || Number(match[4]) === 0) return null;
             return (Number(match[1]) * 0.2126 + Number(match[2]) * 0.7152 + Number(match[3]) * 0.0722) / 255;
         }
 
-        function remember(element) {
-            if (originalStyles.has(element)) return;
-            originalStyles.set(element, {
-                background: element.style.getPropertyValue('background-color'),
-                backgroundPriority: element.style.getPropertyPriority('background-color'),
-                color: element.style.getPropertyValue('color'),
-                colorPriority: element.style.getPropertyPriority('color'),
-                border: element.style.getPropertyValue('border-color'),
-                borderPriority: element.style.getPropertyPriority('border-color')
-            });
+        function override(element, key, value) {
+            var saved = originalStyles.get(element);
+            if (!saved) originalStyles.set(element, saved = new Map());
+            var style = element.style;
+            var before = style.getPropertyValue(key), priority = style.getPropertyPriority(key);
+            style.setProperty(key, value, 'important');
+            saved.set(key, {before:before, priority:priority, applied:style.getPropertyValue(key)});
         }
 
-        function darken(root) {
-            if (!root || !root.querySelectorAll) return;
-            var elements = [root].concat(Array.prototype.slice.call(root.querySelectorAll('*'), 0, 2800));
+        function restoreElement(element) {
+            var saved = originalStyles.get(element);
+            if (!saved) return;
+            saved.forEach(function(value, key) {
+                // A chapter change may have replaced the site's inline colors.
+                // Do not undo those writes when restoring our own overrides.
+                if (element.style.getPropertyPriority(key) === 'important' &&
+                    element.style.getPropertyValue(key) === value.applied)
+                    element.style.setProperty(key, value.before, value.priority);
+            });
+            originalStyles.delete(element);
+        }
+
+        function flushDarkContent() {
+            scanTimer = null;
+            if (document.hidden || !pendingDarkRoots.size) return;
+            var elements = new Set(), changes = [];
+            pendingDarkRoots.forEach(function(deep, root) {
+                if (!root.isConnected) return;
+                for (var parent = root.parentElement; parent; parent = parent.parentElement)
+                    if (pendingDarkRoots.get(parent)) return;
+                elements.add(root);
+                if (!deep) return;
+                var walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+                for (var i = 0; i < 2800 && walker.nextNode(); i++) elements.add(walker.currentNode);
+            });
+            pendingDarkRoots.clear();
+            // Restore, measure and write in separate passes. This also reveals
+            // a site's own dark theme when it switches class on a reused reader.
+            elements.forEach(restoreElement);
+            if (elements.has(document.documentElement)) {
+                document.documentElement.classList.add('soulo-force-dark');
+                override(document.documentElement, 'color-scheme', 'dark');
+            }
             elements.forEach(function(element) {
-                if (!element || /^(IMG|VIDEO|CANVAS|SVG|PICTURE|IFRAME|SOURCE)$/.test(element.tagName || '')) return;
-                var style;
-                try { style = getComputedStyle(element); } catch (_) { return; }
-                var background = luminance(style.backgroundColor);
-                var foreground = luminance(style.color);
+                if (!(element instanceof HTMLElement) || /^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|SOURCE|SCRIPT|LINK|STYLE|META)$/.test(element.tagName)) return;
+                var style = getComputedStyle(element);
+                var background = luminance(style.backgroundColor), foreground = luminance(style.color);
                 var border = luminance(style.borderColor);
-                if ((background !== null && background > 0.78) || (foreground !== null && foreground < 0.25) || (border !== null && border > 0.72)) {
-                    remember(element);
-                    if (background !== null && background > 0.78) {
-                        element.style.setProperty('background-color', background > 0.94 ? '#111113' : '#1c1c1f', 'important');
-                    }
-                    if (foreground !== null && foreground < 0.25) {
-                        element.style.setProperty('color', '#e7e7eb', 'important');
-                    }
-                    if (border !== null && border > 0.72) {
-                        element.style.setProperty('border-color', '#3a3a3f', 'important');
-                    }
-                }
+                var light = background !== null && background > 0.72;
+                if (light || (element === document.documentElement && background === null))
+                    changes.push([element, 'background-color', element === document.documentElement ? '#0b0b0d' : background > 0.94 ? '#111113' : '#1c1c1f']);
+                if (foreground !== null && foreground < (light ? 0.5 : 0.25))
+                    changes.push([element, 'color', '#e7e7eb']);
+                if (border !== null && border > 0.72 && style.borderStyle !== 'none')
+                    changes.push([element, 'border-color', '#3a3a3f']);
             });
+            changes.forEach(function(change) { override(change[0], change[1], change[2]); });
+            // Ignore only our synchronous writes, including the restore pass.
+            if (observer) observer.takeRecords();
         }
 
-        function restore() {
-            originalStyles.forEach(function(value, element) {
-                if (!element || !element.style) return;
-                if (value.background) element.style.setProperty('background-color', value.background, value.backgroundPriority);
-                else element.style.removeProperty('background-color');
-                if (value.color) element.style.setProperty('color', value.color, value.colorPriority);
-                else element.style.removeProperty('color');
-                if (value.border) element.style.setProperty('border-color', value.border, value.borderPriority);
-                else element.style.removeProperty('border-color');
-            });
-            originalStyles.clear();
+        function queueDarkContent(root, deep) {
+            if (!root || root.nodeType !== 1) return;
+            if (document.hidden) {
+                pendingDarkRoots.clear();
+                pendingDarkRoots.set(document.documentElement, true);
+                return;
+            }
+            pendingDarkRoots.set(root, deep || pendingDarkRoots.get(root) || false);
+            if (scanTimer === null) scanTimer = setTimeout(flushDarkContent, 60);
+        }
+
+        function palette(css) {
+            // Ignore transforms, scrolling offsets and other per-frame geometry.
+            return (String(css || '').match(/(?:^|;)\\s*(?:background(?:-color)?|color(?:-scheme)?|border-color|--[\\w-]*(?:color|theme|bg)[\\w-]*)\\s*:[^;]*/gi) || []).join('');
+        }
+
+        function themeClasses(value) {
+            return (value || '').split(/\\s+/).filter(function(name) {
+                return /theme|night|dark|light|skin|day/i.test(name);
+            }).join(' ');
+        }
+
+        function stylesheetLoaded(event) {
+            if (event.target.tagName === 'LINK' && event.target.relList.contains('stylesheet'))
+                queueDarkContent(document.documentElement, true);
         }
 
         function observeDarkContent(enabled) {
             if (observer) { observer.disconnect(); observer = null; }
+            document.removeEventListener('load', stylesheetLoaded, true);
             clearTimeout(scanTimer); scanTimer = null; pendingDarkRoots.clear();
             if (!enabled || !document.documentElement) return;
+            pendingDarkRoots.set(document.documentElement, true);
+            flushDarkContent();
+            document.addEventListener('load', stylesheetLoaded, true);
             observer = new MutationObserver(function(mutations) {
-                if (document.hidden) {
-                    pendingDarkRoots.clear(); pendingDarkRoots.add(document.documentElement);
-                    return;
-                }
                 mutations.forEach(function(mutation) {
-                    Array.prototype.forEach.call(mutation.addedNodes || [], function(node) {
-                        if (node.nodeType === 1) pendingDarkRoots.add(node);
+                    var node = mutation.target, attr = mutation.attributeName;
+                    if (attr) {
+                        var next = node.getAttribute(attr);
+                        if (next === mutation.oldValue) return;
+                        // Scrolling sites frequently toggle classes on html/body.
+                        // Only rescan descendants for changes to a theme or palette.
+                        var deep = true;
+                        if (attr === 'style') {
+                            if (palette(next) === palette(mutation.oldValue)) return;
+                        } else if (attr === 'class') {
+                            deep = themeClasses(next) !== themeClasses(mutation.oldValue);
+                        }
+                        queueDarkContent(node, deep);
+                        return;
+                    }
+                    if (node.tagName === 'STYLE' && !node.id.startsWith('soulo-')) queueDarkContent(document.documentElement, true);
+                    mutation.addedNodes.forEach(function(child) {
+                        if (child.tagName === 'STYLE' && !child.id.startsWith('soulo-')) queueDarkContent(document.documentElement, true);
+                        else queueDarkContent(child, true);
+                    });
+                    mutation.removedNodes.forEach(function(child) {
+                        if (child.nodeType !== 1 || child.isConnected) return;
+                        restoreElement(child);
+                        child.querySelectorAll('[style]').forEach(restoreElement);
                     });
                 });
-                if (scanTimer !== null || document.hidden) return;
-                scanTimer = setTimeout(function() {
-                    scanTimer = null;
-                    pendingDarkRoots.forEach(function(node) { if (node.isConnected) darken(node); });
-                    pendingDarkRoots.clear();
-                }, 120);
             });
-            observer.observe(document.documentElement, { childList: true, subtree: true });
+            observer.observe(document.documentElement, {childList:true, subtree:true, attributeOldValue:true,
+                attributeFilter:['style','class','data-theme','data-mode','data-color-scheme','data-bs-theme']});
         }
 
         function setPreferenceStyle(identifier, css, enabled) {
@@ -578,8 +633,7 @@ enum WebViewScripts {
             if (document.hidden) {
                 clearTimeout(scanTimer); scanTimer = null;
             } else {
-                pendingDarkRoots.forEach(function(node) { if (node.isConnected) darken(node); });
-                pendingDarkRoots.clear();
+                flushDarkContent();
             }
         });
 
@@ -591,18 +645,13 @@ enum WebViewScripts {
             if (appliedConfig === signature) return;
             appliedConfig = signature;
             var forceDark = !!config.forceDark;
-            if (document.documentElement) {
-                document.documentElement.classList.toggle('soulo-force-dark', forceDark);
-                document.documentElement.style.setProperty('color-scheme', forceDark ? 'dark' : '', forceDark ? 'important' : '');
-                if (forceDark) {
-                    document.documentElement.style.setProperty('background-color', '#0b0b0d', 'important');
-                    darken(document.documentElement);
-                } else {
-                    document.documentElement.style.removeProperty('background-color');
-                    restore();
+            if (forceDark !== !!observer) {
+                observeDarkContent(forceDark);
+                if (!forceDark) {
+                    document.documentElement.classList.remove('soulo-force-dark');
+                    originalStyles.forEach(function(_, element) { restoreElement(element); });
                 }
             }
-            observeDarkContent(forceDark);
             setPreferenceStyle(
                 'soulo-reduce-motion-style',
                 '*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}',
@@ -1290,16 +1339,37 @@ enum WebViewScripts {
     /// if an analytics request or a distant image keeps the load event pending.
     static let pageContentReady = #"""
     (() => {
-        let sent = false, scheduled = false;
+        let sent = false, scheduled = false, restored = false, restoreFrame = null;
+        function hasContent(body) {
+            // Reject empty app shells without extracting text or forcing
+            // layout on a whole article. Leave complex layouts to WebKit.
+            const nodes = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+            for (let i = 0; i < 48; i++) {
+                const node = nodes.nextNode();
+                if (!node) return false;
+                if (node.nodeType === Node.TEXT_NODE) {
+                    if (!/^(SCRIPT|STYLE|NOSCRIPT)$/.test(node.parentNode.nodeName) && /\S/.test(node.data)) return true;
+                } else if (node.matches('img,svg,video,canvas,iframe,input:not([type=hidden]),button,textarea,select,object,embed')) {
+                    return true;
+                }
+            }
+            return true;
+        }
         function check() {
             scheduled = false;
             if (sent || !document.body) return;
-            const visible = document.body.getBoundingClientRect().height > 0 ||
-                [...document.body.children].slice(0,32).some(el => el.getBoundingClientRect().height > 0);
-            if (!visible) return;
+            const body = document.body;
+            if (!restored && !hasContent(body)) return;
+            if (!body.getBoundingClientRect().height) {
+                const children = body.children;
+                const limit = Math.min(children.length, 32);
+                let i = 0;
+                while (i < limit && !children[i].getBoundingClientRect().height) i++;
+                if (i === limit) return;
+            }
             sent = true; observer.disconnect();
             window.__souloPageHasVisibleContent = true;
-            try { window.webkit.messageHandlers.souloPageReady.postMessage({visible:true}); } catch (_) {}
+            try { window.webkit.messageHandlers.souloPageReady.postMessage({visible:true, restored}); } catch (_) {}
         }
         function schedule() {
             if (!sent && !scheduled) {
@@ -1325,13 +1395,29 @@ enum WebViewScripts {
         document.addEventListener('DOMContentLoaded', parsedContentReady, {once:true});
         document.addEventListener('load', () => { schedule(); parsedContentReady(); }, true);
         window.addEventListener('pageshow', event => {
-            // A cached document keeps its JS state. Report readiness again so
-            // browser history can reveal it without waiting for load to finish.
-            if (event.persisted) sent = false;
+            if (event.persisted) {
+                // pageshow precedes the first restored paint. Keep the native
+                // preview through that paint, even when load fires in between.
+                if (restoreFrame !== null) cancelAnimationFrame(restoreFrame);
+                sent = true;
+                restored = event.isTrusted;
+                restoreFrame = requestAnimationFrame(() => {
+                    restoreFrame = requestAnimationFrame(() => {
+                        restoreFrame = null;
+                        sent = false;
+                        check();
+                    });
+                });
+                return;
+            }
             schedule();
             parsedContentReady();
         });
-        window.addEventListener('pagehide', () => observer.disconnect(), {once:true});
+        window.addEventListener('pagehide', () => {
+            observer.disconnect();
+            if (restoreFrame !== null) cancelAnimationFrame(restoreFrame);
+            restoreFrame = null;
+        });
         schedule();
     })();
     """#
@@ -1461,7 +1547,21 @@ enum WebViewScripts {
             const file = link && (link.hasAttribute('download') || /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|tar|gz|csv|epub)(?:$|[?#])/i.test(link.href))
                 ? resource('file', link.href) : null;
             if (video && !video.dataset.souloMediaId) video.dataset.souloMediaId = crypto.randomUUID?.() || String(Date.now());
-            send({linkURL: link?.href, image, resource: file || resource('audio', audio?.currentSrc || audio?.src),
+            // Decide at long-press time, not during normal scrolling. No selected
+            // text crosses the bridge. A nearby caret alone is not a text hit.
+            let textHit = false;
+            if (!link && !image && !video && !audio) {
+                const caret = document.caretRangeFromPoint?.(x, y);
+                const node = caret?.startContainer;
+                if (node?.nodeType === Node.TEXT_NODE && node.length) {
+                    const offset = caret.startOffset;
+                    caret.setStart(node, Math.max(0, offset - 1));
+                    caret.setEnd(node, Math.min(node.length, offset + 1));
+                    textHit = !!caret.toString().trim() && Array.from(caret.getClientRects()).some(r =>
+                        x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+                }
+            }
+            send({textHit, linkURL: link?.href, image, resource: file || resource('audio', audio?.currentSrc || audio?.src),
                 videoToken: video?.dataset.souloMediaId, videoRate: video?.playbackRate,
                 videoURL: address(video?.currentSrc || video?.src || video?.querySelector('source')?.src)});
         }

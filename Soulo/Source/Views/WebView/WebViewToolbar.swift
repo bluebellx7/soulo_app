@@ -387,8 +387,8 @@ struct BrowserToolbarAddressMotion: ViewModifier {
         let showsText = width >= 48
         let contentScale = BrowserChromeLayout.toolbarContentScale(scale: scale)
         return HStack(spacing: 5) {
-            if width >= 24 {
-                BrowserChromeSymbol.icon(compact && isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage, size: 12 * contentScale)
+            if !compact && width >= 24 {
+                BrowserChromeSymbol.icon(BrowserToolbarAction.siteInformation.systemImage, size: 12 * contentScale)
                     .foregroundStyle(isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(0.65))
             }
             if showsText {
@@ -421,7 +421,7 @@ struct BrowserToolbarAddressMotion: ViewModifier {
 
 struct WebViewToolbar: View {
     private enum MoreMenuPage { case main, siteInformation, openPage, pageTools, scriptsAndExtensions }
-    private enum PanelAnchor: Equatable { case addressLeading, addressTrailing, addressText, compactAddress, toolbarSlot(Int) }
+    private enum PanelAnchor: Equatable { case addressLeading, addressTrailing, addressText, toolbarSlot(Int) }
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -601,7 +601,6 @@ struct WebViewToolbar: View {
     }
 
     private var toolbarSurface: AnyView {
-        if let onExpandCompactToolbar { return AnyView(compactAddressPill(onExpand: onExpandCompactToolbar)) }
         if isFullscreen || showsOnlyMore { return moreMenu() }
         let surface: AnyView
         if #available(iOS 26.0, *) {
@@ -618,7 +617,10 @@ struct WebViewToolbar: View {
                         .frame(width: frame.width, height: frame.height)
                         .allowsHitTesting(false)
                         .overlay(alignment: .topTrailing) {
-                            downloadBadge(placement: .init(capsuleHeight: frame.height, hitHeight: frame.height))
+                            downloadBadge(placement: .init(
+                                capsuleHeight: isCompact ? BrowserChromeLayout.compactPillHeight * toolbarScale : frame.height,
+                                hitHeight: frame.height
+                            ))
                         }
                         .position(x: frame.midX, y: frame.midY)
                 }
@@ -803,36 +805,45 @@ struct WebViewToolbar: View {
     private var toolbarScale: CGFloat { toolbarConfiguration.size }
     private var toolbarContentScale: CGFloat { BrowserChromeLayout.toolbarContentScale(scale: toolbarScale) }
 
+    private var isCompact: Bool { onExpandCompactToolbar != nil }
+
     private var toolbarContent: some View {
         HStack(spacing: 4) {
-            if toolbarConfiguration.actions[0] != .none {
+            if !isCompact, toolbarConfiguration.actions[0] != .none {
                 toolbarAction(toolbarConfiguration.actions[0], slot: 0)
                     .modifier(toolbarMotion(at: -1))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
-            if toolbarConfiguration.actions[1] != .none {
+            if !isCompact, toolbarConfiguration.actions[1] != .none {
                 toolbarAction(toolbarConfiguration.actions[1], slot: 1)
                     .modifier(toolbarMotion(at: -0.55))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
 
+            // Resize the same glass surface and address label in both directions.
             addressControl
+                .browserToolbarCapsuleGlass(tint: toolbarGlassTint)
+                .frame(minHeight: isCompact ? BrowserChromeLayout.toolbarHitHeight(scale: toolbarScale) : nil)
                 .modifier(BrowserToolbarAddressMotion(
                     swipe: addressSwipe, tint: toolbarGlassTint, isIncognito: isIncognito,
-                    label: BrowserToolbarAddressLabel(url: viewModel.currentURL, keyword: displayKeyword, fallback: displayHost),
-                    scale: toolbarScale, compact: false
+                    label: BrowserToolbarAddressLabel(url: viewModel.currentURL, keyword: isCompact ? nil : displayKeyword, fallback: displayHost),
+                    scale: toolbarScale, compact: isCompact
                 ))
                 .anchorPreference(key: BrowserToolbarDownloadBounds.self, value: .bounds) { $0 }
                 .layoutPriority(1)
 
-            if toolbarConfiguration.actions[2] != .none {
+            if !isCompact, toolbarConfiguration.actions[2] != .none {
                 toolbarAction(toolbarConfiguration.actions[2], slot: 2)
                     .modifier(toolbarMotion(at: 0.55))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
-            if toolbarConfiguration.actions[3] != .none {
+            if !isCompact, toolbarConfiguration.actions[3] != .none {
                 toolbarAction(toolbarConfiguration.actions[3], slot: 3)
                     .modifier(toolbarMotion(at: 1))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, isCompact ? 12 : 10)
     }
 
     @ViewBuilder private func downloadBadge(placement: BrowserDownloadControl.BadgePlacement) -> some View {
@@ -852,7 +863,7 @@ struct WebViewToolbar: View {
 
     private var addressControl: some View {
         HStack(spacing: 0) {
-            if toolbarConfiguration.leadingAction != .none {
+            if !isCompact, toolbarConfiguration.leadingAction != .none {
                 addressLeadingAction
                 Rectangle()
                     .fill(Color.primary.opacity(0.12))
@@ -864,6 +875,15 @@ struct WebViewToolbar: View {
                 addressTextButton
             }
 
+            if !isCompact { addressTrailingControls }
+        }
+        .frame(minWidth: isCompact ? nil : 120,
+               maxWidth: isCompact ? nil : (verticalSizeClass == .compact ? 420 : 190))
+        .frame(height: (isCompact ? BrowserChromeLayout.compactPillHeight : BrowserChromeLayout.controlHeight) * toolbarScale)
+    }
+
+    private var addressTrailingControls: some View {
+        HStack(spacing: 0) {
             if showsAddressTranslationAction {
                 Button {
                     onAddressTranslation?()
@@ -941,103 +961,64 @@ struct WebViewToolbar: View {
                 }
             }
         }
-        .frame(minWidth: 120, maxWidth: verticalSizeClass == .compact ? 420 : 190, minHeight: 32)
-        .frame(minHeight: BrowserChromeLayout.controlHeight * toolbarScale)
-        .browserToolbarCapsuleGlass(tint: toolbarGlassTint)
-        .layoutPriority(1)
     }
 
     private var addressTextButton: some View {
         Button {
             guard siteInformationSource != .addressText, siteInformationSourceAfterKeyboard != .addressText else { return }
-            onEditAddress?()
+            if let onExpandCompactToolbar { onExpandCompactToolbar() }
+            else { onEditAddress?() }
         } label: {
-            HStack(spacing: 5) {
-                ViewThatFits(in: .horizontal) {
-                    compactAddressText(maximumKeywordLength: 6)
-                    compactAddressText(maximumKeywordLength: 4)
-                    compactAddressText(maximumKeywordLength: 2)
-                    Text(displayHost)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                }
-                .font(.system(size: 11 * toolbarContentScale, weight: .medium))
-                .foregroundStyle(Color.primary.opacity(0.9))
-                Spacer(minLength: 0)
-                if viewModel.isLoading {
-                    ProgressView().controlSize(.mini).tint(Color.primary.opacity(0.75))
-                }
-            }
-            .padding(.leading, 7)
-            .padding(.trailing, 6)
-            .frame(maxWidth: .infinity, minHeight: BrowserChromeLayout.controlHeight * toolbarScale)
-            .contentShape(Rectangle())
+            addressLabel
+                .padding(.leading, isCompact ? 11 : 7)
+                .padding(.trailing, isCompact ? 11 : 6)
+                .frame(maxWidth: isCompact ? nil : .infinity,
+                       minHeight: isCompact ? BrowserChromeLayout.toolbarHitHeight(scale: toolbarScale)
+                           : BrowserChromeLayout.controlHeight * toolbarScale)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45, maximumDistance: 12).onEnded { _ in openAddressSiteInformation() }
         )
         .accessibilityAction(named: Text(LanguageManager.shared.localizedString("site_information")), openAddressSiteInformation)
-        .accessibilityIdentifier("browser.edit-address")
+        .accessibilityIdentifier(isCompact ? "browser.toolbar.compact" : "browser.edit-address")
         .accessibilityLabel(LanguageManager.shared.localizedString("browser_edit_address"))
         .accessibilityValue(fullAddressDisplayText)
-        .accessibilityHint(LanguageManager.shared.localizedString("accessibility_edit_address_hint"))
+        .accessibilityHint(isCompact ? "" : LanguageManager.shared.localizedString("accessibility_edit_address_hint"))
         .anchorPreference(key: BrowserToolbarAddressBounds.self, value: .bounds) { $0 }
+        .onDisappear {
+            if isCompact, siteInformationSource == .addressText { onMoreMenuPresentationChange?(false) }
+        }
     }
 
     private func openAddressSiteInformation() {
-        openSiteInformation(from: .addressText)
-    }
-
-    private func openSiteInformation(from source: PanelAnchor) {
         guard isToolbarActionEnabled(.siteInformation) else { return }
         HapticsManager.selection()
-        presentSiteInformation(from: source)
+        presentSiteInformation(from: .addressText)
     }
 
-    private func compactAddressPill(onExpand: @escaping () -> Void) -> some View {
-        let showSiteInformation = { openSiteInformation(from: .compactAddress) }
-        return toolbarPanelAnchor(for: .siteInformation, at: .compactAddress) {
-            Button {
-                guard siteInformationSource != .compactAddress,
-                      siteInformationSourceAfterKeyboard != .compactAddress else { return }
-                onExpand()
-            } label: {
-                HStack(spacing: 6) {
-                    BrowserChromeSymbol.icon(isIncognito ? "eye.slash.fill" : BrowserToolbarAction.siteInformation.systemImage,
-                                             size: (isIncognito ? 10 : 12) * toolbarContentScale)
-                        .foregroundStyle(isIncognito ? Color.teal.opacity(0.9) : Color.primary.opacity(0.6))
-                    if viewModel.currentURL?.host != nil {
-                        Text(displayHost)
-                            .font(.system(size: 12 * toolbarContentScale, weight: .medium))
-                            .foregroundStyle(Color.primary.opacity(0.85))
-                            .lineLimit(1)
-                    }
-                    if viewModel.isLoading {
-                        ProgressView().controlSize(.mini).tint(Color.primary.opacity(0.6))
-                    }
-                    if let tabManager, tabManager.tabCount > 1 {
-                        Text("\(tabManager.tabCount)")
-                            .font(.system(size: 10 * toolbarContentScale, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color.primary.opacity(0.7))
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    }
+    private var addressLabel: some View {
+        HStack(spacing: 5) {
+            if isCompact {
+                Text(displayHost)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .font(.system(size: 12 * toolbarContentScale, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(0.85))
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    compactAddressText(maximumKeywordLength: 6)
+                    compactAddressText(maximumKeywordLength: 4)
+                    compactAddressText(maximumKeywordLength: 2)
+                    Text(displayHost).lineLimit(1).minimumScaleFactor(0.78)
                 }
-                .padding(.horizontal, 11)
-                .frame(height: BrowserChromeLayout.compactPillHeight * toolbarScale)
-                .browserToolbarCapsuleGlass(tint: toolbarGlassTint)
-                .frame(minHeight: BrowserChromeLayout.toolbarHitHeight(scale: toolbarScale))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45, maximumDistance: 12).onEnded { _ in showSiteInformation() })
-            .accessibilityAction(named: Text(LanguageManager.shared.localizedString("site_information")), showSiteInformation)
-            .accessibilityLabel(LanguageManager.shared.localizedString("browser_edit_address"))
-            .accessibilityIdentifier("browser.toolbar.compact")
-            .onDisappear {
-                if siteInformationSource == .compactAddress { onMoreMenuPresentationChange?(false) }
+                .font(.system(size: 11 * toolbarContentScale, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.9))
+                Spacer(minLength: 0)
+                if viewModel.showsAddressLoadingIndicator {
+                    ProgressView().controlSize(.mini).tint(Color.primary.opacity(0.75))
+                }
             }
         }
     }
@@ -1119,7 +1100,7 @@ struct WebViewToolbar: View {
     private func compactAddressText(maximumKeywordLength: Int) -> some View {
         Text(
             BrowserAddressDisplay.text(
-                keyword: displayKeyword,
+                keyword: isCompact ? nil : displayKeyword,
                 host: displayHost,
                 maximumKeywordLength: maximumKeywordLength
             )

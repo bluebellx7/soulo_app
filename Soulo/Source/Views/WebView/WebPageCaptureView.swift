@@ -227,11 +227,10 @@ enum WebPageCaptureService {
         guard bounds.width > 1, bounds.height > 1 else { throw WebPageCaptureError.emptyPage }
         webView.layoutIfNeeded()
 
-        let warm = WebAppearanceService.hasWarmOverlay(on: webView)
         switch mode {
         case .viewport:
             let image = try await captureRenderedViewport(webView, rect: bounds, isCurrentDocument: isCurrentDocument)
-            return WebPageCaptureResult(image: WebAppearanceService.applyingWarmColor(to: image, enabled: warm), mode: mode, wasHeightLimited: false)
+            return WebPageCaptureResult(image: image, mode: mode, wasHeightLimited: false)
         case .fullPage:
             await waitForRenderingCycle(in: webView)
             await prepareResourcesForCapture(
@@ -254,7 +253,7 @@ enum WebPageCaptureService {
                 onProgress: onProgress
             )
             return WebPageCaptureResult(
-                image: WebAppearanceService.applyingWarmColor(to: image, enabled: warm),
+                image: image,
                 mode: mode,
                 wasHeightLimited: contentHeight > captureHeight + 1
             )
@@ -294,7 +293,7 @@ enum WebPageCaptureService {
         guard !Task.isCancelled, webView.window != nil, webView.url == url, isCurrentDocument() else {
             throw WebPageCaptureError.unavailable
         }
-        let sample = rendered.map(pagePixels) ?? .empty
+        let sample = rendered.map { pagePixels($0) } ?? .empty
         if let rendered, sample == .content { return rendered }
 
         // A nearly blank frame can include a scroll indicator or just the page
@@ -310,9 +309,15 @@ enum WebPageCaptureService {
         pagePixels(image) != .empty
     }
 
+    // A tiny spinner in the middle of an otherwise flat canvas is a loading
+    // frame. Keep this heuristic local to tab covers, never user screenshots.
+    nonisolated static func containsTabContent(_ image: UIImage) -> Bool {
+        pagePixels(image, ignoreIndicator: true) == .content
+    }
+
     private enum PagePixels { case empty, solid, content }
 
-    nonisolated private static func pagePixels(_ image: UIImage) -> PagePixels {
+    nonisolated private static func pagePixels(_ image: UIImage, ignoreIndicator: Bool = false) -> PagePixels {
         guard let source = image.cgImage else { return .empty }
         let side = 32
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
@@ -329,6 +334,7 @@ enum WebPageCaptureService {
             var colored = 0, different = 0
             for y in 1..<(side - 1) {
                 for x in 1..<(side - 1) {
+                    if ignoreIndicator && (11...20).contains(x) && (13...18).contains(y) { continue }
                     let i = (y * side + x) * 4
                     if min(storage[i], storage[i + 1], storage[i + 2]) < 249 { colored += 1 }
                     if abs(Int(storage[i]) - Int(storage[reference])) > 6 ||

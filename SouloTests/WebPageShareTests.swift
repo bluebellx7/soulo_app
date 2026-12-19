@@ -90,6 +90,71 @@ import WebKit
         XCTAssertTrue(WebPageCaptureService.containsPagePixels(colored))
     }
 
+    func testWarmTintPreservesWebContentAcrossCaptureShareAndTabPreview() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene), controller = UIViewController()
+        let web = DeferredSnapshotWebView(frame: CGRect(x: 0, y: 0, width: 240, height: 360))
+        web.useWebKitSnapshot = true
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        window.rootViewController = controller
+        controller.view.addSubview(web)
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        let appearance = WebAppearanceService.shared
+        let saved = (appearance.warmColorShift, appearance.forceDarkPages)
+        let tab = WebViewModel()
+        defer {
+            appearance.warmColorShift = saved.0
+            appearance.forceDarkPages = saved.1
+            tab.releaseWebViewRuntime()
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        let url = try XCTUnwrap(URL(string: "https://capture.example/warm"))
+        web.loadHTMLString("""
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>body{margin:0;background:blue;height:720px}header{height:150px;background:red}</style>
+        <header>Header</header><main>Page content</main>
+        """, baseURL: url)
+        for _ in 0..<150 {
+            if (try? await web.evaluateJavaScript("document.readyState==='complete' && !!document.querySelector('main')")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        appearance.forceDarkPages = false
+        appearance.warmColorShift = true
+        appearance.apply(to: web)
+        XCTAssertTrue(WebAppearanceService.hasWarmOverlay(on: web))
+        let viewport = try await WebPageCaptureService.capture(.viewport, from: web)
+        let full = try await WebPageCaptureService.capture(.fullPage, from: web)
+        let share = WebPageSharePreviewModel(url: url, title: "Test", webView: web, obscuredBottom: 30)
+        await share.captureWhilePageIsVisible()
+        for image in [viewport.image, full.image, try XCTUnwrap(share.image)] {
+            assertPixel(image, x: 100, y: 70, red: 255, green: 8, blue: 3)
+            assertPixel(image, x: 100, y: 250, red: 14, green: 8, blue: 244)
+        }
+        assertPixel(full.image, x: 100, y: 610, red: 14, green: 8, blue: 244)
+
+        tab.webView = web
+        tab.updateCurrentURL(web.url)
+        await tab.captureSnapshot()
+        let preview = try XCTUnwrap(tab.snapshot)
+        assertPixel(preview, x: preview.size.width / 2, y: preview.size.height * 0.75, red: 14, green: 8, blue: 244)
+
+        // A hierarchy fallback includes the native overlay and needs no second tint.
+        web.useWebKitSnapshot = false
+        web.snapshot = UIGraphicsImageRenderer(size: web.bounds.size).image { _ in }
+        let fallback = try await WebPageCaptureService.capture(.viewport, from: web)
+        assertPixel(fallback.image, x: 100, y: 250, red: 14, green: 8, blue: 244)
+        web.useWebKitSnapshot = true
+        appearance.warmColorShift = false
+        appearance.apply(to: web)
+        XCTAssertFalse(WebAppearanceService.hasWarmOverlay(on: web))
+        let untinted = try await WebPageCaptureService.capture(.viewport, from: web)
+        assertPixel(untinted.image, x: 100, y: 250, red: 0, green: 0, blue: 255)
+    }
+
     func testShareSnapshotTimesOutAndIgnoresALateCallback() async {
         let web = DeferredSnapshotWebView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
         do {
@@ -209,18 +274,21 @@ import WebKit
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         for (actual, expected) in zip(bytes.prefix(3), [red, green, blue]) {
-            XCTAssertLessThanOrEqual(abs(Int(actual) - Int(expected)), 5, file: file, line: line)
+            XCTAssertLessThanOrEqual(abs(Int(actual) - Int(expected)), 5,
+                "Pixel (\(x), \(y)) was \(bytes), expected RGB \([red, green, blue])", file: file, line: line)
         }
     }
 }
 
 private final class DeferredSnapshotWebView: WKWebView {
+    var useWebKitSnapshot = false
     var snapshot: UIImage?
     var completeSnapshot: (@MainActor (UIImage?, (any Error)?) -> Void)?
 
     override func takeSnapshot(with snapshotConfiguration: WKSnapshotConfiguration?,
                                completionHandler: @escaping @MainActor (UIImage?, (any Error)?) -> Void) {
-        if let snapshot { completionHandler(snapshot, nil) }
+        if useWebKitSnapshot { super.takeSnapshot(with: snapshotConfiguration, completionHandler: completionHandler) }
+        else if let snapshot { completionHandler(snapshot, nil) }
         else { completeSnapshot = completionHandler }
     }
 }

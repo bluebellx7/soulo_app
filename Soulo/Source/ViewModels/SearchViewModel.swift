@@ -22,8 +22,12 @@ class SearchViewModel: ObservableObject {
     /// Unique ID that changes each time a new search is performed. Used to detect new vs. returning.
     @Published var searchID: UUID = UUID()
     @Published var externalSearchRequestID: UUID?
-    @Published var currentKeyword: String = ""
+    @Published var currentKeyword: String = "" {
+        didSet { explicitPlatformSearchID = nil }
+    }
     var isSelectionSearch = false
+    private var explicitPlatformSearchID: UUID?
+    var treatsInputAsSearch: Bool { isSelectionSearch || explicitPlatformSearchID == searchID }
     @Published var selectedRegion: PlatformRegion = .international
     @Published var selectedGroupID: UUID?
     @Published var selectedPlatform: SearchPlatform?
@@ -199,7 +203,10 @@ class SearchViewModel: ObservableObject {
             tabManager.tabs[index].keyword = currentKeyword
             tabManager.tabs[index].platform = selectedPlatform
         }
-        if platform != nil { externalSearchRequestID = searchID }
+        if platform != nil {
+            explicitPlatformSearchID = searchID
+            externalSearchRequestID = searchID
+        }
         return true
     }
 
@@ -243,6 +250,12 @@ class SearchViewModel: ObservableObject {
         clearSearch(keepBrowsing: true)
         isSearching = true
         return true
+    }
+
+    func openBookmarkFolder(_ links: [(title: String, url: URL)], tabManager: TabManager) {
+        guard let first = links.first,
+              openBookmark(first.url.absoluteString, tabManager: tabManager, target: .emptyTab) else { return }
+        tabManager.appendBackgroundBookmarks(links.dropFirst(), searchID: searchID)
     }
 
     func performSearch(context: NSManagedObjectContext? = nil, platform: SearchPlatform? = nil) {
@@ -454,20 +467,9 @@ class SearchViewModel: ObservableObject {
         recentSearches = SearchHistoryService.recentSearchKeywords(context: context)
     }
 
-    func deleteHistoryItem(keyword: String, context: NSManagedObjectContext) {
-        let descriptor = SearchHistoryRecord.request()
-        do {
-            let items = try context.fetch(descriptor).filter {
-                !$0.isWebVisit && $0.keyword == keyword
-            }
-            for item in items {
-                context.delete(item)
-                // F2: Deindex from Spotlight
-                SpotlightIndexingService.deindexItem(id: "search-history-\(item.id.uuidString)")
-            }
-            try context.save()
-            loadRecentSearches(context: context)
-        } catch {}
+    func deleteRecentSearches(matching keyword: String?, context: NSManagedObjectContext) throws {
+        try SearchHistoryService.deleteSearches(matching: keyword, context: context)
+        loadRecentSearches(context: context)
     }
 
     func clearAllHistory(context: NSManagedObjectContext) {

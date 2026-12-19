@@ -89,6 +89,8 @@
 "expand_player" = "Rozbaliť prehrávač";
 "media_mini_enlarge" = "Zväčšiť okno videa";
 "media_mini_shrink" = "Zmenšiť okno videa";
+"video_play_in_window" = "Prehrať v malom okne";
+"video_mini_label" = "Mini";
 "play" = "Hrať";
 "pause" = "Pauza";
 "close" = "Zavrieť";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importovať";
 "favorites_export" = "Exportovať";
 "favorites_manage" = "Spravovať záložky";
+"favorites_open_all" = "Otvoriť všetky";
 "favorites_rename" = "Premenovať";
 "favorites_move" = "Presunúť do priečinka";
 "favorites_folder_name" = "Názov priečinka";
@@ -299,6 +302,7 @@
 "import_photos" = "Importovať fotografie";
 "open_as_text" = "Otvoriť ako text";
 "media_snapshot" = "Zachytiť rám";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Zrkadlové video";
 "chinese_display" = "Čínsky text";
 "original_text" = "Originál";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Vyskúšať odozvu";
 
+"media_check_source" = "Overovanie zdroja videa";
+"media_stage_timeout" = "Časový limit uplynie o %@";
 "media_start_timeout" = "Prehrávanie sa nezačalo. Skontrolujte sieť.";
 "media_load_complete" = "Načítané";
 "media_playback_stalled" = "Prehrávanie sa zastavilo.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Nasledujúca skladba";
 "video_skip_hls_ads" = "Filtrovať reklamné prestávky M3U8";
 "video_skip_hls_ads_desc" = "Preskočí rozpoznané reklamné prestávky v prehrávači Soulo.";
+
+"media_ai_captions" = "AI titulky";
+"media_caption_start" = "Vytvoriť titulky";
+"media_caption_unavailable" = "Lokálne rozpoznávanie reči nie je dostupné.";
+"media_caption_hint" = "Rozpoznávanie reči aj preklad prebiehajú v zariadení. Pri prvom použití môže byť potrebné stiahnuť jazykové balíky.";
+"media_caption_translation_failed" = "Preklad zlyhal. Zobrazujú sa pôvodné titulky.";
+"media_caption_no_audio" = "Na vytvorenie titulkov je potrebná čitateľná zvuková stopa.";
+"media_caption_pack" = "Rečový model";
+"media_caption_download" = "Stiahnuť a vytvoriť titulky";
+"media_caption_recognizing" = "Rozpoznávanie reči…";
+"media_caption_prepare_translation" = "Príprava prekladu…";
+"media_caption_eta" = "Zostáva asi %@";
+"media_caption_first_eta" = "Prvý titulok asi o %@";
+"media_caption_elapsed" = "Čakanie %@";
+"media_caption_next" = "Ďalší titulok v čase %@";
+
+// M3U playlists
+"playlist_export" = "Exportovať M3U";
+"playlist_links_only" = "Iba odkazy";
+"playlist_with_titles" = "Úplné M3U s názvami";
+"playlist_notice" = "Platnosť alebo prístup k odkazom môžu byť obmedzené. Môžu obsahovať prístupové tokeny. Nezdieľajte ich verejne.";
+"playlist_resolve" = "Stránky epizód sa postupne načítajú a vyhľadajú sa odkazy na videá.";
+"playlist_skipped" = "Počet preskočených položiek bez samostatného odkazu na prehrávanie je %d.";

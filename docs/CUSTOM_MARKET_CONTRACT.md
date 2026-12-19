@@ -48,11 +48,13 @@
 | `module` | 包大小上限（UTF-8 JSON） | 载荷结构与校验规则 |
 | --- | --- | --- |
 | `platform` | **16 KB** | `{ "name": "1-40字", "homeURL": "可选 HTTPS 公开域名", "url": "HTTPS 公开域名，恰含一个 %@ 于路径或查询值" }`（与第一阶段完全一致） |
-| `widget` | **8 KB** | `{ "version": 1, "title": "1-28字", "subtitle?": "≤60字", "palette": "wallpaper\|ink\|paper\|forest", "destination": "合法目标", "symbol?": "SF Symbol", "tapURL?": "HTTPS 公开域名", "shortcuts?": "≤3项", "feed?": { "url": "HTTPS 公开域名", "path": "≤12段", "fallback": "1-160字", "prefix?": "≤24字", "suffix?": "≤24字", "refreshMinutes?": "30-1440" } }` |
+| `widget` | **8 KB** | `{ "version": 1, "title": "1-28字", "subtitle?": "≤60字", "palette": "wallpaper\|ink\|paper\|forest", "destination": "合法目标", "symbol?": "SF Symbol", "tapURL?": "HTTPS 公开域名", "layout?": "shortcuts", "shortcuts?": "默认≤3项，快捷布局1–16项", "feed?": { "url": "HTTPS 公开域名", "path": "≤12段", "fallback": "1-160字", "prefix?": "≤24字", "suffix?": "≤24字", "refreshMinutes?": "30-1440" } }` |
 | `home` | **64 KB** | `{ "html": "单文件 HTML，UTF-8 ≤ 64 KB" }`。禁止 `<iframe>`、`<frame>`、`<object>`、`<embed>`、`<base>`、`<link>`、非白名单 `<meta>`、外链 `src`/`href` 远程脚本或样式、`@import` 远程资源。允许 `<meta name="soulo-home" content="wallpaper-and-search">`、`<meta name="soulo-zoom" content="disabled">`、`soulo-asset://` 内置图标与图片及内联 `data:` 图片。 |
 | `newTab` | **64 KB** | `{ "html": "单文件 HTML，UTF-8 ≤ 64 KB" }`。同 `home` 规则，允许 `<meta name="soulo-wallpaper" content="current">` 与 `<meta name="soulo-zoom" content="disabled">`。 |
 | `script` | **256 KB** | `{ "source": "完整 .user.js 源码，UTF-8 ≤ 256 KB" }`。须包含合法 `==UserScript==` 元数据块，必填 `@name` 与至少一条 `@match`（或 `@include`），可选 `@description`、`@namespace`、`@version`、`@run-at`、`@grant`、`@connect`。禁止 `@require` 远程脚本、禁止混淆代码与运行时加载远程代码。 |
 | `webExtension` | **512 KB** | `{ "manifest": { "manifest_version": 2 \| 3, "name": "...", "version": "...", ... }, "files": { "<相对路径>": "<UTF-8 源码>" \| { "base64": "<PNG>" } } }`。最多 32 个文件，单文件 ≤ 128 KB，禁止路径穿越/隐藏文件/重复 `manifest.json`，禁止 `unsafe-eval` 与远程脚本 CSP，禁止混淆代码与运行时加载远程代码。 |
+
+小组件主入口和每项 `destination` 均支持 `playbackHistory`、`playLast`。快捷入口的 `title` 为 1–18 字，`icon` 可填 SF Symbol 名称，`destination`、`platform`、`url` 三选一。平台标识为 1–80 位英文字母、数字、下划线或连字符，建议投稿使用 `baidu` 和 `wechat` 等可跨设备复用的内置平台标识。网页仍要求公开 HTTPS URL。指定 `layout` 为 `shortcuts` 时禁止同时设置 `tapURL` 和 `feed`，小、中、大号按顺序显示前 4、8、16 项。
 
 扩展中心提交的推荐使用 `webExtension: { "installURL": "https://…" }`。审核后台显示原始来源，Soulo 安装时从该来源下载并展示实际权限。支持符合格式的 Chrome、Edge、Firefox 商店详情地址和 Soulo 官网扩展 ZIP。现有的 `manifest` 与 `files` 包继续可用。
 
@@ -65,6 +67,8 @@
 - **允许的 JS 接口（`window.Soulo`，只读冻结）**：
   - `Soulo.getContext()`：读取接口版本、当前页面类型（`home` / `newTab`）、允许的原生动作、图标与内置图片名列表。
   - `Soulo.search(query)`：需可信用户手势（`event.isTrusted`，800 ms 内），触发 Soulo 搜索或打开网址。
+  - `Soulo.searchOnPlatform(query, id)` 沿用搜索控件的当前可见平台列表，接受平台 UUID 或内置平台短名。空关键词弹出指定平台输入框。
+  - `Soulo.perform("playLast")` 与 `Soulo.perform("playbackHistory")` 仅触发原生界面，需可信用户手势。不会向模板返回用户播放记录。
   - `Soulo.open(url)`：需可信用户手势，仅允许 `http://` / `https://` 且无凭据的网址。
   - `Soulo.perform(action)`：需可信用户手势，仅允许白名单内的原生页面/工具动作；破坏性操作仍由原生页面二次确认。
   - `Soulo.icon(name)` / `Soulo.image(name)`：返回 `soulo-asset://symbol/<name>` 或白名单内的 `soulo-asset://image/<name>`。

@@ -1,5 +1,6 @@
 import CoreSpotlight
 import CoreData
+import UIKit
 import XCTest
 @testable import Soulo
 
@@ -268,6 +269,48 @@ final class AppFunctionalAuditTests: XCTestCase {
         XCTAssertEqual(index.removedDomains, ["soulo.bookmarks"])
     }
 
+    func testBackgroundTimeEndsOnceBeforeExpirationWorkAndIgnoresOldCallbacks() throws {
+        let app = AuditBackgroundApplication()
+        var expired = 0
+        let first = try XCTUnwrap(BackgroundTaskLease.begin("first", using: app) {
+            XCTAssertEqual(app.ended.count, 1)
+            expired += 1
+        })
+        app.expirations[0]()
+        XCTAssertEqual(expired, 1)
+        let second = try XCTUnwrap(BackgroundTaskLease.begin("second", using: app) { expired += 1 })
+        app.expirations[0]()
+        XCTAssertFalse(first.end())
+        XCTAssertTrue(second.end())
+        app.expirations[1]()
+        XCTAssertEqual(expired, 1)
+        XCTAssertEqual(app.ended.map(\.rawValue), [1, 2])
+        app.denied = true
+        XCTAssertNil(BackgroundTaskLease.begin("denied", using: app))
+        XCTAssertEqual(app.ended.count, 2)
+    }
+
+    func testExitDuringLaunchCleanupExpiresBeforeAnotherBatchCanStart() async throws {
+        let suite = "history-expire-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: BrowsingHistoryExitPolicy.preferenceKey)
+        let store = try LibraryStore(inMemory: true)
+        store.mainContext.insert(SearchHistoryRecord(keyword: "Old", visitedURLString: "https://example.test/"))
+        try store.mainContext.save()
+        let app = AuditBackgroundApplication()
+        let policy = BrowsingHistoryExitPolicy(container: store.container, defaults: defaults, notifications: NotificationCenter())
+        policy.start()
+        policy.scheduleCleanup(inBackground: true, using: app)
+        policy.scheduleCleanup(inBackground: true, using: app)
+        XCTAssertEqual(app.expirations.count, 1)
+        try XCTUnwrap(app.expirations.first)()
+        XCTAssertEqual(app.ended.count, 1)
+        await Task.yield()
+        XCTAssertEqual(try store.makeContext().count(for: SearchHistoryRecord.request()), 1)
+        XCTAssertEqual(app.ended.count, 1)
+    }
+
     func testExitHistoryCleanupDefaultsOffAndPreservesQueriesNewVisitsAndUnsavedBookmarks() async throws {
         for persistent in [false,true] {
             let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -385,6 +428,18 @@ final class AppFunctionalAuditTests: XCTestCase {
         defaults.set(false, forKey: LiveActivityService.enabledKey)
         try action(store)
     }
+}
+
+@MainActor private final class AuditBackgroundApplication: BackgroundTaskApplication {
+    var expirations: [@MainActor @Sendable () -> Void] = []
+    var ended: [UIBackgroundTaskIdentifier] = []
+    var denied = false
+    func beginBackgroundTask(withName name: String?, expirationHandler: (@MainActor @Sendable () -> Void)?) -> UIBackgroundTaskIdentifier {
+        guard !denied, let expirationHandler else { return .invalid }
+        expirations.append(expirationHandler)
+        return UIBackgroundTaskIdentifier(rawValue: expirations.count)
+    }
+    func endBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) { ended.append(identifier) }
 }
 
 private final class AuditSearchableIndex: CSSearchableIndex {

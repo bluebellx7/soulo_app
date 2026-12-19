@@ -2,13 +2,13 @@ Soulo adalah browser pencarian multiplatform untuk iPhone dan iPad. Ketik sekali
 
 Pilih Soulo sebagai browser default di Pengaturan untuk membuka tautan dari app lain.
 
-Tab biasa dan privat berada dalam grup terpisah. Tab yang terakhir digunakan muncul lebih dulu.
+Tab biasa dan privat berada dalam grup terpisah. Tab yang terakhir digunakan muncul lebih dulu. Geser pada bilah alamat bawah untuk berpindah tab.
 
 Unduhan BT: impor file .torrent atau tautan magnet, pilih file, jeda dan lanjutkan. Di iOS 26, unduhan dapat berlanjut di latar belakang jika sistem mengizinkan; versi sebelumnya menyimpan progres dan menjeda. Putar media BT yang didukung saat diunduh dan buka file MKV. Impor tautan ed2k/thunder. Unduhan memerlukan sumber yang tersedia; pemutaran bergantung pada codec.
 
 Pilih lima pintasan opsional di beranda untuk unduhan, file, penanda, riwayat, wallpaper, dan halaman lainnya. Bilah tab pustaka menjadi ringkas saat digulir.
 
-Cari informasi, baca artikel, putar media, dan kelola unduhan dalam satu browser.
+Simpan cuplikan video sebagai GIF berdurasi 1–15 detik atau Live Photo. Gesek ke bawah untuk menutup pratinjau GIF atau Live Photo. Ekstrak audio dari video di perangkat sebagai file MP3.
 
 Jelajahi dengan banyak tab, pencarian suara, riwayat, dan grup platform. Ganti platform dari beranda dan lanjutkan terjemahan setelah membuka tautan. Temukan video, audio, dan gambar umum di halaman web, simpan berkas yang didukung, dan pantau unduhan. Tersedia juga tampilan desktop atau seluler, tarik untuk memuat ulang, berbagi, dan membuka tautan dari aplikasi lain.
 

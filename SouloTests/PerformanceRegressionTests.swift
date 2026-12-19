@@ -33,6 +33,87 @@ private final class PerformanceClipboard: ClipboardReading {
 }
 
 @MainActor final class PerformanceRegressionTests: XCTestCase {
+    func testFailedAudioHandoffReleasesDismissedSession() async throws {
+        enum ActivationError: Error { case unavailable }
+        let started = expectation(description: "Playback activation started")
+        let released = expectation(description: "Released after failed handoff")
+        let gate = DispatchSemaphore(value: 0)
+        let audio = AudioSessionCoordinator { operation in
+            switch operation {
+            case .recording: break
+            case .playback:
+                started.fulfill()
+                XCTAssertEqual(gate.wait(timeout: .now() + 5), .success)
+                throw ActivationError.unavailable
+            case .deactivate: released.fulfill()
+            }
+        }
+        let mic = AudioSessionCoordinator.Owner.recording(UUID())
+        try await audio.activate(mic)
+        let pending = Task { try await audio.activate(.playback) }
+        await fulfillment(of: [started], timeout: 3)
+        audio.deactivate(mic)
+        gate.signal()
+        do {
+            try await pending.value
+            XCTFail("Playback should have failed")
+        } catch ActivationError.unavailable {}
+        await fulfillment(of: [released], timeout: 3)
+        XCTAssertFalse(audio.ownsSession(mic))
+        XCTAssertFalse(audio.ownsSession(.playback))
+    }
+
+    func testFailedMicrophoneActivationKeepsPlayingSession() async throws {
+        enum ActivationError: Error { case unavailable }
+        let audio = AudioSessionCoordinator { operation in
+            if operation == .recording { throw ActivationError.unavailable }
+            if operation == .deactivate { XCTFail("A failed recording should not deactivate playback") }
+        }
+        try await audio.activate(.playback)
+        let mic = AudioSessionCoordinator.Owner.recording(UUID())
+        do {
+            try await audio.activate(mic)
+            XCTFail("Recording should have failed")
+        } catch ActivationError.unavailable {}
+        audio.deactivate(mic)
+        XCTAssertTrue(audio.ownsSession(.playback))
+        try await audio.activate(.playback)
+    }
+
+    func testAudioChangesStayOffMainAndIgnoreSupersededOwners() async throws {
+        let started = expectation(description: "Microphone activation is in progress")
+        let stopped = expectation(description: "Microphone was released")
+        stopped.assertForOverFulfill = true
+        let release = DispatchSemaphore(value: 0)
+        let audio = AudioSessionCoordinator { operation in
+            XCTAssertFalse(Thread.isMainThread)
+            switch operation {
+            case .recording:
+                started.fulfill()
+                XCTAssertEqual(release.wait(timeout: .now() + 5), .success)
+            case .playback:
+                break
+            case .deactivate:
+                stopped.fulfill()
+            }
+        }
+        let mic = AudioSessionCoordinator.Owner.recording(UUID())
+        let pending = Task { try await audio.activate(mic) }
+        await fulfillment(of: [started], timeout: 3)
+        // The main actor must remain able to cancel and enqueue a replacement.
+        audio.deactivate(mic)
+        release.signal()
+        do {
+            try await pending.value
+            XCTFail("A dismissed microphone request must not start recording")
+        } catch is CancellationError {}
+        await fulfillment(of: [stopped], timeout: 3)
+        try await audio.activate(.playback)
+        audio.deactivate(mic)
+        // Drain the queue to expose any stale deactivation.
+        try await audio.activate(.playback, video: false)
+    }
+
     private var savedClipboardDefaults: [String: Any] = [:]
     private let clipboardKeys = ["last_clipboard_change_count", "last_clipboard_hash", ClipboardPromptPreference.enabledKey]
 

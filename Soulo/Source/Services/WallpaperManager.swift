@@ -130,8 +130,10 @@ class WallpaperManager: ObservableObject {
         }
     }
 
+    private var showingRemotePreview = false
     @Published var currentImage: UIImage? {
         didSet {
+            showingRemotePreview = false
             imageContrastSample = nil
             updateImageContrast()
         }
@@ -195,6 +197,7 @@ class WallpaperManager: ObservableObject {
     private var remoteRequestID = UUID()
     private let session: URLSession
     private let photoDirectory: URL
+    private let launchPreviewDirectory: URL
     private let favoriteImageStorage: FavoriteWallpaperImageStore
     private var favoriteStorageRevision: UInt64 = 0
     private let resources: BrowserResourcePolicy
@@ -206,6 +209,8 @@ class WallpaperManager: ObservableObject {
          favoriteImageStorage: FavoriteWallpaperImageStore? = nil, photoDirectory: URL? = nil) {
         self.session = session
         self.photoDirectory = photoDirectory ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        self.launchPreviewDirectory = (photoDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+            .appendingPathComponent("CurrentWallpaperPreview", isDirectory: true)
         self.sourcePreviewDirectory = (photoDirectory ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0])
             .appendingPathComponent("WallpaperSourcePreviews", isDirectory: true)
         self.favoriteImageStorage = favoriteImageStorage ?? FavoriteWallpaperImageStore()
@@ -403,11 +408,19 @@ class WallpaperManager: ObservableObject {
         guard !networkLoading else { return }
         let src = source
         guard src == .pexels || src == .pixabay || src == .bing else { return }
-        guard currentImage == nil else { return }
+        guard currentImage == nil || showingRemotePreview else { return }
         Task {
             await cachedImageLoadTask?.value
-            guard source == src, !networkLoading, currentImage == nil else { return }
-            await initialFetch()
+            guard source == src, !networkLoading else { return }
+            if showingRemotePreview, let url = currentImageURLString, !url.isEmpty {
+                // The system can evict the original. Restore the user's selection
+                // without replacing it with today's first search result.
+                let requestID = beginRemoteRequest()
+                defer { finishRemoteRequest(requestID) }
+                await applyWallpaper(RemoteWallpaper(id: currentImageID, url: url, previewURL: url, source: src.rawValue))
+            } else if currentImage == nil || showingRemotePreview {
+                await initialFetch()
+            }
         }
     }
 
@@ -566,7 +579,9 @@ class WallpaperManager: ObservableObject {
         source = newSource
         searchTopic = wallpaper.topic
         updateCurrentWallpaper(wallpaper, image: image)
+        let selection = imageLoadRevision
         await rememberSourcePreview(data, wallpaper: wallpaper)
+        guard imageLoadRevision == selection else { return true }
         await persistRemoteWallpaper(data, wallpaper: wallpaper)
         preloadNextAutoWallpaper()
         return true
@@ -848,7 +863,9 @@ class WallpaperManager: ObservableObject {
               !blockedIDs.contains(wallpaper.id) else { return }
 
         updateCurrentWallpaper(wallpaper, image: image)
+        let selection = imageLoadRevision
         await rememberSourcePreview(imageData, wallpaper: wallpaper)
+        guard imageLoadRevision == selection else { return }
         await persistRemoteWallpaper(imageData, wallpaper: wallpaper)
     }
 
@@ -1124,7 +1141,8 @@ class WallpaperManager: ObservableObject {
 
         let defaults = UserDefaults.standard
         guard let fileName = defaults.string(forKey: Self.currentWallpaperFileKey),
-              let imageID = defaults.string(forKey: Self.currentWallpaperIDKey) else {
+              let imageID = defaults.string(forKey: Self.currentWallpaperIDKey),
+              !blockedIDs.contains(imageID) else {
             return
         }
 
@@ -1139,10 +1157,12 @@ class WallpaperManager: ObservableObject {
         let revision = imageLoadRevision
         let expectedSource = source
         let pixels = Self.backgroundPixels
-        if let preview = WallpaperImageDecoder.preview(file: file) {
+        let launchPreview = custom ? nil : launchPreviewDirectory.appendingPathComponent(file.lastPathComponent + ".jpg")
+        if let preview = WallpaperImageDecoder.preview(file: file, preferred: launchPreview) {
             let image = UIImage(cgImage: preview)
             if custom { customImage = image }
             currentImage = image; currentImageID = imageID; currentImageURLString = remoteURL
+            showingRemotePreview = !custom
         }
         cachedImageLoadTask = Task { @MainActor [weak self] in
             let work = Task.detached(priority: .userInitiated) {
@@ -1150,8 +1170,12 @@ class WallpaperManager: ObservableObject {
                 defer { BrowserStartupTrace.mark("wallpaper_cache_decode_end") }
                 guard !Task.isCancelled else { return nil as UIImage? }
                 let image = WallpaperImageDecoder.decode(file: file, targetPixels: pixels).map { UIImage(cgImage: $0) }
-                if !FileManager.default.fileExists(atPath: WallpaperImageDecoder.previewURL(for: file).path) {
-                    WallpaperImageDecoder.writePreview(for: file)
+                if image != nil, !Task.isCancelled {
+                    if let launchPreview {
+                        Self.writeLaunchPreview(for: file, to: launchPreview)
+                    } else if !FileManager.default.fileExists(atPath: WallpaperImageDecoder.previewURL(for: file).path) {
+                        WallpaperImageDecoder.writePreview(for: file)
+                    }
                 }
                 return image
             }
@@ -1160,7 +1184,7 @@ class WallpaperManager: ObservableObject {
             defer { if self.cachedImageLoadID == loadID { self.cachedImageLoadTask = nil } }
             guard !Task.isCancelled, self.imageLoadRevision == revision, self.source == expectedSource else { return }
             guard let image else {
-                if !custom { self.removePersistedRemoteWallpaper() }
+                if !custom && !self.showingRemotePreview { self.removePersistedRemoteWallpaper() }
                 return
             }
             if custom { self.customImage = image }
@@ -1168,6 +1192,28 @@ class WallpaperManager: ObservableObject {
             self.currentImageID = imageID
             self.currentImageURLString = remoteURL
         }
+    }
+
+    // Only the small first frame belongs in Application Support. The full
+    // download remains purgeable and older sidecar previews still work.
+    private nonisolated static func writeLaunchPreview(for file: URL, to preview: URL) {
+        guard !FileManager.default.fileExists(atPath: preview.path) else { return }
+        var directory = preview.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try directory.setResourceValues(values)
+            WallpaperImageDecoder.writePreview(for: file, to: preview)
+        } catch {
+            WallpaperImageDecoder.writePreview(for: file)
+        }
+    }
+
+    private func removeWallpaperFiles(_ file: URL) {
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: WallpaperImageDecoder.previewURL(for: file))
+        try? FileManager.default.removeItem(at: launchPreviewDirectory.appendingPathComponent(file.lastPathComponent + ".jpg"))
     }
 
     /// Uses a unique file for each write so overlapping downloads cannot
@@ -1178,10 +1224,12 @@ class WallpaperManager: ObservableObject {
     ) async {
         let fileName = "\(UUID().uuidString).image"
         let fileURL = Self.currentWallpaperCacheDirectory.appendingPathComponent(fileName)
+        let launchPreview = launchPreviewDirectory.appendingPathComponent(fileName + ".jpg")
+        let revision = imageLoadRevision
         let saved = await Task.detached(priority: .utility) {
             do {
                 try imageData.write(to: fileURL, options: .atomic)
-                WallpaperImageDecoder.writePreview(for: fileURL)
+                Self.writeLaunchPreview(for: fileURL, to: launchPreview)
                 return true
             } catch {
                 return false
@@ -1189,9 +1237,8 @@ class WallpaperManager: ObservableObject {
         }.value
 
         guard saved else { return }
-        guard currentImageID == wallpaper.id else {
-            try? FileManager.default.removeItem(at: fileURL)
-            try? FileManager.default.removeItem(at: WallpaperImageDecoder.previewURL(for: fileURL))
+        guard imageLoadRevision == revision, currentImageID == wallpaper.id, !blockedIDs.contains(wallpaper.id) else {
+            removeWallpaperFiles(fileURL)
             return
         }
 
@@ -1204,8 +1251,7 @@ class WallpaperManager: ObservableObject {
         if let previousFileName, previousFileName != fileName {
             let previousURL = Self.currentWallpaperCacheDirectory
                 .appendingPathComponent(previousFileName)
-            try? FileManager.default.removeItem(at: previousURL)
-            try? FileManager.default.removeItem(at: WallpaperImageDecoder.previewURL(for: previousURL))
+            removeWallpaperFiles(previousURL)
         }
     }
 
@@ -1221,8 +1267,7 @@ class WallpaperManager: ObservableObject {
         let defaults = UserDefaults.standard
         if let fileName = defaults.string(forKey: Self.currentWallpaperFileKey) {
             let fileURL = Self.currentWallpaperCacheDirectory.appendingPathComponent(fileName)
-            try? FileManager.default.removeItem(at: fileURL)
-            try? FileManager.default.removeItem(at: WallpaperImageDecoder.previewURL(for: fileURL))
+            removeWallpaperFiles(fileURL)
         }
         defaults.removeObject(forKey: Self.currentWallpaperFileKey)
         defaults.removeObject(forKey: Self.currentWallpaperIDKey)

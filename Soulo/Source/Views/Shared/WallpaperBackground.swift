@@ -69,7 +69,10 @@ struct WallpaperBackground: View {
                         .opacity(wallpaperManager.imageOverlayOpacity)
                 }
             } else {
-                Color("LaunchScreenColor")
+                // First install or explicit cache cleanup: keep the white home
+                // controls readable while the first remote photo is pending.
+                let preset = GradientPreset.presets.first { $0.id == "aurora" } ?? wallpaperManager.currentGradient
+                LinearGradient(colors: preset.colors, startPoint: preset.startPoint, endPoint: preset.endPoint)
             }
         }
     }

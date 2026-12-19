@@ -81,6 +81,16 @@ enum WebResourceInspectionService {
     /// Resolve the video whose own control was tapped. The media element can
     /// expose a blob URL even though its player configuration or recent network
     /// requests still contain the downloadable stream URL.
+    /// For explicit playback only. Do not treat page-bound streams as downloadable URLs.
+    @MainActor
+    static func playbackTarget(webView: WKWebView, frame: WKFrameInfo?, token: String) async -> WebMediaResource? {
+        let page = frame?.isMainFrame == false ? frame?.requestURL : webView.url
+        guard let page, YouTubePlayerSource.supportsPlayback(from: page) else {
+            return await currentVideoResource(webView: webView, frame: frame, token: token)
+        }
+        return await inspectVideoTarget(webView: webView, frame: frame, token: token, playback: true).target?.resource
+    }
+
     @MainActor
     static func currentVideoResource(webView: WKWebView, frame: WKFrameInfo?, token: String) async -> WebMediaResource? {
         (await videoTarget(webView: webView, frame: frame, token: token))?.resource
@@ -161,10 +171,10 @@ enum WebResourceInspectionService {
     }
 
     @MainActor
-    private static func inspectVideoTarget(webView: WKWebView, frame: WKFrameInfo?, token: String) async -> VideoFallbackInspection {
+    private static func inspectVideoTarget(webView: WKWebView, frame: WKFrameInfo?, token: String, playback: Bool = false) async -> VideoFallbackInspection {
         let document = webView.url
         guard let result = try? await webView.callAsyncJavaScript(
-            currentVideoScript, arguments: ["token": token], in: frame, contentWorld: .page
+            currentVideoScript, arguments: ["token": token, "playback": playback], in: frame, contentWorld: .page
         ) as? [String: String], webView.url == document else { return .init(target: nil, hasInlineVideo: false) }
         if let data = result["manifests"]?.data(using: .utf8), let values = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             WebMediaManifestCache.remember(values, webView: webView)
@@ -180,7 +190,12 @@ enum WebResourceInspectionService {
             ? frameURL : webView.url
         WebMediaManifestCache.rememberPolicy(result["referrerPolicy"], urls: [url], webView: webView,
                                             sourcePageURL: sourcePageURL)
-        let title = await WebVideoTitle.resolve(in: webView, page: document)
+        let title: String?
+        if playback, delivery == .youtubeSABR, let previewTitle = result["previewTitle"] {
+            title = previewTitle
+        } else {
+            title = await WebVideoTitle.resolve(in: webView, page: document)
+        }
         guard webView.url == document else { return .init(target: nil, hasInlineVideo: false) }
         return .init(target: (WebMediaResource(
             kind: .video, url: url, title: title ?? webView.title ?? "", posterURL: nil,
@@ -321,6 +336,80 @@ enum WebResourceInspectionService {
         const video = allVideos
             .find(element => element.getAttribute('data-soulo-media-id') === resolvedToken);
         if (!video || !video.isConnected) return null;
+        if (playback) {
+            const page = new URL(location.href);
+            if (video.mediaKeys || video.closest('.ad-showing,.ad-interrupting')) return null;
+            if (page.pathname === '/results' || page.pathname === '/') {
+                // A mobile preview can be inside the result, or in a single player
+                // layered over the current card. Never use a cached response from
+                // another result or a preview-only googlevideo fragment.
+                const cards = 'ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-rich-item-renderer,ytd-video-renderer,ytd-rich-item-renderer,yt-lockup-view-model';
+                const player = video.closest('.html5-video-player,#movie_player');
+                let card = video.closest(cards);
+                const validID = value => typeof value === 'string' && /^[\w-]{11}$/.test(value);
+                let data;
+                try { data = player?.getVideoData?.(); } catch (_) {}
+                let active = data?.video_id;
+                if (!validID(active)) {
+                    try { active = player?.getPlayerResponse?.()?.videoDetails?.videoId; } catch (_) {}
+                }
+                if (!card && player) {
+                    const portal = document.getElementById('video-preview-portal');
+                    const owner = portal?.closest(cards);
+                    const rect = video.getBoundingClientRect();
+                    const thumb = owner?.querySelector('a.media-item-thumbnail-container, a[href*="/watch?v="]')?.getBoundingClientRect();
+                    if (thumb && rect.width > 0 && rect.height > 0
+                        && Math.abs(rect.top + rect.height/2 - thumb.top - thumb.height/2) < thumb.height/2
+                        && Math.abs(rect.left + rect.width/2 - thumb.left - thumb.width/2) < thumb.width/2) card = owner;
+                    // While switching cards the shared player can briefly have no
+                    // layout or video ID. Only trust a unique, visible preview.
+                    if (!card && !validID(active) && player.id === 'movie_player' && !rect.width && !rect.height
+                        && thumb?.width > 0 && thumb.height > 0 && thumb.bottom > 0 && thumb.top < innerHeight
+                        && portal.querySelector('ytm-video-preview') && document.querySelectorAll('#video-preview-portal').length === 1
+                        && document.querySelectorAll('#movie_player video').length === 1) card = owner;
+                }
+                let selected, title;
+                if (card) {
+                    for (const link of card.querySelectorAll('a[href]')) {
+                        let target;
+                        try { target = new URL(link.getAttribute('href'), page); } catch (_) { continue; }
+                        if (target.origin !== page.origin && !/^https:\/\/(?:www\.|m\.)?youtube\.com$/.test(target.origin)) continue;
+                        const key = target.pathname === '/watch' ? target.searchParams.get('v')
+                            : target.pathname.match(/^\/(?:shorts|live)\/([\w-]+)/)?.[1];
+                        if (!validID(key)) continue;
+                        if (selected && selected !== key) return null;
+                        selected = key;
+                        title ||= link.textContent?.trim() || link.getAttribute('aria-label')?.trim();
+                    }
+                }
+                const id = selected || active;
+                if (!validID(id)) return null;
+                const watch = new URL('/watch', page.origin);
+                watch.searchParams.set('v', id);
+                return {...result(watch.href), delivery:'youtubeSABR',
+                    previewTitle:String(card?.querySelector('h3')?.textContent?.trim() || (active === id && data?.title)
+                        || title || document.title).slice(0,300)};
+            }
+            const id = page.pathname === '/watch' ? page.searchParams.get('v')
+                : page.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]+)/)?.[1];
+            if (!id) return null;
+            const main = document.querySelector('#movie_player video.html5-main-video');
+            if (main && main !== video) return null;
+            // SPA navigation can leave the previous response in ytInitialPlayerResponse.
+            let response;
+            try { response = window.__souloResolveCurrentYouTubePlayerResponse?.(); } catch (_) {}
+            if (response?.videoDetails?.videoId !== id) response = window.ytInitialPlayerResponse;
+            const data = response?.videoDetails?.videoId === id && response.streamingData;
+            const valid = url => typeof url === 'string' && /^https:\/\/[\w.-]+\.googlevideo\.com\//i.test(url)
+                && !/[?&](?:range|sabr|sq)=/i.test(url);
+            if (valid(data?.hlsManifestUrl)) return result(data.hlsManifestUrl, 'application/vnd.apple.mpegurl');
+            // Only "formats" contains muxed movies. adaptiveFormats and the
+            // requests seen by PerformanceObserver may be audio/video fragments.
+            const movie = Array.isArray(data?.formats) && data.formats.find(f =>
+                valid(f?.url) && /^video\/mp4/i.test(f.mimeType) && (f.audioQuality || /mp4a/i.test(f.mimeType)));
+            if (movie) return result(movie.url, movie.mimeType);
+            return {...result(page.href), delivery:'youtubeSABR'};
+        }
         const rawSource = video.getAttribute('src');
         const declaredSource = !!rawSource?.trim() || Array.from(video.querySelectorAll('source[src]')).some(source => !!source.getAttribute('src')?.trim());
         const documentPlaceholder = !declaredSource && video.currentSrc === document.URL;

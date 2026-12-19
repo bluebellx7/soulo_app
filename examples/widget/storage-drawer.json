@@ -3,6 +3,11 @@
   "title": "设备空间",
   "subtitle": "查看 Soulo 的存储占用",
   "palette": "wallpaper",
+  "colors": {
+    "background": "#193459",
+    "text": "#F3F9FF",
+    "accent": "#9EDBFF"
+  },
   "destination": "storage",
   "symbol": "internaldrive.fill",
   "shortcuts": [

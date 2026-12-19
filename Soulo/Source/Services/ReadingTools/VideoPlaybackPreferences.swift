@@ -31,6 +31,22 @@ enum VideoPlaybackPreferences {
     }
 }
 
+/// A web player or a saved position can supply a finite Double outside the
+/// range of the integer clock. Double(Int.max) itself rounds up on 64-bit.
+enum VideoPlaybackTime {
+    static func isValid(_ value: Double) -> Bool {
+        value >= 0 && value < Double(Int.max)
+    }
+
+    static func normalized(_ value: Double) -> Double {
+        isValid(value) ? value : 0
+    }
+
+    static func wholeSeconds(_ value: Double) -> Int {
+        Int(normalized(value))
+    }
+}
+
 /// Keep a committed seek visible until the decoder reaches it. Its previous
 /// clock can continue reporting while a remote segment is being buffered.
 struct VideoPlaybackSeek {
@@ -46,7 +62,8 @@ struct VideoPlaybackSeek {
 /// A full-width swipe covers up to five minutes, with bounds shared by both decoders.
 enum VideoSeekGesture {
     static func target(start: Double, duration: Double, translation: CGFloat, width: CGFloat) -> Double? {
-        guard start.isFinite, duration.isFinite, duration > 0, translation.isFinite, width.isFinite, width > 0 else { return nil }
+        guard start.isFinite, VideoPlaybackTime.isValid(duration), duration > 0,
+              translation.isFinite, width.isFinite, width > 0 else { return nil }
         return min(duration, max(0, start + Double(translation / width) * min(duration, 300)))
     }
 }
@@ -76,6 +93,45 @@ struct VideoProgressWatch {
         if receivingData { current.lastActivity = now }
         checkpoint = current
         return current.lastActivity.duration(to: now) >= .seconds(12) || current.lastMovement.duration(to: now) >= .seconds(30)
+    }
+}
+
+/// A moving audio clock can hide a stopped video decoder. Only arm after
+/// observing distinct frames and require continuous foreground playback.
+struct VideoFrameProgressWatch {
+    private var last: (position: Double, frame: Double, time: ContinuousClock.Instant)?
+    private var missedPreviousSample = false
+    private var hasSeenMotion = false
+
+    // A short interaction can begin and finish between consecutive samples.
+    mutating func resetContinuity() {
+        last = nil
+        missedPreviousSample = false
+    }
+
+    mutating func stalled(at position: Double, duration: Double, frame: Double?,
+                          now: ContinuousClock.Instant = .now) -> Bool {
+        guard let frame, frame.isFinite, VideoPlaybackTime.isValid(position),
+              VideoPlaybackTime.isValid(duration), duration - position > 2 else {
+            resetContinuity()
+            return false
+        }
+        defer { last = (position, frame, now) }
+        guard let last, (.milliseconds(750)...Duration.seconds(2.5)).contains(last.time.duration(to: now)),
+              (0.25...6).contains(position - last.position) else {
+            // A seek, suspension or stationary clock breaks the sequence.
+            missedPreviousSample = false
+            return false
+        }
+        if frame != last.frame {
+            hasSeenMotion = true
+            missedPreviousSample = false
+            return false
+        }
+        // Existing 1 Hz samples must agree. One delayed frame never restarts playback.
+        guard hasSeenMotion else { return false }
+        defer { missedPreviousSample = true }
+        return missedPreviousSample
     }
 }
 

@@ -47,6 +47,7 @@ private struct WebExtensionEnabledToggle: View {
 }
 
 struct ExtensionCenterView: View {
+    @AppStorage(AppDiagnostics.preference) private var shareDiagnostics = AppDiagnostics.defaultEnabled
     private let installedIconSize: CGFloat = 34
     private let installedIconSpacing: CGFloat = 8
     private let installedRowInsets = EdgeInsets(top: 14, leading: 20, bottom: 4, trailing: 20)
@@ -342,6 +343,13 @@ struct ExtensionCenterView: View {
             }
 
             Section {
+                Toggle(isOn: $shareDiagnostics) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(AppLocalization.string("privacy_diagnostics"))
+                        Text(AppLocalization.string("privacy_diagnostics_hint"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Button { showsRecommendations = true } label: {
                     Label(CustomizationText.text("market_my_submissions"), systemImage: "paperplane")
                 }

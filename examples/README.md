@@ -14,8 +14,34 @@
 
 小组件的主入口和快捷入口均可使用 `"destination": "playbackHistory"`。快捷指令等外部入口可打开 `soulo://playback-history`。
 
+## 继续播放与平台搜索
+
+首页和新标签页可以在用户点击时调用 `Soulo.perform("playLast")`。如果要兼容旧版本，先用 `Soulo.getContext().actions.includes("playLast")` 判断，未支持时可打开 `playbackHistory`。模板只能发起播放，无法读取上次的标题、进度或媒体地址。
+
+已使用 `data-soulo-search-controls` 的模板，可在点击事件中调用 `Soulo.searchOnPlatform("天气", "baidu")`。传入空字符串会打开该平台的搜索框，例如 `Soulo.searchOnPlatform("", "wechat")`。只接受当前分组里已显示的平台。自定义平台请使用 `Soulo.getContext().searchControls.platforms` 返回的 `id`，避免写死本机 UUID。
+
+## 快捷入口小组件
+
+默认卡片沿用原有配置。选择 `"layout": "shortcuts"` 后，小、中、大号分别显示前 4、8、16 项，按数组顺序排列。每项从 `destination`、`platform`、`url` 中选择一个。可用 `icon` 覆盖默认 SF Symbol。市场模板优先使用可跨设备识别的内置平台短名。
+
+```json
+{
+  "version": 1,
+  "title": "常用入口",
+  "palette": "ink",
+  "destination": "search",
+  "layout": "shortcuts",
+  "shortcuts": [
+    { "title": "继续播放", "destination": "playLast" },
+    { "title": "播放历史", "destination": "playbackHistory" },
+    { "title": "百度", "platform": "baidu" },
+    { "title": "微信搜索", "platform": "wechat", "icon": "bubble.left" }
+  ]
+}
+```
+
 ## 市场预览的壁纸
 
-- 「壁纸首页」「留白桌面」预览用 [Laughing Zhu 的九寨沟湖景](https://unsplash.com/photos/jJPzwgjY2hY)。
-- 「晨昏时钟」「应用桌面」预览用 [Alexandr Popadin 的暮色芦苇](https://unsplash.com/photos/2Et2QxdvuJ0)。
+- 「壁纸首页」「留白桌面」预览用 [云雾山谷](https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05)。
+- 「晨昏时钟」「应用桌面」预览用 [林间晨光](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8)。
 - 照片依据 [Unsplash License](https://unsplash.com/license) 用于市场预览。实际模板沿用 Soulo 当前壁纸。

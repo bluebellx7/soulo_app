@@ -2,6 +2,35 @@ import Foundation
 import CoreData
 import CoreSpotlight
 
+/// SwiftUI can ask for a previous row's ID and label after the Core Data
+/// deletion has been saved. Keep only values in the list's diffing snapshot.
+struct BookmarkListEntry: Identifiable {
+    let id: UUID
+    let objectID: NSManagedObjectID
+    let title: String
+    let urlString: String
+    let platformName: String?
+    let isFavorite: Bool
+    let dateAdded: Date
+
+    init?(_ item: BookmarkRecord) {
+        guard !item.isDeleted, item.managedObjectContext != nil else { return nil }
+        id = item.id
+        objectID = item.objectID
+        title = item.title
+        urlString = item.urlString
+        platformName = item.platformName
+        isFavorite = item.isFavorite
+        dateAdded = item.dateAdded
+    }
+
+    func record(in context: NSManagedObjectContext) -> BookmarkRecord? {
+        guard let item = try? context.existingObject(with: objectID) as? BookmarkRecord,
+              !item.isDeleted, item.managedObjectContext === context, item.id == id else { return nil }
+        return item
+    }
+}
+
 struct BookmarkService {
     static var sortDescriptors: [NSSortDescriptor] { [NSSortDescriptor(key: "sortOrder", ascending: true), NSSortDescriptor(key: "dateAdded", ascending: false), NSSortDescriptor(key: "id", ascending: true)] }
 
@@ -9,6 +38,27 @@ struct BookmarkService {
         let request = BookmarkRecord.request(sortBy: sortDescriptors)
         request.fetchBatchSize = batchSize
         return request
+    }
+
+    /// Group favorites in the store so an eight-item row doesn't fault every
+    /// bookmark just to discover that none (or only one) are favorites.
+    static func quickLinkRequest() -> NSFetchRequest<BookmarkRecord> {
+        let request = displayRequest(batchSize: 12)
+        request.sortDescriptors = [NSSortDescriptor(key: "isFavorite", ascending: false)] + sortDescriptors
+        return request
+    }
+
+    static func displayPage(in bookmarks: some Sequence<BookmarkRecord>, limit: Int,
+                            matching includes: (BookmarkRecord) -> Bool) -> (entries: [BookmarkListEntry], hasMore: Bool) {
+        // A lazy filtered Collection can re-run the predicate to measure and
+        // then copy its prefix. Consume each candidate once, with one lookahead.
+        var entries: [BookmarkListEntry] = []
+        for item in bookmarks where includes(item) {
+            guard let entry = BookmarkListEntry(item) else { continue }
+            if entries.count >= limit { return (entries, true) }
+            entries.append(entry)
+        }
+        return (entries, false)
     }
 
     /// A filtered grid reorders only its own slots in the full bookmark order.
@@ -25,7 +75,8 @@ struct BookmarkService {
     }
     /// Starred bookmarks from any folder win; otherwise use the newest saved
     /// pages. Do not show duplicate URLs or non-web links on the landing page.
-    static func quickLinks(from bookmarks: some Collection<BookmarkRecord>, limit: Int = 8) -> [BookmarkRecord] {
+    static func quickLinks(from bookmarks: some Collection<BookmarkRecord>, limit: Int = 8,
+                           favoritesFirst: Bool = false) -> [BookmarkRecord] {
         guard limit > 0 else { return [] }
         var seen = Set<String>()
         var result: [BookmarkRecord] = []
@@ -34,7 +85,11 @@ struct BookmarkService {
                   seen.insert(item.urlString).inserted else { return }
             result.append(item)
         }
-        for item in bookmarks where item.isFavorite {
+        for item in bookmarks {
+            guard item.isFavorite else {
+                if favoritesFirst { break }
+                continue
+            }
             append(item)
             if result.count == limit { return result }
         }
@@ -95,6 +150,7 @@ struct BookmarkService {
     // MARK: - Delete
 
     static func delete(_ item: BookmarkRecord, context: NSManagedObjectContext) {
+        guard item.managedObjectContext === context, !item.isDeleted else { return }
         context.delete(item)
         try? context.save()
     }

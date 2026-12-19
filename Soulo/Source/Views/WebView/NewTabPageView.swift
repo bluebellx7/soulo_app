@@ -9,6 +9,7 @@ struct NewTabPageView: View {
     @State private var editingBookmark: BookmarkRecord?
     @State private var deletingBookmark: BookmarkRecord?
     @State private var notice: String?
+    @State private var platformPrompt: PlatformSearchPrompt.Request?
     @State private var customDestination: HomeToolbarAction?
     @State private var showSettings = false
     var tabManager: TabManager?
@@ -29,7 +30,7 @@ struct NewTabPageView: View {
     @ObservedObject private var customization = CustomizationLibrary.shared
     private var customLanding: CustomizationLanding? { previewLayout ?? customization.layouts[.newTab] }
     private var usesStandardLayout: Bool { customLanding == nil || customLanding?.standardNewTab == true }
-    @FetchRequest(fetchRequest: BookmarkService.displayRequest()) private var bookmarks: FetchedResults<BookmarkRecord>
+    @FetchRequest(fetchRequest: BookmarkService.quickLinkRequest()) private var bookmarks: FetchedResults<BookmarkRecord>
 
     private var primaryTextColor: Color {
         if !usesStandardLayout, let customLanding { return customLanding.palette.foreground }
@@ -68,7 +69,7 @@ struct NewTabPageView: View {
     }
 
     private var quickLinkBookmarks: [BookmarkRecord] {
-        BookmarkService.quickLinks(from: bookmarks)
+        BookmarkService.quickLinks(from: bookmarks, favoritesFirst: true)
     }
 
     var body: some View {
@@ -82,6 +83,10 @@ struct NewTabPageView: View {
                         input.text = query
                         navigateToInput()
                     }, onSearchScope: selectSearchScope, onSearchPlatform: { query, platform in
+                        if query.isEmpty {
+                            if previewLayout == nil { platformPrompt = .init(platform: platform, query: "") }
+                            return
+                        }
                         input.text = query
                         navigateToInput(platform: platform)
                     }, onVoiceSearch: onVoiceSearch,
@@ -96,6 +101,12 @@ struct NewTabPageView: View {
         .background {
             if customLanding?.html == nil, !usesStandardLayout {
                 customLanding?.palette.background.ignoresSafeArea()
+            }
+        }
+        .sheet(item: $platformPrompt) { request in
+            PlatformSearchPrompt(request: request) { query, platform in
+                input.text = query
+                navigateToInput(platform: platform)
             }
         }
         .sheet(item: $customDestination) { action in

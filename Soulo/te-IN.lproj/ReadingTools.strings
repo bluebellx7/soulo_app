@@ -89,6 +89,8 @@
 "expand_player" = "ప్లేయర్‌ని విస్తరించండి";
 "media_mini_enlarge" = "వీడియో విండోను పెద్దది చేయండి";
 "media_mini_shrink" = "వీడియో విండోను చిన్నది చేయండి";
+"video_play_in_window" = "చిన్న విండోలో ప్లే చేయండి";
+"video_mini_label" = "మినీ";
 "play" = "ఆడండి";
 "pause" = "పాజ్ చేయండి";
 "close" = "మూసివేయి";
@@ -236,6 +238,7 @@
 "favorites_import" = "దిగుమతి";
 "favorites_export" = "ఎగుమతి చేయండి";
 "favorites_manage" = "బుక్‌మార్క్‌లను నిర్వహించండి";
+"favorites_open_all" = "అన్నీ తెరవండి";
 "favorites_rename" = "పేరు మార్చండి";
 "favorites_move" = "ఫోల్డర్‌కి తరలించండి";
 "favorites_folder_name" = "ఫోల్డర్ పేరు";
@@ -299,6 +302,7 @@
 "import_photos" = "ఫోటోలను దిగుమతి చేయండి";
 "open_as_text" = "వచనంగా తెరవండి";
 "media_snapshot" = "క్యాప్చర్ ఫ్రేమ్";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "మిర్రర్ వీడియో";
 "chinese_display" = "చైనీస్ టెక్స్ట్";
 "original_text" = "అసలైనది";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "ప్రతిస్పందన ప్రివ్యూ";
 
+"media_check_source" = "వీడియో మూలాన్ని తనిఖీ చేస్తోంది";
+"media_stage_timeout" = "%@ తర్వాత సమయం ముగుస్తుంది";
 "media_start_timeout" = "ప్లేబ్యాక్ ప్రారంభం కాలేదు. నెట్‌వర్క్‌ను తనిఖీ చేయండి.";
 "media_load_complete" = "లోడింగ్ పూర్తయింది";
 "media_playback_stalled" = "వీడియో ఆగిపోయింది.";
@@ -665,3 +671,26 @@
 "music_next_track" = "తదుపరి పాట";
 "video_skip_hls_ads" = "M3U8 మధ్య ప్రకటనలను ఫిల్టర్ చేయండి";
 "video_skip_hls_ads_desc" = "Soulo ప్లేయర్‌లో గుర్తించిన ప్రకటన విరామాలను దాటవేయండి.";
+
+"media_ai_captions" = "AI ఉపశీర్షికలు";
+"media_caption_start" = "ఉపశీర్షికలు సృష్టించు";
+"media_caption_unavailable" = "పరికరంలో మాటల గుర్తింపు అందుబాటులో లేదు.";
+"media_caption_hint" = "మాటల గుర్తింపు, అనువాదం ఈ పరికరంలోనే జరుగుతాయి. మొదటిసారి భాషా ప్యాక్‌లను డౌన్‌లోడ్ చేయాల్సి రావచ్చు.";
+"media_caption_translation_failed" = "అనువాదం విఫలమైంది. అసలు ఉపశీర్షికలు కనిపిస్తున్నాయి.";
+"media_caption_no_audio" = "ఉపశీర్షికలకు చదవగల ఆడియో ట్రాక్ అవసరం.";
+"media_caption_pack" = "మాటల మోడల్";
+"media_caption_download" = "డౌన్‌లోడ్ చేసి ఉపశీర్షికలు సృష్టించు";
+"media_caption_recognizing" = "మాటలను గుర్తిస్తోంది…";
+"media_caption_prepare_translation" = "అనువాదం సిద్ధమవుతోంది…";
+"media_caption_eta" = "ఇంకా సుమారు %@";
+"media_caption_first_eta" = "మొదటి ఉపశీర్షిక సుమారు %@ తర్వాత";
+"media_caption_elapsed" = "వేచి ఉన్న సమయం %@";
+"media_caption_next" = "తర్వాతి ఉపశీర్షిక %@ వద్ద";
+
+// M3U playlists
+"playlist_export" = "M3U ఎగుమతి";
+"playlist_links_only" = "లింకులు మాత్రమే";
+"playlist_with_titles" = "శీర్షికలతో పూర్తి M3U";
+"playlist_notice" = "లింకుల గడువు ముగియవచ్చు, పరిమితులు లేదా యాక్సెస్ టోకెన్లు ఉండవచ్చు. బహిరంగంగా షేర్ చేయవద్దు.";
+"playlist_resolve" = "వీడియో లింకుల కోసం ప్రతి ఎపిసోడ్ పేజీ వరుసగా లోడ్ అవుతుంది.";
+"playlist_skipped" = "విడిగా ప్లే చేసే లింక్ లేని %d అంశాలు దాటవేయబడ్డాయి.";

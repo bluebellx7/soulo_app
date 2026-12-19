@@ -89,6 +89,8 @@
 "expand_player" = "Expandir player";
 "media_mini_enlarge" = "Ampliar janela de vídeo";
 "media_mini_shrink" = "Reduzir janela de vídeo";
+"video_play_in_window" = "Reproduzir no miniplayer";
+"video_mini_label" = "Mini";
 "play" = "Jogar";
 "pause" = "Pausa";
 "close" = "Fechar";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importar";
 "favorites_export" = "Exportar";
 "favorites_manage" = "Gerenciar favoritos";
+"favorites_open_all" = "Abrir todos";
 "favorites_rename" = "Renomear";
 "favorites_move" = "Mover para pasta";
 "favorites_folder_name" = "Nome da pasta";
@@ -299,6 +302,7 @@
 "import_photos" = "Importar fotos";
 "open_as_text" = "Abrir como texto";
 "media_snapshot" = "Capturar quadro";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Vídeo espelhado";
 "chinese_display" = "Texto Chinês";
 "original_text" = "Originais";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Testar resposta";
 
+"media_check_source" = "Verificando a fonte do vídeo";
+"media_stage_timeout" = "Tempo limite em %@";
 "media_start_timeout" = "A reprodução não começou. Verifique a rede.";
 "media_load_complete" = "Carregamento concluído";
 "media_playback_stalled" = "A reprodução travou.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Próxima faixa";
 "video_skip_hls_ads" = "Filtrar intervalos de anúncios M3U8";
 "video_skip_hls_ads_desc" = "Pula os intervalos de anúncios detectados no player do Soulo.";
+
+"media_ai_captions" = "Legendas com IA";
+"media_caption_start" = "Gerar legendas";
+"media_caption_unavailable" = "O reconhecimento de fala local não está disponível.";
+"media_caption_hint" = "O reconhecimento de fala e a tradução ocorrem no dispositivo. Talvez seja preciso baixar idiomas no primeiro uso.";
+"media_caption_translation_failed" = "Falha na tradução. Exibindo as legendas originais.";
+"media_caption_no_audio" = "É necessária uma faixa de áudio legível para gerar legendas.";
+"media_caption_pack" = "Modelo de fala";
+"media_caption_download" = "Baixar e gerar legendas";
+"media_caption_recognizing" = "Reconhecendo fala…";
+"media_caption_prepare_translation" = "Preparando tradução…";
+"media_caption_eta" = "Faltam cerca de %@";
+"media_caption_first_eta" = "Primeira legenda em cerca de %@";
+"media_caption_elapsed" = "Tempo de espera %@";
+"media_caption_next" = "Próxima legenda em %@";
+
+// M3U playlists
+"playlist_export" = "Exportar M3U";
+"playlist_links_only" = "Somente links";
+"playlist_with_titles" = "M3U completo com títulos";
+"playlist_notice" = "Os links podem expirar, ter restrições ou conter tokens de acesso. Não os compartilhe publicamente.";
+"playlist_resolve" = "As páginas dos episódios serão carregadas uma a uma para localizar os links dos vídeos.";
+"playlist_skipped" = "%d itens ignorados por falta de link de reprodução independente.";

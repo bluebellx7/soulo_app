@@ -934,6 +934,14 @@
 "context_screen_text" = "ಪರದೆಯ ಪಠ್ಯ";
 "context_open_background" = "ಹಿನ್ನೆಲೆಯಲ್ಲಿ ತೆರೆಯಿರಿ";
 "context_show_previews" = "ದೀರ್ಘ ಒತ್ತುವಿಕೆಯ ಮುನ್ನೋಟ";
+"context_show_previews_desc" = "ಲಿಂಕ್ ಅಥವಾ ಚಿತ್ರವನ್ನು ಒತ್ತಿಹಿಡಿದಾಗ ಮೆನುವಿನ ಮೇಲೆ ಪೂರ್ವವೀಕ್ಷಣೆ ಕಾಣಿಸುತ್ತದೆ.";
 "download_settings_title" = "ಡೌನ್‌ಲೋಡ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳು";
 "download_mode_standard" = "ಪ್ರಮಾಣಿತ";
 "download_mode_urlsession_hint" = "URLSession ಹೊಂದಾಣಿಕೆಯ HLS ವೀಡಿಯೊಗಳನ್ನು ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡುತ್ತದೆ ಮತ್ತು ತಡವಾಗಿ ಪ್ರಾರಂಭವಾಗಬಹುದು. ಕೆಲವು ಸೈಟ್‌ಗಳಿಗೆ Soulo ತೆರೆದಿರಬೇಕು. ವೀಡಿಯೊಗಳನ್ನು HLS ರೂಪದಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ.";
+"privacy_blur" = "ಆ್ಯಪ್ ಬದಲಿಸಿದಾಗ ಮಸುಕಾಗಿಸಿ";
+"privacy_blur_hint" = "ಆ್ಯಪ್ ಬದಲಿಸುವಾಗ ಪುಟ ಮರೆಮಾಡಿ.";
+"privacy_diagnostics" = "ರೋಗನಿರ್ಣಯ ಹಂಚಿಕೊಳ್ಳಿ";
+"privacy_diagnostics_hint" = "ಆವೃತ್ತಿ, ವಿಸ್ತರಣೆ ID ಮತ್ತು ದೋಷ ಕೋಡ್‌ಗಳೊಂದಿಗೆ ವಿಸ್ತರಣೆ ದೋಷ ಮತ್ತು ಕ್ರ್ಯಾಶ್ ವರದಿಯನ್ನು DKluge ಗೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಕಳುಹಿಸಿ. URL, ಪಾಸ್‌ವರ್ಡ್ ಮತ್ತು ಸ್ಕ್ರಿಪ್ಟ್ ಹೊರತುಪಡಿಸಿ.";
+"context_background_opened" = "ಹಿನ್ನೆಲೆಯಲ್ಲಿ ತೆರೆಯಲಾಗಿದೆ";
+"audio_extract" = "ಆಡಿಯೊ ಹೊರತೆಗೆಯಿರಿ";
+"video_audio_mode" = "ಆಡಿಯೊ ಮೋಡ್";

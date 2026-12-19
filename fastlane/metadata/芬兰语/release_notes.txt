@@ -1,2 +1,4 @@
-Muokkaa tallennetun kirjanmerkin nimeä ja osoitetta luomatta sitä uudelleen.
-Sivun yläosa pysyy paremmin paikallaan vieritettäessä. Kuvakaappaus sivun näkyvästä osasta toimii luotettavammin.
+• Siirry äänitilaan ja jatka videon kuuntelua taustalla.
+• Tallenna laitteella olevan videon ääni MP3-tiedostona.
+• Näet tuettujen videoiden esikatselukuvat vetämällä toistopalkin liukusäädintä.
+• Paransimme välilehtien vaihtoa, vierityskohdan palautusta sivulle palattaessa ja yhteensopivuutta laajennusten kanssa.

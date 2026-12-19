@@ -279,7 +279,11 @@
       .collections { grid-template-columns: 1.15fr 1fr; gap: 16px; align-items: start; }
     }
     :is(button, a, input, textarea, select):focus { outline: none; }
-    :is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
+    :is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+      button:active { transform: none !important; }
+    }
   </style>
 </head>
 <body>

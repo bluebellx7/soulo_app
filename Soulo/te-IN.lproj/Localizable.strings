@@ -934,6 +934,14 @@
 "context_screen_text" = "స్క్రీన్ వచనం";
 "context_open_background" = "నేపథ్యంలో తెరవండి";
 "context_show_previews" = "ఎక్కువసేపు నొక్కితే ప్రివ్యూ";
+"context_show_previews_desc" = "లింక్ లేదా చిత్రాన్ని నొక్కి పట్టుకుంటే మెనూ పైన ప్రివ్యూ కనిపిస్తుంది.";
 "download_settings_title" = "డౌన్‌లోడ్ సెట్టింగ్‌లు";
 "download_mode_standard" = "ప్రామాణికం";
 "download_mode_urlsession_hint" = "URLSession అనుకూల HLS వీడియోలను నేపథ్యంలో డౌన్‌లోడ్ చేస్తుంది, ప్రారంభం ఆలస్యం కావచ్చు. కొన్ని సైట్‌లకు Soulo తెరిచి ఉండాలి. వీడియోలు HLSగా సేవ్ అవుతాయి.";
+"privacy_blur" = "యాప్ మారితే మసకబార్చు";
+"privacy_blur_hint" = "యాప్ మారేటప్పుడు పేజీ దాచు.";
+"privacy_diagnostics" = "విశ్లేషణలు పంచుకోండి";
+"privacy_diagnostics_hint" = "వెర్షన్, పొడిగింపు ID మరియు లోపం కోడ్‌లతో పొడిగింపు లోపాలు, క్రాష్ నివేదికలు DKlugeకి స్వయంచాలకంగా పంపండి. URLలు, పాస్‌వర్డ్‌లు, స్క్రిప్ట్‌లు చేర్చబడవు.";
+"context_background_opened" = "నేపథ్యంలో తెరవబడింది";
+"audio_extract" = "ఆడియోను సంగ్రహించు";
+"video_audio_mode" = "ఆడియో మోడ్";

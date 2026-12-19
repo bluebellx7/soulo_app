@@ -1,2 +1,4 @@
-Wijzig de naam en het webadres van een opgeslagen bladwijzer zonder deze opnieuw aan te maken.
-Paginakoppen blijven beter op hun plek tijdens het scrollen. Schermafbeeldingen van het zichtbare deel van de pagina zijn betrouwbaarder.
+• Schakel de audiomodus in om op de achtergrond naar een video te blijven luisteren.
+• Sla de audio van lokale video's op als MP3.
+• Sleep de afspeelknop op de tijdlijn om voorbeeldbeelden te zien bij ondersteunde video's.
+• Het wisselen van tabbladen, het herstellen van de scrolpositie bij het teruggaan en de compatibiliteit met extensies zijn verbeterd.

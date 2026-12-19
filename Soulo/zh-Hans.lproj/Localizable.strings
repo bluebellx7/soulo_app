@@ -179,7 +179,7 @@
 "enter_fullscreen" = "全屏";
 "exit_fullscreen" = "退出全屏";
 "exit_fullscreen_short" = "退出全屏";
-"fullscreen_exit_hint" = "轻点展开，上滑退出";
+"fullscreen_exit_hint" = "点按打开菜单，上滑退出全屏";
 "restore_browser_toolbar" = "显示工具栏";
 "floating_more_detach" = "退出吸附";
 "floating_more_snap" = "吸附到屏幕边缘";
@@ -932,6 +932,14 @@
 "context_screen_text" = "屏幕文字";
 "context_open_background" = "后台打开";
 "context_show_previews" = "长按预览";
+"context_show_previews_desc" = "长按链接或图片，可在菜单上方预览。";
 "download_settings_title" = "下载设置";
 "download_mode_standard" = "标准";
 "download_mode_urlsession_hint" = "URLSession 可在后台下载兼容的 HLS 视频，系统可能延后开始。部分网站需打开 Soulo 才能继续。视频保存为 HLS。";
+"privacy_blur" = "后台模糊遮罩";
+"privacy_blur_hint" = "切换应用时模糊显示页面内容。";
+"privacy_diagnostics" = "自动发送诊断报告";
+"privacy_diagnostics_hint" = "自动向 DKluge 发送扩展错误和崩溃报告以排查问题。包括版本、扩展标识和错误码，不含网页地址、密码和脚本内容。";
+"context_background_opened" = "已在后台打开";
+"audio_extract" = "提取音频";
+"video_audio_mode" = "音频模式";

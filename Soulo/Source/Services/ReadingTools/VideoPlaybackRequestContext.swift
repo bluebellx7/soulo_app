@@ -288,6 +288,13 @@ final class HLSKeyResourceLoader: NSObject, @preconcurrency AVAssetResourceLoade
     deinit { session.invalidateAndCancel() }
 }
 
+extension DownloadPlaybackSource {
+    var usesWebAdFiltering: Bool {
+        webMediaContext?.resource.kind == .video && VideoPlaybackPreferences.skipsHLSAds()
+            && HLSPlaybackBridge.adInspection(for: asset) != nil
+    }
+}
+
 /// A lightweight playback view retains the system download and its credentials.
 @MainActor final class SouloMediaPlaybackSource {
     let url: URL
@@ -298,6 +305,16 @@ final class HLSKeyResourceLoader: NSObject, @preconcurrency AVAssetResourceLoade
 
     private init(url: URL, native: DownloadPlaybackSource, temporaryDirectory: URL? = nil) {
         self.url = url; self.native = native; self.temporaryDirectory = temporaryDirectory
+    }
+
+    static func prepareTransfer(native: DownloadPlaybackSource, originalURL: URL) async throws
+        -> (source: SouloMediaPlaybackSource, context: VideoPlaybackRequestContext) {
+        let prepared = try await prepare(native: native, originalURL: originalURL)
+        let local = HLSPlaybackBridge.usesLocalBridge(native.asset) || ProgressiveVideoPlaybackBridge.transfer(for: native.asset) != nil
+        let context = await VideoPlaybackRequestContext.load(url: prepared.url, pageURL: local ? nil : native.pageURL,
+            webView: local ? nil : native.webView)
+        try Task.checkCancellation()
+        return (prepared, context)
     }
 
     static func prepare(native: DownloadPlaybackSource, originalURL: URL) async throws -> SouloMediaPlaybackSource {
@@ -825,39 +842,72 @@ private actor DecoratedHLSResources {
     func file(_ name: String) async throws -> URL? {
         selectRendition(for: name)
         trimFullCacheIfNeeded(keeping: name)
-        if let index = fullPlaylist.firstIndex(of: name) {
-            if let previous = lastRequestedSegment, abs(index - previous) > 2 { cancelPrefetch() }
-            lastRequestedSegment = index
-        }
-        guard let file = try await loadedFile(name) else { return nil }
-        if let index = order.firstIndex(of: name) { order.remove(at: index); order.append(name) }
-        if prefetch == nil, !missingFullSegments.isEmpty, let index = fullPlaylist.firstIndex(of: name) {
-            let order = Array(fullPlaylist[index...] + fullPlaylist[..<index])
-            let revision = prefetchRevision
-            prefetch = Task(priority: .utility) {
-                defer { if prefetchRevision == revision { prefetch = nil } }
-                for next in order {
-                    trimFullCacheIfNeeded(keeping: name)
-                    guard !Task.isCancelled, !fullPlaylist.isEmpty else { return }
-                    if ready[next] == nil {
-                        do {
-                            try await Task.sleep(for: .milliseconds(120))
-                            _ = try await loadedFile(next)
-                        } catch { return }
-                    }
+        let segment = fullPlaylist.firstIndex(of: name)
+        if let index = segment {
+            if let previous = lastRequestedSegment, abs(index - previous) > 2 {
+                cancelPrefetch()
+                if ready[name] == nil {
+                    startFullPrefetch(at: index, afterSeek: true)
                 }
             }
-        } else if prefetch == nil, let choices = successors[name], choices.count == 1, let next = choices.first,
+            lastRequestedSegment = index
+        }
+        let revision = prefetchRevision
+        guard let file = try await loadedFile(name) else { return nil }
+        if let index = order.firstIndex(of: name) { order.remove(at: index); order.append(name) }
+        // A request from before a seek or rendition switch can finish last.
+        // Keep its bytes, but never let it restart the old prefetch sequence.
+        guard revision == prefetchRevision, prefetch == nil, !stopped else { return file }
+        if !missingFullSegments.isEmpty, let index = segment {
+            startFullPrefetch(at: index, afterSeek: false)
+        } else if let choices = successors[name], choices.count == 1, let next = choices.first,
            ready[next] == nil, pending[next] == nil {
             // Warm one segment of the requested rendition. Prefetch shares the
             // same in-flight request and bounded cache as a decoder request.
-            let revision = prefetchRevision
             prefetch = Task(priority: .utility) {
                 defer { if prefetchRevision == revision { prefetch = nil } }
                 _ = try? await loadedFile(next)
             }
         }
         return file
+    }
+
+    private func startFullPrefetch(at index: Int, afterSeek: Bool) {
+        let revision = prefetchRevision
+        let playlist = fullPlaylist
+        let name = playlist[index]
+        prefetch = Task(priority: .utility) {
+            defer { if prefetchRevision == revision { prefetch = nil } }
+            do {
+                // The decoder can request several consecutive segments before
+                // reaching the target frame. Wait out rapid taps, then overlap
+                // at most two nearby downloads with the decoder's own request.
+                if afterSeek, let start = segmentRanges[name]?.first?.lowerBound {
+                    try await Task.sleep(for: .milliseconds(120))
+                    // Bound by both time and count. The last segment can be
+                    // useful on its own, especially for long segments near EOF.
+                    let nearby = playlist[(index + 1)...].prefix(8).prefix { segment in
+                        guard let time = segmentRanges[segment]?.first?.lowerBound else { return false }
+                        return time > start && time - start <= 16
+                    }
+                    for i in stride(from: nearby.startIndex, to: nearby.endIndex, by: 2) {
+                        guard !Task.isCancelled, !fullPlaylist.isEmpty else { return }
+                        async let first = loadedFile(nearby[i])
+                        if i + 1 < nearby.endIndex { _ = try await loadedFile(nearby[i + 1]) }
+                        _ = try await first
+                    }
+                }
+                for offset in 0..<playlist.count {
+                    guard !Task.isCancelled, !fullPlaylist.isEmpty else { return }
+                    let next = playlist[(index + offset) % playlist.count]
+                    guard ready[next] == nil else { continue }
+                    trimFullCacheIfNeeded(keeping: name)
+                    guard !fullPlaylist.isEmpty else { return }
+                    try await Task.sleep(for: .milliseconds(120))
+                    _ = try await loadedFile(next)
+                }
+            } catch { /* Decoder requests can retry a failed prefetch. */ }
+        }
     }
 
     private func cancelPrefetch() {
@@ -908,6 +958,7 @@ private actor DecoratedHLSResources {
     }
 
     private func loadedFile(_ name: String) async throws -> URL? {
+        try Task.checkCancellation()
         guard !stopped, let resource = resources[name] else { return nil }
         if let file = ready[name] {
             if FileManager.default.fileExists(atPath: file.path) { return file }

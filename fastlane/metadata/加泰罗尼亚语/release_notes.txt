@@ -1,2 +1,4 @@
-Edita el nom i l’adreça d’un marcador desat sense haver de tornar a crear-lo.
-Hem millorat l’estabilitat de les capçaleres en desplaçar-te i la fiabilitat de les captures de la part visible de la pàgina.
+• Activa el mode d’àudio per continuar escoltant un vídeo en segon pla.
+• Extreu l’àudio dels vídeos locals en format MP3.
+• Arrossega el control de reproducció per veure miniatures dels vídeos compatibles.
+• Hem millorat el canvi de pestanya, la recuperació de la posició en tornar a una pàgina i la compatibilitat amb les extensions.

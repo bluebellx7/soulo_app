@@ -27,12 +27,17 @@ class SpeechRecognitionService: ObservableObject {
 
     // MARK: - Private
 
-    private var speechRecognizer: SFSpeechRecognizer?
+    private let initialLanguageCode: String
+    // Opening Home and the browser need the recording state only. Avoid
+    // starting the speech framework until voice input actually needs it.
+    private lazy var speechRecognizer = SFSpeechRecognizer(
+        locale: Locale(identifier: Self.localeIdentifier(for: initialLanguageCode))
+    )
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var recordingSessionID: UUID?
     private var hasInputTap = false
-    private var ownsAudioSession = false
+    private let audioOwner = AudioSessionCoordinator.Owner.recording(UUID())
     private var analyzerStorage: Any?
     #if SOULO_ACCEPTANCE
     var usesAnalyzerForAcceptance: Bool { analyzerStorage != nil }
@@ -71,9 +76,7 @@ class SpeechRecognitionService: ObservableObject {
          authorize: @escaping (@escaping (SFSpeechRecognizerAuthorizationStatus) -> Void) -> Void = SFSpeechRecognizer.requestAuthorization) {
         self.authorize = authorize
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
-        let localeID = Self.localeIdentifier(for: languageCode)
-        self.speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: localeID))
-        self.isAvailable = speechRecognizer?.isAvailable ?? false
+        self.initialLanguageCode = languageCode
     }
 
     /// Map app language codes and full locale identifiers to region-specific speech locales.
@@ -204,8 +207,8 @@ class SpeechRecognitionService: ObservableObject {
         if let locale, !locale.isEmpty {
             let newLocale = Locale(identifier: Self.localeIdentifier(for: locale))
             speechRecognizer = SFSpeechRecognizer(locale: newLocale)
-            isAvailable = speechRecognizer?.isAvailable ?? false
         }
+        isAvailable = speechRecognizer?.isAvailable ?? false
         self.contextualStrings = Array(contextualStrings.prefix(100)) // cap to avoid overload
         _startRecording()
     }
@@ -301,30 +304,39 @@ class SpeechRecognitionService: ObservableObject {
                     }
                 } catch {
                     guard self.recordingSessionID == sessionID, !Task.isCancelled else { backend.cancel(); return }
+                    if error is CancellationError {
+                        self.stopRecording()
+                        return
+                    }
                 }
                 backend.cancel(); self.analyzerStorage = nil
                 self.requestLegacyAuthorization(sessionID)
             }
-        } else { beginLegacyRecordingSession() }
+        } else {
+            analyzerStart = Task { [weak self] in
+                guard let self, self.recordingSessionID == sessionID else { return }
+                await self.beginLegacyRecordingSession(sessionID)
+            }
+        }
     }
 
-    private func beginLegacyRecordingSession() {
-        guard let sessionID = recordingSessionID else { return }
+    private func beginLegacyRecordingSession(_ sessionID: UUID) async {
         // Cancel any existing task
         recognitionTask?.cancel()
         recognitionTask = nil
 
         // Configure audio session with .spokenAudio mode for best speech capture
-        let audioSession = AVAudioSession.sharedInstance()
         do {
-            try audioSession.setCategory(.playAndRecord, mode: .spokenAudio, options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP])
-            try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
-            ownsAudioSession = true
+            try await AudioSessionCoordinator.shared.activate(audioOwner)
         } catch {
-            errorMessage = "Failed to configure audio session: \(error.localizedDescription)"
+            guard recordingSessionID == sessionID, !Task.isCancelled else { return }
+            if !(error is CancellationError) {
+                errorMessage = "Failed to configure audio session: \(error.localizedDescription)"
+            }
             cleanUp()
             return
         }
+        guard recordingSessionID == sessionID, !Task.isCancelled else { return }
 
         // Create recognition request
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
@@ -474,9 +486,6 @@ class SpeechRecognitionService: ObservableObject {
         recognitionTask?.cancel()
         recognitionTask = nil
 
-        if ownsAudioSession {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            ownsAudioSession = false
-        }
+        AudioSessionCoordinator.shared.deactivate(audioOwner)
     }
 }

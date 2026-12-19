@@ -934,6 +934,14 @@
 "context_screen_text" = "Képernyőszöveg";
 "context_open_background" = "Megnyitás háttérben";
 "context_show_previews" = "Előnézet hosszan nyomva";
+"context_show_previews_desc" = "A hivatkozást vagy képet hosszan megérintve előnézet jelenik meg a menü felett.";
 "download_settings_title" = "Letöltési beállítások";
 "download_mode_standard" = "Normál";
 "download_mode_urlsession_hint" = "Az URLSession a háttérben tölti le a kompatibilis HLS-videókat, és később is indulhat. Egyes oldalakhoz nyitva kell hagyni a Soulót. A videók HLS-formátumban mentődnek.";
+"privacy_blur" = "Elmosás appváltáskor";
+"privacy_blur_hint" = "Elrejti az oldalt alkalmazásváltáskor.";
+"privacy_diagnostics" = "Diagnosztika megosztása";
+"privacy_diagnostics_hint" = "A bővítményhibákat és összeomlásokat automatikusan elküldi a DKluge részére verziókkal, bővítményazonosítókkal és hibakódokkal. URL-ek, jelszavak és szkriptek nélkül.";
+"context_background_opened" = "Megnyitva a háttérben";
+"audio_extract" = "Hang kinyerése";
+"video_audio_mode" = "Hangmód";

@@ -934,6 +934,14 @@
 "context_screen_text" = "ข้อความบนหน้าจอ";
 "context_open_background" = "เปิดเบื้องหลัง";
 "context_show_previews" = "แสดงตัวอย่างเมื่อกดค้าง";
+"context_show_previews_desc" = "แตะลิงก์หรือรูปภาพค้างไว้เพื่อดูตัวอย่างเหนือเมนู";
 "download_settings_title" = "การตั้งค่าการดาวน์โหลด";
 "download_mode_standard" = "มาตรฐาน";
 "download_mode_urlsession_hint" = "URLSession ดาวน์โหลดวิดีโอ HLS ที่รองรับในเบื้องหลังและอาจเริ่มช้าลง บางเว็บไซต์ต้องเปิด Soulo ค้างไว้ วิดีโอจะบันทึกเป็น HLS";
+"privacy_blur" = "เบลอเมื่อสลับแอป";
+"privacy_blur_hint" = "ซ่อนเนื้อหาหน้าเมื่อสลับแอป";
+"privacy_diagnostics" = "แชร์ข้อมูลวินิจฉัย";
+"privacy_diagnostics_hint" = "ส่งข้อผิดพลาดของส่วนขยายและรายงานแอปขัดข้องให้ DKluge อัตโนมัติ รวมเวอร์ชัน ID ส่วนขยายและรหัสข้อผิดพลาด ไม่รวม URL รหัสผ่านและสคริปต์";
+"context_background_opened" = "เปิดในเบื้องหลังแล้ว";
+"audio_extract" = "แยกเสียง";
+"video_audio_mode" = "โหมดเสียง";

@@ -8,9 +8,9 @@ enum WallpaperImageDecoder {
     static func previewURL(for file: URL) -> URL { file.appendingPathExtension("preview.jpg") }
 
     /// Small, eagerly decoded first-frame image. Large display decoding stays off-main.
-    static func preview(file: URL) -> CGImage? {
-        let cached = previewURL(for: file)
-        for selected in [cached, file] where FileManager.default.fileExists(atPath: selected.path) {
+    static func preview(file: URL, preferred: URL? = nil) -> CGImage? {
+        let candidates = [preferred, previewURL(for: file), file].compactMap { $0 }
+        for selected in candidates where FileManager.default.fileExists(atPath: selected.path) {
             guard let source = CGImageSourceCreateWithURL(selected as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { continue }
             if let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -22,12 +22,12 @@ enum WallpaperImageDecoder {
         return nil
     }
 
-    static func writePreview(for file: URL) {
+    static func writePreview(for file: URL, to output: URL? = nil) {
         let data = NSMutableData()
         guard let image = preview(file: file),
               let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        if CGImageDestinationFinalize(destination) { try? (data as Data).write(to: previewURL(for: file), options: .atomic) }
+        if CGImageDestinationFinalize(destination) { try? (data as Data).write(to: output ?? previewURL(for: file), options: .atomic) }
     }
 
     static func decode(_ data: Data, targetPixels: CGSize) -> CGImage? {

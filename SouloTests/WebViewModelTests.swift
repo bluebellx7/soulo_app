@@ -947,6 +947,37 @@ final class WebViewModelTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(restored as? Double), initial, accuracy: 1)
     }
 
+    func testAbsoluteButtonInFixedOverlayClearsToolbarBeforeFirstScroll() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.addUserScript(WKUserScript(source: WebPageViewportShellRuntime.script,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: WebPageEdgeRuntime.world))
+        let (window, web) = try await makeCaptureWebView(html: """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <style>body{margin:0;height:3000px}
+        aside{position:fixed;inset:0;height:100vh;pointer-events:none}
+        button{position:absolute;bottom:0;left:0;width:100%;height:44px;pointer-events:auto}</style>
+        <aside><button>Bottom page control</button></aside>
+        """, size: CGSize(width: 390, height: 500),
+        baseURL: URL(string: "https://reader.test/overlay"), configuration: configuration)
+        defer { window.isHidden = true }
+        let height = web.bounds.height
+        _ = try await web.callAsyncJavaScript("""
+        const hitTest = document.elementsFromPoint.bind(document);
+        document.elementsFromPoint = (x, y) => y >= height - 62 ? [] : hitTest(x, y);
+        globalThis.__souloViewportShell.setViewport(84, width, height, false, true);
+        globalThis.__souloViewportShell.setLeading(62);
+        """, arguments: ["width": web.bounds.width, "height": height], in: nil, contentWorld: WebPageEdgeRuntime.world)
+        for leading in [62, 0] {
+            if leading == 0 {
+                _ = try await web.evaluateCompatibleJavaScript("globalThis.__souloViewportShell.setLeading(0)",
+                    in: nil, contentWorld: WebPageEdgeRuntime.world)
+            }
+            try await Task.sleep(for: .milliseconds(320))
+            let value = try await web.evaluateJavaScript("document.querySelector('button').getBoundingClientRect().bottom")
+            XCTAssertEqual(try XCTUnwrap(value as? Double), Double(height) - Double(leading) - 84 - 4, accuracy: 1)
+        }
+    }
+
     func testFixedPageControlsLiftWhileArtworkRendersBehindToolbar() async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Native obscured content insets require iOS 26") }
         let configuration = WKWebViewConfiguration()

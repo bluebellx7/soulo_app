@@ -89,6 +89,8 @@
 "expand_player" = "Kembangkan pemain";
 "media_mini_enlarge" = "Besarkan tetingkap video";
 "media_mini_shrink" = "Kecilkan tetingkap video";
+"video_play_in_window" = "Main dalam pemain mini";
+"video_mini_label" = "Mini";
 "play" = "Main";
 "pause" = "jeda";
 "close" = "tutup";
@@ -236,6 +238,7 @@
 "favorites_import" = "Import";
 "favorites_export" = "Eksport";
 "favorites_manage" = "Urus Penanda Halaman";
+"favorites_open_all" = "Buka Semua";
 "favorites_rename" = "Namakan semula";
 "favorites_move" = "Beralih ke Folder";
 "favorites_folder_name" = "Nama folder";
@@ -299,6 +302,7 @@
 "import_photos" = "Import Foto";
 "open_as_text" = "Buka sebagai Teks";
 "media_snapshot" = "Bingkai Tangkap";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Video Cermin";
 "chinese_display" = "Teks Bahasa Cina";
 "original_text" = "Asal";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Pratonton Maklum Balas";
 
+"media_check_source" = "Menyemak sumber video";
+"media_stage_timeout" = "Tamat masa dalam %@";
 "media_start_timeout" = "Main balik belum bermula. Semak rangkaian.";
 "media_load_complete" = "Pemuatan selesai";
 "media_playback_stalled" = "Main balik tersekat.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Lagu seterusnya";
 "video_skip_hls_ads" = "Tapis selingan iklan M3U8";
 "video_skip_hls_ads_desc" = "Langkau selingan iklan yang dikenal pasti dalam pemain Soulo.";
+
+"media_ai_captions" = "Sari kata AI";
+"media_caption_start" = "Jana sari kata";
+"media_caption_unavailable" = "Pengecaman pertuturan setempat tidak tersedia.";
+"media_caption_hint" = "Pengecaman pertuturan dan terjemahan dibuat pada peranti. Pek bahasa mungkin perlu dimuat turun pada kali pertama.";
+"media_caption_translation_failed" = "Terjemahan gagal. Sari kata asal dipaparkan.";
+"media_caption_no_audio" = "Sari kata memerlukan trek audio yang boleh dibaca.";
+"media_caption_pack" = "Model pertuturan";
+"media_caption_download" = "Muat turun dan jana sari kata";
+"media_caption_recognizing" = "Mengecam pertuturan…";
+"media_caption_prepare_translation" = "Menyediakan terjemahan…";
+"media_caption_eta" = "Baki kira-kira %@";
+"media_caption_first_eta" = "Sari kata pertama dalam kira-kira %@";
+"media_caption_elapsed" = "Menunggu %@";
+"media_caption_next" = "Sari kata seterusnya pada %@";
+
+// M3U playlists
+"playlist_export" = "Eksport M3U";
+"playlist_links_only" = "Pautan sahaja";
+"playlist_with_titles" = "M3U penuh dengan tajuk";
+"playlist_notice" = "Pautan mungkin tamat tempoh, dihadkan atau mengandungi token akses. Jangan kongsikan secara umum.";
+"playlist_resolve" = "Halaman episod akan dimuatkan satu demi satu untuk mencari pautan video.";
+"playlist_skipped" = "%d item tanpa pautan main balik tersendiri dilangkau.";

@@ -2,6 +2,35 @@ import XCTest
 @testable import Soulo
 
 final class SouloURLRouteTests: XCTestCase {
+    @MainActor
+    func testPlatformShortcutsKeepScopeAndDecodeExactlyOnce() throws {
+        let all = PlatformDataStore.defaultPlatforms()
+        for key in ["baidu", "wechat"] {
+            let platform = try XCTUnwrap(SearchPlatform.shortcut(key, in: all))
+            XCTAssertEqual(platform.name, "platform_" + key)
+            let link = try XCTUnwrap(SouloCustomWidgetConfiguration.platformURL(platform.shortcutID))
+            XCTAssertEqual(SouloURLRoute.parse(link), .platformSearch(key, nil))
+            var parts = try XCTUnwrap(URLComponents(url: link, resolvingAgainstBaseURL: false))
+            let query = "中文 & + # %2F"
+            parts.queryItems?.append(.init(name: "q", value: query))
+            XCTAssertEqual(parts.url.flatMap(SouloURLRoute.parse), .platformSearch(key, query))
+        }
+        var custom = try XCTUnwrap(all.first)
+        custom.isBuiltIn = false
+        custom.isCustom = true
+        custom.name = "platform_baidu"
+        custom.isVisible = true
+        XCTAssertNil(SearchPlatform.shortcut("baidu", in: [custom]))
+        XCTAssertEqual(SearchPlatform.shortcut(custom.shortcutID, in: [custom]), custom)
+        custom.isVisible = false
+        XCTAssertNil(SearchPlatform.shortcut(custom.shortcutID, in: [custom]))
+        for invalid in ["search?platform=", "search?platform=baidu&platform=wechat", "search?platform=foo%26q%3D1",
+                        "play-last?url=https://example.com", "play-last/other"] {
+            XCTAssertNil(SouloURLRoute.parse(try XCTUnwrap(URL(string: "soulo://" + invalid))))
+        }
+        XCTAssertEqual(SouloURLRoute.parse(try XCTUnwrap(URL(string: "soulo://play-last"))), .playLast)
+    }
+
     func testCommandsAliasesAndCase() throws {
         let examples: [(String, SouloURLRoute)] = [
             ("soulo://", .home), ("SOULO://HOME", .home),

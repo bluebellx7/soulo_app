@@ -3,6 +3,11 @@
   "title": "下载取件",
   "subtitle": "随时查看下载任务与离线文件",
   "palette": "forest",
+  "colors": {
+    "background": "#123C3E",
+    "text": "#F3FFFD",
+    "accent": "#79E8C9"
+  },
   "destination": "downloads",
   "symbol": "arrow.down.circle.fill",
   "shortcuts": [

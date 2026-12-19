@@ -75,6 +75,14 @@ final class LibraryPagingUITests: XCTestCase {
     }
 
     func testDownloadedVideoCanBeSavedToPhotosFromFiles() async throws {
+        try await exerciseDownloadedVideo(extractingAudio: false)
+    }
+
+    func testDownloadedVideoCanExtractAudioInBothLists() async throws {
+        try await exerciseDownloadedVideo(extractingAudio: true)
+    }
+
+    private func exerciseDownloadedVideo(extractingAudio: Bool) async throws {
         let video = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4"))
         let filename = "photos-video-\(UUID().uuidString.prefix(8)).mp4"
         let path = "/" + filename
@@ -103,6 +111,17 @@ final class LibraryPagingUITests: XCTestCase {
         let completed = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
             "downloads.open.", filename)).firstMatch
         XCTAssertTrue(completed.waitForExistence(timeout: 15), app.debugDescription)
+        let stem = (filename as NSString).deletingPathExtension
+        if extractingAudio {
+            completed.press(forDuration: 0.8)
+            let action = app.buttons["downloads.extract-audio"].firstMatch
+            XCTAssertTrue(action.waitForExistence(timeout: 5))
+            action.tap()
+            let audio = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                "downloads.open.", stem + ".mp3")).firstMatch
+            XCTAssertTrue(audio.waitForExistence(timeout: 15))
+            XCTAssertTrue(completed.exists)
+        }
         app.buttons["library.section.files"].tap()
         assertSelected("files", app: app)
         let grid = app.scrollViews["files.grid"]
@@ -112,6 +131,17 @@ final class LibraryPagingUITests: XCTestCase {
         let file = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "files.item." + filename)).firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
         file.press(forDuration: 0.8)
+        if extractingAudio {
+            let action = app.buttons["files.extract-audio"].firstMatch
+            XCTAssertTrue(action.waitForExistence(timeout: 5))
+            action.tap()
+            let audio = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@",
+                "files.item." + stem, ".mp3"))
+            let both = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in audio.count == 2 }, object: nil)
+            await fulfillment(of: [both], timeout: 15)
+            XCTAssertTrue(file.exists)
+            return
+        }
         let save = app.buttons["Save to Photos"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
         save.tap()
@@ -381,6 +411,103 @@ final class LibraryPagingUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Reading list"].exists)
     }
 
+    func testDeleteBookmarksAfterKeepingFolderContents() async throws {
+        try await withBookmarkFolder { app, folder, titles, _, _ in
+            folder.swipeLeft()
+            app.buttons["Delete"].firstMatch.tap()
+            let keep = app.alerts["Delete Folder?"].buttons["Keep Contents"]
+            XCTAssertTrue(keep.waitForExistence(timeout: 4))
+            keep.tap()
+            XCTAssertTrue(folder.waitForNonExistence(timeout: 5))
+            for (index, title) in titles.enumerated() {
+                let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                    "favorites.bookmark.", title)).firstMatch
+                XCTAssertTrue(row.waitForExistence(timeout: 5))
+                if index == 0 {
+                    let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+                    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -144, dy: 0)),
+                                withVelocity: .slow, thenHoldForDuration: 0.1)
+                } else { row.press(forDuration: 0.8) }
+                let remove = app.buttons["Delete"].firstMatch
+                XCTAssertTrue(remove.waitForExistence(timeout: 4))
+                remove.tap()
+                XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(app.buttons["favorites.manage"].waitForExistence(timeout: 4))
+            }
+        }
+    }
+
+    func testOpenAllInBookmarkFolderPreservesCurrentPageAndLoadsBothTabs() async throws {
+        try await withBookmarkFolder { app, folder, titles, tabs, original in
+            folder.press(forDuration: 0.8)
+            app.buttons["Open All"].firstMatch.tap()
+            let heading = app.webViews.staticTexts.matching(NSPredicate(format: "label IN %@", titles)).firstMatch
+            XCTAssertTrue(heading.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(tabs.label, "\(original + 2) Tabs")
+            let other = try XCTUnwrap(titles.first { $0 != heading.label })
+            tabs.tap()
+            let filter = app.textFields["tabs.search"]
+            XCTAssertTrue(filter.waitForExistence(timeout: 5))
+            filter.tap()
+            filter.typeText(other)
+            // A deferred tab has no snapshot until its first visit.
+            let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                                       "tabs.card.", other)).firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 5), app.debugDescription)
+            card.tap()
+            XCTAssertTrue(app.webViews.staticTexts[other].waitForExistence(timeout: 10))
+        }
+    }
+
+    private func withBookmarkFolder(_ check: (XCUIApplication, XCUIElement, [String], XCUIElement, Int) throws -> Void) async throws {
+        let suffix = UUID().uuidString.prefix(6)
+        let name = "Group-\(suffix)"
+        let titles = ["First-\(suffix)", "Second-\(suffix)"]
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/one": Data("<title>\(titles[0])</title><h1>\(titles[0])</h1><a href='/two'>Next</a>".utf8),
+            "/two": Data("<title>\(titles[1])</title><h1>\(titles[1])</h1><a href='/source'>Source</a>".utf8),
+            "/source": Data("<title>Source</title><h1>Keep this page</h1>".utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = launch(extra: ["-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO",
+                                 "-soulo_primary_browser_window_id", UUID().uuidString,
+                                 "-tab_overview_grouped", "NO", "-browser_toolbar_actions", "(home,bookmark,library,tabs)"])
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("one").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        for (index, title) in titles.enumerated() {
+            XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 15))
+            app.buttons["browser.action.bookmark"].tap()
+            app.webViews.links[index == 0 ? "Next" : "Source"].firstMatch.tap()
+        }
+        XCTAssertTrue(app.webViews.staticTexts["Keep this page"].waitForExistence(timeout: 10))
+        let tabs = app.buttons["browser.tabs"]
+        let original = try XCTUnwrap(Int(tabs.label.split(separator: " ").first.map(String.init) ?? ""))
+        app.buttons["Library"].firstMatch.tap()
+        app.buttons["favorites.manage"].tap()
+        app.buttons["New Folder"].firstMatch.tap()
+        app.alerts.textFields.firstMatch.typeText(name)
+        app.alerts.buttons["Done"].tap()
+        let folder = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 5))
+        for title in titles {
+            let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                "favorites.bookmark.", title)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
+            let start = item.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -144, dy: 0)),
+                        withVelocity: .slow, thenHoldForDuration: 0.1)
+            app.buttons["Move to Folder"].firstMatch.tap()
+            let destination = app.buttons[name].firstMatch
+            XCTAssertTrue(destination.waitForExistence(timeout: 5))
+            destination.tap()
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5), app.debugDescription)
+        }
+        try check(app, folder, titles, tabs, original)
+    }
+
     func testBookmarkFolderDeletionOffersKeepDeleteAndCancel() throws {
         let app = launch(); defer { app.terminate() }
         app.open(try XCTUnwrap(URL(string: "soulo://bookmarks")))
@@ -418,8 +545,21 @@ final class LibraryPagingUITests: XCTestCase {
         createFolder(childName)
         folder(childName).tap()
         createFolder(leafName)
-        app.buttons["favorites.parent"].tap()
-        app.buttons["favorites.parent"].tap()
+        folder(leafName).swipeLeft()
+        let rename = app.buttons["Rename"].firstMatch
+        XCTAssertTrue(rename.waitForExistence(timeout: 4))
+        let visibleRow = app.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: app.frame.width * 0.23, dy: folder(leafName).frame.midY - app.frame.minY))
+        visibleRow.press(forDuration: 0.05, thenDragTo: visibleRow.withOffset(CGVector(dx: 210, dy: 0)))
+        XCTAssertTrue(rename.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(folder(leafName).exists)
+        folder(leafName).swipeRight()
+        XCTAssertTrue(folder(childName).waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["favorites.parent"].exists)
+        page(left: false, app: app)
+        XCTAssertTrue(folder(parentName).waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["favorites.parent"].exists)
+        assertSelected("bookmarks", app: app)
 
         showDeleteAlert(for: parentName).buttons["Cancel"].tap()
         XCTAssertTrue(folder(parentName).exists)
@@ -550,6 +690,30 @@ final class LibraryPagingUITests: XCTestCase {
         try openVideo()
         XCTAssertFalse(app.buttons["media.file.player"].exists)
         XCTAssertTrue(app.buttons["media.file.airplay"].exists, "A new session must use automatic selection after casting")
+    }
+
+    func testMusicPlayerEdgeSwipeKeepsPlayingAndReturnsToTheFolder() throws {
+        let app = launch()
+        defer { app.terminate() }
+        try open("files", app: app)
+        let folder = app.buttons["files.item.Music-QA"]
+        guard folder.waitForExistence(timeout: 5) else { throw XCTSkip("Requires opt-in Music-QA fixtures") }
+        folder.tap()
+        let file = app.buttons.matching(NSPredicate(format: "identifier CONTAINS %@", "files.item.01.mp3")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 5))
+        file.tap()
+        let timeline = app.sliders["media.music.timeline"]
+        XCTAssertTrue(timeline.waitForExistence(timeout: 10))
+        timeline.adjust(toNormalizedSliderPosition: 0.55)
+        let close = app.buttons["media.music.close"]
+        XCTAssertTrue(close.isHittable)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.45))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.46))
+        start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(file.waitForExistence(timeout: 5), "Return exactly one level to the current folder")
+        let pause = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "media.mini-player", "Pause"))
+        XCTAssertTrue(pause.firstMatch.waitForExistence(timeout: 5))
     }
 
     func testMusicPlayerUpdatesTrackArtworkAndKeepsPlayingWhenClosed() throws {

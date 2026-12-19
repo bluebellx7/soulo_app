@@ -89,6 +89,8 @@
 "expand_player" = "Extinde playerul";
 "media_mini_enlarge" = "Mărește fereastra video";
 "media_mini_shrink" = "Micșorează fereastra video";
+"video_play_in_window" = "Redă într-o fereastră mică";
+"video_mini_label" = "Mini";
 "play" = "Joacă";
 "pause" = "Pauză";
 "close" = "Închide";
@@ -236,6 +238,7 @@
 "favorites_import" = "Import";
 "favorites_export" = "Exportați";
 "favorites_manage" = "Gestionați marcajele";
+"favorites_open_all" = "Deschide tot";
 "favorites_rename" = "Redenumiți";
 "favorites_move" = "Mutați în dosar";
 "favorites_folder_name" = "Numele dosarului";
@@ -299,6 +302,7 @@
 "import_photos" = "Importați fotografii";
 "open_as_text" = "Deschide ca text";
 "media_snapshot" = "Cadru de captură";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Video în oglindă";
 "chinese_display" = "Text chinezesc";
 "original_text" = "Original";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Testează feedbackul";
 
+"media_check_source" = "Se verifică sursa video";
+"media_stage_timeout" = "Timpul expiră în %@";
 "media_start_timeout" = "Redarea nu a început. Verifică rețeaua.";
 "media_load_complete" = "Încărcare finalizată";
 "media_playback_stalled" = "Redarea s-a blocat.";
@@ -666,3 +672,26 @@
 "music_next_track" = "Piesa următoare";
 "video_skip_hls_ads" = "Filtrează pauzele publicitare M3U8";
 "video_skip_hls_ads_desc" = "Sare peste pauzele publicitare detectate în playerul Soulo.";
+
+"media_ai_captions" = "Subtitrări AI";
+"media_caption_start" = "Generează subtitrări";
+"media_caption_unavailable" = "Recunoașterea vocală locală nu este disponibilă.";
+"media_caption_hint" = "Recunoașterea vocală și traducerea au loc pe dispozitiv. La prima utilizare poate fi necesară descărcarea limbilor.";
+"media_caption_translation_failed" = "Traducerea a eșuat. Se afișează subtitrările originale.";
+"media_caption_no_audio" = "Subtitrările necesită o pistă audio care poate fi citită.";
+"media_caption_pack" = "Model vocal";
+"media_caption_download" = "Descarcă și generează subtitrări";
+"media_caption_recognizing" = "Se recunoaște vorbirea…";
+"media_caption_prepare_translation" = "Se pregătește traducerea…";
+"media_caption_eta" = "Mai sunt aproximativ %@";
+"media_caption_first_eta" = "Prima subtitrare în circa %@";
+"media_caption_elapsed" = "Timp de așteptare %@";
+"media_caption_next" = "Următoarea subtitrare la %@";
+
+// M3U playlists
+"playlist_export" = "Exportă M3U";
+"playlist_links_only" = "Doar linkuri";
+"playlist_with_titles" = "M3U complet cu titluri";
+"playlist_notice" = "Linkurile pot expira, pot avea restricții sau pot conține coduri de acces. Nu le distribui public.";
+"playlist_resolve" = "Paginile episoadelor se vor încărca pe rând pentru a găsi linkurile video.";
+"playlist_skipped" = "S-au omis %d elemente fără link de redare independent.";

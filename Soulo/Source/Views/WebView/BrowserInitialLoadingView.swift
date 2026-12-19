@@ -4,13 +4,16 @@ import SwiftUI
 /// native preview until the next page is ready.
 struct BrowserInitialLoadingView: View {
     let url: URL
+    var showsCanvas = true
     var contentBottomInset: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
-            (colorScheme == .dark ? Color.black : Color.white)
-                .ignoresSafeArea()
+            if showsCanvas {
+                (colorScheme == .dark ? Color.black : Color.white)
+                    .ignoresSafeArea()
+            }
             VStack(spacing: 6) {
                 LoadingBrandMark()
                 Text(LanguageManager.shared.localizedString("loading"))
@@ -24,7 +27,6 @@ struct BrowserInitialLoadingView: View {
             .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(LanguageManager.shared.localizedString("loading")) + Text(" ") + Text(url.host ?? url.absoluteString))
         .accessibilityIdentifier("browser.initial-loading")
@@ -54,15 +56,14 @@ private struct LoadingBrandMark: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { timeline in
-            let turnDuration = 0.8
-            let elapsed = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: turnDuration)
-            artwork.rotationEffect(.degrees(shouldAnimate ? elapsed / turnDuration * 360 : 0))
-        }
-        .frame(width: 64, height: 64)
-        .clipped()
-        .onAppear { isVisible = true }
-        .onDisappear { isVisible = false }
+        artwork
+            .rotationEffect(.degrees(shouldAnimate ? 360 : 0))
+            .animation(shouldAnimate ? .linear(duration: 0.8).repeatForever(autoreverses: false) : nil,
+                       value: shouldAnimate)
+            .frame(width: 64, height: 64)
+            .clipped()
+            .onAppear { isVisible = true }
+            .onDisappear { isVisible = false }
     }
 
     private var artwork: some View {

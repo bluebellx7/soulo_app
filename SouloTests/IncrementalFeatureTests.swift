@@ -302,10 +302,12 @@ final class IncrementalFeatureTests: XCTestCase {
             window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible()
             VideoOrientation.request(VideoOrientation.mask(for: original), in: scene) { _ in }
         }
+        // Presenting before the test window appears overlaps two UIKit transitions.
+        try await wait { root.hasAppeared }
         rotation.prepare(token: "foreground-qa", scene: scene, prefersLandscape: true)
         root.present(fullscreen, animated: false)
         rotation.begin(token: "foreground-qa") { XCTFail($0.localizedDescription) }
-        try await wait { scene.interfaceOrientation.isLandscape }
+        try await wait { scene.interfaceOrientation.isLandscape && fullscreen.transitionCoordinator == nil }
 
         // Model UIKit restoring portrait while the physical phone stays upright.
         // No UIDevice orientation notification is generated on return.
@@ -325,6 +327,68 @@ final class IncrementalFeatureTests: XCTestCase {
         NotificationCenter.default.post(name: UIScene.didActivateNotification, object: scene)
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertEqual(scene.interfaceOrientation, restored, "After exit, foreground events must not rotate the page")
+    }
+
+    @MainActor func testAudioExtractionPreservesSourceAndDoesNotOverwriteExistingFile() async throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("Sample.mp4")
+        try files.copyItem(at: fixture, to: source)
+        let existing = directory.appendingPathComponent("Sample.mp3")
+        try Data([42]).write(to: existing)
+        let progress = FileOperationProgress()
+        let output = try await OfflineVideoConversionService.extractAudio(from: source, into: directory, operation: progress)
+        XCTAssertEqual(output.pathExtension, "mp3")
+        XCTAssertNotEqual(output, existing)
+        XCTAssertEqual(try Data(contentsOf: existing), Data([42]))
+        XCTAssertTrue(files.contentsEqual(atPath: source.path, andPath: fixture.path))
+        XCTAssertEqual(progress.progress.fractionCompleted, 1, accuracy: 0.001)
+        let asset = AVURLAsset(url: output)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        let video = try await asset.loadTracks(withMediaType: .video)
+        XCTAssertEqual(audio.count, 1)
+        let track = try XCTUnwrap(audio.first)
+        let descriptions = try await track.load(.formatDescriptions)
+        let format = try XCTUnwrap(descriptions.first)
+        XCTAssertEqual(CMFormatDescriptionGetMediaSubType(format), kAudioFormatMPEGLayer3)
+        XCTAssertTrue(video.isEmpty)
+        let cancelled = FileOperationProgress()
+        cancelled.progress.cancel()
+        do {
+            _ = try await OfflineVideoConversionService.extractAudio(from: source, into: directory, operation: cancelled)
+            XCTFail("Cancelled output must not be published")
+        } catch ReadingToolError.canceled {}
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: directory.path).count, 3)
+    }
+
+    @MainActor func testVideoAudioModeKeepsPlayerAndResetsBackgroundPolicy() async throws {
+        let video = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let session = MediaSession.shared, owner = UUID(), oldRate = session.rate
+        session.stop(); session.setBackgrounded(false); session.setRate(1)
+        session.playerPages += 1
+        defer {
+            session.setBackgrounded(false); session.stop(); session.setRate(oldRate)
+            session.playerPages -= 1
+        }
+        session.open(url: video, persistPosition: false)
+        try await wait { session.hasVideo && session.player.currentTime().seconds > 0.15 }
+        let item = session.player.currentItem
+        let start = session.player.currentTime().seconds
+        XCTAssertTrue(session.beginVideoAudioMode(owner: owner, source: video))
+        session.setBackgrounded(true)
+        try await wait { session.player.currentTime().seconds > start + 0.2 }
+        XCTAssertTrue(session.isPlaybackRequested)
+        session.setBackgrounded(false)
+        session.endVideoAudioMode(owner: UUID())
+        XCTAssertTrue(session.isVideoAudioMode)
+        session.endVideoAudioMode(owner: owner)
+        XCTAssertFalse(session.isVideoAudioMode)
+        XCTAssertTrue(session.player.currentItem === item)
+        session.setBackgrounded(true)
+        XCTAssertFalse(session.isPlaybackRequested)
     }
 
     @MainActor func testBackgroundPausesNativeVideoAndRetainsPositionUntilManualResume() async throws {
@@ -523,6 +587,26 @@ final class IncrementalFeatureTests: XCTestCase {
         XCTAssertEqual(session.player.rate, 0, "Closing PiP in the background must not leave video audio playing")
     }
 
+    @MainActor func testTimelinePreviewGeneratesSmallFrameAndClearsOnRelease() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration).seconds
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(asset: asset, time: 0, duration: duration)
+        for step in 1...30 { preview.move(to: duration * Double(step) / 60, duration: duration) }
+        for _ in 0..<100 where preview.image == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let frame = try XCTUnwrap(preview.image)
+        XCTAssertLessThanOrEqual(frame.width, 360)
+        XCTAssertLessThanOrEqual(frame.height, 270)
+        preview.move(to: duration, duration: duration)
+        preview.stop()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(preview.image, "A late image must not outlive the drag")
+        preview.start(asset: nil, time: 1, duration: duration)
+        XCTAssertNil(preview.image)
+    }
+
     @MainActor func testUnknownDurationNeverShowsACompletedTimeline() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
@@ -539,23 +623,29 @@ final class IncrementalFeatureTests: XCTestCase {
         }
         let control = try XCTUnwrap(slider(in: root.view))
         XCTAssertFalse(control.isEnabled); XCTAssertEqual(control.value, 0)
-        func bufferedTrack() -> CAShapeLayer? {
-            let green = UIColor.systemGreen.resolvedColor(with: control.traitCollection).cgColor
-            return control.superview?.layer.sublayers?.compactMap { $0 as? CAShapeLayer }
-                .first { $0.path != nil && $0.fillColor == green }
-        }
-        XCTAssertNil(bufferedTrack())
+        let track = try XCTUnwrap(control.superview?.layer.sublayers?.first { $0.name == "video.timeline.track" })
+        let buffered = try XCTUnwrap(track.sublayers?.first { $0.name == "video.timeline.buffered" } as? CAShapeLayer)
+        XCTAssertNil(buffered.path)
         root.rootView = VideoPlaybackTimeline(elapsed: 4, duration: 20, identifier: "timeline.unknown",
             cacheProgress: .init(duration: 20, cache: completedCache), seek: { _ in })
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(control.isEnabled); XCTAssertEqual(control.value, 4, accuracy: 0.01)
-        let cacheBounds = try XCTUnwrap(bufferedTrack()?.path).boundingBoxOfPath
-        let trackBounds = control.trackRect(forBounds: control.bounds)
-        XCTAssertEqual(cacheBounds.minX, trackBounds.minX, accuracy: 0.01)
-        XCTAssertEqual(cacheBounds.maxX, trackBounds.maxX, accuracy: 0.01)
-        XCTAssertEqual(cacheBounds.minY, trackBounds.minY, accuracy: 0.01)
-        XCTAssertEqual(cacheBounds.maxY, trackBounds.maxY, accuracy: 0.01)
-        XCTAssertEqual(control.maximumTrackTintColor, .clear)
+        let cacheBounds = try XCTUnwrap(buffered.path).boundingBoxOfPath
+        XCTAssertEqual(cacheBounds.intersection(track.bounds), track.bounds)
+        XCTAssertEqual(buffered.fillColor, UIColor.systemGreen.resolvedColor(with: control.traitCollection).cgColor)
+        XCTAssertTrue(track.masksToBounds)
+        XCTAssertEqual(control.bounds.height, 44, accuracy: 0.5)
+        XCTAssertEqual(track.position.y, control.bounds.midY + 6, accuracy: 0.5)
+        XCTAssertEqual(track.bounds.width, control.bounds.width, accuracy: 0.5)
+        XCTAssertEqual(track.bounds.height, 3)
+        let played = try XCTUnwrap(track.sublayers?.first { $0.name == "video.timeline.played" })
+        XCTAssertEqual(played.bounds.width, track.bounds.width * 0.2, accuracy: 0.5)
+        root.rootView = VideoPlaybackTimeline(elapsed: 4, duration: 20, identifier: "timeline.unknown",
+            cacheProgress: .init(duration: 20, cache: completedCache), seek: { _ in }, compact: true, visualOffsetY: 10)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(track.position.y, control.bounds.midY + 10, accuracy: 0.5)
+        XCTAssertEqual(control.bounds.height, 44, accuracy: 0.5)
+        XCTAssertEqual(buffered.fillColor, UIColor.systemGreen.resolvedColor(with: control.traitCollection).cgColor)
     }
 
     @MainActor func testTimelineResumesProgressAfterCancelledScrubbing() async throws {
@@ -565,7 +655,7 @@ final class IncrementalFeatureTests: XCTestCase {
         var seeks: [Double] = []
         controls.update(enabled: true, playing: true, buffering: false, voiceOver: false)
         let root = UIHostingController(rootView: VideoPlaybackTimeline(elapsed: 1, duration: 20,
-            identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction))
+            identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction, scrub: controls.scrub))
         window.rootViewController = root; window.makeKeyAndVisible()
         defer { controls.cancel(); window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
         func find(_ view: UIView) -> UISlider? {
@@ -577,26 +667,38 @@ final class IncrementalFeatureTests: XCTestCase {
         XCTAssertTrue(slider.isEnabled && slider.isUserInteractionEnabled, "The native adjustable control must remain enabled")
         let scale = (slider.maximumValue - slider.minimumValue) / 20
         XCTAssertEqual(slider.value, slider.minimumValue + scale, accuracy: 0.01)
+        let track = try XCTUnwrap(slider.superview?.layer.sublayers?.first { $0.name == "video.timeline.track" })
+        let played = try XCTUnwrap(track.sublayers?.first { $0.name == "video.timeline.played" })
+        let center = track.position
         slider.sendActions(for: .touchDown)
         slider.value = slider.minimumValue + 9 * scale; slider.sendActions(for: .valueChanged)
+        XCTAssertEqual(track.bounds.height, 9)
+        XCTAssertEqual(track.position, center)
+        XCTAssertEqual(played.bounds.width, track.bounds.width * 0.45, accuracy: 0.5)
+        XCTAssertEqual(controls.scrub.time, 9)
+        XCTAssertTrue(seeks.isEmpty)
         root.rootView = VideoPlaybackTimeline(elapsed: 2, duration: 20,
-            identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction)
+            identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction, scrub: controls.scrub)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(slider.value, slider.minimumValue + 9 * scale, accuracy: 0.01,
             "Clock updates must not reset a drag before UIKit delivers release or cancellation")
         slider.sendActions(for: .touchCancel)
+        XCTAssertEqual(track.bounds.height, 3)
+        XCTAssertNil(controls.scrub.time)
         XCTAssertTrue(seeks.isEmpty, "A cancelled drag must not seek")
         root.rootView = VideoPlaybackTimeline(elapsed: 3.2, duration: 20,
-            identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction)
+            identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction, scrub: controls.scrub)
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(slider.value, slider.minimumValue + 3.2 * scale, accuracy: 0.01, "A cancelled drag must release the thumb back to the playback clock")
+        XCTAssertEqual(slider.value, slider.minimumValue + 3.2 * scale, accuracy: 0.01, "A cancelled drag must return to the playback clock")
         slider.sendActions(for: .touchDown)
         slider.value = slider.minimumValue + 7 * scale; slider.sendActions(for: .valueChanged)
         slider.sendActions(for: .touchUpInside)
         slider.sendActions(for: .valueChanged)
+        XCTAssertNil(controls.scrub.time)
+        XCTAssertEqual(track.bounds.height, 3)
         XCTAssertEqual(seeks, [7], "A slider release must commit one seek, including UIKit's final valueChanged")
         root.rootView = VideoPlaybackTimeline(elapsed: 7.5, duration: 20,
-            identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction)
+            identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction, scrub: controls.scrub)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(slider.value, slider.minimumValue + 7.5 * scale, accuracy: 0.01, "A completed drag must resume following the playback clock")
     }
@@ -694,6 +796,7 @@ final class IncrementalFeatureTests: XCTestCase {
             window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible()
             VideoOrientation.request(VideoOrientation.mask(for: original), in: scene) { _ in }
         }
+        try await wait { root.hasAppeared }
         let pageOrientation = scene.interfaceOrientation
         rotation.prepare(token: "sides-qa", scene: scene, prefersLandscape: true)
         let fullscreen = OrientationTestController()
@@ -1089,11 +1192,30 @@ final class IncrementalFeatureTests: XCTestCase {
 }
 
 private final class OrientationTestController: UIViewController {
+    private(set) var hasAppeared = false
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        hasAppeared = true
+    }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .allButUpsideDown }
     override var shouldAutorotate: Bool { true }
 }
 
 extension IncrementalFeatureTests {
+    func testPlaybackRejectsOversizedClocksAndKeepsFractionalPositions() {
+        for invalid in [Double.nan, .infinity, -.infinity, -1, Double(Int.max), .greatestFiniteMagnitude] {
+            XCTAssertFalse(VideoPlaybackTime.isValid(invalid))
+            XCTAssertEqual(VideoPlaybackTime.normalized(invalid), 0)
+            XCTAssertEqual(VideoPlaybackTime.wholeSeconds(invalid), 0)
+            XCTAssertNil(VideoSeekGesture.target(start: 5, duration: invalid, translation: 4, width: 320))
+        }
+        XCTAssertEqual(VideoPlaybackTime.normalized(7543.25), 7543.25)
+        XCTAssertEqual(VideoPlaybackTime.wholeSeconds(7543.25), 7543)
+        XCTAssertEqual(VideoGestureFeedback(kind: .seek, value: .greatestFiniteMagnitude, delta: .infinity).text, "0:00  +0:00")
+        XCTAssertEqual(VideoGestureFeedback(kind: .brightness, value: .nan).text, "0%")
+        XCTAssertEqual(VideoGestureFeedback(kind: .volume, value: 0.625).text, "63%")
+    }
+
     func testHorizontalVideoSeekBoundsAndInvalidStreams() {
         XCTAssertEqual(VideoSeekGesture.target(start: 50, duration: 600, translation: 100, width: 400), 125)
         XCTAssertEqual(VideoSeekGesture.target(start: 50, duration: 600, translation: -100, width: 400), 0)
@@ -1119,6 +1241,56 @@ extension IncrementalFeatureTests {
         XCTAssertFalse(watch.update(now: 36, requested: true, ready: true))
         XCTAssertFalse(watch.update(now: 60, requested: true, ready: false), "Buffering after playback starts is not a startup failure")
     }
+    func testMovingAudioClockWithStoppedFramesAndRecovery() {
+        var watch = VideoFrameProgressWatch()
+        let start = ContinuousClock.now
+        for second in 0...9 {
+            let frame = second < 2 || second >= 9 ? Double(second) : 2
+            let stopped = watch.stalled(at: 10 + Double(second), duration: 60, frame: frame,
+                                        now: start.advanced(by: .seconds(second)))
+            XCTAssertEqual(stopped, (4...8).contains(second))
+        }
+    }
+
+    func testFrameWatchResetsOnPauseSeekSuspensionAndMissingVideo() {
+        let start = ContinuousClock.now
+        for interruption in 0...7 {
+            var watch = VideoFrameProgressWatch()
+            for second in 0...10 {
+                var position = Double(second)
+                // One missed sample on either side of a discontinuity
+                // must never add up to a freeze.
+                var frame: Double? = Double((3...6).contains(second) ? 3 : second)
+                var now = start.advanced(by: .seconds(second))
+                switch interruption {
+                case 0: if second == 5 { frame = nil }
+                case 1: if second >= 5 { position += 30 }
+                case 2: if second >= 5 { now = now.advanced(by: .seconds(10)) }
+                case 3: if second >= 5 { position -= 3 }
+                case 4: frame = 1
+                case 5: frame = Double(second)
+                case 6: if second == 5 { watch.resetContinuity() }
+                default: position = 1
+                }
+                XCTAssertFalse(watch.stalled(at: position, duration: 60, frame: frame, now: now))
+            }
+        }
+    }
+
+    func testFreezeOnFirstFrameAfterSeekingHasItsOwnGracePeriod() {
+        var watch = VideoFrameProgressWatch()
+        let start = ContinuousClock.now
+        XCTAssertFalse(watch.stalled(at: 1, duration: 90, frame: 1, now: start))
+        XCTAssertFalse(watch.stalled(at: 2, duration: 90, frame: 2, now: start.advanced(by: .seconds(1))))
+        XCTAssertFalse(watch.stalled(at: 2, duration: 90, frame: nil, now: start.advanced(by: .seconds(2))))
+        for second in 0...6 {
+            let stopped = watch.stalled(at: 60 + Double(second), duration: 90, frame: 60,
+                                        now: start.advanced(by: .seconds(20 + second)))
+            XCTAssertEqual(stopped, second >= 2)
+        }
+        XCTAssertFalse(watch.stalled(at: 89, duration: 90, frame: 60, now: start.advanced(by: .seconds(27))))
+    }
+
     func testOnlinePlaybackStallRequiresRequestedPlaybackWithoutProgress() {
         var watch = VideoProgressWatch()
         let start = ContinuousClock.now

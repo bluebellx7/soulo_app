@@ -1132,13 +1132,16 @@ enum CustomizationExamples {
     }
 
     enum WidgetPreset: String, CaseIterable {
-        case shortcuts, quote, weather, reading
+        case shortcuts, grid, quote, weather, reading
 
-        var title: String { CustomizationText.text("widget_preset_" + rawValue) }
+        var title: String {
+            CustomizationText.text(self == .grid ? "layout_option_shortcuts" : "widget_preset_" + rawValue)
+        }
 
         var symbol: String {
             switch self {
             case .shortcuts: "square.grid.2x2"
+            case .grid: "square.grid.3x3"
             case .quote: "quote.opening"
             case .weather: "cloud.sun.fill"
             case .reading: "book.closed.fill"
@@ -1147,7 +1150,7 @@ enum CustomizationExamples {
 
         var accent: Color {
             switch self {
-            case .shortcuts: Color.themePrimary
+            case .shortcuts, .grid: Color.themePrimary
             case .quote: Color(hex: "91633D")
             case .weather: Color(hex: "3D6AA9")
             case .reading: Color(hex: "427862")
@@ -1156,6 +1159,26 @@ enum CustomizationExamples {
 
         var source: String {
             switch self {
+            case .grid:
+                """
+                {
+                  "version": 1,
+                  "title": "Soulo",
+                  "layout": "shortcuts",
+                  "palette": "ink",
+                  "destination": "search",
+                  "shortcuts": [
+                    { "title": \(jsonString(String(FeatureText.text("Continue playing").prefix(18)))), "destination": "playLast" },
+                    { "title": \(jsonString(String(AppLocalization.string("web_video_history").prefix(18)))), "destination": "playbackHistory" },
+                    { "title": \(jsonString(String(AppLocalization.string("platform_baidu").prefix(18)))), "platform": "baidu", "icon": "magnifyingglass" },
+                    { "title": \(jsonString(String(AppLocalization.string("platform_wechat").prefix(18)))), "platform": "wechat", "icon": "bubble.left" },
+                    { "title": \(jsonString(String(AppLocalization.string("bookmarks").prefix(18)))), "destination": "bookmarks" },
+                    { "title": \(jsonString(String(AppLocalization.string("downloads").prefix(18)))), "destination": "downloads" },
+                    { "title": \(jsonString(String(ToolText.text("scan_qr").prefix(18)))), "destination": "scan" },
+                    { "title": \(jsonString(String(AppLocalization.string("tab_new_tab").prefix(18)))), "destination": "newTab" }
+                  ]
+                }
+                """
             case .shortcuts:
                 """
                 {
@@ -1236,10 +1259,11 @@ enum CustomizationExamples {
                        previewWidget: SouloCustomWidgetConfiguration? = nil) -> String {
         var prompt = CustomizationText.text("prompt_" + module.rawValue)
         if module == .widget {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-            let preview = previewWidget.flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) }
-            return prompt + "\n" + CustomizationText.text("prompt_widget_theme") + "\n\n"
+            let preview = previewWidget?.editorData.map { String(decoding: $0, as: UTF8.self) }
+            let grid = CustomizationText.text("layout_option_shortcuts")
+                + #" → layout="shortcuts", shortcuts[1…16], 2×2 / 4×2 / 4×4, feed=null, tapURL=null"#
+                + "\n" + WidgetPreset.grid.source
+            return prompt + "\n" + CustomizationText.text("prompt_widget_theme") + "\n" + grid + "\n\n"
                 + (preview.map { CustomizationText.text("prompt_current_widget") + "\n\n" + $0 } ?? source(for: .widget))
         }
         if module.isLanding {
@@ -1249,6 +1273,7 @@ enum CustomizationExamples {
             prompt += "\nSoulo.voiceSearch(): " + CustomizationText.text("html_api_voice")
             prompt += "\nsoulo:contextchange: " + CustomizationText.text("html_api_context_event")
             prompt += "\n\n" + CustomizationText.text("prompt_inline_search")
+            prompt += "\n" + #"Soulo.searchOnPlatform(query, id) · Soulo.searchOnPlatform("", "baidu") · Soulo.perform("playLast")"#
             prompt += "\n" + CustomizationText.text("html_api_managed_shortcuts")
             prompt += "\n" + CustomizationText.text("prompt_adaptive_template")
             if module == .home { prompt += "\n" + CustomizationText.text("prompt_home_layout_standard") }

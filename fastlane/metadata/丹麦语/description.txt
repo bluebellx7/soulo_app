@@ -2,13 +2,13 @@ Soulo er en browser til iPhone og iPad med søgning på flere platforme. Skriv �
 
 Vælg Soulo som standardbrowser i Indstillinger for at åbne links fra andre apps.
 
-Almindelige og private faner er samlet i hver sin gruppe. De senest brugte faner vises først.
+Almindelige og private faner er samlet i hver sin gruppe. De senest brugte faner vises først. Skub på adresselinjen nederst for at skifte fane.
 
 BT-downloads: Importér .torrent-filer eller magnetlinks, vælg filer, sæt på pause og fortsæt. På iOS 26 kan downloads fortsætte i baggrunden, når systemet tillader det; tidligere versioner gemmer fremdriften og sætter på pause. Afspil understøttede BT-medier under download, og åbn MKV-filer. Importér ed2k/thunder-links. Downloads kræver tilgængelige kilder; afspilning afhænger af codecs.
 
 Vælg fem valgfrie genveje på startsiden til downloads, filer, bogmærker, historik, baggrunde og andre sider. Bibliotekets fanelinje bliver kompakt, når du ruller.
 
-Find information, læs artikler, afspil medier og administrer downloads i samme browser.
+Gem et videoklip som en GIF på 1–15 sekunder eller et Live Photo. Skub ned for at lukke forhåndsvisningen af en GIF eller et Live Photo. Gem lyden fra lokale videoer som MP3-filer.
 
 Hold styr på sider med flere faner, stemmesøgning, søgehistorik og grupper af platforme. Skift platform på startsiden, og fortsæt oversættelsen efter et link. Find almindelige video-, lyd- og billedfiler på websider, gem understøttede filer, og følg downloads. Skrivebords- og mobilvisning, træk for at opdatere, deling og links fra andre apps gør det lettere at browse.
 

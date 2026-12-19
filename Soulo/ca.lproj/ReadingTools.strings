@@ -89,6 +89,8 @@
 "expand_player" = "Amplia el reproductor";
 "media_mini_enlarge" = "Amplia la finestra de vídeo";
 "media_mini_shrink" = "Redueix la finestra de vídeo";
+"video_play_in_window" = "Reprodueix en una finestra petita";
+"video_mini_label" = "Mini";
 "play" = "Jugar";
 "pause" = "Pausa";
 "close" = "Tancar";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importar";
 "favorites_export" = "Exporta";
 "favorites_manage" = "Gestiona les adreces d'interès";
+"favorites_open_all" = "Obre-ho tot";
 "favorites_rename" = "Canvia el nom";
 "favorites_move" = "Mou a la carpeta";
 "favorites_folder_name" = "Nom de la carpeta";
@@ -299,6 +302,7 @@
 "import_photos" = "Importa fotos";
 "open_as_text" = "Obre com a text";
 "media_snapshot" = "Fotograma de captura";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Vídeo mirall";
 "chinese_display" = "Text xinès";
 "original_text" = "Original";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Previsualitza la resposta";
 
+"media_check_source" = "Comprovant la font del vídeo";
+"media_stage_timeout" = "El temps s’esgota d’aquí a %@";
 "media_start_timeout" = "La reproducció no ha començat. Comprova la xarxa.";
 "media_load_complete" = "Càrrega completada";
 "media_playback_stalled" = "La reproducció s’ha aturat.";
@@ -666,3 +672,26 @@
 "music_next_track" = "Pista següent";
 "video_skip_hls_ads" = "Filtra la publicitat inserida a M3U8";
 "video_skip_hls_ads_desc" = "Salta les pauses publicitàries detectades al reproductor de Soulo.";
+
+"media_ai_captions" = "Subtítols amb IA";
+"media_caption_start" = "Genera subtítols";
+"media_caption_unavailable" = "El reconeixement de veu local no està disponible.";
+"media_caption_hint" = "La veu es reconeix i es tradueix al dispositiu. El primer cop pot caldre descarregar paquets d’idiomes.";
+"media_caption_translation_failed" = "No s’ha pogut traduir. Es mostren els subtítols originals.";
+"media_caption_no_audio" = "Cal una pista d’àudio llegible per generar subtítols.";
+"media_caption_pack" = "Model de veu";
+"media_caption_download" = "Descarrega i genera subtítols";
+"media_caption_recognizing" = "Reconeixent la veu…";
+"media_caption_prepare_translation" = "Preparant la traducció…";
+"media_caption_eta" = "Queden uns %@";
+"media_caption_first_eta" = "Primer subtítol d’aquí a uns %@";
+"media_caption_elapsed" = "Espera de %@";
+"media_caption_next" = "Següent subtítol a %@";
+
+// M3U playlists
+"playlist_export" = "Exporta M3U";
+"playlist_links_only" = "Només enllaços";
+"playlist_with_titles" = "M3U complet amb títols";
+"playlist_notice" = "Els enllaços poden caducar, tenir restriccions o incloure claus d’accés. No els comparteixis públicament.";
+"playlist_resolve" = "Es carregarà la pàgina de cada episodi per cercar els enllaços dels vídeos.";
+"playlist_skipped" = "S’han omès %d elements sense enllaç de reproducció independent.";

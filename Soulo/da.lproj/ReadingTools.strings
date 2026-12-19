@@ -89,6 +89,8 @@
 "expand_player" = "Udvid afspiller";
 "media_mini_enlarge" = "Forstør videovinduet";
 "media_mini_shrink" = "Gør videovinduet mindre";
+"video_play_in_window" = "Afspil i miniafspilleren";
+"video_mini_label" = "Mini";
 "play" = "Spil";
 "pause" = "Pause";
 "close" = "Luk";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importer";
 "favorites_export" = "Eksporter";
 "favorites_manage" = "Administrer bogmærker";
+"favorites_open_all" = "Åbn alle";
 "favorites_rename" = "Omdøb";
 "favorites_move" = "Flyt til mappe";
 "favorites_folder_name" = "Mappenavn";
@@ -299,6 +302,7 @@
 "import_photos" = "Importer billeder";
 "open_as_text" = "Åbn som tekst";
 "media_snapshot" = "Optag ramme";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Spejlvideo";
 "chinese_display" = "kinesisk tekst";
 "original_text" = "Original";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Prøv feedback";
 
+"media_check_source" = "Tjekker videokilden";
+"media_stage_timeout" = "Tiden udløber om %@";
 "media_start_timeout" = "Afspilningen er ikke startet. Tjek netværket.";
 "media_load_complete" = "Indlæsning fuldført";
 "media_playback_stalled" = "Afspilningen er gået i stå.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Næste nummer";
 "video_skip_hls_ads" = "Filtrer reklamepauser i M3U8";
 "video_skip_hls_ads_desc" = "Spring genkendte reklamepauser over i Soulo-afspilleren.";
+
+"media_ai_captions" = "AI-undertekster";
+"media_caption_start" = "Opret undertekster";
+"media_caption_unavailable" = "Lokal talegenkendelse er ikke tilgængelig.";
+"media_caption_hint" = "Talegenkendelse og oversættelse sker på enheden. Første gang skal du muligvis hente sprogpakker.";
+"media_caption_translation_failed" = "Oversættelsen mislykkedes. Viser de oprindelige undertekster.";
+"media_caption_no_audio" = "Undertekster kræver et læsbart lydspor.";
+"media_caption_pack" = "Talemodel";
+"media_caption_download" = "Hent og opret undertekster";
+"media_caption_recognizing" = "Genkender tale…";
+"media_caption_prepare_translation" = "Forbereder oversættelse…";
+"media_caption_eta" = "Ca. %@ tilbage";
+"media_caption_first_eta" = "Første tekst om ca. %@";
+"media_caption_elapsed" = "Ventet %@";
+"media_caption_next" = "Næste tekst ved %@";
+
+// M3U playlists
+"playlist_export" = "Eksportér M3U";
+"playlist_links_only" = "Kun links";
+"playlist_with_titles" = "Komplet M3U med titler";
+"playlist_notice" = "Links kan udløbe, være begrænsede eller indeholde adgangstokens. Del dem ikke offentligt.";
+"playlist_resolve" = "Siderne for de enkelte afsnit indlæses én ad gangen for at finde videolinks.";
+"playlist_skipped" = "Sprang %d elementer uden selvstændigt afspilningslink over.";

@@ -537,6 +537,66 @@ final class FavoriteWallpaperImageStoreTests: XCTestCase {
         }
     }
 
+    func testRemoteFirstFrameSurvivesCacheEvictionAndOfflineLaunchUntilExplicitCleanup() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [WallpaperPreviewProtocol.self]
+        config.urlCache = nil
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let selected = RemoteWallpaper(id: UUID().uuidString, url: "https://preview.test/current.png", previewURL: "", source: "bing")
+        let data = try png(.blue)
+        WallpaperPreviewProtocol.state.reset(["preview.test/current.png": data])
+        try await withLocalManager(session: session) { manager in
+            let defaults = UserDefaults.standard
+            let keys = ["wallpaper_current_cache_file", "wallpaper_current_cache_id", "wallpaper_current_cache_url"]
+            let values = keys.map { defaults.object(forKey: $0) }
+            for key in keys { defaults.removeObject(forKey: key) }
+            defer {
+                manager.prepareForImageCacheCleanup()
+                for (key, value) in zip(keys, values) { defaults.set(value, forKey: key) }
+            }
+            manager.source = .bing
+            await manager.applyWallpaper(selected)
+            let name = try XCTUnwrap(defaults.string(forKey: keys[0]))
+            let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("CurrentWallpaper").appendingPathComponent(name)
+            try FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: WallpaperImageDecoder.previewURL(for: file))
+
+            WallpaperPreviewProtocol.state.reset([:])
+            let restored = WallpaperManager(session: session, photoDirectory: root)
+            defer { restored.suspendAutomaticRefresh() }
+            XCTAssertEqual(restored.currentImageID, selected.id)
+            XCTAssertNotNil(restored.currentImage, "Preview must be visible synchronously before any request")
+            XCTAssertEqual(WallpaperPreviewProtocol.state.requestCount, 0)
+            restored.ensureLoaded()
+            for _ in 0..<100 where WallpaperPreviewProtocol.state.requestCount == 0 || restored.networkLoading {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(WallpaperPreviewProtocol.state.requestCount, 1)
+            XCTAssertNotNil(restored.currentImage)
+            XCTAssertEqual(defaults.string(forKey: keys[0]), name)
+
+            WallpaperPreviewProtocol.state.reset(["preview.test/current.png": data])
+            restored.ensureLoaded()
+            for _ in 0..<100 where defaults.string(forKey: keys[0]) == name || restored.networkLoading {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(WallpaperPreviewProtocol.state.requestCount, 1)
+            XCTAssertEqual(restored.currentImageID, selected.id)
+            let replacement = try XCTUnwrap(defaults.string(forKey: keys[0]))
+            XCTAssertNotEqual(replacement, name)
+            let original = file.deletingLastPathComponent().appendingPathComponent(replacement)
+            XCTAssertEqual(try Data(contentsOf: original), data)
+            let previews = root.appendingPathComponent("CurrentWallpaperPreview")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: previews.path).count, 1)
+            restored.prepareForImageCacheCleanup()
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: previews.path).isEmpty)
+            XCTAssertNil(defaults.string(forKey: keys[0]))
+            XCTAssertNotNil(restored.currentImage, "Explicit cleanup keeps the visible wallpaper in memory")
+        }
+    }
+
     func testLegacyRemoteWallpaperHasAFirstFrameBeforeFullDecode() async throws {
         try await withLocalManager { manager in
             let defaults = UserDefaults.standard

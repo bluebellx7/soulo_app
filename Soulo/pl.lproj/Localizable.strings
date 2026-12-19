@@ -934,6 +934,14 @@
 "context_screen_text" = "Tekst z ekranu";
 "context_open_background" = "Otwórz w tle";
 "context_show_previews" = "Podgląd po przytrzymaniu";
+"context_show_previews_desc" = "Przytrzymaj link lub obraz, aby zobaczyć podgląd nad menu.";
 "download_settings_title" = "Ustawienia pobierania";
 "download_mode_standard" = "Standardowe";
 "download_mode_urlsession_hint" = "URLSession pobiera zgodne filmy HLS w tle i może rozpocząć później. Niektóre witryny wymagają otwartej aplikacji Soulo. Filmy są zapisywane w formacie HLS.";
+"privacy_blur" = "Rozmyj przy zmianie aplikacji";
+"privacy_blur_hint" = "Ukrywa stronę przy przełączaniu aplikacji.";
+"privacy_diagnostics" = "Udostępnij diagnostykę";
+"privacy_diagnostics_hint" = "Automatycznie wysyła do DKluge błędy rozszerzeń i awarie z wersjami, ID rozszerzeń i kodami błędów. Pomija adresy URL, hasła i skrypty.";
+"context_background_opened" = "Otwarto w tle";
+"audio_extract" = "Wyodrębnij dźwięk";
+"video_audio_mode" = "Tryb audio";

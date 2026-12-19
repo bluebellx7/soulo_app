@@ -934,6 +934,14 @@
 "context_screen_text" = "Skjermtekst";
 "context_open_background" = "Åpne i bakgrunnen";
 "context_show_previews" = "Forhåndsvis ved langt trykk";
+"context_show_previews_desc" = "Trykk og hold på en lenke eller et bilde for å se en forhåndsvisning over menyen.";
 "download_settings_title" = "Nedlastingsinnstillinger";
 "download_mode_standard" = "Standard";
 "download_mode_urlsession_hint" = "URLSession laster ned kompatible HLS-videoer i bakgrunnen og kan starte senere. Noen nettsteder krever at Soulo er åpen. Videoer lagres som HLS.";
+"privacy_blur" = "Slør ved appbytte";
+"privacy_blur_hint" = "Skjul siden når du bytter app.";
+"privacy_diagnostics" = "Del diagnostikk";
+"privacy_diagnostics_hint" = "Sender utvidelsesfeil og krasj automatisk til DKluge med versjoner, utvidelses-ID og feilkoder. Uten nettadresser, passord og skript.";
+"context_background_opened" = "Åpnet i bakgrunnen";
+"audio_extract" = "Trekk ut lyd";
+"video_audio_mode" = "Lydmodus";

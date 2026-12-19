@@ -3,6 +3,11 @@
   "title": "隔空传输台",
   "subtitle": "同网免线，手机电脑随手互传",
   "palette": "ink",
+  "colors": {
+    "background": "#192750",
+    "text": "#F3F7FF",
+    "accent": "#90D9FF"
+  },
   "destination": "wifiTransfer",
   "symbol": "wifi",
   "shortcuts": [

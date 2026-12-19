@@ -276,6 +276,7 @@ private actor ProgressiveVideoCache {
     private var cachedByteCount: Int64 = 0
     private var pending: [Int64: Task<Data, Error>] = [:]
     private var prefetch: Task<Void, Never>?
+    private var nextPrefetchIndex: Int64?
     private var stopped = false
     private var canFillCache = true
     private var streamedChunk: (index: Int64, bytes: Data)?
@@ -332,6 +333,13 @@ private actor ProgressiveVideoCache {
 
     func read(offset: Int64, count: Int) async throws -> Data {
         let index = chunkIndex(at: offset)
+        if index >= openingChunkCount, !cached.contains(index), pending[index] == nil {
+            // A cold read ending at a block boundary would otherwise wait for
+            // two consecutive origin requests. Only move the next block ahead
+            // of the normal fill, leaving cached reads and open streams alone.
+            let end = chunkOffset(index + 1)
+            nextPrefetchIndex = end < total && end - offset <= Int64(count) ? index + 1 : nil
+        }
         let readingOpeningIndex = index < openingChunkCount && openingChunkCount > 1
         if readingOpeningIndex { startPrefetch() }
         let data = try await chunk(index)
@@ -353,21 +361,33 @@ private actor ProgressiveVideoCache {
                 try await fillChunks(0..<openingChunkCount)
                 if canFillCache, !Task.isCancelled { await fillBodyStream() }
             }
-            try await fillChunks(0..<chunkCount)
+            try await fillChunks(0..<chunkCount, followPlayback: true)
         } catch { /* Playback requests can still retry their own range. */ }
     }
 
-    private func fillChunks(_ range: Range<Int64>) async throws {
+    private func fillChunks(_ range: Range<Int64>, followPlayback: Bool = false) async throws {
         // Decoder reads join pending blocks. A delayed response leaves one slot free for progress.
         try await withThrowingTaskGroup(of: Void.self) { group in
             var active = 0
-            for index in range where !cached.contains(index) {
+            var cursor = range.lowerBound
+            while cursor < range.upperBound {
                 if active == 2 {
                     _ = try await group.next()
                     active -= 1
                 }
                 guard canFillCache, !Task.isCancelled else { group.cancelAll(); return }
-                group.addTask { _ = try await self.chunk(index) }
+                let block: Int64
+                if followPlayback, let nextPrefetchIndex {
+                    block = nextPrefetchIndex
+                    self.nextPrefetchIndex = nil
+                    if block == cursor { cursor += 1 }
+                    if pending[block] != nil { continue }
+                } else {
+                    block = cursor
+                    cursor += 1
+                }
+                guard !cached.contains(block) else { continue }
+                group.addTask { _ = try await self.chunk(block) }
                 active += 1
             }
             try await group.waitForAll()
@@ -527,6 +547,10 @@ private actor ProgressiveVideoCache {
             let (prefix, info): (Data, VideoRangeLoader.Info)
             do {
                 (prefix, info) = try await network.read(0..<4_096, probing: true)
+            } catch let error as URLError where error.code == .timedOut {
+                // A smaller range can help a server that rejected the first one.
+                // On a silent connection, let normal streaming start after one timeout.
+                throw error
             } catch {
                 try Task.checkCancellation()
                 (prefix, info) = try await network.read(0..<1, probing: true)

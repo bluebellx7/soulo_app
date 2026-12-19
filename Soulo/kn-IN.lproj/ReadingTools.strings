@@ -89,6 +89,8 @@
 "expand_player" = "ಪ್ಲೇಯರ್ ಅನ್ನು ವಿಸ್ತರಿಸಿ";
 "media_mini_enlarge" = "ವೀಡಿಯೊ ವಿಂಡೋವನ್ನು ಹಿಗ್ಗಿಸಿ";
 "media_mini_shrink" = "ವೀಡಿಯೊ ವಿಂಡೋವನ್ನು ಕುಗ್ಗಿಸಿ";
+"video_play_in_window" = "ಸಣ್ಣ ವಿಂಡೋದಲ್ಲಿ ಪ್ಲೇ ಮಾಡಿ";
+"video_mini_label" = "ಮಿನಿ";
 "play" = "ಪ್ಲೇ ಮಾಡಿ";
 "pause" = "ವಿರಾಮ";
 "close" = "ಮುಚ್ಚಿ";
@@ -236,6 +238,7 @@
 "favorites_import" = "ಆಮದು ಮಾಡಿಕೊಳ್ಳಿ";
 "favorites_export" = "ರಫ್ತು ಮಾಡಿ";
 "favorites_manage" = "ಬುಕ್‌ಮಾರ್ಕ್‌ಗಳನ್ನು ನಿರ್ವಹಿಸಿ";
+"favorites_open_all" = "ಎಲ್ಲವನ್ನೂ ತೆರೆಯಿರಿ";
 "favorites_rename" = "ಮರುಹೆಸರಿಸು";
 "favorites_move" = "ಫೋಲ್ಡರ್‌ಗೆ ಸರಿಸಿ";
 "favorites_folder_name" = "ಫೋಲ್ಡರ್ ಹೆಸರು";
@@ -299,6 +302,7 @@
 "import_photos" = "ಫೋಟೋಗಳನ್ನು ಆಮದು ಮಾಡಿ";
 "open_as_text" = "ಪಠ್ಯದಂತೆ ತೆರೆಯಿರಿ";
 "media_snapshot" = "ಕ್ಯಾಪ್ಚರ್ ಫ್ರೇಮ್";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "ಮಿರರ್ ವಿಡಿಯೋ";
 "chinese_display" = "ಚೈನೀಸ್ ಪಠ್ಯ";
 "original_text" = "ಮೂಲ";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "ಪ್ರತಿಕ್ರಿಯೆ ಮುನ್ನೋಟ";
 
+"media_check_source" = "ವೀಡಿಯೊ ಮೂಲವನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ";
+"media_stage_timeout" = "%@ ನಂತರ ಸಮಯ ಮೀರುತ್ತದೆ";
 "media_start_timeout" = "ಪ್ಲೇಬ್ಯಾಕ್ ಪ್ರಾರಂಭವಾಗಿಲ್ಲ. ನೆಟ್‌ವರ್ಕ್ ಪರಿಶೀಲಿಸಿ.";
 "media_load_complete" = "ಲೋಡ್ ಪೂರ್ಣಗೊಂಡಿದೆ";
 "media_playback_stalled" = "ವೀಡಿಯೊ ನಿಂತುಹೋಗಿದೆ.";
@@ -665,3 +671,26 @@
 "music_next_track" = "ಮುಂದಿನ ಹಾಡು";
 "video_skip_hls_ads" = "M3U8 ಮಧ್ಯದ ಜಾಹೀರಾತುಗಳನ್ನು ಫಿಲ್ಟರ್ ಮಾಡಿ";
 "video_skip_hls_ads_desc" = "Soulo ಪ್ಲೇಯರ್‌ನಲ್ಲಿ ಗುರುತಿಸಿದ ಜಾಹೀರಾತು ವಿರಾಮಗಳನ್ನು ಬಿಟ್ಟುಬಿಡಿ.";
+
+"media_ai_captions" = "AI ಉಪಶೀರ್ಷಿಕೆಗಳು";
+"media_caption_start" = "ಉಪಶೀರ್ಷಿಕೆ ರಚಿಸಿ";
+"media_caption_unavailable" = "ಸಾಧನದಲ್ಲಿ ಮಾತಿನ ಗುರುತಿಸುವಿಕೆ ಲಭ್ಯವಿಲ್ಲ.";
+"media_caption_hint" = "ಮಾತಿನ ಗುರುತಿಸುವಿಕೆ ಮತ್ತು ಅನುವಾದ ಈ ಸಾಧನದಲ್ಲೇ ನಡೆಯುತ್ತವೆ. ಮೊದಲ ಬಾರಿ ಭಾಷಾ ಪ್ಯಾಕ್‌ಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಬೇಕಾಗಬಹುದು.";
+"media_caption_translation_failed" = "ಅನುವಾದ ವಿಫಲವಾಗಿದೆ. ಮೂಲ ಉಪಶೀರ್ಷಿಕೆಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.";
+"media_caption_no_audio" = "ಉಪಶೀರ್ಷಿಕೆಗಳಿಗೆ ಓದಬಹುದಾದ ಆಡಿಯೊ ಟ್ರ್ಯಾಕ್ ಅಗತ್ಯವಿದೆ.";
+"media_caption_pack" = "ಮಾತಿನ ಮಾದರಿ";
+"media_caption_download" = "ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ ಉಪಶೀರ್ಷಿಕೆ ರಚಿಸಿ";
+"media_caption_recognizing" = "ಮಾತನ್ನು ಗುರುತಿಸಲಾಗುತ್ತಿದೆ…";
+"media_caption_prepare_translation" = "ಅನುವಾದ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…";
+"media_caption_eta" = "ಸುಮಾರು %@ ಬಾಕಿ";
+"media_caption_first_eta" = "ಸುಮಾರು %@ ಬಳಿಕ ಮೊದಲ ಉಪಶೀರ್ಷಿಕೆ";
+"media_caption_elapsed" = "ಕಾದ ಸಮಯ %@";
+"media_caption_next" = "ಮುಂದಿನ ಉಪಶೀರ್ಷಿಕೆ %@ ಗೆ";
+
+// M3U playlists
+"playlist_export" = "M3U ರಫ್ತು ಮಾಡಿ";
+"playlist_links_only" = "ಲಿಂಕ್‌ಗಳು ಮಾತ್ರ";
+"playlist_with_titles" = "ಶೀರ್ಷಿಕೆಗಳೊಂದಿಗೆ ಪೂರ್ಣ M3U";
+"playlist_notice" = "ಲಿಂಕ್‌ಗಳ ಅವಧಿ ಮುಗಿಯಬಹುದು, ನಿರ್ಬಂಧಗಳಿರಬಹುದು ಅಥವಾ ಪ್ರವೇಶ ಟೋಕನ್‌ಗಳಿರಬಹುದು. ಸಾರ್ವಜನಿಕವಾಗಿ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.";
+"playlist_resolve" = "ವೀಡಿಯೊ ಲಿಂಕ್ ಹುಡುಕಲು ಸಂಚಿಕೆಗಳ ಪುಟಗಳನ್ನು ಒಂದೊಂದಾಗಿ ಲೋಡ್ ಮಾಡಲಾಗುತ್ತದೆ.";
+"playlist_skipped" = "ಪ್ರತ್ಯೇಕವಾಗಿ ಪ್ಲೇ ಮಾಡುವ ಲಿಂಕ್ ಇಲ್ಲದ %d ಐಟಂಗಳನ್ನು ಬಿಟ್ಟುಬಿಡಲಾಗಿದೆ.";

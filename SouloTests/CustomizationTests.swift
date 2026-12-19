@@ -97,9 +97,12 @@ final class CustomizationTests: XCTestCase {
                 bookmarks: [
                     {title:'设计笔记',url:'https://example.com/design',favicon:'soulo-asset://symbol/star.fill'},
                     {title:'阅读清单',url:'https://example.org/read',favicon:'soulo-asset://symbol/missing-symbol-test'},
-                    {title:'本周摄影与展览',url:'https://example.net/photo'}
+                    {title:'本周摄影与展览',url:'https://example.net/photo'},
+                    {title:'城市骑行地图',url:'https://example.com/cycling'},
+                    {title:'山野手记',url:'https://example.net/mountain'},
+                    {title:'旅行计划',url:'https://example.com/travel'}
                 ],
-                recentSearches:['城市漫步','纸张与字体','周末天气'],
+                recentSearches:['城市漫步','纸张与字体','周末天气','附近的博物馆','山间步道','日落时间'],
                 searchControls: window.qa.hasSearchControls ? searchControls : undefined
             })
         };
@@ -121,13 +124,12 @@ final class CustomizationTests: XCTestCase {
         configuration.userContentController.addUserScript(WKUserScript(source: CustomizationHTMLBridge.catalogCollections, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 520), configuration: configuration)
         let newDesks = ["home/app-desk.html", "home/quiet-grid.html"]
-        let wallpapers = Dictionary(uniqueKeysWithValues: zip(
-            newDesks, ["SOULO_CATALOG_APP_DESK_WALLPAPER", "SOULO_CATALOG_QUIET_DESK_WALLPAPER"]
-        ).compactMap { entry, variable -> (String, String)? in
-            guard let path = ProcessInfo.processInfo.environment[variable],
-                  let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else { return nil }
-            return (entry, data.base64EncodedString())
-        })
+        let wallpaperKeys = [
+            "home/app-desk.html": "SOULO_CATALOG_APP_DESK_WALLPAPER",
+            "new-tab/daylight-clock.html": "SOULO_CATALOG_APP_DESK_WALLPAPER",
+            "home/quiet-grid.html": "SOULO_CATALOG_QUIET_DESK_WALLPAPER",
+            "home/panorama.html": "SOULO_CATALOG_QUIET_DESK_WALLPAPER"
+        ]
         let faviconSurfaces = [
             "home/tidal-desk.html": "#bookmarks",
             "home/daily-index.html": "#bookmarks",
@@ -148,7 +150,10 @@ final class CustomizationTests: XCTestCase {
                     let content = SouloCustomWidgetContent(configuration: widget, isWide: wide)
                         .padding(14)
                         .frame(width: wide ? 336 : 154, height: 154)
-                        .background { SouloCustomWidgetBackground(palette: widget.palette, wallpaper: nil) }
+                        .background {
+                            SouloCustomWidgetBackground(palette: widget.palette, wallpaper: nil,
+                                customColor: SouloCustomWidgetConfiguration.Colors.color(widget.colors?.background))
+                        }
                         .clipShape(RoundedRectangle(cornerRadius: 23))
                     let renderer = ImageRenderer(content: content)
                     renderer.scale = 2
@@ -179,10 +184,7 @@ final class CustomizationTests: XCTestCase {
             var document = html.document(hostsNativeSearch: false, templateLayout: layout)
                 .replacingOccurrences(of: "</body>", with: "<script>window.qa.stamp='\(stamp)';</script></body>")
             if html.usesWallpaper {
-                let backdrop = wallpapers[entry.file].map {
-                    "url(data:image/jpeg;base64,\($0)) center/cover fixed"
-                }
-                let background = "<style>html.soulo-wallpaper{background:\(backdrop ?? "linear-gradient(155deg,#788d88,#304c48 57%,#202b26)")!important}</style>"
+                let background = "<style>html.soulo-wallpaper{background:linear-gradient(155deg,#788d88,#304c48 57%,#202b26)!important}</style>"
                 document = document.replacingOccurrences(of: "</head>", with: background + "</head>")
             }
             view.frame.size = CGSize(width: 320, height: 520)
@@ -262,13 +264,38 @@ final class CustomizationTests: XCTestCase {
                     try await Task.sleep(for: .milliseconds(30))
                 }
                 XCTAssertEqual(wideLayout, true, entry.name)
-                view.frame.size = CGSize(width: 402, height: 760)
-                try await Task.sleep(for: .milliseconds(120))
             }
+            // Supply the wallpaper only for the cover. Keep the template and the
+            // subsequent no-embedded-images assertion independent of the fixture.
+            if let key = wallpaperKeys[entry.file], let path = ProcessInfo.processInfo.environment[key] {
+                let photo = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
+                _ = try await view.callAsyncJavaScript("""
+                    const image = new Image();
+                    image.src = 'data:image/jpeg;base64,' + jpeg;
+                    await image.decode();
+                    document.documentElement.style.setProperty('background', 'url(' + image.src + ') center/cover fixed', 'important');
+                    """, arguments: ["jpeg": photo.base64EncodedString()], in: nil, contentWorld: .page)
+            }
+            // Keep the narrow layout assertions above independent of the market's portrait cover.
+            view.frame.size = CGSize(width: 402, height: 760)
+            for _ in 0..<40 {
+                let ready = try await view.evaluateJavaScript("""
+                    innerWidth === 402 && document.documentElement.scrollWidth <= innerWidth &&
+                    Array.from(document.images).every(image => image.complete)
+                    """) as? Bool
+                if ready == true { break }
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            let coverWidth = try await view.evaluateJavaScript("document.documentElement.scrollWidth") as? Int
+            XCTAssertEqual(coverWidth, 402, entry.name)
+            try await Task.sleep(for: .milliseconds(120))
             let shot = XCTAttachment(image: try await view.takeSnapshot(configuration: nil))
             shot.name = entry.file
             shot.lifetime = .keepAlways
             add(shot)
+            if let key = wallpaperKeys[entry.file], ProcessInfo.processInfo.environment[key] != nil {
+                _ = try await view.evaluateJavaScript("document.documentElement.style.removeProperty('background'); void 0")
+            }
 
             let actions = try await view.evaluateJavaScript("""
             [...document.querySelectorAll('[data-soulo-action]')].map(button=>button.dataset.souloAction)
@@ -491,12 +518,12 @@ final class CustomizationTests: XCTestCase {
                             return box.left >= 0 && box.right <= width &&
                               getComputedStyle(button.querySelector('.sl-dock-label')).whiteSpace === 'nowrap';
                           }) && root.scrollWidth === width,
-                        \(reading ? "!hidden(document.querySelector('.sl-reading-recents')) && document.querySelectorAll('.sl-reading-term').length === 3"
+                        \(reading ? "!hidden(document.querySelector('.sl-reading-recents')) && document.querySelectorAll('.sl-reading-term').length === 6"
                                   : "true"),
                         document.querySelectorAll('meta[name="viewport"]').length === 1,
                         !title || title.textContent === 'Personalized template',
                         [...document.querySelectorAll('main [data-sl-collection]')].every(section =>
-                          !hidden(section) && section.querySelectorAll('li').length === 3),
+                          !hidden(section) && section.querySelectorAll('li').length === 6),
                         root.dataset.catalogLayout !== 'tidal-desk' ||
                           !getComputedStyle(document.querySelector('.cover')).backgroundImage.includes('19, 53, 72')
                       ];
@@ -887,6 +914,46 @@ final class CustomizationTests: XCTestCase {
         XCTAssertNotNil(CustomizationHTMLAssets.imageData(for: try XCTUnwrap(URL(string: "soulo-asset://symbol/globe.desk"))))
         XCTAssertNotNil(CustomizationHTMLAssets.imageData(for: try XCTUnwrap(URL(string: "soulo-asset://image/IllustrationAbout"))))
         XCTAssertNil(CustomizationHTMLAssets.imageData(for: try XCTUnwrap(URL(string: "soulo-asset://image/Info.plist"))))
+    }
+
+    @MainActor
+    func testShortcutGridSupportsSixteenTargetsAndPreservesCardLimits() throws {
+        typealias Widget = SouloCustomWidgetConfiguration
+        var grid = try CustomizationInput.decode(Widget.self, from: CustomizationExamples.WidgetPreset.grid.source, module: .widget)
+        XCTAssertNil(grid.invalidField)
+        XCTAssertEqual(grid.widgetURL.flatMap(SouloURLRoute.parse), .playLast)
+        XCTAssertTrue(CustomizationHTML.actions(for: .home).contains(.playLast))
+        XCTAssertTrue(CustomizationHTML.actions(for: .newTab).contains(.playLast))
+        let shortcuts = try XCTUnwrap(grid.shortcuts)
+        XCTAssertEqual(shortcuts[1].link.flatMap(SouloURLRoute.parse), .playbackHistory)
+        XCTAssertEqual(shortcuts[2].link.flatMap(SouloURLRoute.parse), .platformSearch("baidu", nil))
+        XCTAssertEqual(shortcuts[3].link.flatMap(SouloURLRoute.parse), .platformSearch("wechat", nil))
+        grid.shortcuts = shortcuts + shortcuts
+        XCTAssertNil(grid.invalidField)
+        XCTAssertEqual(try JSONDecoder().decode(Widget.self, from: XCTUnwrap(grid.editorData)), grid)
+        for size in [CGSize(width: 130, height: 130), CGSize(width: 292, height: 130), CGSize(width: 292, height: 292)] {
+            let content = SouloCustomWidgetContent(configuration: grid, isWide: size.width > 200, isLarge: size.height > 200)
+                .frame(width: size.width, height: size.height)
+            XCTAssertNotNil(ImageRenderer(content: content).uiImage)
+        }
+        grid.shortcuts?.append(shortcuts[0])
+        XCTAssertEqual(grid.invalidField, "shortcuts")
+        grid.shortcuts = []
+        XCTAssertEqual(grid.invalidField, "shortcuts")
+        grid.shortcuts = shortcuts
+        grid.tapURL = "https://example.org"
+        XCTAssertEqual(grid.invalidField, "tapURL")
+        grid.tapURL = nil
+        grid.layout = nil
+        XCTAssertEqual(grid.invalidField, "shortcuts")
+        grid.shortcuts = Array(shortcuts.prefix(3))
+        XCTAssertNil(grid.invalidField)
+        grid.shortcuts?[0].platform = "wechat"
+        XCTAssertEqual(grid.invalidField, "shortcuts")
+        grid.shortcuts = [.init(title: "Site", url: "https://example.org", platform: "baidu")]
+        XCTAssertEqual(grid.invalidField, "shortcuts")
+        grid.shortcuts = [.init(title: "Search", platform: "baidu&x=q")]
+        XCTAssertEqual(grid.invalidField, "shortcuts")
     }
 
     func testWidgetExampleRoutesToIntegratedSouloAction() throws {

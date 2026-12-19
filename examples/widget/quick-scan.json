@@ -3,6 +3,11 @@
   "title": "指尖扫码",
   "subtitle": "即刻识别二维码与网页链接",
   "palette": "paper",
+  "colors": {
+    "background": "#FFF3E7",
+    "text": "#411F22",
+    "accent": "#A43B21"
+  },
   "destination": "scan",
   "symbol": "qrcode.viewfinder",
   "shortcuts": [

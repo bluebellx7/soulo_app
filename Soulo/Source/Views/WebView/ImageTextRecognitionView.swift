@@ -1,12 +1,30 @@
 import NaturalLanguage
 import SwiftUI
 
+enum ImageWordSelection {
+    static func text(in source: String, words: [Range<String.Index>], selected: IndexSet) -> String {
+        guard !selected.isEmpty else { return source }
+        var result = ""
+        var previousEnd: String.Index?
+        for run in selected.rangeView {
+            guard words.indices.contains(run.lowerBound), words.indices.contains(run.upperBound - 1) else { continue }
+            let start = words[run.lowerBound].lowerBound
+            let end = words[run.upperBound - 1].upperBound
+            if let previousEnd {
+                result += source[previousEnd..<start].contains(where: \.isNewline) ? "\n" : " "
+            }
+            result += source[start..<end]
+            previousEnd = end
+        }
+        return result
+    }
+}
+
 struct ImageTextRecognitionView: View {
     let result: ImageTextRecognitionResult
     let onSearch: (String, SearchPlatform?) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var anchor: Int?
-    @State private var selection: ClosedRange<Int>?
+    @State private var selection = IndexSet()
     @State private var copied = false
     private let words: [Range<String.Index>]
 
@@ -16,12 +34,11 @@ struct ImageTextRecognitionView: View {
         let tokenizer = NLTokenizer(unit: .word)
         tokenizer.string = result.text
         let indices = result.text.startIndex..<result.text.endIndex
-        words = Array(tokenizer.tokens(for: indices).prefix(600))
+        words = ImageTextRecognitionService.validatedWords(Array(tokenizer.tokens(for: indices).prefix(600)), in: result.text)
     }
 
     private var actionText: String {
-        guard let selection else { return result.text }
-        return String(result.text[words[selection.lowerBound].lowerBound..<words[selection.upperBound].upperBound])
+        ImageWordSelection.text(in: result.text, words: words, selected: selection)
     }
 
     var body: some View {
@@ -63,7 +80,7 @@ struct ImageTextRecognitionView: View {
                         UIPasteboard.general.string = actionText
                         copied = true
                     } label: {
-                        Label(AppLocalization.string(copied ? "copied" : "copy_all"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                        Label(AppLocalization.string(copied ? "copied" : (selection.isEmpty ? "copy_all" : "copy_summary")), systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                     Menu {
                         Button(AppLocalization.string("search")) { search(with: nil) }
@@ -81,18 +98,11 @@ struct ImageTextRecognitionView: View {
     private var tokenizerOutputIsTruncated: Bool { words.count == 600 }
 
     private func wordButton(_ index: Int) -> some View {
-        let selected = selection?.contains(index) == true
+        let selected = selection.contains(index)
         return Button {
             copied = false
-            if let anchor, selection?.lowerBound == selection?.upperBound, anchor != index {
-                selection = min(index, anchor)...max(index, anchor)
-            } else if selection == index...index {
-                anchor = nil
-                selection = nil
-            } else {
-                anchor = index
-                selection = index...index
-            }
+            if selected { selection.remove(index) }
+            else { selection.insert(index) }
         } label: {
             Text(result.text[words[index]])
                 .lineLimit(1)
@@ -125,8 +135,16 @@ private struct ScreenTextSelectionView: View {
     let onSearch: (String, SearchPlatform?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Set<Int> = []
-    @State private var dragArea: CGRect?
+    @GestureState private var dragArea: CGRect?
     @State private var copied = false
+
+    private func selectionArea(_ drag: DragGesture.Value) -> CGRect? {
+        let width = abs(drag.translation.width), height = abs(drag.translation.height)
+        guard width + height >= 5 else { return nil }
+        return CGRect(x: min(drag.startLocation.x, drag.location.x),
+                      y: min(drag.startLocation.y, drag.location.y),
+                      width: width, height: height).insetBy(dx: -3, dy: -3)
+    }
 
     private var actionText: String {
         guard !selected.isEmpty else { return result.text }
@@ -158,9 +176,9 @@ private struct ScreenTextSelectionView: View {
                 Color.black.opacity(0.27)
                 Canvas { context, _ in
                     for index in bounds.indices {
-                        let rect = bounds[index].insetBy(dx: -2, dy: -2)
+                        let rect = ScreenTextLayout.outline(bounds[index])
                         let path = Path(roundedRect: rect, cornerRadius: 3)
-                        if selected.contains(index) {
+                        if selected.contains(index) || dragArea?.intersects(bounds[index]) == true {
                             context.fill(path, with: .color(.cyan.opacity(0.4)))
                             context.stroke(path, with: .color(.cyan), lineWidth: 1.5)
                         } else {
@@ -177,15 +195,19 @@ private struct ScreenTextSelectionView: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { drag in
-                    let area = CGRect(x: min(drag.startLocation.x, drag.location.x), y: min(drag.startLocation.y, drag.location.y),
-                                      width: abs(drag.translation.width), height: abs(drag.translation.height))
-                    let selectionArea = area.insetBy(dx: -3, dy: -3)
-                    dragArea = dragArea == nil && area.width + area.height < 5 ? nil : selectionArea
-                    selected = Set(bounds.indices.filter { bounds[$0].intersects(selectionArea) })
+                .updating($dragArea) { drag, area, _ in area = selectionArea(drag) }
+                .onEnded { drag in
+                    // Commit only the final rectangle. Dragging back or cancelling
+                    // must leave earlier selections intact.
                     copied = false
-                }
-                .onEnded { _ in dragArea = nil })
+                    if let area = selectionArea(drag) {
+                        selected.formUnion(bounds.indices.filter { bounds[$0].intersects(area) })
+                    } else if let index = ScreenTextLayout.hit(drag.location, in: bounds) {
+                        if !selected.insert(index).inserted { selected.remove(index) }
+                    } else {
+                        selected.removeAll()
+                    }
+                })
         }
         .ignoresSafeArea()
         .overlay(alignment: .bottom) {
@@ -197,7 +219,8 @@ private struct ScreenTextSelectionView: View {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
                         .frame(width: 44, height: 44)
                 }
-                .accessibilityLabel(AppLocalization.string(copied ? "copied" : "copy_all"))
+                .accessibilityLabel(copied || !selected.isEmpty
+                    ? ToolText.text(copied ? "copied" : "copy") : AppLocalization.string("copy_all"))
                 .accessibilityValue(selected.isEmpty ? "" : actionText)
                 .accessibilityIdentifier("browser.screenText.copy")
                 Menu {
@@ -256,6 +279,7 @@ struct ImageTextRecognitionPresentationModifier: ViewModifier {
             }
             .fullScreenCover(item: resultBinding(screen: true)) { value in
                 ScreenTextSelectionView(result: value, onSearch: onSearch)
+                    .id(value.id)
             }
             .alert(
                 LanguageManager.shared.localizedString("image_extract_text"),

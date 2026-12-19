@@ -1,2 +1,4 @@
-Edita el nombre y la dirección de un marcador guardado sin tener que crearlo de nuevo.
-Los encabezados se mantienen más estables al desplazarte por la página. La captura de la parte visible de la página es más confiable.
+• Activa el modo de audio para seguir escuchando un video en segundo plano.
+• Extrae el audio de videos locales en MP3.
+• Arrastra el control de reproducción para ver miniaturas en los videos compatibles.
+• Mejoramos el cambio de pestaña, la recuperación de la posición al regresar a una página y la compatibilidad con extensiones.

@@ -89,6 +89,8 @@
 "expand_player" = "Perluas pemutar";
 "media_mini_enlarge" = "Perbesar jendela video";
 "media_mini_shrink" = "Perkecil jendela video";
+"video_play_in_window" = "Putar di pemutar mini";
+"video_mini_label" = "Mini";
 "play" = "Mainkan";
 "pause" = "Jeda";
 "close" = "Tutup";
@@ -236,6 +238,7 @@
 "favorites_import" = "Impor";
 "favorites_export" = "Ekspor";
 "favorites_manage" = "Kelola Bookmark";
+"favorites_open_all" = "Buka Semua";
 "favorites_rename" = "Ganti nama";
 "favorites_move" = "Pindah ke Map";
 "favorites_folder_name" = "Nama folder";
@@ -299,6 +302,7 @@
 "import_photos" = "Impor Foto";
 "open_as_text" = "Buka sebagai Teks";
 "media_snapshot" = "Bingkai Tangkap";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Video Cermin";
 "chinese_display" = "Teks Cina";
 "original_text" = "Asli";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Pratinjau Umpan Balik";
 
+"media_check_source" = "Memeriksa sumber video";
+"media_stage_timeout" = "Batas waktu dalam %@";
 "media_start_timeout" = "Pemutaran belum dimulai. Periksa jaringan.";
 "media_load_complete" = "Pemuatan selesai";
 "media_playback_stalled" = "Pemutaran terhenti.";
@@ -666,3 +672,26 @@
 "music_next_track" = "Lagu berikutnya";
 "video_skip_hls_ads" = "Filter jeda iklan M3U8";
 "video_skip_hls_ads_desc" = "Lewati jeda iklan yang terdeteksi di pemutar Soulo.";
+
+"media_ai_captions" = "Takarir AI";
+"media_caption_start" = "Buat takarir";
+"media_caption_unavailable" = "Pengenalan ucapan lokal tidak tersedia.";
+"media_caption_hint" = "Pengenalan ucapan dan terjemahan berjalan di perangkat. Paket bahasa mungkin perlu diunduh saat pertama digunakan.";
+"media_caption_translation_failed" = "Terjemahan gagal. Takarir asli ditampilkan.";
+"media_caption_no_audio" = "Takarir memerlukan trek audio yang dapat dibaca.";
+"media_caption_pack" = "Model ucapan";
+"media_caption_download" = "Unduh dan buat takarir";
+"media_caption_recognizing" = "Mengenali ucapan…";
+"media_caption_prepare_translation" = "Menyiapkan terjemahan…";
+"media_caption_eta" = "Tersisa sekitar %@";
+"media_caption_first_eta" = "Takarir pertama dalam sekitar %@";
+"media_caption_elapsed" = "Menunggu %@";
+"media_caption_next" = "Takarir berikutnya pada %@";
+
+// M3U playlists
+"playlist_export" = "Ekspor M3U";
+"playlist_links_only" = "Tautan saja";
+"playlist_with_titles" = "M3U lengkap dengan judul";
+"playlist_notice" = "Tautan dapat kedaluwarsa, dibatasi, atau berisi token akses. Jangan bagikan secara publik.";
+"playlist_resolve" = "Halaman episode akan dimuat satu per satu untuk mencari tautan video.";
+"playlist_skipped" = "%d item tanpa tautan pemutaran mandiri dilewati.";

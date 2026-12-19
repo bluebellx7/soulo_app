@@ -229,6 +229,25 @@ final class SearchHistoryRecord: NSManagedObject, LibraryRecord {
     @NSManaged var visitedURLString: String?
     @NSManaged var usedVideoTools: Bool
 
+    // SwiftUI may read the same row many times while filtering or paging.
+    // Keep this derived value on the live object only, never in the store.
+    private var cachedVisit: (source: String, canonical: String?)?
+
+    func canonicalVisitURL(for address: String) -> String? {
+        if let cachedVisit, cachedVisit.source.utf8.elementsEqual(address.utf8) {
+            return cachedVisit.canonical
+        }
+        let value = URL(string: address).flatMap(SearchHistoryService.canonicalHistoryURLString(for:))
+        let canonical = value.map { $0.utf8.elementsEqual(address.utf8) ? address : $0 }
+        cachedVisit = (address, canonical)
+        return canonical
+    }
+
+    override func didTurnIntoFault() {
+        cachedVisit = nil
+        super.didTurnIntoFault()
+    }
+
     convenience init(keyword: String, platformID: UUID? = nil, timestamp: Date = Date(), visitedURLString: String? = nil) {
         self.init(entity: LibraryStore.model.entitiesByName[Self.entityName]!, insertInto: nil)
         id = UUID()

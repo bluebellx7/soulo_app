@@ -934,6 +934,14 @@
 "context_screen_text" = "טקסט מהמסך";
 "context_open_background" = "פתיחה ברקע";
 "context_show_previews" = "תצוגה מקדימה בלחיצה ארוכה";
+"context_show_previews_desc" = "לחיצה ממושכת על קישור או תמונה תציג תצוגה מקדימה מעל התפריט.";
 "download_settings_title" = "הגדרות הורדה";
 "download_mode_standard" = "רגיל";
 "download_mode_urlsession_hint" = "URLSession מוריד סרטוני HLS תואמים ברקע ועשוי להתחיל מאוחר יותר. אתרים מסוימים דורשים להשאיר את Soulo פתוח. הסרטונים נשמרים בפורמט HLS.";
+"privacy_blur" = "טשטוש במעבר";
+"privacy_blur_hint" = "הסתרת תוכן הדף במעבר בין יישומים.";
+"privacy_diagnostics" = "שיתוף אבחון";
+"privacy_diagnostics_hint" = "שליחה אוטומטית של שגיאות הרחבות וקריסות אל DKluge עם גרסאות, מזהי הרחבות וקודי שגיאה. ללא כתובות, סיסמאות או תוכן סקריפטים.";
+"context_background_opened" = "נפתח ברקע";
+"audio_extract" = "חילוץ שמע";
+"video_audio_mode" = "מצב שמע";

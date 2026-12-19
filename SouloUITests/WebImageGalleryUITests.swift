@@ -133,11 +133,20 @@ final class WebImageGalleryUITests: XCTestCase {
         let save = app.buttons["Save to Photos"].firstMatch
         let imageDownload = app.buttons["Download"].firstMatch
         XCTAssertTrue(viewImage.exists && save.exists && imageDownload.exists, app.debugDescription)
-        let imageDownloadOffset = imageDownload.frame.midX - viewImage.frame.midX
+        XCTAssertEqual((imageDownload.frame.midX - viewImage.frame.midX) / 2, viewImage.frame.width, accuracy: 1)
+        XCTAssertFalse(app.buttons["browser.context.video.mini"].exists)
         XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "/linked.png")).firstMatch.exists)
         XCTAssertEqual(viewImage.frame.midY, app.buttons["Image Text"].firstMatch.frame.midY, accuracy: 1)
         XCTAssertEqual(viewImage.frame.minX, openNew.frame.minX, accuracy: 1)
+        let background = app.buttons["Open in Background"].firstMatch
+        XCTAssertTrue(background.exists)
+        background.tap()
+        let confirmation = app.descendants(matching: .any)["browser.backgroundTab.opened"].firstMatch
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(imageLink.exists)
+        imageLink.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8)
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
         save.tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@",
@@ -156,9 +165,74 @@ final class WebImageGalleryUITests: XCTestCase {
         imageLink.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 65, dy: 164)).press(forDuration: 0.8)
         let play = app.buttons["Play"].firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertEqual(play.frame.midY, app.buttons["Episodes"].firstMatch.frame.midY, accuracy: 1)
-        XCTAssertEqual(app.buttons["Download"].firstMatch.frame.midX - play.frame.midX, imageDownloadOffset, accuracy: 1)
+        // Video adds Mini after Play, so Download is fourth here and third for images.
+        let mini = app.buttons["browser.context.video.mini"].firstMatch
+        let episodes = app.buttons["Episodes"].firstMatch
+        let download = app.buttons["Download"].firstMatch
+        XCTAssertEqual(play.frame.midY, episodes.frame.midY, accuracy: 1)
+        XCTAssertEqual(mini.frame.midX - play.frame.midX, play.frame.width, accuracy: 1)
+        XCTAssertEqual((episodes.frame.midX - play.frame.midX) / 2, play.frame.width, accuracy: 1)
+        XCTAssertEqual((download.frame.midX - play.frame.midX) / 3, play.frame.width, accuracy: 1)
         XCTAssertFalse(app.buttons["Forward 10s"].exists)
+    }
+
+    func testLiveChineseListingScreenText() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_SCREEN_TEXT"] == "1", "Opt-in screen text audit")
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-icloud_sync_enabled", "NO",
+                               "-wallpaper_source", "gradient", "-review.requestedOnce", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        app.open(try XCTUnwrap(URL(string: "https://www.bbibb.top/list/?3.html")))
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.links.firstMatch.waitForExistence(timeout: 30))
+        let extract = app.buttons["Screen Text"].firstMatch
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: 0.57)).press(forDuration: 0.8)
+        XCTAssertTrue(extract.waitForExistence(timeout: 8))
+        extract.tap()
+        let done = app.buttons["browser.screenText.close"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 25))
+        XCTAssertTrue(app.buttons["browser.screenText.copy"].exists)
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(web.exists)
+    }
+
+    func testSelectionKeepsCopyAndScreenTextInOneMenu() async throws {
+        continueAfterFailure = false
+        let content = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <body style="padding-top:180px;text-align:center">
+        <p style="font:24px system-ui">Selection benchmark</p></body>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/text": Data(content.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-privacy_https_upgrade_enabled", "NO",
+                               "-icloud_sync_enabled", "NO", "-restore_last_page_on_launch", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("text").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        let words = app.webViews.staticTexts["Selection benchmark"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 20))
+        // WebKit can publish the accessibility tree before the presentation update.
+        try await Task.sleep(for: .seconds(1))
+        words.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.5)).press(forDuration: 0.8)
+        let copy = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Copy", "拷贝", "复制"])).firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 6), app.debugDescription)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Merged selection menu"
+        capture.lifetime = .keepAlways
+        add(capture)
+        let screenText = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Screen Text")).firstMatch
+        XCTAssertTrue(screenText.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(copy.exists)
+        screenText.tap()
+        XCTAssertTrue(screenText.waitForNonExistence(timeout: 4))
     }
 
     func testLongPressBlankPageOffersScreenTextExtraction() async throws {
@@ -167,13 +241,26 @@ final class WebImageGalleryUITests: XCTestCase {
         <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
         <body style="margin:20px;background:white;color:black;height:115vh">
         <h1 style="font: bold 32px system-ui">Visible screen words</h1>
+        <p style="margin-top:220px;font:bold 32px system-ui">Another paragraph</p>
         </body>
         """
         let server = try DownloadPlaybackHTTPFixture(files: ["/screen": Data(content.utf8)])
         let root = try await server.start()
         defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
-        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-privacy_https_upgrade_enabled", "NO"]
+        // The search menu only lists installed built-ins. A previous test may have
+        // left a custom-only catalog, even one using the Google icon.
+        let google: [String: Any] = [
+            "id": UUID().uuidString, "name": "platform_google", "iconName": "icon_google",
+            "searchURLTemplate": root.absoluteString + "?q=%@", "homeURL": root.absoluteString,
+            "region": "international", "isBuiltIn": true, "isVisible": true, "sortOrder": 0,
+            "usageCount": 0, "isCustom": false
+        ]
+        let catalog = try JSONSerialization.data(withJSONObject: [google])
+        let argument = "<" + catalog.map { String(format: "%02x", $0) }.joined() + ">"
+        app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-privacy_https_upgrade_enabled", "NO",
+                               "-restore_last_page_on_launch", "NO", "-soulo_primary_browser_window_id", UUID().uuidString,
+                               "-icloud_sync_enabled", "NO", "-platform_config_version", "47", "-platform_config", argument]
         app.launch()
         defer { app.terminate() }
         var route = URLComponents(string: "soulo://open")!
@@ -183,6 +270,9 @@ final class WebImageGalleryUITests: XCTestCase {
         let heading = app.webViews.staticTexts["Visible screen words"].firstMatch
         XCTAssertTrue(heading.waitForExistence(timeout: 15), app.debugDescription)
         let textFrame = heading.frame
+        let paragraph = app.webViews.staticTexts["Another paragraph"].firstMatch
+        XCTAssertTrue(paragraph.waitForExistence(timeout: 5))
+        let otherFrame = paragraph.frame
         heading.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: 145))
             .press(forDuration: 0.8)
         let extract = app.buttons["Screen Text"].firstMatch
@@ -198,6 +288,23 @@ final class WebImageGalleryUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end)
         XCTAssertTrue((copy.value as? String)?.contains("Visible") == true, app.debugDescription)
         XCTAssertFalse((copy.value as? String)?.contains("words") == true)
+        let otherStart = origin.withOffset(CGVector(dx: otherFrame.minX + 8, dy: otherFrame.midY))
+        let otherEnd = origin.withOffset(CGVector(dx: otherFrame.minX + 102, dy: otherFrame.midY))
+        otherStart.press(forDuration: 0.05, thenDragTo: otherEnd)
+        let combined = try XCTUnwrap(copy.value as? String)
+        XCTAssertTrue(combined.hasPrefix("Visible"))
+        XCTAssertTrue(combined.contains("\nAnother"))
+        XCTAssertFalse(combined.contains("words"))
+        copy.tap()
+        XCTAssertEqual(copy.label, "Copied")
+        otherStart.tap()
+        XCTAssertFalse((copy.value as? String)?.contains("Another") == true)
+        origin.withOffset(CGVector(dx: textFrame.minX + 120, dy: textFrame.midY + 140)).tap()
+        XCTAssertTrue((copy.value as? String ?? "").isEmpty)
+        // Picking the lower paragraph first must still copy in reading order.
+        otherStart.tap()
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertEqual(copy.value as? String, combined)
         let search = app.buttons["browser.screenText.search"]
         XCTAssertTrue(search.exists)
         search.tap()

@@ -127,6 +127,30 @@ final class BookmarkImportExportTests: XCTestCase {
     }
 
     @MainActor
+    func testDeletedBookmarkStillHasStableListIdentityAfterKeepingFolderContents() throws {
+        let container = try LibraryStore(inMemory: true)
+        let context = container.mainContext
+        let folder = BookmarkFolderRecord(title: "Folder")
+        context.insert(folder)
+        let record = BookmarkRecord(title: "Moved", urlString: "https://example.com")
+        record.folderID = folder.id
+        context.insert(record)
+        try context.save()
+        let original = try XCTUnwrap(BookmarkListEntry(record))
+        try BookmarkLibraryService.removeFolder(folder, contents: .moveToParent, context: context)
+        XCTAssertNil(record.folderID)
+        let row = try XCTUnwrap(BookmarkListEntry(record))
+        XCTAssertEqual(row.id, original.id)
+        XCTAssertTrue(row.record(in: context) === record)
+        BookmarkService.delete(record, context: context)
+        XCTAssertEqual(row.id, original.id)
+        XCTAssertEqual(row.title, "Moved")
+        XCTAssertNil(row.record(in: context))
+        XCTAssertNil(BookmarkListEntry(record))
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), 0)
+    }
+
+    @MainActor
     func testImportMergeDeduplicationAndFolderRemovalPreserveContents() throws {
         let container = try LibraryStore(inMemory: true)
         let context = container.mainContext

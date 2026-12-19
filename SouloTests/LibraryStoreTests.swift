@@ -400,6 +400,56 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(BookmarkService.quickLinks(from: pages, limit: 0).isEmpty)
     }
 
+    func testQuickLinkFetchPreservesSavedOrderAndFindsFavoritesBeyondFirstBatch() throws {
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        let pages = (0..<80).map { index in
+            let page = BookmarkRecord(title: "Item \(index)", urlString: "https://example.org/\(index)")
+            page.sortOrder = Int64(index)
+            context.insert(page)
+            return page
+        }
+        func links() throws -> [UUID] {
+            try BookmarkService.quickLinks(from: context.fetch(BookmarkService.quickLinkRequest()),
+                                           favoritesFirst: true).map(\.id)
+        }
+        try context.save()
+        XCTAssertEqual(try links(), pages.prefix(8).map(\.id))
+        pages[70].isFavorite = true
+        pages[44].isFavorite = true
+        pages[44].folderID = UUID()
+        try context.save()
+        XCTAssertEqual(try links(), [pages[44].id, pages[70].id])
+        XCTAssertEqual(try context.fetch(BookmarkService.displayRequest()).map(\.id), pages.map(\.id))
+    }
+
+    func testBookmarkPageStopsAfterOneLookaheadAndPrefetchesBeforeTheEnd() throws {
+        let library = try LibraryStore(inMemory: true)
+        let limit = LibraryListPagination.initialLimit
+        let records = (0..<(limit + 15)).map { index in
+            let record = BookmarkRecord(title: "Item \(index)", urlString: "https://example.org/\(index)")
+            library.mainContext.insert(record)
+            return record
+        }
+        var visited = 0
+        let first = BookmarkService.displayPage(in: records, limit: limit) { _ in
+            visited += 1
+            return true
+        }
+        XCTAssertEqual(visited, limit + 1)
+        XCTAssertEqual(first.entries.map(\.id), records.prefix(limit).map(\.id))
+        XCTAssertTrue(first.hasMore)
+        let triggers = LibraryListPagination.prefetchIDs(first.entries, hasMore: first.hasMore, id: \.id)
+        XCTAssertFalse(triggers.contains(records[0].id))
+        XCTAssertTrue(triggers.contains(records[limit - 2].id))
+        XCTAssertTrue(triggers.contains(records[limit - 1].id))
+
+        let filtered = BookmarkService.displayPage(in: records, limit: limit) { $0.id == records.last?.id }
+        XCTAssertEqual(filtered.entries.map(\.id), records.suffix(1).map(\.id))
+        XCTAssertFalse(filtered.hasMore)
+        XCTAssertTrue(LibraryListPagination.prefetchIDs(filtered.entries, hasMore: filtered.hasMore, id: \.id).isEmpty)
+    }
+
     func testHistoryPagesFindOlderMatchesAndHideSupersededTitles() {
         let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
         let latest = SearchHistoryRecord(keyword: "New title", timestamp: now,
@@ -422,6 +472,48 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(filtered.hasHistory)
         XCTAssertEqual(filtered.entries.map(\.id), [olderTerm.id])
         XCTAssertFalse(filtered.hasMore)
+    }
+
+    func testHistoryIdentityTracksEditsRollbackAndRefaultWithoutChangingTheStore() throws {
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        let record = SearchHistoryRecord(keyword: "Page",
+            visitedURLString: "https://EXAMPLE.org/watch?q=C%2B%2B&utm_source=old#fragment")
+        context.insert(record)
+        try context.save()
+        let original = SearchHistoryService.EntryIdentity.page("https://example.org/watch?q=C%2B%2B")
+        XCTAssertEqual(SearchHistoryService.identity(of: record), original)
+        XCTAssertEqual(SearchHistoryService.identity(of: record), original)
+        XCTAssertFalse(context.hasChanges)
+        record.visitedURLString = "https://example.org/watch?q=other"
+        XCTAssertEqual(SearchHistoryService.identity(of: record), .page("https://example.org/watch?q=other"))
+        record.visitedURLString = nil
+        XCTAssertEqual(SearchHistoryService.identity(of: record), .search("page", nil))
+        context.rollback()
+        XCTAssertEqual(SearchHistoryService.identity(of: record), original)
+        context.refresh(record, mergeChanges: false)
+        XCTAssertEqual(SearchHistoryService.identity(of: record), original)
+        XCTAssertFalse(context.hasChanges)
+    }
+
+    func testHistoryTypeFilterKeepsEmptyStateAndPaginationSeparate() {
+        let now = Date()
+        let page = SearchHistoryRecord(keyword: "Shared", timestamp: now, visitedURLString: "https://example.org/")
+        let search = SearchHistoryRecord(keyword: "Shared", timestamp: now)
+        let older = SearchHistoryRecord(keyword: "Older", timestamp: now)
+        let empty = SearchHistoryService.displayPage(in: [page], limit: 1, referenceDate: now, filter: .searches) {
+            _ in XCTFail("A visit must not reach the search matcher"); return true
+        }
+        XCTAssertTrue(empty.hasHistory)
+        XCTAssertTrue(empty.entries.isEmpty)
+        XCTAssertFalse(empty.hasMore)
+        let records = [page, search, older]
+        let terms = SearchHistoryService.displayPage(in: records, limit: 1, referenceDate: now, filter: .searches) { _ in true }
+        XCTAssertEqual(terms.entries.map(\.id), [search.id])
+        XCTAssertTrue(terms.hasMore)
+        let pages = SearchHistoryService.displayPage(in: records, limit: 1, referenceDate: now, filter: .pages) { _ in true }
+        XCTAssertEqual(pages.entries.map(\.id), [page.id])
+        XCTAssertFalse(pages.hasMore)
     }
 
     func testExistingSwiftDataLibraryMigratesAndDeletedItemsStayDeleted() throws {

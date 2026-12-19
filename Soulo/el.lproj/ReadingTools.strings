@@ -89,6 +89,8 @@
 "expand_player" = "Αναπτύξτε το πρόγραμμα αναπαραγωγής";
 "media_mini_enlarge" = "Μεγέθυνση παραθύρου βίντεο";
 "media_mini_shrink" = "Σμίκρυνση παραθύρου βίντεο";
+"video_play_in_window" = "Αναπαραγωγή σε μικρό παράθυρο";
+"video_mini_label" = "Μίνι";
 "play" = "Παίξτε";
 "pause" = "Παύση";
 "close" = "Κλείσιμο";
@@ -236,6 +238,7 @@
 "favorites_import" = "Εισαγωγή";
 "favorites_export" = "Εξαγωγή";
 "favorites_manage" = "Διαχείριση σελιδοδεικτών";
+"favorites_open_all" = "Άνοιγμα όλων";
 "favorites_rename" = "Μετονομασία";
 "favorites_move" = "Μετακίνηση στο Φάκελο";
 "favorites_folder_name" = "Όνομα φακέλου";
@@ -299,6 +302,7 @@
 "import_photos" = "Εισαγωγή φωτογραφιών";
 "open_as_text" = "Άνοιγμα ως κείμενο";
 "media_snapshot" = "Λήψη καρέ";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Mirror Video";
 "chinese_display" = "Κινέζικο κείμενο";
 "original_text" = "Πρωτότυπο";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Δοκιμή ανάδρασης";
 
+"media_check_source" = "Έλεγχος πηγής βίντεο";
+"media_stage_timeout" = "Λήξη χρόνου σε %@";
 "media_start_timeout" = "Η αναπαραγωγή δεν ξεκίνησε. Ελέγξτε το δίκτυο.";
 "media_load_complete" = "Η φόρτωση ολοκληρώθηκε";
 "media_playback_stalled" = "Η αναπαραγωγή έχει κολλήσει.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Επόμενο κομμάτι";
 "video_skip_hls_ads" = "Φιλτράρισμα ενδιάμεσων διαφημίσεων M3U8";
 "video_skip_hls_ads_desc" = "Παραλείπει τα αναγνωρισμένα διαφημιστικά διαλείμματα στο πρόγραμμα αναπαραγωγής του Soulo.";
+
+"media_ai_captions" = "Υπότιτλοι AI";
+"media_caption_start" = "Δημιουργία υποτίτλων";
+"media_caption_unavailable" = "Η τοπική αναγνώριση ομιλίας δεν είναι διαθέσιμη.";
+"media_caption_hint" = "Η αναγνώριση και η μετάφραση γίνονται στη συσκευή. Ίσως χρειαστεί λήψη πακέτων γλωσσών την πρώτη φορά.";
+"media_caption_translation_failed" = "Η μετάφραση απέτυχε. Εμφανίζονται οι αρχικοί υπότιτλοι.";
+"media_caption_no_audio" = "Απαιτείται αναγνώσιμο κομμάτι ήχου για τους υπότιτλους.";
+"media_caption_pack" = "Μοντέλο ομιλίας";
+"media_caption_download" = "Λήψη και δημιουργία υποτίτλων";
+"media_caption_recognizing" = "Αναγνώριση ομιλίας…";
+"media_caption_prepare_translation" = "Προετοιμασία μετάφρασης…";
+"media_caption_eta" = "Απομένουν περίπου %@";
+"media_caption_first_eta" = "Πρώτος υπότιτλος σε περίπου %@";
+"media_caption_elapsed" = "Αναμονή %@";
+"media_caption_next" = "Επόμενος υπότιτλος στο %@";
+
+// M3U playlists
+"playlist_export" = "Εξαγωγή M3U";
+"playlist_links_only" = "Μόνο σύνδεσμοι";
+"playlist_with_titles" = "Πλήρες M3U με τίτλους";
+"playlist_notice" = "Οι σύνδεσμοι ενδέχεται να λήξουν, να έχουν περιορισμούς ή να περιέχουν διακριτικά πρόσβασης. Μην τους κοινοποιείτε δημόσια.";
+"playlist_resolve" = "Οι σελίδες των επεισοδίων θα φορτωθούν διαδοχικά για αναζήτηση συνδέσμων βίντεο.";
+"playlist_skipped" = "Παραλείφθηκαν %d στοιχεία χωρίς ανεξάρτητο σύνδεσμο αναπαραγωγής.";

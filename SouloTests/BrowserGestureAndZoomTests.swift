@@ -211,6 +211,16 @@ final class BrowserGestureAndZoomTests: XCTestCase {
         XCTAssertFalse(classifier.register(acceleration: CMAcceleration(x: 0.05, y: 0.7, z: 0), direction: .vertical, orientation: .portrait, at: 3.62))
     }
 
+    func testLongBackSwipeUsesReleasePositionOnlyForEdgeStarts() {
+        for width: CGFloat in [390, 720, 834, 1024] {
+            let start = width * 0.002
+            let end = (width * 0.8).rounded(.down)
+            XCTAssertTrue(WebHistoryTransition.reachedBackEdgeTarget(startInset: start, distance: end - start, width: width))
+            XCTAssertFalse(WebHistoryTransition.reachedBackEdgeTarget(startInset: start, distance: width * 0.72, width: width))
+            XCTAssertFalse(WebHistoryTransition.reachedBackEdgeTarget(startInset: 18, distance: end, width: width))
+        }
+    }
+
     func testNoHistorySwipeDisablesItselfWhileNativeBackIsAvailable() async throws {
         let html = Data("<meta name='viewport' content='width=device-width'><p>History guard</p>".utf8)
         let server = try DownloadPlaybackHTTPFixture(files: ["/first": html, "/second": html])

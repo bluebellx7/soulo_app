@@ -89,6 +89,8 @@
 "expand_player" = "Speler uitvouwen";
 "media_mini_enlarge" = "Videovenster vergroten";
 "media_mini_shrink" = "Videovenster verkleinen";
+"video_play_in_window" = "Afspelen in minispeler";
+"video_mini_label" = "Mini";
 "play" = "Spelen";
 "pause" = "Pauze";
 "close" = "Sluiten";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importeren";
 "favorites_export" = "Exporteren";
 "favorites_manage" = "Beheer bladwijzers";
+"favorites_open_all" = "Alles openen";
 "favorites_rename" = "Hernoemen";
 "favorites_move" = "Verplaatsen naar map";
 "favorites_folder_name" = "Mapnaam";
@@ -299,6 +302,7 @@
 "import_photos" = "Foto's importeren";
 "open_as_text" = "Openen als tekst";
 "media_snapshot" = "Frame vastleggen";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Spiegelvideo";
 "chinese_display" = "Chinese tekst";
 "original_text" = "Origineel";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Feedback proberen";
 
+"media_check_source" = "Videobron controleren";
+"media_stage_timeout" = "Time-out over %@";
 "media_start_timeout" = "Het afspelen is niet gestart. Controleer het netwerk.";
 "media_load_complete" = "Volledig geladen";
 "media_playback_stalled" = "Het afspelen is vastgelopen.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Volgend nummer";
 "video_skip_hls_ads" = "M3U8-reclameblokken filteren";
 "video_skip_hls_ads_desc" = "Sla herkende reclameblokken over in de Soulo-speler.";
+
+"media_ai_captions" = "AI-ondertitels";
+"media_caption_start" = "Ondertitels maken";
+"media_caption_unavailable" = "Lokale spraakherkenning is niet beschikbaar.";
+"media_caption_hint" = "Spraakherkenning en vertaling gebeuren op dit apparaat. Mogelijk moet je de eerste keer taalpakketten downloaden.";
+"media_caption_translation_failed" = "Vertalen mislukt. De originele ondertitels worden getoond.";
+"media_caption_no_audio" = "Ondertiteling vereist een leesbaar audiospoor.";
+"media_caption_pack" = "Spraakmodel";
+"media_caption_download" = "Download en maak ondertitels";
+"media_caption_recognizing" = "Spraak herkennen…";
+"media_caption_prepare_translation" = "Vertaling voorbereiden…";
+"media_caption_eta" = "Nog ongeveer %@";
+"media_caption_first_eta" = "Eerste ondertitel over ongeveer %@";
+"media_caption_elapsed" = "Wachttijd %@";
+"media_caption_next" = "Volgende ondertitel op %@";
+
+// M3U playlists
+"playlist_export" = "M3U exporteren";
+"playlist_links_only" = "Alleen links";
+"playlist_with_titles" = "Volledige M3U met titels";
+"playlist_notice" = "Links kunnen verlopen, beperkt zijn of toegangstokens bevatten. Deel ze niet openbaar.";
+"playlist_resolve" = "Afleveringspagina’s worden een voor een geladen om videolinks te vinden.";
+"playlist_skipped" = "%d items zonder zelfstandige afspeellink overgeslagen.";

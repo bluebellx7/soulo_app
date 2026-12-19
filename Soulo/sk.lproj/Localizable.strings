@@ -934,6 +934,14 @@
 "context_screen_text" = "Text z obrazovky";
 "context_open_background" = "Otvoriť na pozadí";
 "context_show_previews" = "Náhľad pri podržaní";
+"context_show_previews_desc" = "Podržaním odkazu alebo obrázka zobrazíte náhľad nad ponukou.";
 "download_settings_title" = "Nastavenia sťahovania";
 "download_mode_standard" = "Štandardné";
 "download_mode_urlsession_hint" = "URLSession sťahuje kompatibilné videá HLS na pozadí a môže začať neskôr. Niektoré weby vyžadujú otvorené Soulo. Videá sa ukladajú vo formáte HLS.";
+"privacy_blur" = "Rozmazať pri prepnutí";
+"privacy_blur_hint" = "Skryje stránku pri prepínaní aplikácií.";
+"privacy_diagnostics" = "Zdieľať diagnostiku";
+"privacy_diagnostics_hint" = "Automaticky odošle chyby rozšírení a pády do DKluge vrátane verzií, ID rozšírení a kódov chýb. Bez URL, hesiel a skriptov.";
+"context_background_opened" = "Otvorené na pozadí";
+"audio_extract" = "Extrahovať zvuk";
+"video_audio_mode" = "Režim zvuku";

@@ -89,6 +89,8 @@
 "expand_player" = "Proširi player";
 "media_mini_enlarge" = "Povećaj prozor videozapisa";
 "media_mini_shrink" = "Smanji prozor videozapisa";
+"video_play_in_window" = "Reproduciraj u malom prozoru";
+"video_mini_label" = "Mini";
 "play" = "igrati";
 "pause" = "Pauza";
 "close" = "Zatvori";
@@ -236,6 +238,7 @@
 "favorites_import" = "uvoz";
 "favorites_export" = "Izvoz";
 "favorites_manage" = "Upravljanje oznakama";
+"favorites_open_all" = "Otvori sve";
 "favorites_rename" = "Preimenuj";
 "favorites_move" = "Premjesti u mapu";
 "favorites_folder_name" = "Naziv mape";
@@ -299,6 +302,7 @@
 "import_photos" = "Uvoz fotografija";
 "open_as_text" = "Otvori kao tekst";
 "media_snapshot" = "Snimanje okvira";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Mirror Video";
 "chinese_display" = "kineski tekst";
 "original_text" = "Izvornik";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Isprobaj povratnu informaciju";
 
+"media_check_source" = "Provjera izvora videozapisa";
+"media_stage_timeout" = "Vrijeme istječe za %@";
 "media_start_timeout" = "Reprodukcija nije započela. Provjerite mrežu.";
 "media_load_complete" = "Učitavanje dovršeno";
 "media_playback_stalled" = "Reprodukcija je zastala.";
@@ -666,3 +672,26 @@
 "music_next_track" = "Sljedeća pjesma";
 "video_skip_hls_ads" = "Filtriraj umetnute oglase u M3U8";
 "video_skip_hls_ads_desc" = "Preskače prepoznate oglasne stanke u reproduktoru Soulo.";
+
+"media_ai_captions" = "AI titlovi";
+"media_caption_start" = "Izradi titlove";
+"media_caption_unavailable" = "Lokalno prepoznavanje govora nije dostupno.";
+"media_caption_hint" = "Prepoznavanje govora i prijevod odvijaju se na uređaju. Pri prvoj upotrebi možda treba preuzeti jezične pakete.";
+"media_caption_translation_failed" = "Prijevod nije uspio. Prikazuju se izvorni titlovi.";
+"media_caption_no_audio" = "Za titlove je potreban čitljiv zvučni zapis.";
+"media_caption_pack" = "Govorni model";
+"media_caption_download" = "Preuzmi i izradi titlove";
+"media_caption_recognizing" = "Prepoznavanje govora…";
+"media_caption_prepare_translation" = "Priprema prijevoda…";
+"media_caption_eta" = "Još oko %@";
+"media_caption_first_eta" = "Prvi titl za oko %@";
+"media_caption_elapsed" = "Čekanje %@";
+"media_caption_next" = "Sljedeći titl na %@";
+
+// M3U playlists
+"playlist_export" = "Izvezi M3U";
+"playlist_links_only" = "Samo poveznice";
+"playlist_with_titles" = "Potpuni M3U s naslovima";
+"playlist_notice" = "Poveznice mogu isteći, imati ograničenja ili sadržavati pristupne tokene. Nemojte ih javno dijeliti.";
+"playlist_resolve" = "Stranice epizoda učitat će se jedna po jedna radi pronalaska videopoveznica.";
+"playlist_skipped" = "Preskočeno je %d stavki bez zasebne poveznice za reprodukciju.";

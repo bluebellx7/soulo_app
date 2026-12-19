@@ -7,6 +7,67 @@ import SwiftUI
 @testable import Soulo
 
 @MainActor final class ExtensionLifecycleTests: XCTestCase {
+    func testExtensionReleasesOnlyItsOwnMutedMedia() async throws {
+        let web = try await audioPage()
+        _ = try await web.evaluateJavaScript(ExtensionMediaMute.mute)
+        _ = try await web.evaluateJavaScript("""
+        const late = document.body.appendChild(document.createElement('audio'));
+        late.dispatchEvent(new Event('play'));
+        """)
+        let during = try await web.evaluateJavaScript("[movie.muted,preview.muted,late.muted]")
+        XCTAssertEqual(during as? [Bool], [true, true, true])
+        _ = try await web.evaluateJavaScript("late.remove()")
+        _ = try await web.evaluateJavaScript(ExtensionMediaMute.restore)
+        let after = try await web.evaluateJavaScript("[movie.muted,preview.muted,late.muted]")
+        XCTAssertEqual(after as? [Bool], [false, true, false])
+    }
+
+    func testFastStreamRestoresOnlySamePreviouslyAudibleVideo() async throws {
+        let web = try await audioPage()
+        _ = try await web.evaluateJavaScript("""
+        window.chrome={runtime:{}};
+        window.__souloFrameMessagingCore={ownURL:value=>value.includes('#player')};
+        const movie=document.getElementById('movie');
+        let paused=false,source='https://example.test/movie.mp4';
+        for(const v of document.querySelectorAll('video')){
+            Object.defineProperty(v,'paused',{get:()=>paused});
+            Object.defineProperty(v,'currentSrc',{get:()=>source});
+        }
+        \(WebExtensionFastStreamSourceAdapter.javaScript)
+        const frame=document.createElement('iframe'); frame.src='about:blank#player';
+        paused=true;
+        movie.parentNode.insertBefore(frame,movie);
+        movie.muted=true;
+        """)
+        try await Task.sleep(for: .milliseconds(250))
+        let during = try await web.evaluateJavaScript("movie.muted")
+        XCTAssertEqual(during as? Bool, true)
+        _ = try await web.evaluateJavaScript("frame.remove();paused=false;movie.dispatchEvent(new Event('play'))")
+        let after = try await web.evaluateJavaScript("[movie.muted,preview.muted]")
+        XCTAssertEqual(after as? [Bool], [false,true])
+        _ = try await web.evaluateJavaScript("""
+        paused=false;movie.dispatchEvent(new Event('playing'));
+        movie.parentNode.replaceChild(frame,movie);paused=true;
+        movie.muted=true;source='https://example.test/next.mp4';
+        """)
+        try await Task.sleep(for: .milliseconds(200))
+        _ = try await web.evaluateJavaScript("frame.parentNode.replaceChild(movie,frame);void 0")
+        try await Task.sleep(for: .milliseconds(300))
+        let next = try await web.evaluateJavaScript("movie.muted")
+        XCTAssertEqual(next as? Bool, true)
+    }
+
+    private func audioPage() async throws -> WKWebView {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 360, height: 240))
+        web.loadHTMLString("<body><div><video id=movie></video></div><video id=preview muted></video></body>",
+                           baseURL: URL(string: "https://example.test/"))
+        for _ in 0..<100 {
+            if (try? await web.evaluateJavaScript("!!document.getElementById('preview')")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return web
+    }
+
     func testFloccusEdgePackageReadsAndUpdatesSouloBookmarks() async throws {
         try await verifyFloccusBookmarks(
             packageName: "floccus-edge-qa.crx",
@@ -1652,6 +1713,7 @@ import SwiftUI
         defer { try? FileManager.default.removeItem(at: root) }
         try Data(#"{"manifest_version":3,"name":"Binary download fixture","version":"1.0","permissions":["downloads"]}"#.utf8).write(to: package.appendingPathComponent("manifest.json"))
         try Data("<html><body id='ready'>Download fixture</body></html>".utf8).write(to: package.appendingPathComponent("page.html"))
+        try Data("<html><body id='closed'>Source closed</body></html>".utf8).write(to: package.appendingPathComponent("closed.html"))
         let service = BrowserExtensionService(extensionRoot: root.appendingPathComponent("store"))
         let record = try await service.installWebExtension(from: package)
         defer { service.deleteWebExtension(record.id) }
@@ -1668,13 +1730,17 @@ import SwiftUI
                 DownloadManagerService.shared.delete(item); try? FileManager.default.removeItem(at: item.localURL)
             }
         }
-        func load() async throws {
-            view.load(URLRequest(url: context.baseURL.appendingPathComponent("page.html")))
+        func waitForDocument(_ marker: String) async throws {
             for _ in 0..<100 {
-                if !view.isLoading, (try? await view.evaluateJavaScript("!!document.getElementById('ready')")) as? Bool == true { return }
+                if !view.isLoading, (try? await view.evaluateJavaScript("document.body?.id")) as? String == marker { return }
                 try await Task.sleep(for: .milliseconds(30))
             }
-            XCTFail("The extension document did not load")
+            XCTFail("The expected document did not load: \(marker)")
+            throw URLError(.timedOut)
+        }
+        func load() async throws {
+            view.load(URLRequest(url: context.baseURL.appendingPathComponent("page.html")))
+            try await waitForDocument("ready")
         }
         var facts: [[String: Any]] = []
         var createdIDs: [Int] = []
@@ -1694,7 +1760,10 @@ import SwiftUI
             """, arguments: ["kind":kind,"count":count,"name":name], in: nil, contentWorld: .page) as? [String: Any]
             XCTAssertNotNil(result?["id"])
             createdIDs.append(try XCTUnwrap(result?["id"] as? Int))
-            view.loadHTMLString("<html><body>Source closed</body></html>", baseURL: nil)
+            // Start navigation immediately after acceptance. Wait for it to commit
+            // so the next iteration cannot see the old page's 'ready' marker.
+            view.load(URLRequest(url: context.baseURL.appendingPathComponent("closed.html")))
+            try await waitForDocument("closed")
             var item: BrowserDownloadItem?
             for _ in 0..<200 {
                 item = DownloadManagerService.shared.downloads.first { $0.fileName == name }
@@ -2515,8 +2584,44 @@ import SwiftUI
                     if (try? await browser.evaluateJavaScript("!document.querySelector('iframe')&&!!document.querySelector('video')")) as? Bool == true { break }
                     try await Task.sleep(for: .milliseconds(30))
                 }
+                let originalMute = try await browser.evaluateJavaScript("document.querySelector('video')?.muted")
+                XCTAssertEqual(originalMute as? Bool, true, "An initially muted autoplay preview must stay muted")
+                if cycle == 2 {
+                    // Emulate a page that silences its video as soon as the extension covers it.
+                    let audible = try await browser.callAsyncJavaScript("""
+                        const v=document.querySelector('video');
+                        v.muted=false;
+                        await v.play();
+                        const covered=new MutationObserver(()=>{
+                            if (!document.querySelector('iframe')) return;
+                            covered.disconnect();v.pause();v.muted=true;
+                        });
+                        covered.observe(document.body,{subtree:true,childList:true});
+                        return !v.paused&&!v.muted&&v.volume>0;
+                        """, arguments: [:], in: nil, contentWorld: .page)
+                    XCTAssertEqual(audible as? Bool, true)
+                }
                 XCTAssertTrue(runtime.performAction(id: record.id))
                 try await waitForFreshPlayer("re-enable-\(cycle)")
+                if cycle == 2 {
+                    let inspect = """
+                        ({frames:document.querySelectorAll('iframe').length,
+                          masked:document.querySelector('iframe')?.src.split(':')[0],
+                          adjacent:document.querySelector('iframe')?.nextElementSibling?.tagName,
+                          muted:document.querySelector('video')?.muted, paused:document.querySelector('video')?.paused})
+                        """
+                    let during = try await browser.evaluateJavaScript(inspect) as? [String:Any]
+                    XCTAssertEqual(during?["muted"] as? Bool, true, String(describing:during))
+                    XCTAssertTrue(runtime.performAction(id: record.id))
+                    let restored = "!document.querySelector('iframe') && document.querySelector('video')?.muted === false"
+                    for _ in 0..<100 {
+                        if (try? await browser.evaluateJavaScript(restored)) as? Bool == true { break }
+                        try await Task.sleep(for: .milliseconds(50))
+                    }
+                    let result = try await browser.evaluateJavaScript(restored)
+                    let after = try await browser.evaluateJavaScript(inspect)
+                    XCTAssertEqual(result as? Bool, true, "Closing FastStream must restore the original audible element: \(String(describing:during)), \(after)")
+                }
             }
             return
         }

@@ -934,6 +934,14 @@
 "context_screen_text" = "ସ୍କ୍ରିନ୍‌ର ଲେଖା";
 "context_open_background" = "ପୃଷ୍ଠଭୂମିରେ ଖୋଲନ୍ତୁ";
 "context_show_previews" = "ଦୀର୍ଘ ଦବାଇ ପୂର୍ବାବଲୋକନ";
+"context_show_previews_desc" = "ଲିଙ୍କ୍ କିମ୍ବା ଛବିକୁ ଦବାଇ ରଖିଲେ ମେନୁ ଉପରେ ପୂର୍ବାବଲୋକନ ଦେଖାଯିବ।";
 "download_settings_title" = "ଡାଉନଲୋଡ୍ ସେଟିଂସ୍";
 "download_mode_standard" = "ମାନକ";
 "download_mode_urlsession_hint" = "URLSession ସୁସଙ୍ଗତ HLS ଭିଡିଓ ପୃଷ୍ଠଭୂମିରେ ଡାଉନଲୋଡ୍ କରେ ଏବଂ ଆରମ୍ଭ ବିଳମ୍ବ ହୋଇପାରେ। କିଛି ସାଇଟ୍ ପାଇଁ Soulo ଖୋଲା ରଖିବାକୁ ପଡ଼େ। ଭିଡିଓ HLS ଭାବରେ ସେଭ୍ ହୁଏ।";
+"privacy_blur" = "ଆପ୍ ବଦଳାଇଲେ ଝାପସା କରନ୍ତୁ";
+"privacy_blur_hint" = "ଆପ୍ ବଦଳାଇଲେ ପୃଷ୍ଠା ଲୁଚାନ୍ତୁ।";
+"privacy_diagnostics" = "ନିଦାନ ସେୟାର କରନ୍ତୁ";
+"privacy_diagnostics_hint" = "ସଂସ୍କରଣ, ଏକ୍ସଟେନସନ୍ ID ଓ ତ୍ରୁଟି କୋଡ୍ ସହ ତ୍ରୁଟି ଓ କ୍ରାସ୍ ରିପୋର୍ଟ ସ୍ୱତଃ DKluge କୁ ପଠାନ୍ତୁ। URL, ପାସୱାର୍ଡ ଓ ସ୍କ୍ରିପ୍ଟ ବାଦ।";
+"context_background_opened" = "ପୃଷ୍ଠଭୂମିରେ ଖୋଲିଲା";
+"audio_extract" = "ଅଡିଓ ବାହାର କରନ୍ତୁ";
+"video_audio_mode" = "ଅଡିଓ ମୋଡ୍";

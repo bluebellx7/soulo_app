@@ -1,1 +1,1 @@
-personvern,faner,videonedlasting,reklameblokkering,brukerskript,utvidelser,torrent,magnet,MKV
+personvern,faner,videonedlasting,reklameblokkering,brukerskript,utvidelser,torrent,magnet,MKV,GIF

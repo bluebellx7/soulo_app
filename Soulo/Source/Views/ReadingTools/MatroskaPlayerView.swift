@@ -44,14 +44,22 @@ import UniformTypeIdentifiers
     private var waitingForSurface = false
     private var wantsPlayback = true
     private(set) var sourceURL: URL?
+
+    // Reuse the authorized asset, including its loader, headers and local cache.
+    var scrubPreviewAsset: AVAsset? {
+        if let decoder = player as? AVPlaybackDecoder { return decoder.captionItem.asset }
+        if let source = resourceLease as? SouloMediaPlaybackSource { return source.native.asset }
+        guard let sourceURL, sourceURL.isFileURL else { return nil }
+        return AVURLAsset(url: sourceURL)
+    }
     private weak var primarySurface: UIView?
     var hasVisibleSurface: Bool { primarySurface?.window != nil }
     var isPlaybackRequested: Bool { wantsPlayback }
 
-    func captureFullscreenFrame() async throws -> UIImage {
+    func captureFullscreenFrame(clip: VideoClip.Format?) async throws -> UIImage {
         guard let player, hasVideo else { throw ReadingToolError.unsupported }
-        pause()
-        let frame = try await player.captureFrame()
+        if clip == nil { pause() }
+        let frame = try await player.captureFrame(maximumDimension: clip?.maximumDimension ?? 3840)
         guard self.player === player else { throw CancellationError() }
         return frame
     }
@@ -61,9 +69,12 @@ import UniformTypeIdentifiers
     private var lastSavedSecond = -1
     private var pendingStart: (seconds: Double, autoplay: Bool, explicit: Bool)?
     private var pendingSeek: VideoPlaybackSeek?
+    private var videoFrames = VideoFrameProgressWatch()
 
     func attach(_ view: UIView, primary: Bool = true) {
         if !primary, primarySurface?.window != nil { return }
+        if let current = primarySurface as? MatroskaVideoSurface, current.fullscreen,
+           current.window != nil, (view as? MatroskaVideoSurface)?.fullscreen != true { return }
         if primary { primarySurface = view }
         if drawable.superview !== view {
             drawable.removeFromSuperview()
@@ -107,6 +118,7 @@ import UniformTypeIdentifiers
     }
 
     private func installDecoder(_ decoder: any PlaybackDecoder) {
+        videoFrames = VideoFrameProgressWatch()
         player?.layer.removeFromSuperlayer()
         player?.stop(retaining: resourceLease)
         player = decoder
@@ -150,7 +162,7 @@ import UniformTypeIdentifiers
         persistsPosition = persistPosition
         lastSavedSecond = -1
         let requested = startAt ?? (persistPosition ? UserDefaults.standard.double(forKey: MediaSession.positionKey(url)) : 0)
-        let saved = requested.isFinite ? max(0, requested) : 0
+        let saved = VideoPlaybackTime.normalized(requested)
         pendingStart = saved > 0 || !autoplay ? (saved, autoplay, startAt != nil) : nil
         wantsPlayback = autoplay
         if let initialRate, MediaSession.validRate(initialRate) { rate = min(4, initialRate) }
@@ -167,19 +179,23 @@ import UniformTypeIdentifiers
         let progressiveCache = nativeSource.flatMap { ProgressiveVideoPlaybackBridge.transfer(for: $0.asset) }
         let cacheTransfer = progressiveCache ?? nativeSource.flatMap { HLSPlaybackBridge.transfer(for: $0.asset) }
         let hls = resource?.delivery == .hls || url.pathExtension.lowercased() == "m3u8"
-        do {
-            let audio = AVAudioSession.sharedInstance()
-            try audio.setCategory(.playback, mode: hasVideo ? .moviePlayback : .default)
-            try audio.setActive(true)
-        } catch {
-            self.error = error.localizedDescription
-            buffering = false
-            return
-        }
         MediaSession.shared.adoptSoulo(self, url: originalURL ?? url, title: title,
             source: nativeSource, pageURL: requestContext?.referrer, systemAvailable: systemAvailable,
             systemAvailabilityPending: systemAvailabilityPending)
         preparation = Task { [weak self] in
+            do {
+                try await AudioSessionCoordinator.shared.activate(.playback, video: !audioOnly)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.preparation = nil
+                self.updates?.cancel()
+                self.updates = nil
+                self.wantsPlayback = false
+                self.buffering = false
+                self.error = error is CancellationError ? ToolText.text("media_unavailable") : error.localizedDescription
+                MediaSession.shared.updateSouloState(self)
+                return
+            }
             // Use the verified local resources with a single decoder from the start.
             if let prepared, url.isFileURL, url.pathExtension.lowercased() == "m3u8" {
                 let asset = try? await prepared.systemAsset()
@@ -207,7 +223,8 @@ import UniformTypeIdentifiers
             guard let self, !Task.isCancelled else { return }
             self.preparation = nil
             if useNative, let systemAsset {
-                self.installDecoder(AVPlaybackDecoder(asset: systemAsset, online: onlineVideo))
+                self.installDecoder(AVPlaybackDecoder(asset: systemAsset, online: onlineVideo,
+                    progressiveVideo: progressiveCache != nil && !audioOnly && !hls))
             } else {
                 self.installDecoder(ExtendedPlaybackDecoder(url: url, context: requestContext, hls: hls))
             }
@@ -230,9 +247,9 @@ import UniformTypeIdentifiers
                 if self.videoLandscape == nil, let size = player?.videoSize,
                    let landscape = MediaSession.fullscreenLandscape(for: size) { self.videoLandscape = landscape }
                 let frameReady = (player?.decodedFrameCount ?? 0) > 0
-                let clock = player?.currentTime ?? 0
+                let clock = VideoPlaybackTime.normalized(player?.currentTime ?? 0)
                 let warning = startup.update(now: Date.timeIntervalSinceReferenceDate,
-                    requested: self.wantsPlayback && self.hasVisibleSurface && UIApplication.shared.applicationState == .active,
+                    requested: self.wantsPlayback && self.surface?.window != nil && UIApplication.shared.applicationState == .active,
                     ready: frameReady || (!self.hasVideo && clock > 0.1))
                 let message = warning ? ToolText.text("media_start_timeout") : nil
                 if self.startupWarning != message { self.startupWarning = message }
@@ -249,7 +266,8 @@ import UniformTypeIdentifiers
                 if self.playing != playing { self.playing = playing }
                 let failed = player.state == .failed
                 let actual = failed && clock == 0 ? self.elapsed : clock
-                let duration = failed && player.duration == 0 ? self.duration : player.duration
+                let length = VideoPlaybackTime.normalized(player.duration)
+                let duration = failed && length == 0 ? self.duration : length
                 if self.duration != duration { self.duration = duration }
                 if let pending = self.pendingSeek, !pending.isPending(actual: actual) { self.pendingSeek = nil }
                 let elapsed = self.pendingStart?.seconds ?? self.pendingSeek?.target ?? actual
@@ -277,11 +295,18 @@ import UniformTypeIdentifiers
                     let cacheProgress = VideoCacheProgress(duration: duration, buffered: player.loadedRanges,
                                                            cache: cacheTransfer?.coverage ?? .init())
                     if self.videoCacheProgress != cacheProgress { self.videoCacheProgress = cacheProgress }
-                    let stalled = progress.stalled(at: actual,
-                        requested: self.wantsPlayback && self.hasVisibleSurface && startup.completed
-                            && UIApplication.shared.applicationState == .active && !self.resumeAfterInterruption
-                            && self.pendingStart == nil && self.pendingSeek == nil && !self.reportedEnd,
+                    let requested = self.wantsPlayback && self.surface?.window != nil && startup.completed
+                        && UIApplication.shared.applicationState == .active && !self.resumeAfterInterruption
+                        && self.pendingStart == nil && self.pendingSeek == nil && !self.reportedEnd
+                    let clockStopped = progress.stalled(at: actual, requested: requested,
                         receivingData: loading?.isTransferring == true)
+                    let monitoring = requested && playing && !buffering && self.seekPreview == nil
+                        && SharedVideoFullscreenHost.isPresenting && !MediaSession.shared.isVideoAudioMode
+                        && player.decodedFrameCount > 0
+                    let videoStopped = self.videoFrames.stalled(at: actual, duration: duration,
+                        frame: monitoring ? Double(player.decodedFrameCount) : nil)
+                        && (player as? AVPlaybackDecoder)?.captionItem.tracks.contains { $0.currentVideoFrameRate > 0 } != true
+                    let stalled = clockStopped || videoStopped
                     if self.playbackStalled != stalled { self.playbackStalled = stalled }
                 }
                 if let pending = self.pendingStart, duration > 0, player.isSeekable {
@@ -291,7 +316,7 @@ import UniformTypeIdentifiers
                     }
                     if !pending.autoplay { player.pause() }
                 }
-                let second = Int(self.elapsed)
+                let second = VideoPlaybackTime.wholeSeconds(self.elapsed)
                 if second > 0, second % 5 == 0, second != self.lastSavedSecond {
                     self.lastSavedSecond = second
                     self.savePosition()
@@ -302,7 +327,7 @@ import UniformTypeIdentifiers
                     self.didEnd()
                     if self.player !== player { return }
                 }
-                VideoScreenAwakeService.shared.setActive(self.playing && self.hasVideo, owner: self.awakeOwner)
+                VideoScreenAwakeService.shared.setActive(self.playing && self.hasVideo && !MediaSession.shared.isVideoAudioMode, owner: self.awakeOwner)
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
@@ -335,6 +360,7 @@ import UniformTypeIdentifiers
         if waitingForSurface { startWhenVisible() } else { player?.play() }
     }
     func pause() {
+        videoFrames.resetContinuity()
         #if DEBUG
         if MediaSession.shared.soulo === self { MediaSession.shared.recordVideoPauseInput() }
         #endif
@@ -346,6 +372,7 @@ import UniformTypeIdentifiers
         MediaSession.shared.updateSouloState(self)
     }
     func handleInterruption(began: Bool, shouldResume: Bool) {
+        videoFrames.resetContinuity()
         if began {
             resumeAfterInterruption = wantsPlayback
             endTemporaryRate(); player?.pause(); savePosition()
@@ -427,6 +454,7 @@ import UniformTypeIdentifiers
         guard seconds.isFinite, duration > 0 else { return }
         let target = min(max(0, seconds), duration)
         pendingSeek = VideoPlaybackSeek(target: target)
+        videoFrames.resetContinuity()
         elapsed = target
         guard player?.isSeekable == true else {
             pendingStart = (target, wantsPlayback, true)
@@ -461,7 +489,7 @@ import UniformTypeIdentifiers
         pendingSeek = nil
         MediaSession.shared.releaseSoulo(self)
         if deactivateAudioSession && hadPlayer && !MediaSession.shared.playing {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            AudioSessionCoordinator.shared.deactivate(.playback)
         }
     }
     private func savePosition() {
@@ -476,6 +504,7 @@ import UniformTypeIdentifiers
 final class MatroskaVideoSurface: UIView, UIGestureRecognizerDelegate {
     weak var playback: MatroskaPlayback?
     var primary = true
+    var fullscreen = false
     var tapped: (() -> Void)? {
         didSet {
             let enabled = tapped != nil
@@ -514,13 +543,13 @@ final class MatroskaVideoSurface: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { playback?.attach(self, primary: primary) }
+        if window != nil { setNeedsLayout() }
         else { playback?.endTemporaryRate() }
         Task { @MainActor in MediaSession.shared.objectWillChange.send() }
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        if window != nil { playback?.attach(self, primary: primary) }
+        if window != nil, !bounds.isEmpty { playback?.attach(self, primary: primary) }
     }
     @objc private func held(_ gesture: UILongPressGestureRecognizer) {
         if gesture.state == .began { playback?.beginTemporaryRate() }
@@ -540,19 +569,21 @@ struct MatroskaSurface: UIViewRepresentable {
     @ObservedObject var playback: MatroskaPlayback
     var onTap: (() -> Void)?
     var primary = true
+    var fullscreen = false
     func makeUIView(context: Context) -> MatroskaVideoSurface {
         let view = MatroskaVideoSurface(frame: .zero)
         view.backgroundColor = .black
         view.accessibilityIdentifier = "media.mkv.preview"
         view.playback = playback
         view.primary = primary
+        view.fullscreen = fullscreen
         view.tapped = onTap
         return view
     }
     func updateUIView(_ view: MatroskaVideoSurface, context: Context) {
         view.playback = playback
         view.tapped = onTap
-        if view.window != nil { playback.attach(view, primary: primary) }
+        if view.window != nil, playback.drawable.superview !== view { view.setNeedsLayout() }
     }
 }
 
@@ -572,6 +603,7 @@ struct FileVideoPlaylist {
     var resolvingID: String?
     var failure: String?
     var retry: (() -> Void)? = nil
+    var webPlaylist: (() -> WebVideoPlaylist)?
     var select: (String) -> Void
 
     var nextEpisode: FileVideoEpisode? {
@@ -770,7 +802,10 @@ struct MatroskaPlayerView: View {
     @State private var leavingPlayback = false
     @State private var episodesVisible = false
     @State private var settingsVisible = false
-    private var showsMusic: Bool { audioOnly || FileVideoEpisodes.isAudio(options?.shareURL?.path ?? url.path) }
+    private var showsMusic: Bool {
+        audioOnly || FileVideoEpisodes.isAudio(options?.shareURL?.path ?? url.path)
+            || (MediaSession.shared.isVideoAudioMode && MediaSession.shared.soulo === playback)
+    }
     private var playbackOptions: FileVideoOptions? {
         guard var options else { return nil }
         if playback.systemDecoderFailed {
@@ -857,12 +892,12 @@ struct MatroskaPlayerView: View {
             else {
                 MatroskaVideoContent(playback: playback, url: url, resourceLease: resourceLease, onTap: controls.toggle)
                     .modifier(VideoTransportOverlay(visibility: controls, playing: playback.playing, buffering: playback.buffering,
-                        identifier: "media.mkv.play", toggle: playback.togglePlayback,
+                        identifier: "media.mkv.play", duration: playback.duration, gestureTime: playback.seekPreview, toggle: playback.togglePlayback,
                         seek: { playback.seek(playback.elapsed + $0) }))
             }
             if !expanded && options?.fullscreenOnly != true {
                 MatroskaControls(playback: playback, options: playbackOptions, showEpisodes: { episodesVisible = true },
-                                 expand: { episodesVisible = false; expanded = true }, interactionChanged: controls.interaction)
+                                 expand: { episodesVisible = false; expanded = true }, scrub: controls.scrub, interactionChanged: controls.interaction)
                     .padding(20).background(Color(UIColor.secondarySystemGroupedBackground))
             }
         }
@@ -914,7 +949,7 @@ private struct MatroskaOptionsMenu: View, Equatable {
             PlaybackSleepTimerMenu()
             if let request = options.requestPictureInPicture {
                 Button { request(playback.elapsed, playback.playing) } label: {
-                    Label(ToolText.text("media_pip"), systemImage: "pip.enter")
+                    Label(ToolText.text("media_pip"), systemImage: VideoPlayerSymbols.mini)
                 }.disabled(!options.systemAvailable)
                     .accessibilityIdentifier("media.picture-in-picture")
             }
@@ -976,6 +1011,7 @@ private struct MatroskaVideoContent: View {
     let url: URL
     var resourceLease: AnyObject?
     var onTap: (() -> Void)?
+    var fullscreen = false
     private var tapAction: (() -> Void)? {
         guard let onTap else { return nil }
         return {
@@ -984,7 +1020,7 @@ private struct MatroskaVideoContent: View {
         }
     }
     var body: some View {
-        MatroskaSurface(playback: playback, onTap: tapAction)
+        MatroskaSurface(playback: playback, onTap: tapAction, fullscreen: fullscreen)
             .contentShape(Rectangle())
             .overlay {
                 if !playback.hasVideo {
@@ -993,7 +1029,7 @@ private struct MatroskaVideoContent: View {
                 }
             }
             .overlay {
-                if let feedback = playback.gestureFeedback {
+                if let feedback = playback.gestureFeedback, feedback.kind != .seek || playback.seekPreview == nil {
                     VideoGestureFeedbackView(feedback: feedback, identifier: "media.mkv.gesture.feedback")
                 }
             }
@@ -1005,13 +1041,14 @@ private struct MatroskaControls: View {
     var options: FileVideoOptions?
     var showEpisodes: (() -> Void)?
     var expand: (() -> Void)?
+    let scrub: VideoScrubPosition
     var interactionChanged: ((Bool) -> Void)?
     var body: some View {
         VStack(spacing: 12) {
             VideoPlaybackControls(elapsed: playback.seekPreview ?? playback.elapsed, duration: playback.duration, rate: playback.rate,
                 playing: playback.playing, identifier: "media.mkv", options: options, videoLoading: playback.videoLoading,
                 cacheProgress: playback.videoCacheProgress, showEpisodes: showEpisodes,
-                expand: expand, interactionChanged: interactionChanged, seek: playback.seek, setRate: playback.setRate)
+                expand: expand, interactionChanged: interactionChanged, scrub: scrub, gestureActive: playback.seekPreview != nil, seek: playback.seek, setRate: playback.setRate)
             if let error = playback.error ?? playback.startupWarning {
                 VideoPlaybackStatus(message: error, identifier: "media.mkv.status", retry: playback.retry)
                     .foregroundStyle(.secondary)
@@ -1027,18 +1064,19 @@ private struct MatroskaFullscreenContent: View {
     var title: String?
     var options: FileVideoOptions?
     let close: () -> Void
-    let exitFullscreen: () -> Void
+    let exitFullscreen: (VideoFullscreenDismissal) -> Void
     @StateObject private var controls = VideoControlsVisibility()
     @State private var automaticRetryURL: URL?
 
     var body: some View {
-        MatroskaVideoContent(playback: playback, url: url, resourceLease: resourceLease)
+        MatroskaVideoContent(playback: playback, url: url, resourceLease: resourceLease, fullscreen: true)
             .modifier(VideoFullscreenChrome(visibility: controls, title: title ?? url.lastPathComponent,
-                elapsed: playback.seekPreview ?? playback.elapsed, duration: playback.duration, rate: playback.rate,
+                elapsed: playback.elapsed, duration: playback.duration, gestureTime: playback.seekPreview, rate: playback.rate,
                 playing: playback.playing, buffering: playback.buffering || playback.playbackStalled,
                 error: playback.error ?? playback.startupWarning ?? (playback.playbackStalled ? ToolText.text("media_playback_stalled") : nil),
                 identifier: "media.mkv", closeIdentifier: "media.mkv.fullscreen.close", options: options, videoLoading: playback.videoLoading,
                 cacheProgress: playback.videoCacheProgress, retry: playback.retry,
+                captionURL: playback.hasVideo ? (MediaSession.shared.url ?? url) : nil,
                 close: close, exitFullscreen: exitFullscreen, captureFrame: playback.captureFullscreenFrame,
                 toggle: playback.togglePlayback, seek: playback.seek, setRate: playback.setRate,
                 holdBegan: playback.beginTemporaryRate, holdEnded: playback.endTemporaryRate) { SouloPlaybackMenuOptions(playback: playback) })
@@ -1172,8 +1210,8 @@ private struct MatroskaFullscreenPresenter: UIViewControllerRepresentable {
             return MatroskaFullscreenContent(playback: playback, url: url, resourceLease: resourceLease,
                                             title: title, options: actions, close: { [weak self] in
                 guard let self else { return }; self.sharedHost?.dismiss(owner: self.ownerID, reason: .closePlayback)
-            }, exitFullscreen: { [weak self] in
-                guard let self else { return }; self.sharedHost?.dismiss(owner: self.ownerID, reason: .exitFullscreen)
+            }, exitFullscreen: { [weak self] reason in
+                guard let self else { return }; self.sharedHost?.dismiss(owner: self.ownerID, reason: reason)
             })
         }
         func dismiss() {
@@ -1190,7 +1228,9 @@ private struct MatroskaFullscreenPresenter: UIViewControllerRepresentable {
             sharedHost = nil; presentedURL = nil; presentedOptions = nil; handingOff = false
             selection?.wrappedValue = false
             options?.fullscreenChanged?(false)
-            if reason == .closePlayback || options?.fullscreenOnly == true { options?.closePlayback?(reason) }
+            if reason != .audioMode, reason == .closePlayback || options?.fullscreenOnly == true {
+                options?.closePlayback?(reason)
+            }
         }
         func teardown() {
             presentationRetry?.cancel(); presentationRetry = nil

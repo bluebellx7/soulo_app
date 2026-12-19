@@ -340,6 +340,13 @@ struct DownloadManagerContentView: View {
             if FilePresentation.kind(forFileExtension: item.localURL.pathExtension) == .image {
                 LibrarySaveMediaToPhotosButton(url: item.localURL, notice: $photoSaveNotice, error: $fileError)
             }
+            if OfflineVideoConversionService.canExtractAudio(item.localURL) {
+                Button { videoExports.enqueue(item.localURL, to: .download(item), audioOnly: true) } label: {
+                    Label(AppLocalization.string("audio_extract"), systemImage: "waveform")
+                }
+                .disabled(videoExports.isExporting(item.localURL))
+                .accessibilityIdentifier("downloads.extract-audio")
+            }
             if OfflineVideoConversionService.supports(item.localURL) {
                 Button { exportMP4(item) } label: { Label(ToolText.text("video_export_mp4"), systemImage: "film") }
                     .disabled(videoExports.isExporting(item.localURL))

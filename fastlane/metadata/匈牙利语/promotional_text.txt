@@ -1,1 +1,1 @@
-Módosítsd a mentett könyvjelző nevét és webcímét anélkül, hogy újra létrehoznád.
+Váltson hangmódra, hogy a háttérben is tovább hallgathassa a videót.

@@ -2,13 +2,13 @@ A Soulo többplatformos keresést kínáló böngésző iPhone-ra és iPadre. Í
 
 Válaszd a Soulót alapértelmezett böngészőnek a Beállításokban, hogy más appok hivatkozásait is megnyithasd.
 
-A normál és a privát lapok külön csoportokban vannak. A legutóbb használt lapok jelennek meg elöl.
+A normál és a privát lapok külön csoportokban vannak. A legutóbb használt lapok jelennek meg elöl. Az alsó címsoron végighúzva az ujjad válthatsz lapot.
 
 BT-letöltések: importálj .torrent-fájlokat vagy magnet-hivatkozásokat, válassz fájlokat, szüneteltesd és folytasd. iOS 26-on a letöltés a háttérben is folytatódhat, ha a rendszer engedi; a korábbi verziók mentik az állapotot és szüneteltetik. Játssz le támogatott BT-médiát letöltés közben, és nyiss meg MKV-fájlokat. Importálj ed2k/thunder-linkeket. A letöltéshez elérhető források kellenek; a lejátszás a kodekektől függ.
 
 Válassz öt opcionális kezdőlapi parancsikont a letöltésekhez, fájlokhoz, könyvjelzőkhöz, előzményekhez, háttérképekhez és más oldalakhoz. Görgetéskor a könyvtár lapsávja összébb húzódik.
 
-Keressen információt, olvasson cikkeket, játsszon le médiát és kezelje letöltéseit egy böngészőben.
+Mentse a videó egy részét 1–15 másodperces GIF-ként vagy Live Photo képként. Mentse az eszközön lévő videók hangját MP3-fájlba.
 
 Használjon több lapot, hangalapú keresést, keresési előzményeket és platformcsoportokat. A kezdőlapon válthat platformot, és egy hivatkozás megnyitása után is folytathatja a fordítást. A weboldalakon felismerheti a gyakori videókat, hangfájlokat és képeket, mentheti a támogatott fájlokat, és követheti a letöltéseket. Van asztali és mobilnézet, lehúzásos frissítés, megosztás és más appokból érkező hivatkozások kezelése is.
 

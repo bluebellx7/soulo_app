@@ -203,6 +203,46 @@ final class CustomizationUITests: XCTestCase {
         capture("Native home keyboard")
     }
 
+    func testSearchShortcutPresentsTheRequestedPlatformAndCanSwitchToHistory() throws {
+        app.open(try XCTUnwrap(URL(string: "soulo://search?platform=wechat")))
+        let field = app.textFields["shortcut.platform.query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["WeChat Search"].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        capture("Direct WeChat search")
+        app.open(try XCTUnwrap(URL(string: "soulo://playback-history")))
+        XCTAssertTrue(app.segmentedControls["library.history.kind"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(field.exists)
+    }
+
+    func testShortcutGridPresetAndEditing() {
+        openCustomization()
+        openModule("widget")
+        let menu = app.buttons["customization.example"]
+        menu.tap()
+        app.buttons["customization.widget.grid"].tap()
+        let large = app.buttons["4 × 4"].firstMatch
+        XCTAssertTrue(large.waitForExistence(timeout: 5), app.debugDescription)
+        large.tap()
+        capture("Large shortcut grid")
+        app.buttons["customization.widget.settings"].firstMatch.tap()
+        let addButton = app.buttons["customization.widget.add"]
+        for _ in 0..<5 where !addButton.isHittable { app.swipeUp() }
+        XCTAssertTrue(addButton.isHittable, app.debugDescription)
+        addButton.tap()
+        let target = app.buttons["customization.widget.target.search"].firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 5), app.debugDescription)
+        target.tap()
+        app.swipeUp()
+        let added = app.textFields.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                                       "customization.widget.shortcut-title", "Search")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
+        capture("Editable shortcut rows")
+        app.buttons["customization.widget.settings-done"].tap()
+        XCTAssertTrue(large.waitForExistence(timeout: 5))
+        XCTAssertTrue(large.isSelected)
+    }
+
     func testWidgetPreviewAndApply() {
         openCustomization()
         openModule("widget")

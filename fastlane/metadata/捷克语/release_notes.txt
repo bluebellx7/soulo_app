@@ -1,2 +1,4 @@
-Upravte název a adresu uložené záložky, aniž byste ji museli vytvářet znovu.
-Vylepšili jsme stabilitu záhlaví při posouvání a spolehlivost snímání viditelné části stránky.
+• Přepněte do režimu zvuku a poslouchejte video dál na pozadí.
+• Uložte zvuk z videí v zařízení jako soubory MP3.
+• Při přetahování posuvníku přehrávání se u podporovaných videí zobrazují náhledy snímků.
+• Vylepšili jsme přepínání panelů, obnovení pozice při návratu na stránku a kompatibilitu s rozšířeními.

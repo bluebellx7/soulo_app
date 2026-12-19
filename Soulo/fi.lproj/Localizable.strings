@@ -934,6 +934,14 @@
 "context_screen_text" = "Näytön teksti";
 "context_open_background" = "Avaa taustalla";
 "context_show_previews" = "Esikatselu pitkällä painalluksella";
+"context_show_previews_desc" = "Paina linkkiä tai kuvaa pitkään, niin näet esikatselun valikon yläpuolella.";
 "download_settings_title" = "Latausasetukset";
 "download_mode_standard" = "Vakio";
 "download_mode_urlsession_hint" = "URLSession lataa yhteensopivat HLS-videot taustalla ja saattaa aloittaa myöhemmin. Jotkin sivustot edellyttävät, että Soulo on auki. Videot tallennetaan HLS-muodossa.";
+"privacy_blur" = "Sumenna appia vaihdettaessa";
+"privacy_blur_hint" = "Piilota sivu, kun vaihdat appia.";
+"privacy_diagnostics" = "Jaa diagnostiikka";
+"privacy_diagnostics_hint" = "Lähetä laajennusvirheet ja kaatumiset automaattisesti DKluge-palveluun. Mukana ovat versiot, laajennustunnukset ja virhekoodit. Ei osoitteita, salasanoja tai skriptejä.";
+"context_background_opened" = "Avattu taustalla";
+"audio_extract" = "Poimi ääni";
+"video_audio_mode" = "Äänitila";

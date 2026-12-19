@@ -177,6 +177,61 @@ final class TabOverviewLayoutUITests: XCTestCase {
         XCTAssertEqual(address.value as? String, root.host)
     }
 
+    func testCompactAddressSwipesBetweenTabs() async throws {
+        continueAfterFailure = false
+        let page = """
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <body style="min-height:1200vh"><header style="position:sticky;top:20px">
+            """
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/first": Data((page + "<h1>First compact tab</h1><a target='_blank' href='/second'>Open second tab</a></header>").utf8),
+            "/second": Data((page + "<h1>Second compact tab</h1></header>").utf8)
+        ])
+        let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-icloud_sync_enabled", "NO",
+            "-wallpaper_source", "gradient", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
+            "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO",
+            "-ad_block_confirm_cross_domain", "NO", "-browser_link_opening_mode", "website"]
+        app.launch(); defer { app.terminate() }
+        app.open(root.appendingPathComponent("first"))
+        let link = app.webViews.links["Open second tab"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        link.tap()
+        let first = app.webViews.staticTexts["First compact tab"].firstMatch
+        let second = app.webViews.staticTexts["Second compact tab"].firstMatch
+        let compact = app.buttons["browser.toolbar.compact"].firstMatch
+        let address = app.buttons["browser.edit-address"].firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 10))
+
+        func minimize() {
+            if !compact.exists { app.webViews.firstMatch.swipeUp(velocity: .slow) }
+            XCTAssertTrue(compact.waitForExistence(timeout: 5))
+        }
+        func drag(from x: CGFloat, by distance: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(
+                CGVector(dx: x - app.frame.minX, dy: compact.frame.midY - app.frame.minY))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)),
+                        withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+
+        minimize()
+        drag(from: compact.frame.midX, by: 32)
+        XCTAssertTrue(compact.waitForExistence(timeout: 3))
+        XCTAssertTrue(second.exists)
+        XCTAssertFalse(address.exists, "A short drag should not expand the toolbar")
+        for index in 0..<4 {
+            drag(from: index.isMultiple(of: 2) ? compact.frame.midX : compact.frame.minX - 32, by: 115)
+            XCTAssertTrue(first.waitForExistence(timeout: 5))
+            if index == 0 { minimize() }
+            XCTAssertTrue(compact.waitForExistence(timeout: 5), "A previously compact tab must restore its toolbar")
+            drag(from: index.isMultiple(of: 2) ? compact.frame.maxX + 32 : compact.frame.midX, by: -115)
+            XCTAssertTrue(second.waitForExistence(timeout: 5))
+            XCTAssertTrue(compact.waitForExistence(timeout: 5), "Switching back should not require another vertical swipe")
+        }
+        XCTAssertFalse(app.textFields["addressEditor.query"].exists)
+    }
+
     func testBrowserToolbarSwipeSwitchesAdjacentTabsAndStillAcceptsTaps() async throws {
         continueAfterFailure = false
         let server = try DownloadPlaybackHTTPFixture(files: [
@@ -283,6 +338,7 @@ final class TabOverviewLayoutUITests: XCTestCase {
         app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-is_incognito", "YES",
             "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES",
             "-browser_toolbar_hidden", "NO", "-tab_overview_grouped", "NO", "-keep_fullscreen_browsing", "NO",
+            "-clipboard_prompt_enabled", "NO",
             "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO", "-browser_link_opening_mode", "website"]
         app.launch(); defer { app.terminate() }
         app.open(root.appendingPathComponent("current"))

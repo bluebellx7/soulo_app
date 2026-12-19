@@ -1,2 +1,4 @@
-Edit nama dan alamat web penanda buku yang disimpan tanpa perlu menciptanya semula.
-Pengepala halaman lebih stabil semasa menatal. Tangkapan skrin bahagian halaman yang kelihatan kini lebih konsisten.
+• Tukar kepada mod audio untuk terus mendengar video di latar belakang.
+• Ekstrak audio daripada video pada peranti sebagai fail MP3.
+• Seret peluncur main balik untuk melihat pratonton babak dalam video yang disokong.
+• Kami menambah baik pertukaran tab, pemulihan kedudukan tatal apabila kembali ke halaman dan keserasian sambungan.

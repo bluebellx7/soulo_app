@@ -9,15 +9,31 @@ struct WebPageEdgeColor: Equatable, Sendable {
     var luminance: Double { red * 0.2126 + green * 0.7152 + blue * 0.0722 }
 }
 
+struct WebPagePinnedFooter: Equatable {
+    // Only flat opaque fills can bypass the rendered edge sample.
+    let color: WebPageEdgeColor?
+    let height: CGFloat
+
+    init(rgb: [Double], height: CGFloat) {
+        self.height = height
+        guard rgb.count == 3, rgb.allSatisfy({ (0...255).contains($0) }) else {
+            color = nil
+            return
+        }
+        color = WebPageEdgeColor(red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255)
+    }
+}
+
 struct WebPageEdgePalette: Equatable, Sendable {
     let top: [WebPageEdgeColor]
     let bottom: [WebPageEdgeColor]
+    var hasPinnedHeader = false
     var topScheme: ColorScheme { top.map(\.luminance).reduce(0, +) / Double(max(1, top.count)) < 0.5 ? .dark : .light }
     var bottomScheme: ColorScheme { bottom.map(\.luminance).reduce(0, +) / Double(max(1, bottom.count)) < 0.5 ? .dark : .light }
 
     func forDisplay(gradients: Bool) -> Self {
         guard !gradients else { return self }
-        return Self(top: [Self.dominant(top)], bottom: [Self.dominant(bottom)])
+        return Self(top: [Self.dominant(top)], bottom: [Self.dominant(bottom)], hasPinnedHeader: hasPinnedHeader)
     }
 
     static func dominant(_ colors: [WebPageEdgeColor]) -> WebPageEdgeColor {
@@ -65,6 +81,80 @@ struct WebPageEdgePalette: Equatable, Sendable {
     }
 }
 
+/// Only the glass observes scroll progress. Scrolling must not invalidate the
+/// tab manager or rebuild the WebKit configuration on every frame.
+@MainActor
+final class WebPageTopGlass: ObservableObject {
+    static let transitionDistance: CGFloat = 56
+    @Published private(set) var progress: CGFloat = 0
+    private var pendingProgress: CGFloat?
+
+    func update(distance: CGFloat, afterLayout: Bool = false) {
+        let t = min(1, max(0, distance / Self.transitionDistance))
+        let next = t * t * (3 - 2 * t)
+        guard afterLayout else {
+            // A gesture or a new document supersedes any pending layout.
+            pendingProgress = nil
+            if progress != next { progress = next }
+            return
+        }
+        // WebKit can report several offsets synchronously inside updateUIView.
+        // Publish only the final value, after SwiftUI has finished laying out.
+        if pendingProgress != nil {
+            pendingProgress = next
+            return
+        }
+        guard progress != next else { return }
+        pendingProgress = next
+        Task { @MainActor [weak self] in
+            guard let self, let value = self.pendingProgress else { return }
+            self.pendingProgress = nil
+            if self.progress != value { self.progress = value }
+        }
+    }
+}
+
+struct WebPageTopBackground: View {
+    @ObservedObject var glass: WebPageTopGlass
+    let palette: WebPageEdgePalette?
+    let height: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    static let fadeHeight: CGFloat = 18
+
+    var body: some View {
+        let colors = palette?.top ?? []
+        let opaque = reduceTransparency || palette?.hasPinnedHeader == true
+        let progress = opaque ? 0 : glass.progress
+        let fade = progress > 0 ? Self.fadeHeight : 0
+        let edge = height / max(1, height + fade)
+        ZStack(alignment: .top) {
+            LinearGradient(colors: colors.isEmpty ? [Color(uiColor: .systemBackground)] : colors.map(\.color),
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(height: height)
+                .opacity(1 - progress)
+            if #available(iOS 26.0, *), progress > 0 {
+                Color.clear
+                    .glassEffect(.regular, in: .rect)
+                    // Keep the glass rim outside the clipped browser bar.
+                    .padding(.vertical, -16)
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .black.opacity(0.9), location: 0),
+                            .init(color: .black.opacity(0.86), location: 0.55 * edge),
+                            .init(color: .black.opacity(0.7), location: edge),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                    .opacity(progress)
+            }
+        }
+        .frame(height: height + fade)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct WebPageEdgeBackground: View {
     @ObservedObject var model: WebViewModel
     @AppStorage(AppConstants.StorageKeys.pageBackgroundGradient) private var pageBackgroundGradient = false
@@ -89,19 +179,35 @@ struct WebPageEdgeBackground: View {
     }
 }
 
+/// WebKit can drop a reply when a content process exits. Release the caller
+/// exactly once, even if the original callback arrives after the deadline.
+@MainActor
+final class WebKitReply<Value> {
+    private var completion: ((Value?) -> Void)?
+    private var deadline: Task<Void, Never>?
+
+    init(timeout: Duration = .seconds(2), completion: @escaping (Value?) -> Void) {
+        self.completion = completion
+        deadline = Task { @MainActor in
+            do { try await Task.sleep(for: timeout) } catch { return }
+            self.finish(nil)
+        }
+    }
+
+    func finish(_ value: Value?) {
+        guard let completion else { return }
+        self.completion = nil
+        deadline?.cancel()
+        deadline = nil
+        completion(value)
+    }
+}
+
 /// Captures only two narrow strips of the actual rendered page, so CSS images,
 /// gradients, transparency, frames and forced-dark rendering all count.
 @MainActor
 final class WebPageEdgeSampler {
-    private final class SnapshotReply {
-        var continuation: CheckedContinuation<UIImage?, Never>?
-        var timeout: Task<Void, Never>?
-        func finish(_ image: UIImage?) {
-            guard let continuation else { return }
-            self.continuation = nil; timeout?.cancel(); timeout = nil
-            continuation.resume(returning: image)
-        }
-    }
+    var overlayBottomInset: CGFloat = 0
     private var pending: Task<Void, Never>?
     private var generation = UUID()
     private var lastCapture = Date.distantPast
@@ -128,16 +234,33 @@ final class WebPageEdgeSampler {
             let scroll = web.scrollView
             let isAtPageStart = scroll.contentOffset.y + scroll.adjustedContentInset.top <= 1
             let position = scroll.contentOffset
-            guard let palette = await self.capture(web),
+            let footerInset = model.pinnedFooter == nil ? 0 : self.overlayBottomInset
+            guard let palette = await self.capture(web, footerInset: footerInset),
                   self.generation == token, web.url == url, !Task.isCancelled else { return }
-            if isAtPageStart && scroll.contentOffset == position && !scroll.isDragging {
+            guard scroll.contentOffset == position, !scroll.isDragging else { return }
+            if isAtPageStart, model.pageStartColor == nil {
                 model.setPageStartColor(WebPageEdgePalette.dominant(palette.top))
             }
             if model.pageEdgePalette != palette { model.pageEdgePalette = palette }
         }
     }
 
-    func capture(_ web: WKWebView) async -> WebPageEdgePalette? {
+    // Sample the pinned bar itself, even when WebKit draws the document behind
+    // the browser controls. Keep color and opacity in the same snapshot.
+    private func pinnedHeaderOffset(in web: WKWebView) async throws -> CGFloat? {
+        guard #available(iOS 26.0, *) else { return nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            let reply = WebKitReply<Result<Any, Error>> { result in
+                guard let result else { continuation.resume(throwing: URLError(.timedOut)); return }
+                let value = try? result.get() as? NSNumber
+                continuation.resume(returning: value.map { CGFloat(truncating: $0) })
+            }
+            web.evaluateCompatibleJavaScript("globalThis.__souloTopControls?.pinnedHeaderOffset()",
+                in: nil, in: WebPageEdgeRuntime.world) { reply.finish($0) }
+        }
+    }
+
+    func capture(_ web: WKWebView, footerInset: CGFloat = 0) async -> WebPageEdgePalette? {
         let bounds = web.bounds
         let scroll = web.scrollView
         let inset = scroll.adjustedContentInset
@@ -148,8 +271,12 @@ final class WebPageEdgeSampler {
             bottomInset = max(bottomInset, web.obscuredContentInsets.bottom)
             topInset = max(topInset, web.obscuredContentInsets.top)
         }
-        let top = max(0, topInset, -scroll.contentOffset.y)
-        let bottom = bounds.height - max(0, bottomInset)
+        let pinnedOffset: CGFloat?
+        do { pinnedOffset = try await pinnedHeaderOffset(in: web) }
+        catch { return nil }
+        guard !Task.isCancelled else { return nil }
+        let top = max(0, topInset, -scroll.contentOffset.y) + (pinnedOffset ?? 0)
+        let bottom = bounds.height - max(0, bottomInset, footerInset)
         guard bounds.width > 1, bottom - top > 24 else { return nil }
         let base = (web.underPageBackgroundColor ?? web.backgroundColor ?? .systemBackground)
             .resolvedColor(with: web.traitCollection)
@@ -158,7 +285,7 @@ final class WebPageEdgeSampler {
         let bottomRect = CGRect(x: 0, y: bottom - height, width: bounds.width, height: height)
         guard let topColors = await Self.captureStrip(topRect, in: web, base: base), !Task.isCancelled,
               let bottomColors = await Self.captureStrip(bottomRect, in: web, base: base) else { return nil }
-        return WebPageEdgePalette(top: topColors, bottom: bottomColors)
+        return WebPageEdgePalette(top: topColors, bottom: bottomColors, hasPinnedHeader: pinnedOffset != nil)
     }
 
     static func captureStrip(_ rect: CGRect, in web: WKWebView, base: UIColor) async -> [WebPageEdgeColor]? {
@@ -166,11 +293,7 @@ final class WebPageEdgeSampler {
         config.rect = rect
         config.snapshotWidth = 144
         let image: UIImage? = await withCheckedContinuation { continuation in
-            let reply = SnapshotReply(); reply.continuation = continuation
-            reply.timeout = Task { @MainActor in
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                reply.finish(nil)
-            }
+            let reply = WebKitReply<UIImage> { continuation.resume(returning: $0) }
             web.takeSnapshot(with: config) { image, _ in reply.finish(image) }
         }
         guard let image, !Task.isCancelled else { return nil }
@@ -208,8 +331,8 @@ final class WebPageStartBackdrop {
     }
 }
 
-/// Fills the added scroll range and shares its color with the surface behind
-/// the browser toolbar when the bottom of the document is in view.
+/// Extends the document's last color behind the toolbar, including when
+/// the web view ends immediately above it.
 @MainActor
 final class WebPageEndBackdrop {
     private struct Geometry: Equatable {
@@ -246,21 +369,20 @@ final class WebPageEndBackdrop {
         sampledColor = nil
     }
 
-    func update(in web: WKWebView, spacing: CGFloat, canCapture: Bool) {
-        guard spacing > 0, web.isOpaque else {
+    func update(in web: WKWebView, canCapture: Bool) {
+        guard web.isOpaque else {
             hide()
             return
         }
         let scroll = web.scrollView
         let size = scroll.contentSize
         let documentEnd = size.height - scroll.contentOffset.y
-        // Color the exposed scroll range whenever the end is in the viewport.
+        // Allow one point of rounding when the web view ends at the toolbar.
         let visibleBottom = scroll.bounds.height
-        guard documentEnd < visibleBottom else {
+        guard documentEnd <= visibleBottom + 1 else {
             if view.superview != nil { view.removeFromSuperview() }
-            // Keep the sampled backdrop on a short reverse scroll after the
-            // extra scroll range leaves the viewport.
-            if visibleColor != nil, documentEnd - visibleBottom > 2 * spacing {
+            // Retain the color on a short reverse scroll without adding scroll range.
+            if visibleColor != nil, documentEnd - visibleBottom > 96 {
                 // The next visit can pick up a changed footer even when the
                 // site repaints it without changing document size.
                 sampledGeometry = nil
@@ -269,7 +391,7 @@ final class WebPageEndBackdrop {
             return
         }
         let frame = CGRect(x: 0, y: size.height, width: max(size.width, scroll.bounds.width),
-                           height: max(spacing, scroll.contentInset.bottom))
+                           height: max(1, scroll.contentInset.bottom))
         let base = web.underPageBackgroundColor ?? .systemBackground
         let color = sampledColor ?? base
         if view.frame != frame { view.frame = frame }
@@ -294,7 +416,7 @@ final class WebPageEndBackdrop {
                     self.pending = nil
                     if self.sampledGeometry != geometry, let web, web.url == url,
                        self.view.superview === web.scrollView {
-                        self.update(in: web, spacing: spacing, canCapture: canCapture)
+                        self.update(in: web, canCapture: canCapture)
                     }
                 }
             }
@@ -379,12 +501,23 @@ enum WebPageEdgeRuntime {
         (()=>{
           if(window!==top)return;
           let enabled=false,timer=null,observer=null;
-          const notify=()=>{if(!enabled||timer||document.hidden)return;timer=setTimeout(()=>{timer=null;try{webkit.messageHandlers.souloPageEdges.postMessage({changed:true});}catch(_){}},250);};
+          const canNotify=()=>enabled&&timer===null&&!document.hidden;
+          const notify=()=>{if(!canNotify())return;timer=setTimeout(()=>{timer=null;try{webkit.messageHandlers.souloPageEdges.postMessage({changed:true});}catch(_){}},250);};
           function setEnabled(value){
             enabled=!!value;observer?.disconnect();observer=null;
             if(!enabled){clearTimeout(timer);timer=null;return;}
             observer=new MutationObserver(records=>{
-              if(records.some(r=>{if(r.target===document.documentElement||r.target===document.body||r.target.nodeName==='HEAD'||r.target.parentElement?.nodeName==='STYLE')return true;const box=r.target.getBoundingClientRect?.();return box&&box.width>innerWidth*.5&&(box.top<20||box.bottom>innerHeight-20);}))notify();
+              // The pending sample already covers the latest DOM. Reading layout
+              // here can otherwise force a reflow on every animation frame.
+              if(!canNotify())return;
+              const checked=new Set();
+              for(const {target} of records){
+                if(checked.has(target))continue;
+                checked.add(target);
+                if(target===document.documentElement||target===document.body||target.nodeName==='HEAD'||target.parentElement?.nodeName==='STYLE')return notify();
+                const box=target.getBoundingClientRect?.();
+                if(box&&box.width>innerWidth*.5&&(box.top<20||box.bottom>innerHeight-20))return notify();
+              }
             });
             if(document.documentElement)observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});
             notify();
@@ -403,6 +536,41 @@ enum WebPageEdgeRuntime {
 enum WebPageFixedControlsRuntime {
     static let controlOffsetsScript = #"""
       const moved = new Map();
+      let footer = null, footerObserver = null, reportedColor = null, reportedHeight = 0;
+
+      function footerFill(style) {
+        return style.backgroundImage === 'none' && Number(style.opacity) === 1 ? style.backgroundColor : '';
+      }
+
+      // Keep watching a collapsed bar for the class change that reveals it.
+      // A single observer avoids polling the page during scrolling.
+      function reportFooter(node, color, height = 0) {
+        const watched = node || (inset && footer?.isConnected ? footer : null);
+        if (watched !== footer) {
+          footerObserver?.disconnect();
+          footer = watched;
+          if (footer) {
+            footerObserver ??= new MutationObserver(schedule);
+            footerObserver.observe(footer, {attributes:true, attributeFilter:['class','style','hidden']});
+            if (footer.parentElement) footerObserver.observe(footer.parentElement, {childList:true});
+          }
+        }
+        if (color === reportedColor && height === reportedHeight) return;
+        reportedColor = color;
+        reportedHeight = height;
+        const channels = color?.match(/^rgba?\(([^)]+)\)$/)?.[1].split(',').map(Number);
+        // rgba() contains the unblended paint, not the color visible over text.
+        const rgb = channels && (channels.length === 3 || channels[3] === 1) ? channels.slice(0, 3) : [];
+        window.webkit?.messageHandlers?.souloPageEdges?.postMessage({url:location.href, pinnedFooter:!!node, rgb, height});
+      }
+
+      // An authored slide is already intentional on its first few pixels.
+      // Correcting it mid-transition pins the bar back above the address bar.
+      function slidingDown(style, saved) {
+        if (parseFloat(style.bottom) < -1) return true;
+        if (saved?.property !== 'translate' && parseFloat(style.translate?.split(' ')[1]) > 0) return true;
+        return style.transform.startsWith('matrix') && new DOMMatrixReadOnly(style.transform).m42 > 1;
+      }
 
       function savedOffset(element) {
         const saved = moved.get(element);
@@ -433,6 +601,7 @@ enum WebPageFixedControlsRuntime {
       }
 
       function resetOffsets() {
+        reportFooter(null, null);
         for (const [element, saved] of moved) restore(element, saved);
         moved.clear();
       }
@@ -526,8 +695,9 @@ enum WebPageFixedControlsRuntime {
         }
       }
 
-      function setClearance(value, width, maximum) {
+      function setClearance(value, width, maximum, leading = 0) {
         if (nativeWidth !== width) reset();
+        globalThis.__souloViewportShell?.setLeading(leading);
         offset = value;
         nativeWidth = width;
         limit = maximum;
@@ -537,7 +707,24 @@ enum WebPageFixedControlsRuntime {
       for (const event of ['load', 'pageshow', 'visibilitychange', 'fullscreenchange', 'scrollend']) {
         addEventListener(event, () => { if (offset) update(true); }, {passive:true});
       }
-      globalThis.__souloTopControls = {setClearance};
+      // Only the visible top bar matters. Ignore floating buttons, bottom
+      // toolbars, fullscreen layers and sticky elements still below the top.
+      function pinnedHeaderOffset() {
+        if (!viewport.width || document.fullscreenElement) return null;
+        const y = viewport.offsetTop + (nativeWidth ? offset * viewport.width / nativeWidth : 0);
+        const x = viewport.offsetLeft + viewport.width / 2;
+        for (let node = document.elementFromPoint(x, y + 2); node && node !== document.body; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (style.position !== 'fixed' && style.position !== 'sticky') continue;
+          const rect = node.getBoundingClientRect();
+          if (style.top === 'auto' || style.visibility !== 'visible' || Number(style.opacity) === 0 ||
+              Math.abs(rect.top - y) > 2 || rect.width < viewport.width * 0.5 ||
+              rect.height < 12 || rect.height > viewport.height * 0.28) continue;
+          return offset;
+        }
+        return null;
+      }
+      globalThis.__souloTopControls = {setClearance, pinnedHeaderOffset};
     })();
     """#
 
@@ -577,6 +764,7 @@ enum WebPageFixedControlsRuntime {
 
         // Read every candidate before writing styles to avoid extra layouts.
         const updates = [];
+        let bar = null, color = null, barHeight = 0;
         for (const element of candidates) {
           const saved = savedOffset(element);
           if (!element.isConnected) {
@@ -588,17 +776,23 @@ enum WebPageFixedControlsRuntime {
           const rect = element.getBoundingClientRect();
           const cssBottom = parseFloat(style.bottom);
           const shift = Math.max(0, Math.ceil(rect.bottom + (saved?.shift || 0) - limit));
-          const anchored = style.position === 'fixed' && Number.isFinite(cssBottom) &&
+          const anchored = style.position === 'fixed' && Number.isFinite(cssBottom) && !slidingDown(style, saved) &&
             style.visibility === 'visible' && rect.height >= 8 && rect.height < height * 0.42 &&
             rect.right > center - halfWidth && rect.left < center + halfWidth &&
             rect.top < bottom && shift > 0 && shift <= clearance + 12;
           if (!anchored && saved) {
             updates.push(() => { restore(element, saved); moved.delete(element); });
           } else if (anchored) {
+            if (!bar && rect.width >= width * 0.5 && Number(style.opacity) > 0) {
+              bar = element;
+              color = footerFill(style);
+              barHeight = Math.ceil(rect.height / scale);
+            }
             updates.push(() => setBottomOffset(element, cssBottom, shift, saved));
           }
         }
         updates.forEach(update => update());
+        reportFooter(bar, color, barHeight);
       }
 
       function schedule() {
@@ -636,6 +830,7 @@ enum WebPageFixedControlsRuntime {
 enum WebPageViewportShellRuntime {
     static let handler = "souloViewportShell"
     // Regression pages for fixed bottom controls and viewport-sized video players:
+    // https://cg.163.com/#/cloudapp (event-driven nav without href attributes)
     // https://mc.baidu.com/s?word=describe
     // https://aquamanga.io/manga/nano-machine/chapter-332/
     // https://www.douyin.com/video/7670376559123115750
@@ -647,8 +842,10 @@ enum WebPageViewportShellRuntime {
       const seekSelector = 'input[type=range],[role=slider]:not([aria-orientation=vertical])';
       const selector = 'button,input,select,textarea,a[href],[role=button],[role=slider],[onclick]';
       const groupSelector = 'nav,footer,dialog,[role=navigation],[role=toolbar],[role=tablist],[role=menu]';
+      const panelSelector = groupSelector + ',div,aside,section';
       const mediaFrameURLs = new Set();
-      let inset = 0, width = 0, height = 0, centered = false, overlay = false;
+      let inset = 0, width = 0, height = 0, leading = 0, centered = false, overlay = false;
+      let nativeTop = null;
       let timer = null, settling = false, observer = null, observerTimeout = null, observedDocument = false;
       let controlGroups = null;
 
@@ -690,11 +887,13 @@ enum WebPageViewportShellRuntime {
         const viewport = window.visualViewport;
         if (!viewport || viewport.width <= 0 || Math.abs(viewport.scale - 1) > 0.1) return;
         const scale = viewport.width / width;
-        if (viewport.height < (height - inset) * scale * 0.7) return;
+        const native = nativeTop !== null;
+        if (viewport.height < (height - (nativeTop ?? 0) - inset) * scale * 0.7) return;
         const bottom = viewport.offsetTop + height * scale;
-        // Until the leading spacer has scrolled away, the visual viewport
-        // ends above the layout viewport. A native video inset already accounts for it.
-        const visibleBottom = overlay ? Math.min(bottom, viewport.offsetTop + viewport.height) : bottom;
+        // Native viewports already exclude both bars. Only the overlay path
+        // needs to account for a changing leading scroll range.
+        const visibleBottom = native ? bottom - nativeTop * scale : overlay
+          ? Math.min(bottom - leading * scale, viewport.offsetTop + viewport.height) : bottom;
         const clearBottom = visibleBottom - inset * scale;
         const maximumHeight = viewport.height * 0.6;
         const center = viewport.offsetLeft + viewport.width / 2;
@@ -709,9 +908,9 @@ enum WebPageViewportShellRuntime {
         const measurements = new Map();
         function measure(element) {
           if (!measurements.has(element)) {
-            let style;
+            let style, rect;
             measurements.set(element, {
-              rect: element.getBoundingClientRect(),
+              get rect() { return rect ??= element.getBoundingClientRect(); },
               get style() { return style ??= getComputedStyle(element); }
             });
           }
@@ -719,8 +918,21 @@ enum WebPageViewportShellRuntime {
         }
         const intersectsToolbar = rect => rect.width >= 1 && rect.height >= 1 &&
           rect.top < bottom && rect.bottom > clearBottom + 2 && rect.right > left && rect.left < right;
+        // A floating prompt just above a docked navigation bar can end up
+        // covering its buttons when the bar is lifted (e.g. m.jd.com).
+        const nearToolbar = rect => intersectsToolbar(rect) || ((overlay || native) &&
+          rect.top < visibleBottom && rect.bottom > clearBottom - (native ? 112 : 64) * scale &&
+          rect.right > left && rect.left < right);
         const largePlayer = rect => rect.width >= viewport.width * 0.5 && rect.height >= viewport.height * 0.5 &&
           rect.top <= viewport.offsetTop + viewport.height * 0.35 && intersectsToolbar(rect);
+
+        function absolutePlayer(rect) {
+          if (!largePlayer(rect)) return false;
+          // As in the video bridge, an absolute row in a long feed scrolls
+          // with the document. Don't lift its play button or seek bar.
+          const root = document.scrollingElement;
+          return !root || root.scrollHeight <= Math.max(root.clientHeight, rect.height) + 32;
+        }
 
         function dockedAncestor(element) {
           let panel = null;
@@ -729,7 +941,7 @@ enum WebPageViewportShellRuntime {
             const {style, rect} = measure(box);
             if (style.visibility !== 'visible' || Number(style.opacity) === 0) return null;
             if (style.position === 'fixed' || (style.position === 'sticky' && style.bottom !== 'auto') ||
-                (style.position === 'absolute' && largePlayer(rect))) {
+                (style.position === 'absolute' && absolutePlayer(rect))) {
               return {box, panel: rect.height <= maximumHeight ? box : panel};
             }
             if (style.position === 'absolute' && style.bottom !== 'auto' && rect.height <= maximumHeight) panel = box;
@@ -747,7 +959,7 @@ enum WebPageViewportShellRuntime {
         function protectBottomBar(element) {
           if (containers.has(element)) return;
           const {rect} = measure(element);
-          if (!intersectsToolbar(rect) || rect.height < 12 * scale || rect.height > maximumHeight ||
+          if (!nearToolbar(rect) || rect.height < 12 * scale || rect.height > maximumHeight ||
               rect.width < Math.min(120 * scale, viewport.width * 0.35)) return;
           const {style} = measure(element);
           const anchored = style.position === 'fixed' || (style.position === 'sticky' && style.bottom !== 'auto');
@@ -766,16 +978,20 @@ enum WebPageViewportShellRuntime {
         // WebKit can exclude the obscured strip from hit testing. Cache a
         // bounded set of control groups so a bar entirely in that strip
         // can still be moved. Ordinary scroll events never rebuild the list.
-        if (!controlGroups) {
+        // WebKit exposes a native bar at the visible edge. Its color can
+        // be read there without enumerating every navigation node.
+        if (!native && !controlGroups) {
           const groups = document.querySelectorAll(groupSelector);
           controlGroups = [];
           const tail = Math.max(16, groups.length - 16);
           for (let i = 0; i < groups.length; i = i === 15 ? tail : i + 1) {
-            if (groups[i].querySelector(selector)) controlGroups.push(groups[i]);
+            controlGroups.push(groups[i]);
           }
         }
-        for (const group of controlGroups) {
-          if (group.isConnected) protectControl(group);
+        for (const group of controlGroups ?? []) {
+          if (!group.isConnected) continue;
+          protectBottomBar(group);
+          if (!containers.has(group) && intersectsToolbar(measure(group).rect) && group.querySelector(selector)) protectControl(group);
         }
 
         // App banners are often appended at the end of the document as plain
@@ -783,16 +999,30 @@ enum WebPageViewportShellRuntime {
         // cannot hit-test that strip. Check positioning before moving anything.
         let candidate = document.body?.lastElementChild;
         for (let count = 0; candidate && count < 48; count++, candidate = previousPageElement(candidate)) {
-          if (candidate.matches('div,aside,section')) protectBottomBar(candidate);
+          // On the native path only out-of-flow controls can still lie
+          // beyond the hit-testable edge. Skip layout reads for list rows.
+          if (native) {
+            if (!candidate.matches(selector) && !candidate.matches(panelSelector)) continue;
+            const position = measure(candidate).style.position;
+            if (position !== 'absolute' && position !== 'fixed') continue;
+          }
+          if (candidate.matches(panelSelector)) protectBottomBar(candidate);
+          // A viewport-sized fixed overlay can keep its absolute button
+          // entirely below the visual viewport until the first scroll.
+          if (candidate.matches(selector)) protectControl(candidate);
         }
 
         // Inspect only the pixels occupied by the toolbar. The number of
         // hit tests stays constant even on long pages with thousands of links.
         const hits = new Set();
-        for (const fraction of [0.04, 0.2, 0.36, 0.5, 0.64, 0.8, 0.96]) {
+        const rows = native ? [clearBottom - 3 * scale, clearBottom - 28 * scale, clearBottom - 86 * scale]
+          : [clearBottom - 3, clearBottom + (bottom - clearBottom) * 0.25,
+             clearBottom + (bottom - clearBottom) * 0.65, bottom - 2];
+        if (overlay) rows.push(clearBottom - 28 * scale);
+        const columns = native ? [0.12, 0.5, 0.88] : [0.04, 0.2, 0.36, 0.5, 0.64, 0.8, 0.96];
+        for (const fraction of columns) {
           const x = left + (right - left) * fraction;
-          for (const y of [clearBottom - 3, clearBottom + (bottom - clearBottom) * 0.25,
-                           clearBottom + (bottom - clearBottom) * 0.65, bottom - 2]) {
+          for (const y of rows) {
             for (const hit of document.elementsFromPoint(x, y).slice(0, 5)) hits.add(hit);
           }
         }
@@ -802,10 +1032,10 @@ enum WebPageViewportShellRuntime {
           const control = hit.closest(selector);
           if (control) protectControl(control);
           const {rect, style} = measure(hit);
-          if (intersectsToolbar(rect) && rect.height <= maximumHeight &&
+          if (nearToolbar(rect) && rect.height <= maximumHeight &&
               (style.position === 'fixed' || style.position === 'sticky') && !containers.has(hit)) {
             // A hit can land on a banner or between buttons on a toolbar.
-            if (hit.matches('div,aside,section')) protectBottomBar(hit);
+            if (hit.matches(panelSelector)) protectBottomBar(hit);
             if (!containers.has(hit) && hit.querySelector(selector)) protectControl(hit);
           }
           const media = hit.matches('video,iframe') ? hit : hit.shadowRoot?.querySelector('video,iframe') ||
@@ -847,7 +1077,8 @@ enum WebPageViewportShellRuntime {
           const {style, rect} = measure(frame);
           const previous = saved?.shift || 0;
           const height = parseFloat(style.height) + previous;
-          const shift = Math.ceil(rect.bottom + previous - clearBottom + 4);
+          const excess = rect.bottom + previous - clearBottom;
+          const shift = native && excess <= 2 ? 0 : Math.ceil(excess + 4);
           // Resize the embedded document, leaving the parent page's scroll
           // viewport intact even when a viewport-sized video ad appears.
           if (frame.isConnected && style.visibility === 'visible' && Number(style.opacity) > 0 &&
@@ -859,16 +1090,48 @@ enum WebPageViewportShellRuntime {
             updates.push(() => { restore(frame, saved); moved.delete(frame); });
           }
         }
+        let bar = null;
+        const panels = [];
         for (const element of containers) {
           if (embeddedPlayers.has(element)) continue;
           const saved = savedOffset(element);
           const {style, rect} = measure(element);
-          const shift = Math.ceil(rect.bottom + (saved?.shift || 0) - clearBottom + 4);
-          if (element.isConnected && style.visibility === 'visible' && Number(style.opacity) > 0 &&
+          const edge = rect.bottom + (saved?.shift || 0);
+          // A site can deliberately slide its own bottom bar out of view.
+          // Leave that animation alone, including when a previous correction
+          // has to be undone.
+          const hiddenBelow = edge > clearBottom + 2 && slidingDown(style, saved);
+          // An aligned native bar needs color sampling only. Reserve CSS
+          // writes for controls which still cross the visible boundary.
+          const shift = native && edge <= clearBottom + 2 ? 0 : Math.ceil(edge - clearBottom + 4);
+          if (!hiddenBelow && element.isConnected && style.visibility === 'visible' && Number(style.opacity) > 0 &&
               (style.position === 'fixed' || style.position === 'sticky' ||
                 (style.position === 'absolute' && dockedAncestor(element)?.panel === element)) &&
               rect.height > 0 && rect.height <= maximumHeight &&
-              rect.top < bottom && shift > 0 && shift <= (bottom - clearBottom) + 12) {
+              rect.top < bottom && shift <= (bottom - clearBottom) + 12) {
+            const panel = {element, saved, style, rect, edge, shift};
+            panels.push(panel);
+            const docked = native ? edge >= clearBottom - 12 * scale : overlay && shift > 0;
+            if (docked && rect.width >= viewport.width * 0.5 && rect.height >= 12 * scale &&
+                (!bar || edge > bar.edge)) {
+              bar = panel;
+            }
+          } else if (saved) {
+            updates.push(() => { restore(element, saved); moved.delete(element); });
+          }
+        }
+        let occupied = bar?.rect.height ?? 0;
+        const color = bar ? footerFill(bar.style) : null;
+        for (const panel of panels) {
+          const {element, saved, style, rect, edge} = panel;
+          let shift = panel.shift;
+          if (bar && panel !== bar && style.position === 'fixed' &&
+              edge <= bar.edge - bar.rect.height + 1 && edge > bar.edge - bar.rect.height - (native ? Math.max(bar.shift, 32 * scale) : bar.shift) &&
+              rect.right > bar.rect.left && rect.left < bar.rect.right && !bar.element.contains(element)) {
+            shift = bar.shift;
+            occupied = Math.max(occupied, bar.edge - edge + rect.height);
+          }
+          if (shift > 0) {
             // Translate the whole control group without touching its authored
             // transform or relying on CSS bottom to win against top/height.
             if (saved?.property === 'translate' || (!saved && style.translate === 'none')) {
@@ -886,6 +1149,7 @@ enum WebPageViewportShellRuntime {
           }
         }
         for (const update of updates) update();
+        reportFooter(bar?.element ?? null, color, Math.ceil(occupied / scale));
         // Reserve a shorter viewport only for a player which still overlaps.
         for (const control of playerControls) {
           const rect = updates.length ? control.getBoundingClientRect() : measure(control).rect;
@@ -910,12 +1174,15 @@ enum WebPageViewportShellRuntime {
         timer = setTimeout(probe, 110);
       }
 
-      function setViewport(nextInset, nextWidth, nextHeight, centeredToolbar = false, overlayToolbar = false) {
+      function setViewport(nextInset, nextWidth, nextHeight, centeredToolbar = false, overlayToolbar = false, nextLeading = leading, topInset = null) {
         inset = nextWidth > 0 && nextHeight > nextInset ? nextInset : 0;
         width = nextWidth;
         height = nextHeight;
         centered = centeredToolbar;
         overlay = overlayToolbar;
+        leading = nextLeading;
+        nativeTop = topInset;
+        if (nativeTop !== null) controlGroups = null;
         if (!inset) {
           clearTimeout(timer);
           timer = null;
@@ -947,7 +1214,14 @@ enum WebPageViewportShellRuntime {
       addEventListener('resize', scheduleAfterScroll, { passive: true });
       document.addEventListener('scrollend', scheduleAfterScroll, { capture: true, passive: true });
       visualViewport?.addEventListener('resize', scheduleAfterScroll, { passive: true });
-      globalThis.__souloViewportShell = { setViewport, noteMediaFrame };
+      // Reuse the top controls' native offset. WebKit may report a full-height
+      // visual viewport while viewport-fit=cover is still below the leading inset.
+      function setLeading(value) {
+        if (leading === value) return;
+        leading = value;
+        if (overlay) scheduleAfterScroll();
+      }
+      globalThis.__souloViewportShell = { setViewport, setLeading, noteMediaFrame };
     })();
     """#
 }

@@ -89,6 +89,8 @@
 "expand_player" = "הרחב את הנגן";
 "media_mini_enlarge" = "הגדלת חלון הווידאו";
 "media_mini_shrink" = "הקטנת חלון הווידאו";
+"video_play_in_window" = "ניגון בחלון קטן";
+"video_mini_label" = "מיני";
 "play" = "שחק";
 "pause" = "השהה";
 "close" = "סגור";
@@ -236,6 +238,7 @@
 "favorites_import" = "ייבוא";
 "favorites_export" = "ייצוא";
 "favorites_manage" = "נהל סימניות";
+"favorites_open_all" = "פתיחת הכול";
 "favorites_rename" = "שנה שם";
 "favorites_move" = "העבר לתיקיה";
 "favorites_folder_name" = "שם התיקיה";
@@ -299,6 +302,7 @@
 "import_photos" = "ייבוא תמונות";
 "open_as_text" = "פתח כטקסט";
 "media_snapshot" = "לכידת מסגרת";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "וידאו מראה";
 "chinese_display" = "טקסט סיני";
 "original_text" = "מקורי";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "תצוגה מקדימה של משוב";
 
+"media_check_source" = "מקור הסרטון נבדק";
+"media_stage_timeout" = "הזמן ייגמר בעוד %@";
 "media_start_timeout" = "הניגון לא התחיל. בדקו את הרשת.";
 "media_load_complete" = "הטעינה הושלמה";
 "media_playback_stalled" = "הניגון נתקע.";
@@ -665,3 +671,26 @@
 "music_next_track" = "הרצועה הבאה";
 "video_skip_hls_ads" = "סינון הפסקות פרסומות ב‑M3U8";
 "video_skip_hls_ads_desc" = "דילוג על הפסקות פרסומות שזוהו בנגן Soulo.";
+
+"media_ai_captions" = "כתוביות AI";
+"media_caption_start" = "יצירת כתוביות";
+"media_caption_unavailable" = "זיהוי דיבור מקומי אינו זמין.";
+"media_caption_hint" = "זיהוי הדיבור והתרגום מתבצעים במכשיר. ייתכן שיידרשו חבילות שפה בשימוש הראשון.";
+"media_caption_translation_failed" = "התרגום נכשל. מוצגות הכתוביות המקוריות.";
+"media_caption_no_audio" = "ליצירת כתוביות נדרשת רצועת שמע שניתן לקרוא.";
+"media_caption_pack" = "מודל דיבור";
+"media_caption_download" = "הורדה ויצירת כתוביות";
+"media_caption_recognizing" = "זיהוי דיבור…";
+"media_caption_prepare_translation" = "הכנת התרגום…";
+"media_caption_eta" = "נותרו כ־%@";
+"media_caption_first_eta" = "כתובית ראשונה בעוד כ־%@";
+"media_caption_elapsed" = "זמן המתנה %@";
+"media_caption_next" = "הכתובית הבאה ב־%@";
+
+// M3U playlists
+"playlist_export" = "ייצוא M3U";
+"playlist_links_only" = "קישורים בלבד";
+"playlist_with_titles" = "M3U מלא עם כותרות";
+"playlist_notice" = "תוקף הקישורים עלול לפוג והם עשויים להיות מוגבלים או להכיל אסימוני גישה. אין לשתף אותם בפומבי.";
+"playlist_resolve" = "דפי הפרקים ייטענו בזה אחר זה לחיפוש קישורי וידאו.";
+"playlist_skipped" = "דילוג על %d פריטים ללא קישור עצמאי להפעלה.";

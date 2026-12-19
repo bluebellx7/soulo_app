@@ -4,15 +4,29 @@ struct SearchAutocompleteView: View {
     struct Item: Identifiable, Equatable {
         let term: String
         let isHistory: Bool
-        var id: String { term.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
+        let id: String
+
+        init(term: String, isHistory: Bool) {
+            self.term = term
+            self.isHistory = isHistory
+            id = term.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        }
 
         static func results(query: String, history: [String], suggestions: [String], limit: Int) -> [Item] {
+            guard limit > 0 else { return [] }
             let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchingHistory = search.isEmpty ? history : history.filter { $0.localizedStandardContains(search) }
-            let local = matchingHistory.map { Item(term: $0, isHistory: true) }
-            let remote = search.isEmpty ? [] : suggestions.map { Item(term: $0, isHistory: false) }
             var seen = Set<String>()
-            return Array((local + remote).filter { !$0.term.isEmpty && seen.insert($0.id).inserted }.prefix(limit))
+            var items: [Item] = []
+            for (terms, isHistory) in [(history, true), (suggestions, false)] {
+                if !isHistory && search.isEmpty { break }
+                for term in terms where !term.isEmpty {
+                    if isHistory && !search.isEmpty && !term.localizedStandardContains(search) { continue }
+                    let item = Item(term: term, isHistory: isHistory)
+                    if seen.insert(item.id).inserted { items.append(item) }
+                    if items.count == limit { return items }
+                }
+            }
+            return items
         }
     }
 
@@ -23,18 +37,21 @@ struct SearchAutocompleteView: View {
     var embedded = false
     var onSelect: (String) -> Void
     var onFill: ((String) -> Void)?
+    let onDelete: (String) -> Void
+    var onClear: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(LanguageManager.shared.localizedString("recent_searches"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(iconColor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 11)
-                    .padding(.bottom, 3)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 0) {
+                    Text(LanguageManager.shared.localizedString("recent_searches"))
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 14)
+                        .accessibilityAddTraits(.isHeader)
+                    if let onClear { ClearRecentSearchesButton(action: onClear) }
+                }
+                .foregroundStyle(iconColor)
             }
             ForEach(items) { item in
                 row(item)
@@ -106,6 +123,23 @@ struct SearchAutocompleteView: View {
                 .buttonStyle(HomePressButtonStyle(enabled: darkVariant))
                 .accessibilityLabel(AppAccessibility.formatted("accessibility_fill_search", item.term))
                 .accessibilityHint(LanguageManager.shared.localizedString("accessibility_fill_search_hint"))
+                .accessibilityIdentifier("home.search.fill")
+            }
+
+            if item.isHistory {
+                Button {
+                    onDelete(item.term)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(iconColor)
+                        .frame(width: Self.rowHeight, height: Self.rowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(HomePressButtonStyle(enabled: darkVariant))
+                .accessibilityLabel(LanguageManager.shared.localizedString("delete"))
+                .accessibilityValue(item.term)
+                .accessibilityIdentifier("home.search.delete")
             }
         }
     }
@@ -160,5 +194,21 @@ struct SearchAutocompleteView: View {
 
     private var borderColor: Color {
         darkVariant ? Color.white.opacity(0.1) : Color(UIColor.separator).opacity(0.3)
+    }
+}
+
+struct ClearRecentSearchesButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "trash")
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(LanguageManager.shared.localizedString("clear_search_history"))
+        .accessibilityIdentifier("home.search.clear-history")
     }
 }

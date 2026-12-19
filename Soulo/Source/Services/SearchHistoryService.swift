@@ -168,18 +168,27 @@ struct SearchHistoryService {
         var entries: [SearchHistoryRecord] = []
     }
 
+    enum Filter {
+        case all, searches, pages
+    }
+
     /// The input is newest first. Deduplicate before matching the query so an
     /// older title or spelling cannot bring back a superseded entry.
     static func displayPage(
         in history: some Sequence<SearchHistoryRecord>,
         limit: Int,
         referenceDate: Date,
+        filter: Filter = .all,
         matching includes: (SearchHistoryRecord) -> Bool
     ) -> DisplayPage {
         var page = DisplayPage()
         var seen = Set<EntryIdentity>()
         for item in history where isVisibleInHistory(item, referenceDate: referenceDate) {
             page.hasHistory = true
+            // Pages and search terms have disjoint identities. Only the text
+            // query must wait until after deduplication.
+            if filter == .searches && item.isWebVisit { continue }
+            if filter == .pages && !item.isWebVisit { continue }
             guard seen.insert(identity(of: item)).inserted, includes(item) else { continue }
             if page.entries.count == limit {
                 page.hasMore = true
@@ -197,7 +206,7 @@ struct SearchHistoryService {
 
     static func identity(of entry: SearchHistoryRecord) -> EntryIdentity {
         if let address = entry.visitedURLString {
-            return .page(URL(string: address).flatMap(canonicalHistoryURLString(for:)) ?? address)
+            return .page(entry.canonicalVisitURL(for: address) ?? address)
         }
         return .search(entry.keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), entry.platformID)
     }
@@ -222,7 +231,9 @@ struct SearchHistoryService {
                     && name != "fbclid"
                     && name != "gclid"
             }
-            components.percentEncodedQueryItems = stableItems.isEmpty ? nil : stableItems
+            if stableItems.isEmpty || stableItems.count != queryItems.count {
+                components.percentEncodedQueryItems = stableItems.isEmpty ? nil : stableItems
+            }
         }
         return components.url?.absoluteString
     }
@@ -236,6 +247,29 @@ struct SearchHistoryService {
             try context.save()
             SpotlightIndexingService.deindexItem(id: identifier, index: index)
         } catch {}
+    }
+
+    /// Home shows terms across platforms. Visits (even ones with the same
+    /// title) belong to the library and must keep their Spotlight entries.
+    static func deleteSearches(matching keyword: String?, context: NSManagedObjectContext,
+                               index: CSSearchableIndex = .default()) throws {
+        let predicate = keyword.map {
+            NSPredicate(format: "visitedURLString == nil AND keyword ==[c] %@", $0)
+        } ?? NSPredicate(format: "visitedURLString == nil")
+        let request = SearchHistoryRecord.request(predicate: predicate)
+        request.returnsObjectsAsFaults = false
+        let entries = try context.fetch(request)
+        guard !entries.isEmpty else { return }
+        let identifiers = entries.map { "search-history-\($0.id.uuidString)" }
+        for entry in entries { context.delete(entry) }
+        do {
+            try context.save()
+        } catch {
+            // Undo only this operation, not unrelated pending library changes.
+            for entry in entries where entry.isDeleted { context.insert(entry) }
+            throw error
+        }
+        index.deleteSearchableItems(withIdentifiers: identifiers, completionHandler: nil)
     }
 
     // MARK: - Clear All
@@ -297,8 +331,7 @@ struct SearchHistoryService {
         for item in all where item.isWebVisit {
             guard item.timestamp >= cutoff,
                   let storedURL = item.visitedURLString,
-                  let url = URL(string: storedURL),
-                  let canonicalURL = canonicalHistoryURLString(for: url)
+                  let canonicalURL = item.canonicalVisitURL(for: storedURL)
             else {
                 context.delete(item)
                 changed = true
@@ -341,6 +374,7 @@ struct SearchHistoryService {
     private let notifications: NotificationCenter
     private var observer: NSObjectProtocol?
     private var cleanup: Task<Void, Never>?
+    private var backgroundTime: BackgroundTaskLease?
 
     init(container: NSPersistentContainer, defaults: UserDefaults = .standard,
          notifications: NotificationCenter = .default) {
@@ -356,7 +390,7 @@ struct SearchHistoryService {
         guard observer == nil else { return }
         observer = notifications.addObserver(forName: UIApplication.didEnterBackgroundNotification,
             object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor [weak self] in
+                MainActor.assumeIsolated {
                     guard let self, Self.shouldClear(enabled:self.defaults.bool(forKey:Self.preferenceKey),
                         state:UIApplication.shared.applicationState) else { return }
                     self.scheduleCleanup(inBackground:true)
@@ -369,16 +403,27 @@ struct SearchHistoryService {
         enabled && state == .background
     }
 
-    private func scheduleCleanup(inBackground: Bool) {
-        guard defaults.bool(forKey:Self.preferenceKey), cleanup == nil else { return }
-        let backgroundID = inBackground ? UIApplication.shared.beginBackgroundTask(withName:"Clear browsing history") { [weak self] in
-            self?.cleanup?.cancel()
-        } : .invalid
-        cleanup = Task { [weak self] in
-            defer { if backgroundID != .invalid { UIApplication.shared.endBackgroundTask(backgroundID) } }
-            guard let self else { return }
-            defer { self.cleanup = nil }
-            do { _ = try await self.clearIfEnabled() }
+    func scheduleCleanup(inBackground: Bool, using application: BackgroundTaskApplication? = nil) {
+        guard defaults.bool(forKey: Self.preferenceKey) else { return }
+        // A launch cleanup can still be writing when the app leaves the foreground.
+        if inBackground, backgroundTime == nil {
+            backgroundTime = BackgroundTaskLease.begin("Clear browsing history", using: application) { [weak self] in
+                self?.cleanup?.cancel()
+            }
+            guard backgroundTime != nil else {
+                cleanup?.cancel()
+                return
+            }
+        }
+        guard cleanup == nil else { return }
+        let cutoff = Date()
+        cleanup = Task {
+            defer {
+                backgroundTime?.end()
+                backgroundTime = nil
+                cleanup = nil
+            }
+            do { _ = try await clearIfEnabled(referenceDate: cutoff) }
             catch is CancellationError { }
             catch { BrowserStartupTrace.mark("history_exit_cleanup_failed") }
         }
@@ -389,21 +434,31 @@ struct SearchHistoryService {
     @discardableResult
     func clearIfEnabled(referenceDate: Date = Date(), index: CSSearchableIndex = .default()) async throws -> Int {
         guard defaults.bool(forKey:Self.preferenceKey) else { return 0 }
+        try Task.checkCancellation()
         let worker = container.newBackgroundContext()
         worker.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
         worker.undoManager = nil
+        // Core Data's private queue does not inherit Swift task cancellation.
+        // Do not start another write after expiration while waiting for it.
+        let cancellation = Progress(totalUnitCount: -1)
         var deleted = 0
         while defaults.bool(forKey:Self.preferenceKey) {
             try Task.checkCancellation()
-            let identifiers: [String] = try await worker.perform {
-                let request = SearchHistoryRecord.request(predicate:NSPredicate(format:"visitedURLString != nil AND timestamp <= %@",referenceDate as NSDate))
-                request.fetchLimit = 256; request.fetchBatchSize = 256
-                let rows = try worker.fetch(request)
-                let identifiers = rows.map { "search-history-" + $0.id.uuidString }
-                for row in rows { worker.delete(row) }
-                if worker.hasChanges { try worker.save() }
-                worker.reset()
-                return identifiers
+            let identifiers: [String] = try await withTaskCancellationHandler {
+                try await worker.perform {
+                    guard !cancellation.isCancelled else { throw CancellationError() }
+                    defer { worker.reset() }
+                    let request = SearchHistoryRecord.request(predicate:NSPredicate(format:"visitedURLString != nil AND timestamp <= %@",referenceDate as NSDate))
+                    request.fetchLimit = 256; request.fetchBatchSize = 256
+                    let rows = try worker.fetch(request)
+                    let identifiers = rows.map { "search-history-" + $0.id.uuidString }
+                    for row in rows { worker.delete(row) }
+                    guard !cancellation.isCancelled else { throw CancellationError() }
+                    if worker.hasChanges { try worker.save() }
+                    return identifiers
+                }
+            } onCancel: {
+                cancellation.cancel()
             }
             guard !identifiers.isEmpty else { break }
             index.deleteSearchableItems(withIdentifiers:identifiers, completionHandler:nil)

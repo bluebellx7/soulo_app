@@ -37,7 +37,6 @@ struct WebVideoHistoryList: View {
     @State private var query = ""
     @State private var expanded: [Date: Bool] = [:]
     @State private var selected: WebVideoHistoryEntry?
-    @State private var replayAction: WebVideoHistoryAction?
     @State private var showsClearConfirmation = false
     @State private var clearFailure: String?
     var recordsInline: Binding<Bool>?
@@ -63,9 +62,7 @@ struct WebVideoHistoryList: View {
             if recordsInline != nil { historyList.libraryListLayout(embedded: embeddedInLibrary, topMargin: 8) }
             else { historyList.listStyle(.plain) }
         }
-        .fullScreenCover(item: $selected, onDismiss: finishReplay) { entry in
-            WebVideoHistoryReplay(entry: entry, onDismissAction: { replayAction = $0 })
-        }
+        .modifier(WebVideoHistoryPlayer(selected: $selected, onOpen: onOpen))
         .alert(AppLocalization.string("web_video_history_clear_all"), isPresented: $showsClearConfirmation) {
             Button(AppLocalization.string("clear_all"), role: .destructive, action: clearHistory)
             Button(AppLocalization.string("cancel"), role: .cancel) {}
@@ -82,8 +79,13 @@ struct WebVideoHistoryList: View {
         }
     }
 
-    private var searchRow: some View {
+    private func searchRow(_ sections: [(date: Date, entries: [WebVideoHistoryEntry])]) -> some View {
         LibrarySearchControls(search: $query, identifier: "media.history.search") {
+            WebVideoPlaylistButton {
+                WebVideoPlaylist(history: sections.flatMap(\.entries))
+            }
+            .foregroundStyle(.secondary)
+            .disabled(sections.isEmpty)
             Button {
                 showsClearConfirmation = true
             } label: {
@@ -116,7 +118,7 @@ struct WebVideoHistoryList: View {
         return List {
             if let recordsInline {
                 Section {
-                    searchRow
+                    searchRow(sections)
                     Toggle(AppLocalization.string("web_video_history_record_inline"), isOn: recordsInline)
                         .font(.subheadline)
                         .tint(Color.themePrimary)
@@ -125,7 +127,7 @@ struct WebVideoHistoryList: View {
                         .accessibilityIdentifier("media.history.record-inline")
                 }
             } else {
-                searchRow
+                searchRow(sections)
             }
             if sections.isEmpty {
                 Group {
@@ -167,15 +169,6 @@ struct WebVideoHistoryList: View {
                     }
                 }
             }
-        }
-    }
-
-    private func finishReplay() {
-        guard let action = replayAction else { return }
-        replayAction = nil
-        switch action {
-        case .open(let entry): onOpen(entry)
-        case .play(let entry): selected = entry
         }
     }
 
@@ -225,6 +218,16 @@ struct WebVideoHistoryList: View {
         }
         .padding(.vertical, 6)
         .contextMenu {
+            if let url = WebVideoPlaylist.Item.playableURL(entry.resource) {
+                Button {
+                    UIPasteboard.general.string = url.absoluteString
+                    HapticsManager.success()
+                    AppAccessibility.announce(ToolText.text("copied"))
+                } label: {
+                    Label(ToolText.text("copy") + " M3U", systemImage: "doc.on.doc")
+                }
+                .accessibilityIdentifier("media.history.copy-m3u")
+            }
             Button { onOpen(entry) } label: {
                 Label(AppLocalization.string("web_video_history_open_original"), systemImage: "safari")
             }
@@ -243,6 +246,27 @@ struct WebVideoHistoryList: View {
         let seconds = Int(max(0, min(value.isFinite ? value : 0, 35_999_999)))
         if seconds >= 3600 { return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) }
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+struct WebVideoHistoryPlayer: ViewModifier {
+    @Binding var selected: WebVideoHistoryEntry?
+    let onOpen: (WebVideoHistoryEntry) -> Void
+    @State private var replayAction: WebVideoHistoryAction?
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(item: $selected, onDismiss: finishReplay) { entry in
+            WebVideoHistoryReplay(entry: entry, onDismissAction: { replayAction = $0 })
+        }
+    }
+
+    private func finishReplay() {
+        guard let action = replayAction else { return }
+        replayAction = nil
+        switch action {
+        case .open(let entry): onOpen(entry)
+        case .play(let entry): selected = entry
+        }
     }
 }
 
@@ -292,11 +316,51 @@ struct WebVideoHistoryRecovery {
 
 struct WebVideoHistorySourceRequest {
     static let notification = Notification.Name("soulo.openVideoHistorySource")
-    let entry: WebVideoHistoryEntry
+    static let revealPage = Notification.Name("soulo.revealVideoSourcePage")
+    enum Destination {
+        case history(WebVideoHistoryEntry)
+        case page(URL)
+    }
+    let destination: Destination
     let sceneSessionIdentifier: String
 
-    @MainActor func send() {
-        NotificationCenter.default.post(name: Self.notification, object: self)
+    @MainActor static func afterClosing(_ destination: Destination, in window: UIWindow, close: () -> Void) {
+        guard let scene = window.windowScene else { return }
+        let request = Self(destination: destination, sceneSessionIdentifier: scene.session.persistentIdentifier)
+        let host = SharedVideoFullscreenHost.current(in: window)
+        close()
+        let send: () -> Void = {
+            Task { @MainActor [weak scene] in
+                if let scene { await VideoOrientation.waitForRestoration(in: scene) }
+                NotificationCenter.default.post(name: Self.notification, object: request)
+            }
+        }
+        if let host { host.afterDismissal(send) } else { send() }
+    }
+
+    @MainActor func open(searchVM: SearchViewModel, tabManager: TabManager) {
+        switch destination {
+        case .history(let entry):
+            Self.open(entry, searchVM: searchVM, tabManager: tabManager)
+        case .page(let page):
+            guard let url = WebVideoHistoryEntry.webURL(page) else { return }
+            // The player can be presented above a library, inspector or
+            // episode sheet. Dismiss the source tab's covers before switching.
+            NotificationCenter.default.post(name: Self.revealPage, object: nil, userInfo: ["owner": searchVM])
+            // Match the full URL, including the fragment on single-page sites.
+            // A tab that has navigated elsewhere should keep its current page.
+            func matches(_ tab: BrowserTab) -> Bool {
+                (tab.webViewModel.currentURL ?? tab.suspendedURL) == url
+            }
+            if let tab = tabManager.activeTab.flatMap({ matches($0) ? $0 : nil }) ?? tabManager.tabs.first(where: matches) {
+                tabManager.switchToTab(id: tab.id)
+            } else {
+                tabManager.createTab()
+                tabManager.setDesktopModeForCurrentNavigation(WebCompatibilityService.requiresDesktopMode(for: url))
+                tabManager.openURLFromBrowserControls(url, searchID: searchVM.searchID)
+            }
+            searchVM.isSearching = true
+        }
     }
 
     @MainActor static func open(_ entry: WebVideoHistoryEntry, searchVM: SearchViewModel, tabManager: TabManager) {
@@ -317,17 +381,7 @@ enum WebVideoHistoryAction {
     @MainActor func performAfterClosing(in window: UIWindow, close: () -> Void) {
         switch self {
         case .open(let entry):
-            guard let scene = window.windowScene else { return }
-            let sceneID = scene.session.persistentIdentifier
-            let host = SharedVideoFullscreenHost.current(in: window)
-            close()
-            let send: () -> Void = {
-                Task { @MainActor [weak scene] in
-                    if let scene { await VideoOrientation.waitForRestoration(in: scene) }
-                    WebVideoHistorySourceRequest(entry: entry, sceneSessionIdentifier: sceneID).send()
-                }
-            }
-            if let host { host.afterDismissal(send) } else { send() }
+            WebVideoHistorySourceRequest.afterClosing(.history(entry), in: window, close: close)
         case .play(let entry):
             close()
             Task { @MainActor [weak window] in

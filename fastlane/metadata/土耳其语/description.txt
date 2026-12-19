@@ -2,13 +2,13 @@ Soulo, iPhone ve iPad için çok platformlu bir arama tarayıcısıdır. Bir kez
 
 Diğer uygulamalardaki bağlantıları açmak için Ayarlar’da Soulo’yu varsayılan tarayıcı olarak seçin.
 
-Normal ve özel sekmeler ayrı gruplarda yer alır. Son kullanılan sekmeler önce gösterilir.
+Normal ve özel sekmeler ayrı gruplarda yer alır. Son kullanılan sekmeler önce gösterilir. Sekme değiştirmek için alt adres çubuğunda kaydırın.
 
 BT indirmeleri: .torrent dosyaları veya magnet bağlantıları içe aktarın, dosyaları seçin, duraklatın ve sürdürün. iOS 26’da sistem izin verdiğinde arka planda devam edebilir; önceki sürümler ilerlemeyi kaydedip duraklatır. Desteklenen BT medyasını indirirken oynatın ve MKV dosyalarını açın. ed2k/thunder bağlantılarını içe aktarın. İndirmeler kullanılabilir kaynaklar gerektirir; oynatma kodeklere bağlıdır.
 
 Ana sayfada indirmeler, dosyalar, yer imleri, geçmiş, duvar kâğıtları ve diğer sayfalara beş isteğe bağlı kısayol seçin. Kitaplık sekme çubuğu kaydırırken daralır.
 
-Bilgi bulun, makale okuyun, medya oynatın ve indirmelerinizi tek tarayıcıda yönetin.
+Bir video kesitini 1–15 saniyelik GIF veya Live Photo olarak kaydedin. GIF veya Live Photo önizlemesini kapatmak için aşağı kaydırın. Cihazınızdaki videoların sesini MP3 olarak kaydedin.
 
 Birden çok sekme, sesli arama, arama geçmişi ve platform gruplarıyla gezinin. Ana ekrandan platform değiştirin ve bir bağlantıyı açtıktan sonra çeviriye devam edin. Sayfalardaki yaygın video, ses ve görselleri bulun; desteklenen dosyaları kaydedip indirmeleri izleyin. Masaüstü ve mobil görünüm, aşağı çekerek yenileme, paylaşma ve diğer uygulamalardan bağlantı açma da desteklenir.
 

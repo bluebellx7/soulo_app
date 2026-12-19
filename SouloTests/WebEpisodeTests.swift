@@ -328,19 +328,21 @@ final class WebEpisodeTests: XCTestCase {
                   const actions=Array.from(group.querySelectorAll('[data-video-action]'));
                   return {download:getComputedStyle(button).display!=='none',
                     episodes:getComputedStyle(group.querySelector('[data-video-episodes]')).display!=='none',
-                    playback:getComputedStyle(actions[2]).display!=='none',speed:getComputedStyle(actions[1]).display!=='none',
+                    mini:actions[0].hasAttribute('data-video-mini') && getComputedStyle(actions[0]).display!=='none',
+                    playback:getComputedStyle(actions[3]).display!=='none',speed:getComputedStyle(actions[2]).display!=='none',
                     sameVideo:document.querySelector('video')===window.__videoBeforeToggle,rate:document.querySelector('video').playbackRate,
                     visibleActions:actions.filter(a=>getComputedStyle(a).display!=='none').length};
                 })()
                 """, in: nil, contentWorld: WebVideoOrientationRuntime.world)
             let snapshot = try XCTUnwrap(state as? [String: Any])
             XCTAssertEqual(snapshot["download"] as? Bool, visible)
+            XCTAssertEqual(snapshot["mini"] as? Bool, true)
             XCTAssertEqual(snapshot["episodes"] as? Bool, true)
             XCTAssertEqual(snapshot["playback"] as? Bool, true)
             XCTAssertEqual(snapshot["speed"] as? Bool, true)
             XCTAssertEqual(snapshot["sameVideo"] as? Bool, true)
             XCTAssertEqual(snapshot["rate"] as? Double, 1.5)
-            XCTAssertEqual(snapshot["visibleActions"] as? Int, visible ? 5 : 4)
+            XCTAssertEqual(snapshot["visibleActions"] as? Int, visible ? 6 : 5)
         }
     }
 
@@ -349,6 +351,42 @@ final class WebEpisodeTests: XCTestCase {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             if let body = message.body as? [String: Any] { bodies.append(body) }
         }
+    }
+
+    func testFullscreenSourcePrefersTheCurrentEpisodeAndReusesItsTab() throws {
+        let page = try XCTUnwrap(URL(string: "https://example.test/show#episode1"))
+        let next = try XCTUnwrap(URL(string: "https://example.test/show#episode2"))
+        let stream = try XCTUnwrap(URL(string: "https://media.example.test/video.m3u8?token=1"))
+        let resource = WebMediaResource(kind: .video, url: stream, title: "Test", posterURL: nil)
+        let episode = WebEpisode(title: "Second", url: next)
+        let list = WebEpisodeList(pageURL: page, sources: [.init(title: "Main", episodes: [episode])])
+        let context = WebMediaPlaybackContext(resource: resource, pageURL: page, sourceWebView: nil, episodeList: list)
+        XCTAssertEqual(context.originalPage, page)
+        context.selectedEpisodeID = episode.id
+        XCTAssertEqual(context.originalPage, next)
+        XCTAssertNil(WebMediaPlaybackContext.webPage(stream, media: stream))
+        XCTAssertNil(WebMediaPlaybackContext.webPage(URL(fileURLWithPath: "/tmp/movie.mp4"), media: stream))
+        XCTAssertNil(WebMediaPlaybackContext.webPage(URL(string: "https://user:secret@example.test/"), media: stream))
+
+        let key = "video-original-" + UUID().uuidString
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let tabs = TabManager(storageKey: key)
+        let search = SearchViewModel()
+        let original = try XCTUnwrap(tabs.activeTab)
+        original.webViewModel.loadURL(next)
+        let other = tabs.createTab()
+        other.webViewModel.loadURL(page)
+        let request = WebVideoHistorySourceRequest(destination: .page(next), sceneSessionIdentifier: "test")
+        request.open(searchVM: search, tabManager: tabs)
+        XCTAssertTrue(search.isSearching)
+        XCTAssertEqual(tabs.activeTab?.id, original.id)
+        XCTAssertEqual(tabs.tabCount, 2)
+        XCTAssertEqual(other.webViewModel.currentURL, page)
+        tabs.closeTab(id: original.id)
+        request.open(searchVM: search, tabManager: tabs)
+        XCTAssertEqual(tabs.tabCount, 2)
+        XCTAssertEqual(tabs.activeTab?.webViewModel.currentURL, next)
+        XCTAssertEqual(other.webViewModel.currentURL, page)
     }
 
     func testEpisodeContextSurvivesMiniPlayerAndDecoderHandoffsButNotAnotherVideo() throws {

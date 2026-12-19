@@ -47,6 +47,33 @@ struct WebNavigationPolicyService {
         return .allow
     }
 
+    /// Some mobile players automatically launch an app through an HTTPS link.
+    /// Its fallback reloads the calling page, which starts the same launch on Back.
+    func isAutomaticAppRoundTrip(_ url: URL, from page: URL?) -> Bool {
+        guard let page, url.scheme == "https" || url.scheme == "http",
+              url.query?.contains("msite_auto=1") == true,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              items.filter({ $0.name == "msite_auto" }).map(\.value) == ["1"] else { return false }
+        let returns = items.filter { $0.name == "return_url" }
+        guard returns.count == 1, let value = returns.first?.value,
+              let target = URL(string: value), let host = target.host else { return false }
+        return target.scheme == page.scheme && host.lowercased() == page.host?.lowercased()
+            && target.port == page.port && target.path == page.path
+    }
+
+    // A short playback link can be completed by the page's router before the
+    // player appears. Only the addition of a collection ID to the same video
+    // qualifies. An episode change, hash route or same-URL state stays intact.
+    func completesVideoURL(_ url: URL, from original: URL) -> Bool {
+        guard var full = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let items = full.queryItems, items.filter({ $0.name == "vid" }).count == 1,
+              items.contains(where: { $0.name == "vid" && $0.value?.isEmpty == false }),
+              items.filter({ $0.name == "cid" }).count == 1,
+              items.contains(where: { $0.name == "cid" && $0.value?.isEmpty == false }) else { return false }
+        full.queryItems = items.filter { $0.name != "cid" }
+        return full.url == original
+    }
+
     private func bilibiliAppHandoffURL(for url: URL) -> URL? {
         guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host?.lowercased() == "d.bilibili.com",
               url.path == "/download_app.html", url.port == nil || url.port == (url.scheme == "https" ? 443 : 80),

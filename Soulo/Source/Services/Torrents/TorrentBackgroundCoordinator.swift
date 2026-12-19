@@ -11,7 +11,7 @@ final class TorrentBackgroundCoordinator: ObservableObject {
     private var registered = false
     private var submitted = false
     private var task: BGTask?
-    private var finiteTask: UIBackgroundTaskIdentifier = .invalid
+    private var finiteTask: BackgroundTaskLease?
     private var batch = Set<UUID>()
     private var observers: [NSObjectProtocol] = []
     private init() {}
@@ -105,25 +105,34 @@ final class TorrentBackgroundCoordinator: ObservableObject {
     private func enterBackground() {
         guard hasWork, task == nil else { return }
         // A queued continued task may not have started. A finite grace period protects resume data.
-        guard finiteTask == .invalid else { return }
-        finiteTask = UIApplication.shared.beginBackgroundTask(withName: "Save torrent progress") {
-            Task { @MainActor in
-                await self.suspendDownloads()
-                Self.shared.workChanged()
-                Self.shared.endFiniteTask()
-            }
+        guard finiteTask == nil else { return }
+        let waitingForSystem = submitted
+        finiteTask = BackgroundTaskLease.begin("Save torrent progress") { [weak self] in
+            guard let self else { return }
+            self.finiteTask = nil
+            // An immediate checkpoint may already be waiting for disk I/O.
+            if waitingForSystem { self.saveProgressForSuspension() }
         }
-        if #available(iOS 26.0, *), submitted { return }
+        if waitingForSystem, finiteTask != nil { return }
+        saveProgressForSuspension()
+    }
+    private func saveProgressForSuspension() {
+        let lease = finiteTask
         Task {
+            guard task == nil, UIApplication.shared.applicationState != .active else {
+                if finiteTask === lease { endFiniteTask() }
+                return
+            }
             await suspendDownloads()
-            message = ToolText.text("torrent_background_paused")
+            guard finiteTask === lease else { return }
+            if UIApplication.shared.applicationState != .active { message = ToolText.text("torrent_background_paused") }
             workChanged()
             endFiniteTask()
         }
     }
     private func endFiniteTask() {
-        guard finiteTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(finiteTask); finiteTask = .invalid
+        finiteTask?.end()
+        finiteTask = nil
     }
     private func resumeForegroundDownloads() {
         endFiniteTask()

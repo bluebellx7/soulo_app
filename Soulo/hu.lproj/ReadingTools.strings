@@ -89,6 +89,8 @@
 "expand_player" = "A lejátszó bővítése";
 "media_mini_enlarge" = "Videóablak nagyítása";
 "media_mini_shrink" = "Videóablak kicsinyítése";
+"video_play_in_window" = "Lejátszás kis ablakban";
+"video_mini_label" = "Mini";
 "play" = "Játssz";
 "pause" = "Szünet";
 "close" = "Bezárás";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importálás";
 "favorites_export" = "Exportálás";
 "favorites_manage" = "Könyvjelzők kezelése";
+"favorites_open_all" = "Összes megnyitása";
 "favorites_rename" = "Átnevezés";
 "favorites_move" = "Ugrás a mappába";
 "favorites_folder_name" = "Mappa neve";
@@ -299,6 +302,7 @@
 "import_photos" = "Fényképek importálása";
 "open_as_text" = "Megnyitás szövegként";
 "media_snapshot" = "Képkocka rögzítése";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Tükör videó";
 "chinese_display" = "Kínai szöveg";
 "original_text" = "Eredeti";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Visszajelzés kipróbálása";
 
+"media_check_source" = "Videóforrás ellenőrzése";
+"media_stage_timeout" = "Az időkorlát lejár %@ múlva";
 "media_start_timeout" = "A lejátszás nem indult el. Ellenőrizze a hálózatot.";
 "media_load_complete" = "Betöltve";
 "media_playback_stalled" = "A lejátszás elakadt.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Következő szám";
 "video_skip_hls_ads" = "M3U8-reklámszünetek szűrése";
 "video_skip_hls_ads_desc" = "Kihagyja a felismert reklámszüneteket a Soulo lejátszójában.";
+
+"media_ai_captions" = "MI-feliratok";
+"media_caption_start" = "Feliratok készítése";
+"media_caption_unavailable" = "A helyi beszédfelismerés nem érhető el.";
+"media_caption_hint" = "A beszédfelismerés és a fordítás az eszközön történik. Első alkalommal nyelvi csomagokra lehet szükség.";
+"media_caption_translation_failed" = "A fordítás sikertelen. Az eredeti feliratok jelennek meg.";
+"media_caption_no_audio" = "A feliratokhoz olvasható hangsáv szükséges.";
+"media_caption_pack" = "Beszédmodell";
+"media_caption_download" = "Letöltés és feliratkészítés";
+"media_caption_recognizing" = "Beszédfelismerés…";
+"media_caption_prepare_translation" = "Fordítás előkészítése…";
+"media_caption_eta" = "Még kb. %@";
+"media_caption_first_eta" = "Első felirat kb. %@ múlva";
+"media_caption_elapsed" = "Várakozás %@";
+"media_caption_next" = "Következő felirat itt: %@";
+
+// M3U playlists
+"playlist_export" = "M3U exportálása";
+"playlist_links_only" = "Csak hivatkozások";
+"playlist_with_titles" = "Teljes M3U címekkel";
+"playlist_notice" = "A hivatkozások lejárhatnak, korlátozottak lehetnek vagy hozzáférési kódokat tartalmazhatnak. Ne ossza meg őket nyilvánosan.";
+"playlist_resolve" = "Az epizódok oldalai egyenként töltődnek be a videóhivatkozások kereséséhez.";
+"playlist_skipped" = "%d elem kimaradt, mert nem volt önálló lejátszási hivatkozása.";

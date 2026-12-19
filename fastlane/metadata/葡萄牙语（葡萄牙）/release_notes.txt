@@ -1,2 +1,4 @@
-Edite o nome e o endereço de um marcador guardado sem ter de o criar de novo.
-Os cabeçalhos ficam mais estáveis ao percorrer a página. A captura da parte visível da página é agora mais fiável.
+• Ative o modo de áudio para continuar a ouvir um vídeo em segundo plano.
+• Extraia o áudio de vídeos locais em MP3.
+• Arraste o cursor de reprodução para ver miniaturas nos vídeos compatíveis.
+• Melhorámos a mudança de separadores, a recuperação da posição ao voltar a uma página e a compatibilidade com extensões.

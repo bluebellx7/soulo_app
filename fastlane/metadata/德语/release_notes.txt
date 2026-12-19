@@ -1,2 +1,4 @@
-Ändere den Namen und die Webadresse eines gespeicherten Lesezeichens, ohne es neu anzulegen.
-Die Kopfzeilen von Webseiten bleiben beim Scrollen stabiler. Bildschirmfotos des sichtbaren Seitenbereichs gelingen zuverlässiger.
+• Wechsle in den Audiomodus, um ein Video im Hintergrund weiter anzuhören.
+• Extrahiere den Ton lokaler Videos als MP3.
+• Ziehe den Wiedergaberegler, um bei unterstützten Videos Vorschaubilder zu sehen.
+• Der Tabwechsel, die Wiederherstellung der Scrollposition beim Zurückgehen und die Kompatibilität mit Erweiterungen wurden verbessert.

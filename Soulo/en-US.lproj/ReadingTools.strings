@@ -89,6 +89,8 @@
 "expand_player" = "Expand player";
 "media_mini_enlarge" = "Enlarge video window";
 "media_mini_shrink" = "Shrink video window";
+"video_play_in_window" = "Play in mini player";
+"video_mini_label" = "Mini";
 "play" = "Play";
 "pause" = "Pause";
 "close" = "Close";
@@ -256,6 +258,7 @@
 "favorites_import" = "Import";
 "favorites_export" = "Export";
 "favorites_manage" = "Manage Bookmarks";
+"favorites_open_all" = "Open All";
 "favorites_rename" = "Rename";
 "favorites_move" = "Move to Folder";
 "favorites_folder_name" = "Folder name";
@@ -329,6 +332,7 @@
 "open_as_text" = "Open as Text";
 
 "media_snapshot" = "Capture Frame";
+"media_live_photo" = "Live Photo";
 
 "media_mirror" = "Mirror Video";
 
@@ -593,6 +597,8 @@
 
 "gesture_feedback_preview" = "Preview Feedback";
 
+"media_check_source" = "Checking video source";
+"media_stage_timeout" = "Timeout in %@";
 "media_start_timeout" = "Playback has not started. Check your network.";
 "media_load_complete" = "Fully loaded";
 "media_playback_stalled" = "Playback stalled.";
@@ -732,3 +738,26 @@
 "music_next_track" = "Next Track";
 "video_skip_hls_ads" = "Filter M3U8 ad breaks";
 "video_skip_hls_ads_desc" = "Skip recognized ad breaks in the Soulo player.";
+
+"media_ai_captions" = "AI Captions";
+"media_caption_start" = "Generate Captions";
+"media_caption_unavailable" = "On-device speech recognition is unavailable.";
+"media_caption_hint" = "Speech recognition and translation run on this device. You may need to download language packs the first time.";
+"media_caption_translation_failed" = "Translation failed. Showing original captions.";
+"media_caption_no_audio" = "Captions need a readable audio track.";
+"media_caption_pack" = "Speech model";
+"media_caption_download" = "Download & Generate Captions";
+"media_caption_recognizing" = "Recognizing speech…";
+"media_caption_prepare_translation" = "Preparing translation…";
+"media_caption_eta" = "About %@ left";
+"media_caption_first_eta" = "First caption in about %@";
+"media_caption_elapsed" = "Waited %@";
+"media_caption_next" = "Next caption at %@";
+
+// M3U playlists
+"playlist_export" = "Export M3U";
+"playlist_links_only" = "Links only";
+"playlist_with_titles" = "Full M3U with titles";
+"playlist_notice" = "Links may expire, be restricted or contain access tokens. Don’t share them publicly.";
+"playlist_resolve" = "Episode pages will load one at a time to find video links.";
+"playlist_skipped" = "Skipped %d items without a standalone video link.";

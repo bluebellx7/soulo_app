@@ -1,2 +1,4 @@
-Zmień nazwę i adres zapisanej zakładki bez dodawania jej od nowa.
-Nagłówki stron są stabilniejsze podczas przewijania. Poprawiliśmy działanie zrzutów ekranu widocznej części strony.
+• Przełącz na tryb audio, aby dalej słuchać filmu w tle.
+• Zapisz dźwięk z filmów na urządzeniu jako plik MP3.
+• Przeciągnij suwak odtwarzania, aby zobaczyć miniatury klatek w obsługiwanych filmach.
+• Ulepszyliśmy przełączanie kart, przywracanie pozycji przewijania po powrocie na stronę i zgodność z rozszerzeniami.

@@ -2,13 +2,13 @@ Soulo ialah pelayar carian berbilang platform untuk iPhone dan iPad. Taip sekali
 
 Pilih Soulo sebagai pelayar lalai dalam Tetapan untuk membuka pautan daripada app lain.
 
-Tab biasa dan peribadi berada dalam kumpulan berasingan. Tab yang baru digunakan dipaparkan dahulu.
+Tab biasa dan peribadi berada dalam kumpulan berasingan. Tab yang baru digunakan dipaparkan dahulu. Leret pada bar alamat di bahagian bawah untuk bertukar tab.
 
 Muat turun BT: import fail .torrent atau pautan magnet, pilih fail, jeda dan sambung semula. Pada iOS 26, muat turun boleh diteruskan di latar belakang jika sistem membenarkan; versi terdahulu menyimpan kemajuan dan menjeda. Mainkan media BT yang disokong semasa muat turun dan buka fail MKV. Import pautan ed2k/thunder. Muat turun memerlukan sumber tersedia; main balik bergantung pada codec.
 
 Pilih lima pintasan pilihan pada halaman utama untuk muat turun, fail, penanda buku, sejarah, kertas dinding dan halaman lain. Bar tab pustaka menjadi padat semasa menatal.
 
-Cari maklumat, baca artikel, mainkan media dan urus muat turun dalam satu pelayar.
+Simpan klip video sebagai GIF sepanjang 1 hingga 15 saat atau Live Photo. Leret ke bawah untuk menutup pratonton GIF atau Live Photo. Ekstrak audio daripada video pada peranti sebagai fail MP3.
 
 Layari dengan berbilang tab, carian suara, sejarah dan kumpulan platform. Tukar platform dari laman utama dan teruskan terjemahan selepas membuka pautan. Kesan video, audio dan imej biasa pada laman web, simpan fail yang disokong dan pantau muat turun. Paparan desktop atau mudah alih, tarik untuk segar semula, perkongsian dan pautan daripada aplikasi lain juga tersedia.
 

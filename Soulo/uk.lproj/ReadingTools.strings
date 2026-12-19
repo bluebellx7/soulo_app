@@ -89,6 +89,8 @@
 "expand_player" = "Розгорнути плеєр";
 "media_mini_enlarge" = "Збільшити вікно відео";
 "media_mini_shrink" = "Зменшити вікно відео";
+"video_play_in_window" = "Відтворити в мінівікні";
+"video_mini_label" = "Міні";
 "play" = "грати";
 "pause" = "Пауза";
 "close" = "Закрити";
@@ -236,6 +238,7 @@
 "favorites_import" = "Імпорт";
 "favorites_export" = "Експорт";
 "favorites_manage" = "Керування закладками";
+"favorites_open_all" = "Відкрити всі";
 "favorites_rename" = "Перейменувати";
 "favorites_move" = "Перемістити до папки";
 "favorites_folder_name" = "Назва папки";
@@ -299,6 +302,7 @@
 "import_photos" = "Імпорт фотографій";
 "open_as_text" = "Відкрити як текст";
 "media_snapshot" = "Захопити кадр";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Дзеркальне відео";
 "chinese_display" = "Китайський текст";
 "original_text" = "Оригінал";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Перевірити відгук";
 
+"media_check_source" = "Перевірка джерела відео";
+"media_stage_timeout" = "До завершення очікування %@";
 "media_start_timeout" = "Відтворення не почалося. Перевірте мережу.";
 "media_load_complete" = "Завантаження завершено";
 "media_playback_stalled" = "Відтворення зависло.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Наступна композиція";
 "video_skip_hls_ads" = "Фільтрувати рекламні паузи M3U8";
 "video_skip_hls_ads_desc" = "Пропускає розпізнані рекламні паузи в програвачі Soulo.";
+
+"media_ai_captions" = "ШІ-субтитри";
+"media_caption_start" = "Створити субтитри";
+"media_caption_unavailable" = "Локальне розпізнавання мовлення недоступне.";
+"media_caption_hint" = "Розпізнавання та переклад виконуються на пристрої. Під час першого використання може знадобитися завантаження мовних пакетів.";
+"media_caption_translation_failed" = "Не вдалося перекласти. Показано оригінальні субтитри.";
+"media_caption_no_audio" = "Для створення субтитрів потрібна доступна звукова доріжка.";
+"media_caption_pack" = "Мовленнєва модель";
+"media_caption_download" = "Завантажити й створити субтитри";
+"media_caption_recognizing" = "Розпізнавання мовлення…";
+"media_caption_prepare_translation" = "Підготовка перекладу…";
+"media_caption_eta" = "Залишилося близько %@";
+"media_caption_first_eta" = "Перші субтитри приблизно через %@";
+"media_caption_elapsed" = "Час очікування %@";
+"media_caption_next" = "Наступні субтитри на %@";
+
+// M3U playlists
+"playlist_export" = "Експорт M3U";
+"playlist_links_only" = "Лише посилання";
+"playlist_with_titles" = "Повний M3U з назвами";
+"playlist_notice" = "Посилання можуть застаріти, мати обмеження або містити ключі доступу. Не публікуйте їх.";
+"playlist_resolve" = "Сторінки серій завантажуватимуться по черзі для пошуку посилань на відео.";
+"playlist_skipped" = "Пропущено записів без прямого посилання на відео — %d.";

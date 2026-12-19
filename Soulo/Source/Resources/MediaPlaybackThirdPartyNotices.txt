@@ -13,6 +13,12 @@ The SouloDecoder dynamic framework is built without GPL or nonfree features.
 The Soulo source distribution includes the iOS build recipe and the patches
 for the shared audio session, software video rotation, and HTTP cookie scope.
 
+SouloMP3 uses LAME 3.100 for audio extraction, LGPL 2.1 or later.
+Project: https://lame.sourceforge.io/
+Source: https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz
+Soulo distributes the encoder as a separate dynamic framework. The source
+tree includes its wrapper and build configuration under ThirdParty/SouloMP3.
+
                   GNU LESSER GENERAL PUBLIC LICENSE
                        Version 2.1, February 1999
 

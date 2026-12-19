@@ -2,9 +2,191 @@ import XCTest
 import AVFoundation
 import WebKit
 import UIKit
+import SwiftUI
 @testable import Soulo
 
 @MainActor final class WebMediaPlaybackBridgeTests: XCTestCase {
+    func testPendingVideoCancellationAndTimeoutDisplay() {
+        var cancellations = [Bool]()
+        let request = PendingWebVideo(mini: true, landscape: true) { cancellations.append($0) }
+        request.show()
+        XCTAssertTrue(MediaSession.shared.pendingWebVideo === request)
+        let now = request.interval.start
+        XCTAssertEqual(request.interval.times(at: now).remaining, 12)
+        XCTAssertEqual(request.interval.times(at: now.advanced(by: .seconds(3))).elapsed, 3)
+        XCTAssertEqual(request.interval.times(at: now.advanced(by: .seconds(20))).remaining, 0)
+        let next = PendingWebVideo(mini: false, landscape: nil) { cancellations.append($0) }
+        next.show()
+        request.finish()
+        XCTAssertTrue(MediaSession.shared.pendingWebVideo === next)
+        next.cancel(timedOut: true)
+        next.cancel()
+        XCTAssertNil(MediaSession.shared.pendingWebVideo)
+        XCTAssertEqual(cancellations, [false,true])
+    }
+
+    func testYouTubePlaybackRequiresCurrentMuxedStreamOrKeepsPage() async throws {
+        let url = try XCTUnwrap(URL(string: "https://m.youtube.com/watch?v=testvideo01"))
+        let web = try await page("""
+        <video id="v" data-soulo-media-id="main"></video>
+        <script>
+        Object.defineProperty(v,'currentSrc',{value:'https://test.googlevideo.com/videoplayback?range=0-200'});
+        window.ytInitialPlayerResponse={videoDetails:{videoId:'previous'},streamingData:{
+            hlsManifestUrl:'https://test.googlevideo.com/old.m3u8'
+        }};
+        </script>
+        """, baseURL: url)
+        func target() async -> WebMediaResource? {
+            await WebResourceInspectionService.playbackTarget(webView: web, frame: nil, token: "main")
+        }
+        let stale = await target()
+        XCTAssertEqual(stale?.delivery, .youtubeSABR)
+        XCTAssertEqual(stale?.url, url)
+        _ = try await web.evaluateJavaScript("""
+        ytInitialPlayerResponse.videoDetails.videoId='testvideo01';
+        const data=ytInitialPlayerResponse.streamingData;
+        delete data.hlsManifestUrl;
+        data.adaptiveFormats=[{url:'https://test.googlevideo.com/only-video'}];
+        data.formats=[{url:'https://test.googlevideo.com/combined',mimeType:'video/mp4; codecs="avc1,mp4a"'}];
+        void 0
+        """)
+        let direct = await target()
+        XCTAssertEqual(direct?.url.lastPathComponent, "combined")
+        XCTAssertEqual(direct?.delivery, .direct)
+        _ = try await web.evaluateJavaScript("data.hlsManifestUrl='https://test.googlevideo.com/live.m3u8'")
+        let live = await target()
+        XCTAssertEqual(live?.delivery, .hls)
+        _ = try await web.evaluateJavaScript("delete data.hlsManifestUrl; data.formats=[];void 0")
+        let bound = await target()
+        XCTAssertEqual(bound?.delivery, .youtubeSABR)
+        XCTAssertFalse(YouTubePlayerSource.accepts(try XCTUnwrap(URL(string:"https://youtube.com.example/watch?v=testvideo01"))))
+        XCTAssertTrue(YouTubePlayerSource.accepts(try XCTUnwrap(URL(string:"https://www.youtube-nocookie.com/embed/testvideo01"))))
+    }
+
+    func testSearchPreviewResolvesOnlyTheSelectedYouTubeResult() async throws {
+        let search = try XCTUnwrap(URL(string: "https://m.youtube.com/results?search_query=movies&ra=m"))
+        XCTAssertTrue(YouTubePlayerSource.isPreviewPage(search))
+        XCTAssertFalse(YouTubePlayerSource.accepts(search))
+        XCTAssertFalse(YouTubePlayerSource.supportsPlayback(from: URL(string: "https://m.youtube.com.example/results")!))
+        let web = try await page("""
+        <ytm-video-with-context-renderer><a href="/watch?v=previous001">Old</a></ytm-video-with-context-renderer>
+        <ytm-video-with-context-renderer id="card">
+          <div id="video-preview-portal"></div>
+          <ytm-media-item><a class="media-item-thumbnail-container" style="position:fixed;left:0;top:0;width:320px;height:180px"
+             href="/watch?v=testvideo01&pp=list">Movie</a></ytm-media-item>
+        </ytm-video-with-context-renderer>
+        <div id="movie_player" class="html5-video-player">
+          <video id="v" data-soulo-media-id="tapped" style="position:fixed;inset:0;width:320px;height:180px"></video>
+        </div>
+        <script>window.ytInitialPlayerResponse={videoDetails:{videoId:'previous001'}};</script>
+        """, baseURL: search)
+        func target() async -> WebMediaResource? {
+            await WebResourceInspectionService.playbackTarget(webView: web, frame: nil, token: "tapped")
+        }
+        let preview = await target()
+        XCTAssertEqual(preview?.url.absoluteString, "https://m.youtube.com/watch?v=testvideo01")
+        XCTAssertEqual(preview?.delivery, .youtubeSABR)
+        XCTAssertEqual(preview?.title, "Movie")
+        _ = try await web.evaluateJavaScript("v.style.display='none';card.firstElementChild.append(document.createElement('ytm-video-preview'));void 0")
+        let loading = await target()
+        XCTAssertEqual(loading?.url, preview?.url)
+        _ = try await web.evaluateJavaScript("document.body.append(card.firstElementChild.cloneNode(true));void 0")
+        let ambiguous = await target()
+        XCTAssertNil(ambiguous)
+        _ = try await web.evaluateJavaScript("card.append(movie_player);card.querySelector('a').href='/watch?v=testvideo02';void 0")
+        let next = await target()
+        XCTAssertEqual(next?.url.absoluteString, "https://m.youtube.com/watch?v=testvideo02")
+        _ = try await web.evaluateJavaScript("card.querySelector('a').href='https://example.com/watch?v=testvideo01';void 0")
+        let foreign = await target()
+        XCTAssertNil(foreign)
+        _ = try await web.evaluateJavaScript("movie_player.getVideoData=()=>({video_id:'testvideo03'});void 0")
+        let active = await target()
+        XCTAssertEqual(active?.url.absoluteString, "https://m.youtube.com/watch?v=testvideo03")
+        _ = try await web.evaluateJavaScript("movie_player.classList.add('ad-showing')")
+        let ad = await target()
+        XCTAssertNil(ad)
+    }
+
+    func testPageStreamKeepsSameVideoAcrossMiniAndFullscreen() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac",
+            withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <div id="movie_player" class="html5-video-player"><video class="html5-main-video" muted playsinline src="/movie.mp4"></video></div>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/watch": Data(html.utf8), "/movie.mp4": try Data(contentsOf: url)])
+        defer { server.stop() }
+        let page = try await server.start().appendingPathComponent("watch")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
+        let original = WKWebView(frame: window.bounds)
+        let session = MediaSession.shared
+        session.stop()
+        let controller = UIHostingController(rootView: MediaMiniPlayer())
+        window.rootViewController = controller
+        controller.view.insertSubview(original, at: 0)
+        window.makeKeyAndVisible()
+        defer { session.stop(); window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+        let resource = WebMediaResource(kind: .video, url: page, title: "Fixture", posterURL: nil, delivery: .youtubeSABR)
+        let context = WebMediaPlaybackContext(resource: resource, pageURL: page, sourceWebView: original, episodeList: nil)
+        context.startsInMiniPlayer = true
+        let source = YouTubePlayerSource(url: page, original: original) { XCTFail("Renderer failed") }
+        func wait(_ check: () -> Bool) async throws {
+            for _ in 0..<120 {
+                if check() { return }
+                try await Task.sleep(for: .milliseconds(60))
+            }
+            throw ReadingToolError.invalid
+        }
+        session.adoptPagePlayer(source, context: context, time: 1, initialRate: 1, landscape: true, fullscreen: false)
+        try await wait { source.ready && session.playing && session.duration > 7 && session.elapsed >= 1 }
+        XCTAssertTrue(session.showsMiniPlayer)
+        session.pause()
+        try await wait { !session.playing }
+        // Malformed page clocks must not replace the last usable timeline.
+        let pausedAt = session.elapsed, length = session.duration
+        for (time, duration) in [(Double(Int.max), length), (0, Double.greatestFiniteMagnitude)] {
+            session.updatePagePlayer(source, state: ["event": "timeupdate", "time": time,
+                                                     "duration": duration, "paused": true])
+            XCTAssertEqual(session.elapsed, pausedAt)
+            XCTAssertEqual(session.duration, length)
+        }
+        session.seek(3)
+        try await wait { abs(session.elapsed-3)<0.3 }
+        XCTAssertTrue(session.setRate(1.5))
+        _ = try await source.webView.evaluateJavaScript("window.movie=document.querySelector('video');void 0")
+        source.presentFullscreen()
+        try await wait { source.fullscreen && !session.showsMiniPlayer && source.webView.window != nil }
+        try await Task.sleep(for: .milliseconds(800))
+        let same = try await source.webView.evaluateJavaScript("movie===document.querySelector('video') && !movie.muted && !movie.controls && movie.playbackRate===1.5")
+        XCTAssertEqual(same as? Bool, true)
+        // A page may restore mute after metadata, including on the first playing event.
+        _ = try await source.webView.evaluateJavaScript("""
+        movie.addEventListener('playing',()=>{movie.muted=true;try{movie.volume=0}catch(_){}},{once:true});void 0
+        """)
+        let frame = try await source.captureFrame(mirrored: false)
+        let size = try await source.webView.evaluateJavaScript("[movie.videoWidth,movie.videoHeight]")
+        XCTAssertEqual(size as? [Int], [Int(frame.size.width),Int(frame.size.height)])
+        XCTAssertGreaterThan(frame.size.width, 0)
+        let mirrored = try await source.captureFrame(mirrored: true)
+        XCTAssertEqual(mirrored.size, frame.size)
+        session.play()
+        try await wait { session.playing && session.elapsed > 3.2 }
+        let audible = try await source.webView.evaluateJavaScript("!movie.muted && movie.volume>0")
+        XCTAssertEqual(audible as? Bool, true)
+        source.dismiss(.exitFullscreen)
+        try await wait { session.showsMiniPlayer && !source.fullscreen && source.webView.window != nil }
+        XCTAssertTrue(session.pagePlayer === source)
+        let before = session.elapsed
+        try await wait { session.playing && session.elapsed > before + 0.15 }
+        var position: Double?
+        source.onFinish = { position = $0 }
+        session.stop()
+        XCTAssertGreaterThan(position ?? 0, before)
+        XCTAssertNil(session.pagePlayer)
+        XCTAssertNil(source.webView.superview)
+    }
+
     func testEmbeddedPlayerSuppressesOnlyTheVideoItFullyCovers() async throws {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -428,9 +610,9 @@ import UIKit
         }
     }
 
-    private func page(_ html: String = "<video id='v' src='data:video/mp4;base64,'></video>") async throws -> WKWebView {
+    private func page(_ html: String = "<video id='v' src='data:video/mp4;base64,'></video>", baseURL: URL? = URL(string: "https://media.test/")) async throws -> WKWebView {
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
-        web.loadHTMLString("<html><body>\(html)</body></html>", baseURL: URL(string: "https://media.test/"))
+        web.loadHTMLString("<html><body>\(html)</body></html>", baseURL: baseURL)
         for _ in 0..<100 {
             if (try? await web.evaluateJavaScript("document.readyState === 'complete' && !!document.getElementById('v')")) as? Bool == true { return web }
             try await Task.sleep(for: .milliseconds(25))

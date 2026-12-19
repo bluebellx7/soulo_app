@@ -89,6 +89,8 @@
 "expand_player" = "Laajenna soitinta";
 "media_mini_enlarge" = "Suurenna videoikkunaa";
 "media_mini_shrink" = "Pienennä videoikkunaa";
+"video_play_in_window" = "Toista pienessä ikkunassa";
+"video_mini_label" = "Mini";
 "play" = "Pelaa";
 "pause" = "Tauko";
 "close" = "Sulje";
@@ -236,6 +238,7 @@
 "favorites_import" = "Tuo";
 "favorites_export" = "Vie";
 "favorites_manage" = "Hallitse kirjanmerkkejä";
+"favorites_open_all" = "Avaa kaikki";
 "favorites_rename" = "Nimeä uudelleen";
 "favorites_move" = "Siirrä kansioon";
 "favorites_folder_name" = "Kansion nimi";
@@ -299,6 +302,7 @@
 "import_photos" = "Tuo valokuvat";
 "open_as_text" = "Avaa tekstinä";
 "media_snapshot" = "Capture Frame";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Peili video";
 "chinese_display" = "Kiinalainen teksti";
 "original_text" = "Alkuperäinen";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Kokeile palautetta";
 
+"media_check_source" = "Tarkistetaan videon lähdettä";
+"media_stage_timeout" = "Aikakatkaisuun %@";
 "media_start_timeout" = "Toisto ei ole alkanut. Tarkista verkkoyhteys.";
 "media_load_complete" = "Lataus valmis";
 "media_playback_stalled" = "Toisto on pysähtynyt.";
@@ -666,3 +672,26 @@
 "music_next_track" = "Seuraava kappale";
 "video_skip_hls_ads" = "Suodata M3U8-mainoskatkot";
 "video_skip_hls_ads_desc" = "Ohittaa tunnistetut mainoskatkot Soulon soittimessa.";
+
+"media_ai_captions" = "Tekoälytekstitys";
+"media_caption_start" = "Luo tekstitys";
+"media_caption_unavailable" = "Paikallinen puheentunnistus ei ole käytettävissä.";
+"media_caption_hint" = "Puhe tunnistetaan ja käännetään laitteella. Ensimmäisellä kerralla on ehkä ladattava kielipaketteja.";
+"media_caption_translation_failed" = "Käännös epäonnistui. Näytetään alkuperäinen tekstitys.";
+"media_caption_no_audio" = "Tekstitys vaatii luettavan ääniraidan.";
+"media_caption_pack" = "Puhemalli";
+"media_caption_download" = "Lataa ja luo tekstitys";
+"media_caption_recognizing" = "Tunnistetaan puhetta…";
+"media_caption_prepare_translation" = "Valmistellaan käännöstä…";
+"media_caption_eta" = "Jäljellä noin %@";
+"media_caption_first_eta" = "Ensimmäinen tekstitys noin %@ kuluttua";
+"media_caption_elapsed" = "Odotettu %@";
+"media_caption_next" = "Seuraava tekstitys kohdassa %@";
+
+// M3U playlists
+"playlist_export" = "Vie M3U";
+"playlist_links_only" = "Vain linkit";
+"playlist_with_titles" = "Täysi M3U nimikkeineen";
+"playlist_notice" = "Linkit voivat vanhentua, sisältää käyttörajoituksia tai käyttöoikeustunnuksia. Älä jaa niitä julkisesti.";
+"playlist_resolve" = "Jaksojen sivut ladataan yksi kerrallaan videolinkkien löytämiseksi.";
+"playlist_skipped" = "Ohitettiin %d kohdetta, joilla ei ole erillistä toistolinkkiä.";

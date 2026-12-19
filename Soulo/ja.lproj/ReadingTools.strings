@@ -89,6 +89,8 @@
 "expand_player" = "プレーヤーを展開する";
 "media_mini_enlarge" = "動画ウインドウを拡大";
 "media_mini_shrink" = "動画ウインドウを縮小";
+"video_play_in_window" = "ミニプレーヤーで再生";
+"video_mini_label" = "小窓";
 "play" = "遊ぶ";
 "pause" = "一時停止";
 "close" = "閉じる";
@@ -236,6 +238,7 @@
 "favorites_import" = "インポート";
 "favorites_export" = "エクスポート";
 "favorites_manage" = "ブックマークの管理";
+"favorites_open_all" = "すべて開く";
 "favorites_rename" = "名前の変更";
 "favorites_move" = "フォルダに移動";
 "favorites_folder_name" = "フォルダ名";
@@ -299,6 +302,7 @@
 "import_photos" = "写真をインポートする";
 "open_as_text" = "テキストとして開く";
 "media_snapshot" = "キャプチャフレーム";
+"media_live_photo" = "Live Photos";
 "media_mirror" = "ミラービデオ";
 "chinese_display" = "中国語のテキスト";
 "original_text" = "オリジナル";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "フィードバックを試す";
 
+"media_check_source" = "動画の配信元を確認中";
+"media_stage_timeout" = "タイムアウトまで %@";
 "media_start_timeout" = "再生が始まりません。ネットワークをご確認ください。";
 "media_load_complete" = "読み込み完了";
 "media_playback_stalled" = "再生が止まりました。";
@@ -665,3 +671,26 @@
 "music_next_track" = "次の曲";
 "video_skip_hls_ads" = "M3U8の挿入広告をフィルタ";
 "video_skip_hls_ads_desc" = "Souloプレーヤーで検出された挿入広告をスキップします。";
+
+"media_ai_captions" = "AI 字幕";
+"media_caption_start" = "字幕を生成";
+"media_caption_unavailable" = "このデバイスでは音声認識を利用できません。";
+"media_caption_hint" = "音声認識と翻訳はデバイス上で行われます。初回は言語パックのダウンロードが必要な場合があります。";
+"media_caption_translation_failed" = "翻訳できないため、原文の字幕を表示します。";
+"media_caption_no_audio" = "音声トラックを読み取れないため、字幕を生成できません。";
+"media_caption_pack" = "音声モデル";
+"media_caption_download" = "ダウンロードして字幕を生成";
+"media_caption_recognizing" = "音声を認識中…";
+"media_caption_prepare_translation" = "翻訳を準備中…";
+"media_caption_eta" = "残り約%@";
+"media_caption_first_eta" = "最初の字幕まで約%@";
+"media_caption_elapsed" = "待ち時間 %@";
+"media_caption_next" = "次の字幕は%@";
+
+// M3U playlists
+"playlist_export" = "M3Uを書き出す";
+"playlist_links_only" = "リンクのみ";
+"playlist_with_titles" = "完全なM3U（タイトル付き）";
+"playlist_notice" = "リンクには有効期限、利用制限、認証情報が含まれる場合があります。公開しないでください。";
+"playlist_resolve" = "動画リンクを探すため、各話のページを順に読み込みます。";
+"playlist_skipped" = "単独で再生できるリンクがないため、%d 件をスキップしました。";

@@ -79,6 +79,58 @@ final class TabManagerTests: XCTestCase {
     }
 
     @MainActor
+    func testLateExtensionRestoreKeepsInteractedPageUntilExplicitReload() async throws {
+        let key = "extension-restore-" + UUID().uuidString
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let manager = TabManager(storageKey: key)
+        let model = try XCTUnwrap(manager.activeWebViewModel)
+        let url = try XCTUnwrap(URL(string: "https://example.test/"))
+        model.loadCachedURL(url)
+        let web = WKWebView()
+        model.webView = web
+        model.updateLoading(false)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(web)
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let revision = model.runtimeRevision
+        NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil,
+                                        userInfo: [Notification.extensionRestoredAtLaunchKey: true])
+        // A gesture may arrive between the notification and the queued refresh.
+        model.recordDocumentInteraction(in: web)
+        await Task.yield()
+        XCTAssertFalse(model.refreshExtensionRuntimeIfNeeded())
+        XCTAssertTrue(model.webView === web)
+        XCTAssertEqual(model.runtimeRevision, revision)
+        model.reload()
+        XCTAssertNil(model.webView)
+        XCTAssertNotEqual(model.runtimeRevision, revision)
+        XCTAssertEqual(model.currentURL, url)
+    }
+
+    @MainActor
+    func testExtensionRestoreRefreshesUntouchedPagesAndDoesNotOverrideSettings() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.test/"))
+        for interacted in [false, true] {
+            let model = WebViewModel()
+            model.loadCachedURL(url)
+            let web = WKWebView()
+            model.webView = web
+            if interacted {
+                model.recordDocumentInteraction(in: web)
+                model.invalidateExtensionRuntime(.automatic)
+            }
+            model.invalidateExtensionRuntime(.restoredAtLaunch)
+            XCTAssertTrue(model.refreshExtensionRuntimeIfNeeded())
+            XCTAssertNil(model.webView)
+        }
+    }
+
+    @MainActor
     func testExtensionTogglePreservesMountedPagesUntilReloadOrManagementDismissal() async throws {
         let storageKey = "extension-deferred-" + UUID().uuidString
         let store = FileManager.default.temporaryDirectory.appendingPathComponent(storageKey)
@@ -305,6 +357,15 @@ final class TabManagerTests: XCTestCase {
 
     @MainActor
     func testSystemFindCountsNavigatesAndDismissesWithoutPageScripts() async throws {
+        // WebKit process launch and the system find UI complete independently.
+        // Never send a search to the initial blank document.
+        func waitForFind(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+            let deadline = ContinuousClock.now + .seconds(8)
+            while !condition() && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            XCTAssertTrue(condition(), file: file, line: line)
+        }
         let key = "native-find-\(UUID())"
         let manager = TabManager(storageKey: key)
         let model = try XCTUnwrap(manager.activeWebViewModel)
@@ -327,48 +388,32 @@ final class TabManagerTests: XCTestCase {
         <p>a+b's [draft]</p><p style="display:none">a+b's [draft]</p>
         <script>window.find=undefined;window.pageMarker=42;</script>
         """, baseURL: URL(string: "https://example.com/find"))
-        for _ in 0..<100 {
-            if !web.isLoading, web.url != nil { break }
-            try await Task.sleep(for: .milliseconds(25))
-        }
+        try await waitForFind { !web.isLoading && web.url?.path == "/find" }
+        let marker = try await web.evaluateJavaScript("window.pageMarker")
+        XCTAssertEqual(marker as? Int, 42)
         manager.startFindInPage()
         let interaction = try XCTUnwrap(web.findInteraction)
-        for _ in 0..<100 {
-            if interaction.activeFindSession != nil { break }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        XCTAssertTrue(interaction.isFindNavigatorVisible)
+        try await waitForFind { interaction.isFindNavigatorVisible && interaction.activeFindSession != nil }
         let session = try XCTUnwrap(interaction.activeFindSession)
         interaction.searchText = "needle"
         session.performSearch(query: "needle", options: nil)
-        for _ in 0..<100 {
-            if session.resultCount == 2 { break }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        XCTAssertEqual(session.resultCount, 2)
+        try await waitForFind { session.resultCount == 2 }
         session.highlightNextResult(in: .forward)
-        try await Task.sleep(for: .milliseconds(150))
+        try await waitForFind { session.highlightedResultIndex != NSNotFound }
         let first = session.highlightedResultIndex
         session.highlightNextResult(in: .forward)
-        try await Task.sleep(for: .milliseconds(150))
-        XCTAssertNotEqual(session.highlightedResultIndex, first)
+        try await waitForFind {
+            session.highlightedResultIndex != NSNotFound && session.highlightedResultIndex != first
+        }
         session.highlightNextResult(in: .backward)
-        try await Task.sleep(for: .milliseconds(150))
-        XCTAssertEqual(session.highlightedResultIndex, first)
+        try await waitForFind { session.highlightedResultIndex == first }
         session.performSearch(query: "a+b's [draft]", options: nil)
-        for _ in 0..<100 {
-            if session.resultCount == 1 { break }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        XCTAssertEqual(session.resultCount, 1)
+        try await waitForFind { session.resultCount == 1 }
         XCTAssertTrue(web.configuration.userContentController.userScripts.isEmpty)
-        let marker = try await web.evaluateJavaScript("window.pageMarker")
-        XCTAssertEqual(marker as? Int, 42)
+        let unchangedMarker = try await web.evaluateJavaScript("window.pageMarker")
+        XCTAssertEqual(unchangedMarker as? Int, 42)
         manager.createTab()
-        for _ in 0..<100 {
-            if !interaction.isFindNavigatorVisible { break }
-            try await Task.sleep(for: .milliseconds(25))
-        }
+        try await waitForFind { !interaction.isFindNavigatorVisible }
         XCTAssertFalse(web.isFindInteractionEnabled)
         XCTAssertFalse(web.findInteraction?.isFindNavigatorVisible == true)
     }
@@ -584,6 +629,33 @@ final class TabManagerTests: XCTestCase {
         XCTAssertNotEqual(manager.activeTab?.id, current.id)
         XCTAssertEqual(manager.activeWebViewModel?.currentURL, separateBookmark)
         XCTAssertEqual(current.webViewModel.currentURL, bookmark)
+    }
+
+    @MainActor
+    func testOpeningBookmarkFolderKeepsExistingPageAndDefersOtherLinksInOrder() throws {
+        UserDefaults.standard.set(true, forKey: "is_incognito")
+        let manager = TabManager()
+        let search = SearchViewModel()
+        let previous = try XCTUnwrap(manager.activeTab)
+        let url = try XCTUnwrap(URL(string: "https://example.test/previous"))
+        previous.webViewModel.loadURL(url)
+        search.openBookmarkFolder([], tabManager: manager)
+        XCTAssertEqual(manager.tabCount, 1)
+        let links = (0..<105).map { (title: "Item \($0)", url: URL(string: "https://example.test/\($0)")!) }
+        search.openBookmarkFolder(links, tabManager: manager)
+        XCTAssertTrue(manager.isPrivateBrowsingSession)
+        XCTAssertEqual(previous.webViewModel.currentURL, url)
+        XCTAssertEqual(manager.activeTabIndex, 1)
+        XCTAssertEqual(manager.tabs.dropFirst().map(\.webViewModel.currentURL), links.map { Optional($0.url) })
+        XCTAssertEqual(manager.tabsForOverview.prefix(links.count).map(\.id), manager.tabs.dropFirst().map(\.id))
+        XCTAssertTrue(manager.tabs.dropFirst(2).allSatisfy {
+            !$0.isAlive && !$0.webViewModel.mediaSession.isActive && $0.webViewModel.webView == nil
+                && $0.webViewModel.isPrivateBrowserTab == true && $0.browserControlSearchID == search.searchID
+        })
+        manager.switchToTab(at: 105)
+        XCTAssertTrue(manager.activeTab?.isAlive == true)
+        XCTAssertEqual(manager.activeTab?.displayTitle, "Item 104")
+        XCTAssertEqual(manager.activeWebViewModel?.currentURL, links.last?.url)
     }
 
     @MainActor
@@ -864,12 +936,14 @@ final class TabManagerTests: XCTestCase {
         XCTAssertEqual(restored.activeTabIndex, 247)
         XCTAssertEqual(restored.activeTab?.keyword, "Query 247")
         XCTAssertEqual(restored.tabs.filter(\.isAlive).count, 1)
+        XCTAssertEqual(restored.tabs.filter { $0.webViewModel.isLoading }.map(\.id), [ids[247]])
         XCTAssertTrue(restored.tabs.allSatisfy { $0.webViewModel.webView == nil && $0.webViewModel.snapshot == nil })
         for index in [1, 247, 499] {
             XCTAssertEqual(restored.tabs[index].webViewModel.currentURL?.path, "/\(index)")
         }
         restored.switchToTab(at: 499)
         XCTAssertEqual(restored.activeWebViewModel?.currentURL?.path, "/499")
+        XCTAssertTrue(restored.tabs[499].webViewModel.isLoading)
         XCTAssertTrue(restored.tabs[499].isAlive)
         restored.closeTab(at: 10)
         XCTAssertEqual(restored.activeTab?.id, ids[499])

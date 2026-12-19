@@ -3,6 +3,11 @@
   "title": "夜间无痕",
   "subtitle": "直接打开 Soulo 无痕搜索",
   "palette": "ink",
+  "colors": {
+    "background": "#302446",
+    "text": "#FEF9FF",
+    "accent": "#D4BAFF"
+  },
   "destination": "privateSearch",
   "symbol": "eye.slash.fill"
 }

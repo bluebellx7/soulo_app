@@ -1,1 +1,1 @@
-Ändra namnet och webbadressen för ett sparat bokmärke utan att skapa det på nytt.
+Byt till ljudläge för att fortsätta lyssna på en video i bakgrunden.

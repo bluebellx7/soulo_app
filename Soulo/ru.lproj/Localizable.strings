@@ -934,6 +934,14 @@
 "context_screen_text" = "Текст с экрана";
 "context_open_background" = "Открыть в фоне";
 "context_show_previews" = "Предпросмотр при долгом нажатии";
+"context_show_previews_desc" = "Нажмите и удерживайте ссылку или изображение для предпросмотра над меню.";
 "download_settings_title" = "Настройки загрузки";
 "download_mode_standard" = "Стандартный";
 "download_mode_urlsession_hint" = "URLSession загружает совместимые HLS-видео в фоновом режиме и может начать позже. Для некоторых сайтов Soulo должен оставаться открытым. Видео сохраняются в формате HLS.";
+"privacy_blur" = "Размытие при переключении";
+"privacy_blur_hint" = "Скрывать содержимое страниц при смене приложений.";
+"privacy_diagnostics" = "Отправлять диагностику";
+"privacy_diagnostics_hint" = "Автоматическая отправка в DKluge данных об ошибках расширений и сбоях с версиями, ID расширений и кодами ошибок. Адреса страниц, пароли и скрипты исключены.";
+"context_background_opened" = "Открыто в фоне";
+"audio_extract" = "Извлечь аудио";
+"video_audio_mode" = "Аудиорежим";

@@ -89,6 +89,8 @@
 "expand_player" = "پلیئر کو پھیلائیں۔";
 "media_mini_enlarge" = "ویڈیو ونڈو بڑی کریں";
 "media_mini_shrink" = "ویڈیو ونڈو چھوٹی کریں";
+"video_play_in_window" = "چھوٹی ونڈو میں چلائیں";
+"video_mini_label" = "منی";
 "play" = "کھیلیں";
 "pause" = "توقف";
 "close" = "بند";
@@ -236,6 +238,7 @@
 "favorites_import" = "درآمد کریں۔";
 "favorites_export" = "برآمد کریں۔";
 "favorites_manage" = "بک مارکس کا نظم کریں۔";
+"favorites_open_all" = "سبھی کھولیں";
 "favorites_rename" = "نام تبدیل کریں۔";
 "favorites_move" = "فولڈر میں منتقل کریں۔";
 "favorites_folder_name" = "فولڈر کا نام";
@@ -299,6 +302,7 @@
 "import_photos" = "تصاویر درآمد کریں۔";
 "open_as_text" = "متن کے بطور کھولیں۔";
 "media_snapshot" = "کیپچر فریم";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "آئینہ ویڈیو";
 "chinese_display" = "چینی متن";
 "original_text" = "اصل";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "ردعمل کا پیش منظر";
 
+"media_check_source" = "ویڈیو کا ماخذ چیک ہو رہا ہے";
+"media_stage_timeout" = "%@ میں وقت ختم ہو جائے گا";
 "media_start_timeout" = "پلے بیک شروع نہیں ہوا۔ نیٹ ورک چیک کریں۔";
 "media_load_complete" = "لوڈنگ مکمل";
 "media_playback_stalled" = "ویڈیو چلنا رک گئی ہے۔";
@@ -665,3 +671,26 @@
 "music_next_track" = "اگلا گانا";
 "video_skip_hls_ads" = "M3U8 میں درمیانی اشتہارات فلٹر کریں";
 "video_skip_hls_ads_desc" = "Soulo پلیئر میں شناخت شدہ اشتہاری وقفوں کو چھوڑ دیں۔";
+
+"media_ai_captions" = "AI سب ٹائٹلز";
+"media_caption_start" = "سب ٹائٹلز بنائیں";
+"media_caption_unavailable" = "اس آلے پر آواز کی شناخت دستیاب نہیں ہے۔";
+"media_caption_hint" = "آواز کی شناخت اور ترجمہ اسی آلے پر ہوتا ہے۔ پہلی بار زبان کے پیک ڈاؤن لوڈ کرنا پڑ سکتے ہیں۔";
+"media_caption_translation_failed" = "ترجمہ نہیں ہو سکا۔ اصل سب ٹائٹلز دکھائے جا رہے ہیں۔";
+"media_caption_no_audio" = "سب ٹائٹلز کے لیے قابلِ مطالعہ آڈیو ٹریک درکار ہے۔";
+"media_caption_pack" = "گفتار کا ماڈل";
+"media_caption_download" = "ڈاؤن لوڈ کر کے سب ٹائٹلز بنائیں";
+"media_caption_recognizing" = "آواز کی شناخت ہو رہی ہے…";
+"media_caption_prepare_translation" = "ترجمے کی تیاری ہو رہی ہے…";
+"media_caption_eta" = "تقریباً %@ باقی";
+"media_caption_first_eta" = "پہلے سب ٹائٹلز تقریباً %@ بعد";
+"media_caption_elapsed" = "انتظار کا دورانیہ %@";
+"media_caption_next" = "اگلے سب ٹائٹلز %@ پر";
+
+// M3U playlists
+"playlist_export" = "M3U برآمد کریں";
+"playlist_links_only" = "صرف لنکس";
+"playlist_with_titles" = "عنوانات کے ساتھ مکمل M3U";
+"playlist_notice" = "لنکس کی میعاد ختم ہو سکتی ہے، ان پر پابندیاں ہو سکتی ہیں یا ان میں رسائی کے ٹوکن ہو سکتے ہیں۔ انہیں عوامی طور پر شیئر نہ کریں۔";
+"playlist_resolve" = "ویڈیو لنکس تلاش کرنے کے لیے ہر قسط کا صفحہ باری باری لوڈ ہوگا۔";
+"playlist_skipped" = "علیحدہ پلے بیک لنک نہ ہونے کی وجہ سے %d آئٹمز چھوڑ دیے گئے۔";

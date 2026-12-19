@@ -89,6 +89,8 @@
 "expand_player" = "Развернуть плеер";
 "media_mini_enlarge" = "Увеличить окно видео";
 "media_mini_shrink" = "Уменьшить окно видео";
+"video_play_in_window" = "Воспроизвести в мини-плеере";
+"video_mini_label" = "Мини";
 "play" = "Играть";
 "pause" = "Пауза";
 "close" = "Закрыть";
@@ -236,6 +238,7 @@
 "favorites_import" = "Импорт";
 "favorites_export" = "Экспорт";
 "favorites_manage" = "Управление закладками";
+"favorites_open_all" = "Открыть все";
 "favorites_rename" = "Переименовать";
 "favorites_move" = "Переместить в папку";
 "favorites_folder_name" = "Имя папки";
@@ -299,6 +302,7 @@
 "import_photos" = "Импортировать фотографии";
 "open_as_text" = "Открыть как текст";
 "media_snapshot" = "Захват кадра";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Зеркальное видео";
 "chinese_display" = "Китайский текст";
 "original_text" = "Оригинал";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Проверить отклик";
 
+"media_check_source" = "Проверка источника видео";
+"media_stage_timeout" = "До конца ожидания %@";
 "media_start_timeout" = "Воспроизведение не началось. Проверьте сеть.";
 "media_load_complete" = "Загрузка завершена";
 "media_playback_stalled" = "Воспроизведение зависло.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Следующий трек";
 "video_skip_hls_ads" = "Фильтровать рекламные паузы M3U8";
 "video_skip_hls_ads_desc" = "Пропускает распознанные рекламные паузы в проигрывателе Soulo.";
+
+"media_ai_captions" = "ИИ-субтитры";
+"media_caption_start" = "Создать субтитры";
+"media_caption_unavailable" = "Локальное распознавание речи недоступно.";
+"media_caption_hint" = "Речь распознаётся и переводится на устройстве. При первом использовании может потребоваться загрузка языковых пакетов.";
+"media_caption_translation_failed" = "Не удалось перевести. Показаны исходные субтитры.";
+"media_caption_no_audio" = "Для создания субтитров нужна доступная звуковая дорожка.";
+"media_caption_pack" = "Речевая модель";
+"media_caption_download" = "Скачать и создать субтитры";
+"media_caption_recognizing" = "Распознавание речи…";
+"media_caption_prepare_translation" = "Подготовка перевода…";
+"media_caption_eta" = "Осталось около %@";
+"media_caption_first_eta" = "Первые субтитры примерно через %@";
+"media_caption_elapsed" = "Ожидание %@";
+"media_caption_next" = "Следующие субтитры на %@";
+
+// M3U playlists
+"playlist_export" = "Экспорт M3U";
+"playlist_links_only" = "Только ссылки";
+"playlist_with_titles" = "Полный M3U с названиями";
+"playlist_notice" = "Ссылки могут устареть, иметь ограничения или содержать ключи доступа. Не публикуйте их.";
+"playlist_resolve" = "Страницы серий будут загружаться по очереди для поиска ссылок на видео.";
+"playlist_skipped" = "Пропущено записей без прямой ссылки на видео — %d.";

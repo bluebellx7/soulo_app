@@ -89,6 +89,8 @@
 "expand_player" = "Espandi giocatore";
 "media_mini_enlarge" = "Ingrandisci finestra video";
 "media_mini_shrink" = "Riduci finestra video";
+"video_play_in_window" = "Riproduci nel mini player";
+"video_mini_label" = "Mini";
 "play" = "Gioca";
 "pause" = "Pausa";
 "close" = "Chiudi";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importa";
 "favorites_export" = "Esportazione";
 "favorites_manage" = "Gestisci segnalibri";
+"favorites_open_all" = "Apri tutto";
 "favorites_rename" = "Rinominare";
 "favorites_move" = "Sposta nella cartella";
 "favorites_folder_name" = "Nome della cartella";
@@ -299,6 +302,7 @@
 "import_photos" = "Importa foto";
 "open_as_text" = "Apri come testo";
 "media_snapshot" = "Cattura fotogramma";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Specchio video";
 "chinese_display" = "Testo cinese";
 "original_text" = "Originale";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Prova feedback";
 
+"media_check_source" = "Verifica della sorgente video";
+"media_stage_timeout" = "Tempo scaduto tra %@";
 "media_start_timeout" = "La riproduzione non è iniziata. Controlla la rete.";
 "media_load_complete" = "Caricamento completato";
 "media_playback_stalled" = "La riproduzione si è bloccata.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Brano successivo";
 "video_skip_hls_ads" = "Filtra le interruzioni pubblicitarie M3U8";
 "video_skip_hls_ads_desc" = "Salta le interruzioni pubblicitarie rilevate nel lettore di Soulo.";
+
+"media_ai_captions" = "Sottotitoli IA";
+"media_caption_start" = "Genera sottotitoli";
+"media_caption_unavailable" = "Il riconoscimento vocale locale non è disponibile.";
+"media_caption_hint" = "Il riconoscimento vocale e la traduzione avvengono sul dispositivo. Al primo uso potrebbe essere necessario scaricare le lingue.";
+"media_caption_translation_failed" = "Traduzione non riuscita. Sono visualizzati i sottotitoli originali.";
+"media_caption_no_audio" = "Per i sottotitoli serve una traccia audio leggibile.";
+"media_caption_pack" = "Modello vocale";
+"media_caption_download" = "Scarica e genera sottotitoli";
+"media_caption_recognizing" = "Riconoscimento vocale…";
+"media_caption_prepare_translation" = "Preparazione traduzione…";
+"media_caption_eta" = "Mancano circa %@";
+"media_caption_first_eta" = "Primo sottotitolo tra circa %@";
+"media_caption_elapsed" = "Attesa di %@";
+"media_caption_next" = "Prossimo sottotitolo a %@";
+
+// M3U playlists
+"playlist_export" = "Esporta M3U";
+"playlist_links_only" = "Solo link";
+"playlist_with_titles" = "M3U completo con titoli";
+"playlist_notice" = "I link possono scadere, avere restrizioni o contenere token di accesso. Non divulgarli.";
+"playlist_resolve" = "Le pagine degli episodi verranno caricate una alla volta per trovare i link ai video.";
+"playlist_skipped" = "Ignorati %d elementi senza un link di riproduzione autonomo.";

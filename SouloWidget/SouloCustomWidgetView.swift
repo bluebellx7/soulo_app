@@ -9,7 +9,7 @@ struct SouloCustomWidget: Widget {
         }
         .configurationDisplayName(Text("widget_gallery_title", tableName: "Customization"))
         .description(Text("widget_gallery_description", tableName: "Customization"))
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
@@ -55,8 +55,8 @@ private struct CustomWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let content = SouloCustomWidgetContent(configuration: entry.configuration, isWide: family == .systemMedium,
-                                               feedValue: entry.feedValue, linksEnabled: true)
+        let content = SouloCustomWidgetContent(configuration: entry.configuration, isWide: family != .systemSmall,
+                                               feedValue: entry.feedValue, linksEnabled: true, isLarge: family == .systemLarge)
         let background = SouloCustomWidgetBackground(palette: entry.configuration.palette, wallpaper: entry.wallpaper,
             customColor: SouloCustomWidgetConfiguration.Colors.color(entry.configuration.colors?.background))
         if #available(iOSApplicationExtension 17.0, *) {

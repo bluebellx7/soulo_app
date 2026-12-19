@@ -145,19 +145,6 @@ final class WebAppearanceService: ObservableObject {
         webView.subviews.contains { $0 is WebWarmColorOverlay }
     }
 
-    /// WebKit snapshots contain webpage pixels, so apply the native viewing
-    /// tint explicitly when exporting a screenshot or saving a tab preview.
-    static func applyingWarmColor(to image: UIImage, enabled: Bool) -> UIImage {
-        guard enabled else { return image }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = image.scale
-        return UIGraphicsImageRenderer(size: image.size, format: format).image { context in
-            image.draw(at: .zero)
-            WebWarmColorOverlay.tint.setFill()
-            context.fill(CGRect(origin: .zero, size: image.size))
-        }
-    }
-
     private var effectiveAppInterfaceStyle: UIUserInterfaceStyle {
         // Browser chrome contrast must not change the page's requested appearance.
         if BrowserInitialPreferences.extendsPageBackground(in: defaults) {
@@ -198,6 +185,8 @@ extension Notification.Name {
     static let webAppearanceChanged = Notification.Name("soulo.webAppearanceChanged")
 }
 
+// On-screen WebKit snapshots and drawHierarchy already include this subview.
+// Keep the tint here so captures, page tiles and tab previews only get it once.
 private final class WebWarmColorOverlay: UIView {
     static let tint = UIColor(red: 1, green: 154.0 / 255, blue: 61.0 / 255, alpha: 0.055)
 

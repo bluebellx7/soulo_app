@@ -28,7 +28,7 @@ struct CustomizationEditorView: View {
     @State private var widgetWallpaper: UIImage?
     @State private var widgetFeedValue: String?
     @State private var widgetFeedTask: Task<Void, Never>?
-    @State private var wideWidget = false
+    @State private var widgetSize = CustomWidgetPreviewSize.small
     @State private var showsWidgetSettings = false
     @State private var enlargedPreview: CustomizationLanding?
     @State private var showsPreviewWallpaperSettings = false
@@ -129,7 +129,10 @@ struct CustomizationEditorView: View {
                             .font(.footnote).foregroundStyle(.red)
                             .accessibilityIdentifier("customization.invalid")
                     }
-                    if module == .widget {
+                    if case .widget(let config) = preview, config.layout == .shortcuts {
+                        Text(CustomizationText.text("layout_option_shortcuts") + " · 2 × 2 / 4 × 2 / 4 × 4")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if module == .widget {
                         Text(CustomizationText.text("widget_hint")).font(.footnote).foregroundStyle(.secondary)
                     }
                     if case .platform(let platform) = preview, platform.needsDestination { destinationPicker }
@@ -292,9 +295,13 @@ struct CustomizationEditorView: View {
         .sheet(isPresented: $showsWidgetSettings) {
             if case .widget(let configuration) = preview {
                 CustomizationWidgetSettingsView(configuration: configuration, wallpaper: widgetWallpaper) { edited in
-                    let encoder = JSONEncoder()
-                    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-                    if let data = try? encoder.encode(edited) { accept(String(decoding: data, as: UTF8.self)) }
+                    if let data = edited.editorData {
+                        if edited.layout == .shortcuts {
+                            let count = edited.shortcuts?.count ?? 0
+                            widgetSize = count > 8 ? .large : count > 4 ? .medium : .small
+                        }
+                        accept(String(decoding: data, as: UTF8.self))
+                    }
                 }
             }
         }
@@ -555,18 +562,19 @@ struct CustomizationEditorView: View {
                     platformPreview(platform)
                 case .widget(let configuration):
                     VStack(spacing: 14) {
-                        SouloCustomWidgetContent(configuration: configuration, isWide: wideWidget, feedValue: widgetFeedValue)
+                        SouloCustomWidgetContent(configuration: configuration, isWide: widgetSize != .small, feedValue: widgetFeedValue, isLarge: widgetSize == .large)
                             .padding(16)
-                            .frame(maxWidth: wideWidget ? 324 : 156)
-                            .frame(height: 156)
+                            .frame(maxWidth: widgetSize != .small ? 324 : 156)
+                            .frame(height: widgetSize == .large ? 320 : 156)
                             .background {
                                 SouloCustomWidgetBackground(palette: configuration.palette, wallpaper: widgetWallpaper,
                                     customColor: SouloCustomWidgetConfiguration.Colors.color(configuration.colors?.background))
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 26))
-                        Picker(CustomizationText.text("widget_size"), selection: $wideWidget) {
-                            Label(CustomizationText.text("widget_small"), systemImage: "square").tag(false)
-                            Label(CustomizationText.text("widget_medium"), systemImage: "rectangle").tag(true)
+                        Picker(CustomizationText.text("widget_size"), selection: $widgetSize) {
+                            Text(CustomizationText.text("widget_small")).tag(CustomWidgetPreviewSize.small)
+                            Text(CustomizationText.text("widget_medium")).tag(CustomWidgetPreviewSize.medium)
+                            Label("4 × 4", systemImage: "square.grid.3x3").tag(CustomWidgetPreviewSize.large)
                         }
                         .pickerStyle(.segmented)
                         .frame(maxWidth: 260)
@@ -809,7 +817,7 @@ struct CustomizationEditorView: View {
                         } else {
                             if !isExampleSelected { sourceBeforeExample = source }
                             accept(preset.source)
-                            wideWidget = preset == .shortcuts
+                            widgetSize = (preset == .shortcuts || preset == .grid) ? .medium : .small
                         }
                     } label: {
                         Label(preset.title, systemImage: source == preset.source ? "checkmark" : preset.symbol)
@@ -1298,9 +1306,9 @@ struct CustomizationEditorView: View {
     }
 
     private func renderWidgetSnapshot(_ config: SouloCustomWidgetConfiguration, feedValue: String?) -> UIImage? {
-        let view = SouloCustomWidgetContent(configuration: config, isWide: wideWidget, feedValue: feedValue)
+        let view = SouloCustomWidgetContent(configuration: config, isWide: widgetSize != .small, feedValue: feedValue, isLarge: widgetSize == .large)
             .padding(18)
-            .frame(width: wideWidget ? 360 : 200, height: 200)
+            .frame(width: widgetSize == .small ? 200 : 360, height: widgetSize == .large ? 360 : 200)
             .background {
                 SouloCustomWidgetBackground(palette: config.palette, wallpaper: nil,
                     customColor: SouloCustomWidgetConfiguration.Colors.color(config.colors?.background))

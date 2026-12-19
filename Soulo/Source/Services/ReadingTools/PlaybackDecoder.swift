@@ -33,17 +33,17 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
     func seek(to seconds: Double)
     func selectTrack(_ id: String?, kind: PlaybackDecoderTrack.Kind)
     func update()
-    func captureFrame() async throws -> UIImage
+    func captureFrame(maximumDimension: CGFloat) async throws -> UIImage
     func stop(retaining lease: AnyObject?)
 }
 
 @MainActor enum VideoFrameImage {
     private static let context = CIContext(options: [.cacheIntermediates: false])
 
-    static func make(from buffer: CVPixelBuffer, transform: CGAffineTransform = .identity, mirrored: Bool = false) throws -> UIImage {
+    static func make(from buffer: CVPixelBuffer, transform: CGAffineTransform = .identity, mirrored: Bool = false, maximumDimension: CGFloat) throws -> UIImage {
         let image = CIImage(cvPixelBuffer: buffer).transformed(by: transform)
         let limit = max(image.extent.width, image.extent.height)
-        let scale = min(1, 3840 / max(limit, 1))
+        let scale = min(1, maximumDimension / max(limit, 1))
         let bounded = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         guard let frame = context.createCGImage(bounded, from: bounded.extent.integral) else {
             throw ReadingToolError.unsupported
@@ -51,17 +51,18 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
         return UIImage(cgImage: frame, scale: 1, orientation: mirrored ? .upMirrored : .up)
     }
 
-    static func make(from buffer: CVPixelBuffer, item: AVPlayerItem, mirrored: Bool = false) async throws -> UIImage {
+    static func make(from buffer: CVPixelBuffer, item: AVPlayerItem, mirrored: Bool = false, maximumDimension: CGFloat) async throws -> UIImage {
         let track = item.tracks.first { $0.assetTrack?.mediaType == .video }?.assetTrack
         let transform = (try? await track?.load(.preferredTransform)) ?? .identity
         try Task.checkCancellation()
-        return try make(from: buffer, transform: transform, mirrored: mirrored)
+        return try make(from: buffer, transform: transform, mirrored: mirrored, maximumDimension: maximumDimension)
     }
 }
 
 @MainActor final class AVPlaybackDecoder: PlaybackDecoder {
     private let player: AVPlayer
     private let item: AVPlayerItem
+    var captionItem: AVPlayerItem { item }
     private let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
     private let videoLayer: AVPlayerLayer
     private var finished = false
@@ -77,9 +78,14 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
     private(set) var decodedFrameCount = 0
     var layer: CALayer { videoLayer }
 
-    init(asset: AVURLAsset, online: Bool) {
+    private var usesStartupBuffer: Bool
+
+    init(asset: AVURLAsset, online: Bool, progressiveVideo: Bool = false) {
         item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = online ? 24 : 0
+        // The range cache already reads ahead. Keep the initial demand modest
+        // until playback starts, then restore the normal forward buffer.
+        usesStartupBuffer = online && progressiveVideo
+        item.preferredForwardBufferDuration = usesStartupBuffer ? 4 : (online ? 24 : 0)
         item.audioTimePitchAlgorithm = .spectral
         item.add(output)
         player = AVPlayer(playerItem: item)
@@ -165,6 +171,10 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
         }
     }
     func update() {
+        if usesStartupBuffer, player.timeControlStatus == .playing {
+            usesStartupBuffer = false
+            item.preferredForwardBufferDuration = 24
+        }
         if videoLayer.isReadyForDisplay {
             let time = output.itemTime(forHostTime: CACurrentMediaTime())
             var presentation = CMTime.invalid
@@ -186,12 +196,12 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
             }
         }
     }
-    func captureFrame() async throws -> UIImage {
+    func captureFrame(maximumDimension: CGFloat) async throws -> UIImage {
         let time = player.currentTime()
         guard let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) ?? frameBuffer else {
             throw ReadingToolError.unsupported
         }
-        return try await VideoFrameImage.make(from: buffer, item: item, mirrored: videoLayer.affineTransform().a < 0)
+        return try await VideoFrameImage.make(from: buffer, item: item, mirrored: videoLayer.affineTransform().a < 0, maximumDimension: maximumDimension)
     }
 
     func stop(retaining lease: AnyObject?) {

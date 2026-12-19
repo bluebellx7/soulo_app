@@ -934,6 +934,14 @@
 "context_screen_text" = "स्क्रीनवरील मजकूर";
 "context_open_background" = "पार्श्वभूमीत उघडा";
 "context_show_previews" = "दीर्घ दाबाने पूर्वावलोकन";
+"context_show_previews_desc" = "लिंक किंवा इमेज दाबून ठेवल्यावर मेनूच्या वर पूर्वावलोकन दिसते.";
 "download_settings_title" = "डाउनलोड सेटिंग्ज";
 "download_mode_standard" = "मानक";
 "download_mode_urlsession_hint" = "URLSession सुसंगत HLS व्हिडिओ पार्श्वभूमीत डाउनलोड करते आणि सुरुवात उशिरा होऊ शकते. काही साइटसाठी Soulo उघडे ठेवावे लागते. व्हिडिओ HLS स्वरूपात सेव्ह होतात.";
+"privacy_blur" = "अ‍ॅप बदलताना धूसर करा";
+"privacy_blur_hint" = "अ‍ॅप बदलताना पृष्ठ लपवा.";
+"privacy_diagnostics" = "निदान शेअर करा";
+"privacy_diagnostics_hint" = "आवृत्ती, एक्स्टेंशन ID आणि त्रुटी कोडसह एक्स्टेंशन त्रुटी व क्रॅश अहवाल आपोआप DKluge ला पाठवा. URL, पासवर्ड आणि स्क्रिप्ट वगळले जातात.";
+"context_background_opened" = "पार्श्वभूमीत उघडले";
+"audio_extract" = "ऑडिओ काढा";
+"video_audio_mode" = "ऑडिओ मोड";

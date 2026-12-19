@@ -88,9 +88,9 @@ import UIKit
         worker.set(kind == .audio ? "aid" : "sid", id ?? "no")
     }
     func update() {}
-    func captureFrame() async throws -> UIImage {
+    func captureFrame(maximumDimension: CGFloat) async throws -> UIImage {
         guard let frameBuffer else { throw ReadingToolError.unsupported }
-        return try VideoFrameImage.make(from: frameBuffer, mirrored: videoLayer.affineTransform().a < 0)
+        return try VideoFrameImage.make(from: frameBuffer, mirrored: videoLayer.affineTransform().a < 0, maximumDimension: maximumDimension)
     }
 
     func stop(retaining lease: AnyObject?) {
@@ -126,6 +126,7 @@ private final class DecoderWorker: @unchecked Sendable {
     private var bufferPool: CVPixelBufferPool?
     private var frameSize = CGSize.zero
     private var nextPoll: ContinuousClock.Instant = .now
+    private let pendingFrame = PendingVideoFrame()
 
     func open(_ url: URL, options: [String: String], output: @escaping Output) {
         queue.async { [self] in
@@ -218,8 +219,10 @@ private final class DecoderWorker: @unchecked Sendable {
             Task { @MainActor [snapshot] in output(snapshot, nil) }
         }
         if loaded, let renderer, mpv_render_context_update(renderer) & UInt64(MPV_RENDER_UPDATE_FRAME.rawValue) != 0,
-           let frame = render(renderer) {
-            Task { @MainActor in output(nil, frame) }
+           let frame = render(renderer), pendingFrame.replace(with: frame) {
+            Task { @MainActor [pendingFrame] in
+                if let latest = pendingFrame.take() { output(nil, latest) }
+            }
         }
     }
 
@@ -253,7 +256,7 @@ private final class DecoderWorker: @unchecked Sendable {
         let width = max(2, Int(size.width * scale))
         let height = max(2, Int(size.height * scale))
         let dimensions = CGSize(width: width, height: height)
-        if dimensions != frameSize {
+        if dimensions != frameSize || bufferPool == nil {
             frameSize = dimensions
             bufferPool = nil
             let attributes: [String: Any] = [
@@ -264,11 +267,11 @@ private final class DecoderWorker: @unchecked Sendable {
             ]
             CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &bufferPool)
         }
-        guard let bufferPool else { return nil }
+        guard let bufferPool else { return skipFrame(renderer) }
         var pixel: CVPixelBuffer?
         let limit = [kCVPixelBufferPoolAllocationThresholdKey as String: 6] as CFDictionary
         guard CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, bufferPool, limit, &pixel) == kCVReturnSuccess,
-              let pixel, CVPixelBufferLockBaseAddress(pixel, []) == kCVReturnSuccess else { return nil }
+              let pixel, CVPixelBufferLockBaseAddress(pixel, []) == kCVReturnSuccess else { return skipFrame(renderer) }
         var stride = CVPixelBufferGetBytesPerRow(pixel)
         var sizeValues = [Int32(width), Int32(height)]
         var block: Int32 = 0
@@ -308,6 +311,22 @@ private final class DecoderWorker: @unchecked Sendable {
         return frame
     }
 
+    // An update must be consumed even if the display still owns the pool.
+    private func skipFrame(_ renderer: OpaquePointer) -> CMSampleBuffer? {
+        var skip: Int32 = 1, block: Int32 = 0
+        withUnsafeMutablePointer(to: &skip) { skip in
+            withUnsafeMutablePointer(to: &block) { block in
+                var parameters = [
+                    mpv_render_param(type: MPV_RENDER_PARAM_SKIP_RENDERING, data: skip),
+                    mpv_render_param(type: MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, data: block),
+                    mpv_render_param(type: MPV_RENDER_PARAM_INVALID, data: nil),
+                ]
+                _ = mpv_render_context_render(renderer, &parameters)
+            }
+        }
+        return nil
+    }
+
     private func number(_ property: String) -> Double? {
         guard let handle else { return nil }
         var value: Double = 0
@@ -331,5 +350,27 @@ private final class DecoderWorker: @unchecked Sendable {
         renderer = nil
         if let handle { mpv_terminate_destroy(handle) }
         handle = nil
+    }
+}
+
+/// The renderer publishes immutable samples. When UIKit is busy rotating or
+/// switching windows, queue one delivery and replace its stale image in place.
+final class PendingVideoFrame: @unchecked Sendable {
+    private let lock = NSLock()
+    private var frame: CMSampleBuffer?
+
+    func replace(with next: CMSampleBuffer) -> Bool {
+        lock.withLock {
+            let needsDelivery = frame == nil
+            frame = next
+            return needsDelivery
+        }
+    }
+
+    func take() -> CMSampleBuffer? {
+        lock.withLock {
+            defer { frame = nil }
+            return frame
+        }
     }
 }

@@ -1910,6 +1910,30 @@ private final class AuditResourceProtocol: URLProtocol {
 }
 
 extension ExtensionAuditTests {
+    func testTampermonkeyRepairsRepeatedContentScriptsWithoutChangingOtherInjections() throws {
+        let fresh = WebExtensionTampermonkeyAdapter.contentScripts(from: [])
+        let registration = try XCTUnwrap(fresh.first)
+        XCTAssertEqual(fresh.count, 1)
+        XCTAssertEqual(registration["js"] as? [String], ["page.js", "content.js"])
+        var prepared = registration
+        prepared["js"] = ["__soulo_webextension_native_bindings.js", "page.js", "content.js"]
+        var withIdle = prepared
+        withIdle["js"] = ["__soulo_content_idle_callbacks.js", "__soulo_webextension_native_bindings.js", "page.js", "content.js"]
+        var scoped = prepared
+        scoped["matches"] = ["https://example.org/*"]
+        XCTAssertEqual(WebExtensionTampermonkeyAdapter.contentScripts(from: [scoped]) as NSArray, [scoped] as NSArray)
+        var other = prepared
+        other["js"] = ["page.js", "content.js", "other.js"]
+
+        let installed = [scoped] + Array(repeating: prepared, count: 200) + [registration, withIdle, other]
+        let expected = [scoped, prepared, other] as NSArray
+        var scripts = installed
+        for _ in 0..<3 {
+            scripts = WebExtensionTampermonkeyAdapter.contentScripts(from: scripts)
+            XCTAssertEqual(scripts as NSArray, expected)
+        }
+    }
+
     /// Opt-in functional test using the official, freely downloaded Chrome package.
     func testTampermonkeyScriptLifecycleWithLocalPackage() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Native WebExtensions require iOS 18.4") }
@@ -1934,12 +1958,27 @@ extension ExtensionAuditTests {
         XCTAssertEqual(background["scripts"] as? [String], ["__soulo_blob_background.js", "__soulo_webextension_compatibility.js", "background.js"])
         XCTAssertEqual(background["persistent"] as? Bool, false)
         XCTAssertNil(background["service_worker"])
-        XCTAssertEqual((manifest["content_scripts"] as? [[String: Any]])?.filter { $0["js"] as? [String] == ["page.js", "content.js"] }.count, 1)
+        let registrations = try XCTUnwrap(manifest["content_scripts"] as? [[String: Any]])
+        XCTAssertEqual(registrations.count, 1)
+        XCTAssertEqual(registrations.first?["js"] as? [String], ["__soulo_webextension_native_bindings.js", "page.js", "content.js"])
+        let contentURL = preview.resourceURL.appendingPathComponent("content.js")
+        let content = try String(contentsOf: contentURL, encoding: .utf8)
+        XCTAssertTrue(content.contains("no(()=>Rs(),100)"))
+        XCTAssertTrue(content.contains("no(()=>Ps(e),100)"))
         let worker = preview.resourceURL.appendingPathComponent("background.js")
         let source = try String(contentsOf: worker, encoding: .utf8)
         XCTAssertTrue(source.contains("globalThis.__souloAddInstallationListener(e)"))
-        try await WebExtensionPackagePreparer.installCompatibilityLayer(in: preview.resourceURL)
+        let manifestURL = preview.resourceURL.appendingPathComponent("manifest.json")
+        var legacy = manifest
+        legacy["content_scripts"] = Array(repeating: try XCTUnwrap(registrations.first), count: 200)
+        try JSONSerialization.data(withJSONObject: legacy).write(to: manifestURL, options: .atomic)
+        for _ in 0..<2 {
+            try await WebExtensionPackagePreparer.installCompatibilityLayer(in: preview.resourceURL)
+            let restored = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+            XCTAssertEqual(restored["content_scripts"] as? NSArray, registrations as NSArray)
+        }
         XCTAssertEqual(try String(contentsOf: worker, encoding: .utf8), source, "Preparing an installed extension again must be idempotent")
+        XCTAssertEqual(try String(contentsOf: contentURL, encoding: .utf8), content)
         let logger = """
         (()=>{const messages=[]; const save=(...args)=>{messages.push(args.map(x=>{try{return typeof x==='string'?x:(x?.message ? x.message+' '+(x.stack||''):JSON.stringify(x))}catch(_){return String(x)}}).join(' '));chrome.storage.local.set({__souloQALog:messages.slice(-100)});};
         for(const level of ['log','warn','error','debug']){const original=console[level];console[level]=function(...args){save(level,...args);return original.apply(console,args);};}

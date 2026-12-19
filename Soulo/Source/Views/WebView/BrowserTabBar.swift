@@ -193,6 +193,159 @@ private struct BrowserTabChip: View {
 
 // MARK: - Tab Switcher Overlay
 
+extension EnvironmentValues {
+    @Entry var tabOverviewZoom: TabOverviewZoom?
+}
+
+/// The surface above the switcher survives dismissal. Card markers are
+/// transparent and report no geometry while dragging or scrolling.
+struct TabZoomSurface: UIViewRepresentable {
+    let zoom: TabOverviewZoom
+    var model: WebViewModel? = nil
+    var radius: CGFloat = 0
+
+    final class Surface: UIView {
+        weak var model: WebViewModel?
+        weak var zoom: TabOverviewZoom?
+        var radius: CGFloat = 0
+
+        override var bounds: CGRect {
+            didSet {
+                if oldValue.size != bounds.size, zoom?.canvas === self { zoom?.cancel() }
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Surface {
+        let surface = Surface()
+        surface.isUserInteractionEnabled = false
+        surface.accessibilityElementsHidden = true
+        return surface
+    }
+
+    func updateUIView(_ view: Surface, context: Context) {
+        view.zoom = zoom
+        view.model = model
+        view.radius = radius
+        if let model {
+            zoom.cards.setObject(view, forKey: model)
+        } else {
+            zoom.canvas = view
+        }
+    }
+}
+
+@MainActor
+final class TabOverviewZoom {
+    fileprivate weak var canvas: UIView?
+    fileprivate let cards = NSMapTable<WebViewModel, TabZoomSurface.Surface>(
+        keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .weakMemory)
+    private weak var moving: UIView?
+    private weak var openingModel: WebViewModel?
+    private var animator: UIViewPropertyAnimator?
+    private var pending: UUID?
+
+    func cancel() {
+        pending = nil
+        if animator?.state == .active { animator?.stopAnimation(true) }
+        animator = nil
+        openingModel = nil
+        moving?.removeFromSuperview()
+        moving = nil
+    }
+
+    func open(from model: WebViewModel?) {
+        cancel()
+        guard let model else { return }
+        // Read the first layout once. The switcher is already appearing and
+        // remains usable if there is no matching bitmap or visible card.
+        let request = UUID()
+        pending = request
+        DispatchQueue.main.async { [weak self, weak model] in
+            guard let self, pending == request, let model else { return }
+            pending = nil
+            animate(model, current: model, opening: true)
+        }
+    }
+
+    func close(to model: WebViewModel, current: WebViewModel?) {
+        // An immediate tap on the same card should retrace the in-flight
+        // transition, without jumping to the fully collapsed starting frame.
+        if openingModel === model, current === model, let animator, animator.isRunning,
+           let web = model.webView, model.matchingOverviewRect(in: web) != nil {
+            openingModel = nil
+            animator.isReversed = true
+            return
+        }
+        cancel()
+        animate(model, current: current, opening: false)
+    }
+
+    private func animate(_ model: WebViewModel, current: WebViewModel?, opening: Bool) {
+        guard let canvas, let window = canvas.window, let marker = cards.object(forKey: model),
+              marker.model === model, marker.window === window, let image = model.snapshot,
+              image.size.width > 1, image.size.height > 1 else { return }
+        let card = marker.convert(marker.bounds, to: canvas)
+        guard card.width > 1, card.height > 1, canvas.bounds.intersects(card),
+              TabPreviewLayout.fillsCard(snapshot: image.size, card: card.size) else { return }
+
+        let page: CGRect
+        if let web = current?.webView, web.window === window {
+            if model === current {
+                guard let rect = model.matchingOverviewRect(in: web) else { return }
+                page = web.convert(rect, to: canvas)
+            } else {
+                let viewport = web.convert(web.bounds, to: canvas)
+                let inset = (web.navigationDelegate as? WebViewRepresentable.Coordinator)?.snapshotTopInset ?? 0
+                page = TabPreviewLayout.pageRect(snapshot: image.size, viewport: viewport.size, topInset: inset)
+                    .offsetBy(dx: viewport.minX, dy: viewport.minY)
+            }
+        } else {
+            guard !opening else { return }
+            let viewport = canvas.bounds.inset(by: canvas.safeAreaInsets)
+            page = TabPreviewLayout.pageRect(snapshot: image.size, viewport: viewport.size, topInset: 0)
+                .offsetBy(dx: viewport.minX, dy: viewport.minY)
+        }
+        guard page.width > 1, page.height > 1, canvas.bounds.intersects(page),
+              TabPreviewLayout.fillsCard(snapshot: image.size, card: page.size) else { return }
+
+        let clip = UIView()
+        clip.isUserInteractionEnabled = false
+        clip.clipsToBounds = true
+        clip.layer.cornerCurve = .continuous
+        let bitmap = UIImageView(image: image)
+        clip.addSubview(bitmap)
+        canvas.addSubview(clip)
+        moving = clip
+
+        // Animate two fixed endpoints on the compositor. The image keeps its
+        // proportions as its clip moves between the page and the top-aligned card.
+        func place(onCard: Bool) {
+            let frame = onCard ? card : page
+            clip.frame = frame
+            clip.layer.cornerRadius = onCard ? marker.radius * card.width / max(1, marker.bounds.width) : 0
+            bitmap.frame = TabPreviewLayout.bitmapRect(snapshot: image.size, container: frame.size, isCard: onCard)
+        }
+        UIView.performWithoutAnimation { place(onCard: !opening) }
+        let duration = opening ? 0.21 : 0.20
+        let animator = UIViewPropertyAnimator(duration: duration,
+            controlPoint1: CGPoint(x: 0.2, y: 0.74), controlPoint2: CGPoint(x: 0.23, y: 1)) {
+            place(onCard: opening)
+        }
+        animator.addAnimations({ clip.alpha = 0 }, delayFactor: 0.74)
+        animator.addCompletion { [weak self] _ in
+            clip.removeFromSuperview()
+            guard let self, moving === clip else { return }
+            moving = nil
+            openingModel = nil
+            self.animator = nil
+        }
+        self.animator = animator
+        openingModel = opening ? model : nil
+        animator.startAnimation()
+    }
+}
+
 struct TabSwitcherOverlay: View {
     private enum TabFilter: String, CaseIterable {
         case all, pinned, other
@@ -215,26 +368,23 @@ struct TabSwitcherOverlay: View {
     @State private var search = ""
     @State private var tabFilter = TabFilter.all
     @FocusState private var isSearchFocused: Bool
-    @State private var overviewVisible = false
-    @State private var previewLocation = TabOverviewPreviewLocation()
-    @State private var flight: TabOverviewFlight?
-    @State private var isClosing = false
-    @State private var selectedTabID: UUID?
+    @Environment(\.tabOverviewZoom) private var zoom
     @ObservedObject var tabManager: TabManager
-    var hasBrowserPage = false
     var onSwitchPrivacyMode: (Bool) -> Void = { _ in }
     let onSelectTab: (Int) -> Void
     let onGoHome: () -> Void
     let onDismiss: () -> Void
 
-    private var canMovePreview: Bool { hasBrowserPage && !reduceMotion && !isSearchFocused }
-    private var showsOverviewContent: Bool { hasBrowserPage || isClosing ? overviewVisible : true }
-
     private var orderedTabs: [BrowserTab] {
-        let byID = Dictionary(uniqueKeysWithValues: tabManager.tabs.map { ($0.id, $0) })
-        let known = Set(orderedTabIDs)
-        let ordered = orderedTabIDs.isEmpty ? tabManager.tabsForOverview
-            : tabManager.tabs.filter { !known.contains($0.id) } + orderedTabIDs.compactMap { byID[$0] }
+        let ordered: [BrowserTab]
+        if orderedTabIDs.isEmpty {
+            ordered = tabManager.tabsForOverview
+        } else {
+            let tabs = tabManager.tabs
+            let byID = Dictionary(uniqueKeysWithValues: tabs.lazy.map { ($0.id, $0) })
+            let known = Set(orderedTabIDs)
+            ordered = tabs.filter { !known.contains($0.id) } + orderedTabIDs.compactMap { byID[$0] }
+        }
         let filtered = tabFilter == .all ? ordered : ordered.filter { $0.isPinned == (tabFilter == .pinned) }
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return query.isEmpty ? filtered : filtered.filter {
@@ -246,115 +396,39 @@ struct TabSwitcherOverlay: View {
 
     var body: some View {
         GeometryReader { geo in
-            let viewport = geo.frame(in: .global)
-            ZStack {
-                overview(viewport: viewport, size: geo.size)
-                    .opacity(showsOverviewContent ? 1 : 0)
-                    .allowsHitTesting(showsOverviewContent && !isClosing)
-                    .accessibilityHidden(!showsOverviewContent || isClosing)
-
-                if let flight {
-                    TabOverviewMovingPreview(flight: flight, progress: overviewVisible ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-            .environment(\.tabOverviewMeasuresPreviews, !reduceMotion)
-            .environment(\.tabOverviewMovingTabID, flight?.tabID)
-            .onPreferenceChange(TabOverviewPreviewFrames.self) { previewLocation.frames = $0 }
-            .onAppear {
-                orderedTabIDs = tabManager.tabsForOverview.map(\.id)
-                showsDomainGroups = UserDefaults.standard.bool(forKey: "tab_overview_grouped")
-            }
-            .task {
-                guard hasBrowserPage else { return }
-                guard !isClosing, !overviewVisible else { return }
-                if canMovePreview {
-                    // Let the card report its frame while the browser begins
-                    // dimming. Slow layout or capture falls back within four frames.
-                    for attempt in 0...4 {
-                        if let transition = activePreviewFlight(in: viewport, direction: .opening) {
-                            flight = transition
-                            return
-                        }
-                        if attempt < 4 {
-                            do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
-                        }
-                    }
-                }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                    overviewVisible = true
-                }
-                if tabManager.tabOverviewSwipeSource != nil {
-                    do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-                    tabManager.finishTabOverviewSwipe()
-                }
-            }
-            .task(id: flight?.direction) {
-                guard let flight else { return }
-                // Mount the image in its starting frame before changing progress.
-                do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
-                let opening = flight.direction == .opening
-                let duration = opening && flight.startCornerRadius > 0 ? 0.24 : 0.29
-                withAnimation(.timingCurve(0.22, 0.75, 0.24, 1, duration: duration)) {
-                    overviewVisible = opening
-                }
-                do { try await Task.sleep(for: .seconds(duration)) } catch { return }
-                if opening {
-                    // Reveal the real card and release the temporary image in one update.
-                    withoutAnimation {
-                        self.flight = nil
-                        if tabManager.tabOverviewSwipeSource != nil { tabManager.finishTabOverviewSwipe() }
-                    }
-                } else {
-                    finishDismissal()
-                }
-            }
-            .onCompatibleChange(of: geo.size) { _, _ in
-                guard flight != nil else { return }
-                if isClosing {
-                    finishDismissal()
-                } else {
-                    withoutAnimation {
-                        flight = nil
-                        overviewVisible = true
-                        if tabManager.tabOverviewSwipeSource != nil { tabManager.finishTabOverviewSwipe() }
-                    }
-                }
-            }
+            overview(size: geo.size)
         }
         .onCompatibleChange(of: tabManager.tabs.map(\.id)) { _, ids in
             let liveIDs = Set(ids), knownIDs = Set(orderedTabIDs)
             orderedTabIDs.removeAll { !liveIDs.contains($0) }
-            let added = tabManager.tabsForOverview.map(\.id).filter { !knownIDs.contains($0) }
-            orderedTabIDs.insert(contentsOf: added, at: 0)
+            if !liveIDs.isSubset(of: knownIDs) {
+                let added = tabManager.tabsForOverview.map(\.id).filter { !knownIDs.contains($0) }
+                orderedTabIDs.insert(contentsOf: added, at: 0)
+            }
         }
         .onCompatibleChange(of: tabManager.isPrivateBrowsingSession) { _, _ in
-            if isClosing {
-                finishDismissal()
-                return
-            }
-            withoutAnimation {
-                flight = nil
-                selectedTabID = nil
-                overviewVisible = true
-                tabFilter = .all
-                search = ""
-                orderedTabIDs = tabManager.tabsForOverview.map(\.id)
-            }
+            tabFilter = .all
+            search = ""
+            orderedTabIDs = tabManager.tabsForOverview.map(\.id)
         }
-        .transition(.opacity)
+        .transition(reduceMotion ? .identity : .opacity)
         .zIndex(500)
     }
 
-    private func overview(viewport: CGRect, size: CGSize) -> some View {
-        ZStack {
+    private func overview(size: CGSize) -> some View {
+        let orderedTabs = self.orderedTabs
+        return ZStack {
             Color.clear
+                .onAppear {
+                    // Reuse the unfiltered first render instead of sorting the
+                    // whole session a second time during the entrance.
+                    if orderedTabIDs.isEmpty { orderedTabIDs = orderedTabs.map(\.id) }
+                }
                 .background(.ultraThinMaterial)
-                .overlay(Color.black.opacity(0.12))
+                .overlay(Color.black.opacity(0.20))
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
-                .onTapGesture { dismiss(in: viewport) }
+                .onTapGesture { dismiss() }
                 .accessibilityHidden(true)
 
             VStack(spacing: 0) {
@@ -378,8 +452,8 @@ struct TabSwitcherOverlay: View {
                         .foregroundStyle(.primary).frame(maxHeight: .infinity)
                 } else if showsDomainGroups && !tabManager.tabs.isEmpty {
                     TabSwitcherDomainGroups(tabManager: tabManager, tabs: orderedTabs, viewportSize: size,
-                        onSelect: { selectTab($0, in: viewport) }, onClose: closeTab,
-                        onDismiss: { dismiss(in: viewport) })
+                        onSelect: selectTab, onClose: closeTab,
+                        onDismiss: { dismiss() })
                         .padding(.top, 8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
@@ -394,11 +468,12 @@ struct TabSwitcherOverlay: View {
                                     tabManager: tabManager,
                                     tabs: orderedTabs,
                                     pageViewport: size,
-                                    onSelect: { selectTab($0, in: viewport) },
+                                    onSelect: selectTab,
                                     onClose: closeTab
                                 )
                                 .id(search + tabFilter.rawValue)
                                 .frame(height: max(0, min(available.size.height * 0.84, 600)))
+                                .offset(y: -min(24, max(0, available.size.height * 0.08 - 12)))
                             }
                             Spacer(minLength: 0)
                         }
@@ -409,7 +484,7 @@ struct TabSwitcherOverlay: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                bottomDock(viewport: viewport)
+                bottomDock(width: size.width)
                     .padding(.vertical, 12)
             }
         }
@@ -420,7 +495,6 @@ struct TabSwitcherOverlay: View {
         return iconButton(isPrivate ? "eye.slash.fill" : "eye.slash",
                           label: isPrivate ? "privacy_exit_incognito" : "privacy_enter_incognito",
                           foreground: isPrivate ? .themePrimary : .white.opacity(0.9)) {
-            guard !isClosing else { return }
             isSearchFocused = false
             onSwitchPrivacyMode(!isPrivate)
         }
@@ -446,10 +520,10 @@ struct TabSwitcherOverlay: View {
         .accessibilityIdentifier("tabs.pin-filter")
     }
 
-    private func bottomDock(viewport: CGRect) -> some View {
+    private func bottomDock(width: CGFloat) -> some View {
         let padding: CGFloat = 14
         let buttonCount: CGFloat = tabManager.recentlyClosed.isEmpty ? 5 : 6
-        let spacing = min(14, max(0, (viewport.width - 2 * padding - 44 * buttonCount) / (buttonCount - 1)))
+        let spacing = min(14, max(0, (width - 2 * padding - 44 * buttonCount) / (buttonCount - 1)))
         return HStack(spacing: spacing) {
             privacyModeButton
 
@@ -493,7 +567,7 @@ struct TabSwitcherOverlay: View {
             }
 
             iconButton("xmark", label: "done") {
-                dismiss(in: viewport)
+                dismiss()
             }
         }
         .padding(.horizontal, padding)
@@ -501,25 +575,14 @@ struct TabSwitcherOverlay: View {
         .accessibilityIdentifier("tabs.dock")
     }
 
-    private func selectTab(_ index: Int, in viewport: CGRect) {
-        guard !isClosing, tabManager.tabs.indices.contains(index) else { return }
+    private func selectTab(_ index: Int) {
+        guard tabManager.tabs.indices.contains(index) else { return }
         HapticsManager.selection()
-        let tab = tabManager.tabs[index]
-        if !reduceMotion, flight == nil,
-           let transition = selectedPreviewFlight(for: tab, in: viewport) {
-            isClosing = true
-            selectedTabID = tab.id
-            withoutAnimation {
-                overviewVisible = true
-                flight = transition
-                if hasBrowserPage { tabManager.focusTabInSwitcher(at: index) }
-            }
-            return
+        if !isSearchFocused {
+            zoom?.close(to: tabManager.tabs[index].webViewModel, current: tabManager.activeWebViewModel)
         }
-        withoutAnimation {
-            onSelectTab(index)
-            onDismiss()
-        }
+        onSelectTab(index)
+        onDismiss()
     }
 
     private func closeTab(_ index: Int) {
@@ -581,155 +644,12 @@ struct TabSwitcherOverlay: View {
         .accessibilityIdentifier("tabs.\(label)")
     }
 
-    private func dismiss(in viewport: CGRect) {
-        guard !isClosing else { return }
+    private func dismiss() {
         HapticsManager.light()
-        closeOverview(in: viewport)
-    }
-
-    private func closeOverview(in viewport: CGRect) {
-        isClosing = true
-        if flight == nil, let transition = activePreviewFlight(in: viewport, direction: .closing) {
-            flight = transition
-        } else {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { onDismiss() }
+        if !isSearchFocused, let current = tabManager.activeWebViewModel, current.webView?.window != nil {
+            zoom?.close(to: current, current: current)
         }
-    }
-
-    private func finishDismissal() {
-        withoutAnimation {
-            if let selectedTabID, let index = tabManager.tabs.firstIndex(where: { $0.id == selectedTabID }) {
-                onSelectTab(index)
-            }
-            onDismiss()
-        }
-    }
-
-    private func withoutAnimation(_ update: () -> Void) {
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction, update)
-    }
-
-    private func activePreviewFlight(in viewport: CGRect, direction: TabOverviewFlight.Direction) -> TabOverviewFlight? {
-        guard canMovePreview, let tab = tabManager.activeTab, let card = previewLocation.frames[tab.id],
-              card.width > 1, card.height > 1, viewport.contains(card),
-              tab.webViewModel.hasVisibleContent else { return nil }
-        let model = tab.webViewModel
-        guard
-              !model.showSnapshotWhileRestoring, model.errorMessage == nil,
-              let webView = model.webView, let window = webView.window,
-              webView.url == model.currentURL,
-              let image = model.snapshotForOverviewTransition(in: webView) else { return nil }
-
-        let swipe = direction == .opening && tabManager.tabOverviewSwipeSource?.tabID == tab.id
-            ? tabManager.tabOverviewSwipeSource : nil
-        let page = swipe?.frame ?? webView.convert(webView.bounds, to: window)
-        guard page.width > 1, page.height > 1, image.size.height > 1,
-              abs(image.size.width / image.size.height / (page.width / page.height) - 1) < 0.12 else { return nil }
-        return TabOverviewFlight(
-            direction: direction, tabID: tab.id, image: image, title: tab.displayTitle,
-            pageFrame: page.offsetBy(dx: -viewport.minX, dy: -viewport.minY),
-            cardFrame: card.offsetBy(dx: -viewport.minX, dy: -viewport.minY),
-            compact: showsDomainGroups,
-            startCornerRadius: swipe?.cornerRadius ?? 0
-        )
-    }
-
-    private func selectedPreviewFlight(for tab: BrowserTab, in viewport: CGRect) -> TabOverviewFlight? {
-        if tab.id == tabManager.activeTab?.id,
-           let active = activePreviewFlight(in: viewport, direction: .closing) { return active }
-        guard let card = previewLocation.frames[tab.id], card.width > 1, card.height > 1,
-              card.intersection(viewport).width > 1, card.intersection(viewport).height > 1 else { return nil }
-        let page = tabManager.activeWebViewModel?.webView.flatMap { web in
-            web.window.map { web.convert(web.bounds, to: $0) }
-        } ?? viewport
-        return TabOverviewFlight(
-            direction: .closing, tabID: tab.id, image: tab.webViewModel.snapshot, title: tab.displayTitle,
-            pageFrame: page.offsetBy(dx: -viewport.minX, dy: -viewport.minY),
-            cardFrame: card.offsetBy(dx: -viewport.minX, dy: -viewport.minY),
-            compact: showsDomainGroups,
-            crossfadesIntoPage: hasBrowserPage
-        )
-    }
-}
-
-private final class TabOverviewPreviewLocation {
-    // Read by a presentation or selection action. Dragging and scrolling
-    // update the location without invalidating the overlay's view hierarchy.
-    var frames: [UUID: CGRect] = [:]
-}
-
-private struct TabOverviewPreviewFrames: PreferenceKey {
-    static var defaultValue: [UUID: CGRect] { [:] }
-    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, newer in newer })
-    }
-}
-
-private extension EnvironmentValues {
-    @Entry var tabOverviewMeasuresPreviews = false
-    @Entry var tabOverviewMovingTabID: UUID?
-}
-
-private struct TabOverviewFlight {
-    enum Direction { case opening, closing }
-
-    let direction: Direction
-    let tabID: UUID
-    let image: UIImage?
-    let title: String
-    let pageFrame: CGRect
-    let cardFrame: CGRect
-    let compact: Bool
-    var startCornerRadius: CGFloat = 0
-    var crossfadesIntoPage = false
-}
-
-private struct TabOverviewMovingPreview: View, Animatable {
-    let flight: TabOverviewFlight
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    var body: some View {
-        let start = flight.pageFrame
-        let end = flight.cardFrame
-        let size = CGSize(width: interpolate(start.width, end.width), height: interpolate(start.height, end.height))
-        let cornerRadius = interpolate(flight.startCornerRadius, flight.compact ? 12 : 18)
-        let imageSize = flight.image?.size ?? size
-        let fillsWidth = (flight.compact || UIDevice.current.userInterfaceIdiom == .phone)
-            && TabPreviewLayout.canFillWidth(snapshot: imageSize, card: end.size, allowsLargerBottomCrop: flight.compact)
-        let scale = fillsWidth ? size.width / imageSize.width
-            : min(size.width / imageSize.width, size.height / imageSize.height)
-
-        Color(uiColor: .secondarySystemBackground)
-            .overlay(alignment: fillsWidth ? .top : .center) {
-                if let image = flight.image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .frame(width: imageSize.width * scale, height: imageSize.height * scale)
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "globe").font(.title2)
-                        Text(flight.title).font(.subheadline).lineLimit(2).multilineTextAlignment(.center)
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .position(x: interpolate(start.midX, end.midX), y: interpolate(start.midY, end.midY))
-            .opacity(flight.crossfadesIntoPage ? min(1, progress * 4) : 1)
-    }
-
-    private func interpolate(_ start: CGFloat, _ end: CGFloat) -> CGFloat {
-        start + (end - start) * progress
+        onDismiss()
     }
 }
 
@@ -959,7 +879,6 @@ private struct TabDomainGroupRow: View {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(cardWidth), spacing: 12, alignment: .top), count: columnCount), alignment: .leading, spacing: 14) {
                     ForEach(group.tabs) { tab in
                         TabOverviewCard(
-                            tabID: tab.id,
                             webViewModel: tab.webViewModel,
                             keyword: tab.keyword,
                             isActive: tab.id == tabManager.activeTab?.id,
@@ -1260,6 +1179,7 @@ private struct TabSwitcherCarousel: View {
     @State private var dragOffset: CGFloat = 0
     @State private var isHorizontalDragging = false
     @State private var focusedTabID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     private var focusedIndex: Int {
@@ -1343,7 +1263,7 @@ private struct TabSwitcherCarousel: View {
 
                         if targetIndex != focusedIndex {
                             HapticsManager.selection()
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.29, dampingFraction: 0.88)) {
                                 focusedTabID = tabs[targetIndex].id
                                 dragOffset = 0
                             }
@@ -1389,7 +1309,7 @@ private struct TabSwitcherCarousel: View {
     }
 
     private func resetDrag() {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.88)) {
             dragOffset = 0
         }
         isHorizontalDragging = false
@@ -1461,7 +1381,6 @@ private struct TabSwitcherCardItem: View {
                     onTap: { onSelect(index) }
                 ) {
                     TabOverviewCard(
-                        tabID: tab.id,
                         webViewModel: tab.webViewModel,
                         keyword: tab.keyword,
                         suspendedURL: tab.suspendedURL,
@@ -1639,7 +1558,7 @@ private struct TabOverviewTapSurface: UIViewRepresentable {
 }
 
 private struct TabOverviewCard: View {
-    let tabID: UUID
+    @Environment(\.tabOverviewZoom) private var zoom
     @ObservedObject var webViewModel: WebViewModel
     let keyword: String?
     var suspendedURL: URL? = nil
@@ -1654,8 +1573,6 @@ private struct TabOverviewCard: View {
     var onTogglePin: (() -> Void)? = nil
     @AppStorage("is_incognito") private var isIncognito = false
     @ScaledMetric(relativeTo: .caption) private var compactTitleHeight: CGFloat = 30
-    @Environment(\.tabOverviewMeasuresPreviews) private var measuresPreviews
-    @Environment(\.tabOverviewMovingTabID) private var movingTabID
 
     private var displayTitle: String {
         let title = webViewModel.pageTitle
@@ -1676,7 +1593,6 @@ private struct TabOverviewCard: View {
             if let compactPreviewHeight {
                 previewSurface
                     .frame(height: compactPreviewHeight)
-                    .background { previewFrameReader }
                 tabTitle
                     .font(.caption.weight(isActive ? .semibold : .medium))
                     .foregroundStyle(Color.primary.opacity(isActive ? 1 : 0.78))
@@ -1692,7 +1608,6 @@ private struct TabOverviewCard: View {
                     .aspectRatio(TabPreviewLayout.aspect(isPad: UIDevice.current.userInterfaceIdiom == .pad,
                         snapshot: webViewModel.snapshot?.size,
                         viewport: viewportSize), contentMode: .fit)
-                    .background { previewFrameReader }
             }
         }
         .allowsHitTesting(false)
@@ -1767,17 +1682,9 @@ private struct TabOverviewCard: View {
         }
         .onDisappear {
             // Keep the current page's matching image ready for another opening.
-            if isActive, measuresPreviews, webViewModel.webView?.window != nil { return }
-            if !webViewModel.showSnapshotWhileRestoring { webViewModel.releaseSnapshotMemory() }
-        }
-    }
-
-    @ViewBuilder
-    private var previewFrameReader: some View {
-        if measuresPreviews {
-            GeometryReader { proxy in
-                Color.clear.preference(key: TabOverviewPreviewFrames.self, value: [tabID: proxy.frame(in: .global)])
-            }
+            if webViewModel.tabSwitchID != nil || webViewModel.showSnapshotWhileRestoring { return }
+            if isActive, webViewModel.webView?.window != nil { return }
+            webViewModel.releaseSnapshotMemory()
         }
     }
 
@@ -1872,20 +1779,23 @@ private struct TabOverviewCard: View {
                         .strokeBorder(.white.opacity(isActive ? 0.28 : 0.12), lineWidth: isActive ? 0.75 : 0.5)
                 }
             }
+            .background {
+                if let zoom {
+                    TabZoomSurface(zoom: zoom, model: webViewModel, radius: radius)
+                        .allowsHitTesting(false)
+                }
+            }
             .shadow(
                 color: .black.opacity(isActive ? 0.30 : 0.24),
                 radius: compactPreviewHeight == nil ? (isActive ? 26 : 18) : 6,
                 y: compactPreviewHeight == nil ? (isActive ? 14 : 10) : 3
             )
-            .opacity(tabID == movingTabID ? 0 : 1)
     }
 
     @ViewBuilder
     private var preview: some View {
         if let snapshot = webViewModel.snapshot {
-            TabSnapshotPreview(image: snapshot,
-                               prefersFullWidth: compactPreviewHeight != nil || UIDevice.current.userInterfaceIdiom == .phone,
-                               allowsLargerBottomCrop: compactPreviewHeight != nil)
+            TabSnapshotPreview(image: snapshot, isOverviewCard: true)
         } else {
             Rectangle()
                 .fill(Color(UIColor.tertiarySystemFill).opacity(0.5))
@@ -1929,7 +1839,7 @@ struct TabCountSymbol: View {
                 .stroke(lineWidth: 1.5).frame(width: count > 99 ? 22 : 18, height: 18)
                 .opacity(outlineOpacity)
             Text(count > 99 ? "99+" : "\(count)")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .font(.system(size: count > 99 ? 8.5 : 10, weight: .bold, design: .rounded))
                 .opacity(numberOpacity)
         }.frame(width: 23, height: 23)
         .accessibilityHidden(true)
@@ -1960,7 +1870,7 @@ struct TabCountBadge: View {
     }
 }
 
-// MARK: - View Extension for Tab Overview Scale
+// MARK: - Tab Overview Interaction
 
 extension View {
     func tabOverviewBackground(isActive: Bool) -> some View {
@@ -1970,7 +1880,6 @@ extension View {
         // Extending safe areas only while active moves both browser toolbars,
         // causing visible jumps beneath the full-screen backdrop.
         self
-            .opacity(isActive ? 0.45 : 1)
             .allowsHitTesting(!isActive)
             .accessibilityHidden(isActive)
     }
@@ -1992,14 +1901,12 @@ private func tabContextLabel(_ key: String, systemImage: String) -> some View {
 
 struct TabSnapshotPreview: View {
     let image: UIImage
-    var prefersFullWidth = false
-    var allowsLargerBottomCrop = false
+    var isOverviewCard = false
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                if prefersFullWidth, TabPreviewLayout.canFillWidth(snapshot: image.size, card: geometry.size,
-                                                                  allowsLargerBottomCrop: allowsLargerBottomCrop) {
+                if isOverviewCard, TabPreviewLayout.fillsCard(snapshot: image.size, card: geometry.size) {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
                 } else {
@@ -2021,13 +1928,28 @@ struct TabSnapshotPreview: View {
 
 /// The current window owns iPad card geometry; cached portrait images cannot pin it.
 enum TabPreviewLayout {
-    static func canFillWidth(snapshot: CGSize, card: CGSize, allowsLargerBottomCrop: Bool = false) -> Bool {
-        guard snapshot.width > 0, snapshot.height > snapshot.width,
-              card.width > 0, card.height > card.width else { return false }
-        let snapshotAspect = snapshot.width / snapshot.height
-        let cardAspect = card.width / card.height
-        // Filling the card may trim up to 16% off the bottom, keeping both side edges intact.
-        return snapshotAspect < cardAspect && (allowsLargerBottomCrop || snapshotAspect >= cardAspect * 0.84)
+    // WebKit captures the full page width. A shorter cover may be missing
+    // both bars, so filling the height would enlarge and crop the page.
+    static func pageRect(snapshot: CGSize, viewport: CGSize, topInset: CGFloat) -> CGRect {
+        guard snapshot.width > 0, snapshot.height > 0, viewport.width > 0, viewport.height > 0 else { return .zero }
+        let height = viewport.width * snapshot.height / snapshot.width
+        let top = min(max(0, topInset), max(0, viewport.height - height))
+        return CGRect(x: 0, y: top, width: viewport.width, height: height)
+    }
+
+    static func bitmapRect(snapshot: CGSize, container: CGSize, isCard: Bool) -> CGRect {
+        guard snapshot.width > 0, snapshot.height > 0 else { return .zero }
+        let widthScale = container.width / snapshot.width
+        let scale = isCard ? max(widthScale, container.height / snapshot.height) : widthScale
+        let width = snapshot.width * scale
+        return CGRect(x: (container.width - width) / 2, y: 0, width: width, height: snapshot.height * scale)
+    }
+
+    static func fillsCard(snapshot: CGSize, card: CGSize) -> Bool {
+        guard snapshot.width > 0, snapshot.height > 0, card.width > 0, card.height > 0 else { return false }
+        // A snapshot retained across rotation needs both page edges visible.
+        // Otherwise keep the page top aligned throughout the card transition.
+        return (snapshot.width > snapshot.height) == (card.width > card.height)
     }
 
     static func aspect(isPad: Bool, snapshot: CGSize?, viewport: CGSize) -> CGFloat {

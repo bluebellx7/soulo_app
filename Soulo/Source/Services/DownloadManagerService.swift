@@ -285,10 +285,10 @@ final class DownloadManagerService: ObservableObject {
 
     /// Adopt a validated conversion as a separate file and record. Original
     /// downloads, their references and their resume positions remain untouched.
-    func addConvertedVideo(from temporaryURL: URL, original: BrowserDownloadItem, keepExportedName: Bool = false) throws -> BrowserDownloadItem {
-        let proposedName = keepExportedName ? temporaryURL.lastPathComponent
+    func addConvertedVideo(from temporaryURL: URL, original: BrowserDownloadItem, keepExportedName: Bool = false, audioOnly: Bool = false) throws -> BrowserDownloadItem {
+        let proposedName = (audioOnly || keepExportedName) ? temporaryURL.lastPathComponent
             : original.localURL.deletingPathExtension().lastPathComponent + ".mp4"
-        let (target, size) = try placeConvertedVideo(temporaryURL, named: proposedName)
+        let (target, size) = try placeConvertedVideo(temporaryURL, named: proposedName, audioOnly: audioOnly)
         let item = BrowserDownloadItem(id: UUID(), fileName: target.lastPathComponent, sourceURLString: original.sourceURLString,
             localPath: target.path, startedAt: Date(), completedAt: Date(), status: .finished, errorMessage: "",
             progress: 1, receivedBytes: size, expectedBytes: size, transport: .streaming)
@@ -330,9 +330,9 @@ final class DownloadManagerService: ObservableObject {
         return target
     }
 
-    private func placeConvertedVideo(_ temporaryURL: URL, named name: String) throws -> (URL, Int64) {
+    private func placeConvertedVideo(_ temporaryURL: URL, named name: String, audioOnly: Bool = false) throws -> (URL, Int64) {
         let info = try temporaryURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard temporaryURL.isFileURL, temporaryURL.pathExtension.lowercased() == "mp4",
+        guard temporaryURL.isFileURL, temporaryURL.pathExtension.lowercased() == (audioOnly ? "mp3" : "mp4"),
               info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize, size > 0 else {
             throw ReadingToolError.invalid
         }

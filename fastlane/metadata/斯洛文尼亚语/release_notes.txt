@@ -1,2 +1,4 @@
-Spremenite ime in spletni naslov shranjenega zaznamka, ne da bi ga morali znova ustvariti.
-Glave strani med pomikanjem ostanejo na mestu. Zajem vidnega dela strani je zanesljivejši.
+• Preklopite v zvočni način in še naprej poslušajte video v ozadju.
+• Shranite zvok iz lokalnih videoposnetkov v obliki MP3.
+• Povlecite drsnik za predvajanje, da v podprtih videoposnetkih prikažete sličice.
+• Izboljšali smo preklapljanje med zavihki, obnovitev položaja pri vrnitvi na stran in združljivost z razširitvami.

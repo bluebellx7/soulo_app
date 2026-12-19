@@ -5,6 +5,7 @@ import Foundation
 enum SouloURLRoute: Equatable {
     case home
     case search(String?)
+    case platformSearch(String, String?)
     case open(URL)
     case download(URL)
     case installExtension(URL)
@@ -13,6 +14,7 @@ enum SouloURLRoute: Equatable {
     case bookmarks
     case history
     case playbackHistory
+    case playLast
     case downloads
     case widget(SouloCustomWidgetConfiguration.Destination)
     /// A published custom-market work; the version in the link is only a hint.
@@ -51,6 +53,13 @@ enum SouloURLRoute: Equatable {
         case "action": return nil // Reserved for App Intents/share-extension handoff.
         case SearchPlatformDraft.command: return nil // Requires a link tap in the browser.
         case "search":
+            let platforms = components.queryItems?.filter { $0.name.lowercased() == "platform" } ?? []
+            if !platforms.isEmpty, ["", "/"].contains(components.path) {
+                guard platforms.count == 1, let key = platforms.first?.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      SouloCustomWidgetConfiguration.platformURL(key) != nil else { return nil }
+                let text = query(["q", "text", "query"])?.trimmingCharacters(in: .whitespacesAndNewlines)
+                return .platformSearch(key, text.flatMap { $0.isEmpty ? nil : $0 })
+            }
             let value = argument(["q", "text", "query"])?.trimmingCharacters(in: .whitespacesAndNewlines)
             return .search(value.flatMap { $0.isEmpty ? nil : $0 })
         case "open":
@@ -67,6 +76,10 @@ enum SouloURLRoute: Equatable {
         case "bookmarks": return .bookmarks
         case "history": return .history
         case "playback-history": return .playbackHistory
+        case "play-last":
+            guard components.user == nil, components.password == nil, components.port == nil,
+                  ["", "/"].contains(components.path), components.query == nil, components.fragment == nil else { return nil }
+            return .playLast
         case "downloads": return .downloads
         case "custom-market":
             // soulo://custom-market/work/<uuid>?version=<n>: nothing else is accepted.
@@ -123,5 +136,24 @@ enum SouloURLRoute: Equatable {
               ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
               !(parts.host ?? "").isEmpty else { return nil }
         return parts.url
+    }
+}
+
+extension SearchPlatform {
+    /// Built-in names travel across installations. User-created engines keep their local identity after renaming.
+    var shortcutID: String {
+        guard isBuiltIn, name.hasPrefix("platform_") else { return id.uuidString }
+        return String(name.dropFirst("platform_".count))
+    }
+
+    static func shortcut(_ key: String, in platforms: [SearchPlatform]) -> SearchPlatform? {
+        if let id = UUID(uuidString: key) {
+            return platforms.first { $0.id == id && $0.isVisible }
+        }
+        let normalized = key.lowercased()
+        let matches = platforms.filter {
+            $0.isVisible && $0.isBuiltIn && ($0.shortcutID == normalized || $0.name == normalized)
+        }
+        return matches.count == 1 ? matches.first : nil
     }
 }

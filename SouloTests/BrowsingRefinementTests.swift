@@ -204,12 +204,37 @@ final class BrowsingRefinementTests: XCTestCase {
         XCTAssertTrue(ReviewPromptPolicy.consumeIfEligible(defaults: defaults, now: date.addingTimeInterval(ReviewPromptPolicy.delay)))
         XCTAssertFalse(ReviewPromptPolicy.consumeIfEligible(defaults: defaults, now: date.addingTimeInterval(ReviewPromptPolicy.delay * 2)))
     }
+    func testMiniPlayerStartsAtTopWhileVideoSizeIsUnknown() {
+        let initial = MiniPlayerDocking.videoHeight(width: 400, availableHeight: 850, landscape: nil)
+        XCTAssertEqual(initial, 225)
+        XCTAssertEqual(MiniPlayerDocking.videoHeight(width: 400, availableHeight: 850, landscape: true), initial)
+        XCTAssertEqual(MiniPlayerDocking.videoHeight(width: 400, availableHeight: 850, landscape: false), 400)
+        XCTAssertEqual(MiniPlayerDocking.videoHeight(width: 850, availableHeight: 400, landscape: nil), 300)
+        for origin: CGFloat in [0, 62] {
+            for height: CGFloat in [initial, 400] {
+                let bottom = MiniPlayerDocking.verticalPosition(offset: nil, height: 850, videoHeight: height, originY: origin)
+                XCTAssertEqual(origin + bottom - height, 0)
+                let dragged = MiniPlayerDocking.verticalPosition(offset: nil, height: 850, videoHeight: height, originY: origin, translation: 70)
+                XCTAssertEqual(dragged - bottom, 70)
+            }
+        }
+        XCTAssertEqual(MiniPlayerDocking.verticalPosition(offset: nil, height: 850), 710)
+    }
+
     func testDockingBoundariesAndVerticalClamping() {
         XCTAssertTrue(MiniPlayerDocking.shouldDock(center: 20, width: 390))
         XCTAssertTrue(MiniPlayerDocking.shouldDock(center: 370, width: 390))
         XCTAssertFalse(MiniPlayerDocking.shouldDock(center: 195, width: 390))
         XCTAssertEqual(MiniPlayerDocking.verticalPosition(offset: -2000, height: 844), 40)
         XCTAssertEqual(MiniPlayerDocking.verticalPosition(offset: 2000, height: 844), 744)
+        for origin: CGFloat in [0, 20, 62] {
+            let center = MiniPlayerDocking.verticalPosition(offset: 0, height: 760, videoHeight: 214,
+                                                           originY: origin, translation: -1000)
+            XCTAssertEqual(origin + center - 214, 0)
+            let down = MiniPlayerDocking.verticalPosition(offset: -2000, height: 760, videoHeight: 214,
+                                                         originY: origin, translation: 32)
+            XCTAssertEqual(down, center + 32)
+        }
     }
     @MainActor func testNovelExtractionRetainsBreaksRemovesControlsAndIsolatesPageGlobals() async throws {
         let web = WKWebView()

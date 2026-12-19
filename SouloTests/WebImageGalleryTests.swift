@@ -4,6 +4,21 @@ import XCTest
 
 @MainActor
 final class WebImageGalleryTests: XCTestCase {
+    func testScreenTextRejectsOverlappingOrReversedTokenOrderBeforeSlicing() throws {
+        let line = "综艺 第1页 · 4K在线"
+        let first = try XCTUnwrap(line.range(of: "综艺"))
+        let second = try XCTUnwrap(line.range(of: "第1页"))
+        let overlap = try XCTUnwrap(line.range(of: "1页"))
+        let valid = [first, second, try XCTUnwrap(line.range(of: "4K在线"))]
+        XCTAssertEqual(ImageTextRecognitionService.validatedWords(valid, in: line), valid)
+        for tokens in [[first, second, overlap], [first, first], [second, first], [first.lowerBound..<first.lowerBound]] {
+            XCTAssertTrue(ImageTextRecognitionService.validatedWords(tokens, in: line).isEmpty)
+        }
+        let combined = "e\u{301}🤝中文"
+        let middle = combined.unicodeScalars.index(after: combined.unicodeScalars.startIndex)
+        XCTAssertTrue(ImageTextRecognitionService.validatedWords([combined.startIndex..<middle], in: combined).isEmpty)
+    }
+
     func testGalleryKeepsDOMOrderDeduplicatesAndSelectsLinkedOriginal() async throws {
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
         web.loadHTMLString("""

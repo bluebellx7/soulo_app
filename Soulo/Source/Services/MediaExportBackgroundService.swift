@@ -30,7 +30,7 @@ final class MediaExportBackgroundService {
     private var jobs: [UUID: Job] = [:]
     private var interrupted: Set<UUID> = []
     private var systemTask: BGTask?
-    private var backgroundAssertion: UIBackgroundTaskIdentifier = .invalid
+    private var backgroundAssertion: BackgroundTaskLease?
     private var timer: Timer?
     private var allSucceeded = true
     private var batchUnits: Int64 = 0
@@ -91,14 +91,12 @@ final class MediaExportBackgroundService {
         register()
         if jobs.isEmpty { allSucceeded = true; batchUnits = 0; completedUnits = 0 }
         let id = UUID(); jobs[id] = Job(work: work, progress: progress, cancel: cancel)
-        if systemTask == nil, backgroundAssertion == .invalid, jobs.count == 1 {
-            backgroundAssertion = UIApplication.shared.beginBackgroundTask(withName: "Soulo media export") { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.backgroundAssertion != .invalid else { return }
-                    self.interrupted.formUnion(self.jobs.keys)
-                    Array(self.jobs.values).forEach { $0.cancel() }
-                    self.endBackgroundAssertion()
-                }
+        if systemTask == nil, backgroundAssertion == nil, jobs.count == 1 {
+            backgroundAssertion = BackgroundTaskLease.begin("Soulo media export") { [weak self] in
+                guard let self else { return }
+                self.backgroundAssertion = nil
+                self.interrupted.formUnion(self.jobs.keys)
+                Array(self.jobs.values).forEach { $0.cancel() }
             }
         }
         batchUnits += 10_000
@@ -145,10 +143,8 @@ final class MediaExportBackgroundService {
     }
 
     private func endBackgroundAssertion() {
-        guard backgroundAssertion != .invalid else { return }
-        let assertion = backgroundAssertion
-        backgroundAssertion = .invalid
-        UIApplication.shared.endBackgroundTask(assertion)
+        backgroundAssertion?.end()
+        backgroundAssertion = nil
     }
 
     private var activityTitle: String {

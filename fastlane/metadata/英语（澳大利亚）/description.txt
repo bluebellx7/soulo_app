@@ -2,13 +2,13 @@ Soulo is a multi-search browser for iPhone and iPad. Enter a query once and swit
 
 Choose Soulo as your default browser in Settings to open links from other apps.
 
-Regular and private tabs have separate groups. Your most recently used tabs and site groups appear first.
+Regular and private tabs have separate groups. Your most recently used tabs and site groups appear first. Swipe on the bottom address bar to switch tabs.
 
 BT downloads: import .torrent files or magnet links, choose files, pause and resume. On iOS 26, downloads can continue in the background while the system permits; earlier versions pause and save progress. Play supported BT media while downloading and open MKV files. Import ed2k/thunder links. Downloads need available sources; playback depends on codecs.
 
 Choose up to five optional home shortcuts to open Downloads, Files, Bookmarks, History, Wallpaper and other pages. The Library tab bar becomes compact as you scroll.
 
-Find information, read articles, play media and manage downloads in one browser.
+Save clips as GIFs (1–15 s) or Live Photos. Extract audio from local videos as MP3 files.
 
 Keep your place with multiple tabs, voice search, search history and platform groups. Switch platforms from the home screen, and continue translating after following a page link. Use Web Resources to find common video, audio and image files on webpages, save supported files and manage their progress in Downloads. Desktop and mobile site modes, pull to refresh, sharing and links from other apps make everyday browsing easier.
 

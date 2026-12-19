@@ -1,1 +1,1 @@
-privacitat,pestanyes,baixar vídeos,bloqueig anuncis,scripts,extensions,traducció,torrent,magnet,MKV
+privacitat,pestanyes,vídeos,bloqueig anuncis,scripts,extensions,traducció,torrent,magnet,MKV,GIF,MP3

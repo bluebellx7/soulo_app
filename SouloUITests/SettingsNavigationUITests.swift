@@ -254,9 +254,15 @@ final class SettingsNavigationUITests: XCTestCase {
         <main><a href="/tab" target="_blank" style="position:absolute;top:54px">Open second tab</a>
         <span style="position:absolute;top:520px">Scroll reference</span></main>
         """
+        let player = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <title>Second chrome fixture</title>
+        <style>body{margin:0}main{height:100vh;background:black;color:white;display:grid;place-items:center}</style>
+        <main>Second fixture</main>
+        """
         let server = try DownloadPlaybackHTTPFixture(files: [
             "/search": Data(html.utf8),
-            "/tab": Data("<title>Second chrome fixture</title><h1>Second fixture</h1>".utf8)
+            "/tab": Data(player.utf8)
         ])
         let root = try await server.start()
         defer { server.stop() }
@@ -286,9 +292,21 @@ final class SettingsNavigationUITests: XCTestCase {
 
         XCTAssertGreaterThanOrEqual(link.frame.minY, picker.frame.maxY)
         link.tap()
-        XCTAssertTrue(app.webViews.staticTexts["Second fixture"].waitForExistence(timeout: 10), app.debugDescription)
+        let playerLabel = app.webViews.staticTexts["Second fixture"].firstMatch
+        XCTAssertTrue(playerLabel.waitForExistence(timeout: 10), app.debugDescription)
         let firstTab = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Top chrome fixture, tab ")).firstMatch
         XCTAssertTrue(firstTab.waitForExistence(timeout: 5))
+        let playerY = playerLabel.frame.midY
+        let drag = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        drag.press(forDuration: 0.05, thenDragTo: drag.withOffset(CGVector(dx: 0, dy: -90)),
+                   withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(picker.exists)
+        XCTAssertTrue(firstTab.exists)
+        XCTAssertEqual(playerLabel.frame.midY, playerY, accuracy: 2)
+        let stationary = XCTAttachment(screenshot: app.screenshot())
+        stationary.name = "Viewport player after upward swipe"
+        stationary.lifetime = .keepAlways
+        add(stationary)
         firstTab.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
@@ -300,12 +318,20 @@ final class SettingsNavigationUITests: XCTestCase {
         let reference = app.webViews.staticTexts["Scroll reference"].firstMatch
         XCTAssertTrue(reference.exists)
         let referenceBeforeHiding = reference.frame.minY
+        let atRest = XCTAttachment(screenshot: app.screenshot())
+        atRest.name = "Extended webpage header at rest"
+        atRest.lifetime = .keepAlways
+        add(atRest)
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.76))
         let shortUp = start.withOffset(CGVector(dx: 0, dy: -36))
         start.press(forDuration: 0.05, thenDragTo: shortUp, withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertTrue(firstTab.waitForNonExistence(timeout: 4), "The first short swipe should hide the tab bar")
         XCTAssertTrue(picker.waitForNonExistence(timeout: 4))
         XCTAssertFalse(app.buttons["browser.toolbar.compact"].exists)
+        let partial = XCTAttachment(screenshot: app.screenshot())
+        partial.name = "Top glass after short scroll"
+        partial.lifetime = .keepAlways
+        add(partial)
         XCTAssertLessThan(header.frame.minY, pinnedY - 12)
         let referenceAfterHiding = reference.frame.minY
         XCTAssertGreaterThan(referenceBeforeHiding - referenceAfterHiding, 0)
@@ -467,6 +493,8 @@ final class SettingsNavigationUITests: XCTestCase {
         app.launchArguments = ["-app_language", "en-US", "-wallpaper_source", "solid", "-icloud_sync_enabled", "NO", "-is_incognito", "YES",
             "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO", "-ad_block_confirm_cross_domain", "NO", "-browser_toolbar_hidden", "NO",
             "-keep_fullscreen_browsing", "NO", "-show_platform_bar", "YES", "-auto_hide_platform_bar", "YES",
+            // Exempt only the two search origins. The unrelated IPv6 tab must still auto-hide.
+            "-platform_bar_never_hide_hosts", "(localhost, 127.0.0.1)", "-browser_link_opening_mode", "website",
             "-show_top_tab_bar", "YES", "-last_selected_region", "international", "-last_selected_group_id", "",
             "-platform_config_version", "47", "-platform_config", try platformArgumentData([
                 platform("QA Alpha", host: "localhost", path: "/alpha", order: 0),
@@ -579,6 +607,7 @@ final class SettingsNavigationUITests: XCTestCase {
             "-restore_last_page_on_launch", "NO", "-show_recent_searches_on_home", "YES", "-show_bookmarks_on_home", "NO",
             "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO", "-ad_block_confirm_cross_domain", "NO",
             "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-show_platform_bar", "YES", "-auto_hide_platform_bar", "YES",
+            "-platform_bar_never_hide_hosts", "(127.0.0.1)", "-browser_link_opening_mode", "website",
             "-show_top_tab_bar", "YES", "-last_selected_region", "international", "-last_selected_group_id", "", "-platform_config_version", "47",
             "-platform_config", try platformArgumentData([platform]), "-browser_toolbar_actions", "(home,back,tabs,more)"]
         app.launch(); defer { app.terminate() }

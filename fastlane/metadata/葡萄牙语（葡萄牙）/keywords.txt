@@ -1,1 +1,1 @@
-privacidade,separadores,descarregar vídeo,bloqueador anúncios,scripts,extensões,torrent,magnet,MKV
+privacidade,separadores,vídeo,bloqueador anúncios,scripts,extensões,torrent,magnet,MKV,GIF,MP3

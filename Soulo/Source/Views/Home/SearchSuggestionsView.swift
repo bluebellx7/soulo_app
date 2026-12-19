@@ -4,6 +4,7 @@ struct SearchSuggestionsView: View {
     let recentSearches: [String]
     var onTap: ((String) -> Void)? = nil
     var onDelete: ((String) -> Void)? = nil
+    var onClear: (() -> Void)? = nil
     var horizontalInset = HomeLandingSpacing.contentInset
     var contrast: WallpaperRegionContrast? = nil
 
@@ -80,6 +81,12 @@ struct SearchSuggestionsView: View {
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
+            }
+            if showsTerms, let onClear {
+                WallpaperForegroundRegion(contrast: contrast, fallbackDarkInk: isLight) { darkInk in
+                    ClearRecentSearchesButton(action: onClear)
+                        .foregroundStyle(darkInk ? Color(hex: "2E2A47") : .white)
+                }
             }
         }
     }

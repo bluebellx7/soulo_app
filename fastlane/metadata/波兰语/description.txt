@@ -2,13 +2,13 @@ Soulo to przeglądarka na iPhone’a i iPada z wyszukiwaniem na wielu platformac
 
 Wybierz Soulo jako domyślną przeglądarkę w Ustawieniach, aby otwierać linki z innych aplikacji.
 
-Karty zwykłe i prywatne są w osobnych grupach. Ostatnio używane karty są wyświetlane jako pierwsze.
+Karty zwykłe i prywatne są w osobnych grupach. Ostatnio używane karty są wyświetlane jako pierwsze. Przesuń palcem po dolnym pasku adresu, aby zmienić kartę.
 
 Pobieranie BT: importuj pliki .torrent lub linki magnet, wybieraj pliki, wstrzymuj i wznawiaj. W iOS 26 pobieranie może działać w tle, gdy system na to pozwala; starsze wersje zapisują postęp i wstrzymują zadanie. Odtwarzaj obsługiwane media BT podczas pobierania i otwieraj pliki MKV. Importuj linki ed2k/thunder. Pobieranie wymaga dostępnych źródeł; odtwarzanie zależy od kodeków.
 
 Wybierz pięć opcjonalnych skrótów na stronie głównej do pobierania, plików, zakładek, historii, tapet i innych stron. Pasek kart biblioteki zmniejsza się podczas przewijania.
 
-Szukaj informacji, czytaj artykuły, odtwarzaj multimedia i zarządzaj pobraniami w jednej przeglądarce.
+Zapisz fragment filmu jako GIF o długości od 1 do 15 sekund lub jako Live Photo. Przesuń w dół, aby zamknąć podgląd GIF-a lub zdjęcia Live Photo. Zapisz dźwięk z filmów na urządzeniu jako plik MP3.
 
 Korzystaj z wielu kart, wyszukiwania głosowego, historii i grup serwisów. Zmieniaj serwis na ekranie startowym i kontynuuj tłumaczenie po otwarciu linku. Wykrywaj popularne pliki wideo, audio i obrazy na stronach, zapisuj obsługiwane pliki i śledź pobieranie. Dostępne są też widok komputerowy i mobilny, odświeżanie gestem, udostępnianie oraz linki z innych aplikacji.
 

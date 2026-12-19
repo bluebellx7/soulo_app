@@ -44,6 +44,63 @@ final class HistoryRestorationTests: XCTestCase {
         web.goForward()
         try await wait(model, "!!document.getElementById('second')")
     }
+    func testBackRecoversReadingPositionAfterVideoLinkAndLateLayout() async throws {
+        let page = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <body style="margin:0;height:4200px"><a href="/video" id="video" style="position:absolute;top:1050px">Video</a>
+        <script>
+        addEventListener('pageshow', () => {
+          if (!sessionStorage.visited) return;
+          document.body.style.height='600px';
+          document.getElementById('video').style.display='none';
+          scrollTo(0, 0);
+          setTimeout(() => {
+            document.body.style.height='4200px';
+            document.getElementById('video').style.display='block';
+            window.layoutReady = true;
+          }, 420);
+        });
+        </script></body>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/article": Data(page.utf8),
+            "/video": Data("<video></video><script>sessionStorage.visited='1'</script>".utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let model = WebViewModel()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: WebViewRepresentable(viewModel: model))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil; model.releaseWebViewRuntime(); previous?.makeKeyAndVisible() }
+        model.loadURL(root.appendingPathComponent("article"))
+        try await wait(model, "!!document.getElementById('video') && document.readyState === 'complete'")
+        let web = try XCTUnwrap(model.webView)
+        _ = try await web.evaluateJavaScript("scrollTo(0,900);true")
+        try await wait(model, "scrollY > 895")
+        for _ in 0..<40 where web.scrollView.contentOffset.y < 895 {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let entry = try XCTUnwrap(web.backForwardList.currentItem)
+        _ = try await web.evaluateJavaScript("document.getElementById('video').click();true")
+        try await wait(model, "location.pathname === '/video' && sessionStorage.visited === '1'")
+        web.goBack()
+        try await wait(model, "window.layoutReady && Math.abs(scrollY - 900) < 4")
+        XCTAssertTrue(web.backForwardList.currentItem === entry)
+        XCTAssertTrue(web.canGoForward)
+        // User input during a later restoration must cancel all pending retries.
+        let history = WebHistoryTransition()
+        history.rememberPosition(in: web)
+        history.willNavigateHistory(in: web, isMainFrame: true, frameURL: web.url)
+        web.scrollView.setContentOffset(.zero, animated: false)
+        history.restorePositionIfNeeded(in: web)
+        history.recordInteraction(in: web)
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertLessThanOrEqual(web.scrollView.contentOffset.y, 2)
+    }
+
     private func wait(_ model: WebViewModel, _ script: String) async throws {
         for _ in 0..<160 {
             if (try? await model.webView?.evaluateJavaScript(script)) as? Bool == true { return }

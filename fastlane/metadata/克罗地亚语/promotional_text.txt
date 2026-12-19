@@ -1,1 +1,1 @@
-Uredite naziv i adresu spremljene oznake bez brisanja i ponovnog dodavanja.
+Uključite način rada za zvuk kako biste nastavili slušati videozapis u pozadini.

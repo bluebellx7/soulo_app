@@ -34,3 +34,23 @@ struct PlatformOptionsProvider: DynamicOptionsProvider {
 extension Notification.Name {
     static let webViewExternalURLRequest = Notification.Name("webViewExternalURLRequest")
 }
+
+struct SouloPlaybackHistoryIntent: AppIntent {
+    static var title: LocalizedStringResource = "web_video_history"
+    static var openAppWhenRun: Bool = true
+
+    func perform() async throws -> some IntentResult {
+        await SouloSharedAction(kind: .playbackHistory).dispatch()
+        return .result()
+    }
+}
+
+struct SouloPlayLastIntent: AppIntent {
+    static var title = LocalizedStringResource("Continue playing", table: "FeatureImprovements")
+    static var openAppWhenRun: Bool = true
+
+    func perform() async throws -> some IntentResult {
+        await SouloSharedAction(kind: .playLast).dispatch()
+        return .result()
+    }
+}

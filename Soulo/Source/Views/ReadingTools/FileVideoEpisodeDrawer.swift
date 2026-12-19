@@ -74,10 +74,13 @@ struct FileVideoEpisodeDrawer: ViewModifier {
 
     private func panel(_ playlist: FileVideoPlaylist) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: playlist.webPlaylist == nil ? 12 : 6) {
                 Text(ToolText.text("episodes")).font(.headline)
                 Text("\(playlist.episodes.count)").font(.subheadline.monospacedDigit()).opacity(0.6)
                 Spacer(minLength: 0)
+                if let webPlaylist = playlist.webPlaylist {
+                    WebVideoPlaylistButton(makePlaylist: webPlaylist)
+                }
                 Button { settingsVisible = true } label: {
                     Image(systemName: "gearshape").frame(width: 44, height: 44).contentShape(Rectangle())
                 }

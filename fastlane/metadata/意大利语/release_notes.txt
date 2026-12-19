@@ -1,2 +1,4 @@
-Modifica il nome e l’indirizzo di un segnalibro salvato senza doverlo creare di nuovo.
-Le intestazioni delle pagine sono più stabili durante lo scorrimento. La cattura della parte visibile della pagina è più affidabile.
+• Passa alla modalità audio per continuare ad ascoltare un video in background.
+• Estrai l’audio dei video locali in formato MP3.
+• Trascina il cursore di riproduzione per vedere le anteprime dei video supportati.
+• Abbiamo migliorato il passaggio tra schede, il ripristino della posizione quando torni a una pagina e la compatibilità con le estensioni.

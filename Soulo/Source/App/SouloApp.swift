@@ -48,6 +48,7 @@ struct SouloApp: App {
     @State private var library: OpenLibrary?
 
     init() {
+        _ = BackgroundPrivacyShield.shared
         StorageUsageService.prepareSession()
         StorageAutomaticMaintenance.shared.start()
         _library = State(initialValue: Self.openLibrary())
@@ -128,6 +129,7 @@ private struct SouloWindowRoot: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var wallpaperManager: WallpaperManager
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppDiagnostics.preference) private var shareDiagnostics = AppDiagnostics.defaultEnabled
     @StateObject private var searchVM: SearchViewModel
     @StateObject private var tabManager: TabManager
     @State private var activationTask: Task<Void, Never>?
@@ -179,8 +181,10 @@ private struct SouloWindowRoot: View {
                 CloudSyncService.shared.startIfEnabled()
                 BookmarkCloudSyncService.shared.refresh()
             }
+            .onCompatibleChange(of: shareDiagnostics, initial: true) { _, _ in AppDiagnostics.shared.refresh() }
             .onCompatibleChange(of: scenePhase, initial: true) { _, newPhase in
                 if newPhase == .active {
+                    if shareDiagnostics { Task { await DiagnosticsQueue.shared.flush() } }
                     CloudSyncService.shared.refresh()
                     BookmarkCloudSyncService.shared.refresh()
                     tabManager.synchronizeDesktopMode()
@@ -259,6 +263,9 @@ private struct SouloWindowRoot: View {
             NotificationCenter.default.post(name: .openSouloWebURL, object: url, userInfo: ["owner": searchVM])
         case .openHome:
             searchVM.clearSearch()
+        case .playbackHistory, .playLast:
+            let route: SouloURLRoute = action.kind == .playLast ? .playLast : .playbackHistory
+            NotificationCenter.default.post(name: .souloShortcutRoute, object: route, userInfo: ["owner": searchVM])
         case .openDownloads:
             NotificationCenter.default.post(name: .openSouloDownloads, object: nil)
         case .privateSearch:
@@ -273,7 +280,15 @@ private struct SouloWindowRoot: View {
                 ?? UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines)
             searchVM.setPrivateBrowsing(false, tabManager: tabManager)
             if let value, !value.isEmpty {
-                searchVM.performIntentSearch(query: value, platformName: action.platformName)
+                if let name = action.platformName, !name.isEmpty {
+                    let visible = PlatformDataStore.shared.allPlatforms().filter(\.isVisible)
+                    let matches = visible.filter { LanguageManager.shared.localizedString($0.name) == name }
+                    let platform = matches.count == 1 ? matches.first : SearchPlatform.shortcut(name, in: visible)
+                    let route = SouloURLRoute.platformSearch(platform?.id.uuidString ?? "", value)
+                    NotificationCenter.default.post(name: .souloShortcutRoute, object: route, userInfo: ["owner": searchVM])
+                } else {
+                    searchVM.performIntentSearch(query: value, platformName: nil)
+                }
             } else {
                 searchVM.clearSearch()
             }
@@ -330,6 +345,7 @@ private struct SouloWindowRoot: View {
 }
 
 extension Notification.Name {
+    static let souloShortcutRoute = Notification.Name("soulo.shortcutRoute")
     static let openSouloDownloads = Notification.Name("soulo.openDownloads")
     static let openSouloDocument = Notification.Name("soulo.openDocument")
     static let openSouloFiles = Notification.Name("soulo.openFiles")

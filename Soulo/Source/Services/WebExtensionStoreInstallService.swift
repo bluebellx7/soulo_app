@@ -472,54 +472,59 @@ final class WebExtensionStoreInstallService: ObservableObject {
     /// All caller-supplied links pass the HTTPS resolver above. This separated
     /// transport also covers the store's approved CDN redirects.
     func downloadPackage(_ package: WebExtensionRemotePackage) async throws -> URL {
-        BrowserStartupTrace.mark("extension_store_download_start")
-        var request = URLRequest(url: package.downloadURL)
-        request.setValue(AppConstants.desktopWebViewUserAgent, forHTTPHeaderField: "User-Agent")
-        let session = makeSession(for: package.store)
-        defer { session.finishTasksAndInvalidate() }
-
-        var temporaryDownload: URL
-        var response: URLResponse
         do {
-            (temporaryDownload, response) = try await session.download(for: request)
-            if (response as? HTTPURLResponse)?.statusCode == 204,
-               let retryURL = package.chromeCompatibilityRetryURL {
-                try? FileManager.default.removeItem(at: temporaryDownload)
-                try Task.checkCancellation()
-                request.url = retryURL
+            BrowserStartupTrace.mark("extension_store_download_start")
+            var request = URLRequest(url: package.downloadURL)
+            request.setValue(AppConstants.desktopWebViewUserAgent, forHTTPHeaderField: "User-Agent")
+            let session = makeSession(for: package.store)
+            defer { session.finishTasksAndInvalidate() }
+
+            var temporaryDownload: URL
+            var response: URLResponse
+            do {
                 (temporaryDownload, response) = try await session.download(for: request)
+                if (response as? HTTPURLResponse)?.statusCode == 204,
+                   let retryURL = package.chromeCompatibilityRetryURL {
+                    try? FileManager.default.removeItem(at: temporaryDownload)
+                    try Task.checkCancellation()
+                    request.url = retryURL
+                    (temporaryDownload, response) = try await session.download(for: request)
+                }
+            } catch {
+                BrowserStartupTrace.mark("extension_store_download_error", detail: "\((error as NSError).domain):\((error as NSError).code)")
+                if (session.delegate as? WebExtensionStoreSessionDelegate)?.exceededSizeLimit == true {
+                    throw WebExtensionStoreInstallError.packageTooLarge
+                }
+                if (error as? URLError)?.code == .appTransportSecurityRequiresSecureConnection {
+                    throw WebExtensionStoreInstallError.insecureRedirect
+                }
+                throw error
             }
-        } catch {
-            BrowserStartupTrace.mark("extension_store_download_error", detail: "\((error as NSError).domain):\((error as NSError).code)")
-            if (session.delegate as? WebExtensionStoreSessionDelegate)?.exceededSizeLimit == true {
+            defer { try? FileManager.default.removeItem(at: temporaryDownload) }
+            guard let httpResponse = response as? HTTPURLResponse,
+                  (200...299).contains(httpResponse.statusCode) else {
+                throw WebExtensionStoreInstallError.invalidResponse
+            }
+            if response.expectedContentLength > Self.maximumPackageSize {
                 throw WebExtensionStoreInstallError.packageTooLarge
             }
-            if (error as? URLError)?.code == .appTransportSecurityRequiresSecureConnection {
-                throw WebExtensionStoreInstallError.insecureRedirect
+            let attributes = try FileManager.default.attributesOfItem(atPath: temporaryDownload.path)
+            let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+            guard fileSize > 0 else { throw WebExtensionStoreInstallError.invalidResponse }
+            guard fileSize <= Self.maximumPackageSize else {
+                throw WebExtensionStoreInstallError.packageTooLarge
             }
+
+            let localURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("SouloExtension-\(UUID().uuidString)")
+                .appendingPathExtension(package.fileExtension)
+            try Task.checkCancellation()
+            try FileManager.default.moveItem(at: temporaryDownload, to: localURL)
+            return localURL
+        } catch {
+            AppDiagnostics.report(error, kind: .install, stage: "download", store: package.identifier)
             throw error
         }
-        defer { try? FileManager.default.removeItem(at: temporaryDownload) }
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200...299).contains(httpResponse.statusCode) else {
-            throw WebExtensionStoreInstallError.invalidResponse
-        }
-        if response.expectedContentLength > Self.maximumPackageSize {
-            throw WebExtensionStoreInstallError.packageTooLarge
-        }
-        let attributes = try FileManager.default.attributesOfItem(atPath: temporaryDownload.path)
-        let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-        guard fileSize > 0 else { throw WebExtensionStoreInstallError.invalidResponse }
-        guard fileSize <= Self.maximumPackageSize else {
-            throw WebExtensionStoreInstallError.packageTooLarge
-        }
-
-        let localURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SouloExtension-\(UUID().uuidString)")
-            .appendingPathExtension(package.fileExtension)
-        try Task.checkCancellation()
-        try FileManager.default.moveItem(at: temporaryDownload, to: localURL)
-        return localURL
     }
 }
 

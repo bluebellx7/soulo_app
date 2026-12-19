@@ -89,6 +89,8 @@
 "expand_player" = "Player erweitern";
 "media_mini_enlarge" = "Videofenster vergrößern";
 "media_mini_shrink" = "Videofenster verkleinern";
+"video_play_in_window" = "Im Miniplayer abspielen";
+"video_mini_label" = "Mini";
 "play" = "Spielen";
 "pause" = "Pause";
 "close" = "Schließen";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importieren";
 "favorites_export" = "Exportieren";
 "favorites_manage" = "Lesezeichen verwalten";
+"favorites_open_all" = "Alle öffnen";
 "favorites_rename" = "Umbenennen";
 "favorites_move" = "In Ordner verschieben";
 "favorites_folder_name" = "Ordnername";
@@ -299,6 +302,7 @@
 "import_photos" = "Fotos importieren";
 "open_as_text" = "Als Text öffnen";
 "media_snapshot" = "Capture-Frame";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Spiegelvideo";
 "chinese_display" = "Chinesischer Text";
 "original_text" = "Original";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Feedback testen";
 
+"media_check_source" = "Videoquelle wird geprüft";
+"media_stage_timeout" = "Zeitlimit in %@";
 "media_start_timeout" = "Die Wiedergabe hat nicht begonnen. Prüfe das Netzwerk.";
 "media_load_complete" = "Vollständig geladen";
 "media_playback_stalled" = "Die Wiedergabe stockt.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Nächster Titel";
 "video_skip_hls_ads" = "M3U8-Werbeunterbrechungen filtern";
 "video_skip_hls_ads_desc" = "Überspringt erkannte Werbeunterbrechungen im Soulo-Player.";
+
+"media_ai_captions" = "KI-Untertitel";
+"media_caption_start" = "Untertitel erstellen";
+"media_caption_unavailable" = "Lokale Spracherkennung ist nicht verfügbar.";
+"media_caption_hint" = "Spracherkennung und Übersetzung laufen auf diesem Gerät. Beim ersten Mal müssen eventuell Sprachpakete geladen werden.";
+"media_caption_translation_failed" = "Übersetzung fehlgeschlagen. Die Originaluntertitel werden angezeigt.";
+"media_caption_no_audio" = "Für Untertitel ist eine lesbare Tonspur erforderlich.";
+"media_caption_pack" = "Sprachmodell";
+"media_caption_download" = "Laden und Untertitel erstellen";
+"media_caption_recognizing" = "Spracherkennung läuft…";
+"media_caption_prepare_translation" = "Übersetzung wird vorbereitet…";
+"media_caption_eta" = "Noch ca. %@";
+"media_caption_first_eta" = "Erster Untertitel in ca. %@";
+"media_caption_elapsed" = "Wartezeit %@";
+"media_caption_next" = "Nächster Untertitel bei %@";
+
+// M3U playlists
+"playlist_export" = "M3U exportieren";
+"playlist_links_only" = "Nur Links";
+"playlist_with_titles" = "Vollständige M3U mit Titeln";
+"playlist_notice" = "Links können ablaufen, eingeschränkt sein oder Zugriffstoken enthalten. Bitte nicht öffentlich teilen.";
+"playlist_resolve" = "Die Seiten der Folgen werden nacheinander geladen, um Videolinks zu finden.";
+"playlist_skipped" = "%d Einträge ohne eigenständigen Wiedergabelink übersprungen.";

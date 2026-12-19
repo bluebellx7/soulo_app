@@ -89,6 +89,8 @@
 "expand_player" = "Rozwiń odtwarzacz";
 "media_mini_enlarge" = "Powiększ okno wideo";
 "media_mini_shrink" = "Zmniejsz okno wideo";
+"video_play_in_window" = "Odtwórz w miniodtwarzaczu";
+"video_mini_label" = "Mini";
 "play" = "Zagraj";
 "pause" = "Pauza";
 "close" = "Zamknij";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importuj";
 "favorites_export" = "Eksportuj";
 "favorites_manage" = "Zarządzaj zakładkami";
+"favorites_open_all" = "Otwórz wszystkie";
 "favorites_rename" = "Zmień nazwę";
 "favorites_move" = "Przenieś do folderu";
 "favorites_folder_name" = "Nazwa folderu";
@@ -299,6 +302,7 @@
 "import_photos" = "Importuj zdjęcia";
 "open_as_text" = "Otwórz jako tekst";
 "media_snapshot" = "Przechwytywanie ramki";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Lustrzane wideo";
 "chinese_display" = "Tekst chiński";
 "original_text" = "Oryginał";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Wypróbuj informację zwrotną";
 
+"media_check_source" = "Sprawdzanie źródła wideo";
+"media_stage_timeout" = "Limit czasu upłynie za %@";
 "media_start_timeout" = "Odtwarzanie nie rozpoczęło się. Sprawdź sieć.";
 "media_load_complete" = "Wczytano";
 "media_playback_stalled" = "Odtwarzanie się zatrzymało.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Następny utwór";
 "video_skip_hls_ads" = "Filtruj przerwy reklamowe M3U8";
 "video_skip_hls_ads_desc" = "Pomija wykryte przerwy reklamowe w odtwarzaczu Soulo.";
+
+"media_ai_captions" = "Napisy AI";
+"media_caption_start" = "Generuj napisy";
+"media_caption_unavailable" = "Lokalne rozpoznawanie mowy jest niedostępne.";
+"media_caption_hint" = "Rozpoznawanie mowy i tłumaczenie odbywają się na urządzeniu. Za pierwszym razem może być konieczne pobranie pakietów językowych.";
+"media_caption_translation_failed" = "Tłumaczenie nie powiodło się. Wyświetlono oryginalne napisy.";
+"media_caption_no_audio" = "Do utworzenia napisów potrzebna jest czytelna ścieżka dźwiękowa.";
+"media_caption_pack" = "Model mowy";
+"media_caption_download" = "Pobierz i utwórz napisy";
+"media_caption_recognizing" = "Rozpoznawanie mowy…";
+"media_caption_prepare_translation" = "Przygotowywanie tłumaczenia…";
+"media_caption_eta" = "Pozostało około %@";
+"media_caption_first_eta" = "Pierwszy napis za około %@";
+"media_caption_elapsed" = "Czas oczekiwania %@";
+"media_caption_next" = "Następny napis w %@";
+
+// M3U playlists
+"playlist_export" = "Eksportuj M3U";
+"playlist_links_only" = "Tylko linki";
+"playlist_with_titles" = "Pełne M3U z tytułami";
+"playlist_notice" = "Linki mogą wygasać, mieć ograniczenia lub zawierać tokeny dostępu. Nie udostępniaj ich publicznie.";
+"playlist_resolve" = "Strony odcinków zostaną wczytane kolejno w celu znalezienia linków do filmów.";
+"playlist_skipped" = "Pominięto %d pozycji bez osobnego linku do odtwarzania.";

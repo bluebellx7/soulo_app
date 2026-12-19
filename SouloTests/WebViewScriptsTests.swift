@@ -139,7 +139,10 @@ final class WebViewScriptsTests: XCTestCase {
         window.rootViewController=host;window.makeKeyAndVisible();host.view.addSubview(web)
         defer { window.isHidden=true;previous?.makeKeyAndVisible() }
         web.loadHTMLString("<main style='height:300px'>Restored search results</main>",baseURL:URL(string:"https://example.test/results"))
-        for _ in 0..<100 where capture.count == 0 { try await Task.sleep(for:.milliseconds(20)) }
+        // A cold WebKit process may still be showing about:blank. Do not
+        // dispatch the history event into a different document.
+        for _ in 0..<400 where capture.count == 0 { try await Task.sleep(for:.milliseconds(20)) }
+        guard capture.count > 0 else { return XCTFail("Initial document never reported ready") }
         XCTAssertEqual(capture.count,1)
         _ = try await web.evaluateCompatibleJavaScript("window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));",in:nil,contentWorld:.defaultClient)
         for _ in 0..<100 where capture.count < 2 { try await Task.sleep(for:.milliseconds(20)) }
@@ -2176,6 +2179,21 @@ final class WebViewScriptsTests: XCTestCase {
     }
 
     @MainActor
+    private func waitForYouTubeSPAFixture(_ webView: WKWebView) async throws {
+        // A new web process can still be displaying the initial blank document.
+        // pushState requires the fixture's origin to have committed.
+        let deadline = ContinuousClock.now + .seconds(8)
+        while ContinuousClock.now < deadline {
+            if !webView.isLoading, webView.url?.host == "m.youtube.com",
+               try await webView.evaluateJavaScript("document.readyState === 'complete' && location.search === '?v=previous'") as? Bool == true {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw URLError(.timedOut)
+    }
+
+    @MainActor
     func testMediaTrackingCachesPlayerResponseFromYouTubeNextSPANavigation() async throws {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.addUserScript(WKUserScript(
@@ -2206,21 +2224,22 @@ final class WebViewScriptsTests: XCTestCase {
             """,
             baseURL: try XCTUnwrap(URL(string: "https://m.youtube.com/watch?v=previous"))
         )
-        for _ in 0..<20 {
-            try await Task.sleep(for: .milliseconds(50))
-            if !webView.isLoading { break }
-        }
+        try await waitForYouTubeSPAFixture(webView)
 
         _ = try await webView.evaluateJavaScript("""
             history.pushState({}, '', '/watch?v=current');
             void fetch('/youtubei/v1/next');
             true;
         """)
-        try await Task.sleep(for: .milliseconds(200))
-
-        let cachedVideoID = try await webView.evaluateJavaScript(
-            "window.__souloYouTubePlayerResponses?.current?.videoDetails?.videoId || ''"
-        ) as? String
+        let deadline = ContinuousClock.now + .seconds(5)
+        var cachedVideoID: String?
+        repeat {
+            cachedVideoID = try await webView.evaluateJavaScript(
+                "window.__souloYouTubePlayerResponses?.current?.videoDetails?.videoId || ''"
+            ) as? String
+            if cachedVideoID == "current" { break }
+            try await Task.sleep(for: .milliseconds(50))
+        } while ContinuousClock.now < deadline
         let currentTitle = try await webView.evaluateJavaScript(
             "window.__souloYouTubePlayerResponse?.videoDetails?.title || ''"
         ) as? String
@@ -2273,10 +2292,7 @@ final class WebViewScriptsTests: XCTestCase {
             """,
             baseURL: try XCTUnwrap(URL(string: "https://m.youtube.com/watch?v=previous"))
         )
-        for _ in 0..<20 {
-            try await Task.sleep(for: .milliseconds(50))
-            if !webView.isLoading { break }
-        }
+        try await waitForYouTubeSPAFixture(webView)
 
         _ = try await webView.evaluateJavaScript("""
             window.__souloPreparedYouTubePlayerResponse = window.activePlayerResponse;
@@ -2608,10 +2624,17 @@ final class WebViewScriptsTests: XCTestCase {
 
         XCTAssertEqual(image.kind, .image)
         XCTAssertEqual(image.suggestedFilename, "photo.jpg")
-        XCTAssertTrue(image.kind.allowsDirectDownload)
-        XCTAssertTrue(WebContextResource.Kind.video.allowsDirectDownload)
-        XCTAssertTrue(WebContextResource.Kind.audio.allowsDirectDownload)
-        XCTAssertTrue(WebContextResource.Kind.file.allowsDirectDownload)
+        let defaults = UserDefaults.standard
+        let key = VideoPlaybackPreferences.showsWebDownloadControlsKey
+        let original = defaults.object(forKey: key)
+        defer { defaults.set(original, forKey: key) }
+        for visible in [true, false, true] {
+            defaults.set(visible, forKey: key)
+            XCTAssertEqual(WebContextResource.Kind.video.allowsDirectDownload, visible)
+            XCTAssertTrue(image.kind.allowsDirectDownload)
+            XCTAssertTrue(WebContextResource.Kind.audio.allowsDirectDownload)
+            XCTAssertTrue(WebContextResource.Kind.file.allowsDirectDownload)
+        }
         XCTAssertTrue(WebViewScripts.contextMenuResourceTracking.contains("csv|epub"))
         XCTAssertFalse(WebViewScripts.contextMenuResourceTracking.contains("epub|mp4"))
         XCTAssertNil(WebContextResource(dictionary: [
@@ -2840,6 +2863,42 @@ final class WebViewScriptsTests: XCTestCase {
         XCTAssertFalse(bootstrap.contains("window.GM_xmlhttpRequest"))
         assertJavaScriptParses(wrapped)
         assertJavaScriptParses(bootstrap)
+    }
+
+    @MainActor
+    func testFulibaDocumentStartWaitsForHeadOnceBeforeDOMContentLoaded() async throws {
+        let fuliba = UserScriptRecord(
+            name: "Renamed assistant",
+            source: """
+            const style = document.createElement('style');
+            style.id = 'fixture-style';
+            document['head']['appendChild'](style);
+            document.addEventListener('DOMContentLoaded', () => { window.assistantReady = true; });
+            """,
+            grants: ["none"],
+            version: "1.0.4",
+            downloadURL: "https://raw.githubusercontent.com/lingyuncrystal/fuliba-assistant-mobile/main/fuliba-assistant.user.js",
+            injectionTime: .documentStart
+        )
+        let ordinary = UserScriptRecord(name: "Early hook", source: "window.earlyHook = true;",
+                                        grants: ["none"], injectionTime: .documentStart)
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        for script in [fuliba, ordinary] {
+            config.userContentController.addUserScript(WKUserScript(source: UserScriptRuntime.wrappedSource(for: script),
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        config.userContentController.addUserScript(WKUserScript(source: "window.hookedAtStart = !!window.earlyHook;",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let web = WKWebView(frame: .zero, configuration: config)
+        try await loadUserScriptTestPage(web)
+
+        let styles = try await evaluate("document.head.querySelectorAll('#fixture-style').length", in: web)
+        let ready = try await evaluate("!!window.assistantReady", in: web)
+        let immediate = try await evaluate("window.hookedAtStart", in: web)
+        XCTAssertEqual(styles as? Int, 1)
+        XCTAssertEqual(ready as? Bool, true)
+        XCTAssertEqual(immediate as? Bool, true)
     }
 
     @MainActor

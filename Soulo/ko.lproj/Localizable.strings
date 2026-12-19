@@ -934,6 +934,14 @@
 "context_screen_text" = "화면 텍스트";
 "context_open_background" = "백그라운드에서 열기";
 "context_show_previews" = "길게 눌러 미리보기";
+"context_show_previews_desc" = "링크나 이미지를 길게 누르면 메뉴 위에 미리보기가 표시됩니다.";
 "download_settings_title" = "다운로드 설정";
 "download_mode_standard" = "표준";
 "download_mode_urlsession_hint" = "URLSession은 호환되는 HLS 동영상을 백그라운드에서 다운로드하며 시작이 늦어질 수 있습니다. 일부 사이트는 Soulo를 열어 두어야 합니다. 동영상은 HLS로 저장됩니다.";
+"privacy_blur" = "앱 전환 시 흐리게";
+"privacy_blur_hint" = "앱을 전환할 때 페이지 내용을 가립니다.";
+"privacy_diagnostics" = "진단 정보 공유";
+"privacy_diagnostics_hint" = "확장 프로그램 오류 및 충돌 보고서를 DKluge에 자동으로 보냅니다. 버전, 확장 프로그램 ID와 오류 코드가 포함되며 URL, 암호와 스크립트 내용은 제외됩니다.";
+"context_background_opened" = "백그라운드에서 열었습니다";
+"audio_extract" = "오디오 추출";
+"video_audio_mode" = "오디오 모드";

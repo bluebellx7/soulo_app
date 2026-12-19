@@ -1,1 +1,1 @@
-Edita el nombre y la dirección de un marcador guardado sin tener que volver a crearlo.
+Activa el modo de audio para seguir escuchando un vídeo en segundo plano.

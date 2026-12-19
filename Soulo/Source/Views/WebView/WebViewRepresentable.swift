@@ -327,6 +327,22 @@ final class AccessibleWebView: WKWebView {
     // layer without painting a solid header extension over the webpage.
     fileprivate var chromeTopSafeArea: CGFloat?
     fileprivate var usesExplicitViewportInsets = false
+    fileprivate var expandedViewportInsets: UIEdgeInsets = .zero {
+        didSet {
+            if oldValue != expandedViewportInsets { applyViewportRange() }
+        }
+    }
+
+    private func applyViewportRange() {
+        // A range leaving no drawable area raises a WebKit exception. A
+        // transition can briefly provide a zero or thumbnail-sized frame.
+        guard #available(iOS 26.0, *), bounds.width > 1, bounds.height > 1,
+              frame.width > 1, frame.height > 1 else { return }
+        var maximum = expandedViewportInsets
+        if maximum.top + maximum.bottom >= min(bounds.height, frame.height) { maximum = .zero }
+        guard maximumViewportInset != maximum else { return }
+        setMinimumViewportInset(.zero, maximumViewportInset: maximum)
+    }
 
     override var safeAreaInsets: UIEdgeInsets {
         guard let top = chromeTopSafeArea else { return super.safeAreaInsets }
@@ -345,11 +361,29 @@ final class AccessibleWebView: WKWebView {
     var onViewportSizeChange: ((CGSize) -> Void)?
     private var lastViewportSize: CGSize = .zero
 
+    func revealRestoredDocument() {
+        // Normal history traversals and transitions still in progress stay
+        // entirely under WebKit's control.
+        guard isLoading, allowsBackForwardNavigationGestures,
+              window != nil, isUserInteractionEnabled, fullscreenState == .notInFullscreen,
+              scrollView.superview === self, !scrollView.isHidden else { return }
+        // WebKit can keep the swipe image above a live document while a subframe
+        // is loading. Only cross an adjacent passive bitmap covering this exact
+        // viewport. Leave the animation, other overlays and cleanup to WebKit.
+        let views = subviews
+        guard let index = views.firstIndex(of: scrollView), index + 1 < views.count else { return }
+        let cover = views[index + 1]
+        guard !cover.isUserInteractionEnabled, !cover.isHidden, cover.layer.contents != nil,
+              cover.frame == scrollView.frame, cover.layer.zPosition == scrollView.layer.zPosition else { return }
+        insertSubview(scrollView, aboveSubview: cover)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         if window != nil, bounds.width > 1, bounds.height > 1,
            !TabSnapshotQuality.matches(lastViewportSize, bounds.size) {
             lastViewportSize = bounds.size
+            applyViewportRange()
             onViewportSizeChange?(bounds.size)
         }
         guard let initialRevealMask else { return }
@@ -403,15 +437,32 @@ final class AccessibleWebView: WKWebView {
         return ProcessInfo.processInfo.systemUptime - time < 5
     }
 
+    var selectionPageActions: (() -> [WebContextMenuAction])?
+
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
         SelectionWebSearch.replace(in: builder) { [weak self] in
             if let self { SelectionWebSearch.search(in: self) }
         }
+        guard builder.system === UIMenuSystem.context,
+              let actions = selectionPageActions?(), !actions.isEmpty else { return }
+        // Keep the system's Copy, Look Up and Translate in the same menu.
+        // Some WebKit contexts have no standardEdit group at all.
+        let tools = Self.selectionTools(actions)
         if let editing = builder.menu(for: .standardEdit) {
-            let rows = editing.replacingChildren(editing.children)
+            let rows = editing.replacingChildren(editing.children + tools)
             rows.preferredElementSize = .large
             builder.replace(menu: .standardEdit, with: rows)
+        } else {
+            builder.insertChild(UIMenu(title: "", options: .displayInline, children: tools), atStartOfMenu: .root)
+        }
+    }
+
+    static func selectionTools(_ actions: [WebContextMenuAction]) -> [UIAction] {
+        // Screen Text stays next to Copy, even on a narrow phone.
+        actions.reversed().map { action in
+            UIAction(title: action.title, image: UIImage(systemName: action.symbol),
+                     identifier: .init("soulo.pageSelection." + action.symbol)) { _ in action.perform() }
         }
     }
 
@@ -516,8 +567,9 @@ struct AdBlockPreparedWebView: View {
     var topLayoutInset: CGFloat = 0
     var obscuredBottomInset: CGFloat = 0
     var laysOutAboveBottomToolbar = false
-    var pageEndScrollInset: CGFloat = 0
+    var tracksPageEnd = false
     var fixedControlBottomInset: CGFloat = 0
+    var usesNativePageViewport = false
     var onFullscreenHandleSwipe: ((CGFloat, CGFloat, CGSize) -> Void)?
     var onVideoToolsUsed: ((URL, String?) -> Void)?
     @AppStorage("ad_block_enabled") private var adBlockEnabled = true
@@ -537,6 +589,13 @@ struct AdBlockPreparedWebView: View {
     private var runtime: some View {
         let _ = rulesRevision
         let _ = builtInRules.revision
+        // A viewport-sized document (including a 100vh player) needs an actual
+        // smaller viewport. A content inset would turn the bars into scroll range.
+        let fits = reservedTopInset != nil && viewModel.pageFitsViewport
+        let top = fits ? obscuredTopInset : 0
+        // Let WebKit position fixed controls on a fitted page, keeping the
+        // artwork behind the glass without extending the scroll range.
+        let bottom = fits && !usesNativePageViewport ? obscuredBottomInset : 0
         let configuration = WebViewRepresentable.adScriptConfiguration(allowlist: adBlockSettings.allowlistedHosts,
             host: viewModel.currentURL?.host,
             includesCurrentDocumentFallback: !viewModel.hasInstalledWebViewScripts && viewModel.webView?.url != nil)
@@ -547,12 +606,16 @@ struct AdBlockPreparedWebView: View {
                 Color.clear.accessibilityHidden(true)
             } else {
                 WebViewRepresentable(viewModel: viewModel, onAccessibilityPlatformPage: onAccessibilityPlatformPage,
-                    obscuredTopInset: obscuredTopInset, reservedTopInset: reservedTopInset,
-                    topLayoutInset: topLayoutInset, obscuredBottomInset: obscuredBottomInset,
-                    laysOutAboveBottomToolbar: laysOutAboveBottomToolbar,
-                    pageEndScrollInset: pageEndScrollInset, fixedControlBottomInset: fixedControlBottomInset,
+                    obscuredTopInset: fits ? 0 : obscuredTopInset, reservedTopInset: fits ? nil : reservedTopInset,
+                    topLayoutInset: topLayoutInset, obscuredBottomInset: obscuredBottomInset - bottom,
+                    viewportPadding: reservedTopInset == nil ? nil : top + bottom,
+                    laysOutAboveBottomToolbar: laysOutAboveBottomToolbar || bottom > 0,
+                    tracksPageEnd: tracksPageEnd, fixedControlBottomInset: fixedControlBottomInset,
+                    usesNativePageViewport: usesNativePageViewport,
                     preparedAdScript: preparedScript,
                     onFullscreenHandleSwipe: onFullscreenHandleSwipe, onVideoToolsUsed: onVideoToolsUsed)
+                    .padding(.top, top)
+                    .padding(.bottom, bottom)
             }
         }
         .task(id: adBlockEnabled ? configuration : nil) {
@@ -581,9 +644,11 @@ struct WebViewRepresentable: UIViewRepresentable {
     var reservedTopInset: CGFloat? = nil
     var topLayoutInset: CGFloat = 0
     var obscuredBottomInset: CGFloat = 0
+    var viewportPadding: CGFloat?
     var laysOutAboveBottomToolbar = false
-    var pageEndScrollInset: CGFloat = 0
+    var tracksPageEnd = false
     var fixedControlBottomInset: CGFloat = 0
+    var usesNativePageViewport = false
     var preparedAdScript: PreparedAdBlockScript?
     var onFullscreenHandleSwipe: ((CGFloat, CGFloat, CGSize) -> Void)?
     var onVideoToolsUsed: ((URL, String?) -> Void)?
@@ -731,6 +796,8 @@ struct WebViewRepresentable: UIViewRepresentable {
     }
 
     private func installRuntimeIfNeeded(on webView: WKWebView, coordinator: Coordinator) {
+        // A replacement can mount before SwiftUI dismantles the previous wrapper.
+        if webView.navigationDelegate !== coordinator { Self.detachBrowserScrollHandling(from: webView) }
         if let signature = installRuntimeIfNeeded(in: webView.configuration.userContentController, coordinator: coordinator) {
             Self.installedContentRuleSignatures[ObjectIdentifier(webView)] = signature
         }
@@ -740,41 +807,17 @@ struct WebViewRepresentable: UIViewRepresentable {
         // Streaming transfers continue inside the retained page even when SwiftUI
         // temporarily dismantles this wrapper. Keep their page-world bridge alive
         // for the lifetime of that WKWebView instead of tying it to the wrapper.
-        if !viewModel.isStreamingDownloadHandlerInstalled {
+        if !Self.streamingControllers.contains(contentController) {
             contentController.addScriptMessageHandler(
-                StreamingMediaDownloadService.shared,
-                contentWorld: .page,
-                name: StreamingMediaDownloadService.messageHandlerName
-            )
-            viewModel.isStreamingDownloadHandlerInstalled = true
+                StreamingMediaDownloadService.shared, contentWorld: .page,
+                name: StreamingMediaDownloadService.messageHandlerName)
+            Self.streamingControllers.add(contentController)
         }
+        viewModel.isStreamingDownloadHandlerInstalled = true
 
-        // A rapid A → B → A switch can mount a new wrapper before the old
-        // wrapper's transition finishes. Always bind bridges to the new owner.
-        Self.removeRuntimeMessageHandlers(from: contentController)
-        contentController.add(coordinator, name: "souloAdBlocker")
-        contentController.add(coordinator, name: "souloPrivacy")
-        contentController.add(coordinator, contentWorld: .defaultClient, name: "souloContextResource")
-        contentController.add(coordinator, contentWorld: .defaultClient, name: "souloPageReady")
-        contentController.add(coordinator, contentWorld: .defaultClient, name: "souloNestedPageScroll")
-        contentController.add(coordinator, contentWorld: WebPageEdgeRuntime.world, name: WebPageEdgeRuntime.handler)
-        if #available(iOS 26.0, *) {
-            contentController.add(coordinator, contentWorld: WebPageEdgeRuntime.world, name: WebPageViewportShellRuntime.handler)
-        }
-        contentController.add(coordinator, contentWorld: .defaultClient, name: "souloMediaFrame")
-        contentController.add(coordinator, contentWorld: .defaultClient, name: "souloVideoAwake")
-        contentController.add(coordinator, contentWorld: BrowserNavigationGesture.world, name: BrowserNavigationGesture.handler)
-        contentController.add(coordinator, contentWorld: WebVideoOrientationRuntime.world, name: WebVideoOrientationRuntime.handler)
-        contentController.add(coordinator, contentWorld: WebEpisodeRuntime.world, name: WebEpisodeRuntime.handler)
-        contentController.add(coordinator, contentWorld: ManualAdBlockRuntime.world, name: ManualAdBlockRuntime.handler)
-        if !isIncognito {
-            contentController.addScriptMessageHandler(coordinator, contentWorld: .page, name: "souloUserScriptXHR")
-            contentController.addScriptMessageHandler(coordinator, contentWorld: .page, name: "souloUserScriptAPI")
-        }
-        if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled {
-            contentController.add(coordinator, name: "souloExtensionInstaller")
-        }
-        contentController.addScriptMessageHandler(coordinator, contentWorld: .page, name: "souloDownload")
+        // A rapid A → B → A switch can mount the replacement first. Rebind just
+        // our named bridges, including the isolated worlds, to the new owner.
+        Self.bindRuntimeHandlers(on: contentController, to: coordinator, incognito: isIncognito)
         viewModel.isWebViewRuntimeInstalled = true
         // Warm tab remounts only reconnect delegates. Keep scripts, their bridge
         // identity and compiled filters attached to the retained page.
@@ -1128,6 +1171,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     private func updateBrowserInsets(on webView: WKWebView, coordinator: Coordinator) {
         let scrollView = webView.scrollView
+        coordinator.viewportPadding = viewportPadding
         let refreshControl = scrollView.refreshControl as? BrowserRefreshControl
         refreshControl?.updateTopClearance(obscuredTopInset, in: scrollView)
         let layoutChange = topLayoutInset - (coordinator.topLayoutInset ?? topLayoutInset)
@@ -1137,19 +1181,18 @@ struct WebViewRepresentable: UIViewRepresentable {
         let oldClearance = accessible?.chromeTopSafeArea
         let appliedTopInset = coordinator.appliedScrollTopInset ?? (scrollView.contentInset.top + (oldClearance ?? 0))
         coordinator.appliedScrollTopInset = scrollTopInset
+        coordinator.snapshotCoveredTop = obscuredTopInset
         let previousTopInset = scrollView.adjustedContentInset.top
         let previousOffset = scrollView.contentOffset
         let nativeClearance: CGFloat?
-        if #available(iOS 26.0, *), reservedTopInset != nil, obscuredBottomInset == 0,
+        if #available(iOS 26.0, *), !usesNativePageViewport, reservedTopInset != nil, obscuredBottomInset == 0,
            accessible?.usesExplicitViewportInsets == false, !viewModel.pageCoversSafeArea {
             nativeClearance = obscuredTopInset
         } else {
             nativeClearance = nil
         }
         let changesTopInset = appliedTopInset != scrollTopInset || oldClearance != nativeClearance
-        // The translucent browser chrome is an overlay. Leave the top of
-        // WebKit's viewport drawable as the leading scroll range moves away.
-        let webTopObscuredInset = reservedTopInset == nil ? obscuredTopInset : 0
+        let webTopObscuredInset = usesNativePageViewport || reservedTopInset == nil ? obscuredTopInset : 0
         coordinator.updatePageStartBackdrop(on: webView, spacing: reservedTopInset ?? 0)
         let changesTopObscuration: Bool
         if #available(iOS 26.0, *) {
@@ -1161,7 +1204,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         if changesTopViewport { coordinator.isUpdatingTopViewport = true }
         defer {
             if changesTopViewport { coordinator.finishUpdatingTopViewport(on: scrollView) }
-            let fallback = reservedTopInset != nil && nativeClearance == nil
+            let fallback = !usesNativePageViewport && reservedTopInset != nil && nativeClearance == nil
             coordinator.updatePageTopControls(on: webView, clearance: fallback ? obscuredTopInset : 0)
         }
 
@@ -1175,6 +1218,9 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
         if #available(iOS 26.0, *) {
             let insets = UIEdgeInsets(top: webTopObscuredInset, left: 0, bottom: obscuredBottomInset, right: 0)
+            accessible?.expandedViewportInsets = usesNativePageViewport
+                ? UIEdgeInsets(top: max(scrollTopInset, webTopObscuredInset), left: 0, bottom: obscuredBottomInset, right: 0)
+                : .zero
             if webView.obscuredContentInsets != insets {
                 // Once explicitly set, even .zero takes precedence over automatic
                 // safe-area positioning for the lifetime of this web view.
@@ -1199,7 +1245,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             // The system edge effect is unnecessary when the WebView ends above the toolbar.
             // https://developer.apple.com/documentation/uikit/uiscrollview/bottomedgeeffect
-            let hidesEdgeEffect = obscuredBottomInset > 0 || laysOutAboveBottomToolbar || pageEndScrollInset > 0
+            let hidesEdgeEffect = obscuredBottomInset > 0 || laysOutAboveBottomToolbar || fixedControlBottomInset > 0
             if webView.scrollView.bottomEdgeEffect.isHidden != hidesEdgeEffect {
                 webView.scrollView.bottomEdgeEffect.isHidden = hidesEdgeEffect
             }
@@ -1220,8 +1266,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                 }
             }
         }
-        coordinator.pageEndScrollInset = pageEndScrollInset
-        coordinator.updateToolbarInsets(obscured: obscuredBottomInset, fixed: fixedControlBottomInset, on: webView)
+        coordinator.tracksPageEnd = tracksPageEnd
+        coordinator.updateToolbarInsets(obscured: obscuredBottomInset, fixed: fixedControlBottomInset,
+                                        nativePage: usesNativePageViewport, on: webView)
         coordinator.synchronizePageEndInset(on: webView.scrollView)
     }
 
@@ -1375,6 +1422,16 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     // MARK: - Cleanup
 
+    static func detachBrowserScrollHandling(from webView: WKWebView) {
+        let scroll = webView.scrollView
+        guard let control = scroll.refreshControl as? BrowserRefreshControl else { return }
+        // Clear WebKit's delegate forwarder while the coordinator is still alive.
+        // Ending a refresh can synchronously trigger an adjusted-inset callback.
+        scroll.delegate = nil
+        control.removeTarget(nil, action: #selector(Coordinator.handleRefresh(_:)), for: .valueChanged)
+        control.endRefreshing()
+    }
+
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         // A SwiftUI tab switch dismantles this wrapper even though TabManager keeps the
         // WKWebView alive. Keep the native extension tab registered until the browser tab
@@ -1393,38 +1450,54 @@ struct WebViewRepresentable: UIViewRepresentable {
         coordinator.cancelUserScriptRequests()
         coordinator.dismissNativeVideoSwitch()
         guard uiView.navigationDelegate === coordinator else { return }
-        coordinator.updateToolbarInsets(obscured: 0, fixed: 0, on: uiView)
-        removeRuntimeMessageHandlers(from: uiView.configuration.userContentController)
+        detachBrowserScrollHandling(from: uiView)
+        coordinator.updateToolbarInsets(obscured: 0, fixed: 0, nativePage: false, on: uiView)
+        bindRuntimeHandlers(on: uiView.configuration.userContentController, to: nil)
         coordinator.cancelManualAdPicker()
         coordinator.markRuntimeDismantled()
     }
 
-    private static func removeRuntimeMessageHandlers(from controller: WKUserContentController) {
-        controller.removeScriptMessageHandler(forName: "souloPageReady", contentWorld: .defaultClient)
-        controller.removeScriptMessageHandler(forName: "souloNestedPageScroll", contentWorld: .defaultClient)
-        controller.removeScriptMessageHandler(forName: WebPageEdgeRuntime.handler, contentWorld: WebPageEdgeRuntime.world)
-        if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone {
-            controller.removeScriptMessageHandler(forName: WebPageViewportShellRuntime.handler, contentWorld: WebPageEdgeRuntime.world)
+    // Controllers can outlive their tab model. The streaming handler's lifetime
+    // follows WebKit's controller, independently of the SwiftUI coordinator.
+    private static let streamingControllers = NSHashTable<WKUserContentController>.weakObjects()
+
+    private static func bindRuntimeHandlers(on controller: WKUserContentController, to owner: Coordinator?,
+                                            incognito: Bool = false) {
+        // One declaration per (world, name) for both install and teardown. A missing
+        // removal throws an Objective-C exception on the next retained-tab mount.
+        func bind(_ name: String, in world: WKContentWorld = .page, reply: Bool = false, enabled: Bool = true) {
+            controller.removeScriptMessageHandler(forName: name, contentWorld: world)
+            guard let owner, enabled else { return }
+            if reply {
+                controller.addScriptMessageHandler(owner, contentWorld: world, name: name)
+            } else {
+                controller.add(owner, contentWorld: world, name: name)
+            }
         }
-        controller.removeScriptMessageHandler(forName: "souloMediaFrame", contentWorld: .defaultClient)
-        controller.removeScriptMessageHandler(forName: "souloVideoAwake", contentWorld: .defaultClient)
-        controller.removeScriptMessageHandler(forName: "souloContextResource", contentWorld: .defaultClient)
-        controller.removeScriptMessageHandler(
-            forName: BrowserNavigationGesture.handler, contentWorld: BrowserNavigationGesture.world)
-        controller.removeScriptMessageHandler(forName: "souloAdBlocker")
-        controller.removeScriptMessageHandler(forName: WebVideoOrientationRuntime.handler, contentWorld: WebVideoOrientationRuntime.world)
-        controller.removeScriptMessageHandler(forName: WebEpisodeRuntime.handler, contentWorld: WebEpisodeRuntime.world)
-        controller.removeScriptMessageHandler(forName: ManualAdBlockRuntime.handler, contentWorld: ManualAdBlockRuntime.world)
-        controller.removeScriptMessageHandler(forName: "souloPrivacy")
-        controller.removeScriptMessageHandler(forName: "souloExtensionInstaller")
-        controller.removeScriptMessageHandler(forName: "souloDownload", contentWorld: .page)
-        controller.removeScriptMessageHandler(forName: "souloUserScriptXHR", contentWorld: .page)
-        controller.removeScriptMessageHandler(forName: "souloUserScriptAPI", contentWorld: .page)
+        bind("souloAdBlocker")
+        bind("souloPrivacy")
+        bind("souloContextResource", in: .defaultClient)
+        bind("souloPageReady", in: .defaultClient)
+        bind("souloNestedPageScroll", in: .defaultClient)
+        bind(WebPageEdgeRuntime.handler, in: WebPageEdgeRuntime.world)
+        if #available(iOS 26.0, *) {
+            bind(WebPageViewportShellRuntime.handler, in: WebPageEdgeRuntime.world)
+        }
+        bind("souloMediaFrame", in: .defaultClient)
+        bind("souloVideoAwake", in: .defaultClient)
+        bind(BrowserNavigationGesture.handler, in: BrowserNavigationGesture.world)
+        bind(WebVideoOrientationRuntime.handler, in: WebVideoOrientationRuntime.world)
+        bind(WebEpisodeRuntime.handler, in: WebEpisodeRuntime.world)
+        bind(ManualAdBlockRuntime.handler, in: ManualAdBlockRuntime.world)
+        bind("souloUserScriptXHR", reply: true, enabled: !incognito)
+        bind("souloUserScriptAPI", reply: true, enabled: !incognito)
+        bind("souloExtensionInstaller", enabled: BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled)
+        bind("souloDownload", reply: true)
     }
 
     // MARK: - Coordinator
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate, WKDownloadDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate, WKDownloadDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
         fileprivate var lastUnderPageBackgroundOverride: UIColor?
         fileprivate var onVideoToolsUsed: ((URL, String?) -> Void)?
         private var userScriptRequests: [String: Task<Void, Never>] = [:]
@@ -1437,6 +1510,12 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
         private var pageContextPress: UILongPressGestureRecognizer?
         private weak var pageContextPopover: UIViewController?
+        private var selectionCheck: Task<Void, Never>?
+        private var selectionMenu: UIEditMenuInteraction?
+        private var selectionFrame: WKFrameInfo?
+        private var nativeMenuActive = false
+        private var nativeMenuRevision: UInt = 0
+        private var showingResourceMenu = false
         private var twoFingerSwipe: TwoFingerSwipeGestureRecognizer?
         private var noHistorySwipe: UIScreenEdgePanGestureRecognizer?
         private var fullscreenHandlePan: UIPanGestureRecognizer?
@@ -1449,6 +1528,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             let video: ContextVideo?
             let frame: WKFrameInfo
             let isEditable: Bool
+            let textHit: Bool
+            var hasResource: Bool { linkURL != nil || image != nil || resource != nil || video != nil }
         }
         private struct ContextVideo {
             let token: String
@@ -1472,6 +1553,8 @@ struct WebViewRepresentable: UIViewRepresentable {
         private let videoFullscreenOrientation = WebVideoFullscreenOrientation()
         private var nativeVideoFullscreenToken: String?
         private var directVideoDocumentURL: URL?
+        private weak var pendingVideoWindow: PendingWebVideo?
+        private var unifiedVideoRequestID: UUID?
         private var unifiedVideoPlayerTask: Task<Void, Never>?
         private weak var browserPresentationWindow: UIWindow?
         private let screenAwakeOwner = UUID()
@@ -1544,6 +1627,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         private var lastReportedScrollingUp: Bool?
         private var isUserZooming = false
         private var accumulatedScrollDelta: CGFloat = 0
+        private var lastDragY: CGFloat?
         private var topBarsScrollDelta: CGFloat = 0
         private var lastReportedTopBarsCollapsed = false
         fileprivate var topLayoutInset: CGFloat?
@@ -1560,6 +1644,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         fileprivate private(set) var topControlClearance: CGFloat = 0
         private var topControlWidth: CGFloat = 0
         private var lastControlOffset: CGFloat?
+        private var lastVisiblePageStart: CGFloat?
 
         fileprivate func updatePageStartBackdrop(on web: WKWebView, spacing: CGFloat? = nil) {
             let width = web.bounds.width
@@ -1576,8 +1661,11 @@ struct WebViewRepresentable: UIViewRepresentable {
         fileprivate func detachPageStartBackdrop() { pageStartBackdrop.remove() }
 
         private func configureNestedPageStart(on web: WKWebView) {
+            // An inner scrolling element still drives the glass, even when the
+            // outer document has no leading range of its own.
+            let range = viewportPadding != nil && pageStartSpacing == 0 ? WebPageTopGlass.transitionDistance : pageStartSpacing
             web.evaluateCompatibleJavaScript(
-                "globalThis.__souloNestedPageScroll?.setLeadingRange(\(pageStartSpacing), \(pageStartWidth));",
+                "globalThis.__souloNestedPageScroll?.setLeadingRange(\(range), \(pageStartWidth));",
                 in: nil, in: .defaultClient, completionHandler: nil
             )
         }
@@ -1592,20 +1680,37 @@ struct WebViewRepresentable: UIViewRepresentable {
             positionPageTopControls(on: web)
         }
 
-        // Only viewport-fit=cover and explicit video viewports need this fallback.
-        // Once the leading space is offscreen, the offset stays constant.
+        // The scroll range stays reserved when the bars collapse, but their
+        // actual overlap changes. Fitted pages already sit below the bars.
+        var snapshotTopInset: CGFloat { appliedScrollTopInset ?? 0 }
+        fileprivate(set) var snapshotCoveredTop: CGFloat = 0
+
+        private func visiblePageStart(in web: WKWebView) -> CGFloat {
+            min(pageStartSpacing, max(0, -web.scrollView.contentOffset.y))
+        }
+
+        // The header can be fully collapsed while part of the leading space is
+        // still visible. Keep the two measurements together until both settle.
         private func positionPageTopControls(on web: WKWebView) {
             let offset = max(0, topControlClearance + min(0, web.scrollView.contentOffset.y))
-            guard offset != lastControlOffset else { return }
+            let leading = visiblePageStart(in: web)
+            guard offset != lastControlOffset || leading != lastVisiblePageStart else { return }
             lastControlOffset = offset
+            lastVisiblePageStart = leading
             web.evaluateCompatibleJavaScript(
-                "globalThis.__souloTopControls?.setClearance(\(offset), \(topControlWidth), \(topControlClearance));",
+                "globalThis.__souloTopControls?.setClearance(\(offset), \(topControlWidth), \(topControlClearance), \(leading));",
                 in: nil, in: WebPageEdgeRuntime.world, completionHandler: nil
             )
         }
 
         private func followNestedPageStart(_ offset: CGFloat, on web: WKWebView) {
             let scroll = web.scrollView
+            // With explicit insets WebKit has already positioned the inner
+            // scroller. Advancing the outer one would count the top bar twice.
+            if offset.isFinite, nativePageViewport || (viewportPadding != nil && viewModel.pageFitsViewport) {
+                viewModel.topGlass.update(distance: offset)
+                return
+            }
             guard pageStartSpacing > 0, offset.isFinite,
                   offset >= 0, offset <= pageStartSpacing,
                   scroll.contentOffset.y <= 1, scroll.contentOffset.y >= -pageStartSpacing - 1,
@@ -1615,7 +1720,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             isUpdatingTopViewport = true
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: target), animated: false)
             finishUpdatingTopViewport(on: scroll)
-            if topControlClearance > 0 { positionPageTopControls(on: web) }
+            viewModel.topGlass.update(distance: offset)
+            if topControlClearance > 0 || fixedControlBottomInset > 0 { positionPageTopControls(on: web) }
         }
 
         private func pageStartFallback(in web: WKWebView) -> UIColor {
@@ -1632,7 +1738,14 @@ struct WebViewRepresentable: UIViewRepresentable {
         private var lastPageEdgesEnabled: Bool?
         func synchronizePageEdges(on web: WKWebView, force: Bool = false, freezeOnScroll: Bool? = nil) {
             let settingEnabled = BrowserInitialPreferences.extendsPageBackground()
-            if !settingEnabled, viewModel.pageEdgePalette != nil { viewModel.pageEdgePalette = nil }
+            if !settingEnabled, viewModel.pageEdgePalette != nil {
+                // updateUIView can run while the preference is being toggled.
+                Task { @MainActor [weak self, weak web] in
+                    guard let self, let web, self.viewModel.webView === web, web.navigationDelegate === self,
+                          !BrowserInitialPreferences.extendsPageBackground(), self.viewModel.pageEdgePalette != nil else { return }
+                    self.viewModel.pageEdgePalette = nil
+                }
+            }
             let enabled = settingEnabled && !WebPageEdgeSampler.shouldFreeze(viewModel, enabled: freezeOnScroll)
             let configurationChanged = force || lastPageEdgesEnabled != enabled
             if configurationChanged {
@@ -1671,6 +1784,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         private var privacyHeaderBypassURLs = Set<String>()
         private var lastWebContentRecovery: ContinuousClock.Instant?
         private var navigationGeneration = UUID()
+        private var restoredFromPageCache = false
         private var lastVideoControlScale: (generation: UUID, scale: Double, zoom: Double)?
         private var lastVideoScaleInput: (generation: UUID, scale: CGFloat, zoom: CGFloat)?
         fileprivate func cancelBackwardTraversal() {
@@ -1795,6 +1909,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             if gestureRecognizer === fullscreenHandlePan { return true }
             if gestureRecognizer === pageContextPress {
+                selectionCheck?.cancel()
                 contextResource = nil
                 return viewModel.manualAdSelection == nil && viewModel.webView?.fullscreenState == .notInFullscreen
             }
@@ -1814,7 +1929,16 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            if gestureRecognizer === pageContextPress { return contextResource?.isEditable != true }
+            if gestureRecognizer === pageContextPress {
+                guard contextResource?.isEditable != true else { return false }
+                if contextResource?.hasResource != true, let web = gestureRecognizer.view as? WKWebView {
+                    // Give WebKit the touch sequence, including the finger lift that
+                    // commits the selection. Never put a popover over its handles.
+                    checkSelectionMenu(in: web, hit: contextResource, point: gestureRecognizer.location(in: web))
+                    return false
+                }
+                return true
+            }
             if gestureRecognizer === noHistorySwipe, let swipe = noHistorySwipe {
                 let velocity = swipe.velocity(in: swipe.view)
                 return canOfferNoHistorySwipe && velocity.x >= 0 && abs(velocity.y) <= max(20, velocity.x * 0.7)
@@ -1976,6 +2100,11 @@ struct WebViewRepresentable: UIViewRepresentable {
             guard pageContextPress?.view !== webView else { return }
             removePageContextMenu()
             webView.allowsLinkPreview = false
+            (webView as? AccessibleWebView)?.selectionPageActions = { [weak self, weak webView] in
+                guard let self, let webView, self.viewModel.webView === webView,
+                      self.contextResource?.isEditable != true, self.viewModel.manualAdSelection == nil else { return [] }
+                return self.pageContextActions(webView: webView)
+            }
             let press = UILongPressGestureRecognizer(target: self, action: #selector(pageContextPressed(_:)))
             press.minimumPressDuration = 0.4
             press.allowableMovement = 10
@@ -1987,6 +2116,15 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         func removePageContextMenu() {
+            selectionCheck?.cancel()
+            selectionCheck = nil
+            if let selectionMenu { selectionMenu.view?.removeInteraction(selectionMenu) }
+            selectionMenu = nil
+            selectionFrame = nil
+            nativeMenuActive = false
+            if let web = pageContextPress?.view as? AccessibleWebView, web.navigationDelegate === self {
+                web.selectionPageActions = nil
+            }
             if let press = pageContextPress { press.view?.removeGestureRecognizer(press) }
             pageContextPress = nil
             pageContextPopover?.dismiss(animated: false)
@@ -2042,7 +2180,16 @@ struct WebViewRepresentable: UIViewRepresentable {
             if message.name == WebPageEdgeRuntime.handler {
                 guard message.frameInfo.isMainFrame, message.world == WebPageEdgeRuntime.world,
                       let web = message.webView, web === viewModel.webView, provisionalNavigation == nil else { return }
-                if let covers = body["viewportCover"] as? Bool {
+                if let pinned = body["pinnedFooter"] as? Bool {
+                    guard let url = body["url"] as? String, web.url?.absoluteString == url else { return }
+                    let footer = pinned && (fixedControlBottomInset > 0 || (nativePageViewport && obscuredBottomInset > 0))
+                        ? WebPagePinnedFooter(rgb: body["rgb"] as? [Double] ?? [],
+                                              height: (body["height"] as? NSNumber)?.doubleValue ?? 0) : nil
+                    if viewModel.pinnedFooter != footer { viewModel.pinnedFooter = footer }
+                    if let footer, footer.color == nil {
+                        pageEdgeSampler.schedule(on: web, model: viewModel)
+                    }
+                } else if let covers = body["viewportCover"] as? Bool {
                     if viewModel.pageCoversSafeArea != covers { viewModel.pageCoversSafeArea = covers }
                 } else {
                     pageEdgeSampler.schedule(on: web, model: viewModel)
@@ -2066,6 +2213,13 @@ struct WebViewRepresentable: UIViewRepresentable {
                    !WebEpisodeList.matches(source, current) { return }
                 if let preview = viewModel.historyPreview, let source = message.frameInfo.requestURL,
                    !WebEpisodeList.matches(source, preview.url) { return }
+                if body["restored"] as? Bool == true, let web = message.webView {
+                    // A trusted main-frame pageshow with persisted=true confirms
+                    // the original document is live, even if an iframe is busy.
+                    restoredFromPageCache = true
+                    viewModel.updateLoading(false)
+                    (web as? AccessibleWebView)?.revealRestoredDocument()
+                }
                 viewModel.markPageContentVisible()
                 if let web = message.webView {
                     updatePageEndBackdrop(on: web.scrollView)
@@ -2088,8 +2242,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                 guard message.webView === viewModel.webView,
                       message.world == .defaultClient else { return }
                 if message.frameInfo.isMainFrame {
-                    if body["history"] as? Bool == true {
-                        viewModel.cancelBackwardTraversal()
+                    if body["history"] as? Bool == true, let webView = message.webView {
+                        viewModel.mainFrameDidPop(in: webView)
                         viewModel.finishHistoryPreview()
                         viewModel.mediaSession.finishNavigation()
                     }
@@ -2132,7 +2286,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                 contextResource = PageContextHit(
                     linkURL: link, image: (body["image"] as? [String: Any]).flatMap(WebContextResource.init(dictionary:)),
                     resource: (body["resource"] as? [String: Any]).flatMap(WebContextResource.init(dictionary:)),
-                    video: video, frame: message.frameInfo, isEditable: body["editable"] as? Bool == true
+                    video: video, frame: message.frameInfo, isEditable: body["editable"] as? Bool == true,
+                    textHit: body["textHit"] as? Bool == true
                 )
                 return
             }
@@ -2144,7 +2299,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                       let url = message.frameInfo.requestURL else { return }
                 viewModel.recordDocumentInteraction(in: parent)
                 viewModel.mediaSession.allowUserNavigation()
-                viewModel.cancelBackwardTraversal()
+                // The edge touch also reaches the page as pointerdown before WebKit takes over.
+                viewModel.cancelBackwardTraversal(preservingEdgeTouch: body["activation"] as? Bool != true)
                 let destinations = (body["destinations"] as? [String] ?? []).prefix(16).compactMap { raw -> URL? in
                     guard raw.count <= 8192, let target = URL(string: raw),
                           ["http", "https"].contains(target.scheme?.lowercased() ?? "") else { return nil }
@@ -2280,6 +2436,12 @@ struct WebViewRepresentable: UIViewRepresentable {
                 case "inlineVideoUnavailable":
                     inlineVideoTokens.remove(token)
                     if let webView = message.webView { refreshConfiguredVideo(on: webView) }
+                case "miniFailed":
+                    viewModel.videoOrientationError = ToolText.text("media_pip_unavailable")
+                case "miniPlayer":
+                    guard !token.isEmpty, let webView = message.webView else { return }
+                    presentUnifiedVideoPlayer(on: webView, frame: message.frameInfo, token: token,
+                                              initialLandscape: body["landscape"] as? Bool, autoplay: true, miniPlayer: true)
                 case "fullscreenPlayer":
                     guard let webView = message.webView else { return }
                     presentUnifiedVideoPlayer(on: webView, frame: message.frameInfo, token: token,
@@ -3024,14 +3186,20 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         // MARK: KVO
 
-        fileprivate var pageEndScrollInset: CGFloat = 0
+        fileprivate var tracksPageEnd = false
+        private var pageEndBackdropEnabled = false
+        fileprivate var viewportPadding: CGFloat?
+        private var viewportCheckPending = false
         private var obscuredBottomInset: CGFloat = 0
         private var fixedControlBottomInset: CGFloat = 0
+        private var nativePageViewport = false
 
-        fileprivate func updateToolbarInsets(obscured: CGFloat, fixed: CGFloat, on web: WKWebView) {
-            guard obscuredBottomInset != obscured || fixedControlBottomInset != fixed else { return }
+        fileprivate func updateToolbarInsets(obscured: CGFloat, fixed: CGFloat, nativePage: Bool, on web: WKWebView) {
+            guard obscuredBottomInset != obscured || fixedControlBottomInset != fixed || nativePageViewport != nativePage else { return }
+            nativePageViewport = nativePage
             obscuredBottomInset = obscured
             fixedControlBottomInset = fixed
+            pageEdgeSampler.overlayBottomInset = fixed
             applyToolbarInsets(on: web)
         }
 
@@ -3040,11 +3208,16 @@ struct WebViewRepresentable: UIViewRepresentable {
             if #available(iOS 26.0, *) {
                 let inset = max(obscuredBottomInset, fixedControlBottomInset)
                 let centered = fixedControlBottomInset > 0 && UIDevice.current.userInterfaceIdiom == .pad
-                // DOM coordinates start below the browser's top chrome.
+                // Overlay pages regain the full height as the top inset scrolls
+                // away. The visual viewport provides the current smaller bound.
                 let top = (web as? AccessibleWebView)?.chromeTopSafeArea ?? web.obscuredContentInsets.top
-                let viewportHeight = max(0, web.bounds.height - top)
                 let overlay = fixedControlBottomInset > 0
-                script = "globalThis.__souloViewportShell?.setViewport(\(inset), \(web.bounds.width), \(viewportHeight), \(centered), \(overlay));"
+                let viewportHeight = overlay || nativePageViewport ? web.bounds.height : max(0, web.bounds.height - top)
+                // A new document can receive its viewport before the first
+                // scroll callback. Supply the actual leading space atomically.
+                let leading = visiblePageStart(in: web)
+                let nativeTop = nativePageViewport ? "\(top)" : "null"
+                script = "globalThis.__souloViewportShell?.setViewport(\(inset), \(web.bounds.width), \(viewportHeight), \(centered), \(overlay), \(leading), \(nativeTop));"
             } else if UIDevice.current.userInterfaceIdiom == .pad {
                 script = "globalThis.__souloFixedControls?.setInset(\(fixedControlBottomInset), \(web.bounds.width));"
             } else { return }
@@ -3055,8 +3228,43 @@ struct WebViewRepresentable: UIViewRepresentable {
             if max(obscuredBottomInset, fixedControlBottomInset) > 0 { applyToolbarInsets(on: web) }
         }
 
+        private func needsFittedViewport(_ scroll: UIScrollView) -> Bool {
+            guard let padding = viewportPadding, viewModel.hasVisibleContent, provisionalNavigation == nil,
+                  scroll.bounds.height > 1, scroll.contentSize.height > 1,
+                  !scroll.isZooming, !scroll.isZoomBouncing, scroll.zoomScale <= scroll.minimumZoomScale + 0.01
+            else { return viewModel.pageFitsViewport }
+
+            // Compare against the same height before and after resizing. A page
+            // already sized to WebKit's safe area needs no second adjustment.
+            let fullHeight = scroll.bounds.height + padding
+            guard scroll.contentSize.height <= fullHeight + 1 else { return false }
+            if viewModel.pageFitsViewport { return true }
+            // Loading shells can briefly be 100vh before an article appears.
+            // Resizing them makes WebKit restore scrollY=0 over the top inset.
+            guard !viewModel.isLoading || viewModel.hasBottomVideoControls else { return false }
+            return scroll.contentSize.height + pageStartSpacing + obscuredBottomInset > fullHeight + 1
+        }
+
+        private func checkViewportFit(on web: WKWebView) {
+            guard !viewportCheckPending, needsFittedViewport(web.scrollView) != viewModel.pageFitsViewport else { return }
+            viewportCheckPending = true
+            // Size notifications also arrive during updateUIView. Recheck the
+            // final dimensions before publishing a change to the SwiftUI frame.
+            Task { @MainActor [weak self, weak web] in
+                guard let self else { return }
+                self.viewportCheckPending = false
+                guard let web, web.navigationDelegate === self, self.viewModel.webView === web else { return }
+                let fits = self.needsFittedViewport(web.scrollView)
+                guard self.viewModel.pageFitsViewport != fits else { return }
+                self.viewModel.setPageFitsViewport(fits)
+                self.pageEdgeSampler.reset()
+                self.pageEdgeSampler.schedule(on: web, model: self.viewModel)
+            }
+        }
+
         fileprivate func synchronizePageEndInset(on scrollView: UIScrollView) {
             guard let web = viewModel.webView, web.scrollView === scrollView else { return }
+            checkViewportFit(on: web)
             let topInset: CGFloat
             if #available(iOS 26.0, *) {
                 topInset = (web as? AccessibleWebView)?.chromeTopSafeArea ?? web.obscuredContentInsets.top
@@ -3064,27 +3272,28 @@ struct WebViewRepresentable: UIViewRepresentable {
             // Overlay controls don't reduce the document viewport. Counting them
             // here would add a second, empty scroll range to short pages.
             let height = scrollView.bounds.height - topInset - obscuredBottomInset
-            let canScroll = height > 0 && scrollView.contentSize.height > height + 1
+            // 100vh can span the full frame, including the toolbar. A short
+            // article that really overflows still needs access to its last line.
+            let fillsFrame = nativePageViewport && abs(scrollView.contentSize.height - scrollView.bounds.height) <= 1
+            let canScroll = !fillsFrame && height > 0 && scrollView.contentSize.height > height + 1
             let systemBottomInset = scrollView.adjustedContentInset.bottom - scrollView.contentInset.bottom
-            // Mobile Safari reserves scroll range separately from the obscured viewport inset.
-            // Avoid adding that range on top of WebKit's keyboard adjustment.
-            // https://bugs.webkit.org/show_bug.cgi?id=292603#c11
-            let bottom = canScroll && systemBottomInset < 1 ? pageEndScrollInset : 0
+            // Match the scroll limit to the toolbar overlap. Extra travel
+            // shrinks WebKit's visual viewport and lifts fixed elements.
+            // A resized frame or the keyboard already provides its own space.
+            let reachesPageEnd = tracksPageEnd && canScroll && systemBottomInset < 1
+            let bottom = reachesPageEnd ? max(obscuredBottomInset, fixedControlBottomInset) : 0
+            pageEndBackdropEnabled = reachesPageEnd && viewModel.pinnedFooter == nil
             if scrollView.contentInset.bottom != bottom {
                 scrollView.contentInset.bottom = bottom
             }
-            if bottom > 0 { updatePageEndBackdrop(on: scrollView) }
+            if pageEndBackdropEnabled { updatePageEndBackdrop(on: scrollView) }
             else { pageEndBackdrop.hide() }
         }
 
         private func updatePageEndBackdrop(on scrollView: UIScrollView) {
-            guard pageEndScrollInset > 0, let web = viewModel.webView, web.scrollView === scrollView else { return }
-            guard scrollView.contentInset.bottom == pageEndScrollInset else {
-                pageEndBackdrop.hide()
-                return
-            }
-            pageEndBackdrop.update(in: web, spacing: BrowserChromeLayout.pageEndSpacing,
-                canCapture: provisionalNavigation == nil)
+            guard pageEndBackdropEnabled,
+                  let web = viewModel.webView, web.scrollView === scrollView else { return }
+            pageEndBackdrop.update(in: web, canCapture: provisionalNavigation == nil)
         }
 
         func observe(webView: WKWebView, viewModel: WebViewModel) {
@@ -3110,7 +3319,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                     Task { @MainActor in
                         guard wv.navigationDelegate === self,
                               self?.viewModel.webView === wv else { return }
-                        self?.viewModel.updateLoading(wv.isLoading)
+                        if !wv.isLoading || self?.restoredFromPageCache != true {
+                            self?.viewModel.updateLoading(wv.isLoading)
+                        }
                         if !wv.isLoading { self?.siteOptimizations.finishNavigation() }
                     }
                 },
@@ -3338,8 +3549,16 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             guard webView === viewModel.webView else { return }
+            if restoredFromPageCache {
+                restoredFromPageCache = false
+                viewModel.updateLoading(webView.isLoading)
+            }
             cancelJavaScriptDialog()
             contextResource = nil
+            selectionCheck?.cancel()
+            selectionMenu?.dismissMenu()
+            selectionFrame = nil
+            nativeMenuActive = false
             pageContextPopover?.dismiss(animated: false)
             pendingHistoryNavigation = nil
             cancelPendingChildWindows()
@@ -3363,6 +3582,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 videoFullscreenOrientation.end()
                 viewModel.cancelMarkingAdvertisement()
             }
+            pendingVideoWindow?.cancel()
             navigationGeneration = UUID()
             directVideoDocumentURL = nil
             pageEdgeSampler.reset()
@@ -3389,6 +3609,19 @@ struct WebViewRepresentable: UIViewRepresentable {
                 document.documentElement?.setAttribute('data-soulo-native-ads-disabled', '');
                 window.__souloAdBlockRemoveAds?.();
                 """, completionHandler: nil)
+            }
+            // Link navigation gets a compositor-only entrance. Leave interactive history,
+            // restores, redirects and the underlying scroll geometry to WebKit.
+            if userInitiatedNavigationChain, !UIAccessibility.isReduceMotionEnabled,
+               webView.window != nil, !viewModel.showSnapshotWhileRestoring,
+               !webView.scrollView.isDragging, !webView.scrollView.isDecelerating {
+                let entrance = CABasicAnimation(keyPath: "transform.translation.y")
+                entrance.isAdditive = true
+                entrance.fromValue = 8
+                entrance.toValue = 0
+                entrance.duration = 0.18
+                entrance.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                webView.layer.add(entrance, forKey: "soulo.link.entrance")
             }
             viewModel.historyDocumentDidCommit(to: webView.url)
             viewModel.mediaSession.finishNavigation()
@@ -3504,7 +3737,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                     guard let self, let webView else { return }
                     let page = "\(webView.url?.host ?? "")\(webView.url?.path ?? "")"
                     let main = webView === self.viewModel.webView
-                    webView.callAsyncJavaScript("const off=document.querySelector('[class*=voiceControlContainer] [class*=voiceOffSvg]');return {iconMuted:!!off&&getComputedStyle(off).display!=='none',media:[...document.querySelectorAll('video,audio')].map(m=>({time:m.currentTime,paused:m.paused,muted:m.muted,ready:m.readyState}))};",
+                    webView.callAsyncJavaScript("const off=document.querySelector('[class*=voiceControlContainer] [class*=voiceOffSvg]');return {timeOrigin:performance.timeOrigin,iconMuted:!!off&&getComputedStyle(off).display!=='none',media:[...document.querySelectorAll('video,audio')].map(m=>({time:m.currentTime,paused:m.paused,muted:m.muted,ready:m.readyState}))};",
                         arguments: [:], in: nil, in: WebMediaSession.world) { result in
                         BrowserStartupTrace.mark("media_\(stage)", detail: "delay=\(delay) page=\(page) main=\(main) state=\(result)")
                     }
@@ -3566,12 +3799,16 @@ struct WebViewRepresentable: UIViewRepresentable {
         private var lastVideoHoldSpeed: Double?
         private var lastVideoDownloadControlsVisible: Bool?
         func dismissNativeVideoSwitch() {
+            pendingVideoWindow?.finish()
+            pendingVideoWindow = nil
+            unifiedVideoRequestID = nil
             unifiedVideoPlayerTask?.cancel(); unifiedVideoPlayerTask = nil
             nativeVideoFullscreenToken = nil
         }
 
         private func downloadVideo(on webView: WKWebView, frame: WKFrameInfo?, token: String, source: URL? = nil,
                                    presentWhenFinished: Bool = true) {
+            guard VideoPlaybackPreferences.showsWebDownloadControls() else { return }
             let originatingPage = downloadSourcePage(in: webView)
             Task { @MainActor [self, webView] in
                 let resource: WebMediaResource?
@@ -3707,7 +3944,8 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         private func presentUnifiedVideoPlayer(on webView: WKWebView, frame: WKFrameInfo?, token: String, initialLandscape: Bool? = nil,
-                                               autoplay: Bool? = nil, automatic: Bool = false) {
+                                               autoplay: Bool? = nil, automatic: Bool = false, miniPlayer: Bool = false,
+                                               fromContextMenu: Bool = false) {
             // Automatic handoff is opt-in. Explicit Soulo tool actions remain
             // available without altering the site's own fullscreen APIs.
             guard !automatic || VideoPlaybackPreferences.takesOverWebPlayers() else { return }
@@ -3722,20 +3960,125 @@ struct WebViewRepresentable: UIViewRepresentable {
             if automatic, let directVideoDocumentURL, directVideoDocumentURL == webView.url { return }
             guard unifiedVideoPlayerTask == nil else { return }
             let generation = navigationGeneration
+            let miniReservation = miniPlayer ? MediaSession.shared.reservePreparation() : nil
+            let requestPage = frame?.isMainFrame == false ? frame?.requestURL : webView.url
+            let youtube = requestPage.flatMap { YouTubePlayerSource.supportsPlayback(from: $0) ? $0 : nil }
+            let requestID = UUID()
+            unifiedVideoRequestID = requestID
+            let pending: PendingWebVideo?
+            if !automatic, !miniPlayer || youtube != nil {
+                pending = PendingWebVideo(mini: miniPlayer, landscape: initialLandscape) { [weak self] timedOut in
+                    guard let self, self.unifiedVideoRequestID == requestID else { return }
+                    self.unifiedVideoRequestID = nil
+                    self.unifiedVideoPlayerTask?.cancel()
+                    self.unifiedVideoPlayerTask = nil
+                    // Cancellation can arrive while the source window is settling after handoff.
+                    if !miniPlayer, self.videoFullscreenOrientation.handingOff {
+                        self.videoFullscreenOrientation.end(token: token)
+                    }
+                    if timedOut { self.viewModel.videoOrientationError = ToolText.text("media_start_timeout") }
+                }
+                pendingVideoWindow = pending
+                if youtube != nil { pending?.show() }
+            } else { pending = nil }
             unifiedVideoPlayerTask = Task { @MainActor [weak self, weak webView] in
-                guard let self, let webView else { return }
-                defer { self.unifiedVideoPlayerTask = nil }
-                let resource = await WebResourceInspectionService.currentVideoResource(webView: webView, frame: frame, token: token)
+                // Keep inline playback running during the probe. Fast and cached
+                // sources should never flash the cancellable loading screen.
+                var loadingHint: Task<Void, Never>?
+                if let pending, youtube == nil {
+                    loadingHint = Task { @MainActor [weak self] in
+                        do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                        guard self?.unifiedVideoRequestID == requestID,
+                              self?.navigationGeneration == generation else { return }
+                        pending.show()
+                    }
+                }
+                defer {
+                    loadingHint?.cancel()
+                    pending?.finish()
+                    if self?.unifiedVideoRequestID == requestID {
+                        self?.pendingVideoWindow = nil
+                        self?.unifiedVideoRequestID = nil
+                        self?.unifiedVideoPlayerTask = nil
+                    }
+                }
+                guard let self, let webView, !Task.isCancelled else { return }
+                func playInPage(fallback: Bool) async -> Bool {
+                    let handled = try? await webView.callAsyncJavaScript(
+                        "return window.__souloVideoOrientation?.playInPage(token, mini, fallback);",
+                        arguments: ["token": token, "mini": miniPlayer, "fallback": fallback],
+                        in: frame, contentWorld: WebVideoOrientationRuntime.world)
+                    return handled as? Bool == true
+                }
+                // Toolbar taps already took this path synchronously in the frame.
+                if fromContextMenu, youtube == nil {
+                    if await playInPage(fallback: false) { return }
+                    guard self.navigationGeneration == generation, !Task.isCancelled else { return }
+                }
+                let resource = await WebResourceInspectionService.playbackTarget(webView: webView, frame: frame, token: token)
                 #if SOULO_ACCEPTANCE
                 NSLog("[SouloVideoTakeover] resolved:%d token:%d", resource != nil, self.nativeVideoFullscreenToken == token)
                 #endif
                 guard self.navigationGeneration == generation, !Task.isCancelled else { return }
                 if automatic, !VideoPlaybackPreferences.takesOverWebPlayers() || self.nativeVideoFullscreenToken != token { return }
                 guard let resource else {
-                    // Blob/MSE streams can play in WebKit without an exportable
-                    // URL. Keep that fullscreen session instead of showing an
-                    // error for an unsolicited native-player handoff.
-                    if !automatic { self.viewModel.videoOrientationError = ToolText.text("media_unavailable") }
+                    // A blob may be playable only by its original frame. Automatic
+                    // handoffs already have a fullscreen WebKit session.
+                    guard !automatic, !(await playInPage(fallback: true)),
+                          self.navigationGeneration == generation, !Task.isCancelled else { return }
+                    self.viewModel.videoOrientationError = ToolText.text("media_unavailable")
+                    return
+                }
+                @MainActor func presentPageStream(_ page: URL) async {
+                    guard !automatic, !Task.isCancelled, self.navigationGeneration == generation,
+                          self.viewModel.webView === webView, webView.window != nil else { return }
+                    let session = MediaSession.shared
+                    let reservation = miniReservation ?? session.reservePreparation()
+                    guard session.ownsPreparation(reservation), !session.pictureInPicture.active,
+                          session.retainedPiPController == nil else { return }
+                    let originalURL = webView.url
+                    let state = try? await webView.callAsyncJavaScript(
+                        "return window.__souloVideoOrientation?.exitForPlayer(token);",
+                        arguments: ["token": token], in: frame, contentWorld: WebVideoOrientationRuntime.world) as? [String: Any]
+                    guard let state, !Task.isCancelled, self.navigationGeneration == generation,
+                          session.ownsPreparation(reservation), webView.url == originalURL else { return }
+                    let time = state["time"] as? Double ?? 0
+                    let playing = state["playing"] as? Int == 1
+                    let target = WebMediaResource(kind: .video, url: page, title: resource.title, posterURL: nil,
+                        delivery: .youtubeSABR, sourcePageURL: page)
+                    let context = WebMediaPlaybackContext(resource: target, pageURL: page,
+                        sourceWebView: webView, episodeList: nil)
+                    context.startsInMiniPlayer = true
+                    let source = YouTubePlayerSource(url: page, original: webView) { [weak self, weak webView] in
+                        guard let self, let webView, self.navigationGeneration == generation,
+                              webView.url == originalURL else { return }
+                        webView.callAsyncJavaScript("window.__souloVideoOrientation?.resumeAfterPlayerFailure(token,playing);",
+                            arguments: ["token": token, "playing": playing], in: frame,
+                            in: WebVideoOrientationRuntime.world, completionHandler: nil)
+                        self.viewModel.videoOrientationError = ToolText.text("media_unavailable")
+                    }
+                    source.onFinish = { [weak self, weak webView] position in
+                        // Search results recycle the same video element across different cards.
+                        guard let self, let webView, self.navigationGeneration == generation, webView.url == originalURL,
+                              youtube == page,
+                              position.isFinite, position > 0 else { return }
+                        webView.callAsyncJavaScript("""
+                            const video = [...document.querySelectorAll('video')].find(v => v.getAttribute('data-soulo-media-id') === token);
+                            if (video?.paused && Number.isFinite(video.duration) && position <= video.duration) video.currentTime = position;
+                            """, arguments: ["token": token, "position": position], in: frame,
+                            in: WebVideoOrientationRuntime.world, completionHandler: nil)
+                    }
+                    session.adoptPagePlayer(source, context: context, time: time.isFinite ? max(0, time) : 0,
+                        initialRate: (state["rate"] as? NSNumber)?.floatValue ?? 1,
+                        landscape: state["landscape"] as? Bool ?? initialLandscape ?? true, fullscreen: !miniPlayer)
+                }
+                if let youtube, resource.delivery == .youtubeSABR {
+                    let page = YouTubePlayerSource.isPreviewPage(youtube) ? resource.url : youtube
+                    guard YouTubePlayerSource.accepts(page) else {
+                        if !automatic { self.viewModel.videoOrientationError = ToolText.text("media_unavailable") }
+                        return
+                    }
+                    await presentPageStream(page)
                     return
                 }
                 // Prepare the replacement while the webpage can still play.
@@ -3749,14 +4092,28 @@ struct WebViewRepresentable: UIViewRepresentable {
                 }
                 let asset = await preparation
                 guard !Task.isCancelled, self.navigationGeneration == generation else { return }
+                if let youtube, !automatic, !(await Self.canOpenReplacement(asset)) {
+                    await presentPageStream(youtube)
+                    return
+                }
+                guard !Task.isCancelled, self.navigationGeneration == generation else { return }
                 if automatic {
                     // The URL can require credentials held by the page player. Keep it in
                     // fullscreen until the replacement has opened the media independently.
                     guard self.nativeVideoFullscreenToken == token,
-                          await Self.canOpenFullscreenReplacement(asset),
+                          await Self.canOpenReplacement(asset),
                           !Task.isCancelled, self.navigationGeneration == generation,
                           VideoPlaybackPreferences.takesOverWebPlayers(),
                           self.nativeVideoFullscreenToken == token else { return }
+                }
+                if let miniReservation {
+                    await self.startMiniPlayer(resource: resource, asset: asset, webView: webView, frame: frame,
+                        token: token, reservation: miniReservation)
+                    return
+                }
+                if let loadingHint {
+                    loadingHint.cancel()
+                    pending?.finish()
                 }
                 // Capture the browser before WebKit moves or releases its player window.
                 if let scene = webView.window?.windowScene {
@@ -3833,7 +4190,72 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
         }
 
-        private static func canOpenFullscreenReplacement(_ asset: AVURLAsset) async -> Bool {
+        private func startMiniPlayer(resource: WebMediaResource, asset: AVURLAsset, webView: WKWebView,
+                                     frame: WKFrameInfo?, token: String, reservation: UUID) async {
+            let generation = navigationGeneration
+            let session = MediaSession.shared
+            func isCurrent() -> Bool {
+                !Task.isCancelled && navigationGeneration == generation && session.ownsPreparation(reservation)
+                    && viewModel.webView === webView && webView.window != nil
+            }
+            guard isCurrent() else { return }
+            let pageURL = resource.sourcePageURL ?? viewModel.currentURL
+            let context = WebMediaPlaybackContext(resource: resource, pageURL: pageURL,
+                sourceWebView: webView, episodeList: viewModel.episodeList)
+            context.startsInMiniPlayer = true
+            let source = DownloadPlaybackSource(asset: asset, pageURL: pageURL, webView: webView)
+            source.webMediaContext = context
+            let original = asset.url.isFileURL ? asset.url : resource.url
+
+            // Match explicit fullscreen playback. AVFoundation's isPlayable probe can time
+            // out for large MP4s and cannot decide whether the compatibility decoder works.
+            let prepared: (source: SouloMediaPlaybackSource, context: VideoPlaybackRequestContext)?
+            do {
+                prepared = source.usesWebAdFiltering ? nil
+                    : try await SouloMediaPlaybackSource.prepareTransfer(native: source, originalURL: original)
+            } catch {
+                if isCurrent() { viewModel.videoOrientationError = ToolText.text("media_unavailable") }
+                return
+            }
+            guard isCurrent() else { return }
+            guard !session.pictureInPicture.active, session.retainedPiPController == nil else {
+                viewModel.videoOrientationError = ToolText.text("media_pip_unavailable")
+                return
+            }
+            let state = try? await webView.callAsyncJavaScript("return window.__souloVideoOrientation?.exitForPlayer(token);",
+                arguments: ["token": token], in: frame, contentWorld: WebVideoOrientationRuntime.world) as? [String: Any]
+            guard isCurrent() else { return }
+            guard let state else {
+                viewModel.videoOrientationError = ToolText.text("media_unavailable")
+                return
+            }
+            let time = max(0, state["time"] as? Double ?? 0)
+            let rate = (state["rate"] as? Double).map { Float($0) }
+            let wasPlaying = (state["playing"] as? Double ?? 0) != 0
+            context.initialVideoLandscape = state["landscape"] as? Bool
+            context.miniStartupFailure = { [weak self, weak webView, weak context, weak session] in
+                guard let self, let webView, let context, let session, self.navigationGeneration == generation,
+                      self.viewModel.webView === webView, session.webMediaContext === context,
+                      session.showsMiniPlayer, webView.window != nil else { return }
+                session.stop()
+                self.viewModel.videoOrientationError = ToolText.text("media_unavailable")
+                if wasPlaying {
+                    _ = try? await webView.callAsyncJavaScript("window.__souloVideoOrientation?.resumeAfterPlayerFailure(token,true);",
+                        arguments: ["token": token], in: frame, contentWorld: WebVideoOrientationRuntime.world)
+                }
+            }
+            if let prepared {
+                MatroskaPlayback().open(prepared.source.url, resourceLease: prepared.source,
+                    persistPosition: source.persistsPosition, startAt: time, autoplay: true,
+                    requestContext: prepared.context, title: resource.title, originalURL: original, initialRate: rate)
+            } else {
+                session.open(url: resource.url, title: resource.title, pageURL: pageURL,
+                    asset: asset, webView: webView, reservation: reservation, downloadSource: source,
+                    startAt: time, autoplay: true, initialRate: rate)
+            }
+        }
+
+        private static func canOpenReplacement(_ asset: AVURLAsset) async -> Bool {
             await withTaskGroup(of: Bool.self) { group in
                 group.addTask {
                     await withTaskCancellationHandler {
@@ -3959,6 +4381,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             withError error: Error
         ) {
             guard isCurrentNavigation(navigation, in: webView) else { return }
+            viewModel.cancelHistoryPositionRestore()
             viewModel.finishHistoryPreview()
             viewModel.mediaSession.finishNavigation(restoreInterruptedMedia: !WebNavigationErrorClassifier.isMediaHandoff(error))
             latestNavigation = navigation
@@ -3979,6 +4402,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             if retryHTTPFallbackIfNeeded(on: webView, error: error) {
                 return
             }
+            viewModel.cancelHistoryPositionRestore()
             viewModel.finishHistoryPreview()
             viewModel.mediaSession.finishNavigation(restoreInterruptedMedia: !WebNavigationErrorClassifier.isMediaHandoff(error))
             handleNavigationError(error)
@@ -3986,12 +4410,17 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard webView === viewModel.webView else { return }
+            restoredFromPageCache = false
+            viewModel.cancelHistoryPositionRestore()
             viewModel.beginPageNavigation(afterWebContentTermination: true)
+            viewModel.finishHistoryRestoration()
+            BrowserStartupTrace.mark("web_content_terminated")
             pendingHistoryNavigation = nil
             let url = webView.url ?? viewModel.requestedNavigationURL ?? viewModel.currentURL
             provisionalNavigation = nil
             latestNavigation = nil
             navigationFinished = true
+            pendingVideoWindow?.cancel()
             navigationGeneration = UUID()
             cancelPendingChildWindows()
             cancelUserScriptRequests()
@@ -4018,13 +4447,32 @@ struct WebViewRepresentable: UIViewRepresentable {
             let canRecover = isRecoverableWebPageURL(url, in: webView)
             // Several inactive tabs can lose one content process together.
             // Recover the visible tab and bound retries across redirects.
-            if canRecover, webView.window != nil,
+            if canRecover, webView.window != nil, !viewModel.mediaSession.navigationWasCancelled,
                lastWebContentRecovery.map({ $0.duration(to: now) >= .seconds(30) }) ?? true {
                 lastWebContentRecovery = now
-                viewModel.errorMessage = nil
+                viewModel.recordNavigationRequest(url)
                 viewModel.updateLoading(true)
-                if webView.url == url, webView.reload() != nil { return }
-                viewModel.loadURL(url, keepSnapshotUntilLoaded: true)
+                let generation = navigationGeneration
+                // Let WebKit finish tearing down the old process before asking for a new one.
+                DispatchQueue.main.async { [weak self, weak webView] in
+                    guard let self, let webView, self.viewModel.webView === webView,
+                          self.navigationGeneration == generation, self.viewModel.errorMessage == nil,
+                          self.viewModel.currentURL == url, !self.viewModel.hasPresentedContent,
+                          !self.viewModel.mediaSession.navigationWasCancelled else { return }
+                    self.viewModel.updateLoading(true)
+                    if webView.url != url || webView.reload() == nil {
+                        self.viewModel.loadURL(url, keepSnapshotUntilLoaded: true)
+                    }
+                    // A reload can return a navigation but never launch a replacement
+                    // process. didStartProvisionalNavigation changes the generation, so
+                    // this deadline never applies to a slow server or its subresources.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self, weak webView] in
+                        guard let self, let webView, self.viewModel.webView === webView,
+                              self.navigationGeneration == generation, self.viewModel.isLoading,
+                              self.viewModel.currentURL == url, !self.viewModel.hasPresentedContent else { return }
+                        self.viewModel.setError(LanguageManager.shared.localizedString("load_error"), failingURL: url)
+                    }
+                }
             } else {
                 viewModel.setError(LanguageManager.shared.localizedString("load_error"), failingURL: url)
             }
@@ -4082,6 +4530,9 @@ struct WebViewRepresentable: UIViewRepresentable {
             preferences.preferredContentMode = viewModel.isDesktopModeEnabled ? .desktop : .mobile
             let decide: (WKNavigationActionPolicy) -> Void = { [weak self] policy in
                 if policy == .allow, navigationAction.targetFrame?.isMainFrame == true {
+                    if navigationAction.navigationType != .backForward {
+                        self?.viewModel.rememberPositionBeforeNavigation(in: webView)
+                    }
                     self?.synchronizeUserScriptStorage(on: webView)
                 }
                 decisionHandler(policy, preferences)
@@ -4159,6 +4610,17 @@ struct WebViewRepresentable: UIViewRepresentable {
             let nativeRequest = (webView as? AccessibleWebView)?.consumeNativeNavigation(to: url) == true
                 || (admittedWindowRequest && userInitiatedNavigationChain)
             if !nativeRequest, navigationAction.navigationType == .other,
+               navigationAction.targetFrame?.isMainFrame == true, navigationAction.sourceFrame.isMainFrame,
+               navigationAction.request.httpMethod == "GET",
+               WebNavigationPolicyService.shared.isAutomaticAppRoundTrip(url, from: navigationAction.sourceFrame.requestURL),
+               !(navigationGesture?.activation == true && hasRecentInteraction(navigationAction, in: webView)) {
+                if !viewModel.currentDocumentHasUserInteraction {
+                    viewModel.recordAutomaticAppLaunch(in: webView)
+                }
+                decide(.cancel)
+                return
+            }
+            if !nativeRequest, navigationAction.navigationType == .other,
                let source = navigationAction.sourceFrame.requestURL ?? webView.url,
                AdBlockService.isMTYYBottomAdRedirect(url, from: source),
                AdBlockSettingsService.filteringEnabled(),
@@ -4172,22 +4634,32 @@ struct WebViewRepresentable: UIViewRepresentable {
                 let source = navigationAction.sourceFrame.requestURL ?? webView.url
                 if isMainFrame, webView === viewModel.webView,
                    let target = viewModel.historyTargetSkippingAutomaticRedirects(to: url, from: source, in: webView) {
-                    let origin = webView.backForwardList.currentItem
+                    let generation = navigationGeneration
                     decide(.cancel)
                     Task { @MainActor [weak self, weak webView] in
+                        // Cancelling a history hop can move the cursor back to its source
+                        // before this task runs. Both entries are unique in the same list.
                         guard let self, let webView, self.viewModel.webView === webView,
-                              webView.backForwardList.currentItem === origin,
+                              webView.navigationDelegate === self, self.navigationGeneration == generation,
+                              let current = webView.backForwardList.currentItem,
+                              current.url == source || current.url == url,
                               self.viewModel.historyTargetSkippingAutomaticRedirects(to: url, from: source, in: webView) === target
                         else { return }
                         webView.go(to: target)
                     }
                     return
                 }
+                if isMainFrame { BrowserStartupTrace.mark("navigation_history") }
                 viewModel.willNavigateHistory(in: webView, isMainFrame: isMainFrame, frameURL: url)
                 viewModel.finishHistoryPreview()
                 viewModel.mediaSession.allowUserNavigation()
                 viewModel.mediaSession.finishNavigation()
                 if isMainFrame {
+                    // A pull started on the outgoing page must not reload the restored item.
+                    if let refresh = webView.scrollView.refreshControl as? BrowserRefreshControl {
+                        refresh.cancelPull()
+                        if refresh.isRefreshing { refresh.endRefreshing() }
+                    }
                     rememberPendingHistory(in: webView, from: navigationAction.sourceFrame.requestURL, to: url)
                     viewModel.recordNavigationRequest(url)
                 }
@@ -4205,6 +4677,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                     return
                 }
                 pendingHistoryNavigation = nil
+                viewModel.finishHistoryRestoration()
             }
             if navigationAction.targetFrame?.isMainFrame == true {
                 if navigationAction.navigationType == .reload {
@@ -4679,6 +5152,9 @@ struct WebViewRepresentable: UIViewRepresentable {
         ) {
             let response = navigationResponse.response
             if webView === viewModel.webView, navigationResponse.isForMainFrame {
+                BrowserStartupTrace.mark("navigation_response")
+                // A fresh main-frame response means this traversal needed a load.
+                viewModel.finishHistoryRestoration()
                 cloudflareChallengeResponse = WebCompatibilityService.isCloudflareChallengeResponse(response)
                 directVideoDocumentURL = BrowserDirectMediaPolicy.isVideoDocument(response) ? response.url : nil
             }
@@ -5024,8 +5500,13 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         // MARK: Pull-to-Refresh
 
-        @objc func handleRefresh(_ control: UIRefreshControl) {
-            guard let webView = viewModel.webView,
+        @objc func handleRefresh(_ control: BrowserRefreshControl) {
+            guard control.isRefreshing, let webView = viewModel.webView,
+                  webView.navigationDelegate === self, webView.scrollView.refreshControl === control else { return }
+            // UIKit can send valueChanged before our short-pull release check.
+            // Apply the same direction check to that native path on an edge swipe.
+            let translation = webView.scrollView.panGestureRecognizer.translation(in: webView.window)
+            guard translation == .zero || translation.y > abs(translation.x),
                   let url = webView.url ?? viewModel.currentURL else {
                 control.endRefreshing()
                 return
@@ -5045,8 +5526,10 @@ struct WebViewRepresentable: UIViewRepresentable {
 
             // Completion normally ends the control in didFinish/didFail. Keep a
             // defensive timeout so a stalled WebKit process never leaves it spinning.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 15.0) { [weak control] in
-                control?.endRefreshing()
+            control.scheduleTimeout { [weak self, weak webView] control in
+                guard let self, let webView else { return false }
+                return self.viewModel.webView === webView && webView.navigationDelegate === self
+                    && webView.scrollView.refreshControl === control
             }
         }
 
@@ -5058,6 +5541,9 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            viewModel.finishTabSwitch()
+            viewModel.cancelHistoryPositionRestore()
+            (scrollView.refreshControl as? BrowserRefreshControl)?.beginPull(in: scrollView)
             if pageStartSpacing > 0, viewModel.pageStartColor == nil, viewModel.hasPresentedContent,
                let web = viewModel.webView {
                 var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
@@ -5065,11 +5551,17 @@ struct WebViewRepresentable: UIViewRepresentable {
                     viewModel.setPageStartColor(WebPageEdgeColor(red: red, green: green, blue: blue))
                 }
             }
+            accumulatedScrollDelta = 0
+            lastDragY = scrollView.panGestureRecognizer.location(in: scrollView.window).y
             topBarsScrollDelta = 0
             lastContentOffset = scrollView.contentOffset.y
         }
 
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            lastDragY = nil
+            (scrollView.refreshControl as? BrowserRefreshControl)?.endPull(
+                in: scrollView, translation: scrollView.panGestureRecognizer.translation(in: scrollView)
+            )
             if !decelerate {
                 updatePageEndBackdrop(on: scrollView)
                 viewModel.scheduleSnapshotCapture()
@@ -5091,20 +5583,36 @@ struct WebViewRepresentable: UIViewRepresentable {
             guard !isUpdatingTopViewport else { return }
             updatePageEndBackdrop(on: scrollView)
             let currentOffset = scrollView.contentOffset.y
+            let minOffset = -scrollView.adjustedContentInset.top
+            let maxOffset = max(
+                minOffset,
+                scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
+            )
+            let currentPageOffset = min(max(currentOffset, minOffset), maxOffset)
+            // WebKit can temporarily report zero offset while applying the
+            // initial safe area. Ignore that movement and single-page bounce.
+            let interacting = scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
+            let tracksScroll = !viewModel.isLoading || interacting || viewModel.pageEdgesHaveScrolled
+            // While a fitted player is resizing, WebKit may still report the
+            // previous document height. Only real gestures can scroll it.
+            let scrollsUnderTop = viewModel.pageFitsViewport
+                ? viewportPadding != nil && interacting && maxOffset > minOffset + 1
+                : pageStartSpacing > 0
+            if tracksScroll, viewModel.hasVisibleContent, scrollsUnderTop {
+                viewModel.topGlass.update(distance: currentPageOffset - minOffset, afterLayout: !interacting)
+            }
             let previousOffset = lastContentOffset
             lastContentOffset = currentOffset
-            if topControlClearance > 0, currentOffset < 0 || previousOffset < 0,
+            if topControlClearance > 0 || (fixedControlBottomInset > 0 && pageStartSpacing > 0),
+               currentOffset < 0 || previousOffset < 0,
                let web = viewModel.webView, web.scrollView === scrollView {
                 positionPageTopControls(on: web)
             }
-            if !viewModel.pageEdgesHaveScrolled,
-               abs(currentOffset + scrollView.adjustedContentInset.top) > 2 {
+            if tracksScroll, !viewModel.pageEdgesHaveScrolled, currentPageOffset - minOffset > 2 {
                 viewModel.pageEdgesHaveScrolled = true
                 if let web = viewModel.webView { synchronizePageEdges(on: web) }
             }
-            (scrollView.refreshControl as? BrowserRefreshControl)?.updatePull(
-                distance: -(currentOffset + scrollView.adjustedContentInset.top)
-            )
+            (scrollView.refreshControl as? BrowserRefreshControl)?.updatePull(distance: minOffset - currentOffset)
 
             guard !UIAccessibility.isVoiceOverRunning else {
                 setScrollingUpIfNeeded(false)
@@ -5118,17 +5626,22 @@ struct WebViewRepresentable: UIViewRepresentable {
                   !scrollView.isZooming,
                   !scrollView.isZoomBouncing else { return }
 
-            guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else { return }
+            guard interacting else { return }
 
-            let minOffset = -scrollView.adjustedContentInset.top
-            let maxOffset = max(
-                minOffset,
-                scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
-            )
             let scrollableRange = maxOffset - minOffset
-            let currentPageOffset = min(max(currentOffset, minOffset), maxOffset)
             let previousPageOffset = min(max(previousOffset, minOffset), maxOffset)
-            updateTopBarsScroll(by: currentPageOffset - previousPageOffset, atPageTop: currentPageOffset <= minOffset + 1)
+            var delta = currentPageOffset - previousPageOffset
+            // WebKit can move the document when the top inset changes. While
+            // dragging, count only motion shared by the finger and the page.
+            // Deceleration still follows the page, excluding rubber-band travel.
+            let pan = scrollView.panGestureRecognizer
+            if let previousY = lastDragY, pan.numberOfTouches == 1 {
+                let y = pan.location(in: scrollView.window).y
+                lastDragY = y
+                let travel = previousY - y
+                delta = travel > 0 ? min(travel, max(0, delta)) : max(travel, min(0, delta))
+            }
+            updateTopBarsScroll(by: delta, atPageTop: currentPageOffset <= minOffset + 1)
 
             guard scrollableRange > max(180, scrollView.bounds.height * 0.35) else {
                 setScrollingUpIfNeeded(false)
@@ -5142,9 +5655,6 @@ struct WebViewRepresentable: UIViewRepresentable {
                 return
             }
 
-            guard currentOffset <= maxOffset + 24 else { return }
-
-            let delta = currentOffset - previousOffset
             guard abs(delta) >= 1 else { return }
 
             if (accumulatedScrollDelta > 0 && delta < 0) || (accumulatedScrollDelta < 0 && delta > 0) {
@@ -5180,6 +5690,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+            (scrollView.refreshControl as? BrowserRefreshControl)?.cancelPull()
             isUserZooming = true
             lastContentOffset = scrollView.contentOffset.y
         }
@@ -5214,13 +5725,15 @@ struct WebViewRepresentable: UIViewRepresentable {
             guard lastReportedScrollingUp != scrollingUp else { return }
             lastReportedScrollingUp = scrollingUp
             Task { @MainActor [weak self] in
-                guard let self, self.viewModel.isScrollingUp != scrollingUp else { return }
+                guard let self, self.lastReportedScrollingUp == scrollingUp,
+                      self.viewModel.isScrollingUp != scrollingUp else { return }
                 self.viewModel.isScrollingUp = scrollingUp
             }
         }
 
         private func resetScrollChromeState() {
             lastContentOffset = 0
+            lastDragY = nil
             accumulatedScrollDelta = 0
             topBarsScrollDelta = 0
             setTopBarsCollapsedIfNeeded(false)
@@ -5233,16 +5746,114 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         // MARK: Web Preview and Context Menu
 
+        @available(iOS 16.4, *)
+        func webView(_ webView: WKWebView, willPresentEditMenuWithAnimator animator: UIEditMenuInteractionAnimating) {
+            guard viewModel.webView === webView else { return }
+            nativeMenuActive = true
+            // touchend may already have cleared the hit. Let the pending check
+            // recover a lost text menu, but never open a blank panel afterwards.
+            nativeMenuRevision &+= 1
+            // UIKit replaces an existing edit menu itself. Calling dismissMenu
+            // here can dismiss the incoming WebKit menu as well.
+            guard let panel = pageContextPopover, !showingResourceMenu else { return }
+            pageContextPopover = nil
+            panel.dismiss(animated: false)
+        }
+
+        @available(iOS 16.4, *)
+        func webView(_ webView: WKWebView, willDismissEditMenuWithAnimator animator: UIEditMenuInteractionAnimating) {
+            nativeMenuActive = false
+        }
+
+        // Only show a standalone page panel once we know this is a blank-area
+        // hold. A single check also covers WebKit leaving handles without a menu.
+        private func checkSelectionMenu(in web: WKWebView, hit: PageContextHit?, point: CGPoint) {
+            guard !nativeMenuActive else { return }
+            let revision = nativeMenuRevision
+            let frame = hit?.frame
+            let generation = navigationGeneration
+            let offset = web.scrollView.contentOffset
+            selectionCheck?.cancel()
+            selectionCheck = Task { @MainActor [weak self, weak web] in
+                let wait = hit?.textHit == true || hit == nil ? 800 : 180
+                do { try await Task.sleep(for: .milliseconds(wait)) } catch { return }
+                guard let self, let web, web.window != nil, web.navigationDelegate === self,
+                      !nativeMenuActive, pageContextPopover == nil, navigationGeneration == generation,
+                      web.scrollView.contentOffset == offset, !web.scrollView.isDragging else { return }
+                let selected = try? await web.evaluateCompatibleJavaScript(
+                    "!!document.getSelection()?.rangeCount && !document.getSelection().isCollapsed",
+                    in: frame, contentWorld: .defaultClient)
+                guard !Task.isCancelled, !nativeMenuActive, web.window != nil,
+                      web.scrollView.contentOffset == offset, !web.scrollView.isDragging,
+                      web.navigationDelegate === self, navigationGeneration == generation, pageContextPopover == nil else { return }
+                guard selected as? Bool == true else {
+                    guard revision == nativeMenuRevision else { return }
+                    presentPageContext(in: web, hit: hit, point: point)
+                    return
+                }
+                guard #available(iOS 16.4, *) else { return }
+                let interaction = selectionMenu ?? UIEditMenuInteraction(delegate: self)
+                if interaction.view !== web { web.addInteraction(interaction) }
+                selectionMenu = interaction
+                selectionFrame = frame
+                interaction.presentEditMenu(with: .init(identifier: nil, sourcePoint: point))
+            }
+        }
+
+        func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                                 suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard interaction === selectionMenu, let web = interaction.view as? WKWebView,
+                  web.navigationDelegate === self else { return nil }
+            let frame = selectionFrame
+            let generation = navigationGeneration
+            func selectedText(_ action: @escaping (String) -> Void) {
+                web.evaluateCompatibleJavaScript("document.getSelection()?.toString()", in: frame,
+                    in: .defaultClient) { [weak self, weak web] result in
+                    guard let self, let web, web.navigationDelegate === self, generation == self.navigationGeneration,
+                          case .success(let value) = result, let text = value as? String, !text.isEmpty else { return }
+                    action(text)
+                }
+            }
+            let copy = UIAction(title: AppLocalization.string("copy_summary"), image: UIImage(systemName: "doc.on.doc")) { _ in
+                selectedText { UIPasteboard.general.string = $0 }
+            }
+            let search = UIAction(title: ToolText.text("search_web"), image: UIImage(systemName: "magnifyingglass")) { _ in
+                selectedText { SelectionWebSearch.open($0) }
+            }
+            let tools = AccessibleWebView.selectionTools(pageContextActions(webView: web))
+            // The responder chain may have already supplied the merged menu.
+            func contains(_ elements: [UIMenuElement], matching test: (UIMenuElement) -> Bool) -> Bool {
+                elements.contains { element in
+                    if test(element) { return true }
+                    if let group = element as? UIMenu { return contains(group.children, matching: test) }
+                    return false
+                }
+            }
+            var items = suggestedActions
+            if !contains(items, matching: { ($0 as? UIAction)?.identifier.rawValue.hasPrefix("soulo.pageSelection.") == true }) {
+                items.insert(contentsOf: tools, at: 0)
+            }
+            if !contains(items, matching: { ($0 as? UICommand)?.action == #selector(UIResponderStandardEditActions.copy(_:)) }) {
+                items.insert(copy, at: 0)
+            }
+            if !contains(items, matching: { $0.title == search.title }) { items.append(search) }
+            return UIMenu(children: items)
+        }
+
         @objc private func pageContextPressed(_ press: UILongPressGestureRecognizer) {
-            guard press.state == .began, let webView = press.view as? WKWebView,
-                  webView === viewModel.webView, let window = webView.window,
+            guard press.state == .began, let webView = press.view as? WKWebView else { return }
+            let hit = contextResource
+            contextResource = nil
+            presentPageContext(in: webView, hit: hit, point: press.location(in: webView))
+        }
+
+        private func presentPageContext(in webView: WKWebView, hit: PageContextHit?, point: CGPoint) {
+            guard webView === viewModel.webView, let window = webView.window,
                   viewModel.manualAdSelection == nil, pageContextPopover == nil,
                   let presenter = topViewController(for: webView), presenter.viewIfLoaded?.window === window,
                   !presenter.isBeingDismissed, !presenter.isBeingPresented, !(presenter is UIAlertController)
             else { return }
 
-            let hit = contextResource
-            contextResource = nil
             guard hit?.isEditable != true else { return }
             let generation = navigationGeneration
             let panel = WebContextMenuPanel(sections: contextMenuSections(hit: hit, webView: webView)) { [weak self, weak webView] action in
@@ -5253,7 +5864,6 @@ struct WebViewRepresentable: UIViewRepresentable {
                     action.perform()
                 }
             }
-            let point = press.location(in: webView)
             let screenPoint = webView.convert(point, to: window)
             let popover: UIViewController
             if let preview = contextMenuPreview(hit: hit, webView: webView) {
@@ -5280,10 +5890,11 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             popover.view.backgroundColor = .clear
             pageContextPopover = popover
-            presenter.present(popover, animated: true) { [weak self, weak webView] in
-                guard let self, let webView, self.viewModel.webView === webView,
-                      self.navigationGeneration == generation else { return }
-                webView.evaluateCompatibleJavaScript("window.getSelection()?.removeAllRanges()",
+            showingResourceMenu = hit?.hasResource == true
+            presenter.present(popover, animated: true)
+            if showingResourceMenu {
+                // Selection can start underneath a linked image while the preview mounts.
+                webView.evaluateCompatibleJavaScript("document.getSelection()?.removeAllRanges()",
                     in: hit?.frame, in: .defaultClient, completionHandler: nil)
             }
         }
@@ -5329,14 +5940,26 @@ struct WebViewRepresentable: UIViewRepresentable {
             var actions: [WebContextMenuAction] = [
                 .init(title: ToolText.text("play"), symbol: "play") { [weak self, weak webView] in
                     guard let self, let webView else { return }
-                    self.presentUnifiedVideoPlayer(on: webView, frame: video.frame, token: video.token, autoplay: true)
+                    self.presentUnifiedVideoPlayer(on: webView, frame: video.frame, token: video.token,
+                                                   autoplay: true, fromContextMenu: true)
+                },
+                .init(title: ToolText.text("video_play_in_window"), symbol: VideoPlayerSymbols.mini,
+                      caption: ToolText.text("video_mini_label"), identifier: "browser.context.video.mini") { [weak self, weak webView] in
+                    guard let self, let webView else { return }
+                    self.presentUnifiedVideoPlayer(on: webView, frame: video.frame, token: video.token,
+                                                   autoplay: true, miniPlayer: true, fromContextMenu: true)
                 },
                 .init(title: ToolText.text("episodes"), symbol: "list.number") { [weak self, weak webView] in
                     if let webView { self?.presentEpisodePicker(on: webView) }
-                },
-                .init(title: AppLocalization.string("download"), symbol: "arrow.down.circle") { [weak self, weak webView] in
+                }
+            ]
+            if WebContextResource.Kind.video.allowsDirectDownload {
+                actions.append(.init(title: AppLocalization.string("download"), symbol: "arrow.down.circle",
+                                     compactCaption: AppLocalization.string("save")) { [weak self, weak webView] in
                     if let webView { self?.downloadVideo(on: webView, frame: video.frame, token: video.token, source: video.url) }
-                },
+                })
+            }
+            actions.append(contentsOf: [
                 .init(title: ToolText.text("video_speed"), symbol: "speedometer") { [weak self, weak webView] in
                     guard let webView else { return }
                     self?.presentVideoRateMenu(for: video.token, frame: video.frame, currentRate: video.rate, on: webView)
@@ -5344,14 +5967,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 .init(title: AppLocalization.string("settings"), symbol: "gearshape") { [weak self] in
                     self?.viewModel.showVideoSettings = true
                 }
-            ]
-            if let url = video.url, ["http", "https"].contains(url.scheme ?? "") {
-                actions.append(.init(title: AppLocalization.string("resource_copy_url"), symbol: "doc.on.doc",
-                                     caption: ToolText.text("copy")) {
-                    UIPasteboard.general.url = url
-                    NotificationCenter.default.post(name: .linkCopied, object: nil)
-                })
-            }
+            ])
             return actions
         }
 
@@ -5393,7 +6009,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                                          symbol: "square.on.square") { [weak self, weak webView] in
                         guard let self, let webView, self.viewModel.webView === webView else { return }
                         NotificationCenter.default.post(name: .openInNewTab, object: self.viewModel,
-                                                        userInfo: ["url": linkURL, "switchTo": false])
+                                                        userInfo: ["url": linkURL, "switchTo": false, "showBackgroundConfirmation": true])
                     })
                 }
                 actions.append(.init(title: LanguageManager.shared.localizedString("copy_link"), symbol: "doc.on.doc") {
@@ -5417,7 +6033,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 }
                 if canDownload && resource.kind.allowsDirectDownload {
                     actions.append(.init(title: LanguageManager.shared.localizedString("download"), symbol: "arrow.down.circle") { [weak self, weak webView] in
-                        guard let webView else { return }
+                        guard let webView, resource.kind.allowsDirectDownload else { return }
                         self?.downloadContextResource(resource.url, preferredFilename: resource.suggestedFilename,
                                                       webView: webView, pageURL: frame?.requestURL)
                     })

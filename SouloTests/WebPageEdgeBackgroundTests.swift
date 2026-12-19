@@ -6,6 +6,132 @@ import SwiftUI
 
 @MainActor
 final class WebPageEdgeBackgroundTests: XCTestCase {
+    func testTopGlassFollowsScrollDistanceAndClearsOnNavigation() {
+        let model = WebViewModel()
+        model.topGlass.update(distance: -20)
+        XCTAssertEqual(model.topGlass.progress, 0)
+        model.topGlass.update(distance: 28)
+        XCTAssertEqual(model.topGlass.progress, 0.5, accuracy: 0.001)
+        model.topGlass.update(distance: 200)
+        XCTAssertEqual(model.topGlass.progress, 1)
+        model.topGlass.update(distance: 0)
+        XCTAssertEqual(model.topGlass.progress, 0)
+        model.topGlass.update(distance: 72)
+        model.beginPageNavigation()
+        XCTAssertEqual(model.topGlass.progress, 0)
+    }
+
+    private func waitForGlass(_ glass: WebPageTopGlass, progress: CGFloat) async throws {
+        for _ in 0..<100 {
+            if abs(glass.progress - progress) < 0.02 { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(glass.progress, progress, accuracy: 0.02)
+    }
+
+    func testLayoutOffsetsCoalesceAndCannotOverrideNavigationOrGestures() async throws {
+        let model = WebViewModel(), glass = model.topGlass
+        glass.update(distance: 56, afterLayout: true)
+        glass.update(distance: 28, afterLayout: true)
+        XCTAssertEqual(glass.progress, 0)
+        try await waitForGlass(glass, progress: 0.5)
+        glass.update(distance: 56, afterLayout: true)
+        model.beginPageNavigation()
+        await Task.yield()
+        XCTAssertEqual(glass.progress, 0)
+        glass.update(distance: 28, afterLayout: true)
+        glass.update(distance: 56)
+        await Task.yield()
+        XCTAssertEqual(glass.progress, 1)
+    }
+
+    func testViewportPageHasNoExtraScrollRangeAndCanGrowIntoAnArticle() async throws {
+        try await checkViewportPage(bottom: 84)
+        try await checkViewportPage(bottom: 0)
+    }
+
+    private func checkViewportPage(bottom: CGFloat) async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Extended top chrome") }
+        let defaults = UserDefaults.standard, key = AppConstants.StorageKeys.extendPageBackground
+        let original = defaults.object(forKey: key)
+        defer { defaults.set(original, forKey: key) }
+        defaults.set(true, forKey: key)
+        let page = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=\(bottom > 0 ? "cover" : "auto")">
+        <style>
+        body { margin:0; background:white } main { height:100vh; background:black; color:white }
+        button { position:fixed; top:0; right:0 }
+        </style>
+        <main>Player<button>Player control</button></main>
+        <img hidden src="/pending.png">
+        """
+        let server = try DownloadPlaybackHTTPFixture(
+            files: ["/player": Data(page.utf8), "/pending.png": Data([0])], heldPaths: ["/pending.png"]
+        )
+        let root = try await server.start()
+        defer { server.stop() }
+        let model = WebViewModel()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: AdBlockPreparedWebView(
+            viewModel: model, obscuredTopInset: 144, reservedTopInset: 144, obscuredBottomInset: bottom,
+            tracksPageEnd: true
+        ).ignoresSafeArea())
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            model.releaseWebViewRuntime()
+            previous?.makeKeyAndVisible()
+        }
+        model.loadURL(root.appendingPathComponent("player"))
+        for _ in 0..<160 {
+            if model.hasVisibleContent, model.pageEdgePalette != nil { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(model.isLoading)
+        XCTAssertFalse(model.pageFitsViewport, "A loading screen alone should not resize the document")
+        XCTAssertEqual(model.topGlass.progress, 0)
+        server.releaseDownloads()
+        let web = try XCTUnwrap(model.webView)
+        let scroll = web.scrollView
+        func checkPlayer() async throws {
+            // WebKit lays out 100vh asynchronously after SwiftUI changes the frame.
+            for _ in 0..<120 {
+                if model.pageFitsViewport, !model.isLoading, model.pageEdgePalette != nil,
+                   abs(scroll.bounds.height - (window.bounds.height - 144 - bottom)) <= 1,
+                   scroll.contentSize.height > 0, scroll.contentSize.height <= scroll.bounds.height + 1,
+                   scroll.adjustedContentInset.bottom == 0 { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let inset = scroll.adjustedContentInset
+            XCTAssertTrue(model.pageFitsViewport)
+            XCTAssertEqual(web.convert(web.bounds, to: window).minY, 144, accuracy: 1)
+            XCTAssertEqual(scroll.bounds.height, window.bounds.height - 144 - bottom, accuracy: 1)
+            XCTAssertLessThanOrEqual(scroll.contentSize.height + inset.top + inset.bottom, scroll.bounds.height + 1)
+            XCTAssertEqual(scroll.contentOffset.y, 0, accuracy: 1)
+            XCTAssertEqual(model.topGlass.progress, 0)
+            XCTAssertLessThan(try XCTUnwrap(model.pageEdgePalette?.top[1]).luminance, 0.1)
+        }
+        try await checkPlayer()
+        _ = try await web.evaluateJavaScript("document.querySelector('main').style.height='2800px'; true")
+        for _ in 0..<80 {
+            if !model.pageFitsViewport, scroll.adjustedContentInset.top > 140 { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertFalse(model.pageFitsViewport)
+        XCTAssertEqual(scroll.adjustedContentInset.top, 144, accuracy: 1)
+        XCTAssertEqual(scroll.contentOffset.y, -144, accuracy: 1)
+        XCTAssertEqual(model.topGlass.progress, 0)
+        scroll.setContentOffset(CGPoint(x: 0, y: -116), animated: false)
+        try await waitForGlass(model.topGlass, progress: 0.5)
+        scroll.setContentOffset(CGPoint(x: 0, y: 80), animated: false)
+        try await waitForGlass(model.topGlass, progress: 1)
+        _ = try await web.evaluateJavaScript("document.querySelector('main').style.height='100vh'; document.body.style.overflow='hidden'; true")
+        try await checkPlayer()
+    }
+
     func testDirectPlayableMediaNavigationDoesNotShowPluginHandledLoadAsAnError() async throws {
         let movie = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
         let server = try DownloadPlaybackHTTPFixture(files: ["/direct.mp4": Data(contentsOf: movie)])
@@ -60,6 +186,44 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
         XCTAssertNotEqual(gradient, solid)
         XCTAssertEqual(model.pageEdgePalette?.top, [red, green, blue], "Display style must preserve the sampled colors and frozen-page state")
     }
+    func testPageEdgeObserverCoalescesLayoutReadsAndStillDetectsHeaderChanges() async throws {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 350, height: 600))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(web)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        web.loadHTMLString("<body><header></header><div></div></body>", baseURL: nil)
+        for _ in 0..<120 {
+            if !web.isLoading, web.url != nil { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        // Control only the timer so the real MutationObserver runs in WebKit
+        // without racing a 250 ms timeout on slower devices.
+        let result = try await web.callAsyncJavaScript("""
+            let flush=null, reads=0;
+            const setTimeout=fn=>{flush=fn;return 1;};
+            const tile=document.querySelector('div'), header=document.querySelector('header');
+            tile.getBoundingClientRect=()=>{reads++;return {width:10,top:100,bottom:110};};
+            header.getBoundingClientRect=()=>({width:innerWidth,top:0,bottom:40});
+            const change=()=>{for(let i=0;i<1000;i++)tile.style.left=i+'px';};
+            \(WebPageEdgeRuntime.script(enabled: true))
+            change();
+            await Promise.resolve();
+            const pending=reads;
+            flush();flush=null;
+            change();
+            await Promise.resolve();
+            const idle=reads-pending;
+            if(flush)return [];
+            header.style.background='red';
+            await Promise.resolve();
+            return [pending,idle,flush ? 1 : 0];
+            """, arguments: [:], in: nil, contentWorld: WebPageEdgeRuntime.world)
+        XCTAssertEqual(result as? [Int], [0, 1, 1])
+    }
+
     func testFreezeAfterScrollStopsObservationAndRetainsFirstColorsUntilNewPage() async throws {
         let defaults = UserDefaults.standard
         let keys = [AppConstants.StorageKeys.extendPageBackground, AppConstants.StorageKeys.freezePageBackgroundOnScroll]
@@ -218,7 +382,7 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
         XCTAssertGreaterThan(palette.top[2].green, 0.5)
         XCTAssertGreaterThan(palette.bottom[0].green, 0.4)
         XCTAssertGreaterThan(palette.bottom[2].blue, 0.7)
-        web.scrollView.contentInset.bottom = BrowserChromeLayout.pageEndSpacing + 64
+        web.scrollView.contentInset.bottom = 64
         let paletteWithExtraScrollRange = await sampler.capture(web)
         XCTAssertEqual(paletteWithExtraScrollRange, palette, "Added scroll range must not move rendered edge sampling")
         _ = try await web.evaluateJavaScript("document.querySelector('header').style.background='#111111';document.querySelector('footer').style.background='#eeeeee';true")
@@ -320,6 +484,16 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
             for y in [-100, -80, -60, -55, -42, -31, -22, -10, 0, 40, 100, 0, -30, -60, -100] {
                 scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
                 try await Task.sleep(for: .milliseconds(60))
+                if y == -100 || y == 100 {
+                    let snapshot = await WebPageEdgeSampler().capture(web)
+                    let palette = try XCTUnwrap(snapshot)
+                    let pinned = y == 100 || fit == "auto" || lead == 0
+                    XCTAssertEqual(palette.hasPinnedHeader, pinned, "\(position), \(fit), offset \(y)")
+                    if pinned {
+                        XCTAssertLessThan(palette.top[1].red, 0.1, "\(position), \(fit), offset \(y)")
+                    }
+                }
+                // Read the DOM after the snapshot flushes pending scroll updates.
                 // In native mode scrollY includes the safe area. In cover mode
                 // the header moves relative to the viewport instead.
                 let top = try await web.evaluateJavaScript("scrollY + header.getBoundingClientRect().top") as? Double
@@ -369,6 +543,90 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
 
         backdrop.remove()
         XCTAssertNil(pad.superview)
+    }
+
+    func testPinnedHeaderIsOpaqueWithoutAFadeBelowTheBrowserBars() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Extended top chrome") }
+        let glass = WebPageTopGlass()
+        glass.update(distance: 100)
+        let color = WebPageEdgeColor(red: 0, green: 0.5, blue: 1)
+        let pinned = WebPageEdgePalette(top: [color, color, color], bottom: [color], hasPinnedHeader: true)
+        for gradient in [false, true] {
+            let view = WebPageTopBackground(glass: glass, palette: pinned.forDisplay(gradients: gradient), height: 144)
+                .frame(width: 320)
+            let image = try XCTUnwrap(ImageRenderer(content: view).uiImage)
+            XCTAssertEqual(image.size.height, 144, "No fade below a fixed header")
+            let edge = try XCTUnwrap(WebPageEdgePalette.edgeColors(image, base: .white)?[1])
+            XCTAssertEqual(edge.red, 0, accuracy: 0.01)
+            XCTAssertEqual(edge.blue, 1, accuracy: 0.01)
+        }
+        let plain = WebPageEdgePalette(top: [color], bottom: [color])
+        for height: CGFloat in [60, 144] {
+            for distance: CGFloat in [0, 28, 100] {
+                glass.update(distance: distance)
+                let view = WebPageTopBackground(glass: glass, palette: plain, height: height).frame(width: 320)
+                let image = try XCTUnwrap(ImageRenderer(content: view).uiImage)
+                XCTAssertEqual(image.size.height, height + (distance > 0 ? WebPageTopBackground.fadeHeight : 0),
+                               "Only translucent glass fades into the page")
+            }
+        }
+    }
+
+    func testPinnedHeaderDoesNotExposeWhiteSpaceOnShortScroll() async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Extended top chrome") }
+        let defaults = UserDefaults.standard
+        let key = AppConstants.StorageKeys.extendPageBackground
+        let original = defaults.object(forKey: key)
+        defer { defaults.set(original, forKey: key) }
+        defaults.set(true, forKey: key)
+        let page = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <style>
+        body { margin:0; background:white }
+        nav { height:48px }
+        header { position:fixed; inset:0 0 auto; height:48px; background:linear-gradient(90deg,#19304e,#318978) }
+        main { height:2200px; background:white }
+        </style>
+        <nav><header><button>Menu</button></header></nav><main>Video poster</main>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/poster": Data(page.utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let model = WebViewModel()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: WebViewRepresentable(
+            viewModel: model, obscuredTopInset: 144, reservedTopInset: 144
+        ).ignoresSafeArea())
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            model.releaseWebViewRuntime()
+            previous?.makeKeyAndVisible()
+        }
+        model.loadURL(root.appendingPathComponent("poster"))
+        for _ in 0..<160 {
+            if model.pageStartColor != nil, !model.isLoading { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let web = try XCTUnwrap(model.webView)
+        let start = try XCTUnwrap(model.pageStartColor)
+        XCTAssertLessThan(start.red, 0.4)
+        let sampler = WebPageEdgeSampler()
+        for distance in [16, 80, 250] {
+            web.scrollView.setContentOffset(CGPoint(x: 0, y: CGFloat(distance) - 144), animated: false)
+            try await Task.sleep(for: .milliseconds(200))
+            let snapshot = await sampler.capture(web)
+            let palette = try XCTUnwrap(snapshot)
+            XCTAssertTrue(palette.hasPinnedHeader)
+            XCTAssertEqual(palette.top[1].red, start.red, accuracy: 0.05, "Do not sample the white poster behind the header")
+        }
+        _ = try await web.evaluateJavaScript("document.querySelector('header').style.inset='auto 0 0'; true")
+        try await Task.sleep(for: .milliseconds(200))
+        let footer = await sampler.capture(web)
+        XCTAssertEqual(footer?.hasPinnedHeader, false, "A fixed footer must not disable top glass")
+        XCTAssertGreaterThan(try XCTUnwrap(footer?.top[1]).red, 0.9)
     }
 
     func testChromeContrastDoesNotOverrideExplicitWebAppearance() {

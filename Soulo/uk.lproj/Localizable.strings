@@ -934,6 +934,14 @@
 "context_screen_text" = "Текст з екрана";
 "context_open_background" = "Відкрити у фоні";
 "context_show_previews" = "Передогляд за тривалим натисканням";
+"context_show_previews_desc" = "Натисніть і утримуйте посилання або зображення для перегляду над меню.";
 "download_settings_title" = "Параметри завантаження";
 "download_mode_standard" = "Стандартний";
 "download_mode_urlsession_hint" = "URLSession завантажує сумісні відео HLS у фоновому режимі й може почати пізніше. Деякі сайти потребують, щоб Soulo залишався відкритим. Відео зберігаються у форматі HLS.";
+"privacy_blur" = "Розмиття під час перемикання";
+"privacy_blur_hint" = "Приховує сторінку під час зміни програм.";
+"privacy_diagnostics" = "Ділитися діагностикою";
+"privacy_diagnostics_hint" = "Автоматичне надсилання помилок розширень і збоїв до DKluge із версіями, ID розширень та кодами помилок. Без URL, паролів і скриптів.";
+"context_background_opened" = "Відкрито у фоні";
+"audio_extract" = "Видобути аудіо";
+"video_audio_mode" = "Аудіорежим";

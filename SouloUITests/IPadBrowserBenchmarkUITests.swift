@@ -113,6 +113,8 @@ final class IPadBrowserBenchmarkUITests: XCTestCase {
         defer {server.stop()}
         let app=XCUIApplication(bundleIdentifier:"com.dkluge.Soulo")
         app.launchArguments=["-app_language","en-US","-is_incognito","YES","-ad_block_enabled",ProcessInfo.processInfo.environment["SOULO_BENCH_ADS"] ?? "NO","-keep_fullscreen_browsing","NO","-browser_toolbar_hidden","NO"]
+        // A saved zoom for the loopback host can turn the edge swipe into a horizontal page scroll.
+        app.launchArguments += ["-browser.websiteZoom.sites", "{}"]
         app.launch()
         let url=root.appendingPathComponent("selection").appending(queryItems:[URLQueryItem(name:"browser",value:"soulo")])
         var route=URLComponents();route.scheme="soulo";route.host="open";route.queryItems=[URLQueryItem(name:"url",value:url.absoluteString)]

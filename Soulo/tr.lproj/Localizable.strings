@@ -934,6 +934,14 @@
 "context_screen_text" = "Ekran metni";
 "context_open_background" = "Arka planda aç";
 "context_show_previews" = "Basılı tutarak önizleme";
+"context_show_previews_desc" = "Menünün üstünde önizleme görmek için bağlantıya veya görsele basılı tutun.";
 "download_settings_title" = "İndirme Ayarları";
 "download_mode_standard" = "Standart";
 "download_mode_urlsession_hint" = "URLSession uyumlu HLS videolarını arka planda indirir ve daha sonra başlayabilir. Bazı siteler Soulo’nun açık kalmasını gerektirir. Videolar HLS olarak kaydedilir.";
+"privacy_blur" = "Geçişte bulanıklaştır";
+"privacy_blur_hint" = "Uygulama değiştirirken sayfayı gizler.";
+"privacy_diagnostics" = "Tanı verilerini paylaş";
+"privacy_diagnostics_hint" = "Eklenti hataları ve çökmeler sürüm, eklenti kimliği ve hata kodlarıyla DKluge’a otomatik gönderilir. Adresler, parolalar ve betikler hariçtir.";
+"context_background_opened" = "Arka planda açıldı";
+"audio_extract" = "Sesi çıkar";
+"video_audio_mode" = "Ses modu";

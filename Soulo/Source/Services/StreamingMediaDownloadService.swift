@@ -170,7 +170,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         var playbackAsset: AVURLAsset?
         var finalizationTask: Task<Void, Never>?
         var deferMP4 = false
-        var backgroundAssertion: UIBackgroundTaskIdentifier = .invalid
+        var backgroundAssertion: BackgroundTaskLease?
         var loadedFraction: Double = 0
         var receivedBytes: Int64?
         var progressObservation: NSKeyValueObservation?
@@ -556,12 +556,10 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
                 [transfer.expectedVideoBytes, transfer.expectedAudioBytes], requirePositive: true) ?? -1
             manager.updateProgress(id: item.id, completed: completed, total: max(completed, expected))
             let stagedMovie = directoryURL.appendingPathComponent("merged.mp4")
-            try await mux(
-                videoURL: videoURL,
-                audioURL: audioURL,
-                destinationURL: stagedMovie,
-                maximumDurationSeconds: pageDurationSeconds
-            ) { transfer.exporter = $0 }
+            let expectedDuration = pageDurationSeconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+                ?? Self.youtubeVODDuration(playerResponseJSON)
+            try await muxYouTube(videoURL: videoURL, audioURL: audioURL, destinationURL: stagedMovie,
+                                 duration: expectedDuration) { transfer.exporter = $0 }
             if transfer.isUsingPlaybackDownload, let pageDurationSeconds {
                 let savedDuration = try await AVURLAsset(url: stagedMovie).load(.duration).seconds
                 guard YouTubePlaybackDownload.hasCompleteCoverage(duration: pageDurationSeconds, covered: savedDuration) else {
@@ -964,13 +962,9 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             cleanupHLSTransfer(transfer)
             return
         }
-        transfer.backgroundAssertion = UIApplication.shared.beginBackgroundTask(withName: "Finish HLS download") {
-            Task { @MainActor in
-                // The optional export has its own background lifetime. Expiring
-                // this assertion must not cancel finalization and delete the HLS.
-                self.endHLSFinalizationAssertion(transfer)
-            }
-        }
+        // The optional export has its own lifetime. Expiring this lease
+        // must not cancel finalization and delete the downloaded HLS.
+        transfer.backgroundAssertion = BackgroundTaskLease.begin("Finish HLS download")
         transfer.finalizationTask = Task { @MainActor in
             let manager = DownloadManagerService.shared
             manager.setHLSFinalizing(true, for: transfer.itemID)
@@ -1407,15 +1401,10 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         transfer.byteSampleTask?.cancel(); transfer.byteSampleTask = nil
         hlsTransfers.removeValue(forKey: transfer.itemID)
         transfer.finalizationTask = nil
-        endHLSFinalizationAssertion(transfer)
+        transfer.backgroundAssertion?.end()
+        transfer.backgroundAssertion = nil
         try? FileManager.default.removeItem(at: transfer.stagingDirectoryURL)
         finishHLSEventsIfPossible()
-    }
-
-    private func endHLSFinalizationAssertion(_ transfer: HLSTransfer) {
-        guard transfer.backgroundAssertion != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(transfer.backgroundAssertion)
-        transfer.backgroundAssertion = .invalid
     }
 
     private func uniqueHLSReferenceURL(for destinationURL: URL) -> URL {
@@ -1562,6 +1551,99 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         try FileManager.default.moveItem(at: output, to: destination)
     }
 
+    /// The fragment files are private to this transfer. Ordinary downloads
+    /// pass through without a second copy or a video transcode.
+    func muxYouTube(videoURL: URL, audioURL: URL, destinationURL: URL,
+                    duration: Double?, onExporter: ((AVAssetExportSession) -> Void)? = nil) async throws {
+        let folder = videoURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let prepare = Task.detached(priority: .utility) {
+            let video = try YouTubeFragments.parts(videoURL, in: folder)
+            let audio = try YouTubeFragments.parts(audioURL, in: folder)
+            return (video, audio)
+        }
+        let (movies, sounds) = try await withTaskCancellationHandler {
+            try await prepare.value
+        } onCancel: { prepare.cancel() }
+        try Task.checkCancellation()
+        let composition = AVMutableComposition()
+        func assemble(_ urls: [URL], _ type: AVMediaType) async throws -> CMTime {
+            guard let target = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid)
+            else { throw StreamingMediaDownloadError.missingTrack }
+            var position = CMTime.zero
+            for url in urls {
+                try Task.checkCancellation()
+                let asset = AVURLAsset(url: url)
+                defer { withExtendedLifetime(asset) {} }
+                guard let track = try await asset.loadTracks(withMediaType: type).first else {
+                    throw StreamingMediaDownloadError.missingTrack
+                }
+                let range = try await track.load(.timeRange)
+                guard range.isValid, range.duration.isNumeric, range.duration > .zero else {
+                    throw StreamingMediaDownloadError.missingTrack
+                }
+                if type == .video, position == .zero { target.preferredTransform = try await track.load(.preferredTransform) }
+                try target.insertTimeRange(range, of: track, at: position)
+                position = position + range.duration
+            }
+            return position
+        }
+        let videoDuration = try await assemble(movies, .video)
+        let audioDuration = try await assemble(sounds, .audio)
+        let limit = Self.constrainedDuration(videoDuration: videoDuration, audioDuration: audioDuration,
+                                             maximumDurationSeconds: duration)
+        // YouTube reports whole seconds. Don't accept a short first period as
+        // a whole movie even when AVFoundation successfully exports that part.
+        if let duration, duration.isFinite, duration > 0 {
+            guard limit.seconds >= duration - min(1.05, duration * 0.1) else {
+                throw StreamingMediaDownloadError.missingTrack
+            }
+        }
+        if composition.duration > limit {
+            composition.removeTimeRange(CMTimeRange(start: limit, end: composition.duration))
+        }
+        let multipleFormats = movies.count > 1 || sounds.count > 1
+        let preset = multipleFormats ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough
+        try await exportMovie(composition, destinationURL: destinationURL, preset: preset,
+                              onExporter: onExporter)
+        try await Self.verifyYouTubeMovie(destinationURL, duration: limit.seconds)
+    }
+
+    nonisolated static func verifyYouTubeMovie(_ url: URL, duration: Double) async throws {
+        let asset = AVURLAsset(url: url)
+        // A trimmed AAC track can end a few packets before the movie boundary.
+        let tail = min(0.35, max(0.1, duration * 0.01))
+        for type in [AVMediaType.video, .audio] {
+            guard let track = try await asset.loadTracks(withMediaType: type).first else {
+                throw StreamingMediaDownloadError.missingTrack
+            }
+            let covered = try await track.load(.timeRange).duration.seconds
+            guard covered.isFinite, covered > 0, covered >= duration - tail else {
+                throw StreamingMediaDownloadError.missingTrack
+            }
+        }
+        // Default tolerances can return the very first keyframe for every
+        // request. Probe distinct timestamps without comparing pixel content:
+        // a still picture or a dark scene is valid video.
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.maximumSize = CGSize(width: 192, height: 192)
+        let tolerance = min(0.5, max(0.08, duration / 12))
+        generator.requestedTimeToleranceBefore = CMTime(seconds: tolerance, preferredTimescale: 600)
+        generator.requestedTimeToleranceAfter = generator.requestedTimeToleranceBefore
+        try await withTaskCancellationHandler {
+            for fraction in [0.1, 0.5, 0.95] {
+                try Task.checkCancellation()
+                let requested = duration * fraction
+                let frame = try await generator.image(at: CMTime(seconds: requested, preferredTimescale: 600))
+                guard frame.image.width > 0, frame.image.height > 0,
+                      abs(frame.actualTime.seconds - requested) <= tolerance + 0.01 else {
+                    throw StreamingMediaDownloadError.missingTrack
+                }
+            }
+        } onCancel: { generator.cancelAllCGImageGeneration() }
+    }
+
     func mux(
         videoURL: URL,
         audioURL: URL,
@@ -1608,11 +1690,17 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         )
         compositionVideo.preferredTransform = try await videoTrack.load(.preferredTransform)
 
+        try await exportMovie(composition, destinationURL: destinationURL, preset: AVAssetExportPresetPassthrough,
+                              onExporter: onExporter)
+    }
+
+    private func exportMovie(_ composition: AVMutableComposition, destinationURL: URL, preset: String,
+                             onExporter: ((AVAssetExportSession) -> Void)?) async throws {
         try Task.checkCancellation()
         try? FileManager.default.removeItem(at: destinationURL)
         guard let exporter = AVAssetExportSession(
             asset: composition,
-            presetName: AVAssetExportPresetPassthrough
+            presetName: preset
         ) else {
             throw StreamingMediaDownloadError.exportFailed("")
         }
@@ -2086,5 +2174,122 @@ enum PortableHLSBundle {
             throw StreamingMediaDownloadError.unsupportedManifest
         }
         return data
+    }
+}
+
+/// A SourceBuffer accepts a new initialization segment when the representation
+/// changes. A file reader instead stops at the second moov, or keeps decoding
+/// with the first sample description. Keep one initialization per continuous run.
+private enum YouTubeFragments {
+    private struct Box {
+        let type: UInt32
+        let range: Range<Int>
+        let payload: Range<Int>
+    }
+
+    private struct Fragment {
+        let initialization: Range<Int>
+        let payload: Range<Int>
+        let seconds: Double
+    }
+
+    static func parts(_ url: URL, in directory: URL) throws -> [URL] {
+        // The writer is closed and owns the file until export finishes. Map it
+        // read-only so the ordinary path only touches MP4 headers, not samples.
+        let bytes = try Data(contentsOf: url, options: .alwaysMapped)
+        func word(_ index: Int) -> UInt32 {
+            UInt32(bytes[index]) << 24 | UInt32(bytes[index+1]) << 16 |
+                UInt32(bytes[index+2]) << 8 | UInt32(bytes[index+3])
+        }
+        func wide(_ index: Int) -> UInt64 { UInt64(word(index)) << 32 | UInt64(word(index+4)) }
+        func box(_ start: Int, until end: Int) -> Box? {
+            guard end - start >= 8 else { return nil }
+            let size = Int(word(start)), header = size == 1 ? 16 : 8
+            guard end - start >= header else { return nil }
+            let length = size == 0 ? end - start : size == 1 ? Int(clamping: wide(start+8)) : size
+            guard length >= header, length <= end - start else { return nil }
+            return Box(type: word(start+4), range: start..<start+length, payload: start+header..<start+length)
+        }
+        func child(_ parent: Box, _ type: UInt32) -> Box? {
+            var offset = parent.payload.lowerBound
+            while let next = box(offset, until: parent.range.upperBound) {
+                if next.type == type { return next }
+                offset = next.range.upperBound
+            }
+            return nil
+        }
+
+        var offset = 0, scale: UInt32 = 0
+        var header: Range<Int>?, fileType: Range<Int>?, pending: Box?
+        var fragments: [Fragment] = []
+        var needsRepair = false
+        while let atom = box(offset, until: bytes.count) {
+            try Task.checkCancellation()
+            offset = atom.range.upperBound
+            switch atom.type {
+            case 0x66747970: // ftyp
+                fileType = atom.range
+            case 0x6d6f6f76: // moov / trak / mdia / mdhd
+                guard atom.range.count <= 4_194_304, let trak = child(atom, 0x7472616b),
+                      let media = child(trak, 0x6d646961), let mdhd = child(media, 0x6d646864),
+                      mdhd.payload.count >= 16 else { return [url] }
+                let index = mdhd.payload.lowerBound + (bytes[mdhd.payload.lowerBound] == 1 ? 20 : 12)
+                guard index <= mdhd.range.upperBound - 4 else { return [url] }
+                scale = word(index)
+                if let header {
+                    needsRepair = true
+                    if bytes[header] == bytes[atom.range] { continue }
+                }
+                header = atom.range
+            case 0x6d6f6f66: // moof
+                pending = atom
+            case 0x6d646174: // mdat
+                guard let moof = pending, let header, scale > 0,
+                      let traf = child(moof, 0x74726166), let tfdt = child(traf, 0x74666474),
+                      tfdt.payload.count >= 8 else { return [url] }
+                let index = tfdt.payload.lowerBound
+                let longTime = bytes[index] == 1
+                guard !longTime || tfdt.payload.count >= 12 else { return [url] }
+                let ticks = longTime ? wide(index+4) : UInt64(word(index+4))
+                let seconds = Double(ticks) / Double(scale)
+                if let previous = fragments.last, seconds <= previous.seconds { needsRepair = true }
+                fragments.append(Fragment(initialization: header, payload: moof.range.lowerBound..<offset, seconds: seconds))
+                pending = nil
+                guard fragments.count <= 100_000 else { throw StreamingMediaDownloadError.invalidChunk }
+            default: break
+            }
+        }
+        guard needsRepair, !fragments.isEmpty else { return [url] }
+        guard offset == bytes.count, pending == nil else { throw StreamingMediaDownloadError.invalidChunk }
+
+        // Retried fragments replace their previous decode interval, just as in MSE.
+        var latest: [Double: Fragment] = [:]
+        for part in fragments { latest[part.seconds] = part }
+        let ordered = latest.values.sorted { $0.seconds < $1.seconds }
+        var outputs: [URL] = []
+        var start = 0
+        while start < ordered.count {
+            try Task.checkCancellation()
+            guard outputs.count < 128 else { throw StreamingMediaDownloadError.invalidChunk }
+            let target = directory.appendingPathComponent("\(url.lastPathComponent)-\(outputs.count).mp4")
+            try Data().write(to: target)
+            let handle = try FileHandle(forWritingTo: target)
+            defer { try? handle.close() }
+            func copy(_ range: Range<Int>) throws {
+                for index in stride(from: range.lowerBound, to: range.upperBound, by: 1_048_576) {
+                    try Task.checkCancellation()
+                    try handle.write(contentsOf: bytes[index..<min(index+1_048_576,range.upperBound)])
+                }
+            }
+            if let fileType { try copy(fileType) }
+            let initialization = ordered[start].initialization
+            try copy(initialization)
+            repeat {
+                try copy(ordered[start].payload)
+                start += 1
+            } while start < ordered.count && ordered[start].initialization == initialization
+            outputs.append(target)
+        }
+        return outputs
     }
 }

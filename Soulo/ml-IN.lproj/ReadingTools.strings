@@ -89,6 +89,8 @@
 "expand_player" = "പ്ലെയർ വികസിപ്പിക്കുക";
 "media_mini_enlarge" = "വീഡിയോ വിൻഡോ വലുതാക്കുക";
 "media_mini_shrink" = "വീഡിയോ വിൻഡോ ചെറുതാക്കുക";
+"video_play_in_window" = "ചെറിയ വിൻഡോയിൽ പ്ലേ ചെയ്യുക";
+"video_mini_label" = "മിനി";
 "play" = "കളിക്കുക";
 "pause" = "താൽക്കാലികമായി നിർത്തുക";
 "close" = "അടയ്ക്കുക";
@@ -236,6 +238,7 @@
 "favorites_import" = "ഇറക്കുമതി ചെയ്യുക";
 "favorites_export" = "കയറ്റുമതി";
 "favorites_manage" = "ബുക്ക്‌മാർക്കുകൾ കൈകാര്യം ചെയ്യുക";
+"favorites_open_all" = "എല്ലാം തുറക്കുക";
 "favorites_rename" = "പേരുമാറ്റുക";
 "favorites_move" = "ഫോൾഡറിലേക്ക് നീക്കുക";
 "favorites_folder_name" = "ഫോൾഡറിൻ്റെ പേര്";
@@ -299,6 +302,7 @@
 "import_photos" = "ഫോട്ടോകൾ ഇറക്കുമതി ചെയ്യുക";
 "open_as_text" = "വാചകമായി തുറക്കുക";
 "media_snapshot" = "ക്യാപ്ചർ ഫ്രെയിം";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "മിറർ വീഡിയോ";
 "chinese_display" = "ചൈനീസ് ടെക്സ്റ്റ്";
 "original_text" = "ഒറിജിനൽ";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "പ്രതികരണം പരീക്ഷിക്കുക";
 
+"media_check_source" = "വീഡിയോ ഉറവിടം പരിശോധിക്കുന്നു";
+"media_stage_timeout" = "%@ കഴിഞ്ഞാൽ സമയം തീരും";
 "media_start_timeout" = "പ്ലേബാക്ക് ആരംഭിച്ചിട്ടില്ല. നെറ്റ്‌വർക്ക് പരിശോധിക്കുക.";
 "media_load_complete" = "ലോഡിങ് പൂർത്തിയായി";
 "media_playback_stalled" = "വീഡിയോ പ്ലേബാക്ക് നിലച്ചു.";
@@ -665,3 +671,26 @@
 "music_next_track" = "അടുത്ത പാട്ട്";
 "video_skip_hls_ads" = "M3U8 ഇടവേള പരസ്യങ്ങൾ ഫിൽട്ടർ ചെയ്യുക";
 "video_skip_hls_ads_desc" = "Soulo പ്ലെയറിൽ തിരിച്ചറിഞ്ഞ പരസ്യ ഇടവേളകൾ ഒഴിവാക്കുക.";
+
+"media_ai_captions" = "AI സബ്‌ടൈറ്റിൽ";
+"media_caption_start" = "സബ്‌ടൈറ്റിൽ സൃഷ്ടിക്കുക";
+"media_caption_unavailable" = "ഉപകരണത്തിൽ സംസാരം തിരിച്ചറിയാനാകില്ല.";
+"media_caption_hint" = "സംസാരം തിരിച്ചറിയുന്നതും വിവർത്തനവും ഈ ഉപകരണത്തിൽ നടക്കുന്നു. ആദ്യം ഭാഷാ പാക്കുകൾ ഡൗൺലോഡ് ചെയ്യേണ്ടിവന്നേക്കാം.";
+"media_caption_translation_failed" = "വിവർത്തനം പരാജയപ്പെട്ടു. യഥാർത്ഥ സബ്‌ടൈറ്റിൽ കാണിക്കുന്നു.";
+"media_caption_no_audio" = "സബ്‌ടൈറ്റിലിന് വായിക്കാനാകുന്ന ഓഡിയോ ട്രാക്ക് വേണം.";
+"media_caption_pack" = "സംസാര മോഡൽ";
+"media_caption_download" = "ഡൗൺലോഡ് ചെയ്ത് സബ്‌ടൈറ്റിൽ സൃഷ്ടിക്കുക";
+"media_caption_recognizing" = "സംസാരം തിരിച്ചറിയുന്നു…";
+"media_caption_prepare_translation" = "വിവർത്തനം തയ്യാറാക്കുന്നു…";
+"media_caption_eta" = "ഏകദേശം %@ ബാക്കി";
+"media_caption_first_eta" = "ആദ്യ സബ്‌ടൈറ്റിൽ ഏകദേശം %@ കഴിഞ്ഞ്";
+"media_caption_elapsed" = "കാത്തിരിപ്പ് %@";
+"media_caption_next" = "അടുത്ത സബ്‌ടൈറ്റിൽ %@ ൽ";
+
+// M3U playlists
+"playlist_export" = "M3U എക്സ്പോർട്ട് ചെയ്യുക";
+"playlist_links_only" = "ലിങ്കുകൾ മാത്രം";
+"playlist_with_titles" = "ശീർഷകങ്ങൾ ഉൾപ്പെടുന്ന പൂർണ്ണ M3U";
+"playlist_notice" = "ലിങ്കുകൾ കാലഹരണപ്പെടാം, നിയന്ത്രണങ്ങളോ ആക്സസ് ടോക്കണുകളോ ഉണ്ടാകാം. പരസ്യമായി പങ്കിടരുത്.";
+"playlist_resolve" = "വീഡിയോ ലിങ്കുകൾ കണ്ടെത്താൻ ഓരോ എപ്പിസോഡിന്റെയും പേജ് ക്രമത്തിൽ ലോഡ് ചെയ്യും.";
+"playlist_skipped" = "പ്രത്യേകം പ്ലേ ചെയ്യാനുള്ള ലിങ്കില്ലാത്ത %d ഇനങ്ങൾ ഒഴിവാക്കി.";

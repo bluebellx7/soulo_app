@@ -679,6 +679,14 @@
 "context_screen_text" = "نص الشاشة";
 "context_open_background" = "فتح في الخلفية";
 "context_show_previews" = "معاينة بالضغط المطوّل";
+"context_show_previews_desc" = "اضغط مطولاً على رابط أو صورة لمعاينتها فوق القائمة.";
 "download_settings_title" = "إعدادات التنزيل";
 "download_mode_standard" = "قياسي";
 "download_mode_urlsession_hint" = "ينزّل URLSession فيديوهات HLS المتوافقة في الخلفية وقد يتأخر البدء. تتطلب بعض المواقع بقاء Soulo مفتوحًا. تُحفظ الفيديوهات بتنسيق HLS.";
+"privacy_blur" = "تمويه مبدّل التطبيقات";
+"privacy_blur_hint" = "إخفاء الصفحة عند تبديل التطبيقات.";
+"privacy_diagnostics" = "مشاركة التشخيصات";
+"privacy_diagnostics_hint" = "إرسال أخطاء الإضافات وتقارير التعطل تلقائيًا إلى DKluge مع الإصدارات ومعرّفات الإضافات ورموز الأخطاء، دون عناوين الصفحات أو كلمات السر أو نصوص البرمجة.";
+"context_background_opened" = "تم الفتح في الخلفية";
+"audio_extract" = "استخراج الصوت";
+"video_audio_mode" = "وضع الصوت";

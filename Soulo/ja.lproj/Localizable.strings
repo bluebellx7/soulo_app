@@ -934,6 +934,14 @@
 "context_screen_text" = "画面のテキスト";
 "context_open_background" = "背面で開く";
 "context_show_previews" = "長押しプレビュー";
+"context_show_previews_desc" = "リンクや画像を長押しすると、メニューの上にプレビューを表示します。";
 "download_settings_title" = "ダウンロード設定";
 "download_mode_standard" = "標準";
 "download_mode_urlsession_hint" = "URLSession は対応する HLS 動画をバックグラウンドでダウンロードします。開始が遅れる場合があります。一部のサイトでは Soulo を開いておく必要があります。動画は HLS 形式で保存されます。";
+"privacy_blur" = "切り替え時にぼかす";
+"privacy_blur_hint" = "アプリを切り替える際にページをぼかします。";
+"privacy_diagnostics" = "診断情報を共有";
+"privacy_diagnostics_hint" = "拡張機能のエラーとクラッシュを DKluge に自動送信します。バージョン、拡張機能 ID、エラーコードを含み、URL、パスワード、スクリプトの内容は含みません。";
+"context_background_opened" = "バックグラウンドで開きました";
+"audio_extract" = "音声を抽出";
+"video_audio_mode" = "音声モード";

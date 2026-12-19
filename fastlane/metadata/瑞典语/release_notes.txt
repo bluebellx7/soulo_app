@@ -1,2 +1,4 @@
-Ändra namnet och webbadressen för ett sparat bokmärke utan att skapa det på nytt.
-Sidhuvuden ligger stadigare när du rullar. Det går nu att ta skärmbilder av sidans synliga del med större tillförlitlighet.
+• Byt till ljudläge för att fortsätta lyssna på en video i bakgrunden.
+• Spara ljudet från lokala videor som MP3-filer.
+• Dra i uppspelningsreglaget för att se miniatyrbilder i videor som stöds.
+• Vi har förbättrat flikbyten, återställning av rullningspositionen när du går tillbaka och kompatibiliteten med tillägg.

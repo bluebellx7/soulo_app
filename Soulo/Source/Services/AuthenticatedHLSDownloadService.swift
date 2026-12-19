@@ -53,7 +53,7 @@ final class AuthenticatedHLSDownloadService {
         var completed = Set<String>()
         var received: Int64 = 0
         var progress = Progress(totalUnitCount: 1000)
-        var assertion: UIBackgroundTaskIdentifier = .invalid
+        var assertion: BackgroundTaskLease?
         var resumeOnActivation = false
         var triedAlternateLine = false
         init(id: UUID, context: VideoPlaybackRequestContext, directory: URL, preferredName: String, mode: VideoDownloadMode,
@@ -147,13 +147,11 @@ final class AuthenticatedHLSDownloadService {
     func cancelAll() { Array(jobs.keys).forEach(cancel) }
     private func start(_ job: Job) {
         if UIApplication.shared.applicationState == .active {
-            job.assertion = UIApplication.shared.beginBackgroundTask(withName: "HLS download") { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.jobs[job.id] === job else { return }
-                    self.endAssertion(job)
-                    if job.mode == .backgroundURLSession || !MediaExportBackgroundService.shared.isRunning {
-                        self.pause(job.id); job.resumeOnActivation = true
-                    }
+            job.assertion = BackgroundTaskLease.begin("HLS download") { [weak self, weak job] in
+                guard let self, let job, self.jobs[job.id] === job, !job.paused, !job.canceled else { return }
+                if job.mode == .backgroundURLSession || !MediaExportBackgroundService.shared.isRunning {
+                    self.pause(job.id)
+                    job.resumeOnActivation = job.paused
                 }
             }
         }
@@ -354,8 +352,8 @@ final class AuthenticatedHLSDownloadService {
         Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: job.directory) }
     }
     private func endAssertion(_ job: Job) {
-        guard job.assertion != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(job.assertion); job.assertion = .invalid
+        job.assertion?.end()
+        job.assertion = nil
     }
     private func commitBundle(_ job: Job) async throws -> URL {
         let name = (job.preferredName as NSString).deletingPathExtension + ".hls"

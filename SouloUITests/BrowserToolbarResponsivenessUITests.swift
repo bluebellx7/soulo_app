@@ -61,6 +61,9 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         app.launchArguments = ["-app_language", "en-US", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO",
             "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-wallpaper_source", "gradient", "-wallpaper_refresh_interval", "0",
             "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-tab_overview_grouped", "NO", "-restore_last_page_on_launch", "NO"]
+        if ProcessInfo.processInfo.environment["SOULO_LIVE_SEARCH_QA"] == "1" {
+            app.launchEnvironment["SOULO_BROWSER_TRACE"] = "1"
+        }
         app.launch()
     }
 
@@ -125,9 +128,8 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         tap(field)
         let clear = app.buttons["search.clear"].firstMatch
         if clear.exists { tap(clear); tap(field) }
-        field.typeText(root.appendingPathComponent("slow").absoluteString)
-        let submit = app.keyboards.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "search", "搜索"])).firstMatch
-        tap(submit)
+        // A hardware keyboard leaves the software Search key offscreen.
+        field.typeText(root.appendingPathComponent("slow").absoluteString + "\n")
         let link = app.webViews.links["Next page"].firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(fixture.hasPendingSlowResource)
@@ -170,6 +172,33 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCTAssertTrue(web.staticTexts["Still responsive"].firstMatch.waitForExistence(timeout: 3))
         tap(web.links["Open another result"].firstMatch)
         XCTAssertTrue(web.staticTexts["Second page"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func testShortPullRefreshesOnceAtThePageTop() throws {
+        try checkPullToRefresh(path: "pull-refresh")
+    }
+
+    func testShortPullRefreshesOnceWithFixedHeader() throws {
+        try checkPullToRefresh(path: "pull-refresh-fixed")
+    }
+
+    private func checkPullToRefresh(path: String) throws {
+        try open(path)
+        let web = app.webViews.firstMatch
+        func pull(_ points: CGFloat) {
+            let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.36))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: points)),
+                        withVelocity: XCUIGestureVelocity(rawValue: 280), thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(web.staticTexts["Refresh revision 1"].waitForExistence(timeout: 10))
+        pull(50)
+        XCTAssertEqual(fixture.refreshRequests, 1)
+        pull(120)
+        XCTAssertTrue(web.staticTexts["Refresh revision 2"].waitForExistence(timeout: 5))
+        XCTAssertEqual(fixture.refreshRequests, 2)
+        pull(300)
+        XCTAssertTrue(web.staticTexts["Refresh revision 3"].waitForExistence(timeout: 5))
+        XCTAssertEqual(fixture.refreshRequests, 3)
     }
 
     func testToolbarCompactsWhileFixedPageControlsStayAboveIt() throws {
@@ -258,6 +287,134 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCTAssertTrue(fullToolbar.waitForExistence(timeout: 5))
         XCTAssertTrue(compactToolbar.waitForNonExistence(timeout: 3))
         XCTAssertLessThanOrEqual(web.buttons["Page control tapped"].firstMatch.frame.maxY, fullToolbar.frame.minY)
+    }
+
+    func testLiveBaiduEncyclopediaSwipeBack() throws {
+        guard ProcessInfo.processInfo.environment["SOULO_LIVE_SEARCH_QA"] == "1" else {
+            throw XCTSkip("Opt in to live mobile search checks")
+        }
+        try open(url: XCTUnwrap(URL(string: "https://mc.baidu.com/s?word=dentist")))
+        let web = app.webViews.firstMatch
+        let result = web.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS '英语单词' AND label CONTAINS '百度百科'"
+        )).firstMatch
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        XCTAssertTrue(web.waitForExistence(timeout: 15))
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        // Match the recording. Tapping a low result can make the site scroll
+        // its own list before it navigates, changing the position WebKit saves.
+        let tapY = app.frame.height * 0.445
+        for _ in 0..<8 {
+            let distance = result.frame.midY - tapY
+            if abs(distance) < 45 { break }
+            let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.71))
+            let offset = max(-350, min(130, -distance))
+            point.press(forDuration: 0.04, thenDragTo: point.withOffset(CGVector(dx: 0, dy: offset)),
+                        withVelocity: .slow, thenHoldForDuration: 0.18)
+        }
+        capture("search-result")
+        guard result.exists, result.isHittable else { XCTFail("Encyclopedia result unavailable"); return }
+        let target = result.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: target.midX, dy: target.midY)).tap()
+        let encyclopedia = app.buttons.matching(NSPredicate(
+            format: "identifier IN %@ AND value CONTAINS %@",
+            ["browser.edit-address", "browser.toolbar.compact"], "baike.baidu.com"
+        )).firstMatch
+        XCTAssertTrue(encyclopedia.waitForExistence(timeout: 12))
+        XCTAssertTrue(web.descendants(matching: .any)["dentist_百度百科"].firstMatch.waitForExistence(timeout: 10))
+        capture("encyclopedia")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.62))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.62))
+        start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        capture("back")
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        let restored = result.frame.midY
+        web.swipeUp(velocity: .slow)
+        capture("scrolled")
+        XCTAssertTrue(!result.exists || result.frame.midY < restored - 80)
+        XCTAssertEqual(restored, target.midY, accuracy: 90)
+    }
+
+    func testSwipeBackRestoresScrollablePageWithoutReloading() throws {
+        try checkScrollAfterBack(path: "swipe-list")
+    }
+
+    func testSwipeBackAllowsScrollingWhileSubresourceIsPending() throws {
+        try checkScrollAfterBack(path: "swipe-list-pending")
+    }
+
+    func testSwipeBackAllowsScrollingDuringSiteReload() throws {
+        try checkScrollAfterBack(path: "swipe-list-reload", requests: 2)
+    }
+
+    func testSwipeBackImmediatelyScrollsWhileRestoredFrameLoads() throws {
+        try checkScrollAfterBack(path: "swipe-list-frame", scrollImmediately: true)
+        XCTAssertTrue(fixture.hasPendingSlowResource)
+        let compact = app.buttons["browser.toolbar.compact"].firstMatch
+        if compact.exists { tap(compact) }
+        let button = app.buttons["browser.reload"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 3))
+        XCTAssertEqual(button.label, "Reload")
+    }
+
+    func testShortEdgeDragDoesNotNavigateOrRefresh() throws {
+        try open("swipe-list")
+        let web = app.webViews.firstMatch
+        tap(web.links["Read article"].firstMatch)
+        let second = web.staticTexts["Second page"].firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 10))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.62))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.62))
+        start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertFalse(second.waitForNonExistence(timeout: 1))
+        XCTAssertEqual(fixture.refreshRequests, 1)
+    }
+
+    private func checkScrollAfterBack(path: String, requests: Int = 1, scrollImmediately: Bool = false) throws {
+        try open(path)
+        let web = app.webViews.firstMatch
+        let link = web.links["Read article"].firstMatch
+        tap(link)
+        XCTAssertTrue(web.staticTexts["Second page"].firstMatch.waitForExistence(timeout: 10))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.62))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.62))
+        start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        if !scrollImmediately { XCTAssertTrue(link.waitForExistence(timeout: 5)) }
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.31))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(web.staticTexts["Page scrolled"].firstMatch.waitForExistence(timeout: 4))
+        XCTAssertEqual(fixture.refreshRequests, requests)
+        if requests > 1 {
+            XCTAssertTrue(fixture.hasPendingSlowResource, "The restored page must scroll before its load event")
+        }
+    }
+
+    func testEdgeBackLeavesVideoPageWithAutomaticAppReturn() throws {
+        try open("auto-video-list")
+        tap(app.webViews.links["Watch episode"].firstMatch)
+        XCTAssertTrue(app.webViews.staticTexts["Episode ready"].firstMatch.waitForExistence(timeout: 10))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.52))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.52))
+        start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.webViews.links["Watch episode"].firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testEdgeBackLeavesPlayerAfterTwoTrustedFrameNavigations() throws {
+        try open("history-list")
+        tap(app.webViews.links["Watch video"].firstMatch)
+        tap(app.webViews.links["Load player"].firstMatch)
+        tap(app.webViews.links["Start video"].firstMatch)
+        XCTAssertTrue(app.webViews.staticTexts["Player ready"].firstMatch.waitForExistence(timeout: 10))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.62))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.62))
+        start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.webViews.links["Watch video"].firstMatch.waitForExistence(timeout: 8))
     }
 
     func testOneBackLeavesPlayerAfterTwoTrustedFrameNavigations() throws {
@@ -1177,6 +1334,8 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
     private var connections: [NWConnection] = []
     private var slowRequests = 0
     private var completedSlowRequests = 0
+    private var refreshCount = 0
+    var refreshRequests: Int { queue.sync { refreshCount } }
     private var recoveryEnabled = false
     private var receivedRecoveryTargets: [String] = []
     var hasPendingSlowResource: Bool { queue.sync { slowRequests > completedSlowRequests } }
@@ -1209,6 +1368,18 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
                     <p id='status'>Ready</p></body>
                     """ }
                 else if path == "/second" { body = "<html><body><p>Second page</p></body></html>" }
+                else if path == "/pull-refresh" || path == "/pull-refresh-fixed" {
+                    self.refreshCount += 1
+                    let header = path == "/pull-refresh-fixed" ? "position:fixed;top:0" : ""
+                    body = """
+                    <!doctype html><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>
+                    <style>
+                      body { margin:0; min-height:250vh; background:linear-gradient(#eef,#779) }
+                      header { width:100%; line-height:60px; background:#def; \(header) }
+                    </style>
+                    <header>Refresh revision \(self.refreshCount)</header>
+                    """
+                }
                 else if path == "/toolbar-glass" {
                     body = """
                     <!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'>
@@ -1249,6 +1420,49 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
                     <div style='height:1600px'>More results below</div>
                     """ }
                 else if path == "/preview-first" { body = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='background:#edf5ff;color:#163050;font:24px system-ui;padding:28px'><h1>Keep this page visible</h1><a href='/blocked'>Open slow page</a></body></html>" }
+                else if path == "/swipe-article" { body = "<meta name='viewport' content='width=device-width'><title>Article</title><h1>Second page</h1>" }
+                else if path.hasPrefix("/swipe-list") {
+                    self.refreshCount += 1
+                    let reload = path.hasSuffix("-reload")
+                    var onReturn = reload && self.refreshCount == 1 ? "addEventListener('pageshow',e=>{if(e.persisted) location.reload()})" : ""
+                    if path.hasSuffix("-frame") {
+                        onReturn = """
+                        addEventListener('pageshow', e => {
+                            if (!e.persisted) return;
+                            const frame = document.createElement('iframe');
+                            frame.src = '/blocked';
+                            document.body.appendChild(frame);
+                        });
+                        """
+                    }
+                    let script = path.hasSuffix("-pending") || (reload && self.refreshCount > 1) ? "<script async src='/slow.js'></script>" : ""
+                    body = """
+                    <!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'>
+                    <title>Article list</title><body style='height:4200px;font:24px system-ui;margin:0'>
+                    <p style='position:fixed;top:30%;left:12px' id='status'>Page still</p>
+                    <a style='position:absolute;top:50%;left:12px' href='/swipe-article'>Read article</a>
+                    <script>
+                    \(onReturn)
+                    addEventListener('scroll',()=>{if(scrollY>80)document.querySelector('#status').textContent='Page scrolled'});
+                    </script>\(script)
+                    </body>
+                    """
+                }
+                else if path == "/auto-video-list" {
+                    body = "<meta name='viewport' content='width=device-width'><a href='/auto-video?vid=one' style='font:24px system-ui'>Watch episode</a>"
+                }
+                else if path.hasPrefix("/auto-video?") { body = """
+                    <meta name='viewport' content='width=device-width'><body><h1>Loading episode</h1><script>
+                    setTimeout(() => {
+                        history.pushState({}, '', '?vid=one&cid=series');
+                        const app = new URL('/launch', location.href);
+                        app.searchParams.set('msite_auto', '1');
+                        app.searchParams.set('return_url', location.href);
+                        location.assign(app.href);
+                        setTimeout(() => document.querySelector('h1').textContent = 'Episode ready', 300);
+                    }, 400);
+                    </script>
+                    """ }
                 else if path == "/history-list" { body = "<meta name='viewport' content='width=device-width,initial-scale=1'><h1>Video list</h1><a href='/history-player' style='font:24px system-ui'>Watch video</a>" }
                 else if path == "/history-player" { body = "<meta name='viewport' content='width=device-width,initial-scale=1'><h1>Video player</h1><iframe src='/history-frame-one' style='width:90%;height:200px'></iframe>" }
                 else if path == "/history-frame-one" { body = "<a href='/history-frame-two' style='font:24px system-ui'>Load player</a>" }

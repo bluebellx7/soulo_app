@@ -89,6 +89,8 @@
 "expand_player" = "ਪਲੇਅਰ ਦਾ ਵਿਸਤਾਰ ਕਰੋ";
 "media_mini_enlarge" = "ਵੀਡੀਓ ਵਿੰਡੋ ਵੱਡੀ ਕਰੋ";
 "media_mini_shrink" = "ਵੀਡੀਓ ਵਿੰਡੋ ਛੋਟੀ ਕਰੋ";
+"video_play_in_window" = "ਛੋਟੀ ਵਿੰਡੋ ਵਿੱਚ ਚਲਾਓ";
+"video_mini_label" = "ਮਿੰਨੀ";
 "play" = "ਖੇਡੋ";
 "pause" = "ਵਿਰਾਮ";
 "close" = "ਬੰਦ ਕਰੋ";
@@ -236,6 +238,7 @@
 "favorites_import" = "ਆਯਾਤ ਕਰੋ";
 "favorites_export" = "ਨਿਰਯਾਤ";
 "favorites_manage" = "ਬੁੱਕਮਾਰਕ ਪ੍ਰਬੰਧਿਤ ਕਰੋ";
+"favorites_open_all" = "ਸਾਰੇ ਖੋਲ੍ਹੋ";
 "favorites_rename" = "ਨਾਮ ਬਦਲੋ";
 "favorites_move" = "ਫੋਲਡਰ ਵਿੱਚ ਭੇਜੋ";
 "favorites_folder_name" = "ਫੋਲਡਰ ਦਾ ਨਾਮ";
@@ -299,6 +302,7 @@
 "import_photos" = "ਫੋਟੋਆਂ ਆਯਾਤ ਕਰੋ";
 "open_as_text" = "ਟੈਕਸਟ ਦੇ ਤੌਰ 'ਤੇ ਖੋਲ੍ਹੋ";
 "media_snapshot" = "ਕੈਪਚਰ ਫਰੇਮ";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "ਮਿਰਰ ਵੀਡੀਓ";
 "chinese_display" = "ਚੀਨੀ ਟੈਕਸਟ";
 "original_text" = "ਮੂਲ";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "ਫੀਡਬੈਕ ਦੀ ਝਲਕ";
 
+"media_check_source" = "ਵੀਡੀਓ ਸਰੋਤ ਦੀ ਜਾਂਚ ਹੋ ਰਹੀ ਹੈ";
+"media_stage_timeout" = "%@ ਬਾਅਦ ਸਮਾਂ ਖ਼ਤਮ ਹੋਵੇਗਾ";
 "media_start_timeout" = "ਪਲੇਬੈਕ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋਇਆ। ਨੈੱਟਵਰਕ ਜਾਂਚੋ।";
 "media_load_complete" = "ਲੋਡ ਪੂਰਾ";
 "media_playback_stalled" = "ਵੀਡੀਓ ਚੱਲਣਾ ਰੁਕ ਗਿਆ ਹੈ।";
@@ -665,3 +671,26 @@
 "music_next_track" = "ਅਗਲਾ ਗੀਤ";
 "video_skip_hls_ads" = "M3U8 ਦੇ ਵਿਚਕਾਰਲੇ ਇਸ਼ਤਿਹਾਰ ਫਿਲਟਰ ਕਰੋ";
 "video_skip_hls_ads_desc" = "Soulo ਪਲੇਅਰ ਵਿੱਚ ਪਛਾਣੇ ਗਏ ਇਸ਼ਤਿਹਾਰੀ ਬ੍ਰੇਕ ਛੱਡੋ।";
+
+"media_ai_captions" = "AI ਸਬਟਾਈਟਲ";
+"media_caption_start" = "ਸਬਟਾਈਟਲ ਬਣਾਓ";
+"media_caption_unavailable" = "ਡਿਵਾਈਸ ਉੱਤੇ ਬੋਲੀ ਦੀ ਪਛਾਣ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।";
+"media_caption_hint" = "ਬੋਲੀ ਦੀ ਪਛਾਣ ਅਤੇ ਅਨੁਵਾਦ ਇਸੇ ਡਿਵਾਈਸ ਉੱਤੇ ਹੁੰਦੇ ਹਨ। ਪਹਿਲੀ ਵਾਰ ਭਾਸ਼ਾ ਪੈਕ ਡਾਊਨਲੋਡ ਕਰਨੇ ਪੈ ਸਕਦੇ ਹਨ।";
+"media_caption_translation_failed" = "ਅਨੁਵਾਦ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਮੂਲ ਸਬਟਾਈਟਲ ਦਿਖਾਏ ਜਾ ਰਹੇ ਹਨ।";
+"media_caption_no_audio" = "ਸਬਟਾਈਟਲ ਲਈ ਪੜ੍ਹਨਯੋਗ ਆਡੀਓ ਟਰੈਕ ਚਾਹੀਦਾ ਹੈ।";
+"media_caption_pack" = "ਬੋਲੀ ਦਾ ਮਾਡਲ";
+"media_caption_download" = "ਡਾਊਨਲੋਡ ਕਰਕੇ ਸਬਟਾਈਟਲ ਬਣਾਓ";
+"media_caption_recognizing" = "ਬੋਲੀ ਪਛਾਣੀ ਜਾ ਰਹੀ ਹੈ…";
+"media_caption_prepare_translation" = "ਅਨੁਵਾਦ ਦੀ ਤਿਆਰੀ ਹੋ ਰਹੀ ਹੈ…";
+"media_caption_eta" = "ਲਗਭਗ %@ ਬਾਕੀ";
+"media_caption_first_eta" = "ਪਹਿਲਾ ਸਬਟਾਈਟਲ ਲਗਭਗ %@ ਬਾਅਦ";
+"media_caption_elapsed" = "ਉਡੀਕ ਸਮਾਂ %@";
+"media_caption_next" = "ਅਗਲਾ ਸਬਟਾਈਟਲ %@ ਉੱਤੇ";
+
+// M3U playlists
+"playlist_export" = "M3U ਨਿਰਯਾਤ ਕਰੋ";
+"playlist_links_only" = "ਸਿਰਫ਼ ਲਿੰਕ";
+"playlist_with_titles" = "ਸਿਰਲੇਖਾਂ ਸਮੇਤ ਪੂਰੀ M3U";
+"playlist_notice" = "ਲਿੰਕ ਦੀ ਮਿਆਦ ਮੁੱਕ ਸਕਦੀ ਹੈ, ਪਾਬੰਦੀਆਂ ਜਾਂ ਪਹੁੰਚ ਟੋਕਨ ਹੋ ਸਕਦੇ ਹਨ। ਜਨਤਕ ਤੌਰ 'ਤੇ ਸਾਂਝਾ ਨਾ ਕਰੋ।";
+"playlist_resolve" = "ਵੀਡੀਓ ਲਿੰਕ ਲੱਭਣ ਲਈ ਹਰੇਕ ਐਪੀਸੋਡ ਦਾ ਪੰਨਾ ਵਾਰੀ-ਵਾਰੀ ਲੋਡ ਹੋਵੇਗਾ।";
+"playlist_skipped" = "ਵੱਖਰੇ ਤੌਰ 'ਤੇ ਚਲਾਉਣ ਲਈ ਲਿੰਕ ਨਾ ਮਿਲਣ ਕਰਕੇ %d ਆਈਟਮਾਂ ਛੱਡੀਆਂ ਗਈਆਂ।";

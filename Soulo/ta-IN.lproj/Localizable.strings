@@ -934,6 +934,14 @@
 "context_screen_text" = "திரையின் உரை";
 "context_open_background" = "பின்னணியில் திற";
 "context_show_previews" = "நீண்ட அழுத்தத்தில் முன்னோட்டம்";
+"context_show_previews_desc" = "இணைப்பையோ படத்தையோ அழுத்திப் பிடித்தால் மெனுவுக்கு மேலே முன்னோட்டம் தோன்றும்.";
 "download_settings_title" = "பதிவிறக்க அமைப்புகள்";
 "download_mode_standard" = "நிலையானது";
 "download_mode_urlsession_hint" = "URLSession இணக்கமான HLS வீடியோக்களைப் பின்னணியில் பதிவிறக்கும். தொடங்கத் தாமதமாகலாம். சில தளங்களுக்கு Soulo திறந்திருக்க வேண்டும். வீடியோக்கள் HLS வடிவில் சேமிக்கப்படும்.";
+"privacy_blur" = "செயலி மாறும்போது மங்கலாக்கு";
+"privacy_blur_hint" = "செயலி மாறும்போது பக்கத்தை மறைக்கும்.";
+"privacy_diagnostics" = "கண்டறிதலைப் பகிர்";
+"privacy_diagnostics_hint" = "பதிப்பு, நீட்டிப்பு ID, பிழைக் குறியீடுகளுடன் நீட்டிப்புப் பிழைகள் மற்றும் செயலிழப்பு அறிக்கைகள் தானாக DKluge க்கு அனுப்பப்படும். URL, கடவுச்சொல், ஸ்கிரிப்ட் சேராது.";
+"context_background_opened" = "பின்னணியில் திறக்கப்பட்டது";
+"audio_extract" = "ஆடியோவைப் பிரி";
+"video_audio_mode" = "ஆடியோ பயன்முறை";

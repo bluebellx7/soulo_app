@@ -425,7 +425,11 @@ h1 {
   .notebook, .quote { grid-column: span 4; }
 }
 :is(button, a, input, textarea, select):focus { outline: none; }
-:is(button, a):focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
+:is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  button:active { transform: none !important; }
+}
 </style>
 </head>
 <body>
@@ -516,7 +520,8 @@ const groups = [
     ['search','搜索','Search','magnifyingglass'], ['platforms','搜索平台','Engines','square.grid.2x2'],
     ['newTab','新标签页','New tab','plus.square'], ['restoreTab','恢复标签','Restore','arrow.uturn.backward'],
     ['extensions','脚本与扩展','Add-ons','puzzlepiece.extension'], ['websiteZoom','网页缩放','Zoom','text.magnifyingglass'],
-    ['browsingDisplay','浏览显示','Display','rectangle.topthird.inset.filled'], ['videoSettings','视频设置','Video','play.rectangle']
+    ['browsingDisplay','浏览显示','Display','rectangle.topthird.inset.filled'], ['videoSettings','视频设置','Video','play.rectangle'],
+    ['playbackHistory','播放历史','Watch history','play.rectangle'], ['playLast','继续播放','Resume','play.circle']
   ]],
   ['文件与同步', 'Files & sync', 'cider', [
     ['newDownload','新建下载','Download','plus.circle'], ['wifiTransfer','无线互传','Transfer','wifi'],
@@ -573,6 +578,7 @@ for (const [zh, en, color, actions] of groups) {
     const control = element('button', 'tile');
     control.type = 'button';
     control.dataset.souloAction = id;
+    control.setAttribute('aria-label', context.actionLabels?.[id] || pick(name, translation));
     const icon = element('span', 'well');
     icon.dataset.color = zh ? color : primaryColors[id];
     icon.append(symbol(context.icons?.[id] ?? fallback));
@@ -588,7 +594,11 @@ query.form.addEventListener('submit', event => {
   const value = query.value.trim();
   if (value) { haptic('light'); bridge?.search(value); }
 });
-$('voice').addEventListener('click', () => { haptic('light'); bridge?.voiceSearch(); });
+if (typeof bridge?.voiceSearch === 'function') {
+  $('voice').addEventListener('click', () => { haptic('light'); bridge.voiceSearch(); });
+} else {
+  $('voice').hidden = true;
+}
 $('engines').addEventListener('click', () => { haptic('light'); bridge?.perform('platforms'); });
 document.addEventListener('pointerdown', event => {
   const active = document.activeElement;

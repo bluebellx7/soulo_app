@@ -210,6 +210,9 @@ struct WebResourceInspectorView: View {
                     .disabled(imageBatchSaver.isSaving)
                     .accessibilityLabel(ToolText.text(isSelectingImages ? "cancel" : "image_batch_select"))
                     .accessibilityIdentifier("resources.images.select")
+                } else if selectedSection == .videos && !viewModel.snapshot.videos.isEmpty {
+                    WebVideoPlaylistButton { WebVideoPlaylist(snapshot: viewModel.snapshot) }
+                        .disabled(viewModel.isLoading)
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -1474,6 +1477,7 @@ struct WebResourceMediaPlayerView: View {
     @State private var isDownloading = false
     @State private var isPreparing = true
     @State private var hasPreparedPlayer = false
+    @State private var playingAsAudio = false
     @State private var resolvedFullscreenLandscape: Bool?
     @State private var pendingInitialAsset: AVURLAsset?
     @State private var isPlaying = false
@@ -1632,7 +1636,7 @@ struct WebResourceMediaPlayerView: View {
                         VideoBufferingIndicator(identifier: "media.history.retrying")
                     } else if refreshingHistory {
                         VideoBufferingIndicator(identifier: "media.history.refreshing")
-                    } else if isPreparing || (resource.kind == .video && !useYouTubeWebPlayback && playbackError.isEmpty) {
+                    } else if !playingAsAudio && (isPreparing || (resource.kind == .video && !useYouTubeWebPlayback && playbackError.isEmpty)) {
                         if resource.kind == .video {
                             VideoBufferingIndicator(identifier: "media.web.preparing")
                         } else {
@@ -1702,7 +1706,7 @@ struct WebResourceMediaPlayerView: View {
             }
             .background(VideoPlaybackWindowReader(context: playbackWindow))
             .overlay(alignment: .top) {
-                if resource.kind == .video, !embedded {
+                if resource.kind == .video, !embedded, !playingAsAudio {
                     HStack(spacing: 12) {
                         VideoFullscreenBackTitle(title: currentResource.title, identifier: "media.web.close") {
                             closeVideo()
@@ -1723,7 +1727,7 @@ struct WebResourceMediaPlayerView: View {
                 )
             )
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(currentResource.kind == .audio && hasPreparedPlayer ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(playingAsAudio || (currentResource.kind == .audio && hasPreparedPlayer) ? .hidden : .automatic, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     mediaActions
@@ -1734,6 +1738,7 @@ struct WebResourceMediaPlayerView: View {
                 }
             }
             .task {
+                if MediaSession.shared.isVideoAudioMode, MediaSession.shared.webMediaContext === playbackContext { return }
                 if restoringPlayback { storePlaybackContext() }
                 else { await prepareAndPlay() }
             }
@@ -1770,6 +1775,9 @@ struct WebResourceMediaPlayerView: View {
             }
             .onReceive(player.publisher(for: \.timeControlStatus)) { status in
                 isPlaying = status == .playing
+            }
+            .onReceive(MediaSession.shared.$videoAudioOwner) { owner in
+                playingAsAudio = owner != nil && MediaSession.shared.webMediaContext === playbackContext
             }
             .onReceive(MediaSession.shared.$url) { url in
                 if pendingRecoveredURL != nil, url == pendingRecoveredURL { pendingRecoveredURL = nil }
@@ -1884,7 +1892,11 @@ struct WebResourceMediaPlayerView: View {
                 #endif
             },
             asynchronous: true, resolvingID: resolvingEpisodeID, failure: episodeFailure,
-            retry: failedEpisode.map { episode in { selectEpisode(episode) } }) { id in
+            retry: failedEpisode.map { episode in { selectEpisode(episode) } },
+            webPlaylist: { [weak sourceWebView, currentResource] in
+                WebVideoPlaylist(episodes: source.episodes, source: list.pageURL, webView: sourceWebView,
+                                 playingID: currentID, playingMedia: currentResource)
+            }) { id in
                 guard let episode = source.episodes.first(where: { $0.id == id }) else { return }
                 if id == currentID && playbackError.isEmpty && episodeFailure == nil { return }
                 selectEpisode(episode, currentID: currentID)
@@ -2019,8 +2031,7 @@ struct WebResourceMediaPlayerView: View {
         }
         let resolvedPage = refreshedPlayback != nil ? currentResource.sourcePageURL ?? pageURL : pageURL
         let source = sourceForPlayback(asset: asset, pageURL: resolvedPage)
-        startsInAdFilteringPlayer = currentResource.kind == .video && VideoPlaybackPreferences.skipsHLSAds()
-            && HLSPlaybackBridge.adInspection(for: asset) != nil
+        startsInAdFilteringPlayer = source.usesWebAdFiltering
         if startsInAdFilteringPlayer {
             // Web playback normally starts in the compatibility decoder, which
             // does not receive AVPlayer's ad boundary callbacks.

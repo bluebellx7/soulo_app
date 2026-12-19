@@ -89,6 +89,8 @@
 "expand_player" = "Rozbalte přehrávač";
 "media_mini_enlarge" = "Zvětšit okno videa";
 "media_mini_shrink" = "Zmenšit okno videa";
+"video_play_in_window" = "Přehrát v malém okně";
+"video_mini_label" = "Mini";
 "play" = "hrát";
 "pause" = "Pauza";
 "close" = "Zavřít";
@@ -236,6 +238,7 @@
 "favorites_import" = "Importovat";
 "favorites_export" = "Exportovat";
 "favorites_manage" = "Správa záložek";
+"favorites_open_all" = "Otevřít vše";
 "favorites_rename" = "Přejmenovat";
 "favorites_move" = "Přesunout do složky";
 "favorites_folder_name" = "Název složky";
@@ -299,6 +302,7 @@
 "import_photos" = "Importujte fotografie";
 "open_as_text" = "Otevřít jako text";
 "media_snapshot" = "Zachyťte snímek";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Zrcadlové video";
 "chinese_display" = "Čínský text";
 "original_text" = "Původní";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Vyzkoušet odezvu";
 
+"media_check_source" = "Ověřování zdroje videa";
+"media_stage_timeout" = "Limit vyprší za %@";
 "media_start_timeout" = "Přehrávání nezačalo. Zkontrolujte síť.";
 "media_load_complete" = "Načteno";
 "media_playback_stalled" = "Přehrávání se zastavilo.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Další skladba";
 "video_skip_hls_ads" = "Filtrovat vložené reklamy M3U8";
 "video_skip_hls_ads_desc" = "Přeskočí rozpoznané reklamní přestávky v přehrávači Soulo.";
+
+"media_ai_captions" = "AI titulky";
+"media_caption_start" = "Vytvořit titulky";
+"media_caption_unavailable" = "Rozpoznávání řeči v zařízení není dostupné.";
+"media_caption_hint" = "Rozpoznávání řeči i překlad probíhají v zařízení. Při prvním použití může být nutné stáhnout jazykové balíčky.";
+"media_caption_translation_failed" = "Překlad se nezdařil. Zobrazují se původní titulky.";
+"media_caption_no_audio" = "K vytvoření titulků je potřeba čitelná zvuková stopa.";
+"media_caption_pack" = "Řečový model";
+"media_caption_download" = "Stáhnout a vytvořit titulky";
+"media_caption_recognizing" = "Rozpoznávání řeči…";
+"media_caption_prepare_translation" = "Příprava překladu…";
+"media_caption_eta" = "Zbývá asi %@";
+"media_caption_first_eta" = "První titulek asi za %@";
+"media_caption_elapsed" = "Čekání %@";
+"media_caption_next" = "Další titulek v %@";
+
+// M3U playlists
+"playlist_export" = "Exportovat M3U";
+"playlist_links_only" = "Pouze odkazy";
+"playlist_with_titles" = "Úplné M3U s názvy";
+"playlist_notice" = "Odkazy mohou mít omezenou platnost či přístup nebo obsahovat přístupové tokeny. Nesdílejte je veřejně.";
+"playlist_resolve" = "Stránky epizod se postupně načtou a vyhledají se odkazy na videa.";
+"playlist_skipped" = "Přeskočeno %d položek bez samostatného odkazu pro přehrávání.";

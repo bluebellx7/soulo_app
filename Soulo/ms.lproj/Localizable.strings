@@ -934,6 +934,14 @@
 "context_screen_text" = "Teks skrin";
 "context_open_background" = "Buka di latar";
 "context_show_previews" = "Pratonton dengan tekan lama";
+"context_show_previews_desc" = "Sentuh dan tahan pautan atau imej untuk melihat pratonton di atas menu.";
 "download_settings_title" = "Tetapan Muat Turun";
 "download_mode_standard" = "Standard";
 "download_mode_urlsession_hint" = "URLSession memuat turun video HLS yang serasi di latar belakang dan mungkin bermula lewat. Sesetengah laman memerlukan Soulo kekal dibuka. Video disimpan sebagai HLS.";
+"privacy_blur" = "Kaburkan semasa beralih";
+"privacy_blur_hint" = "Sembunyikan halaman apabila menukar app.";
+"privacy_diagnostics" = "Kongsi diagnostik";
+"privacy_diagnostics_hint" = "Hantar ralat sambungan dan laporan ranap secara automatik kepada DKluge dengan versi, ID sambungan dan kod ralat. URL, kata laluan dan skrip dikecualikan.";
+"context_background_opened" = "Dibuka di latar belakang";
+"audio_extract" = "Ekstrak audio";
+"video_audio_mode" = "Mod audio";

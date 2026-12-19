@@ -1,27 +1,71 @@
 import AVKit
 import Combine
 
+@MainActor
+protocol MediaPiPController: AnyObject {
+    var delegate: AVPictureInPictureControllerDelegate? { get set }
+    var isPictureInPicturePossible: Bool { get }
+    var isPictureInPictureActive: Bool { get }
+    func startPictureInPicture()
+    func stopPictureInPicture()
+    func observePossibility(_ changed: @escaping @MainActor () -> Void) -> NSKeyValueObservation?
+}
+
+extension AVPictureInPictureController: MediaPiPController {
+    func observePossibility(_ changed: @escaping @MainActor () -> Void) -> NSKeyValueObservation? {
+        observe(\.isPictureInPicturePossible, options: [.initial, .new]) { _, _ in
+            Task { @MainActor in changed() }
+        }
+    }
+}
+
 /// Owns the inline video surface for the entire PiP session, including after navigation away.
 @MainActor
 final class MediaPictureInPicture: NSObject, ObservableObject, @preconcurrency AVPictureInPictureControllerDelegate {
     final class Surface: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+        weak var owner: MediaPictureInPicture?
+        private var mountedSize: CGSize = .zero
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            mountedSize = .zero
+            if window != nil { setNeedsLayout() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard window != nil, !bounds.isEmpty, bounds.size != mountedSize else { return }
+            mountedSize = bounds.size
+            owner?.didMount(self)
+        }
     }
 
     let supported: Bool
     @Published private(set) var possible = false
     @Published private(set) var active = false
-    @Published private(set) var launching = false
+    @Published private(set) var launching = false {
+        didSet {
+            if !launching {
+                retryStart?.cancel()
+                retryStart = nil
+            }
+        }
+    }
     @Published private(set) var errorMessage: String?
     private let startupTimeout: Duration
     private(set) var surface: Surface?
-    private var controller: AVPictureInPictureController?
+    private let makeController: (AVPlayerLayer) -> MediaPiPController?
+    private var controller: MediaPiPController?
+    private var retryStart: Task<Void, Never>?
+    private var retryDelay = 500
     private var observation: NSKeyValueObservation?
     private var readinessObservation: NSKeyValueObservation?
     private var attached = false
     private var attachment: UUID?
     private var attachmentIsPrimary = false
+    private var attachmentIsFullscreen = false
     private var starting = false
     private var stopping = false
     private var requested = false
@@ -30,24 +74,35 @@ final class MediaPictureInPicture: NSObject, ObservableObject, @preconcurrency A
     private var restoration: ((Bool) -> Void)?
     private var restorationTimeout: Task<Void, Never>?
 
-    init(supported: Bool = AVPictureInPictureController.isPictureInPictureSupported(), startupTimeout: Duration = .seconds(10)) {
+    init(supported: Bool = AVPictureInPictureController.isPictureInPictureSupported(), startupTimeout: Duration = .seconds(10),
+         makeController: @escaping (AVPlayerLayer) -> MediaPiPController? = { layer in
+             let pip = AVPictureInPictureController(playerLayer: layer)
+             pip?.canStartPictureInPictureAutomaticallyFromInline = false
+             return pip
+         }) {
         self.supported = supported
         self.startupTimeout = startupTimeout
+        self.makeController = makeController
         super.init()
     }
 
     func dismissError() { errorMessage = nil }
 
-    func attach(id: UUID, primary: Bool = true) -> Surface? {
+    func attach(id: UUID, primary: Bool = true, fullscreen: Bool = false) -> Surface? {
         // SwiftUI can briefly construct the mini-player while the full player's
         // surface count is being published. Never let that thumbnail steal the
         // primary layer and then detach it as the mini-player disappears.
         guard primary || !attached || !attachmentIsPrimary else { return nil }
+        // During rotation the outgoing preview may update again. It must
+        // not reparent the live fullscreen layer behind the presented screen.
+        if attached, attachmentIsFullscreen, !fullscreen, surface?.window != nil { return nil }
         attachmentIsPrimary = primary
+        attachmentIsFullscreen = fullscreen
         attachment = id
         attached = true
         if let surface { return surface }
         let view = Surface()
+        view.owner = self
         view.backgroundColor = .black
         view.playerLayer.player = MediaSession.shared.player
         view.playerLayer.videoGravity = .resizeAspect
@@ -58,28 +113,25 @@ final class MediaPictureInPicture: NSObject, ObservableObject, @preconcurrency A
                 self.startIfReady()
             }
         }
-        if supported {
-            let pip = AVPictureInPictureController(playerLayer: view.playerLayer)
-            pip?.delegate = self
-            // Switching apps pauses ordinary video. PiP is a deliberate action
-            // from the player's floating-window control.
-            pip?.canStartPictureInPictureAutomaticallyFromInline = false
-            controller = pip
-            observation = pip?.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] pip, _ in
-                let possible = pip.isPictureInPicturePossible
-                Task { @MainActor in
-                    guard let self, self.controller === pip else { return }
-                    self.possible = possible
-                    self.startIfReady()
-                }
-            }
-        }
         return view
     }
 
-    func didMount() {
-        guard surface?.window != nil else { return }
+    private func prepareController(for view: Surface) {
+        // A new SwiftUI host initially has an offscreen, zero-sized layer.
+        guard supported, controller == nil, let pip = makeController(view.playerLayer) else { return }
+        controller = pip
+        pip.delegate = self
+        observation = pip.observePossibility { [weak self, weak pip] in
+            guard let self, let pip, self.controller === pip else { return }
+            self.possible = pip.isPictureInPicturePossible
+            self.startIfReady()
+        }
+    }
+
+    private func didMount(_ view: Surface) {
+        guard surface === view, attached else { return }
         finishRestoration(true)
+        prepareController(for: view)
         startIfReady()
     }
 
@@ -102,6 +154,7 @@ final class MediaPictureInPicture: NSObject, ObservableObject, @preconcurrency A
         guard !active, !starting, !requested else { return }
         errorMessage = nil; launching = true
         requested = true
+        retryDelay = 500
         startTimeout?.cancel()
         startTimeout = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -120,11 +173,23 @@ final class MediaPictureInPicture: NSObject, ObservableObject, @preconcurrency A
         startIfReady()
     }
     private func startIfReady() {
-        guard requested, !active, !starting, !stopping, surface?.window != nil,
-              surface?.playerLayer.isReadyForDisplay == true,
-              let controller, controller.isPictureInPicturePossible else { return }
-        requested = false; starting = true
-        MediaSession.shared.play()
+        guard requested, !active, !starting, !stopping, attached,
+              let surface, surface.window != nil, !surface.bounds.isEmpty,
+              surface.playerLayer.isReadyForDisplay else { return }
+        guard let controller, controller.isPictureInPicturePossible, retryStart == nil else { return }
+        // During a decoder handoff AVKit can report "possible" before its PiP
+        // scene is ready, ignoring start without any delegate callback. Keep
+        // the same controller and layer alive, and retry only unacknowledged
+        // starts. The original request timeout bounds the entire operation.
+        let delay = retryDelay
+        retryDelay = min(2_000, delay * 2)
+        retryStart = Task { @MainActor [weak self, weak controller] in
+            do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+            guard let self, let controller, self.controller === controller, self.requested,
+                  !self.starting, !self.stopping, !controller.isPictureInPictureActive else { return }
+            self.retryStart = nil
+            self.startIfReady()
+        }
         controller.startPictureInPicture()
     }
 
@@ -141,17 +206,20 @@ final class MediaPictureInPicture: NSObject, ObservableObject, @preconcurrency A
 
     private func releaseSurface() {
         stopping = false
-        observation = nil
         readinessObservation = nil
+        observation = nil
         controller?.delegate = nil
         controller = nil
+        possible = false
+        surface?.owner = nil
         surface?.playerLayer.player = nil
         surface = nil
-        possible = false
     }
 
     func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         guard controller === pictureInPictureController, !stopping, requested || starting || launching else { return }
+        requested = false
+        retryStart?.cancel()
         starting = true; launching = true
     }
 
@@ -159,6 +227,7 @@ final class MediaPictureInPicture: NSObject, ObservableObject, @preconcurrency A
         guard controller === pictureInPictureController, !stopping, starting || launching else {
             pictureInPictureController.stopPictureInPicture(); return
         }
+        requested = false
         starting = false
         active = true
         launching = false; startTimeout?.cancel(); startTimeout = nil
@@ -203,6 +272,12 @@ final class MediaPictureInPicture: NSObject, ObservableObject, @preconcurrency A
 
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        // An explicit stop tears down playback. A late AVKit restore callback
+        // must not bring back a player page for that stopped item.
+        guard controller === pictureInPictureController, !stopping, MediaSession.shared.url != nil else {
+            completionHandler(false)
+            return
+        }
         if attached, surface?.window != nil { completionHandler(true); return }
         finishRestoration(false)
         restoration = completionHandler

@@ -64,6 +64,39 @@ private actor SuggestionRequests {
         XCTAssertEqual(matches.map(\.isHistory), [true, true, false])
     }
 
+    func testDeletingRecentSearchesIncludesHiddenTermsAndPreservesVisits() throws {
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        let visit = SearchHistoryRecord(keyword: "Swift", visitedURLString: "https://example.org/swift")
+        visit.usedVideoTools = true
+        context.insert(visit)
+        for index in 0..<70 {
+            context.insert(SearchHistoryRecord(keyword: "Swift \(index)", timestamp: Date(timeIntervalSince1970: Double(index))))
+        }
+        context.insert(SearchHistoryRecord(keyword: "Swift", platformID: UUID()))
+        context.insert(SearchHistoryRecord(keyword: "swift"))
+        try context.save()
+
+        let model = SearchViewModel()
+        model.loadRecentSearches(context: context)
+        XCTAssertEqual(model.recentSearches.count, 20)
+        model.input.setEditing(true)
+        model.input.receiveEdit("未提交", isComposing: true)
+        try model.deleteRecentSearches(matching: "Swift", context: context)
+        XCTAssertEqual(model.recentSearches.count, 20)
+        XCTAssertEqual(model.recentSearches.first, "Swift 69")
+        XCTAssertEqual(try context.count(for: SearchHistoryRecord.request()), 71)
+
+        try model.deleteRecentSearches(matching: nil, context: context)
+        XCTAssertTrue(model.recentSearches.isEmpty)
+        XCTAssertTrue(model.input.isEditing)
+        XCTAssertTrue(model.input.edit.isComposing)
+        XCTAssertEqual(model.input.text, "未提交")
+        let persisted = try library.makeContext().fetch(SearchHistoryRecord.request())
+        XCTAssertEqual(persisted.map(\.id), [visit.id])
+        XCTAssertTrue(try XCTUnwrap(persisted.first).usedVideoTools)
+    }
+
     func testMarkedSyllablesNeverFetchSuggestionsAndCommittingFetchesOnce() async throws {
         let requests = SuggestionRequests()
         let model = SearchViewModel(suggestionProvider: { await requests.fetch($0, $1) })

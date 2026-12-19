@@ -51,6 +51,7 @@ struct MusicPlaybackView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.layoutDirection) private var layoutDirection
     @ObservedObject private var session = MediaSession.shared
     @State private var metadata: (url: URL, value: MusicTrackMetadata)?
     @State private var scrubbing: Double?
@@ -58,7 +59,7 @@ struct MusicPlaybackView: View {
     @State private var showsAirPlayHelp = false
     @State private var countedAppearance = false
 
-    private var trackURL: URL { session.isAudioPlayback ? session.url ?? url : url }
+    private var trackURL: URL { session.isAudioPlayback || session.isVideoAudioMode ? session.url ?? url : url }
     private var isCurrentTrack: Bool { session.url == trackURL }
     private var remoteMetadataAsset: AVAsset? {
         guard isCurrentTrack, !trackURL.isFileURL else { return nil }
@@ -116,6 +117,17 @@ struct MusicPlaybackView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .scrollIndicators(.hidden)
+                // Keep the edge drag separate from the scroll view and the timeline.
+                .overlay(alignment: .leading) {
+                    Color.clear.frame(width: 24)
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 16).onEnded { drag in
+                            let distance = drag.translation.width * (layoutDirection == .rightToLeft ? -1 : 1)
+                            guard distance >= 70, distance > abs(drag.translation.height) * 1.5 else { return }
+                            leave()
+                        })
+                        .accessibilityHidden(true)
+                }
             }
             .frame(maxWidth: .infinity)
         }

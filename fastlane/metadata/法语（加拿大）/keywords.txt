@@ -1,1 +1,1 @@
-confidentialité,onglets,téléchargement vidéo,antipub,scripts,extensions,torrent,magnet,MKV
+confidentialité,onglets,téléchargement vidéo,antipub,scripts,extensions,torrent,magnet,MKV,GIF,MP3

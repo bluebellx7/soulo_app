@@ -3,6 +3,9 @@
   "title": "换张壁纸",
   "subtitle": "随时为首页换一片新风景",
   "palette": "wallpaper",
+  "colors": {
+    "accent": "#BCE7FF"
+  },
   "destination": "wallpaper",
   "symbol": "photo.on.rectangle.angled",
   "shortcuts": [

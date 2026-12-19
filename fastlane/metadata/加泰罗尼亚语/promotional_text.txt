@@ -1,1 +1,1 @@
-Edita el nom i l’adreça d’un marcador desat sense haver de tornar a crear-lo.
+Activa el mode d’àudio per continuar escoltant un vídeo en segon pla.

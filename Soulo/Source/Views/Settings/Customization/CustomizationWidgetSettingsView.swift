@@ -1,3 +1,4 @@
+import CoreData
 import SwiftUI
 
 struct CustomizationWidgetSettingsView: View {
@@ -11,6 +12,8 @@ struct CustomizationWidgetSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Configuration
     @State private var shortcuts: [ShortcutDraft]
+    @State private var alternateShortcuts: [ShortcutDraft]?
+    @State private var showsBookmarkPicker = false
     @State private var feed: Configuration.Feed
     @State private var useFeed: Bool
     @State private var feedPath: String
@@ -38,7 +41,8 @@ struct CustomizationWidgetSettingsView: View {
         var value = draft
         value.title = value.title.trimmingCharacters(in: .whitespacesAndNewlines)
         value.shortcuts = shortcuts.isEmpty ? nil : shortcuts.map(\.value)
-        if useFeed {
+        if value.layout == .shortcuts { value.tapURL = nil }
+        if useFeed && value.layout == nil {
             var edited = feed
             edited.path = (try? JSONDecoder().decode([String].self, from: Data(feedPath.utf8))) ?? [""]
             value.feed = edited
@@ -48,14 +52,45 @@ struct CustomizationWidgetSettingsView: View {
         return value
     }
 
+    private var grid: Binding<Bool> {
+        Binding(get: { draft.layout == .shortcuts }, set: { enabled in
+            guard enabled != (draft.layout == .shortcuts) else { return }
+            let previous = shortcuts
+            if let alternateShortcuts {
+                shortcuts = alternateShortcuts
+            } else if enabled {
+                var items = shortcuts
+                for target in [Configuration.Destination.playLast, .playbackHistory, .search, .scan]
+                    where items.count < 4 && !items.contains(where: { $0.value.destination == target }) {
+                    items.append(.init(value: shortcut(for: target)))
+                }
+                shortcuts = items
+            } else {
+                shortcuts = Array(shortcuts.prefix(3))
+            }
+            alternateShortcuts = previous
+            draft.layout = enabled ? .shortcuts : nil
+        })
+    }
+
+    private var oversized: Bool {
+        (configuration.editorData?.count ?? Int.max) > Configuration.maximumBytes
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    SouloCustomWidgetContent(configuration: configuration, isWide: true)
+                    Picker(text("widget_edit_settings"), selection: grid) {
+                        Text(text("layout_option_contents")).tag(false)
+                        Text(text("layout_option_shortcuts")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("customization.widget.layout")
+                    SouloCustomWidgetContent(configuration: configuration, isWide: true, isLarge: shortcuts.count > 8)
                         .padding(16)
                         .frame(maxWidth: 320)
-                        .frame(height: 150)
+                        .frame(height: shortcuts.count > 8 ? 320 : 150)
                         .background {
                             SouloCustomWidgetBackground(palette: draft.palette, wallpaper: wallpaper,
                                 customColor: Configuration.Colors.color(draft.colors?.background))
@@ -67,15 +102,17 @@ struct CustomizationWidgetSettingsView: View {
                 Section(text("layout_option_contents")) {
                     TextField(text("layout_option_title"), text: $draft.title)
                         .accessibilityIdentifier("customization.widget.title")
-                    TextField(text("widget_subtitle"), text: optional($draft.subtitle))
-                    iconPicker
-                    destinationPicker(selection: Binding(get: { draft.destination }, set: {
-                        if let destination = $0 { draft.destination = destination }
-                    }), allowsWebsite: false)
-                    TextField(text("widget_main_url"), text: optional($draft.tapURL))
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    if draft.layout == nil {
+                        TextField(text("widget_subtitle"), text: optional($draft.subtitle))
+                        iconPicker
+                        destinationPicker(selection: Binding(get: { draft.destination }, set: {
+                            if let destination = $0 { draft.destination = destination }
+                        }), allowsWebsite: false)
+                        TextField(text("widget_main_url"), text: optional($draft.tapURL))
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
                 }
                 Section(text("layout_option_appearance")) {
                     Picker(text("widget_base_palette"), selection: $draft.palette) {
@@ -94,37 +131,31 @@ struct CustomizationWidgetSettingsView: View {
                     }
                     .onDelete { shortcuts.remove(atOffsets: $0) }
                     .onMove { shortcuts.move(fromOffsets: $0, toOffset: $1) }
-                    if shortcuts.count < 3 {
-                        Button {
-                            let destination = draft.destination
-                            shortcuts.append(.init(value: .init(title: String(destinationName(destination).prefix(18)),
-                                                                 destination: destination, url: nil)))
+                    if shortcuts.count < draft.shortcutLimit {
+                        Menu {
+                            shortcutOptions { shortcuts.append(.init(value: $0)) }
+                            Button { showsBookmarkPicker = true } label: {
+                                Label(AppLocalization.string("bookmarks") + "…", systemImage: "bookmark")
+                            }
                         } label: {
                             Label(text("widget_add_shortcut"), systemImage: "plus")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("customization.widget.add")
                     }
                 } header: {
-                    Text(text("layout_option_entries"))
+                    Text(text("layout_option_entries") + " · \(shortcuts.count)/\(draft.shortcutLimit)")
                 } footer: {
-                    Text(text("widget_shortcut_hint"))
+                    if draft.layout == .shortcuts {
+                        Text("2 × 2    ·    4 × 2    ·    4 × 4")
+                    } else { Text(text("widget_shortcut_hint")) }
                 }
-                Section(text("widget_feed_settings")) {
-                    Toggle(text("widget_feed_settings"), isOn: $useFeed)
-                    if useFeed {
-                        TextField("https://…", text: $feed.url)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        TextField(text("widget_feed_path"), text: $feedPath)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        TextField(text("widget_feed_fallback"), text: $feed.fallback)
-                        TextField(text("widget_feed_prefix"), text: optional($feed.prefix))
-                        TextField(text("widget_feed_suffix"), text: optional($feed.suffix))
-                        Stepper(text("widget_feed_refresh") + " \(feed.refreshMinutes ?? 1440)",
-                                value: Binding(get: { feed.refreshMinutes ?? 1440 }, set: { feed.refreshMinutes = $0 }),
-                                in: 30...1440, step: 30)
-                    }
+                if draft.layout == nil { feedSection }
+                if oversized {
+                    Label(text("too_large"), systemImage: "exclamationmark.circle")
+                        .font(.footnote).foregroundStyle(.red)
                 }
                 if let field = configuration.invalidField {
                     Section {
@@ -133,6 +164,11 @@ struct CustomizationWidgetSettingsView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                }
+            }
+            .sheet(isPresented: $showsBookmarkPicker) {
+                WidgetBookmarkPicker { item in
+                    if shortcuts.count < draft.shortcutLimit { shortcuts.append(.init(value: item)) }
                 }
             }
             .navigationTitle(text("widget_edit_settings"))
@@ -149,7 +185,7 @@ struct CustomizationWidgetSettingsView: View {
                         onSave(configuration)
                         dismiss()
                     }
-                    .disabled(configuration.invalidField != nil)
+                    .disabled(configuration.invalidField != nil || oversized)
                     .accessibilityIdentifier("customization.widget.settings-done")
                 }
             }
@@ -180,24 +216,102 @@ struct CustomizationWidgetSettingsView: View {
         .accessibilityIdentifier("customization.widget.icon-picker")
     }
 
-    private func shortcutFields(_ shortcut: Binding<Configuration.Shortcut>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField(text("layout_option_title"), text: shortcut.title)
-            destinationPicker(selection: Binding(
-                get: { shortcut.wrappedValue.destination },
-                set: { destination in
-                    shortcut.wrappedValue.destination = destination
-                    shortcut.wrappedValue.url = destination == nil ? (shortcut.wrappedValue.url ?? "") : nil
+    private var feedSection: some View {
+        Section(text("widget_feed_settings")) {
+            Toggle(text("widget_feed_settings"), isOn: $useFeed)
+            if useFeed {
+                TextField("https://…", text: $feed.url)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField(text("widget_feed_path"), text: $feedPath)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField(text("widget_feed_fallback"), text: $feed.fallback)
+                TextField(text("widget_feed_prefix"), text: optional($feed.prefix))
+                TextField(text("widget_feed_suffix"), text: optional($feed.suffix))
+                Stepper(text("widget_feed_refresh") + " \(feed.refreshMinutes ?? 1440)",
+                        value: Binding(get: { feed.refreshMinutes ?? 1440 }, set: { feed.refreshMinutes = $0 }),
+                        in: 30...1440, step: 30)
+            }
+        }
+    }
+
+    private func shortcut(for destination: Configuration.Destination) -> Configuration.Shortcut {
+        .init(title: String(destinationName(destination).prefix(18)), destination: destination)
+    }
+
+    @ViewBuilder private func shortcutOptions(select: @escaping (Configuration.Shortcut) -> Void) -> some View {
+        Menu {
+            ForEach(PlatformDataStore.shared.allPlatforms().filter(\.isVisible)) { platform in
+                let title = LanguageManager.shared.localizedString(platform.name)
+                Button(title) {
+                    select(.init(title: String(title.prefix(18)), platform: platform.shortcutID))
                 }
-            ), allowsWebsite: true)
-            if shortcut.wrappedValue.destination == nil {
-                TextField("https://…", text: optional(shortcut.url))
+            }
+        } label: { Label(text("platform"), systemImage: "magnifyingglass") }
+        Button {
+            select(.init(title: String(text("widget_website").prefix(18)), url: ""))
+        } label: { Label(text("widget_website"), systemImage: "link") }
+        Section {
+            ForEach(Configuration.Destination.allCases, id: \.self) { destination in
+                Button { select(shortcut(for: destination)) } label: {
+                    Label(destinationName(destination), systemImage: destination.symbol)
+                }
+                .accessibilityIdentifier("customization.widget.target." + destination.rawValue)
+            }
+        }
+    }
+
+    private func shortcutFields(_ item: Binding<Configuration.Shortcut>) -> some View {
+        let value = item.wrappedValue
+        let target = value.destination.map(destinationName) ?? value.platform.map { key in
+            SearchPlatform.shortcut(key, in: PlatformDataStore.shared.allPlatforms())
+                .map { LanguageManager.shared.localizedString($0.name) } ?? key
+        } ?? text("widget_website")
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Menu {
+                    Button { item.icon.wrappedValue = nil } label: {
+                        Label(text("widget_automatic_icon"), systemImage: value.defaultSymbol)
+                    }
+                    ForEach(Configuration.Destination.allCases, id: \.self) { choice in
+                        Button { item.icon.wrappedValue = choice.symbol } label: {
+                            Label(destinationName(choice), systemImage: choice.symbol)
+                        }
+                    }
+                } label: {
+                    Image(systemName: value.symbol)
+                        .frame(width: 44, height: 44)
+                        .background(Color.themePrimary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                }
+                .accessibilityLabel(text("widget_symbol"))
+                TextField(text("layout_option_title"), text: item.title)
+                    .accessibilityIdentifier("customization.widget.shortcut-title")
+                Menu {
+                    shortcutOptions { replacement in
+                        var next = replacement
+                        next.icon = value.icon
+                        if !value.title.isEmpty && value.title != String(target.prefix(18)) { next.title = value.title }
+                        if value.url != nil && next.url != nil { next.url = value.url }
+                        item.wrappedValue = next
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(target).lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+            if value.url != nil {
+                TextField("https://…", text: Binding(get: { item.wrappedValue.url ?? "" }, set: { item.url.wrappedValue = $0 }))
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
         }
-        .padding(.vertical, 4)
+        .buttonStyle(.borderless)
     }
 
     private func text(_ key: String) -> String { CustomizationText.text(key) }
@@ -253,6 +367,7 @@ struct CustomizationWidgetSettingsView: View {
     }
 
     private func destinationName(_ destination: Configuration.Destination) -> String {
+        if destination == .home { return AppLocalization.string("home_screen") }
         let action: HomeToolbarAction? = switch destination {
         case .scan: .scanner
         case .privateSearch: .privateBrowsing
@@ -297,3 +412,42 @@ struct CustomizationWidgetSettingsView: View {
         }
     }
 }
+
+private struct WidgetBookmarkPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    @FetchRequest(fetchRequest: BookmarkService.displayRequest()) private var bookmarks: FetchedResults<BookmarkRecord>
+    @State private var query = ""
+    let onSelect: (SouloCustomWidgetConfiguration.Shortcut) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List(bookmarks) { record in
+                let address = record.urlString
+                let label = record.title.isEmpty ? URL(string: address)?.host ?? address : record.title
+                let item = SouloCustomWidgetConfiguration.Shortcut(title: String(label.prefix(18)), url: address)
+                if query.isEmpty || label.localizedCaseInsensitiveContains(query) || address.localizedCaseInsensitiveContains(query) {
+                    Button {
+                        onSelect(item)
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(label).lineLimit(1)
+                            Text(address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    .disabled(item.link == nil)
+                }
+            }
+            .searchable(text: $query)
+            .navigationTitle(AppLocalization.string("bookmarks"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLocalization.string("cancel")) { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+enum CustomWidgetPreviewSize: Hashable { case small, medium, large }

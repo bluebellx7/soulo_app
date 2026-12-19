@@ -2,13 +2,13 @@ Soulo là trình duyệt tìm kiếm đa nền tảng dành cho iPhone và iPad.
 
 Chọn Soulo làm trình duyệt mặc định trong Cài đặt để mở liên kết từ các ứng dụng khác.
 
-Các tab thường và tab riêng tư được chia thành hai nhóm. Các tab vừa dùng sẽ hiện trước.
+Các tab thường và tab riêng tư được chia thành hai nhóm. Các tab vừa dùng sẽ hiện trước. Vuốt trên thanh địa chỉ phía dưới để chuyển tab.
 
 Tải xuống BT: nhập tệp .torrent hoặc liên kết magnet, chọn tệp, tạm dừng và tiếp tục. Trên iOS 26, tác vụ có thể tiếp tục chạy nền khi hệ thống cho phép; phiên bản cũ lưu tiến độ rồi tạm dừng. Phát nội dung BT được hỗ trợ khi đang tải và mở tệp MKV. Nhập liên kết ed2k/thunder. Tải xuống cần nguồn khả dụng; phát lại tùy thuộc codec.
 
 Chọn năm lối tắt tùy chọn trên trang chủ để mở tải xuống, tệp, dấu trang, lịch sử, hình nền và các trang khác. Thanh tab thư viện thu gọn khi cuộn.
 
-Tìm thông tin, đọc bài viết, phát nội dung và quản lý tải xuống trong một trình duyệt.
+Lưu đoạn video thành ảnh GIF dài từ 1 đến 15 giây hoặc Live Photo. Vuốt xuống để đóng bản xem trước GIF hoặc Live Photo. Trích xuất âm thanh từ video trên thiết bị thành tệp MP3.
 
 Duyệt nhiều tab với tìm kiếm bằng giọng nói, lịch sử và nhóm nền tảng. Chuyển nền tảng ngay trên trang chủ và tiếp tục dịch sau khi mở liên kết. Phát hiện video, âm thanh và hình ảnh phổ biến trên trang web, lưu tệp được hỗ trợ và theo dõi tiến trình tải xuống. Có cả chế độ máy tính hoặc di động, kéo để làm mới, chia sẻ và mở liên kết từ ứng dụng khác.
 

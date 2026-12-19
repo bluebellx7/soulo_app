@@ -1,1 +1,1 @@
-zasebnost,zavihki,prenos videa,blokiranje oglasov,uporabniške skripte,razširitve,torrent,magnet,MKV
+zasebnost,zavihki,prenos videa,blokiranje oglasov,skripte,razširitve,torrent,magnet,MKV,GIF,MP3

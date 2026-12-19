@@ -20,11 +20,27 @@ struct BookmarksView: View {
 }
 
 struct BookmarksContentView: View {
-    private static let pageSize = 100
-
     private struct FolderRemoval {
         let objectID: NSManagedObjectID
         let hasContents: Bool
+    }
+
+    private struct FolderRow: Identifiable {
+        let id: UUID
+        let objectID: NSManagedObjectID
+        let title: String
+
+        func record(in context: NSManagedObjectContext) -> BookmarkFolderRecord? {
+            guard let folder = try? context.existingObject(with: objectID) as? BookmarkFolderRecord,
+                  !folder.isDeleted, folder.managedObjectContext === context, folder.id == id else { return nil }
+            return folder
+        }
+    }
+
+    private struct FolderCount {
+        var links = 0
+        var folders = 0
+        var total: Int { links + folders }
     }
 
     @Environment(\.libraryPageIsActive) private var libraryPageIsActive
@@ -54,16 +70,21 @@ struct BookmarksContentView: View {
     @State private var selecting = false
     @State private var selectedIDs = Set<UUID>()
     @State private var confirmDeletion = false
-    @State private var entryLimit = Self.pageSize
+    @State private var entryLimit = LibraryListPagination.initialLimit
     @EnvironmentObject private var tabManager: TabManager
 
     private var parentID: UUID? { path.last }
-    private var visibleFolders: [BookmarkFolderRecord] {
+    private var visibleFolders: [FolderRow] {
         guard !showOnlyFavorites else { return [] }
-        return folders.filter { search.isEmpty ? $0.parentID == parentID : $0.title.localizedCaseInsensitiveContains(search) }
+        return folders.compactMap { folder in
+            guard !folder.isDeleted, folder.managedObjectContext != nil,
+                  search.isEmpty ? folder.parentID == parentID : folder.title.localizedCaseInsensitiveContains(search) else { return nil }
+            return FolderRow(id: folder.id, objectID: folder.objectID, title: folder.title)
+        }
     }
     private func matchesCurrentFilter(_ item: BookmarkRecord) -> Bool {
-        guard !showOnlyFavorites || item.isFavorite else { return false }
+        guard !item.isDeleted, item.managedObjectContext != nil,
+              !showOnlyFavorites || item.isFavorite else { return false }
         if search.isEmpty { return showOnlyFavorites || item.folderID == parentID }
         return item.title.localizedCaseInsensitiveContains(search) || item.urlString.localizedCaseInsensitiveContains(search)
     }
@@ -138,17 +159,17 @@ struct BookmarksContentView: View {
         .onCompatibleChange(of: folders.map(\.id)) { _, ids in
             while let last = path.last, !ids.contains(last) { path.removeLast() }
         }
-        .onCompatibleChange(of: path) { _, _ in entryLimit = Self.pageSize }
-        .onCompatibleChange(of: search) { _, _ in entryLimit = Self.pageSize }
-        .onCompatibleChange(of: showOnlyFavorites) { _, _ in entryLimit = Self.pageSize }
+        .onCompatibleChange(of: path) { _, _ in entryLimit = LibraryListPagination.initialLimit }
+        .onCompatibleChange(of: search) { _, _ in entryLimit = LibraryListPagination.initialLimit }
+        .onCompatibleChange(of: showOnlyFavorites) { _, _ in entryLimit = LibraryListPagination.initialLimit }
     }
 
     private var bookmarksList: some View {
         let limit = entryLimit
         let shownFolders = visibleFolders
-        let page = Array(bookmarks.lazy.filter(matchesCurrentFilter).prefix(limit + 1))
-        let shownBookmarks = page.prefix(limit)
-        let loadMoreAfter = page.count > limit ? shownBookmarks.last?.id : nil
+        let page = BookmarkService.displayPage(in: bookmarks, limit: limit, matching: matchesCurrentFilter)
+        let shownBookmarks = page.entries
+        let prefetchIDs = LibraryListPagination.prefetchIDs(shownBookmarks, hasMore: page.hasMore, id: \.id)
         let counts = folderItemCounts(for: shownFolders)
         return List {
             Section {
@@ -177,7 +198,7 @@ struct BookmarksContentView: View {
             }
             if !showOnlyFavorites, let id = parentID, let folder = folders.first(where: { $0.id == id }) {
                 Section {
-                    Button { path.removeLast(); search = "" } label: {
+                    Button(action: goToParent) {
                         Label(folder.title, systemImage: "chevron.left")
                             .font(.subheadline.weight(.semibold)).lineLimit(1)
                     }
@@ -209,11 +230,13 @@ struct BookmarksContentView: View {
                 }
             } else {
                 Section {
-                    ForEach(shownFolders) { folder in folderRow(folder, count: counts[folder.id, default: 0]) }
+                    ForEach(shownFolders) { folder in folderRow(folder, count: counts[folder.id, default: FolderCount()]) }
                     ForEach(shownBookmarks) { item in
                         bookmarkRow(item)
                             .onAppear {
-                                if item.id == loadMoreAfter, entryLimit == limit { entryLimit += Self.pageSize }
+                                if prefetchIDs.contains(item.id), entryLimit == limit {
+                                    entryLimit += LibraryListPagination.increment
+                                }
                             }
                     }
                         .onMove { indices, destination in
@@ -230,17 +253,27 @@ struct BookmarksContentView: View {
             }.listRowBackground(Color.clear)
         }
         .libraryListLayout(embedded: embeddedInLibrary)
-
+        .background {
+            if libraryPageIsActive, parentID != nil, !showOnlyFavorites, !selecting, !busy {
+                LibraryFolderBackSwipe(onBack: goToParent)
+            }
+        }
     }
 
-    private func folderItemCounts(for shownFolders: [BookmarkFolderRecord]) -> [UUID: Int] {
+    private func goToParent() {
+        guard !path.isEmpty else { return }
+        path.removeLast()
+        search = ""
+    }
+
+    private func folderItemCounts(for shownFolders: [FolderRow]) -> [UUID: FolderCount] {
         guard !shownFolders.isEmpty else { return [:] }
-        var counts: [UUID: Int] = [:]
+        var counts: [UUID: FolderCount] = [:]
         for item in bookmarks {
-            if let id = item.folderID { counts[id, default: 0] += 1 }
+            if let id = item.folderID { counts[id, default: FolderCount()].links += 1 }
         }
         for folder in folders {
-            if let id = folder.parentID { counts[id, default: 0] += 1 }
+            if let id = folder.parentID { counts[id, default: FolderCount()].folders += 1 }
         }
         return counts
     }
@@ -248,6 +281,10 @@ struct BookmarksContentView: View {
     private var managedList: some View {
         bookmarksList
         .disabled(busy)
+        // Observe the picker state here as well as in the sheet binding.
+        // Changing only folderID can leave the fetched order unchanged, so
+        // recompute the visible rows and counts when the picker closes.
+        .allowsHitTesting(moving == nil)
         .overlay {
             if busy {
                 ProgressView(ToolText.text("favorites_processing"))
@@ -296,7 +333,8 @@ struct BookmarksContentView: View {
             Button(LanguageManager.shared.localizedString("delete"), role: .destructive) {
                 do {
                     try modelContext.save()
-                    for item in bookmarks where selectedIDs.contains(item.id) { modelContext.delete(item) }
+                    let selected = bookmarks.filter { !$0.isDeleted && $0.managedObjectContext != nil && selectedIDs.contains($0.id) }
+                    for item in selected { modelContext.delete(item) }
                     try modelContext.save(); selectedIDs.removeAll()
                 } catch { modelContext.rollback(); notice = error.localizedDescription }
             }
@@ -305,24 +343,35 @@ struct BookmarksContentView: View {
 
     }
 
-    private func folderRow(_ folder: BookmarkFolderRecord, count: Int) -> some View {
-        let removal = FolderRemoval(objectID: folder.objectID, hasContents: count > 0)
+    private func folderRow(_ folder: FolderRow, count: FolderCount) -> some View {
+        let removal = FolderRemoval(objectID: folder.objectID, hasContents: count.total > 0)
+        func rename() {
+            guard let record = folder.record(in: modelContext) else { return }
+            editingFolder = record
+            folderName = record.title
+            folderPrompt = true
+        }
         return Button { path.append(folder.id); search = "" } label: {
             HStack(spacing: 12) {
                 Image(systemName: "folder.fill").font(.title2).foregroundStyle(Color.themePrimary).frame(width: 28)
                 Text(folder.title).font(.system(size: 15, weight: .medium)).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
-                Text("\(count)")
+                Text("\(count.total)")
                     .font(.caption).foregroundStyle(.secondary)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }.padding(.vertical, 6).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button { editingFolder = folder; folderName = folder.title; folderPrompt = true } label: {
+            Button { openFolder(folder.id) } label: {
+                Label(ToolText.text("favorites_open_all"), systemImage: "square.on.square")
+            }
+            .disabled(count.links == 0)
+            .accessibilityIdentifier("favorites.open-all")
+            Button(action: rename) {
                 Label(ToolText.text("favorites_rename"), systemImage: "pencil")
             }
-            Button { moving = .folder(folder) } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+            Button { if let record = folder.record(in: modelContext) { moving = .folder(record) } } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
             Button(role: .destructive) { removingFolder = removal } label: {
                 Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
             }
@@ -331,7 +380,7 @@ struct BookmarksContentView: View {
             Button(role: .destructive) { removingFolder = removal } label: {
                 Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
             }.tint(.red)
-            Button { editingFolder = folder; folderName = folder.title; folderPrompt = true } label: {
+            Button(action: rename) {
                 Label(ToolText.text("favorites_rename"), systemImage: "pencil")
             }.tint(.gray)
         }
@@ -345,8 +394,15 @@ struct BookmarksContentView: View {
         catch { notice = error.localizedDescription }
     }
 
-    private func bookmarkRow(_ item: BookmarkRecord) -> some View {
-        Button {
+    private func bookmarkRow(_ item: BookmarkListEntry) -> some View {
+        func remove() {
+            guard let record = item.record(in: modelContext) else { return }
+            BookmarkService.delete(record, context: modelContext)
+        }
+        func move() {
+            if let record = item.record(in: modelContext) { moving = .bookmark(record) }
+        }
+        return Button {
             if selecting {
                 if !selectedIDs.insert(item.id).inserted { selectedIDs.remove(item.id) }
                 return
@@ -386,26 +442,38 @@ struct BookmarksContentView: View {
                 onOpenPrivate: { openBookmark(item.urlString, target: .privateTab) }
             )
             Divider()
-            Button { toggleFavorite(item) } label: {
+            Button { if let record = item.record(in: modelContext) { toggleFavorite(record) } } label: {
                 Label(FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), systemImage: item.isFavorite ? "heart.slash" : "heart")
             }
-            Button { moving = .bookmark(item) } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
-            Button { editingBookmark = item } label: {
+            Button(action: move) { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+            Button { editingBookmark = item.record(in: modelContext) } label: {
                 Label(AppLocalization.string("edit"), systemImage: "pencil")
             }
             ShareLink(item: item.urlString) { Label(ToolText.text("share"), systemImage: "square.and.arrow.up") }
-            Button(role: .destructive) { BookmarkService.delete(item, context: modelContext) } label: {
+            Button(role: .destructive, action: remove) {
                 Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
             }
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { BookmarkService.delete(item, context: modelContext) } label: {
+            Button(role: .destructive, action: remove) {
                 Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
             }.tint(.red)
-            Button { moving = .bookmark(item) } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+            Button(action: move) { Label(ToolText.text("favorites_move"), systemImage: "folder") }
                 .tint(.gray)
         }
         .background(LibrarySwipeActionsRegion())
+    }
+
+    private func openFolder(_ id: UUID) {
+        let links = bookmarks.compactMap { item -> (title: String, url: URL)? in
+            guard item.folderID == id, let url = BrowserNavigationResolver.webURL(for: item.urlString) else { return nil }
+            return (item.title, url)
+        }
+        guard !links.isEmpty else { return }
+        if let onClose { onClose() } else { dismiss() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [searchVM, tabManager] in
+            searchVM.openBookmarkFolder(links, tabManager: tabManager)
+        }
     }
 
     private func openBookmark(_ url: String, target: BookmarkOpenTarget) {

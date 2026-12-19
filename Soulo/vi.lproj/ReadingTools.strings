@@ -89,6 +89,8 @@
 "expand_player" = "Mở rộng trình phát";
 "media_mini_enlarge" = "Phóng to cửa sổ video";
 "media_mini_shrink" = "Thu nhỏ cửa sổ video";
+"video_play_in_window" = "Phát trong cửa sổ nhỏ";
+"video_mini_label" = "Mini";
 "play" = "Chơi";
 "pause" = "Tạm dừng";
 "close" = "Đóng";
@@ -236,6 +238,7 @@
 "favorites_import" = "Nhập khẩu";
 "favorites_export" = "Xuất khẩu";
 "favorites_manage" = "Quản lý dấu trang";
+"favorites_open_all" = "Mở tất cả";
 "favorites_rename" = "Đổi tên";
 "favorites_move" = "Di chuyển đến thư mục";
 "favorites_folder_name" = "Tên thư mục";
@@ -299,6 +302,7 @@
 "import_photos" = "Nhập ảnh";
 "open_as_text" = "Mở dưới dạng văn bản";
 "media_snapshot" = "Khung chụp";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Video phản chiếu";
 "chinese_display" = "văn bản Trung Quốc";
 "original_text" = "Bản gốc";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Thử phản hồi";
 
+"media_check_source" = "Đang kiểm tra nguồn video";
+"media_stage_timeout" = "Hết thời gian chờ sau %@";
 "media_start_timeout" = "Chưa bắt đầu phát. Hãy kiểm tra mạng.";
 "media_load_complete" = "Đã tải xong";
 "media_playback_stalled" = "Phát video bị gián đoạn.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Bài tiếp theo";
 "video_skip_hls_ads" = "Lọc quảng cáo xen giữa M3U8";
 "video_skip_hls_ads_desc" = "Bỏ qua các đoạn quảng cáo được nhận diện trong trình phát Soulo.";
+
+"media_ai_captions" = "Phụ đề AI";
+"media_caption_start" = "Tạo phụ đề";
+"media_caption_unavailable" = "Không thể nhận dạng giọng nói trên thiết bị.";
+"media_caption_hint" = "Nhận dạng giọng nói và dịch ngay trên thiết bị. Lần đầu dùng có thể cần tải gói ngôn ngữ.";
+"media_caption_translation_failed" = "Không dịch được. Đang hiển thị phụ đề gốc.";
+"media_caption_no_audio" = "Cần đọc được bản âm thanh để tạo phụ đề.";
+"media_caption_pack" = "Mô hình giọng nói";
+"media_caption_download" = "Tải xuống và tạo phụ đề";
+"media_caption_recognizing" = "Đang nhận dạng giọng nói…";
+"media_caption_prepare_translation" = "Đang chuẩn bị dịch…";
+"media_caption_eta" = "Còn khoảng %@";
+"media_caption_first_eta" = "Phụ đề đầu tiên sau khoảng %@";
+"media_caption_elapsed" = "Đã chờ %@";
+"media_caption_next" = "Phụ đề tiếp theo lúc %@";
+
+// M3U playlists
+"playlist_export" = "Xuất M3U";
+"playlist_links_only" = "Chỉ liên kết";
+"playlist_with_titles" = "M3U đầy đủ kèm tiêu đề";
+"playlist_notice" = "Liên kết có thể hết hạn, bị hạn chế hoặc chứa mã truy cập. Không chia sẻ công khai.";
+"playlist_resolve" = "Trang của từng tập sẽ được tải lần lượt để tìm liên kết video.";
+"playlist_skipped" = "Đã bỏ qua %d mục không có liên kết phát độc lập.";

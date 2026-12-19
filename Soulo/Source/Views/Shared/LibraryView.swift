@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CoreData
 
 enum LibrarySection: String, CaseIterable, Identifiable {
     case bookmarks
@@ -92,7 +93,7 @@ struct LibraryView: View {
     var body: some View {
         libraryPager
             .overlay(alignment: .bottom) {
-                LibrarySectionSwitcher(selectedSection: $selectedSection, progress: pageProgress, sections: sections) {
+                TrackingLibrarySwitcher(selectedSection: $selectedSection, progress: $pageProgress, sections: sections) {
                     showsSectionOrder = true
                 }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sectionSwitcherHeight = $0 }
@@ -352,7 +353,7 @@ struct LibraryPager<Content: View>: View {
                     }
                     .scrollTargetLayout()
                     .background(LibraryPagingGesturePriority(gestures: gestures,
-                        direction: layoutDirection, progress: $progress, legacySelection: scrollSelectionFallback, sections: sections))
+                        direction: layoutDirection, progress: trackedProgress, legacySelection: scrollSelectionFallback, sections: sections))
                 }
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(.paging)
@@ -365,21 +366,27 @@ struct LibraryPager<Content: View>: View {
                 .onAppear { loadedSections.insert(selectedSection); proxy.scrollTo(selectedSection, anchor: .center) }
                 .onCompatibleChange(of: sections) { _, _ in proxy.scrollTo(selectedSection, anchor: .center) }
                 .onCompatibleChange(of: selectedSection) { _, section in loadedSections.insert(section) }
-                .onCompatibleChange(of: progress) { _, value in
-                    // Materialize only pages reached by a swipe, then retain
-                    // their state. Navigation destinations stay in a regular
-                    // container rather than an unsupported lazy ancestor.
-                    guard value.isFinite else { return }
-                    for index in [Int(floor(value)), Int(ceil(value))] where sections.indices.contains(index) {
-                        loadedSections.insert(sections[index])
-                    }
-                }
                 .onCompatibleChange(of: viewport.size.width) { _, width in
                     guard width > 0 else { return }
                     proxy.scrollTo(selectedSection, anchor: .center)
                 }
             }
         }
+    }
+
+    // Only the indicator needs fractional offsets. Invalidate the page stack
+    // when a previously unseen neighbor actually comes into view.
+    private var trackedProgress: Binding<CGFloat> {
+        let offset = $progress
+        let loaded = $loadedSections
+        return Binding(get: { offset.wrappedValue }, set: { [sections] value in
+            guard value.isFinite else { return }
+            offset.wrappedValue = value
+            for index in [Int(floor(value)), Int(ceil(value))] where sections.indices.contains(index) {
+                let section = sections[index]
+                if !loaded.wrappedValue.contains(section) { loaded.wrappedValue.insert(section) }
+            }
+        })
     }
 
     private func pageContent(_ section: LibrarySection) -> some View {
@@ -395,6 +402,18 @@ struct LibraryPager<Content: View>: View {
         if #available(iOS 18.0, *) { return nil }
         // On iOS 17 the observed page can settle without updating scrollPosition.
         return $selectedSection
+    }
+}
+
+private struct TrackingLibrarySwitcher: View {
+    @Binding var selectedSection: LibrarySection
+    @Binding var progress: CGFloat
+    let sections: [LibrarySection]
+    let onReorder: () -> Void
+
+    var body: some View {
+        LibrarySectionSwitcher(selectedSection: $selectedSection, progress: progress,
+                               sections: sections, onReorder: onReorder)
     }
 }
 
@@ -440,7 +459,6 @@ struct LibrarySectionSwitcher: View {
         }
         .padding(.horizontal, LibraryPageLayout.horizontalMargin)
         .padding(.top, 4)
-        .padding(.bottom, 6)
     }
 
     private var sectionButtons: some View {
@@ -463,7 +481,14 @@ struct LibrarySectionSwitcher: View {
                         LibrarySectionControl(section: section, title: title, selected: selected, onSelect: {
                             guard !selected else { return }
                             HapticsManager.selection()
-                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { selectedSection = section }
+                            // Animating a long scroll would also visit and load every intervening page.
+                            let adjacent = sections.firstIndex(of: selectedSection).map { abs($0 - Int(index)) == 1 } ?? false
+                            var transaction = Transaction(animation: .easeInOut(duration: 0.25))
+                            if reduceMotion || !adjacent {
+                                transaction.animation = nil
+                                transaction.disablesAnimations = true
+                            }
+                            withTransaction(transaction) { selectedSection = section }
                         }, onReorder: onReorder)
                     }
                     .anchorPreference(key: LibraryTabFramesKey.self, value: .bounds) { [section: $0] }
@@ -548,6 +573,18 @@ private struct LibrarySectionControl: UIViewRepresentable {
     }
 }
 
+enum LibraryListPagination {
+    // A first screen plus scroll room fits in one 64-record fetch batch.
+    // Grow by larger pages once the user actually scrolls through the list.
+    static let initialLimit = 40
+    static let increment = 100
+
+    static func prefetchIDs<Row>(_ rows: [Row], hasMore: Bool, id: KeyPath<Row, UUID>) -> Set<UUID> {
+        guard hasMore else { return [] }
+        return Set(rows.suffix(8).map { $0[keyPath: id] })
+    }
+}
+
 enum LibraryPageLayout {
     static let horizontalMargin: CGFloat = 16
     static let searchRowInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
@@ -617,8 +654,33 @@ private extension EnvironmentValues {
     }
 }
 
-/// Only a row's trailing swipe takes priority over paging. Other horizontal
-/// drags belong to the pager; the navigation controller keeps its edge swipe.
+/// The visible folder registers a back action without retaining an offscreen page.
+struct LibraryFolderBackSwipe: UIViewRepresentable {
+    @Environment(\.libraryPagingGestures) private var gestures
+    let onBack: () -> Void
+
+    final class Host: UIView {
+        var onBack: (() -> Void)?
+    }
+
+    func makeUIView(context: Context) -> Host {
+        let view = Host()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: Host, context: Context) {
+        view.onBack = onBack
+        gestures?.folder = view
+    }
+
+    static func dismantleUIView(_ view: Host, coordinator: ()) {
+        view.onBack = nil
+    }
+}
+
+/// Rows and folder navigation take priority over paging. The navigation
+/// controller keeps its edge swipe.
 @MainActor
 private final class LibraryPagingGestures: NSObject, ObservableObject, UIGestureRecognizerDelegate {
     private final class Region {
@@ -627,6 +689,10 @@ private final class LibraryPagingGestures: NSObject, ObservableObject, UIGesture
     }
     private weak var scroll: UIScrollView?
     private weak var back: UIGestureRecognizer?
+    private weak var contentBack: UIGestureRecognizer?
+    weak var folder: LibraryFolderBackSwipe.Host?
+    private var touchedRow = false
+    private var returningToParent = false
     private var rows: [ObjectIdentifier: Region] = [:]
     private let protectedPans = NSHashTable<UIGestureRecognizer>.weakObjects()
     private let backProtectedPans = NSHashTable<UIGestureRecognizer>.weakObjects()
@@ -657,7 +723,9 @@ private final class LibraryPagingGestures: NSObject, ObservableObject, UIGesture
         return gesture
     }()
 
-    func connect(_ scroll: UIScrollView, back: UIGestureRecognizer?) {
+    func connect(_ scroll: UIScrollView, navigation: UINavigationController?) {
+        let back = navigation?.interactivePopGestureRecognizer
+        if #available(iOS 26.0, *) { contentBack = navigation?.interactiveContentPopGestureRecognizer }
         if #unavailable(iOS 17.0) { scroll.isPagingEnabled = true }
         if self.scroll !== scroll {
             self.scroll?.removeGestureRecognizer(rowSwipe)
@@ -683,7 +751,6 @@ private final class LibraryPagingGestures: NSObject, ObservableObject, UIGesture
         }
         if let back, self.back !== back {
             scroll.panGestureRecognizer.require(toFail: back)
-            rowSwipe.require(toFail: back)
             leadingSwipe.require(toFail: back)
             self.back = back
             backProtectedPans.removeAllObjects()
@@ -744,11 +811,17 @@ private final class LibraryPagingGestures: NSObject, ObservableObject, UIGesture
         rows = rows.filter { $0.value.view != nil }
         let point = touch.location(in: scroll)
         let distanceFromLeadingEdge = direction == .rightToLeft ? scroll.bounds.maxX - point.x : point.x - scroll.bounds.minX
-        if back?.isEnabled == true, distanceFromLeadingEdge < 28 { return false }
-        return rows.values.contains { region in
+        if folder?.onBack == nil, back?.isEnabled == true, distanceFromLeadingEdge < 28 { return false }
+        let hitsRow = rows.values.contains { region in
             guard let view = region.view, view.window === scroll.window else { return false }
             return view.convert(view.bounds, to: scroll).contains(point)
         }
+        if gestureRecognizer === rowSwipe {
+            touchedRow = hitsRow
+            returningToParent = false
+            return hitsRow || folder?.onBack != nil
+        }
+        return hitsRow
     }
 
     private func hasExpandedSwipeActions() -> Bool {
@@ -774,17 +847,40 @@ private final class LibraryPagingGestures: NSObject, ObservableObject, UIGesture
         // UIKit owns closing an open action row. Reserve this first leading
         // swipe for it, then let a subsequent swipe page the library normally.
         let restoringRow = !trailing && hasExpandedSwipeActions()
-        return gestureRecognizer === rowSwipe ? (trailing || restoringRow) : (!trailing && !restoringRow)
+        if gestureRecognizer === rowSwipe {
+            returningToParent = !trailing && !restoringRow && folder?.onBack != nil
+            // A row button must not also receive the touch-up that pops a folder.
+            pan.cancelsTouchesInView = returningToParent
+            return returningToParent || restoringRow || (touchedRow && trailing)
+        }
+        return !trailing && !restoringRow && folder?.onBack == nil
+    }
+
+    // Only the active folder owns the back gesture. Do not disable either
+    // navigation recognizer for the rest of the stack.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === rowSwipe && folder?.onBack != nil && (other === back || other === contentBack)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === rowSwipe && folder?.onBack == nil && other === back
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === leadingSwipe { return other === scroll?.panGestureRecognizer }
-        return other !== scroll?.panGestureRecognizer && other !== back && other !== leadingSwipe
+        if gestureRecognizer === rowSwipe, returningToParent { return false }
+        return other !== scroll?.panGestureRecognizer && other !== back && other !== contentBack && other !== leadingSwipe
     }
 
     @objc private func handleRowSwipe(_ gesture: UIPanGestureRecognizer) {
-        // The row's existing SwiftUI swipe actions perform the operation.
+        guard gesture === rowSwipe, returningToParent, gesture.state == .ended else { return }
+        let delta = gesture.translation(in: scroll)
+        let distance = direction == .rightToLeft ? -delta.x : delta.x
+        guard distance >= 52, distance > abs(delta.y) * 1.2 else { return }
+        folder?.onBack?()
     }
 }
 
@@ -878,15 +974,14 @@ private struct LibraryPagingGesturePriority: UIViewRepresentable {
             }
             guard let scroll = target else { return }
             var responder: UIResponder? = self
-            var back: UIGestureRecognizer?
+            var navigation: UINavigationController?
             while let current = responder {
-                if let controller = current as? UIViewController,
-                   let candidate = controller.navigationController?.interactivePopGestureRecognizer {
-                    back = candidate; break
+                if let controller = current as? UIViewController, let candidate = controller.navigationController {
+                    navigation = candidate; break
                 }
                 responder = current.next
             }
-            gestures.connect(scroll, back: back)
+            gestures.connect(scroll, navigation: navigation)
         }
 
         private func pagingScroll(in view: UIView) -> UIScrollView? {

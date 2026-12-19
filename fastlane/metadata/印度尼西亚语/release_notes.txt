@@ -1,2 +1,4 @@
-Edit nama dan alamat web markah tersimpan tanpa perlu membuatnya lagi.
-Tajuk halaman lebih stabil saat digulir. Pengambilan tangkapan layar bagian halaman yang terlihat kini lebih andal.
+• Beralih ke mode audio untuk terus mendengarkan video di latar belakang.
+• Ekstrak audio dari video di perangkat sebagai file MP3.
+• Geser bilah pemutaran untuk melihat pratinjau adegan pada video yang didukung.
+• Kami menyempurnakan peralihan tab, pemulihan posisi gulir saat kembali ke halaman, dan kompatibilitas ekstensi.

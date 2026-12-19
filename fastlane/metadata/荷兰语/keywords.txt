@@ -1,1 +1,1 @@
-privacy,tabbladen,video downloaden,adblocker,userscripts,extensies,vertalen,torrent,magnet,MKV
+privacy,tabbladen,video downloaden,adblocker,userscripts,extensies,vertalen,torrent,magnet,MKV,GIF

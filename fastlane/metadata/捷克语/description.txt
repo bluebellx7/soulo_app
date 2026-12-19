@@ -2,13 +2,13 @@ Soulo je prohlížeč pro iPhone a iPad s hledáním na více platformách. Zade
 
 V Nastavení vyberte Soulo jako výchozí prohlížeč pro otevírání odkazů z jiných aplikací.
 
-Běžné a anonymní panely jsou v samostatných skupinách. Naposledy použité panely se zobrazují jako první.
+Běžné a anonymní panely jsou v samostatných skupinách. Naposledy použité panely se zobrazují jako první. Mezi panely přepnete přejetím po dolním adresním řádku.
 
 Stahování BT: importujte soubory .torrent nebo odkazy magnet, vyberte soubory, pozastavte a pokračujte. V iOS 26 může stahování běžet na pozadí, pokud to systém dovolí; starší verze uloží průběh a pozastaví jej. Přehrávejte podporovaná BT média během stahování a otevírejte soubory MKV. Importujte odkazy ed2k/thunder. Stahování vyžaduje dostupné zdroje; přehrávání závisí na kodecích.
 
 Nastavte pět volitelných zkratek na úvodní stránce pro stahování, soubory, záložky, historii, tapety a další stránky. Lišta karet knihovny se při posouvání zmenší.
 
-Hledejte informace, čtěte články, přehrávejte média a spravujte stahování v jednom prohlížeči.
+Uložte si část videa jako GIF o délce 1 až 15 sekund nebo jako Live Photo. Přejetím dolů zavřete náhled GIFu nebo snímku Live Photo. Uložte zvuk z videí v zařízení jako soubory MP3.
 
 Mějte stránky na více kartách a používejte hlasové hledání, historii a skupiny platforem. Přepínejte platformy na úvodní obrazovce a pokračujte v překladu po otevření odkazu. Na stránkách najdete běžné video, zvuk a obrázky, podporované soubory uložíte a stahování můžete sledovat. Nechybí režim počítače a mobilu, obnovení tažením, sdílení ani odkazy z jiných aplikací.
 

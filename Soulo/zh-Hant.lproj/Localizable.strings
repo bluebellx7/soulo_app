@@ -179,7 +179,7 @@
 "enter_fullscreen" = "全螢幕";
 "exit_fullscreen" = "退出全螢幕";
 "exit_fullscreen_short" = "退出全螢幕";
-"fullscreen_exit_hint" = "輕點展開，向上滑動退出";
+"fullscreen_exit_hint" = "點一下開啟選單，向上滑退出全螢幕";
 "restore_browser_toolbar" = "顯示工具列";
 "floating_more_detach" = "退出吸附";
 "floating_more_snap" = "吸附到螢幕邊緣";
@@ -932,6 +932,14 @@
 "context_screen_text" = "螢幕文字";
 "context_open_background" = "在背景開啟";
 "context_show_previews" = "長按預覽";
+"context_show_previews_desc" = "長按連結或圖片，可在選單上方預覽。";
 "download_settings_title" = "下載設定";
 "download_mode_standard" = "標準";
 "download_mode_urlsession_hint" = "URLSession 可在背景下載相容的 HLS 影片，系統可能延後開始。部分網站需開啟 Soulo 才能繼續。影片儲存為 HLS。";
+"privacy_blur" = "背景模糊遮罩";
+"privacy_blur_hint" = "切換 App 時模糊網頁內容。";
+"privacy_diagnostics" = "分享診斷報告";
+"privacy_diagnostics_hint" = "自動傳送擴充功能錯誤與當機報告給 DKluge 以排查問題。包含版本、擴充功能識別碼及錯誤碼，不含網址、密碼和指令碼內容。";
+"context_background_opened" = "已在背景開啟";
+"audio_extract" = "擷取音訊";
+"video_audio_mode" = "音訊模式";

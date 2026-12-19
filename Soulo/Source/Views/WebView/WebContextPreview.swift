@@ -142,6 +142,8 @@ struct WebContextMenuAction {
     let title: String
     let symbol: String
     var caption: String? = nil
+    var compactCaption: String? = nil
+    var identifier: String? = nil
     let perform: () -> Void
 }
 
@@ -187,6 +189,7 @@ struct WebContextMenuPanel: View {
     var onPull: ((CGFloat, Bool) -> Void)? = nil
     let perform: (WebContextMenuAction) -> Void
     @Environment(\.layoutDirection) private var layoutDirection
+    private static let captionSize: CGFloat = 10
 
     var preferredHeight: CGFloat {
         sections.reduce(16) { $0 + $1.height } + CGFloat(max(0, sections.count - 1) * 13)
@@ -194,7 +197,17 @@ struct WebContextMenuPanel: View {
 
     var preferredWidth: CGFloat {
         let maximumWidth: CGFloat = 306
-        guard !sections.contains(where: { $0.layout == .labeledIcons }) else { return maximumWidth }
+        let iconSections = sections.filter { $0.layout == .labeledIcons }
+        if !iconSections.isEmpty {
+            let font = UIFont.systemFont(ofSize: Self.captionSize)
+            return iconSections.reduce(maximumWidth) { width, section in
+                let widest = section.actions.map {
+                    (($0.caption ?? $0.title) as NSString).size(withAttributes: [.font: font]).width
+                }.max() ?? 0
+                let column = min(52, max(47, ceil(widest) + 4))
+                return max(width, CGFloat(max(6, section.actions.count)) * column + 24)
+            }
+        }
         let font = UIFont.preferredFont(forTextStyle: .body)
         let titleWidth = sections.flatMap(\.actions).map {
             ($0.title as NSString).size(withAttributes: [.font: font]).width
@@ -245,7 +258,7 @@ struct WebContextMenuPanel: View {
                 }
             } else {
                 GeometryReader { geometry in
-                    let columnWidth = geometry.size.width / 6
+                    let columnWidth = geometry.size.width / CGFloat(max(6, section.actions.count))
                     let centerInset = (columnWidth - min(44, columnWidth)) / 2
                     HStack(spacing: 0) {
                         ForEach(section.actions.indices, id: \.self) { index in
@@ -255,9 +268,12 @@ struct WebContextMenuPanel: View {
                                     Image(systemName: action.symbol)
                                         .font(.system(size: 17, weight: .medium))
                                         .frame(height: 20)
-                                    Text(action.caption ?? action.title)
-                                        .font(.system(size: 10))
-                                        .lineLimit(1)
+                                    ViewThatFits(in: .horizontal) {
+                                        Text(action.caption ?? action.title)
+                                        if let compact = action.compactCaption { Text(compact) }
+                                    }
+                                    .font(.system(size: Self.captionSize))
+                                    .lineLimit(1)
                                 }
                                 .frame(width: columnWidth, height: 52)
                                 .offset(x: layoutDirection == .rightToLeft ? centerInset : -centerInset)
@@ -266,6 +282,7 @@ struct WebContextMenuPanel: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(action.title)
+                            .accessibilityIdentifier(action.identifier ?? action.title)
                         }
                     }
                 }

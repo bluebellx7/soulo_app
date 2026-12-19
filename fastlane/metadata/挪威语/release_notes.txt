@@ -1,2 +1,4 @@
-Endre navnet og nettadressen til et lagret bokmerke uten å opprette det på nytt.
-Toppteksten på nettsider holder seg bedre på plass når du ruller. Skjermbilder av den synlige delen av siden er mer pålitelige.
+• Bytt til lydmodus for å fortsette å lytte til en video i bakgrunnen.
+• Lagre lyden fra lokale videoer som MP3-filer.
+• Dra i avspillingsmarkøren for å se miniatyrbilder i videoer som støtter det.
+• Vi har forbedret fanebytte, gjenoppretting av rulleposisjonen når du går tilbake, og kompatibiliteten med utvidelser.

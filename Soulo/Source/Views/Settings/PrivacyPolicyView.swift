@@ -6,7 +6,7 @@ struct PrivacyPolicyView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Group {
                     sectionTitle("Privacy Policy")
-                    Text("Last updated: September 2026")
+                    Text("Last updated December 2026")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
@@ -42,7 +42,9 @@ struct PrivacyPolicyView: View {
                     sectionTitle("10. Children's Privacy")
                     Text("Soulo does not knowingly collect any information from children under 13. The app does not require registration or personal information.")
 
-                    sectionTitle("11. Contact")
+                    sectionTitle("11. Optional diagnostics")
+                    Text("Share diagnostics is on by default. When enabled, Soulo sends extension installation and runtime error codes and system-provided crash diagnostics to api2.dkluge.com. Reports include app and OS versions, extension identifiers or a hash of the package name, package version, and app binary identifiers and code offsets where available. They exclude page URLs, credentials and script contents. DKluge uses these reports for troubleshooting and retains reports for up to 30 days. Turn off sharing in Privacy to stop sending and discard pending reports.")
+                    sectionTitle("12. Contact")
                     Text("If you have questions about this privacy policy, please contact us at contact@dkluge.com")
                 }
             }

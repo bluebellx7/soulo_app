@@ -934,6 +934,14 @@
 "context_screen_text" = "Texto do ecrã";
 "context_open_background" = "Abrir em segundo plano";
 "context_show_previews" = "Pré-visualizar ao premir sem soltar";
+"context_show_previews_desc" = "Mantenha premida uma ligação ou imagem para ver a pré-visualização acima do menu.";
 "download_settings_title" = "Definições de descargas";
 "download_mode_standard" = "Padrão";
 "download_mode_urlsession_hint" = "O URLSession descarrega vídeos HLS compatíveis em segundo plano e pode começar mais tarde. Alguns sites exigem que o Soulo permaneça aberto. Os vídeos são guardados em formato HLS.";
+"privacy_blur" = "Desfocar ao mudar de app";
+"privacy_blur_hint" = "Oculta a página ao mudar de app.";
+"privacy_diagnostics" = "Partilhar diagnósticos";
+"privacy_diagnostics_hint" = "Envia automaticamente erros de extensões e falhas ao DKluge com versões, IDs de extensões e códigos de erro. Exclui URLs, palavras-passe e scripts.";
+"context_background_opened" = "Aberto em segundo plano";
+"audio_extract" = "Extrair áudio";
+"video_audio_mode" = "Modo de áudio";

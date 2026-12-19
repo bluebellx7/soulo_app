@@ -2,13 +2,13 @@ Soulo es un navegador de búsqueda multiplataforma para iPhone y iPad. Escribe u
 
 Elige Soulo como navegador predeterminado en Configuración para abrir enlaces de otras apps.
 
-Las pestañas normales y privadas se agrupan por separado. Las que usaste recientemente aparecen primero.
+Las pestañas normales y privadas se agrupan por separado. Las que usaste recientemente aparecen primero. Desliza el dedo en la barra de direcciones para cambiar de pestaña.
 
 Descargas BT: importa archivos .torrent o enlaces magnet, elige archivos, pausa y reanuda. En iOS 26 pueden continuar en segundo plano cuando el sistema lo permite; las versiones anteriores guardan el progreso y las pausan. Reproduce medios BT compatibles mientras se descargan y abre archivos MKV. Importa enlaces ed2k/thunder. Las descargas requieren fuentes disponibles; la reproducción depende de los códecs.
 
 Configura cinco accesos directos opcionales en el inicio para descargas, archivos, marcadores, historial, fondos y otras páginas. La barra de pestañas de la biblioteca se compacta al desplazarte.
 
-Busca información, lee artículos, reproduce contenido y gestiona descargas en un mismo navegador.
+Crea un GIF de 1 a 15 s o una Live Photo. Extrae el audio de videos locales en MP3.
 
 Organiza la navegación con varias pestañas, búsqueda por voz, historial y grupos de plataformas. Cambia de plataforma desde el inicio y continúa traduciendo al seguir un enlace. Detecta videos, audio e imágenes habituales de las páginas, guarda archivos compatibles y consulta el progreso de las descargas. También ofrece vista de escritorio o móvil, actualización al deslizar, compartir y apertura de enlaces desde otras apps.
 

@@ -934,6 +934,14 @@
 "context_screen_text" = "Text de pe ecran";
 "context_open_background" = "Deschide în fundal";
 "context_show_previews" = "Previzualizare la apăsare lungă";
+"context_show_previews_desc" = "Ține apăsat un link sau o imagine pentru a vedea o previzualizare deasupra meniului.";
 "download_settings_title" = "Setări de descărcare";
 "download_mode_standard" = "Standard";
 "download_mode_urlsession_hint" = "URLSession descarcă în fundal videoclipurile HLS compatibile și poate porni mai târziu. Unele site-uri necesită ca Soulo să rămână deschis. Videoclipurile se salvează în format HLS.";
+"privacy_blur" = "Estompare la comutare";
+"privacy_blur_hint" = "Ascunde pagina când schimbi aplicația.";
+"privacy_diagnostics" = "Partajează diagnostice";
+"privacy_diagnostics_hint" = "Trimite automat erorile extensiilor și blocările către DKluge cu versiuni, ID-uri de extensii și coduri de eroare. Fără adrese, parole sau scripturi.";
+"context_background_opened" = "Deschis în fundal";
+"audio_extract" = "Extrage sunetul";
+"video_audio_mode" = "Mod audio";

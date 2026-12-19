@@ -667,6 +667,14 @@ Erzahlen Sie uns:
 "context_screen_text" = "Bildschirmtext";
 "context_open_background" = "Im Hintergrund öffnen";
 "context_show_previews" = "Vorschau bei langem Drücken";
+"context_show_previews_desc" = "Halte einen Link oder ein Bild gedrückt, um die Vorschau über dem Menü zu sehen.";
 "download_settings_title" = "Download-Einstellungen";
 "download_mode_standard" = "Standard";
 "download_mode_urlsession_hint" = "URLSession lädt kompatible HLS-Videos im Hintergrund und kann später starten. Bei manchen Websites muss Soulo geöffnet bleiben. Videos werden als HLS gespeichert.";
+"privacy_blur" = "App-Umschalter weichzeichnen";
+"privacy_blur_hint" = "Blendet beim App-Wechsel Seiteninhalte aus.";
+"privacy_diagnostics" = "Diagnose teilen";
+"privacy_diagnostics_hint" = "Erweiterungsfehler und Abstürze automatisch an DKluge melden. Enthält Versionen, Erweiterungs-IDs und Fehlercodes. URLs, Passwörter und Skriptinhalte sind ausgeschlossen.";
+"context_background_opened" = "Im Hintergrund geöffnet";
+"audio_extract" = "Audio extrahieren";
+"video_audio_mode" = "Audiomodus";

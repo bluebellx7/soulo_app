@@ -46,13 +46,15 @@ struct SouloCustomWidgetConfiguration: Codable, Equatable {
     }
 
     enum Destination: String, Codable, CaseIterable {
-        case home, search, files, downloads, bookmarks, history, playbackHistory
+        case home, search, files, downloads, bookmarks, history, playbackHistory, playLast
         case scan, newTab, privateSearch, wallpaper, settings, platforms, extensions, wifiTransfer, storage
 
         var url: URL? {
             switch self {
             case .home, .search, .files, .downloads, .bookmarks, .history, .scan:
                 URL(string: "soulo://" + rawValue)
+            case .playLast:
+                URL(string: "soulo://play-last")
             case .playbackHistory:
                 URL(string: "soulo://playback-history")
             default:
@@ -68,6 +70,7 @@ struct SouloCustomWidgetConfiguration: Codable, Equatable {
             case .bookmarks: "bookmark"
             case .history: "clock.arrow.circlepath"
             case .playbackHistory: "play.rectangle"
+            case .playLast: "play.circle"
             case .scan: "qrcode.viewfinder"
             case .newTab: "plus.square"
             case .privateSearch: "eye.slash"
@@ -141,12 +144,31 @@ struct SouloCustomWidgetConfiguration: Codable, Equatable {
         }
     }
 
+    enum Layout: String, Codable { case shortcuts }
+
+    static func platformURL(_ key: String) -> URL? {
+        guard (1...80).contains(key.utf8.count), key.utf8.allSatisfy({
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95
+        }) else { return nil }
+        var link = URLComponents()
+        link.scheme = "soulo"
+        link.host = "search"
+        link.queryItems = [URLQueryItem(name: "platform", value: key)]
+        return link.url
+    }
+
     struct Shortcut: Codable, Equatable {
         var title: String
         var destination: Destination?
         var url: String?
+        var platform: String?
+        var icon: String?
 
         var link: URL? {
+            if let platform {
+                guard destination == nil, url == nil else { return nil }
+                return SouloCustomWidgetConfiguration.platformURL(platform)
+            }
             if let destination, url == nil { return destination.url }
             guard destination == nil, let url, let target = SouloCustomWidgetConfiguration.httpsURL(url) else { return nil }
             var link = URLComponents()
@@ -156,7 +178,8 @@ struct SouloCustomWidgetConfiguration: Codable, Equatable {
             return link.url
         }
 
-        var symbol: String { destination?.symbol ?? "link" }
+        var defaultSymbol: String { platform != nil ? "magnifyingglass" : destination?.symbol ?? "link" }
+        var symbol: String { icon ?? defaultSymbol }
     }
 
     struct Colors: Codable, Equatable {
@@ -199,6 +222,8 @@ struct SouloCustomWidgetConfiguration: Codable, Equatable {
     var symbol: String?
     var tapURL: String?
     var colors: Colors?
+    var layout: Layout?
+    var shortcutLimit: Int { layout == .shortcuts ? 16 : 3 }
 
     var displaySymbol: String { symbol ?? destination.symbol }
     var textColor: Color {
@@ -210,6 +235,7 @@ struct SouloCustomWidgetConfiguration: Codable, Equatable {
         Colors.color(colors?.accent) ?? (colors?.background == nil ? palette.accent : textColor)
     }
     var widgetURL: URL? {
+        if layout == .shortcuts { return shortcuts?.first?.link }
         if let tapURL { return Shortcut(title: title, destination: nil, url: tapURL).link }
         return destination.url
     }
@@ -233,8 +259,14 @@ struct SouloCustomWidgetConfiguration: Codable, Equatable {
         if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || title.count > 28 { return "title" }
         if (subtitle?.count ?? 0) > 60 { return "subtitle" }
         if let feed, !feed.isValid { return "feed" }
-        if let shortcuts, shortcuts.count > 3 || shortcuts.contains(where: {
+        if layout == .shortcuts {
+            if shortcuts?.isEmpty != false { return "shortcuts" }
+            if feed != nil { return "feed" }
+            if tapURL != nil { return "tapURL" }
+        }
+        if let shortcuts, shortcuts.count > shortcutLimit || shortcuts.contains(where: {
             $0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.title.count > 18 || $0.link == nil
+                || ($0.icon.map { $0.count > 48 || UIImage(systemName: $0) == nil } ?? false)
         }) { return "shortcuts" }
         if let symbol, symbol.count > 48 || UIImage(systemName: symbol) == nil { return "symbol" }
         if tapURL != nil, widgetURL == nil { return "tapURL" }
@@ -255,10 +287,13 @@ struct SouloCustomWidgetContent: View {
     let isWide: Bool
     var feedValue: String? = nil
     var linksEnabled = false
+    var isLarge = false
 
     var body: some View {
         Group {
-            if configuration.feed != nil {
+            if configuration.layout == .shortcuts {
+                shortcutGrid
+            } else if configuration.feed != nil {
                 standardContent
             } else {
                 switch configuration.destination {
@@ -280,6 +315,54 @@ struct SouloCustomWidgetContent: View {
     }
 
     private var palette: SouloCustomWidgetConfiguration.Palette { configuration.palette }
+
+    private var shortcutGrid: some View {
+        let items = configuration.shortcuts ?? []
+        let capacity = isLarge ? 16 : isWide ? 8 : 4
+        let count = min(items.count, capacity)
+        let columns = min(max(count, 1), isLarge && (5...9).contains(count) ? 3 : isWide ? 4 : 2)
+        let rows = max(1, (count + columns - 1) / columns)
+        return VStack(spacing: 6) {
+            ForEach(0..<rows, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(0..<columns, id: \.self) { column in
+                        let index = row * columns + column
+                        if index < count {
+                            let item = items[index]
+                            if linksEnabled, let link = item.link {
+                                Link(destination: link) { gridItem(item) }
+                                    .buttonStyle(.plain)
+                            } else {
+                                gridItem(item)
+                            }
+                        } else {
+                            Color.clear.accessibilityHidden(true)
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func gridItem(_ item: SouloCustomWidgetConfiguration.Shortcut) -> some View {
+        VStack(spacing: isLarge ? 6 : 2) {
+            Image(systemName: item.symbol)
+                .font(.system(size: isLarge ? 23 : 18, weight: .medium))
+                .foregroundStyle(configuration.accentColor)
+                .frame(height: isLarge ? 26 : 20)
+            Text(item.title)
+                .font(.caption2.weight(.medium))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.surfaceFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.title)
+    }
 
     private var standardContent: some View {
         VStack(alignment: .leading, spacing: 6) {

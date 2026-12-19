@@ -1,2 +1,4 @@
-Yer imini yeniden oluşturmadan adını ve web adresini düzenleyin.
-Kaydırma sırasında sayfa başlıkları daha sabit kalır. Sayfanın görünen kısmının ekran görüntüsünü alırken yaşanan sorunlar azaltıldı.
+• Ses moduna geçerek videoyu arka planda dinlemeye devam edin.
+• Cihazınızdaki videoların sesini MP3 olarak kaydedin.
+• Desteklenen videolarda kareleri önizlemek için oynatma çubuğunu sürükleyin.
+• Sekme geçişleri, sayfaya geri dönüldüğünde kaydırma konumunun geri yüklenmesi ve uzantılarla uyumluluk iyileştirildi.

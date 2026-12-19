@@ -11,7 +11,7 @@ final class StorageAutomaticMaintenance {
     private let defaults = UserDefaults.standard
     private var observers: [NSObjectProtocol] = []
     private var work: Task<Void, Never>?
-    private var backgroundID: UIBackgroundTaskIdentifier = .invalid
+    private var backgroundTime: BackgroundTaskLease?
     private var managers: [WeakManager] = []
     private static let attemptKey = "soulo.storage.automaticMaintenance.lastProgress.v1"
     private static let completedKey = "soulo.storage.automaticMaintenance.completed.v1"
@@ -41,10 +41,8 @@ final class StorageAutomaticMaintenance {
     }
 
     private func endBackgroundTime() {
-        guard backgroundID != .invalid else { return }
-        let identifier = backgroundID
-        backgroundID = .invalid
-        UIApplication.shared.endBackgroundTask(identifier)
+        backgroundTime?.end()
+        backgroundTime = nil
     }
 
     private func request() {
@@ -73,10 +71,10 @@ final class StorageAutomaticMaintenance {
             protectedPaths: protected, resumeAfter: defaults.string(forKey: Self.cursorKey),
             pendingDirectory: defaults.string(forKey: Self.pendingKey))
         let root = FileManager.default.temporaryDirectory
-        backgroundID = application.beginBackgroundTask(withName: "Expired temporary artifacts") { [weak self] in
-            Task { @MainActor in self?.cancel() }
+        backgroundTime = BackgroundTaskLease.begin("Expired temporary artifacts") { [weak self] in
+            self?.cancel()
         }
-        guard backgroundID != .invalid else { return }
+        guard backgroundTime != nil else { return }
         let worker = Task.detached(priority: .utility) { StorageAutomaticMaintenanceScan.run(in: root, options: options) }
         work = Task { [weak self] in
             let result = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }

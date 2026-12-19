@@ -4,6 +4,18 @@ import ImageIO
 import UIKit
 import WidgetKit
 
+extension SouloCustomWidgetConfiguration {
+    var editorData: Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let formatted = try? encoder.encode(self) else { return nil }
+        if formatted.count <= Self.maximumBytes { return formatted }
+        // A compact imported widget can fit the size limit even when its indented JSON does not.
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try? encoder.encode(self)
+    }
+}
+
 enum CustomizationModule: String, CaseIterable, Identifiable, Codable {
     case home, newTab, widget, platform, script, webExtension
 
@@ -162,7 +174,7 @@ struct CustomizationLanding: Codable, Equatable {
         .settings, .wallpaper, .appearance, .language, .platforms, .extensions, .storage,
         .browserToolbar, .homeToolbar, .browsingDisplay, .webAppearance, .websiteZoom, .videoSettings,
         .gestures, .shake, .feedbackPreferences, .privacy, .adBlock, .backups,
-        .quickActions, .urlSchemes, .feedback, .version, .playbackHistory
+        .quickActions, .urlSchemes, .feedback, .version, .playbackHistory, .playLast
     ]
 
     let version: Int
@@ -511,7 +523,7 @@ final class CustomizationLibrary: ObservableObject {
     }
 
     func activeSource(for module: CustomizationModule) -> String? {
-        if module == .widget, let widget, let data = try? formattedData(widget) {
+        if module == .widget, let data = widget?.editorData {
             return String(data: data, encoding: .utf8)
         }
         guard layouts[module] != nil, let source = try? CustomizationInput.text(from: activeURL(module), module: module) else { return nil }
@@ -582,7 +594,11 @@ final class CustomizationLibrary: ObservableObject {
 
     func applyWidget(_ configuration: SouloCustomWidgetConfiguration, preservingDraft: Bool = false) throws {
         guard let url = SouloCustomWidgetConfiguration.fileURL else { throw CocoaError(.fileNoSuchFile) }
-        try formattedData(configuration).write(to: url, options: .atomic)
+        if let field = configuration.invalidField { throw CustomizationInputError.field(field) }
+        guard let data = configuration.editorData, data.count <= SouloCustomWidgetConfiguration.maximumBytes else {
+            throw CustomizationInputError.tooLarge
+        }
+        try data.write(to: url, options: .atomic)
         if !preservingDraft { try? deleteDraft(.widget) }
         widget = configuration
         WidgetCenter.shared.reloadTimelines(ofKind: SouloCustomWidgetConfiguration.kind)

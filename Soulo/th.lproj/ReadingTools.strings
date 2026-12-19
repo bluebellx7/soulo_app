@@ -89,6 +89,8 @@
 "expand_player" = "ขยายเครื่องเล่น";
 "media_mini_enlarge" = "ขยายหน้าต่างวิดีโอ";
 "media_mini_shrink" = "ย่อหน้าต่างวิดีโอ";
+"video_play_in_window" = "เล่นในหน้าต่างเล็ก";
+"video_mini_label" = "จอเล็ก";
 "play" = "เล่น";
 "pause" = "หยุดชั่วคราว";
 "close" = "ปิด";
@@ -236,6 +238,7 @@
 "favorites_import" = "นำเข้า";
 "favorites_export" = "ส่งออก";
 "favorites_manage" = "จัดการบุ๊กมาร์ก";
+"favorites_open_all" = "เปิดทั้งหมด";
 "favorites_rename" = "เปลี่ยนชื่อ";
 "favorites_move" = "ย้ายไปที่โฟลเดอร์";
 "favorites_folder_name" = "ชื่อโฟลเดอร์";
@@ -299,6 +302,7 @@
 "import_photos" = "นำเข้ารูปถ่าย";
 "open_as_text" = "เปิดเป็นข้อความ";
 "media_snapshot" = "จับภาพเฟรม";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "มิเรอร์วิดีโอ";
 "chinese_display" = "ข้อความภาษาจีน";
 "original_text" = "ต้นฉบับ";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "ทดสอบการตอบสนอง";
 
+"media_check_source" = "กำลังตรวจสอบแหล่งวิดีโอ";
+"media_stage_timeout" = "หมดเวลาใน %@";
 "media_start_timeout" = "ยังไม่เริ่มเล่น โปรดตรวจสอบเครือข่าย";
 "media_load_complete" = "โหลดเสร็จแล้ว";
 "media_playback_stalled" = "การเล่นหยุดชะงัก";
@@ -666,3 +672,26 @@
 "music_next_track" = "เพลงถัดไป";
 "video_skip_hls_ads" = "กรองโฆษณาคั่นใน M3U8";
 "video_skip_hls_ads_desc" = "ข้ามช่วงโฆษณาที่เครื่องเล่น Soulo ตรวจพบ";
+
+"media_ai_captions" = "คำบรรยาย AI";
+"media_caption_start" = "สร้างคำบรรยาย";
+"media_caption_unavailable" = "ไม่สามารถรู้จำเสียงพูดบนอุปกรณ์นี้ได้";
+"media_caption_hint" = "การรู้จำเสียงพูดและการแปลทำบนอุปกรณ์ อาจต้องดาวน์โหลดชุดภาษาเมื่อใช้ครั้งแรก";
+"media_caption_translation_failed" = "แปลไม่สำเร็จ กำลังแสดงคำบรรยายต้นฉบับ";
+"media_caption_no_audio" = "ต้องมีแทร็กเสียงที่อ่านได้จึงจะสร้างคำบรรยายได้";
+"media_caption_pack" = "โมเดลเสียงพูด";
+"media_caption_download" = "ดาวน์โหลดและสร้างคำบรรยาย";
+"media_caption_recognizing" = "กำลังรู้จำเสียงพูด…";
+"media_caption_prepare_translation" = "กำลังเตรียมการแปล…";
+"media_caption_eta" = "เหลือประมาณ %@";
+"media_caption_first_eta" = "คำบรรยายแรกในอีกประมาณ %@";
+"media_caption_elapsed" = "รอมาแล้ว %@";
+"media_caption_next" = "คำบรรยายถัดไปที่ %@";
+
+// M3U playlists
+"playlist_export" = "ส่งออก M3U";
+"playlist_links_only" = "เฉพาะลิงก์";
+"playlist_with_titles" = "M3U แบบเต็มพร้อมชื่อ";
+"playlist_notice" = "ลิงก์อาจหมดอายุ มีข้อจำกัด หรือมีโทเค็นการเข้าถึง โปรดอย่าเผยแพร่ต่อสาธารณะ";
+"playlist_resolve" = "ระบบจะโหลดหน้าของแต่ละตอนตามลำดับเพื่อค้นหาลิงก์วิดีโอ";
+"playlist_skipped" = "ข้าม %d รายการที่ไม่มีลิงก์เล่นแยกต่างหาก";

@@ -93,12 +93,10 @@ final class WebPageSharePreviewModel: ObservableObject, Identifiable {
         }
         isCapturing = true
         defer { isCapturing = false }
-        let warm = WebAppearanceService.hasWarmOverlay(on: webView)
         do {
             let screenshot = try await WebPageCaptureService.captureRenderedViewport(
                 webView, rect: rect, isCurrentDocument: isCurrentDocument)
-            image = WebPageShareImageRenderer.brandedImage(
-                from: WebAppearanceService.applyingWarmColor(to: screenshot, enabled: warm), brand: brand)
+            image = WebPageShareImageRenderer.brandedImage(from: screenshot, brand: brand)
         } catch let captureError {
             error = captureError.localizedDescription
         }

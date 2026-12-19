@@ -2,13 +2,13 @@ Soulo is een browser voor iPhone en iPad waarmee je op meerdere platforms zoekt.
 
 Kies Soulo als standaardbrowser in Instellingen om links uit andere apps te openen.
 
-Gewone tabbladen en privétabbladen staan in aparte groepen. Recent gebruikte tabbladen staan bovenaan.
+Gewone tabbladen en privétabbladen staan in aparte groepen. Recent gebruikte tabbladen staan bovenaan. Veeg over de adresbalk onderaan om van tabblad te wisselen.
 
 BT-downloads: importeer .torrent-bestanden of magnetlinks, kies bestanden, pauzeer en hervat. Op iOS 26 kunnen downloads op de achtergrond doorgaan als het systeem dat toestaat; eerdere versies bewaren de voortgang en pauzeren. Speel ondersteunde BT-media af tijdens het downloaden en open MKV-bestanden. Importeer ed2k/thunder-links. Downloads vereisen beschikbare bronnen; afspelen hangt af van codecs.
 
 Kies vijf optionele snelkoppelingen op het startscherm voor downloads, bestanden, bladwijzers, geschiedenis, achtergronden en andere pagina’s. De tabbladbalk van de bibliotheek wordt compacter tijdens het scrollen.
 
-Zoek informatie, lees artikelen, speel media af en beheer downloads in één browser.
+Bewaar een videofragment als GIF van 1 tot 15 seconden of als Live Photo. Sla de audio van lokale video's op als MP3.
 
 Behoud je plek met meerdere tabbladen, spraakgestuurd zoeken, zoekgeschiedenis en platformgroepen. Wissel vanaf het beginscherm van platform en blijf vertalen nadat je een link volgt. Herken gangbare video-, audio- en afbeeldingsbestanden op webpagina’s, bewaar ondersteunde bestanden en volg downloads. Kies een desktop- of mobiele weergave, trek om te vernieuwen, deel pagina’s en open links uit andere apps.
 

@@ -5,7 +5,7 @@ enum WebVideoOrientationRuntime {
     static let handler = "souloVideoOrientation"
 
     @MainActor static func script() -> String {
-        let label = (try? JSONSerialization.data(withJSONObject: [ToolText.text("video_fullscreen"), ToolText.text("video_speed"), LanguageManager.shared.localizedString("download"), ToolText.text("video_tools"), ToolText.text("episodes"), ToolText.text("video_tools_collapse"), LanguageManager.shared.localizedString("settings")]))
+        let label = (try? JSONSerialization.data(withJSONObject: [ToolText.text("video_fullscreen"), ToolText.text("video_speed"), LanguageManager.shared.localizedString("download"), ToolText.text("video_tools"), ToolText.text("episodes"), ToolText.text("video_tools_collapse"), LanguageManager.shared.localizedString("settings"), ToolText.text("video_play_in_window")]))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"Fullscreen\"]"
         return "window.__souloVideoToolsEnabled=\(VideoPlaybackPreferences.showsTools());window.__souloVideoDownloadControlsVisible=\(VideoPlaybackPreferences.showsWebDownloadControls());\n" + WebOverlayControlsRuntime.source + "\n" + source + WebVideoHoldSpeedRuntime.source + "\nwindow.__souloVideoHoldSpeed.setRate(\(VideoPlaybackPreferences.holdSpeed()));\nwindow.__souloVideoOrientation.setLabels(\(label));\nwindow.__souloVideoOrientation.setToolsEnabled(\(VideoPlaybackPreferences.showsTools()));\nwindow.__souloVideoOrientation.setDownloadControlsVisible(\(VideoPlaybackPreferences.showsWebDownloadControls()));"
     }
@@ -18,7 +18,7 @@ enum WebVideoOrientationRuntime {
       const controls = new Map(), roots = new Set(), pending = new Set(), videos = new Set(), visibleVideos = new Set();
       const nativeFullscreenVideos = new WeakSet();
       const overlay = window.__souloOverlayControls, controlSize = 40;
-      let labels = ['Fullscreen', 'Speed', 'Download', 'Video tools', 'Episodes', 'Close', 'Settings'], frame = 0, scanTimer = 0, active = null, expandedGroup = null, toolsEnabled = window.__souloVideoToolsEnabled !== false;
+      let labels = ['Fullscreen', 'Speed', 'Download', 'Video tools', 'Episodes', 'Close', 'Settings', 'Play in mini player'], frame = 0, scanTimer = 0, active = null, expandedGroup = null, toolsEnabled = window.__souloVideoToolsEnabled !== false;
       let bottomControls = {needed:false}, episodesAvailable = false, downloadControlsVisible = window.__souloVideoDownloadControlsVisible !== false;
       let reportedViewportScale = null;
       let fallback = null, inlineControlsSeen = false;
@@ -28,7 +28,8 @@ enum WebVideoOrientationRuntime {
       let controlDrag = null, controlDragFrame = 0;
       // Website/extension fullscreen APIs keep their original behavior. Only
       // the visible Soulo tool buttons send an explicit player request.
-      const expandedWidth = () => ((episodesAvailable ? 6 : 5) - (downloadControlsVisible ? 0 : 1)) * controlSize;
+      const actionLabels = [7, 2, 1, 0, 4, 6];
+      const expandedWidth = () => (actionLabels.length + 1 - (episodesAvailable ? 0 : 1) - (downloadControlsVisible ? 0 : 1)) * controlSize;
       const observationOptions = () => toolsEnabled ? {childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']} : {childList:true,subtree:true};
       function send(action, token, details = {}) {
         try { window.webkit.messageHandlers.souloVideoOrientation.postMessage({action, token, ...details}); } catch (_) {}
@@ -84,18 +85,25 @@ enum WebVideoOrientationRuntime {
         if (window !== window.top || isFullscreen(video)) return false;
         if (rect.width < 100 || rect.height < 70 || rect.bottom <= 0 || rect.top >= innerHeight
             || rect.right <= 0 || rect.left >= innerWidth) return false;
-        let anchored = false;
         for (let node = video; node && node !== document.documentElement;
              node = node.parentElement || node.getRootNode()?.host) {
           const style = computed(node, styles);
-          if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
           if (node === document.body || !['fixed','absolute','sticky'].includes(style.position)) continue;
-          const r = node.getBoundingClientRect();
-          if (r.width >= innerWidth * 0.5 && r.height >= innerHeight * 0.5
-              && r.top <= innerHeight * 0.35 && r.right > innerWidth * 0.25 && r.left < innerWidth * 0.75
-              && Math.abs(r.bottom - innerHeight) <= 96) anchored = true;
+          const r = node === video ? rect : node.getBoundingClientRect();
+          if (r.width < innerWidth * 0.5 || r.height < innerHeight * 0.5
+              || r.top > innerHeight * 0.35 || r.right <= innerWidth * 0.25 || r.left >= innerWidth * 0.75
+              || Math.abs(r.bottom - innerHeight) > 96) continue;
+          // Virtualized feeds absolutely position whole posts. Switching the
+          // viewport for one would move the post across this same threshold.
+          // Allow a line of control text to overflow a single-screen player.
+          // Keep walking for a fixed player wrapping an absolute video.
+          if (style.position === 'absolute') {
+            const root = document.scrollingElement;
+            if (root && root.scrollHeight > Math.max(root.clientHeight, r.height) + 32) continue;
+          }
+          return true;
         }
-        return anchored;
+        return false;
       }
       function reportBottomControls(needed) {
         if (window !== window.top || bottomControls.needed === needed) return;
@@ -153,9 +161,14 @@ enum WebVideoOrientationRuntime {
         if(event && ['webkitbeginfullscreen','webkitendfullscreen','webkitpresentationmodechanged'].includes(event.type)
             && !event.isTrusted)return;
         const video = event?.target;
+        // AVKit can return to inline playback via a presentation mode change
+        // alone. Clear the remembered begin before consulting isFullscreen.
+        const leftNative = video instanceof HTMLVideoElement && (event.type === 'webkitendfullscreen' ||
+          (event.type === 'webkitpresentationmodechanged' && !video.webkitDisplayingFullscreen &&
+            ['inline','picture-in-picture'].includes(video.webkitPresentationMode)));
         if(video instanceof HTMLVideoElement) {
           if(event.type==='webkitbeginfullscreen')nativeFullscreenVideos.add(video);
-          if(event.type==='webkitendfullscreen')nativeFullscreenVideos.delete(video);
+          if(leftNative)nativeFullscreenVideos.delete(video);
         }
         if(event?.type==='fullscreenchange') {
           updateFullscreenViewport();
@@ -166,20 +179,19 @@ enum WebVideoOrientationRuntime {
             .sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
           if(current) {
             documentFullscreenVideo=current;
-            send('nativeFullscreen',current.getAttribute('data-soulo-media-id')||'',
-              {rate:current.playbackRate,playing:nativePlaying(current),landscape:videoLandscape(current)});
+            reportFullscreen(current);
           } else if(documentFullscreenVideo) {
             send('nativeFullscreenEnd',documentFullscreenVideo.getAttribute('data-soulo-media-id')||'');
             documentFullscreenVideo=null;
           }
         }
         if(active?.mode==='document') {
-          if(isFullscreen(active.video)) send('nativeFullscreen',active.video.getAttribute('data-soulo-media-id')||'',{rate:active.video.playbackRate,playing:nativePlaying(active.video),muted:active.video.muted,landscape:videoLandscape(active.video)});
+          if(isFullscreen(active.video)) reportFullscreen(active.video);
           else if(active.began) send('nativeFullscreenEnd',active.video.getAttribute('data-soulo-media-id')||'');
         }
         if (['webkitbeginfullscreen','webkitpresentationmodechanged'].includes(event?.type)
             && video instanceof HTMLVideoElement && isFullscreen(video))
-          send('nativeFullscreen',video.getAttribute('data-soulo-media-id') || '', {rate:video.playbackRate,playing:nativePlaying(video),muted:video.muted,landscape:videoLandscape(video)});
+          reportFullscreen(video);
         if (event?.type === 'webkitendfullscreen' && video instanceof HTMLVideoElement)
           send('nativeFullscreenEnd',video.getAttribute('data-soulo-media-id') || '');
         if(event?.type==='webkitpresentationmodechanged' && video instanceof HTMLVideoElement && !isFullscreen(video))
@@ -188,9 +200,9 @@ enum WebVideoOrientationRuntime {
         if (active.mode === 'native') {
           // AVKit and document fullscreen have independent event streams.
           // Baidu can dispatch a document transition while AVKit is rotating;
-          // only the active video's native end event should restore portrait.
+          // only the active video's own native exit should restore portrait.
           if (event?.target !== active.video) return;
-          if (event.type === 'webkitendfullscreen') { finish(); return; }
+          if (leftNative && (active.began || event.type === 'webkitendfullscreen')) { finish(); return; }
           if (event.type !== 'webkitbeginfullscreen' && !isFullscreen(active.video)) return;
         }
         if (active.mode === 'native' || isFullscreen(active.video)) {
@@ -198,6 +210,108 @@ enum WebVideoOrientationRuntime {
             active.began = true; clearTimeout(active.timeout); active.cleanup?.(); send('begin', active.token); schedule();
           }
         } else if (active.began) finish();
+      }
+      // YouTube tools also go through the shared native playback coordinator.
+      const youtubeFrame = /(^|\.)(youtube\.com|youtube-nocookie\.com)$/i.test(location.hostname);
+      function needsPagePlayer(video) {
+        return !youtubeFrame && (!!video.srcObject || /^data:/i.test(video.currentSrc || video.src));
+      }
+      function reportFullscreen(video) {
+        // Do not start another player during a WebKit presentation we requested.
+        if (needsPagePlayer(video) || active?.video === video) return;
+        send('nativeFullscreen', video.getAttribute('data-soulo-media-id') || '', {
+          rate:video.playbackRate, playing:nativePlaying(video), muted:video.muted, landscape:videoLandscape(video)
+        });
+      }
+      let pageMini = null;
+      function closePageMini() {
+        if (!pageMini) return;
+        const {video, bar, original, controls, inline, onToggle} = pageMini;
+        pageMini = null;
+        bar.remove();
+        video.removeEventListener('toggle', onToggle);
+        if (video.matches(':popover-open')) video.hidePopover();
+        if (video.popover === 'manual') video.removeAttribute('popover');
+        if (!controls) video.controls = false;
+        if (!inline) video.playsInline = false;
+        for (const [key, value, priority, applied] of original) {
+          if (video.style.getPropertyValue(key) === applied && video.style.getPropertyPriority(key) === 'important')
+            video.style.setProperty(key, value, priority);
+        }
+        schedule();
+      }
+      function pinPageVideo(video) {
+        if (pageMini?.video === video) return true;
+        // An iframe's top layer is still clipped to its frame. Use system PiP there.
+        if (window !== window.top || !video.showPopover || video.hasAttribute('popover')) return false;
+        closePageMini();
+        const bar = document.createElement('div'), original = [];
+        const onToggle = () => { if (pageMini?.video === video && !video.matches(':popover-open')) closePageMini(); };
+        pageMini = {video, bar, original, controls:video.controls, inline:video.playsInline, onToggle};
+        try {
+          // Never reparent a playing element. Removing it can detach MediaSource.
+          video.popover = 'manual';
+          video.playsInline = true;
+          video.controls = true;
+          const style = {position:'fixed',top:'0px',left:'0px',right:'auto',bottom:'auto',margin:'0px',
+            padding:'0px',border:'none',width:'100vw',height:videoLandscape(video)===false?'min(100vw, 100dvh)':'min(56.25vw, 100dvh)',
+            'max-width':'none','max-height':'none','object-fit':'contain','background-color':'black',
+            'border-radius':'0px',transform:'none','pointer-events':'auto'};
+          for (const [key, value] of Object.entries(style)) {
+            const old = video.style.getPropertyValue(key), priority = video.style.getPropertyPriority(key);
+            video.style.setProperty(key, value, 'important');
+            original.push([key, old, priority, video.style.getPropertyValue(key)]);
+          }
+          video.showPopover();
+          if (!video.matches(':popover-open')) throw new Error();
+          video.addEventListener('toggle',onToggle);
+          bar.popover = 'manual';
+          // Leave both corners available to WebKit's own media controls.
+          bar.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:100vw;box-sizing:border-box;padding:0 52px;display:flex;justify-content:space-between;pointer-events:none';
+          const button = (label, icon, action) => {
+            const node = document.createElement('button');
+            node.type = 'button';
+            node.setAttribute('aria-label',label);
+            node.style.cssText = 'all:initial;display:grid;place-items:center;pointer-events:auto;color:white;background:#0007;border-radius:50%;width:44px;height:44px;cursor:pointer';
+            node.innerHTML = svg(icon);
+            node.addEventListener('click', event => {
+              event.stopPropagation();
+              if (event.isTrusted && pageMini?.video === video) action();
+            });
+            bar.append(node);
+          };
+          button(labels[5], '<path d="M5 5l14 14M19 5L5 19"/>', closePageMini);
+          button(labels[0], '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>', () => {
+            closePageMini(); enterFullscreen(video);
+          });
+          document.documentElement.append(bar);
+          bar.showPopover();
+          if (!bar.matches(':popover-open')) throw new Error();
+          schedule();
+          return true;
+        } catch (_) { closePageMini(); return false; }
+      }
+      function playInPage(video, mini) {
+        if (!mini) { closePageMini(); enterFullscreen(video); return; }
+        const failed = () => send('miniFailed', video.getAttribute('data-soulo-media-id') || '');
+        if (video.disablePictureInPicture) { failed(); return; }
+        const pinned = pinPageVideo(video);
+        const show = () => {
+          if (pinned || !video.isConnected) return;
+          if (document.pictureInPictureEnabled && video.requestPictureInPicture) return video.requestPictureInPicture();
+          if (video.webkitSupportsPresentationMode?.('picture-in-picture') && video.webkitSetPresentationMode)
+            return video.webkitSetPresentationMode('picture-in-picture');
+          failed();
+        };
+        const reject = () => {
+          if (pinned && pageMini?.video !== video) return;
+          if (pinned) closePageMini();
+          if (video.isConnected) failed();
+        };
+        try {
+          if (video.paused) Promise.resolve(video.play()).then(show).catch(reject);
+          else Promise.resolve(show()).catch(reject);
+        } catch (_) { reject(); }
       }
       function enterFullscreen(video, onFailure = null) {
         if (active || isFullscreen(video)) return;
@@ -249,6 +363,7 @@ enum WebVideoOrientationRuntime {
       }
       function prune() {
         for (const video of videos) if (!video.isConnected) {
+          if (pageMini?.video === video) closePageMini();
           intersection.unobserve(video); visibleVideos.delete(video); floatingVideos.delete(video); videos.delete(video);
         }
         for (const [video, button] of controls) {
@@ -284,7 +399,7 @@ enum WebVideoOrientationRuntime {
           if (!button) continue;
           const r = video.getBoundingClientRect();
           const inViewport = r.right > 44 && r.bottom > 44 && r.left < innerWidth - 44 && r.top < innerHeight - 44;
-          const videoVisible = !active?.began && r.width >= 100 && r.height >= 70
+          const videoVisible = pageMini?.video !== video && !active?.began && r.width >= 100 && r.height >= 70
             && (inViewport || floatingVideos.has(video)) && isVisible(video, styles)
             && (!hasEmbeddedFrame || floatingVideos.has(video) || !coveredByEmbeddedPlayer(r));
           if (videoVisible) needsClearance ||= needsBottomClearance(video, r, styles);
@@ -470,7 +585,7 @@ enum WebVideoOrientationRuntime {
         sourceReady();
         // Media documents may enter AVKit before a video intersects the page
         // or before our mutation scan runs. Recover the current native session.
-        if (isFullscreen(video)) send('nativeFullscreen',video.getAttribute('data-soulo-media-id'),{rate:video.playbackRate,playing:nativePlaying(video),muted:video.muted,landscape:videoLandscape(video)});
+        if (isFullscreen(video)) reportFullscreen(video);
       }
       function createGroup() {
         const button = document.createElement('div');
@@ -539,6 +654,38 @@ enum WebVideoOrientationRuntime {
           placeControl(group,viewport,Math.max(rect.left+gap,viewport.left+gap,left),top,size);
         }
       }
+      // Web players may cancel touchstart or change layout before WebKit
+      // dispatches click. Accept a single, stationary tap on the control itself.
+      // Keep click for mouse, keyboard and accessibility activation.
+      function installPlaybackTap(control) {
+        let contact;
+        const cancel = () => { contact = null; };
+        const moved = point => !contact || !point || point.identifier !== contact.id ||
+          Math.hypot(point.clientX - contact.x, point.clientY - contact.y) > 8;
+        control.addEventListener('touchstart', event => {
+          cancel();
+          if (!event.isTrusted || event.touches.length !== 1) return;
+          const point = event.touches[0];
+          contact = {id:point.identifier, x:point.clientX, y:point.clientY, time:event.timeStamp};
+        }, {passive:true});
+        control.addEventListener('touchmove', event => {
+          if (event.touches.length !== 1 || moved(event.touches[0])) cancel();
+        }, {passive:true});
+        control.addEventListener('touchcancel', cancel, {passive:true});
+        control.addEventListener('touchend', event => {
+          const point = event.changedTouches[0];
+          const tap = event.isTrusted && event.cancelable && !event.touches.length &&
+            !moved(point) && event.timeStamp - contact.time < 500;
+          cancel();
+          // A hold or slide must not fall through to a synthesized click.
+          if (event.isTrusted && event.cancelable) event.preventDefault();
+          if (!tap || !control.isConnected || control.getAttribute('aria-hidden') !== 'false') return;
+          const rect = control.getBoundingClientRect();
+          if (point.clientX < rect.left || point.clientX > rect.right ||
+              point.clientY < rect.top || point.clientY > rect.bottom) return;
+          control.__souloVideoAction(event);
+        }, {passive:false});
+      }
       function createControl(video) {
         if (controls.has(video)) return;
         const button = createGroup();
@@ -552,7 +699,19 @@ enum WebVideoOrientationRuntime {
           event.preventDefault(); event.stopImmediatePropagation();
           if (!event.isTrusted || !video.isConnected) return;
           collapse();
+          if (needsPagePlayer(video)) { playInPage(video,false); return; }
           send('fullscreenPlayer',button.dataset.souloMediaID,{landscape:videoLandscape(video),play:true});
+        };
+        const mini = document.createElement('button'); mini.type = 'button'; mini.style.cssText = controlStyle;
+        mini.setAttribute('data-video-mini','');
+        // Match the overlapping outlines of the native pip symbol.
+        mini.innerHTML = svg('<path d="M9 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><rect x="11" y="11" width="11" height="9" rx="2"/>');
+        mini.__souloVideoAction = event => {
+          event.preventDefault(); event.stopImmediatePropagation();
+          if (!event.isTrusted || !video.isConnected) return;
+          collapse();
+          if (needsPagePlayer(video)) { playInPage(video,true); return; }
+          send('miniPlayer',button.dataset.souloMediaID,{landscape:videoLandscape(video)});
         };
         const download = document.createElement('button'); download.type = 'button'; download.style.cssText = controlStyle;
         download.setAttribute('data-video-download','');
@@ -589,8 +748,12 @@ enum WebVideoOrientationRuntime {
           if (!event.isTrusted || !video.isConnected) return;
           collapse(); send('settings',button.dataset.souloMediaID);
         };
-        [download,speed,fullscreen,episodes,settings].forEach((action,index) => setControlLabel(action,labels[[2,1,0,4,6][index]]));
-        for (const action of [download, speed, fullscreen, episodes, settings]) {
+        installPlaybackTap(mini);
+        installPlaybackTap(fullscreen);
+        const actions = [mini, download, speed, fullscreen, episodes, settings];
+        actions.forEach((action,index) => setControlLabel(action,labels[actionLabels[index]]));
+        for (const action of actions) {
+          action.style.setProperty('min-width','20px','important');
           action.setAttribute('data-video-action', ''); showAction(action, false);
           action.addEventListener('pointerdown', () => action.style.setProperty('background','rgba(255,255,255,.14)','important'));
           for (const event of ['pointerup','pointercancel','pointerleave']) action.addEventListener(event, () => action.style.setProperty('background','transparent','important'));
@@ -605,11 +768,11 @@ enum WebVideoOrientationRuntime {
           event.preventDefault(); event.stopImmediatePropagation(); if (!event.isTrusted) return;
           const wasExpanded = expandedGroup === button; collapse(); if (wasExpanded) return;
           expandedGroup = button; button.style.setProperty('width',expandedWidth()+'px','important');
-          for (const action of [download, speed, fullscreen, episodes, settings]) showAction(action, action !== episodes || episodesAvailable);
+          for (const action of actions) showAction(action, action !== episodes || episodesAvailable);
           send('toolsOpened', button.dataset.souloMediaID);
           setToggleState(toggle,true); schedule();
         };
-        button.append(download, speed, fullscreen, episodes, settings, toggle);
+        button.append(...actions, toggle);
         installTemporaryDrag(button,toggle,video);
         configureMotion(button);
         document.documentElement.append(button);
@@ -658,6 +821,11 @@ enum WebVideoOrientationRuntime {
         if(fallback?.token!==token) { fallback?.group?.remove();fallback={token,label:label||labels[0],anchored:null,group:null}; }
         fallback.placementID=placementID||'';
         schedule();return !!fallbackAnchor(token);
+      },playInPage(token, mini, fallback) {
+        const video = [...videos].find(v => v.isConnected && v.getAttribute('data-soulo-media-id') === token);
+        if (!video || youtubeFrame || (!fallback && !needsPagePlayer(video))) return false;
+        playInPage(video,mini);
+        return true;
       },landscape(token) {
         const video=[...videos].find(video=>video.getAttribute('data-soulo-media-id')===token);
         if(!video || active)return false;
@@ -699,7 +867,7 @@ enum WebVideoOrientationRuntime {
         labels = value;
         controls.forEach(group => {
           const buttons = group.querySelectorAll(':scope > button');
-          [2,1,0,4,6,group === expandedGroup ? 5 : 3].forEach((index,i) => setControlLabel(buttons[i],labels[index]));
+          [...actionLabels,group === expandedGroup ? 5 : 3].forEach((index,i) => setControlLabel(buttons[i],labels[index]));
         });
       }, setEpisodesAvailable(value) {
         if (episodesAvailable === (value === true)) return;
@@ -750,7 +918,7 @@ enum WebVideoOrientationRuntime {
         return false;
       }};
       document.addEventListener('fullscreenchange', fullscreenChanged);
-      window.addEventListener('pagehide', () => { restoreFullscreenViewport(); finishControlDrag();reportBottomControls(false); collapse(); finish(); });
+      window.addEventListener('pagehide', () => { closePageMini(); restoreFullscreenViewport(); finishControlDrag();reportBottomControls(false); collapse(); finish(); });
       window.addEventListener('pageshow', () => { updateFullscreenViewport(); schedule(); send('ready',''); });
       const collapseOutside = event => {
         if (expandedGroup && !event.composedPath().includes(expandedGroup)) collapse();

@@ -89,6 +89,8 @@
 "expand_player" = "展開播放器";
 "media_mini_enlarge" = "放大影片浮窗";
 "media_mini_shrink" = "縮小影片浮窗";
+"video_play_in_window" = "小視窗播放";
+"video_mini_label" = "小窗";
 "play" = "播放";
 "pause" = "暫停";
 "close" = "關閉";
@@ -256,6 +258,7 @@
 "favorites_import" = "匯入";
 "favorites_export" = "匯出";
 "favorites_manage" = "管理收藏";
+"favorites_open_all" = "全部打開";
 "favorites_rename" = "重新命名";
 "favorites_move" = "移至資料夾";
 "favorites_folder_name" = "資料夾名稱";
@@ -329,6 +332,7 @@
 "open_as_text" = "文字開啟";
 
 "media_snapshot" = "影片截圖";
+"media_live_photo" = "原況照片";
 
 "media_mirror" = "鏡像畫面";
 
@@ -593,6 +597,8 @@
 
 "gesture_feedback_preview" = "預覽回饋";
 
+"media_check_source" = "正在檢查影片來源";
+"media_stage_timeout" = "%@ 後逾時";
 "media_start_timeout" = "目前連結尚未播放，請檢查網路。";
 "media_load_complete" = "載入完成";
 "media_playback_stalled" = "播放卡住了。";
@@ -732,3 +738,26 @@
 "music_next_track" = "下一首";
 "video_skip_hls_ads" = "過濾 M3U8 插播廣告";
 "video_skip_hls_ads_desc" = "在 Soulo 播放器中跳過可辨識的隨選影片插播廣告。";
+
+"media_ai_captions" = "AI 字幕";
+"media_caption_start" = "產生字幕";
+"media_caption_unavailable" = "此裝置暫不支援本機語音辨識。";
+"media_caption_hint" = "在裝置上辨識影片聲音並翻譯字幕。首次使用可能需要下載語言套件。";
+"media_caption_translation_failed" = "翻譯失敗，已切換為原文字幕。";
+"media_caption_no_audio" = "無法讀取此影片的音軌，無法產生字幕。";
+"media_caption_pack" = "語音套件";
+"media_caption_download" = "下載並產生字幕";
+"media_caption_recognizing" = "正在辨識語音…";
+"media_caption_prepare_translation" = "正在準備翻譯…";
+"media_caption_eta" = "預計還需 %@";
+"media_caption_first_eta" = "第一條字幕預計還需 %@";
+"media_caption_elapsed" = "已等待 %@";
+"media_caption_next" = "下一條字幕在 %@";
+
+// M3U playlists
+"playlist_export" = "匯出 M3U";
+"playlist_links_only" = "純連結";
+"playlist_with_titles" = "完整 M3U（含名稱）";
+"playlist_notice" = "連結可能過期、受限或包含暫時存取憑證，請勿公開分享。";
+"playlist_resolve" = "將逐集載入網頁以尋找影片網址。";
+"playlist_skipped" = "有 %d 項找不到可獨立播放的網址，已略過。";

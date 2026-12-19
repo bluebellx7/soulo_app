@@ -503,12 +503,22 @@ final class BrowserExtensionService: ObservableObject {
 
     @discardableResult
     func previewUserScript(from fileURL: URL, sourceURL: URL? = nil) throws -> UserScriptInstallPreview {
-        let source = try Self.readUserScriptSource(from: fileURL)
+        let source: String
+        do { source = try Self.readUserScriptSource(from: fileURL) }
+        catch {
+            AppDiagnostics.report(error, kind: .install, stage: "userscript")
+            throw error
+        }
         return try previewUserScript(source: source, fallbackName: Self.fallbackName(for: fileURL), sourceURL: sourceURL)
     }
 
     func previewUserScript(source: String, fallbackName: String = "", sourceURL: URL? = nil) throws -> UserScriptInstallPreview {
-        let metadata = try Self.validateUserScriptSource(source, explicitPatterns: nil)
+        let metadata: UserScriptMetadata
+        do { metadata = try Self.validateUserScriptSource(source, explicitPatterns: nil) }
+        catch {
+            AppDiagnostics.report(error, kind: .install, stage: "userscript")
+            throw error
+        }
         return UserScriptInstallPreview(
             name: Self.resolvedUserScriptName(
                 metadata: metadata,
@@ -521,7 +531,12 @@ final class BrowserExtensionService: ObservableObject {
     }
 
     func previewUserScript(at url: URL) async throws -> UserScriptInstallPreview {
-        let result = try await UserScriptUpdateLoader.loadInstallSource(url, session: requirementSession)
+        let result: (source: String, url: URL)
+        do { result = try await UserScriptUpdateLoader.loadInstallSource(url, session: requirementSession) }
+        catch {
+            AppDiagnostics.report(error, kind: .install, stage: "download")
+            throw error
+        }
         return try previewUserScript(source: result.source, sourceURL: result.url)
     }
 
@@ -556,29 +571,34 @@ final class BrowserExtensionService: ObservableObject {
         explicitName: String? = nil,
         sourceURL: URL? = nil
     ) async throws -> UserScriptRecord {
-        let metadata = try Self.validateUserScriptSource(source, explicitPatterns: explicitPatterns)
-        let previous = id.flatMap { userScript(id: $0) }
-        if id != nil && previous == nil { throw CancellationError() }
-        let baseURL = sourceURL ?? previous?.sourceURL.flatMap(URL.init(string:))
-        let sources = try await UserScriptRequirementLoader.resolve(
-            metadata.requiredURLs,
-            baseURL: baseURL,
-            cachedSources: baseURL?.absoluteString == previous?.sourceURL ? previous?.requiredSources ?? [:] : [:],
-            session: requirementSession
-        )
-        try Task.checkCancellation()
-        // An edit finishing after a delete or another edit must not restore stale code.
-        if let previous {
-            guard let current = userScript(id: previous.id),
-                  current.source == previous.source, current.updatedAt == previous.updatedAt else {
-                throw CancellationError()
+        do {
+            let metadata = try Self.validateUserScriptSource(source, explicitPatterns: explicitPatterns)
+            let previous = id.flatMap { userScript(id: $0) }
+            if id != nil && previous == nil { throw CancellationError() }
+            let baseURL = sourceURL ?? previous?.sourceURL.flatMap(URL.init(string:))
+            let sources = try await UserScriptRequirementLoader.resolve(
+                metadata.requiredURLs,
+                baseURL: baseURL,
+                cachedSources: baseURL?.absoluteString == previous?.sourceURL ? previous?.requiredSources ?? [:] : [:],
+                session: requirementSession
+            )
+            try Task.checkCancellation()
+            // An edit finishing after a delete or another edit must not restore stale code.
+            if let previous {
+                guard let current = userScript(id: previous.id),
+                      current.source == previous.source, current.updatedAt == previous.updatedAt else {
+                    throw CancellationError()
+                }
             }
+            return try saveUserScript(
+                id: id, fallbackName: fallbackName, source: source,
+                explicitPatterns: explicitPatterns, injectionTime: injectionTime,
+                explicitName: explicitName, sourceURL: baseURL, requiredSources: sources
+            )
+        } catch {
+            AppDiagnostics.report(error, kind: .install, stage: "userscript", name: fallbackName)
+            throw error
         }
-        return try saveUserScript(
-            id: id, fallbackName: fallbackName, source: source,
-            explicitPatterns: explicitPatterns, injectionTime: injectionTime,
-            explicitName: explicitName, sourceURL: baseURL, requiredSources: sources
-        )
     }
 
     @discardableResult
@@ -821,8 +841,14 @@ final class BrowserExtensionService: ObservableObject {
     }
 
     func reportUserScriptError(_ message: String, scriptID: UUID) {
-        guard userScript(id: scriptID)?.isEnabled == true else { return }
-        userScriptRuntimeErrors[scriptID] = String(message.prefix(2000))
+        guard let script = userScript(id: scriptID), script.isEnabled else { return }
+        let sample = String(message.prefix(2000))
+        guard userScriptRuntimeErrors[scriptID] != sample else { return }
+        userScriptRuntimeErrors[scriptID] = sample
+        if AppDiagnostics.allowed {
+            AppDiagnostics.enqueue(.extensionEvent(.runtime, stage: "userscript", code: SouloDiagnostic.scriptCode(sample),
+                store: nil, name: script.name, version: script.version))
+        }
     }
 
     @discardableResult
@@ -1132,7 +1158,10 @@ final class BrowserExtensionService: ObservableObject {
         if migratedStore {
             persistAndNotify(reloadPages: false)
         }
-        if restoredAny { NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil) }
+        if restoredAny {
+            NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil,
+                                            userInfo: [Notification.extensionRestoredAtLaunchKey: true])
+        }
     }
 
     private func resourceURL(for record: WebExtensionRecord) -> URL {
@@ -1498,6 +1527,7 @@ extension BrowserExtensionService {
             preparedExtensions[token] = preview
             return preview
         } catch {
+            AppDiagnostics.report(error, kind: .install, stage: "package", store: verifiedStoreIdentifier)
             try? fileManager.removeItem(at: stage)
             throw error
         }
@@ -1557,6 +1587,8 @@ extension BrowserExtensionService {
             NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil)
             return record
         } catch {
+            AppDiagnostics.report(error, kind: .install, stage: "save", store: preview.verifiedStoreIdentifier,
+                                  name: preview.name, version: preview.version)
             if replacedRuntime, extensionLoadRevisions[id] == revision {
                 NativeWebExtensionRuntime.shared.unload(id: id)
                 if let previous, previous.isEnabled, webExtensions.contains(where: { $0.id == id }) {
@@ -1622,12 +1654,14 @@ extension BrowserExtensionService {
             let runtime = NativeWebExtensionRuntime.shared
             runtime.applyAccess(access, id: id)
             let record = webExtensions[index]
-            if record.isEnabled, WebExtensionTampermonkeyAdapter.supportsIsolatedMode,
+            if record.isEnabled,
                previouslyAllowedUserScripts != access.allowsPermission("userScripts"),
                let resources = try? checkedResourceURL(id: id, name: record.storedResourceName),
-               WebExtensionTampermonkeyAdapter.isPrepared(in: resources) {
-                // Tampermonkey's available modes are set when its background is prepared.
-                // Reload this extension with the saved grants so the new mode appears immediately.
+               let data = try? Data(contentsOf: resources.appendingPathComponent("manifest.json")),
+               let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               WebExtensionPackagePreparer.hasOptionalUserScripts(in: manifest) {
+                // The bridge and the publisher's background both detect this
+                // optional API at startup. Rebuild only the affected extension.
                 runtime.unload(id: id)
                 updateNativeWebExtensionState(record)
                 return
@@ -1725,17 +1759,25 @@ extension BrowserExtensionService {
 
     @available(iOS 18.4, *)
     private func loadNativeExtension(_ record: WebExtensionRecord, resourceURL: URL? = nil) async throws -> NativeWebExtensionRuntime.Metadata {
-        try await NativeWebExtensionRuntime.shared.load(id: record.id,
-            resourceURL: resourceURL ?? checkedResourceURL(id: record.id, name: record.storedResourceName), access: record.access,
-            verifiedStoreIdentifier: record.verifiedStoreIdentifier,
-            onAccessChange: { [weak self] access in
-                guard let self, !self.installingExtensionIDs.contains(record.id),
-                      let index = self.webExtensions.firstIndex(where: { $0.id == record.id }) else { return false }
-                let previous = self.webExtensions[index].access
-                self.webExtensions[index].access = access
-                do { try self.writeExtensionStore(); return true }
-                catch { self.webExtensions[index].access = previous; self.webExtensionErrors[record.id] = error.localizedDescription; return false }
-            })
+        do {
+            return try await NativeWebExtensionRuntime.shared.load(id: record.id,
+                resourceURL: resourceURL ?? checkedResourceURL(id: record.id, name: record.storedResourceName), access: record.access,
+                verifiedStoreIdentifier: record.verifiedStoreIdentifier,
+                onAccessChange: { [weak self] access in
+                    guard let self, !self.installingExtensionIDs.contains(record.id),
+                          let index = self.webExtensions.firstIndex(where: { $0.id == record.id }) else { return false }
+                    let previous = self.webExtensions[index].access
+                    self.webExtensions[index].access = access
+                    do { try self.writeExtensionStore(); return true }
+                    catch { self.webExtensions[index].access = previous; self.webExtensionErrors[record.id] = error.localizedDescription; return false }
+                })
+        } catch {
+            if !installingExtensionIDs.contains(record.id) {
+                AppDiagnostics.report(error, kind: .runtime, stage: "context", store: record.verifiedStoreIdentifier,
+                                      name: record.name, version: record.version)
+            }
+            throw error
+        }
     }
 }
 
@@ -2500,6 +2542,16 @@ enum UserScriptRuntime {
         """#
     }
 
+    // These scripts append styles directly to document.head during startup, outside GM_addStyle.
+    private static func requiresDocumentHead(_ script: UserScriptRecord) -> Bool {
+        if script.namespace == "https://www.github.com/Cat7373/", script.version == "1.3",
+           script.source.contains("document.head.appendChild(style)") {
+            return true
+        }
+        let fulibaURL = "https://raw.githubusercontent.com/lingyuncrystal/fuliba-assistant-mobile/main/fuliba-assistant.user.js"
+        return [script.sourceURL, script.updateURL, script.downloadURL].contains(fulibaURL)
+    }
+
     static func wrappedSource(for script: UserScriptRecord, bridgeToken: String = "") -> String {
         guard script.allowsNormalTabs else { return "" }
         guard script.hasResolvedRequirements else {
@@ -2560,9 +2612,7 @@ enum UserScriptRuntime {
                   __souloRunUserScript.call(window);
               }
               """
-        } else if script.namespace == "https://www.github.com/Cat7373/", script.version == "1.3",
-                  script.source.contains("document.head.appendChild(style)") {
-            // This legacy version expects a head node before its initial stylesheet write.
+        } else if requiresDocumentHead(script) {
             schedule = """
               if (document.head) {
                   __souloRunUserScript.call(window);
@@ -3153,11 +3203,21 @@ extension Notification.Name {
     static let browserUserScriptInstallRequested = Notification.Name("soulo.browserUserScriptInstallRequested")
 }
 
+enum ExtensionRuntimeRefresh: Sendable {
+    case automatic, deferred, restoredAtLaunch
+}
+
 extension Notification {
     static let extensionPageRefreshDeferredKey = "deferPageRefresh"
+    static let extensionRestoredAtLaunchKey = "restoredAtLaunch"
 
     var defersExtensionPageRefresh: Bool {
         userInfo?[Self.extensionPageRefreshDeferredKey] as? Bool == true
+    }
+
+    var extensionRuntimeRefresh: ExtensionRuntimeRefresh {
+        if defersExtensionPageRefresh { return .deferred }
+        return userInfo?[Self.extensionRestoredAtLaunchKey] as? Bool == true ? .restoredAtLaunch : .automatic
     }
 }
 
@@ -3667,6 +3727,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         let decisions = access ?? .requested(permissions: Array(Set(manifestPermissions + extensionObject.requestedPermissions.map { $0.rawValue })),
                                             sites: extensionObject.requestedPermissionMatchPatterns.map(\.string))
         applyAccess(decisions, id: id, context: context)
+        let diagnostics = ExtensionDiagnosticTracker(manifestIssues: extensionObject.errors)
         do { try controller.load(context) }
         catch {
             accessSettings[id] = nil
@@ -3732,6 +3793,23 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
                 throw WebExtensionInstallationFailure(stage: .background(path), underlying: reported)
             }
         }
+        let reportNewIssues: @MainActor () -> Void = { [weak self, weak context] in
+            guard let context, self?.contexts[id] === context else { return }
+            let additions = diagnostics.addedIssues(in: context.errors)
+            guard AppDiagnostics.allowed else { return }
+            for issue in additions {
+                AppDiagnostics.report(issue, kind: .runtime, stage: "context", store: verifiedStoreIdentifier,
+                                      name: context.webExtension.displayName, version: context.webExtension.version)
+            }
+        }
+        let observer = NotificationCenter.default.addObserver(
+            forName: WKWebExtensionContext.errorsDidUpdateNotification, object: context, queue: .main
+        ) { _ in
+            Task { @MainActor in reportNewIssues() }
+        }
+        permissionObservers[id, default: []].append(observer)
+        // Capture issues raised during asynchronous startup before observation.
+        reportNewIssues()
         return metadata(for: extensionObject)
     }
 
@@ -3944,6 +4022,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         accessHandlers[id] = nil
         guard let context = contexts.removeValue(forKey: id) else { return }
         contextResourceURLs.removeValue(forKey: ObjectIdentifier(context))
+        for tab in normalWindow.tabs + privateWindow.tabs { tab.releaseMute(for: context) }
         WebExtensionPermissionPrompter.cancel(context)
         compatibilityHost.remove(context: context)
         try? controller.unload(context)
@@ -4101,7 +4180,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
                     active: configuration.shouldBeActive,
                     parent: parent
                 )
-                tab.setInitialMuted(configuration.shouldBeMuted)
+                if configuration.shouldBeMuted { tab.acquireMute(for: context) }
                 completionHandler(tab, nil)
                 if configuration.shouldBeActive {
                     self.revealForegroundTab(tab, for: context)
@@ -5444,6 +5523,47 @@ private final class NativeExtensionWindow: NSObject, WKWebExtensionWindow {
     }
 }
 
+// Keep mute ownership in the isolated document. A tab can outlive both its
+// extension and its document, and a page may already have muted previews.
+enum ExtensionMediaMute {
+    static let mute = """
+    (() => {
+        if (window.__souloExtensionMute) return;
+        const changed = new WeakMap();
+        const mutedMedia = new Set();
+        const mute = m => {
+            if (!(m instanceof HTMLMediaElement) || m.muted) return;
+            const entry = { originalDefault: m.defaultMuted, media: new WeakRef(m) };
+            changed.set(m, entry);
+            mutedMedia.add(entry);
+            m.muted = true;
+        };
+        document.querySelectorAll('audio,video').forEach(mute);
+        const playing = event => mute(event.target);
+        const volumeChanged = ({target}) => {
+            if (!target.muted) {
+                mutedMedia.delete(changed.get(target));
+                changed.delete(target);
+            }
+        };
+        document.addEventListener('volumechange', volumeChanged, true);
+        document.addEventListener('play', playing, true);
+        window.__souloExtensionMute = () => {
+            document.removeEventListener('volumechange', volumeChanged, true);
+            document.removeEventListener('play', playing, true);
+            for (const entry of mutedMedia) {
+                const m = entry.media.deref();
+                if (m?.muted && m.defaultMuted === entry.originalDefault) m.muted = false;
+            }
+            window.removeEventListener('pagehide', window.__souloExtensionMute);
+            delete window.__souloExtensionMute;
+        };
+        window.addEventListener('pagehide', window.__souloExtensionMute);
+    })()
+    """
+    static let restore = "window.__souloExtensionMute?.();"
+}
+
 @MainActor
 @available(iOS 18.4, *)
 private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
@@ -5452,7 +5572,8 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
     weak var browserWindow: NativeExtensionWindow?
     weak var runtime: NativeWebExtensionRuntime?
     weak var parentNativeTab: NativeExtensionTab?
-    private var isMutedByExtension = false
+    private var muteOwners = Set<ObjectIdentifier>()
+    private var isMutedByExtension: Bool { !muteOwners.isEmpty }
     private var isPlayingAudioOnPage = false
     private var webViewObservations: [NSKeyValueObservation] = []
 
@@ -5474,13 +5595,17 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
 
     func attach(_ webView: WKWebView) {
         guard self.webView !== webView else { return }
+        detachWebView()
         self.webView = webView
         observe(webView)
-        applyMutedState()
+        if isMutedByExtension { applyMutedState() }
         refreshMediaState()
     }
 
     func detachWebView() {
+        if isMutedByExtension, let webView {
+            webView.evaluateCompatibleJavaScript(ExtensionMediaMute.restore, in: nil, in: .defaultClient)
+        }
         webViewObservations.removeAll()
         webView = nil
     }
@@ -5498,6 +5623,7 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
                 notify(.loading)
                 if !webView.isLoading {
                     Task { @MainActor [weak self] in
+                        if self?.isMutedByExtension == true { self?.applyMutedState() }
                         self?.refreshMediaState()
                     }
                 }
@@ -5506,8 +5632,13 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
         ]
     }
 
-    func setInitialMuted(_ muted: Bool) {
-        isMutedByExtension = muted
+    func acquireMute(for context: WKWebExtensionContext) {
+        muteOwners.insert(ObjectIdentifier(context))
+        applyMutedState()
+    }
+
+    func releaseMute(for context: WKWebExtensionContext) {
+        guard muteOwners.remove(ObjectIdentifier(context)) != nil, muteOwners.isEmpty else { return }
         applyMutedState()
     }
 
@@ -5522,10 +5653,13 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
         }
     }
 
-    private func applyMutedState() {
-        guard let webView else { return }
-        let source = "document.querySelectorAll('audio,video').forEach(function(m){m.muted=\(isMutedByExtension ? "true" : "false")});"
-        webView.evaluateJavaScript(source, completionHandler: nil)
+    private func applyMutedState(completion: ((Error?) -> Void)? = nil) {
+        guard let webView else { completion?(nil); return }
+        webView.evaluateCompatibleJavaScript(isMutedByExtension ? ExtensionMediaMute.mute : ExtensionMediaMute.restore,
+                                             in: nil, in: .defaultClient) { result in
+            if case .failure(let error) = result { completion?(error) }
+            else { completion?(nil) }
+        }
     }
 
     func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
@@ -5598,15 +5732,14 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
         for context: WKWebExtensionContext,
         completionHandler: @escaping (Error?) -> Void
     ) {
-        isMutedByExtension = muted
-        guard let webView else {
-            completionHandler(nil)
-            return
+        if muted { muteOwners.insert(ObjectIdentifier(context)) }
+        else {
+            guard muteOwners.remove(ObjectIdentifier(context)) != nil, muteOwners.isEmpty else {
+                completionHandler(nil)
+                return
+            }
         }
-        let source = "document.querySelectorAll('audio,video').forEach(function(m){m.muted=\(muted ? "true" : "false")});"
-        webView.evaluateJavaScript(source) { _, error in
-            completionHandler(error)
-        }
+        applyMutedState(completion: completionHandler)
     }
 
     func size(for context: WKWebExtensionContext) -> CGSize {

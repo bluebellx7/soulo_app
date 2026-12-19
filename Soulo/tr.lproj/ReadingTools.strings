@@ -89,6 +89,8 @@
 "expand_player" = "Oynatıcıyı genişlet";
 "media_mini_enlarge" = "Video penceresini büyüt";
 "media_mini_shrink" = "Video penceresini küçült";
+"video_play_in_window" = "Küçük pencerede oynat";
+"video_mini_label" = "Mini";
 "play" = "Oyna";
 "pause" = "Duraklat";
 "close" = "Kapat";
@@ -236,6 +238,7 @@
 "favorites_import" = "İthalat";
 "favorites_export" = "İhracat";
 "favorites_manage" = "Yer İşaretlerini Yönet";
+"favorites_open_all" = "Tümünü Aç";
 "favorites_rename" = "Yeniden adlandır";
 "favorites_move" = "Klasöre Taşı";
 "favorites_folder_name" = "Klasör adı";
@@ -299,6 +302,7 @@
 "import_photos" = "Fotoğrafları İçe Aktar";
 "open_as_text" = "Metin olarak aç";
 "media_snapshot" = "Yakalama Çerçevesi";
+"media_live_photo" = "Live Photo";
 "media_mirror" = "Ayna Videosu";
 "chinese_display" = "Çince Metin";
 "original_text" = "Orijinal";
@@ -526,6 +530,8 @@
 
 "gesture_feedback_preview" = "Geri Bildirimi Dene";
 
+"media_check_source" = "Video kaynağı kontrol ediliyor";
+"media_stage_timeout" = "Zaman aşımına kalan %@";
 "media_start_timeout" = "Oynatma başlamadı. Ağı kontrol edin.";
 "media_load_complete" = "Yükleme tamamlandı";
 "media_playback_stalled" = "Oynatma takıldı.";
@@ -665,3 +671,26 @@
 "music_next_track" = "Sonraki parça";
 "video_skip_hls_ads" = "M3U8 reklam aralarını filtrele";
 "video_skip_hls_ads_desc" = "Soulo oynatıcısında algılanan reklam aralarını atla.";
+
+"media_ai_captions" = "YZ altyazıları";
+"media_caption_start" = "Altyazı oluştur";
+"media_caption_unavailable" = "Cihazda konuşma tanıma kullanılamıyor.";
+"media_caption_hint" = "Konuşma tanıma ve çeviri cihazda yapılır. İlk kullanımda dil paketlerini indirmeniz gerekebilir.";
+"media_caption_translation_failed" = "Çeviri başarısız. Özgün altyazılar gösteriliyor.";
+"media_caption_no_audio" = "Altyazı oluşturmak için okunabilir bir ses izi gerekir.";
+"media_caption_pack" = "Konuşma modeli";
+"media_caption_download" = "İndir ve altyazı oluştur";
+"media_caption_recognizing" = "Konuşma tanınıyor…";
+"media_caption_prepare_translation" = "Çeviri hazırlanıyor…";
+"media_caption_eta" = "Yaklaşık %@ kaldı";
+"media_caption_first_eta" = "İlk altyazıya yaklaşık %@ kaldı";
+"media_caption_elapsed" = "Bekleme süresi %@";
+"media_caption_next" = "Sonraki altyazı %@ anında";
+
+// M3U playlists
+"playlist_export" = "M3U dışa aktar";
+"playlist_links_only" = "Yalnızca bağlantılar";
+"playlist_with_titles" = "Başlıklarla tam M3U";
+"playlist_notice" = "Bağlantıların süresi dolabilir, erişimi kısıtlı olabilir veya erişim belirteçleri içerebilir. Herkese açık paylaşmayın.";
+"playlist_resolve" = "Video bağlantılarını bulmak için bölüm sayfaları sırayla yüklenecek.";
+"playlist_skipped" = "Bağımsız oynatma bağlantısı olmayan %d öğe atlandı.";

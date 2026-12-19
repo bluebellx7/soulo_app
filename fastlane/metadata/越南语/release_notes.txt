@@ -1,2 +1,4 @@
-Chỉnh sửa tên và địa chỉ web của dấu trang đã lưu mà không cần tạo lại.
-Phần đầu trang ổn định hơn khi cuộn. Tình trạng ảnh trống khi chụp phần trang web đang hiển thị đã giảm.
+• Chuyển sang chế độ âm thanh để tiếp tục nghe video trong nền.
+• Trích xuất âm thanh từ video trên thiết bị thành tệp MP3.
+• Kéo thanh phát để xem trước các khung hình trong video được hỗ trợ.
+• Cải thiện thao tác chuyển tab, khôi phục vị trí cuộn khi quay lại trang và khả năng tương thích với tiện ích mở rộng.
