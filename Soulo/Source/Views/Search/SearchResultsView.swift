@@ -38,6 +38,7 @@ struct SearchResultsView: View {
     @State private var recordedVisit: RecordedVisit?
     @State private var pageEdgePalette: WebPageEdgePalette?
     @State private var topBrowserBarsHeight: CGFloat = 0
+    @State private var pipSearchBarVisible: Bool?
     @State private var topBarsCollapsed = false
     @State private var toolbarTabSlide: ToolbarTabSlide?
     @State private var toolbarTabSlideCompletion: Task<Void, Never>?
@@ -154,7 +155,7 @@ struct SearchResultsView: View {
         .onReceive(topBarsCollapsedPublisher) { topBarsCollapsed = $0 }
         .onReceive(platformBarURLPublisher) { updatePlatformBarPage($0) }
         .onCompatibleChange(of: searchVM.selectedPlatform?.id) { _, _ in
-            guard !isFullscreen else { return }
+            guard searchVM.isSearching, !isFullscreen else { return }
             synchronizePlatformBarHighlight(for: platformBarPageURL)
             guard !searchVM.currentKeyword.isValidURL || searchVM.treatsInputAsSearch else { return }
             guard tabManager.activeWebViewModel?.currentURL?.scheme?.lowercased() != "webkit-extension" else { return }
@@ -169,6 +170,11 @@ struct SearchResultsView: View {
         .onCompatibleChange(of: tabManager.showTabOverview) { _, isVisible in
             if isVisible { cancelToolbarTabSlide() }
         }
+        .onPreferenceChange(WebPiPSourceKey.self) { source in
+            // Clearing Home's search field would insert the platform bar,
+            // resize the live viewport and invalidate the user's crop.
+            pipSearchBarVisible = source == nil ? nil : showsSearchPlatforms
+        }
         .onDisappear { cancelToolbarTabSlide() }
     }
 
@@ -180,12 +186,12 @@ struct SearchResultsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .closeUserScriptTab)) { notification in
             guard let scriptTabID = notification.userInfo?["userScriptTabID"] as? String,
                   let tabID = userScriptOpenedTabs.removeValue(forKey: scriptTabID) else { return }
-            tabManager.closeTab(id: tabID)
+            tabManager.closeTab(id: tabID, userInitiated: false)
         }
         .onReceive(NotificationCenter.default.publisher(for: .closeUserScriptCurrentTab)) { notification in
             guard let source = notification.object as? WebViewModel,
                   let tab = tabManager.tabs.first(where: { $0.webViewModel === source }) else { return }
-            tabManager.closeTab(id: tab.id)
+            tabManager.closeTab(id: tab.id, userInitiated: false)
         }
         .onReceive(NotificationCenter.default.publisher(for: .focusUserScriptCurrentTab)) { notification in
             guard let source = notification.object as? WebViewModel,
@@ -220,68 +226,11 @@ struct SearchResultsView: View {
                     }
             }
         }
-        .onAppear {
-            synchronizePlatformBarMatchingHosts()
-            if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
-               !searchVM.isIncognito, #available(iOS 18.4, *) {
-                NativeWebExtensionRuntime.shared.attach(tabManager: tabManager)
-            }
-
-            // Extension actions already loaded their own document. Restoring
-            // the last platform is not a request to replace that download page.
-            if tabManager.activeWebViewModel?.currentURL?.scheme?.lowercased() == "webkit-extension" {
-                lastSearchID = searchVM.searchID
-                return
-            }
-
-            // A link chosen in browser controls already has an explicit
-            // destination. Only suppress the request that was current then; a
-            // later search must still replace that page.
-            if let tab = tabManager.activeTab,
-               tab.browserControlSearchID == searchVM.searchID {
-                lastSearchID = searchVM.searchID
-                return
-            }
-
-            // Selection search already created and loaded its own tab before
-            // this navigation stack appeared. Restoring the saved group here
-            // would replace that request with another platform (and cancel the
-            // first navigation). Keep the chosen engine and its pending load.
-            if searchVM.isSelectionSearch {
-                lastSearchID = searchVM.searchID
-                if let group = platformStore.customGroups.first(where: { $0.id.uuidString == lastGroupID }),
-                   platformStore.platformsForGroup(group).contains(where: { $0.id == searchVM.selectedPlatform?.id }) {
-                    searchVM.selectedGroupID = group.id
-                }
-                return
-            }
-
-            // Home quick search carries an explicit platform with its request.
-            // Only restore the saved group for a new search. Returning from the
-            // library must keep the selected engine and the current document.
-            let hasNewSearch = searchVM.searchID != lastSearchID && !searchVM.currentKeyword.isEmpty
-            if hasNewSearch, searchVM.externalSearchRequestID != searchVM.searchID {
-                if !lastGroupID.isEmpty,
-                   let group = platformStore.customGroups.first(where: { $0.id.uuidString == lastGroupID }) {
-                    if searchVM.selectedGroupID != group.id { searchVM.selectCustomGroup(group) }
-                    else { synchronizeSelectedPlatformAfterStoreChange() }
-                } else if !lastRegion.isEmpty, let region = PlatformRegion(rawValue: lastRegion) {
-                    if searchVM.selectedGroupID != nil || searchVM.selectedRegion != region { searchVM.selectRegion(region) }
-                    else { synchronizeSelectedPlatformAfterStoreChange() }
-                }
-            }
-
-            if hasNewSearch {
-                // New search or bookmark click — load in active tab
-                lastSearchID = searchVM.searchID
-                loadCurrentPlatformURL()
-            } else if tabManager.activeWebViewModel?.currentURL == nil {
-                // Empty tab with no content — try loading
-                if !searchVM.currentKeyword.isEmpty {
-                    loadCurrentPlatformURL()
-                }
-            }
-            // Otherwise: returning to existing tabs, keep as-is
+        .onAppear(perform: synchronizeBrowserPage)
+        .onCompatibleChange(of: searchVM.isSearching) { _, browsing in
+            // Going Home during system PiP leaves this view mounted.
+            if browsing { synchronizeBrowserPage() }
+            else { cancelAIInteraction(); cancelToolbarTabSlide() }
         }
         .onDisappear { cancelAIInteraction(); topTabRecoveryTask?.cancel(); autoHidePlatformHintTask?.cancel() }
         .onCompatibleChange(of: scenePhase) { _, phase in
@@ -300,7 +249,7 @@ struct SearchResultsView: View {
         }
         .background {
             DeviceShakeDetector(
-                isEnabled: BrowserShakeAction(rawValue: shakeAction) != BrowserShakeAction.none,
+                isEnabled: searchVM.isSearching && BrowserShakeAction(rawValue: shakeAction) != BrowserShakeAction.none,
                 intensity: BrowserShakeIntensity(rawValue: shakeIntensity) ?? .standard,
                 direction: BrowserShakeDirection(rawValue: shakeDirection) ?? .horizontal
             ) {
@@ -309,6 +258,70 @@ struct SearchResultsView: View {
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
         }
+    }
+
+    private func synchronizeBrowserPage() {
+        synchronizePlatformBarMatchingHosts()
+        if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
+           !searchVM.isIncognito, #available(iOS 18.4, *) {
+            NativeWebExtensionRuntime.shared.attach(tabManager: tabManager)
+        }
+
+        // Extension actions already loaded their own document. Restoring
+        // the last platform is not a request to replace that download page.
+        if tabManager.activeWebViewModel?.currentURL?.scheme?.lowercased() == "webkit-extension" {
+            lastSearchID = searchVM.searchID
+            return
+        }
+
+        // A link chosen in browser controls already has an explicit
+        // destination. Only suppress the request that was current then; a
+        // later search must still replace that page.
+        if let tab = tabManager.activeTab,
+           tab.browserControlSearchID == searchVM.searchID {
+            lastSearchID = searchVM.searchID
+            return
+        }
+
+        // Selection search already created and loaded its own tab before
+        // this navigation stack appeared. Restoring the saved group here
+        // would replace that request with another platform (and cancel the
+        // first navigation). Keep the chosen engine and its pending load.
+        if searchVM.isSelectionSearch {
+            lastSearchID = searchVM.searchID
+            if let group = platformStore.customGroups.first(where: { $0.id.uuidString == lastGroupID }),
+               platformStore.platformsForGroup(group).contains(where: { $0.id == searchVM.selectedPlatform?.id }) {
+                searchVM.selectedGroupID = group.id
+            }
+            return
+        }
+
+        // Home quick search carries an explicit platform with its request.
+        // Only restore the saved group for a new search. Returning from the
+        // library must keep the selected engine and the current document.
+        let hasNewSearch = searchVM.searchID != lastSearchID && !searchVM.currentKeyword.isEmpty
+        if hasNewSearch, searchVM.externalSearchRequestID != searchVM.searchID {
+            if !lastGroupID.isEmpty,
+               let group = platformStore.customGroups.first(where: { $0.id.uuidString == lastGroupID }) {
+                if searchVM.selectedGroupID != group.id { searchVM.selectCustomGroup(group) }
+                else { synchronizeSelectedPlatformAfterStoreChange() }
+            } else if !lastRegion.isEmpty, let region = PlatformRegion(rawValue: lastRegion) {
+                if searchVM.selectedGroupID != nil || searchVM.selectedRegion != region { searchVM.selectRegion(region) }
+                else { synchronizeSelectedPlatformAfterStoreChange() }
+            }
+        }
+
+        if hasNewSearch {
+            // New search or bookmark click — load in active tab
+            lastSearchID = searchVM.searchID
+            loadCurrentPlatformURL()
+        } else if tabManager.activeWebViewModel?.currentURL == nil {
+            // Empty tab with no content — try loading
+            if !searchVM.currentKeyword.isEmpty {
+                loadCurrentPlatformURL()
+            }
+        }
+        // Otherwise: returning to existing tabs, keep as-is
     }
 
     private func handleToolbarTabSwipe(_ event: BrowserToolbarSwipeEvent, from sourceID: UUID, width: CGFloat) {
@@ -446,7 +459,7 @@ struct SearchResultsView: View {
                             addressEditorInput: searchVM.input,
                             onGoHome: {
                                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                                    isFullscreen = false
+                                    if pipSearchBarVisible == nil { isFullscreen = false }
                                     searchVM.clearSearch()
                                 }
                             },
@@ -745,10 +758,14 @@ struct SearchResultsView: View {
         }
     }
 
+    private var showsSearchPlatforms: Bool {
+        if searchVM.currentKeyword.isEmpty, let pipSearchBarVisible { return pipSearchBarVisible }
+        return !searchVM.currentKeyword.isValidURL || searchVM.treatsInputAsSearch
+    }
+
     private var platformSwitcher: some View {
         Group {
-            if showPlatformBar && hasVisiblePlatforms && (!searchVM.currentKeyword.isValidURL || searchVM.treatsInputAsSearch)
-                && !platformBarAutoHidden {
+            if showPlatformBar && hasVisiblePlatforms && showsSearchPlatforms && !platformBarAutoHidden {
                 platformBar
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -1204,7 +1221,7 @@ struct SearchResultsView: View {
     private func closeScriptOpenedTab(_ notification: Notification) {
         guard let source = notification.object as? WebViewModel, source.isScriptOpenedWindow,
               let tab = tabManager.tabs.first(where: { $0.webViewModel === source }) else { return }
-        tabManager.closeTab(id: tab.id)
+        tabManager.closeTab(id: tab.id, userInitiated: false)
     }
 
     private func toggleBookmark() {

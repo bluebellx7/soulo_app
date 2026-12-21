@@ -1,1 +1,1 @@
-privasi,tab,muat turun video,sekat iklan,skrip pengguna,sambungan,terjemahan,torrent,magnet,MKV,GIF
+privasi,tab,muat turun video,sekat iklan,skrip pengguna,sambungan,terjemahan,iCloud,torrent,MKV,GIF

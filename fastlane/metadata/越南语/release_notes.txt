@@ -1,4 +1,9 @@
-• Chuyển sang chế độ âm thanh để tiếp tục nghe video trong nền.
-• Trích xuất âm thanh từ video trên thiết bị thành tệp MP3.
-• Kéo thanh phát để xem trước các khung hình trong video được hỗ trợ.
-• Cải thiện thao tác chuyển tab, khôi phục vị trí cuộn khi quay lại trang và khả năng tương thích với tiện ích mở rộng.
+Web trong hình
+Chọn toàn bộ video để xem trực tiếp. Chọn một vùng trên trang nếu bạn muốn xem cả phụ đề hoặc tỷ số. Kéo để chọn và chỉnh kích thước ở các góc. Trang có thể tạm dừng khi chạy nền.
+
+iCloud
+• Bạn có thể bật riêng tính năng đồng bộ cho các lượt tìm kiếm, lịch sử duyệt web trong ba ngày gần nhất, vị trí phát video trên web và hình nền cá nhân. Xem tiếp trên thiết bị khác từ đúng chỗ đã dừng.
+• Các tiện ích và tập lệnh còn thiếu được tự động cài đặt cùng với tùy chọn và quyền. Khi có xung đột, bản trên thiết bị được giữ lại. Các tab thường tự động được thêm vào danh sách hiện tại. Trang chỉ tải khi bạn chọn tab.
+• Thêm dấu trang thủ công, kéo để đổi vị trí hoặc sắp xếp theo tên hay ngày. Bạn có thể xóa nhiều thư mục và dấu trang cùng lúc.
+
+Ứng dụng mở nhanh hơn và mất ít thời gian hơn để đồng bộ lịch sử dài. Đã sửa lỗi có thể khiến ứng dụng thoát khi chỉnh sửa thanh công cụ trên trang chủ.

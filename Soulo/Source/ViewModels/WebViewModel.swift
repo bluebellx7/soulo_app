@@ -146,6 +146,8 @@ final class WebViewModel: ObservableObject {
     @Published private(set) var pageZoom: CGFloat = 1
     @Published private(set) var pageLanguageIdentifier: String?
     @Published private(set) var isPageTranslationApplied = false
+    private var appliedAppleTarget: String?
+    private var googleTarget: String?
     private var pageTranslationWorkID: UUID?
     @Published private(set) var pageTranslationProgress: Double?
     var isTranslatingPage: Bool { pageTranslationProgress != nil }
@@ -155,6 +157,11 @@ final class WebViewModel: ObservableObject {
     @Published private(set) var imageTranslationError: String?
     @Published private(set) var followLinkTranslation: FollowLinkTranslation?
     @Published private(set) var googleFollowLinkTarget: String?
+    @Published var translatesFollowingLinks = false
+    @Published private(set) var requestedPageTranslation: FollowLinkTranslation?
+    private var shouldCheckTranslationRules = false
+    private var restoringGoogleOriginal: URL?
+    private var googleOriginal: (host: String, source: String)?
     @Published private(set) var runtimeRevision = UUID()
     private var pendingExtensionRuntimeRefresh: ExtensionRuntimeRefresh?
     private var extensionManagementRefreshTask: Task<Void, Never>?
@@ -496,7 +503,7 @@ final class WebViewModel: ObservableObject {
         let normalized = CGFloat(result)
         if let host = WebsiteZoomStore.host(for: currentURL) {
             pageZoomHost = host
-            if usesPrivatePageZoom { privatePageZooms[host] = normalized }
+            if usesPrivateBrowsing { privatePageZooms[host] = normalized }
             else { zoomStore.set(result, for: currentURL) }
         }
         pageZoom = normalized
@@ -506,8 +513,9 @@ final class WebViewModel: ObservableObject {
         HapticsManager.light()
     }
 
-    private var usesPrivatePageZoom: Bool {
-        webView.map { !$0.configuration.websiteDataStore.isPersistent }
+    private var usesPrivateBrowsing: Bool {
+        if isPrivateBrowserTab == true { return true }
+        return webView.map { !$0.configuration.websiteDataStore.isPersistent }
             ?? isPrivateBrowserTab ?? UserDefaults.standard.bool(forKey: "is_incognito")
     }
 
@@ -515,7 +523,7 @@ final class WebViewModel: ObservableObject {
         let host = WebsiteZoomStore.host(for: url)
         guard force || host != pageZoomHost else { return }
         pageZoomHost = host
-        let value = (usesPrivatePageZoom ? host.flatMap { privatePageZooms[$0] } : nil) ?? CGFloat(zoomStore.zoom(for: url))
+        let value = (usesPrivateBrowsing ? host.flatMap { privatePageZooms[$0] } : nil) ?? CGFloat(zoomStore.zoom(for: url))
         guard pageZoom != value else { return }
         pageZoom = value
         if let webView, WebsiteZoomStore.host(for: webView.url) == host { applyPageZoom(to: webView) }
@@ -1110,7 +1118,10 @@ final class WebViewModel: ObservableObject {
         if let pageTranslationWorkID { endPageTranslationWork(pageTranslationWorkID) }
         clearImageTranslationError()
         pageLanguageDetectionID = UUID()
+        shouldCheckTranslationRules = false
+        if requestedPageTranslation != nil { requestedPageTranslation = nil }
         pageLanguageIdentifier = nil
+        appliedAppleTarget = nil
         isPageTranslationApplied = false
     }
 
@@ -1118,8 +1129,100 @@ final class WebViewModel: ObservableObject {
         isPageTranslationApplied = applied
     }
 
-    func pageDidFinishLoading() {
+    func pageDidFinishLoading(allowAutomaticTranslation: Bool = false) {
         pageRevision += 1
+        shouldCheckTranslationRules = allowAutomaticTranslation && restoringGoogleOriginal != currentURL
+        restoringGoogleOriginal = nil
+    }
+
+    var translationPage: WebTranslationRules.Page? {
+        WebTranslationRules.Page(url: currentURL, source: pageLanguageIdentifier, isPrivate: usesPrivateBrowsing)
+    }
+
+    var currentTranslationChoice: WebTranslationRules.Rule? {
+        if let url = currentURL, isGoogleTranslationPageURL(url) {
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            guard let target = items?.first(where: { $0.name == "_x_tr_tl" || $0.name == "tl" })?.value
+                    ?? googleTarget, !target.isEmpty else { return nil }
+            return .init(provider: .google, target: target)
+        }
+        if let request = imageTranslationRequest, request.url == currentURL {
+            return .init(provider: .apple, target: WebTranslationLanguageCatalog.identifier(for: request.target),
+                         includeImages: true)
+        }
+        guard isPageTranslationApplied, let appliedAppleTarget else { return nil }
+        return .init(provider: .apple, target: appliedAppleTarget)
+    }
+
+    func recordAppleTranslation(source: Locale.Language, target: Locale.Language, includeImages: Bool) {
+        appliedAppleTarget = WebTranslationLanguageCatalog.identifier(for: target)
+        pageLanguageIdentifier = source.minimalIdentifier
+        if translatesFollowingLinks {
+            enableAppleFollowLinkTranslation(source: source, target: target, includeImages: includeImages)
+        } else {
+            isPageTranslationApplied = true
+        }
+    }
+
+    func recordGoogleTranslation(target: String) {
+        googleTarget = target
+        if let url = currentURL, let host = googleTranslationSourcePageURL(from: url)?.host,
+           let source = pageLanguageIdentifier {
+            googleOriginal = (host, source)
+        }
+        if translatesFollowingLinks { enableGoogleFollowLinkTranslation(target: target) }
+    }
+
+    func restoreOriginalTranslation() {
+        if let currentURL, isGoogleTranslationPageURL(currentURL) {
+            restoringGoogleOriginal = googleTranslationSourcePageURL(from: currentURL)
+        }
+        shouldCheckTranslationRules = false
+        requestedPageTranslation = nil
+        translatesFollowingLinks = false
+        disableFollowLinkTranslation()
+        appliedAppleTarget = nil
+        googleTarget = nil
+        isPageTranslationApplied = false
+    }
+
+    func setTranslationFollowing(_ enabled: Bool, target: String) {
+        translatesFollowingLinks = enabled
+        if !enabled {
+            followLinkTranslation = nil
+            googleFollowLinkTarget = nil
+        } else if isGoogleTranslationPageURL(currentURL) {
+            enableGoogleFollowLinkTranslation(target: target)
+        } else if isPageTranslationApplied, let source = pageLanguageIdentifier {
+            enableAppleFollowLinkTranslation(source: Locale.Language(identifier: source),
+                                             target: Locale.Language(identifier: target))
+        }
+    }
+
+    private func checkTranslationRules(on url: URL) {
+        guard shouldCheckTranslationRules else { return }
+        shouldCheckTranslationRules = false
+        guard !isTranslatingPage, !isPageTranslationApplied, !isGoogleTranslationPageURL(url),
+              webView?.isLoading == false, currentURL == url else { return }
+        if let followLinkTranslation, pageRevision > followLinkTranslation.startAfterPageRevision {
+            requestedPageTranslation = followLinkTranslation
+            return
+        }
+        guard let source = pageLanguageIdentifier,
+              let rule = WebTranslationRules.automaticRule(for: url, source: source, isPrivate: usesPrivateBrowsing)
+        else { return }
+        switch rule.provider {
+        case .apple:
+            guard #available(iOS 18.0, *), WebTranslationProvider.availableCases.contains(.apple) else { return }
+            requestedPageTranslation = FollowLinkTranslation(
+                sourceIdentifier: source, targetIdentifier: rule.target,
+                startAfterPageRevision: pageRevision - 1, includeImages: rule.includeImages == true)
+        case .google:
+            guard let translated = googleTranslationURL(pageURL: url, target: rule.target) else { return }
+            googleOriginal = (url.host ?? "", source)
+            googleTarget = rule.target
+            loadURL(translated)
+        }
     }
 
     func beginPageTranslationWork(_ id: UUID) {
@@ -1268,17 +1371,26 @@ final class WebViewModel: ObservableObject {
 
         do {
             let value = try await webView.evaluateCompatibleJavaScript(script)
-            guard pageLanguageDetectionID == detectionID,
+            guard pageLanguageDetectionID == detectionID, self.webView === webView,
                   webView.url?.absoluteString == expectedURL,
                   let result = value as? [String: Any],
                   (result["url"] as? String) == expectedURL else { return }
 
-            pageLanguageIdentifier = WebTranslationSourceDetector.pageLanguage(
-                in: result["sample"] as? String ?? "", declaredLanguage: result["declaredLanguage"] as? String
-            )?.minimalIdentifier
             isPageTranslationApplied = result["translated"] as? Bool ?? false
+            if isGoogleTranslationPageURL(pageURL) {
+                let original = googleTranslationSourcePageURL(from: pageURL)
+                pageLanguageIdentifier = original?.host == googleOriginal?.host ? googleOriginal?.source : nil
+            } else if !isPageTranslationApplied || pageLanguageIdentifier == nil {
+                googleOriginal = nil
+                googleTarget = nil
+                pageLanguageIdentifier = WebTranslationSourceDetector.pageLanguage(
+                    in: result["sample"] as? String ?? "", declaredLanguage: result["declaredLanguage"] as? String
+                )?.minimalIdentifier
+            }
+            checkTranslationRules(on: pageURL)
         } catch {
-            guard pageLanguageDetectionID == detectionID else { return }
+            guard pageLanguageDetectionID == detectionID, self.webView === webView else { return }
+            shouldCheckTranslationRules = false
             pageLanguageIdentifier = nil
             isPageTranslationApplied = false
         }
@@ -1706,13 +1818,25 @@ final class WebViewModel: ObservableObject {
 
     private func persistSnapshot(_ data: Data, id: String) {
         Self.snapshotWriteQueue.async {
-            var directory = Self.snapshotDirectory
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try? directory.setResourceValues(values)
-            try? data.write(to: Self.snapshotURL(id: id), options: .atomic)
+            let url = Self.snapshotURL(id: id)
+            // Compare on the same queue as deletion and cache clearing. A
+            // missing or externally replaced preview must always be repaired.
+            if (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) == data.count,
+               (try? Data(contentsOf: url, options: .mappedIfSafe)) == data { return }
+            Self.prepareSnapshotDirectory()
+            try? data.write(to: url, options: .atomic)
         }
+    }
+
+    nonisolated private static func prepareSnapshotDirectory() {
+        var directory = snapshotDirectory
+        if !FileManager.default.fileExists(atPath: directory.path) {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        guard (try? directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) != true else { return }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? directory.setResourceValues(values)
     }
 
     nonisolated private static func renderPreview(_ image: UIImage, isPad: Bool) -> (UIImage, Data)? {
@@ -1759,7 +1883,7 @@ final class WebViewModel: ObservableObject {
         guard FileManager.default.fileExists(atPath: legacy.path),
               let source = CGImageSourceCreateWithURL(legacy as CFURL, nil),
               let image = decodedSnapshot(source: source, maximumPixelSize: maximumPixelSize) else { return nil }
-        try? FileManager.default.createDirectory(at: snapshotDirectory, withIntermediateDirectories: true)
+        prepareSnapshotDirectory()
         try? FileManager.default.moveItem(at: legacy, to: url)
         return image
     }

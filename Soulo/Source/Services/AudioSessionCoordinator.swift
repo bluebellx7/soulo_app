@@ -7,10 +7,12 @@ final class AudioSessionCoordinator {
     enum Owner: Equatable, Sendable {
         case playback
         case recording(UUID)
+        case webPiP(UUID)
     }
 
     enum Operation: Equatable, Sendable {
         case playback(video: Bool)
+        case webPiP
         case recording
         case deactivate
     }
@@ -22,6 +24,9 @@ final class AudioSessionCoordinator {
             // Playback supports AirPlay implicitly. Explicit .allowAirPlay
             // is only valid for playAndRecord and can cause OSStatus -50.
             try session.setCategory(.playback, mode: video ? .moviePlayback : .default)
+            try session.setActive(true)
+        case .webPiP:
+            try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
             try session.setActive(true)
         case .recording:
             try session.setCategory(.playAndRecord, mode: .spokenAudio,
@@ -44,11 +49,20 @@ final class AudioSessionCoordinator {
 
     func activate(_ owner: Owner, video: Bool = true) async throws {
         try Task.checkCancellation()
+        // A silent page stream must never take ownership from a player or microphone.
+        if case .webPiP = owner, activeOwner != nil || pendingOwner != nil {
+            if ownsSession(.playback) { return }
+            throw CancellationError()
+        }
         revision &+= 1
         let request = revision
         let replacingSession = activeOwner != nil || pendingOwner != nil
         pendingOwner = owner
-        let operation: Operation = owner == .playback ? .playback(video: video) : .recording
+        let operation: Operation = switch owner {
+        case .playback: .playback(video: video)
+        case .recording: .recording
+        case .webPiP: .webPiP
+        }
         let result = await withCheckedContinuation { continuation in
             queue.async { [perform] in
                 continuation.resume(returning: Result { try perform(operation) })

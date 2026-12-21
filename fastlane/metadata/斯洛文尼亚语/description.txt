@@ -1,16 +1,20 @@
 Soulo je brskalnik za iPhone in iPad za iskanje na več platformah. Vnesite poizvedbo enkrat in preklapljajte med iskalniki, družbenimi omrežji, videi, nakupi, znanjem in umetno inteligenco.
 
+Splet v sliki
+Za prenos v živo izberite celoten videoposnetek. Označite območje, da vključite še podnapise ali rezultat. Povlecite za izbor in prilagodite vogale. Stran se lahko v ozadju ustavi.
+
 V Nastavitvah izberite Soulo kot privzeti brskalnik za odpiranje povezav iz drugih aplikacij.
 
 Navadni in zasebni zavihki so v ločenih skupinah. Nazadnje uporabljeni zavihki so prikazani najprej. Med zavihki preklapljaš z drsenjem po spodnji naslovni vrstici.
+
+iCloud
+Manjkajoče razširitve in skripti se samodejno namestijo z nastavitvami in dovoljenji. Ob sporu se ohrani lokalna kopija. Navadni zavihki se samodejno dodajo na trenutni seznam. Strani se naložijo ob izbiri.
 
 Prenosi BT: uvozite datoteke .torrent ali povezave magnet, izberite datoteke, začasno ustavite in nadaljujte. V iOS 26 se lahko nadaljujejo v ozadju, ko sistem dovoli; starejše različice shranijo napredek in jih začasno ustavijo. Predvajajte podprte BT medije med prenosom in odprite datoteke MKV. Uvozite povezave ed2k/thunder. Prenosi potrebujejo razpoložljive vire; predvajanje je odvisno od kodekov.
 
 Izberite pet izbirnih bližnjic na domači strani za prenose, datoteke, zaznamke, zgodovino, ozadja in druge strani. Vrstica zavihkov knjižnice se med pomikanjem skrči.
 
 Del videoposnetka shranite kot GIF, dolg od 1 do 15 sekund, ali kot Live Photo. Podrsajte navzdol, da zaprete predogled slike GIF ali fotografije Live Photo. Shranite zvok iz lokalnih videoposnetkov v obliki MP3.
-
-Brskajte po več zavihkih in uporabite glasovno iskanje, zgodovino ter skupine platform. Platformo zamenjajte na začetnem zaslonu in nadaljujte prevajanje po odprtju povezave. Na straneh poiščite običajne video, zvočne in slikovne datoteke, shranite podprte datoteke in spremljajte prenose. Na voljo so pogled za računalnik ali telefon, osvežitev s potegom, deljenje in povezave iz drugih aplikacij.
 
 • Iskanje: dodajte platforme, jih združite in razvrstite. Označeno besedilo poiščite na novem zavihku Soulo.
 • Oglasi in zasebnost: filtrirajte oglase, naročite se na zunanja pravila in ročno označite oglase za skrivanje. Upravljajte filtre in zaščito pred sledenjem za vsako spletno mesto. Zasebno brskanje ne shranjuje zgodovine.
@@ -22,7 +26,7 @@ Brskajte po več zavihkih in uporabite glasovno iskanje, zgodovino ter skupine p
 • Skripti in razširitve: uvozite, uredite in zaženite uporabniške skripte JavaScript. Združljive WebExtensions zahtevajo iOS 18.4 ali novejši; podpora je odvisna od razširitve.
 • Spletna orodja: prevedite spletne strani, besedilo na slikah ali na območju, ki ga obkrožite. Iskanje po strani, posnetki celotnih strani, OCR, namizni/mobilni način, lasten uporabniški agent in potrdila.
 • Zaznamki: mape in uvoz/izvoz zaznamkov HTML za Chrome, Edge in druge brskalnike. Ustvarite kode QR strani z ikono mesta ter jih delite, shranite ali kopirajte.
-• Prilagoditev: ozadja, orodna vrstica in hitra dejanja ikone aplikacije. Dostop prek gradnikov, Bližnjic in shem URL. Izbirna sinhronizacija nastavitev z iCloudom. Ločeni ozadji za svetli in temni videz ter stikalo za plast čez sliko.
+• Prilagoditev: ozadja, orodna vrstica in hitra dejanja ikone aplikacije. Dostop prek gradnikov, Bližnjic in shem URL. Izberite, ali želite prek iClouda sinhronizirati nastavitve, zaznamke, zgodovino in ozadja. Ločeni ozadji za svetli in temni videz ter stikalo za plast čez sliko.
 
 Mediji, knjige in razširitve so odvisni od oblik, omejitev spletnih mest in različice sistema. Pred prenosom preverite, ali vir dovoljuje shranjevanje vsebine.
 

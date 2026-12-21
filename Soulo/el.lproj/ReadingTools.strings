@@ -448,9 +448,9 @@
 "media_player_system" = "Σύστημα";
 "media_airplay_mirroring_hint" = "Αυτή η μορφή δεν μπορεί να σταλεί απευθείας με τη συσκευή αναπαραγωγής συστήματος. Ανοίξτε το Control Center, επιλέξτε Screen Mirroring και, στη συνέχεια, επιλέξτε την τηλεόραση ή το Mac σας.";
 "userscript_check_updates" = "Ελέγξτε τις ενημερώσεις";
-"extensions_auto_update" = "Αυτόματη ενημέρωση επεκτάσεων";
+"extensions_auto_update" = "Αυτόματες ενημερώσεις";
 "userscript_update_no_url" = "Δεν παρέχεται διεύθυνση ενημέρωσης. Εισαγάγετε ένα νεότερο αρχείο σεναρίου για να το ενημερώσετε.";
-"userscript_update_manual_hint" = "Το άνοιγμα των εγκατεστημένων ελέγχει έως 4 scripts, καθένα μία φορά ανά 24 ώρες. Παύση σε ιδιωτική περιήγηση, χαμηλή κατανάλωση ή υψηλή θερμοκρασία. Οι ενημερώσεις απαιτούν έλεγχο.";
+"userscript_update_manual_hint" = "Οι επεκτάσεις και τα σενάρια ενημερώνονται αυτόματα. Τα νέα δικαιώματα σεναρίων απαιτούν έγκριση.";
 "userscript_update_latest" = "Επίκαιρο";
 "userscript_update_invalid" = "Η ενημέρωση δεν είναι έγκυρη, ανήκει σε διαφορετικό σενάριο ή έχει ασυνεπή έκδοση.";
 "userscript_update_changed" = "Αυτό το σενάριο άλλαξε μετά τον έλεγχο. Ελέγξτε ξανά για ενημερώσεις.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Εκκίνηση και καρτέλες";
 "browsing_interface" = "Διεπαφή";
 "browsing_web_display" = "Ιστοσελίδες";
-"manual_backups_empty" = "Δεν υπάρχουν χειροκίνητα αντίγραφα";
+"backup_source_manual" = "Χειροκίνητο";
+"backup_source_initial" = "Αρχικό";
+"backup_list_empty" = "Δεν υπάρχουν ακόμη αντίγραφα ασφαλείας";
 "browsing_display_settings_legacy" = "Εμφάνιση περιήγησης";
 "media_lock_orientation" = "Κλείδωμα προσανατολισμού";
 "media_unlock_orientation" = "Ξεκλείδωμα προσανατολισμού";

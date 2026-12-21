@@ -1,4 +1,9 @@
-• Activa el modo de audio para seguir escuchando un video en segundo plano.
-• Extrae el audio de videos locales en MP3.
-• Arrastra el control de reproducción para ver miniaturas en los videos compatibles.
-• Mejoramos el cambio de pestaña, la recuperación de la posición al regresar a una página y la compatibilidad con extensiones.
+Web en imagen dentro de imagen
+Elige el video completo para una transmisión en vivo. Selecciona un área para incluir los subtítulos o el marcador. Arrastra para seleccionar y ajusta las esquinas. La página puede pausarse en segundo plano.
+
+iCloud
+• Activa por separado la sincronización de las búsquedas, los últimos tres días de navegación, el avance de los videos web y tus fondos de pantalla. Retoma un video en otro dispositivo justo donde lo dejaste.
+• Las extensiones y los scripts que faltan se instalan automáticamente con sus ajustes y permisos. En caso de conflicto se conserva la copia local. Las pestañas normales se añaden a la lista actual automáticamente. Las páginas se cargan al seleccionarlas.
+• Añade marcadores a mano, arrástralos para cambiar el orden u ordénalos por nombre o fecha. Puedes eliminar varias carpetas y marcadores a la vez.
+
+La app se abre más rápido y tarda menos en sincronizar historiales extensos. Corregimos un cierre inesperado al cambiar la barra de herramientas de la página de inicio.

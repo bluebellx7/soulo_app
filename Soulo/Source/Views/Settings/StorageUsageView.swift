@@ -684,6 +684,11 @@ private struct StorageCleanupView: View {
     @Environment(\.managedObjectContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Set<StorageCleanupChoice>
+    private var syncsSelection: Bool {
+        (selectedChoices.contains(.bookmarks) && CloudDeletionNotice.bookmarks)
+            || (selectedChoices.contains(.history) && CloudDeletionNotice.history)
+            || (selectedChoices.contains(.wallpapers) && CloudDeletionNotice.enabled(.wallpapers))
+    }
     @State private var confirmation = ""
     @State private var confirms = false
     @State private var clearing = false
@@ -723,9 +728,7 @@ private struct StorageCleanupView: View {
                 footer: {
                     if selectedChoices.contains(.offlineMedia) { Text(ToolText.text("storage_clear_offline_remnants_warning")) }
                     if selectedChoices.contains(.bookmarks) { Text(LanguageManager.shared.localizedString("privacy_clear_bookmarks_confirm_message")) }
-                    if selectedChoices.contains(.bookmarks), UserDefaults.standard.bool(forKey: BookmarkCloudSyncService.enabledKey) {
-                        Text(FeatureText.text("This deletion also syncs to your other devices."))
-                    }
+                    if syncsSelection { Text(CloudDeletionNotice.warning) }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -752,7 +755,9 @@ private struct StorageCleanupView: View {
             .overlay { if clearing { ProgressView(current).padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
             .confirmationDialog(LanguageManager.shared.localizedString("privacy_clear_action"), isPresented: $confirms, titleVisibility: .visible) {
                 Button(LanguageManager.shared.localizedString("privacy_clear_action"), role: .destructive) { Task { await execute() } }
-            } message: { Text(selectedChoices.map(\.title).sorted().joined(separator: "、")) }
+            } message: {
+                Text(CloudDeletionNotice.message(selectedChoices.map(\.title).sorted().joined(separator: "、"), show: syncsSelection))
+            }
             .statusNotice($retainedNotice) { dismiss() }
             .alert(ToolText.text("error"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button(ToolText.text("done")) { error = nil }

@@ -512,9 +512,9 @@
 "media_airplay_mirroring_hint" = "This format cannot be sent directly with the system player. Open Control Center, choose Screen Mirroring, then select your TV or Mac.";
 
 "userscript_check_updates" = "Check Updates";
-"extensions_auto_update" = "Auto-Update Extensions";
+"extensions_auto_update" = "Automatic Updates";
 "userscript_update_no_url" = "No update address is provided. Import a newer script file to update it.";
-"userscript_update_manual_hint" = "Opening Installed checks up to 4 scripts per visit, once per script every 24 hours. Pauses in Private Browsing, Low Power Mode or high heat. Updates require review.";
+"userscript_update_manual_hint" = "Extensions and scripts update automatically. New script permissions require your approval.";
 "userscript_update_latest" = "Up to date";
 "userscript_update_invalid" = "The update is invalid, belongs to a different script, or has an inconsistent version.";
 "userscript_update_changed" = "This script changed after the check. Check for updates again.";
@@ -728,7 +728,9 @@
 "browsing_startup_tabs" = "Startup & Tabs";
 "browsing_interface" = "Interface";
 "browsing_web_display" = "Webpages";
-"manual_backups_empty" = "No manual backups yet";
+"backup_source_manual" = "Manual";
+"backup_source_initial" = "Initial";
+"backup_list_empty" = "No backups yet";
 "browsing_display_settings_legacy" = "Browsing Display";
 "media_lock_orientation" = "Lock orientation";
 "media_unlock_orientation" = "Unlock orientation";

@@ -448,9 +448,9 @@
 "media_player_system" = "Järjestelmä";
 "media_airplay_mirroring_hint" = "Tätä muotoa ei voi lähettää suoraan järjestelmäsoittimen kanssa. Avaa Control Center, valitse Näytön peilaus ja valitse sitten TV tai Mac.";
 "userscript_check_updates" = "Tarkista päivitykset";
-"extensions_auto_update" = "Päivitä laajennukset automaattisesti";
+"extensions_auto_update" = "Automaattiset päivitykset";
 "userscript_update_no_url" = "Päivitysosoitetta ei ole annettu. Tuo uudempi komentosarjatiedosto päivittääksesi sen.";
-"userscript_update_manual_hint" = "Asennettujen avaaminen tarkistaa enintään 4 skriptiä, kunkin kerran 24 tunnissa. Tarkistukset taukoavat yksityisessä selauksessa, virransäästössä tai kuumana. Päivitykset on tarkistettava.";
+"userscript_update_manual_hint" = "Laajennukset ja komentosarjat päivittyvät automaattisesti. Komentosarjojen uudet oikeudet edellyttävät hyväksyntääsi.";
 "userscript_update_latest" = "Ajantasainen";
 "userscript_update_invalid" = "Päivitys on virheellinen, se kuuluu eri skriptiin tai sen versio on epäjohdonmukainen.";
 "userscript_update_changed" = "Tämä skripti muuttui tarkistuksen jälkeen. Tarkista päivitykset uudelleen.";
@@ -662,7 +662,9 @@
 "browsing_startup_tabs" = "Käynnistys ja välilehdet";
 "browsing_interface" = "Käyttöliittymä";
 "browsing_web_display" = "Verkkosivut";
-"manual_backups_empty" = "Ei vielä manuaalisia kopioita";
+"backup_source_manual" = "Manuaalinen";
+"backup_source_initial" = "Alkuperäinen";
+"backup_list_empty" = "Ei vielä varmuuskopioita";
 "browsing_display_settings_legacy" = "Selausnäkymä";
 "media_lock_orientation" = "Lukitse suunta";
 "media_unlock_orientation" = "Avaa suunnan lukitus";

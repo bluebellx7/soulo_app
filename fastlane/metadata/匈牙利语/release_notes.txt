@@ -1,4 +1,9 @@
-• Váltson hangmódra, hogy a háttérben is tovább hallgathassa a videót.
-• Mentse az eszközön lévő videók hangját MP3-fájlba.
-• A támogatott videóknál a lejátszás csúszkáját húzva megtekintheti a képkockák előnézetét.
-• Javítottuk a lapváltást, a görgetési helyzet visszaállítását az oldalra való visszalépéskor és a bővítményekkel való kompatibilitást.
+Weboldal kép a képben
+Élő adáshoz válassza a teljes videót. Jelöljön ki egy területet a feliratok vagy az állás megjelenítéséhez is. Húzással jelöljön ki, a sarkokkal méretezzen. Az oldal a háttérben leállhat.
+
+iCloud
+• Külön szinkronizálhatja a kereséseket, az elmúlt három nap böngészési előzményeit, a webes videók lejátszási pozícióját és saját háttérképeit. Másik eszközön is ott folytathatja a videót, ahol abbahagyta.
+• A hiányzó bővítmények és szkriptek automatikusan települnek a beállításaikkal és engedélyeikkel együtt. Ütközéskor a helyi példány marad meg. A normál lapok automatikusan az aktuális listára kerülnek. Az oldalak kiválasztáskor töltődnek be.
+• Kézzel is hozzáadhat könyvjelzőket, húzással átrendezheti, illetve név vagy dátum szerint rendezheti őket. Egyszerre több mappát és könyvjelzőt is törölhet.
+
+Gyorsabb az indítás és a hosszú előzmények szinkronizálása. Kijavítottuk a kezdőlap eszköztárának szerkesztésekor előforduló összeomlást.

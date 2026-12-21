@@ -14,6 +14,8 @@ struct WallpaperSettingsView: View {
     
     @Environment(\.colorScheme) private var colorScheme
     @State private var editingAppearance: WallpaperAppearance = .light
+    @State private var removingPhoto: WallpaperAppearance?
+    @State private var removalRevision = 0
     @State private var photoPreviews: [WallpaperAppearance: UIImage] = [:]
     @State private var photoTask: Task<Void, Never>?
     @State private var photoError: String?
@@ -547,6 +549,29 @@ struct WallpaperSettingsView: View {
             if let image = photoPreviews[editingAppearance] {
                 Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 280)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                Button(role: .destructive) {
+                    removalRevision = wallpaperManager.customPhotoRevision
+                    removingPhoto = editingAppearance
+                } label: {
+                    Label(LText("delete"), systemImage: "trash")
+                }
+                .disabled(isSavingPhoto)
+                .accessibilityIdentifier("wallpaper.photo.delete")
+                .confirmationDialog(LText("delete"), isPresented: Binding(
+                    get: { removingPhoto != nil }, set: { if !$0 { removingPhoto = nil } }
+                ), titleVisibility: .visible, presenting: removingPhoto) { slot in
+                    Button(LText("delete"), role: .destructive) {
+                        do {
+                            guard removalRevision == wallpaperManager.customPhotoRevision else { throw CloudDataError.conflict }
+                            try wallpaperManager.removeCustomPhoto(for: slot)
+                            photoPreviews[slot] = nil
+                            selectedPhoto = nil
+                        } catch { photoError = LText("save_failed") }
+                    }
+                    Button(LText("cancel"), role: .cancel) { }
+                } message: { slot in
+                    Text(CloudDeletionNotice.message(slot.localizedName + " · " + LText("wallpaper_custom"), for: .wallpapers))
+                }
             }
         }
     }

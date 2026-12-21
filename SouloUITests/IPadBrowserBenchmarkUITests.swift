@@ -138,9 +138,9 @@ final class IPadBrowserBenchmarkUITests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(server.events("soulo","back").first).persisted,"History must preserve the cached document")
         attach(app,"ipad-native-history-back")
     }
-    private func waitForMark(_ server:BrowserBenchmarkHTTPFixture,_ browser:String,_ phase:String,_ count:Int) throws {
+    private func waitForMark(_ server:BrowserBenchmarkHTTPFixture,_ browser:String,_ phase:String,_ count:Int, timeout: TimeInterval = 20) throws {
         let ready=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in server.events(browser,phase).count>=count },object:nil)
-        guard XCTWaiter.wait(for:[ready],timeout:20) == .completed else {
+        guard XCTWaiter.wait(for:[ready],timeout:timeout) == .completed else {
             throw NSError(domain:"BrowserBenchmark",code:1,userInfo:[NSLocalizedDescriptionKey:"Missing \(browser) \(phase) marker"])
         }
     }
@@ -174,6 +174,53 @@ final class IPadBrowserBenchmarkUITests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(restored.scrollOffset), before, accuracy: 2)
         attach(app, "ipad-scrolled-history-restored")
     }
+    func testPageLoadComparison() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let trials = min(10, max(1, Int(environment["SOULO_BENCH_TRIALS"] ?? "") ?? 6))
+        let server = try BrowserBenchmarkHTTPFixture()
+        let root = try await server.start()
+        defer { server.stop() }
+        for browser in benchmarkBrowsers.reversed() where browser != "webkit" {
+            let safari = browser == "safari"
+            let app = XCUIApplication(bundleIdentifier: safari ? "com.apple.mobilesafari" : "com.dkluge.Soulo")
+            if !safari {
+                app.launchArguments = ["-is_incognito", "YES", "-ad_block_enabled", environment["SOULO_BENCH_ADS"] ?? "YES",
+                                       "-restore_last_page_on_launch", "NO"]
+                app.launch()
+                // Measure in-page navigations separately from cold app startup.
+                try await Task.sleep(for: .seconds(3))
+            }
+            let url = root.appendingPathComponent("load").appending(queryItems: [
+                URLQueryItem(name: "browser", value: browser), URLQueryItem(name: "trials", value: String(trials)),
+                URLQueryItem(name: "kind", value: "article")
+            ])
+            print("IPAD_BENCH_DEVICE|\(browser)|thermal=\(ProcessInfo.processInfo.thermalState.rawValue)|lowPower=\(ProcessInfo.processInfo.isLowPowerModeEnabled)")
+            if safari {
+                app.open(url)
+            } else {
+                var route = URLComponents()
+                route.scheme = "soulo"
+                route.host = "open"
+                route.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
+                app.open(try XCTUnwrap(route.url))
+            }
+            try waitForMark(server, browser, "feed", trials, timeout: 60)
+            let events = server.allEvents().filter { $0.browser == browser }
+            let data = try JSONEncoder().encode(events)
+            print("IPAD_BENCH_TIMINGS|" + String(decoding: data, as: UTF8.self))
+            XCTAssertEqual(events.count, trials * 3)
+            for (index, event) in events.enumerated() {
+                XCTAssertEqual(event.phase, ["article", "media", "feed"][index % 3])
+                XCTAssertEqual(event.navigation?["round"], Double(index / 3))
+                XCTAssertEqual(event.navigation?["rows"], ["article": 12.0, "media": 100.0, "feed": 350.0][event.phase])
+            }
+            if safari, app.state == .runningForeground,
+               app.webViews.staticTexts["Soulo load test complete"].firstMatch.waitForExistence(timeout: 3) {
+                app.typeKey("w", modifierFlags: .command)
+            }
+        }
+    }
+
     func testFixtureComparison() async throws {
         XCUIDevice.shared.orientation = .portrait
         let server=try BrowserBenchmarkHTTPFixture(),root=try await server.start()

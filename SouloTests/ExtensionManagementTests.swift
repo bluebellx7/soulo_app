@@ -67,6 +67,29 @@ final class ExtensionManagementTests: XCTestCase {
         XCTAssertEqual(visible as? Bool, true, "The startup grace period must end and leave genuine publisher diagnostics intact")
     }
 
+    func testClipboardGrantQueryCannotUndoANewerPermissionChange() async throws {
+        let page = WKWebView()
+        let result = try await page.callAsyncJavaScript("""
+        const location={protocol:'webkit-extension:'};
+        let reply,grant,revoke,reads=0;
+        const globalThis={
+          chrome:{runtime:{getURL:()=>'',getManifest:()=>({optional_permissions:['clipboardRead']})},
+          permissions:{getAll:cb=>{reply=cb},onAdded:{addListener:f=>grant=f},onRemoved:{addListener:f=>revoke=f}}},
+          navigator:{clipboard:{readText:async()=>++reads}}
+        };
+        \(WebExtensionClipboardPolicy.javaScript)
+        const allowed=async()=>{try{await globalThis.navigator.clipboard.readText();return true}catch{return false}};
+        const event={permissions:['clipboardRead']};
+        grant(event);
+        const first=await allowed();
+        revoke(event);
+        reply(event);
+        await Promise.resolve();
+        return [first,await allowed(),reads===1];
+        """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [Bool], [true, false, true])
+    }
+
     func testOptionalClipboardReadsRespectGrantAndRevocationWithoutChangingCopy() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
         let root=try temporaryRoot(),source=try package(root)
@@ -190,6 +213,25 @@ final class ExtensionManagementTests: XCTestCase {
         try XCTUnwrap(NativeWebExtensionRuntime.shared.controller.extensionContexts.first { $0.uniqueIdentifier == id.uuidString })
     }
 
+    func testMissingStoreDownloadIsDistinctFromOtherServerErrors() async throws {
+        let server = try DownloadPlaybackHTTPFixture(files: [:], errorResponse: { Int($0.path.dropFirst()) })
+        let address = try await server.start()
+        defer { server.stop() }
+        for status in [404, 410, 500] {
+            let package = WebExtensionRemotePackage(store: .direct, downloadURL: address.appendingPathComponent(String(status)),
+                                                    fileExtension: "crx")
+            do {
+                let file = try await WebExtensionStoreInstallService.shared.downloadPackage(package, automatic: true)
+                try? FileManager.default.removeItem(at: file)
+                XCTFail("An error response must never be staged")
+            } catch WebExtensionStoreInstallError.unavailable {
+                XCTAssertTrue(status == 404 || status == 410)
+            } catch WebExtensionStoreInstallError.invalidResponse {
+                XCTAssertEqual(status, 500)
+            }
+        }
+    }
+
     func testCancellingStoreDownloadInterruptsRealPendingNetworkBeforeAnyInstall() async throws {
         let server = try DownloadPlaybackHTTPFixture(files: ["/pending.crx": Data("fixture".utf8)], heldPaths: ["/pending.crx"])
         let address = try await server.start(); defer { server.releaseDownloads(); server.stop() }
@@ -206,6 +248,19 @@ final class ExtensionManagementTests: XCTestCase {
         do { let file = try await request.value; try? FileManager.default.removeItem(at: file); XCTFail("Canceled transport must not stage a package") }
         catch { XCTAssertTrue(error is CancellationError || (error as? URLError)?.code == .cancelled, String(describing: error)) }
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime-started, 2.5, "Cancel must interrupt the request rather than waiting for its network timeout")
+    }
+
+    func testDirectPackageUpdatesRequireKnownIdentityAndSecureSource() {
+        var record = WebExtensionRecord(id: UUID(), name: "Test", version: "1", storedResourceName: "Extension",
+            requestedPermissionCount: 0, requestedSiteCount: 0, isEnabled: false, installedAt: Date())
+        record.sourceURL = "https://example.org/test.zip"
+        XCTAssertNil(WebExtensionStoreInstallService.updateSource(for: record))
+        record.packageIdentity = "url:https://example.org/test.zip"
+        XCTAssertEqual(WebExtensionStoreInstallService.updateSource(for: record), record.sourceURL)
+        record.sourceURL = "http://example.org/test.zip"
+        XCTAssertNil(WebExtensionStoreInstallService.updateSource(for: record))
+        record.sourceURL = "https://user@example.org/test.zip"
+        XCTAssertNil(WebExtensionStoreInstallService.updateSource(for: record))
     }
 
     func testLiveChromeStoreSilentlyUpdatesUBOLite() async throws {
@@ -247,6 +302,7 @@ final class ExtensionManagementTests: XCTestCase {
             let suite = "extension-automatic-update-" + UUID().uuidString
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(false, forKey: WebExtensionStoreInstallService.automaticUpdatesKey)
             await updater.checkAutomaticUpdates(service: service, defaults: defaults)
             XCTAssertEqual(service.webExtensions.first?.version, "0.0.1")
             defaults.set(true, forKey: WebExtensionStoreInstallService.automaticUpdatesKey)
@@ -638,6 +694,70 @@ final class ExtensionManagementTests: XCTestCase {
         XCTAssertTrue(service.webExtensionAccess(record.id).sites.isEmpty)
     }
 
+    func testStorageMigratesOnFirstChangeAndOnlyAppendsChangedKeys() throws {
+        let root = try temporaryRoot(), catalogue = root.appendingPathComponent("extensions.json")
+        let initial = BrowserExtensionService(extensionRoot: root)
+        let script = try initial.saveUserScript(id: nil, fallbackName: "Storage", source: "void 0;",
+                                               explicitPatterns: ["*://*/*"], injectionTime: nil)
+        let large = "{\"value\":\"" + String(repeating: "x", count: 65_536) + "\"}"
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: catalogue)) as? [String: Any])
+        var scripts = try XCTUnwrap(json["userScripts"] as? [[String: Any]])
+        let index = try XCTUnwrap(scripts.firstIndex { ($0["id"] as? String) == script.id.uuidString })
+        scripts[index]["storedValues"] = ["keep": large, "gone": #"{"value":1}"#]
+        json["userScripts"] = scripts
+        let legacy = try JSONSerialization.data(withJSONObject: json)
+        try legacy.write(to: catalogue, options: .atomic)
+
+        let service = BrowserExtensionService(extensionRoot: root)
+        let file = root.appendingPathComponent("UserScriptValues/\(script.id.uuidString).jsonl")
+        XCTAssertEqual(service.userScript(id: script.id)?.storedValues?["keep"], large)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        try service.deleteStoredValuesPersisting(forKeys: ["gone", "gone", "not-found"], scriptID: script.id)
+        let first = try Data(contentsOf: file)
+        try service.setStoredValues(["keep": large, "a": #"{"value":1}"#, "b": #"{"value":2}"#], scriptID: script.id)
+        let second = try Data(contentsOf: file)
+        XCTAssertTrue(second.starts(with: first))
+        XCTAssertLessThan(second.count - first.count, 150)
+        try service.setStoredValue(#"{"value":1}"#, forKey: "a", scriptID: script.id)
+        XCTAssertEqual(try Data(contentsOf: file), second)
+        XCTAssertEqual(try Data(contentsOf: catalogue), legacy)
+        let expected = ["keep": large, "a": #"{"value":1}"#, "b": #"{"value":2}"#]
+        XCTAssertEqual(BrowserExtensionService(extensionRoot: root).userScript(id: script.id)?.storedValues, expected)
+        service.setUserScriptEnabled(script.id, enabled: false)
+        XCTAssertNil(try Data(contentsOf: catalogue).range(of: Data(String(repeating: "x", count: 1024).utf8)))
+        XCTAssertEqual(BrowserExtensionService(extensionRoot: root).userScript(id: script.id)?.storedValues, expected)
+        service.deleteUserScript(script.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        _ = try service.saveUserScript(id: script.id, fallbackName: "Fresh", source: "void 1;",
+                                       explicitPatterns: ["*://*/*"], injectionTime: nil)
+        XCTAssertEqual(BrowserExtensionService(extensionRoot: root).userScript(id: script.id)?.storedValues, [:])
+    }
+
+    func testStorageCompactsBurstsAndRecoversOnlyCommittedMutations() throws {
+        let root = try temporaryRoot(), service = BrowserExtensionService(extensionRoot: root)
+        let script = try service.saveUserScript(id: nil, fallbackName: "Storage", source: "void 0;",
+                                               explicitPatterns: ["*://*/*"], injectionTime: nil)
+        let file = root.appendingPathComponent("UserScriptValues/\(script.id.uuidString).jsonl")
+        for n in 0..<520 {
+            try service.setStoredValue("{\"value\":\(n)}", forKey: "counter", scriptID: script.id)
+        }
+        let data = try Data(contentsOf: file)
+        XCTAssertLessThan(data.count, 1024)
+        try (data + Data("{\"set\":".utf8)).write(to: file)
+        let restored = BrowserExtensionService(extensionRoot: root)
+        XCTAssertEqual(restored.userScript(id: script.id)?.storedValues, ["counter": #"{"value":519}"#])
+        try restored.setStoredValue(#"{"value":true}"#, forKey: "recovered", scriptID: script.id)
+        XCTAssertEqual(BrowserExtensionService(extensionRoot: root).userScript(id: script.id)?.storedValues,
+                       ["counter": #"{"value":519}"#, "recovered": #"{"value":true}"#])
+
+        let corrupt = data + Data("broken\n".utf8)
+        try corrupt.write(to: file)
+        let failed = BrowserExtensionService(extensionRoot: root)
+        XCTAssertThrowsError(try failed.setStoredValue(#"{"value":0}"#, forKey: "counter", scriptID: script.id))
+        XCTAssertEqual(try Data(contentsOf: file), corrupt)
+        XCTAssertNil(failed.storageRevisions[script.id])
+    }
+
     func testStorageIsAtomicAndFailedPersistenceDoesNotBroadcast() throws {
         let root = try temporaryRoot(), service = BrowserExtensionService(extensionRoot: root)
         let script = try service.saveUserScript(id: nil, fallbackName: "Storage", source: "// @name Storage\nvoid 0;", explicitPatterns: ["*://*/*"], injectionTime: .documentStart)
@@ -649,6 +769,16 @@ final class ExtensionManagementTests: XCTestCase {
         try service.setStoredValues(["key": #"{"value":1}"#], scriptID: script.id, origin: "tab1", mutationID: "1")
         XCTAssertEqual(received.count, 1)
         XCTAssertEqual(received[0]["origin"] as? String, "tab1")
+        let file = root.appendingPathComponent("UserScriptValues/\(script.id.uuidString).jsonl")
+        let committed = try Data(contentsOf: file)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try service.setStoredValues(["key": #"{"value":2}"#], scriptID: script.id))
+        XCTAssertThrowsError(try service.deleteStoredValuesPersisting(forKeys: ["key"], scriptID: script.id))
+        XCTAssertEqual(service.userScript(id: script.id)?.storedValues?["key"], #"{"value":1}"#)
+        XCTAssertEqual(received.count, 1)
+        try FileManager.default.removeItem(at: file)
+        try committed.write(to: file)
         let jsonURL = root.appendingPathComponent("extensions.json")
         try FileManager.default.removeItem(at: jsonURL)
         try FileManager.default.createDirectory(at: jsonURL, withIntermediateDirectories: true)

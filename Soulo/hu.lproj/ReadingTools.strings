@@ -448,9 +448,9 @@
 "media_player_system" = "Rendszer";
 "media_airplay_mirroring_hint" = "Ez a formátum nem küldhető közvetlenül a rendszerlejátszóval. Nyissa meg a Control Center alkalmazást, válassza a Képernyőtükrözés lehetőséget, majd válassza ki TV-jét vagy Mac-jét.";
 "userscript_check_updates" = "Ellenőrizze a Frissítéseket";
-"extensions_auto_update" = "Bővítmények automatikus frissítése";
+"extensions_auto_update" = "Automatikus frissítések";
 "userscript_update_no_url" = "Nincs megadva frissítési cím. A frissítéshez importáljon egy újabb szkriptfájlt.";
-"userscript_update_manual_hint" = "A Telepítettek megnyitása látogatásonként legfeljebb 4 szkriptet ellenőriz, mindet 24 óránként egyszer. Privát böngészés, energiatakarékosság vagy nagy hő esetén szünetel. A frissítéseket át kell nézni.";
+"userscript_update_manual_hint" = "A bővítmények és a szkriptek automatikusan frissülnek. A szkriptek új engedélyei jóváhagyást igényelnek.";
 "userscript_update_latest" = "Naprakész";
 "userscript_update_invalid" = "A frissítés érvénytelen, egy másik szkripthez tartozik, vagy inkonzisztens verziója van.";
 "userscript_update_changed" = "Ez a szkript megváltozott az ellenőrzés után. Ellenőrizze újra a frissítéseket.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Indítás és lapok";
 "browsing_interface" = "Felület";
 "browsing_web_display" = "Weboldalak";
-"manual_backups_empty" = "Még nincs kézi mentés";
+"backup_source_manual" = "Kézi";
+"backup_source_initial" = "Kezdeti";
+"backup_list_empty" = "Még nincs biztonsági mentés";
 "browsing_display_settings_legacy" = "Böngészési megjelenítés";
 "media_lock_orientation" = "Tájolás zárolása";
 "media_unlock_orientation" = "Tájolás feloldása";

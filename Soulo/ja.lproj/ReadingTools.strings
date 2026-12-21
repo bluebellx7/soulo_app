@@ -448,9 +448,9 @@
 "media_player_system" = "システム";
 "media_airplay_mirroring_hint" = "この形式はシステム プレーヤーでは直接送信できません。 Control Center を開き、[画面ミラーリング] を選択して、TV または Mac を選択します。";
 "userscript_check_updates" = "アップデートを確認する";
-"extensions_auto_update" = "拡張機能を自動更新";
+"extensions_auto_update" = "自動アップデート";
 "userscript_update_no_url" = "更新アドレスは提供されません。新しいスクリプト ファイルをインポートして更新します。";
-"userscript_update_manual_hint" = "インストール済みを開くと、1 回につき最大 4 本、各スクリプトを 24 時間に 1 回確認します。プライベートブラウズ、低電力、高温時は停止します。更新前の確認は必要です。";
+"userscript_update_manual_hint" = "拡張機能とスクリプトを自動で更新します。スクリプトに新しい権限を付与するには承認が必要です。";
 "userscript_update_latest" = "最新の状態";
 "userscript_update_invalid" = "更新が無効であるか、別のスクリプトに属しているか、バージョンが一貫していません。";
 "userscript_update_changed" = "このスクリプトはチェック後に変更されました。アップデートを再度確認してください。";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "起動とタブ";
 "browsing_interface" = "インターフェイス";
 "browsing_web_display" = "ウェブページ";
-"manual_backups_empty" = "手動バックアップはありません";
+"backup_source_manual" = "手動";
+"backup_source_initial" = "初回";
+"backup_list_empty" = "バックアップはまだありません";
 "browsing_display_settings_legacy" = "ブラウズ画面の表示";
 "media_lock_orientation" = "画面の向きをロック";
 "media_unlock_orientation" = "画面の向きのロックを解除";

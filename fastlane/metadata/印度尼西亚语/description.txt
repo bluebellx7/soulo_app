@@ -1,16 +1,20 @@
 Soulo adalah browser pencarian multiplatform untuk iPhone dan iPad. Ketik sekali, lalu beralih antara pencarian, media sosial, video, belanja, pengetahuan, dan AI tanpa mengulang kueri.
 
+Gambar dalam Gambar Web
+Pilih seluruh video untuk siaran langsung. Pilih area halaman jika Anda juga ingin melihat teks atau skor. Seret untuk memilih dan atur ukuran dari sudut. Halaman dapat terjeda di latar belakang.
+
 Pilih Soulo sebagai browser default di Pengaturan untuk membuka tautan dari app lain.
 
 Tab biasa dan privat berada dalam grup terpisah. Tab yang terakhir digunakan muncul lebih dulu. Geser pada bilah alamat bawah untuk berpindah tab.
+
+iCloud
+Ekstensi dan skrip yang belum ada dipasang otomatis beserta pengaturan dan izinnya. Jika terjadi konflik, salinan lokal dipertahankan. Tab biasa otomatis ditambahkan ke daftar saat ini. Halaman dimuat saat dipilih.
 
 Unduhan BT: impor file .torrent atau tautan magnet, pilih file, jeda dan lanjutkan. Di iOS 26, unduhan dapat berlanjut di latar belakang jika sistem mengizinkan; versi sebelumnya menyimpan progres dan menjeda. Putar media BT yang didukung saat diunduh dan buka file MKV. Impor tautan ed2k/thunder. Unduhan memerlukan sumber yang tersedia; pemutaran bergantung pada codec.
 
 Pilih lima pintasan opsional di beranda untuk unduhan, file, penanda, riwayat, wallpaper, dan halaman lainnya. Bilah tab pustaka menjadi ringkas saat digulir.
 
 Simpan cuplikan video sebagai GIF berdurasi 1–15 detik atau Live Photo. Gesek ke bawah untuk menutup pratinjau GIF atau Live Photo. Ekstrak audio dari video di perangkat sebagai file MP3.
-
-Jelajahi dengan banyak tab, pencarian suara, riwayat, dan grup platform. Ganti platform dari beranda dan lanjutkan terjemahan setelah membuka tautan. Temukan video, audio, dan gambar umum di halaman web, simpan berkas yang didukung, dan pantau unduhan. Tersedia juga tampilan desktop atau seluler, tarik untuk memuat ulang, berbagi, dan membuka tautan dari aplikasi lain.
 
 • Pencarian: tambahkan platform, atur grup dan urutannya. Pilih teks untuk mencarinya di tab Soulo baru.
 • Iklan dan privasi: filter iklan, berlangganan aturan pihak ketiga, dan tandai iklan untuk disembunyikan. Kelola filter serta perlindungan pelacakan per situs. Penelusuran pribadi tidak menyimpan riwayat.
@@ -22,7 +26,7 @@ Jelajahi dengan banyak tab, pencarian suara, riwayat, dan grup platform. Ganti p
 • Skrip dan ekstensi: impor, edit, dan jalankan skrip pengguna JavaScript. WebExtension kompatibel memerlukan iOS 18.4 atau lebih baru; dukungan berbeda per ekstensi.
 • Alat web: terjemahkan halaman, teks pada gambar, atau area yang Anda lingkari. Cari di halaman, tangkapan layar halaman penuh, OCR, mode desktop/seluler, agen pengguna khusus, dan sertifikat situs.
 • Penanda: folder serta impor/ekspor penanda HTML untuk Chrome, Edge, dan browser lain. Buat kode QR halaman dengan ikon situs, lalu bagikan, simpan, atau salin.
-• Personalisasi: wallpaper, bar alat, dan tindakan cepat ikon aplikasi. Akses lewat widget, Pintasan, dan skema URL. Sinkronkan pengaturan melalui iCloud jika diinginkan. Latar terpisah untuk tampilan terang dan gelap, dengan sakelar lapisan gambar.
+• Personalisasi: wallpaper, bar alat, dan tindakan cepat ikon aplikasi. Akses lewat widget, Pintasan, dan skema URL. Pilih data yang ingin diselaraskan lewat iCloud, mulai dari pengaturan dan penanda hingga riwayat dan wallpaper. Latar terpisah untuk tampilan terang dan gelap, dengan sakelar lapisan gambar.
 
 Media, buku, dan ekstensi bergantung pada format, batasan situs, dan versi sistem. Sebelum mengunduh, pastikan sumber mengizinkan penyimpanan konten.
 

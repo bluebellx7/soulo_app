@@ -263,6 +263,9 @@ class SearchViewModel: ObservableObject {
         guard !trimmed.isEmpty else { return }
 
         BrowserStartupTrace.mark("search_submit")
+        if !isSearching {
+            BrowserWebViewPool.shared.prepareForSubmittedNavigation(isIncognito: isIncognito)
+        }
         currentKeyword = trimmed
         isSelectionSearch = false
         isSearching = true

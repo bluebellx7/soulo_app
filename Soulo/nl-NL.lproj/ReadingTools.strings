@@ -448,9 +448,9 @@
 "media_player_system" = "Systeem";
 "media_airplay_mirroring_hint" = "Dit formaat kan niet rechtstreeks met de systeemspeler worden verzonden. Open Control Center, kies Screen Mirroring en selecteer vervolgens uw tv of Mac.";
 "userscript_check_updates" = "Controleer Updates";
-"extensions_auto_update" = "Extensies automatisch bijwerken";
+"extensions_auto_update" = "Automatische updates";
 "userscript_update_no_url" = "Er is geen updateadres opgegeven. Importeer een nieuwer scriptbestand om het bij te werken.";
-"userscript_update_manual_hint" = "Geïnstalleerd openen controleert maximaal 4 scripts per bezoek, elk eens per 24 uur. Pauzeert bij privébrowsen, energiebesparing of hoge temperatuur. Updates moeten worden beoordeeld.";
+"userscript_update_manual_hint" = "Extensies en scripts worden automatisch bijgewerkt. Nieuwe scriptmachtigingen vereisen je goedkeuring.";
 "userscript_update_latest" = "Up-to-date";
 "userscript_update_invalid" = "De update is ongeldig, behoort tot een ander script of heeft een inconsistente versie.";
 "userscript_update_changed" = "Dit script is na de controle gewijzigd. Controleer opnieuw op updates.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Opstarten en tabbladen";
 "browsing_interface" = "Interface";
 "browsing_web_display" = "Webpagina’s";
-"manual_backups_empty" = "Nog geen handmatige backups";
+"backup_source_manual" = "Handmatig";
+"backup_source_initial" = "Eerste";
+"backup_list_empty" = "Nog geen reservekopieën";
 "browsing_display_settings_legacy" = "Browserweergave";
 "media_lock_orientation" = "Schermstand vergrendelen";
 "media_unlock_orientation" = "Schermstand ontgrendelen";

@@ -1,4 +1,9 @@
-• Ative o modo de áudio para continuar ouvindo um vídeo em segundo plano.
-• Extraia o áudio de vídeos locais em MP3.
-• Arraste a barra de progresso para ver miniaturas nos vídeos compatíveis.
-• Melhoramos a troca de abas, a restauração da posição de rolagem ao voltar a uma página e a compatibilidade com extensões.
+Web em imagem na imagem
+Selecione o vídeo inteiro para acompanhar uma transmissão ao vivo. Selecione uma área para incluir as legendas ou o placar. Arraste para selecionar e ajuste pelos cantos. A página pode pausar em segundo plano.
+
+iCloud
+• Ative separadamente a sincronização das buscas, dos últimos três dias de navegação, do progresso dos vídeos da web e das suas imagens de fundo. Continue assistindo em outro dispositivo de onde parou.
+• As extensões e os scripts ausentes são instalados automaticamente com as configurações e permissões. Em caso de conflito, a cópia local é mantida. As abas normais entram automaticamente na lista atual. As páginas são carregadas quando você seleciona a aba.
+• Adicione favoritos manualmente, arraste para reordenar ou classifique por nome ou data. Exclua várias pastas e favoritos de uma só vez.
+
+O app abre mais rápido e leva menos tempo para sincronizar históricos grandes. Corrigimos uma falha que podia fechar o app ao editar a barra de ferramentas da página inicial.

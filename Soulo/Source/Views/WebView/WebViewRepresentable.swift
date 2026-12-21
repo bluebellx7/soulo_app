@@ -3366,12 +3366,13 @@ struct WebViewRepresentable: UIViewRepresentable {
                         if previousURL != wv.url, !wv.isLoading {
                             wv.evaluateCompatibleJavaScript("window.__souloEpisodes?.refresh();", in: nil,
                                 in: WebEpisodeRuntime.world, completionHandler: nil)
-                            if self.viewModel.followLinkTranslation != nil,
+                            if (self.viewModel.followLinkTranslation != nil ||
+                                UserDefaults.standard.data(forKey: WebTranslationRules.storageKey) != nil),
                                let previousURL, let nextURL = wv.url,
                                previousURL.absoluteString.split(separator: "#", maxSplits: 1).first
                                 != nextURL.absoluteString.split(separator: "#", maxSplits: 1).first {
                                 self.viewModel.resetPageTranslationState()
-                                self.viewModel.pageDidFinishLoading()
+                                self.viewModel.pageDidFinishLoading(allowAutomaticTranslation: self.allowsAutomaticTranslation)
                             }
                             await self.viewModel.refreshPageTranslationState()
                         }
@@ -3547,6 +3548,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
         }
 
+        private var allowsAutomaticTranslation = false
+
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             guard webView === viewModel.webView else { return }
             if restoredFromPageCache {
@@ -3718,7 +3721,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 self.viewModel.updateLoading(false)
                 self.viewModel.updateCurrentURL(webView.url)
                 self.viewModel.updateTitle(webView.title)
-                self.viewModel.pageDidFinishLoading()
+                self.viewModel.pageDidFinishLoading(allowAutomaticTranslation: self.allowsAutomaticTranslation)
                 self.viewModel.applyPageZoom(to: webView)
                 self.applyCurrentAdHidingIfNeeded(on: webView)
                 self.applyPrivacyProtectionIfNeeded(on: webView, forceCurrentDocument: true)
@@ -4530,6 +4533,14 @@ struct WebViewRepresentable: UIViewRepresentable {
             preferences.preferredContentMode = viewModel.isDesktopModeEnabled ? .desktop : .mobile
             let decide: (WKNavigationActionPolicy) -> Void = { [weak self] policy in
                 if policy == .allow, navigationAction.targetFrame?.isMainFrame == true {
+                    // Never turn form submissions, history restores or a redirect from
+                    // the Google proxy back to the original into translation requests.
+                    self?.allowsAutomaticTranslation = navigationAction.request.httpMethod == "GET"
+                        && navigationAction.navigationType != .backForward
+                        && navigationAction.navigationType != .formSubmitted
+                        && navigationAction.navigationType != .formResubmitted
+                        && (!isGoogleTranslationPageURL(webView.url) || navigationAction.navigationType == .linkActivated
+                            || self?.viewModel.requestedNavigationURL == navigationAction.request.url)
                     if navigationAction.navigationType != .backForward {
                         self?.viewModel.rememberPositionBeforeNavigation(in: webView)
                     }

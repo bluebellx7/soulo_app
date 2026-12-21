@@ -488,25 +488,27 @@ final class ExtensionAuditTests: XCTestCase {
                        #"["publisher.html","panel.html","publisher.html","panel.html","options.html"]"#)
     }
 
-    func testNativeI18nBindingsSupportDetachedProxyAndCallbackCallsWithoutChangingResults() throws {
-        let context = try XCTUnwrap(JSContext())
-        context.evaluateScript("""
-        var globalThis=this;
+    func testNativeI18nBindingsSupportDetachedProxyAndCallbackCallsWithoutChangingResults() async throws {
+        // Run the bridge in WebKit's content process as it runs in the app.
+        // In-process JSContext can crash resolving a rope string after extension unload.
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let page = WKWebView(frame: .zero, configuration: configuration)
+        let bindings = WebExtensionPackagePreparer.nativeBindingsSourceForTesting
+        let result = try await page.callAsyncJavaScript("""
         var api={getMessage:function(key,subs){if(this!==api)return undefined;return key==='hello'?'Hello '+subs[0]:'';},
           getUILanguage:function(){return this===api?'en-US':undefined;},
           getAcceptLanguages:function(callback){if(this===api)callback(['en-US']);}};
-        var chrome={i18n:api},browser=chrome;
-        """)
-        context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
-        XCTAssertNil(context.exception)
-        context.evaluateScript("var first=api.getMessage;var detached=first('hello',['world']);var proxy=new Proxy(first,{})('hello',['proxy']);var languages;api.getAcceptLanguages(v=>languages=v);var missing=api.getMessage('absent',[]);")
-        XCTAssertNil(context.exception)
-        XCTAssertEqual(context.evaluateScript("detached")?.toString(), "Hello world")
-        XCTAssertEqual(context.evaluateScript("proxy")?.toString(), "Hello proxy")
-        XCTAssertEqual(context.evaluateScript("languages[0]")?.toString(), "en-US")
-        XCTAssertEqual(context.evaluateScript("missing")?.toString(), "")
-        context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
-        XCTAssertTrue(context.evaluateScript("api.getMessage===first")!.toBool(), "Re-preparing an installed extension must not nest wrappers")
+        globalThis.chrome=globalThis.browser={i18n:api};
+        \(bindings)
+        const first=api.getMessage,detached=first('hello',['world']);
+        const proxy=new Proxy(first,{})('hello',['proxy']);
+        let languages;api.getAcceptLanguages(v=>languages=v);
+        const missing=api.getMessage('absent',[]);
+        \(bindings)
+        return [detached,proxy,languages[0],missing,String(api.getMessage===first)];
+        """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [String], ["Hello world", "Hello proxy", "en-US", "", "true"])
     }
 
     func testManagedStorageReadsDefaultsAndPreservesNativePolicy() async throws {

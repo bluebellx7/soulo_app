@@ -731,24 +731,35 @@ enum WebExtensionClipboardPolicy {
       const manifest=api.runtime.getManifest();
       const canRequestRead=[...(manifest.permissions||[]),...(manifest.optional_permissions||[])].includes('clipboardRead');
       function permitted(){
-        if(!canRequestRead||typeof api.permissions?.contains!=='function')return Promise.resolve(false);
+        if(!canRequestRead||!api.permissions)return Promise.resolve(false);
         return new Promise(resolve=>{
           let finished=false;
           const done=value=>{if(finished)return;finished=true;clearTimeout(timer);resolve(value===true);};
           const timer=setTimeout(()=>done(false),500);
           try{
-            const result=api.permissions.contains({permissions:['clipboardRead']},value=>done(!api.runtime.lastError&&value));
-            if(result?.then)result.then(done,()=>done(false));
+            // WebKit can throw and report an invalid API call even for a
+            // caught contains({permissions:['clipboardRead']}) query.
+            const enumerate=typeof api.permissions.getAll==='function';
+            const check=value=>done(enumerate
+              ? Array.isArray(value?.permissions)&&value.permissions.includes('clipboardRead')
+              : value);
+            const reply=value=>api.runtime.lastError?done(false):check(value);
+            const result=enumerate ? api.permissions.getAll(reply)
+              : api.permissions.contains({permissions:['clipboardRead']},reply);
+            if(result?.then)result.then(check,()=>done(false));
           }catch(_){done(false);}
         });
       }
       // Resolve outside a button gesture. A native permission-query round trip
       // between a rejected optional read and writeText can consume WebKit's
       // clipboard-write activation, even though the user only clicked Copy.
-      let allowed=false;
-      permitted().then(value=>{allowed=value;});
-      api.permissions?.onAdded?.addListener?.(event=>{if(event.permissions?.includes('clipboardRead'))allowed=true;});
-      api.permissions?.onRemoved?.addListener?.(event=>{if(event.permissions?.includes('clipboardRead'))allowed=false;});
+      let allowed=false,changed=false;
+      const update=value=>event=>{
+        if(event.permissions?.includes('clipboardRead')){changed=true;allowed=value;}
+      };
+      api.permissions?.onAdded?.addListener?.(update(true));
+      api.permissions?.onRemoved?.addListener?.(update(false));
+      permitted().then(value=>{if(!changed)allowed=value;});
       for(const method of ['read','readText']){
         const original=clipboard[method];if(typeof original!=='function')continue;
         try{Object.defineProperty(clipboard,method,{configurable:true,writable:true,value:function(...args){

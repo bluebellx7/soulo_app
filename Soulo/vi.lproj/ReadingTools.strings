@@ -448,9 +448,9 @@
 "media_player_system" = "Hệ thống";
 "media_airplay_mirroring_hint" = "Định dạng này không thể được gửi trực tiếp bằng trình phát hệ thống. Mở Control Center, chọn Phản chiếu màn hình, sau đó chọn TV hoặc máy Mac của bạn.";
 "userscript_check_updates" = "Kiểm tra cập nhật";
-"extensions_auto_update" = "Tự động cập nhật tiện ích";
+"extensions_auto_update" = "Cập nhật tự động";
 "userscript_update_no_url" = "Không có địa chỉ cập nhật được cung cấp. Nhập tệp tập lệnh mới hơn để cập nhật nó.";
-"userscript_update_manual_hint" = "Mở Đã cài đặt kiểm tra tối đa 4 tập lệnh mỗi lượt, mỗi tập lệnh một lần trong 24 giờ. Tạm dừng khi riêng tư, ít nguồn điện hoặc quá nóng. Bản cập nhật cần xem xét.";
+"userscript_update_manual_hint" = "Tiện ích mở rộng và tập lệnh được cập nhật tự động. Các quyền mới của tập lệnh cần được bạn phê duyệt.";
 "userscript_update_latest" = "Cập nhật";
 "userscript_update_invalid" = "Bản cập nhật không hợp lệ, thuộc về tập lệnh khác hoặc có phiên bản không nhất quán.";
 "userscript_update_changed" = "Kịch bản này đã thay đổi sau khi kiểm tra. Kiểm tra cập nhật một lần nữa.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Khởi động và tab";
 "browsing_interface" = "Giao diện";
 "browsing_web_display" = "Trang web";
-"manual_backups_empty" = "Chưa có bản sao lưu thủ công";
+"backup_source_manual" = "Thủ công";
+"backup_source_initial" = "Ban đầu";
+"backup_list_empty" = "Chưa có bản sao lưu";
 "browsing_display_settings_legacy" = "Hiển thị duyệt web";
 "media_lock_orientation" = "Khóa hướng màn hình";
 "media_unlock_orientation" = "Mở khóa hướng màn hình";

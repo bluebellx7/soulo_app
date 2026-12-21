@@ -255,7 +255,7 @@
 
         <section class="privacy-section" id="section-storage">
           <h2><span class="section-badge">03</span><em data-page-i18n="privacy.s3Title">3. 本地数据存储</em></h2>
-          <p data-page-i18n="privacy.s3Intro">以下数据默认存储在你的设备本地（你主动开启 iCloud 同步的设置项见下一节说明）：</p>
+          <p data-page-i18n="privacy.s3Intro">以下数据默认保存在本机。你可以自行选择要通过 iCloud 同步的数据，详见下一节。</p>
           <ul data-page-i18n-html="privacy.s3List">
             <li><strong>搜索历史：</strong>近期搜索关键词通过 SwiftData 保存在本地以便快速回顾，你可随时在「设置 → 隐私」中清除。</li>
             <li><strong>书签收藏：</strong>你收藏的网页保存在本地，支持逐条删除或一键清空。</li>
@@ -266,7 +266,7 @@
 
         <section class="privacy-section">
           <h2><span class="section-badge">04</span><em data-page-i18n="privacy.s4Title">4. iCloud 同步</em></h2>
-          <p data-page-i18n="privacy.s4Body">如果你在设置中开启 iCloud 同步，外观、首页、浏览器、隐私偏好、壁纸设置、搜索平台配置、工具栏布局与站点规则会通过 Apple 的 iCloud 键值存储（Key-Value Store）进行同步。你还可单独开启收藏同步，将收藏网址、文件夹、爱心标记和排序通过你自己的 iCloud 合并到其他设备；只有明确的删除操作才会同步删除。搜索与浏览历史、缓存、Cookie 与登录状态、下载文件、无痕浏览状态、使用统计及本地壁纸图片文件不会同步。同步数据受 Apple 加密保护且仅能通过你的 Apple ID 访问，Soulo 无法获取你的 iCloud 凭据。</p>
+          <p data-page-i18n="privacy.s4Body">你可以单独开启设置、收藏、搜索历史、近三天浏览记录、网页播放历史与进度、普通标签页网址、扩展和壁纸同步。普通标签页会自动合并，选中时才加载网页。所选数据通过你的 Apple 账号在 iCloud 中合并。开启对应同步后，删除历史、收藏或壁纸，卸载扩展或脚本，以及关闭标签页，都会同步到其他设备上的关联副本。正在使用的标签页会暂缓关闭。扩展同步包括商店链接和用户脚本源码，请检查脚本中的个人信息。还可单独开启新导入的本地扩展安装包同步，单个包上限为 16 MB。缺少的扩展和脚本会自动安装，沿用已保存的设置和长期权限，冲突时保留本机版本。壁纸同步包含自选照片和收藏信息。无痕浏览、Cookie、登录状态、扩展运行数据、下载文件和缓存不会同步。关闭同步会停止传输，已有的本机和 iCloud 数据会保留。</p>
         </section>
 
         <section class="privacy-section" id="section-permissions">
@@ -281,7 +281,7 @@
         <section class="privacy-section" id="section-content">
           <h2><span class="section-badge">06</span><em data-page-i18n="privacy.s6Title">6. 第三方网页内容与扩展脚本</em></h2>
           <p data-page-i18n="privacy.s6Body1">搜索结果通过内置 WebView 展示自第三方平台，各平台拥有独立的隐私政策与数据处理规则。若你开启广告过滤，Soulo 会在 WebView 内拦截已知广告请求并隐藏页面广告元素。</p>
-          <p data-page-i18n-html="privacy.s6Body2"><strong>用户自定义脚本（UserScript）：</strong>UserScript 是一项可选的进阶功能。你主动安装的脚本可根据其代码读取或修改匹配的网页并发起网络请求。Soulo 不会自动安装脚本，也不会将脚本数据发送至 Soulo 服务器。请仅安装来自可信作者的脚本。</p>
+          <p data-page-i18n-html="privacy.s6Body2"><strong>用户自定义脚本（UserScript）：</strong>UserScript 是一项可选的进阶功能。你主动安装的脚本可根据其代码读取或修改匹配的网页并发起网络请求。开启扩展同步后，Soulo 会自动安装你同步的脚本。脚本数据不会发送至 Soulo 服务器。请仅安装来自可信作者的脚本。</p>
         </section>
 
         <section class="privacy-section">

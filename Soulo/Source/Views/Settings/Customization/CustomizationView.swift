@@ -422,7 +422,9 @@ struct CustomizationSavedMarketSections: View {
             Button(AppLocalization.string("delete"), role: .destructive) { removeInstalled(id) }
         } message: { id in
             let record = installStore[id]
-            Text(CustomizationText.format("market_remove_installation_message", record.flatMap { $0.name.isEmpty ? nil : $0.name } ?? module.title))
+            let message = CustomizationText.format("market_remove_installation_message", record.flatMap { $0.name.isEmpty ? nil : $0.name } ?? module.title)
+            let syncs = (record?.module == .script || record?.module == .webExtension) && CloudDeletionNotice.enabled(.extensions)
+            Text(CloudDeletionNotice.message(message, show: syncs))
         }
     }
 

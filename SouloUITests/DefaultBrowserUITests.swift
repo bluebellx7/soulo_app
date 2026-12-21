@@ -243,6 +243,126 @@ final class DefaultBrowserUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Private Search"].exists, app.debugDescription)
     }
 
+    func testCloudProgressAndTabSwitchRemainAvailableWhenDriveIsOffline() throws {
+        app.launchArguments += ["-icloud.data.extensions", "YES", "-icloud.data.tabs", "YES",
+            "-home_toolbar_actions", "(settings)", "-review.requestedOnce", "YES",
+            "-restore_last_page_on_launch", "NO", "-is_incognito", "NO"]
+        app.launch()
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+        let entry = app.buttons["settings.backups"]
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
+        for _ in 0..<5 {
+            if entry.exists && entry.isHittable { break }
+            app.collectionViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(entry.isHittable, app.debugDescription)
+        entry.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["settings.icloud-summary"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["settings.backups.explanation"].label.contains("Apple Account"))
+        captureCloudScreen("Sync overview")
+        let progress = app.buttons["settings.icloud-extension-progress"].firstMatch
+        let tabs = app.switches["settings.icloud-tabs"].firstMatch
+        XCTAssertTrue(tabs.exists)
+        XCTAssertEqual(tabs.value as? String, "1")
+        revealSyncControl(progress)
+        progress.tap()
+        let refresh = app.buttons["icloud.extensions.refresh"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: 8), app.debugDescription)
+        refresh.tap()
+        XCTAssertTrue(app.staticTexts["icloud.extensions.summary"].waitForExistence(timeout: 5), app.debugDescription)
+        captureCloudScreen("Extension transfers")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        if !tabs.exists { app.collectionViews.firstMatch.swipeDown() }
+        XCTAssertEqual(tabs.value as? String, "1")
+    }
+
+    private func revealSyncControl(_ control: XCUIElement) {
+        for _ in 0..<5 {
+            if control.exists && control.isHittable { return }
+            app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(control.exists && control.isHittable, app.debugDescription)
+    }
+
+    private func captureCloudScreen(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testChineseSyncSettingsExplainScopeAndPausedHistory() throws {
+        app.launchArguments[1] = "zh-Hans"
+        app.launchArguments += ["-icloud.data.extensions", "YES", "-icloud.data.tabs", "YES",
+            "-home_toolbar_actions", "(settings)", "-review.requestedOnce", "YES", "-appearance", "light",
+            "-privacy_clear_browsing_on_exit", "YES",
+            "-restore_last_page_on_launch", "NO", "-is_incognito", "NO"]
+        app.launch()
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 12))
+        settings.tap()
+        let entry = app.buttons["settings.backups"]
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 8))
+        revealSyncControl(entry)
+        entry.tap()
+        let guide = app.staticTexts["settings.backups.explanation"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 8))
+        XCTAssertTrue(guide.label.contains("同一 Apple 账户"))
+        let tabs = app.switches["settings.icloud-tabs"].firstMatch
+        XCTAssertTrue(tabs.label.contains("暂缓关闭"), tabs.debugDescription)
+        captureCloudScreen("Chinese sync overview")
+        let visits = app.switches["settings.icloud-visits"].firstMatch
+        for _ in 0..<4 {
+            if visits.exists && visits.frame.maxY < app.frame.maxY { break }
+            app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+        }
+        captureCloudScreen("Chinese sync details")
+        XCTAssertTrue(visits.exists && !visits.isEnabled)
+        XCTAssertTrue(visits.label.contains("请先关闭"), visits.debugDescription)
+    }
+
+    func testSyncedTabCloseAllAsksAndCancellationKeepsOverview() throws {
+        app.launchArguments += ["-icloud.data.tabs", "YES", "-is_incognito", "NO", "-review.requestedOnce", "YES",
+            "-restore_last_page_on_launch", "NO", "-home_toolbar_actions", "(tabs)"]
+        app.launch()
+        let tabs = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 12))
+        tabs.tap()
+        let options = app.buttons["tabs.options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        let close = app.buttons["tabs.close-all"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        let notice = app.staticTexts["When you close a tab, it also closes on other devices once it’s no longer in use."].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 6), app.debugDescription)
+        captureCloudScreen("Synced close alert")
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists { cancel.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.28)).tap() }
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(options.exists)
+        if !close.isHittable { options.tap() }
+        close.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        app.buttons.matching(NSPredicate(format: "label == 'Close All Tabs' AND identifier != 'tabs.close-all'")).firstMatch.tap()
+        XCTAssertTrue(options.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(tabs.isHittable)
+    }
+
+    func testOtherDeviceTabsOpenFromNormalOverview() throws {
+        app.launchArguments += ["-icloud.data.tabs", "YES", "-is_incognito", "NO", "-review.requestedOnce", "YES",
+            "-restore_last_page_on_launch", "NO", "-home_toolbar_actions", "(settings)"]
+        app.launch()
+        let tabs = app.descendants(matching: .any)["home.tabs"].firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 12))
+        tabs.tap()
+        XCTAssertTrue(app.searchFields["tabs.search"].exists || app.textFields["tabs.search"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["tabs.icloud"].exists)
+    }
+
     func testSettingsBackupCanBeSavedAndRestoredWithConfirmation() throws {
         app.launch()
         let menu = app.buttons["home.menu"]
@@ -259,8 +379,12 @@ final class DefaultBrowserUITests: XCTestCase {
         }
         XCTAssertTrue(entry.exists && entry.isHittable, app.debugDescription)
         entry.tap()
+        let jump = app.buttons["settings.backups.jump"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 5))
+        jump.tap()
         let save = app.buttons["settings.backups.save"]
         XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(save.isHittable, app.debugDescription)
         save.tap()
         let restore = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings.backups.restore.")).firstMatch
         XCTAssertTrue(restore.waitForExistence(timeout: 10), app.debugDescription)

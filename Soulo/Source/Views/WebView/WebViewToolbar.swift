@@ -488,6 +488,8 @@ struct WebViewToolbar: View {
     var onOpenSafariCompatibility: (() -> Void)?
     var onOpenDefaultBrowser: (() -> Void)?
     var onCapturePage: (() -> Void)?
+    var onWebPiP: (() -> Void)?
+    var webPiPRunning = false
     var onInspectResources: (() -> Void)?
     var onReadArticle: (() -> Void)?
     @State private var mediaRateMessage: String?
@@ -1404,6 +1406,12 @@ struct WebViewToolbar: View {
                 moreMenuActionRow("episodes", systemImage: "list.number", localizedTitle: ToolText.text("episodes")) { viewModel.showEpisodes = true }
             }
             moreMenuActionRow("resource_inspector_title", systemImage: "dot.radiowaves.left.and.right", isEnabled: onInspectResources != nil) { onInspectResources?() }
+            moreMenuActionRow("web_pip", systemImage: webPiPRunning ? "pip.exit" : "pip.enter",
+                              isEnabled: isToolbarActionEnabled(.webPiP), isActive: webPiPRunning,
+                              localizedTitle: webPiPRunning ? ToolText.text("stop") + " · " + AppLocalization.string("web_pip") : nil) {
+                onWebPiP?()
+            }
+            .accessibilityIdentifier("browser.moreMenu.webPiP")
             moreMenuActionRow("web_capture", systemImage: "camera.viewfinder", isEnabled: onCapturePage != nil) { onCapturePage?() }
 
             moreMenuDivider
@@ -2269,6 +2277,7 @@ struct WebViewToolbar: View {
 
     private func toolbarSymbol(for action: BrowserToolbarAction) -> String {
         switch action {
+        case .webPiP: webPiPRunning ? "pip.exit" : action.systemImage
         case .bookmark: isBookmarked ? "bookmark.fill" : "bookmark"
         case .fullscreen: isFullscreen ? "arrow.down.right.and.arrow.up.left" : action.systemImage
         case .desktopMode: action.systemImage
@@ -2307,6 +2316,7 @@ struct WebViewToolbar: View {
         case .library: onShowLibrary != nil
         case .hideToolbar: toolbarVisibilityAction != nil
         case .screenshot: onCapturePage != nil
+        case .webPiP: onWebPiP != nil && (webPiPRunning || viewModel.webView?.url != nil)
         case .translate: onTranslatePage != nil
         case .readerMode: readerCommandAvailable
         case .resources: onInspectResources != nil
@@ -2377,6 +2387,8 @@ struct WebViewToolbar: View {
             toolbarVisibilityAction?()
         case .screenshot:
             onCapturePage?()
+        case .webPiP:
+            onWebPiP?()
         case .translate:
             onTranslatePage?()
         case .readerMode:

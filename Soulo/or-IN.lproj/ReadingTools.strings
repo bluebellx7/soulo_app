@@ -448,9 +448,9 @@
 "media_player_system" = "|\nସିଷ୍ଟମ୍ |";
 "media_airplay_mirroring_hint" = "ଏହି ଫର୍ମାଟ୍ ସିଧାସଳଖ ସିଷ୍ଟମ୍ ପ୍ଲେୟାର୍ ସହିତ ପଠାଯାଇପାରିବ ନାହିଁ | Control Center ଖୋଲନ୍ତୁ, ସ୍କ୍ରିନ୍ ଦର୍ପଣ ବାଛନ୍ତୁ, ତାପରେ ଆପଣଙ୍କର ଟିଭି କିମ୍ବା ମ୍ୟାକ୍ ଚୟନ କରନ୍ତୁ |";
 "userscript_check_updates" = "|\nଅଦ୍ୟତନଗୁଡିକ ଯାଞ୍ଚ କରନ୍ତୁ |";
-"extensions_auto_update" = "ଏକ୍ସଟେନ୍ସନ୍ ସ୍ୱୟଂଚାଳିତ ଭାବେ ଅପଡେଟ୍ କରନ୍ତୁ";
+"extensions_auto_update" = "ସ୍ୱୟଂଚାଳିତ ଅପଡେଟ୍";
 "userscript_update_no_url" = "|\nକ update ଣସି ଅଦ୍ୟତନ ଠିକଣା ପ୍ରଦାନ କରାଯାଇ ନାହିଁ | ଏହାକୁ ଅଦ୍ୟତନ କରିବା ପାଇଁ ଏକ ନୂତନ ସ୍କ୍ରିପ୍ଟ ଫାଇଲ ଆମଦାନି କରନ୍ତୁ |";
-"userscript_update_manual_hint" = "ଇନଷ୍ଟଲ୍ ତାଲିକା ଖୋଲିଲେ ପ୍ରତି ଥର ସର୍ବାଧିକ 4ଟି ସ୍କ୍ରିପ୍ଟ, ପ୍ରତି ସ୍କ୍ରିପ୍ଟ 24 ଘଣ୍ଟାରେ ଥରେ ଯାଞ୍ଚ ହୁଏ। ବ୍ୟକ୍ତିଗତ ବ୍ରାଉଜିଂ, କମ୍ ଶକ୍ତି କିମ୍ବା ଅଧିକ ଗରମରେ ଅଟକେ। ଅପଡେଟ୍ ପାଇଁ ସମୀକ୍ଷା ଦରକାର।";
+"userscript_update_manual_hint" = "ଏକ୍ସଟେନ୍ସନ୍ ଓ ସ୍କ୍ରିପ୍ଟ ସ୍ୱୟଂଚାଳିତ ଭାବେ ଅପଡେଟ୍ ହୁଏ। ସ୍କ୍ରିପ୍ଟର ନୂଆ ଅନୁମତି ପାଇଁ ଆପଣଙ୍କ ସମ୍ମତି ଆବଶ୍ୟକ।";
 "userscript_update_latest" = "|\nଅଦ୍ୟାବଧି";
 "userscript_update_invalid" = "|\nଅଦ୍ୟତନ ଅବ alid ଧ, ଏକ ଭିନ୍ନ ସ୍କ୍ରିପ୍ଟର ଅଟେ, କିମ୍ବା ଏକ ଅସଙ୍ଗତ ସଂସ୍କରଣ ଅଛି |";
 "userscript_update_changed" = "ଚେକ୍ ପରେ ଏହି ସ୍କ୍ରିପ୍ଟ ବଦଳିଗଲା | ପୁନର୍ବାର ଅଦ୍ୟତନଗୁଡିକ ଯାଞ୍ଚ କରନ୍ତୁ |";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "ଆରମ୍ଭ ଓ ଟ୍ୟାବ୍";
 "browsing_interface" = "ଇଣ୍ଟରଫେସ୍";
 "browsing_web_display" = "ୱେବ୍‌ପୃଷ୍ଠା";
-"manual_backups_empty" = "ଏପର୍ଯ୍ୟନ୍ତ ମାନୁଆଲ୍ ବ୍ୟାକଅପ୍ ନାହିଁ";
+"backup_source_manual" = "ମାନୁଆଲ୍";
+"backup_source_initial" = "ପ୍ରାରମ୍ଭିକ";
+"backup_list_empty" = "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ବ୍ୟାକଅପ୍ ନାହିଁ";
 "browsing_display_settings_legacy" = "ବ୍ରାଉଜିଂ ପ୍ରଦର୍ଶନ";
 "media_lock_orientation" = "ସ୍କ୍ରିନ୍‌ର ଦିଗ ଲକ୍ କରନ୍ତୁ";
 "media_unlock_orientation" = "ସ୍କ୍ରିନ୍‌ର ଦିଗ ଅନଲକ୍ କରନ୍ତୁ";

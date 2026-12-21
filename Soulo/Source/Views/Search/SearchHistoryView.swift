@@ -137,6 +137,8 @@ struct SearchHistoryContentView: View {
                 searchVM.recentSearches = []
             }
             Button(LanguageManager.shared.localizedString("cancel"), role: .cancel) {}
+        } message: {
+            if CloudDeletionNotice.history { Text(CloudDeletionNotice.warning) }
         }
         .onCompatibleChange(of: filterText) { _, _ in entryLimit = LibraryListPagination.initialLimit }
         .onCompatibleChange(of: kind) { _, _ in entryLimit = LibraryListPagination.initialLimit }

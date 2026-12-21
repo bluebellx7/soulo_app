@@ -1,16 +1,20 @@
 Soulo on iPhonen ja iPadin selain, jolla haet useilta alustoilta. Kirjoita hakusi kerran ja vaihda hakukoneiden, somen, videoiden, ostosten, tiedon ja tekoälyn välillä kirjoittamatta uudelleen.
 
+Verkkosivu kuva kuvassa
+Valitse koko video suoraa lähetystä varten. Rajaa alue, jos haluat nähdä myös tekstityksen tai pistetilanteen. Valitse vetämällä ja säädä kokoa kulmista. Sivu voi pysähtyä taustalla.
+
 Valitse asetuksissa Soulo oletusselaimeksi, jotta voit avata linkkejä muista apeista.
 
 Tavalliset ja yksityiset välilehdet ovat eri ryhmissä. Viimeksi käytetyt välilehdet näkyvät ensin. Vaihda välilehteä pyyhkäisemällä alareunan osoiteriviä.
+
+iCloud
+Tavalliset välilehdet lisätään automaattisesti nykyiseen luetteloon. Sivut ladataan vasta, kun valitset ne.
 
 BT-lataukset: tuo .torrent-tiedostoja tai magnet-linkkejä, valitse tiedostot, keskeytä ja jatka. iOS 26:ssa lataukset voivat jatkua taustalla järjestelmän salliessa; aiemmat versiot tallentavat etenemisen ja keskeyttävät. Toista tuettuja BT-tiedostoja latauksen aikana ja avaa MKV-tiedostoja. Tuo ed2k/thunder-linkkejä. Lataus vaatii saatavilla olevia lähteitä; toisto riippuu koodekeista.
 
 Valitse aloitussivulle viisi valinnaista oikopolkua latauksiin, tiedostoihin, kirjanmerkkeihin, historiaan, taustakuviin ja muille sivuille. Kirjaston välilehtipalkki tiivistyy vieritettäessä.
 
 Tallenna videoleike 1–15 sekunnin GIF-kuvana tai Live Photo -kuvana. Sulje GIF- tai Live Photo ‑esikatselu pyyhkäisemällä alaspäin. Tallenna laitteella olevan videon ääni MP3-tiedostona.
-
-Selaa useilla välilehdillä ja käytä puhehakua, hakuhistoriaa sekä palveluryhmiä. Vaihda palvelua aloitusnäytöltä ja jatka kääntämistä linkin avaamisen jälkeen. Tunnista sivuilta tavallisia videoita, äänitiedostoja ja kuvia, tallenna tuettuja tiedostoja ja seuraa latauksia. Käytössä ovat myös tietokone- ja mobiilinäkymä, päivitys vetämällä, jakaminen ja linkit muista apeista.
 
 • Haku: lisää alustoja, ryhmittele ja järjestä niitä. Hae valittua tekstiä uudessa Soulo-välilehdessä.
 • Mainokset ja yksityisyys: suodata mainoksia, tilaa ulkopuolisia sääntölistoja ja merkitse piilotettavat mainokset itse. Hallitse suodatusta ja seurannan estoa sivustoittain. Yksityinen selaus ei tallenna historiaa.
@@ -22,7 +26,7 @@ Selaa useilla välilehdillä ja käytä puhehakua, hakuhistoriaa sekä palvelury
 • Skriptit ja laajennukset: Tuo, muokkaa ja suorita JavaScript-käyttäjäskriptejä. Yhteensopivat WebExtensions-laajennukset vaativat iOS 18.4:n tai uudemman; tuki vaihtelee laajennuksittain.
 • Verkkotyökalut: Käännä sivuja, kuvissa olevaa tekstiä tai ympyröimäsi alue. Sivulta haku, koko sivun kuvakaappaus, OCR, työpöytä-/mobiilitila, oma käyttäjäagentti ja varmenteet.
 • Kirjanmerkit: kansiot sekä Chromen, Edgen ja muiden selainten HTML-kirjanmerkkien tuonti ja vienti. Luo sivun kuvakkeella varustettu QR-koodi ja jaa, tallenna tai kopioi se.
-• Mukautus: taustakuvat, työkalupalkki ja sovelluskuvakkeen pikatoiminnot. Käytä widgettejä, Pikakomentoja ja URL-skeemoja. Synkronoi asetukset halutessasi iCloudiin. Erilliset taustat vaalealle ja tummalle ulkoasulle sekä kuvan peittokerroksen kytkin.
+• Mukautus: taustakuvat, työkalupalkki ja sovelluskuvakkeen pikatoiminnot. Käytä widgettejä, Pikakomentoja ja URL-skeemoja. Valitse, mitkä asetukset, kirjanmerkit, historiatiedot ja taustakuvat synkronoidaan iCloudin kautta. Erilliset taustat vaalealle ja tummalle ulkoasulle sekä kuvan peittokerroksen kytkin.
 
 Median, kirjojen ja laajennusten saatavuus riippuu muodoista, sivuston rajoituksista ja järjestelmäversiosta. Varmista ennen latausta, että lähde sallii tallennuksen.
 

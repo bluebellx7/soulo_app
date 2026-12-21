@@ -402,6 +402,97 @@ final class LibraryPagingUITests: XCTestCase {
         }
     }
 
+    func testAddSortAndDeleteBookmarkFolders() throws {
+        let app = launch()
+        defer { app.terminate() }
+        try open("bookmarks", app: app)
+        let manage = app.buttons["favorites.manage"]
+        let suffix = UUID().uuidString.prefix(6)
+        func folder(_ name: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        }
+        func createFolder(_ name: String) {
+            manage.tap()
+            app.buttons["New Folder"].firstMatch.tap()
+            let prompt = app.alerts.firstMatch
+            let field = prompt.textFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(name)
+            prompt.buttons["Done"].tap()
+            if !prompt.waitForNonExistence(timeout: 2) { prompt.buttons["Done"].tap() }
+            XCTAssertTrue(folder(name).waitForExistence(timeout: 5))
+        }
+        func add(_ title: String) {
+            manage.tap()
+            app.buttons["favorites.add"].firstMatch.tap()
+            let name = app.textFields["favorites.editor.title"]
+            XCTAssertTrue(name.waitForExistence(timeout: 4))
+            name.tap()
+            name.typeText(title)
+            let field = app.descendants(matching: .any)["favorites.editor.address"].firstMatch
+            field.tap()
+            field.typeText("example.org/" + title)
+            app.buttons["favorites.editor.save"].firstMatch.tap()
+            XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        }
+        func sort(_ name: String) {
+            manage.tap()
+            app.buttons["favorites.sort"].firstMatch.tap()
+            app.buttons[name].firstMatch.tap()
+        }
+        let main = "Main-" + suffix, left = "Left-" + suffix, right = "Right-" + suffix
+        createFolder(main)
+        folder(main).tap()
+        createFolder(left)
+        createFolder(right)
+        add("Alpha")
+        add("Zulu")
+        let alpha = folder("Alpha"), zulu = folder("Zulu")
+        XCTAssertTrue(alpha.waitForExistence(timeout: 4))
+        sort("Name A–Z")
+        XCTAssertLessThan(alpha.frame.midY, zulu.frame.midY)
+        sort("Newest first")
+        XCTAssertLessThan(zulu.frame.midY, alpha.frame.midY)
+        sort("Manual order")
+        let done = app.buttons["favorites.order.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 4))
+        // The inset list keeps its reorder handles a fixed distance from the
+        // trailing edge, independent of the width of the button label.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
+            .withOffset(CGVector(dx: -48, dy: zulu.frame.midY - app.frame.minY))
+        start.press(forDuration: 0.55, thenDragTo: start.withOffset(CGVector(dx: 0, dy: alpha.frame.maxY - zulu.frame.midY - 5)),
+                    withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertLessThan(alpha.frame.midY, zulu.frame.midY, app.debugDescription)
+        done.tap()
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertLessThan(alpha.frame.midY, zulu.frame.midY)
+        manage.tap()
+        app.buttons["favorites.select"].firstMatch.tap()
+        folder(left).tap()
+        folder(right).tap()
+        alpha.tap()
+        let remove = app.buttons["favorites.deleteSelected"]
+        XCTAssertTrue(remove.isEnabled)
+        remove.tap()
+        let confirm = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        if app.buttons["Cancel"].firstMatch.exists {
+            app.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(folder(left).exists && folder(right).exists)
+            remove.tap()
+        }
+        confirm.tap()
+        XCTAssertTrue(folder(left).waitForNonExistence(timeout: 4))
+        XCTAssertFalse(folder(right).exists)
+        XCTAssertFalse(alpha.exists)
+        XCTAssertTrue(zulu.exists)
+        app.buttons["favorites.parent"].tap()
+        folder(main).swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        app.alerts["Delete Folder?"].buttons["Delete with Contents"].firstMatch.tap()
+    }
+
     func testBookmarksMenuOmitsOfflineReading() throws {
         let app = launch(); defer { app.terminate() }
         app.open(try XCTUnwrap(URL(string: "soulo://bookmarks")))

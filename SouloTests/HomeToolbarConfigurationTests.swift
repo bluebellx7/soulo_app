@@ -3,6 +3,21 @@ import XCTest
 
 @MainActor
 final class HomeToolbarConfigurationTests: XCTestCase {
+    func testToolbarRowsSurviveSlotChangesBetweenLayoutAndRendering() {
+        for width: CGFloat in [0, 96, 320, 526] {
+            for oldCount in 0...12 {
+                let layout = HomeToolbarMetrics(width: width, count: oldCount, style: .capsule)
+                for newCount in 0...12 {
+                    let slots = (0..<newCount).map { $0 * 2 }
+                    let rows = layout.slotRows(slots)
+                    XCTAssertEqual(Array(rows.joined()), slots)
+                    XCTAssertTrue(rows.allSatisfy { (1...layout.columns).contains($0.count) })
+                    XCTAssertEqual(Set(rows.map(\.startIndex)).count, rows.count)
+                }
+            }
+        }
+    }
+
     func testBlankHomeHeadingsDisableTheirVisibilityAcrossReloads() throws {
         let name = "HomeHeadingVisibility." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

@@ -40,7 +40,7 @@ private final class PerformanceClipboard: ClipboardReading {
         let gate = DispatchSemaphore(value: 0)
         let audio = AudioSessionCoordinator { operation in
             switch operation {
-            case .recording: break
+            case .recording, .webPiP: break
             case .playback:
                 started.fulfill()
                 XCTAssertEqual(gate.wait(timeout: .now() + 5), .success)
@@ -91,7 +91,7 @@ private final class PerformanceClipboard: ClipboardReading {
             case .recording:
                 started.fulfill()
                 XCTAssertEqual(release.wait(timeout: .now() + 5), .success)
-            case .playback:
+            case .playback, .webPiP:
                 break
             case .deactivate:
                 stopped.fulfill()

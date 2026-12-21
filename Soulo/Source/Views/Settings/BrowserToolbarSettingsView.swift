@@ -46,6 +46,7 @@ struct BrowserToolbarSettingsView: View {
     @State private var selectedMoreSlot = 0
     @State private var saveFeedback: SaveFeedback?
     @State private var showRestoreConfirmation = false
+    @State private var helpAction: BrowserToolbarAction?
     @State private var showsCustomHomeEditor = false
     @State private var restoreHomeError: String?
     private var homeControlsCovered: Bool { selection == .home && customizations.layouts[.home] != nil }
@@ -91,6 +92,10 @@ struct BrowserToolbarSettingsView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .navigationTitle(ToolText.text("toolbar_settings"))
         .navigationBarTitleDisplayMode(.inline)
+        .alert(item: $helpAction) { action in
+            Alert(title: Text(action.localizedTitle), message: Text(action.usage ?? ""),
+                  dismissButton: .default(Text(ToolText.text("done"))))
+        }
         .navigationDestination(isPresented: $showsCustomHomeEditor) {
             CustomizationEditorView(module: .home)
         }
@@ -590,6 +595,24 @@ struct BrowserToolbarSettingsView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier(selection == (isMore ? .more : .browsing) ? "browser-toolbar.action.\(action.rawValue)" : "browser-toolbar.inactive-action.\(action.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .overlay(alignment: .topTrailing) {
+            if action.usage != nil {
+                Button { helpAction = action } label: {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(width: 20, height: 20)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+                        // Keep the larger tap target inside the grid's 10-point gap.
+                        .frame(width: 34, height: 34, alignment: .topTrailing)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.themePrimary)
+                .accessibilityLabel(action.localizedTitle + " · " + AppLocalization.string("toolbar_usage"))
+                .accessibilityIdentifier("browser-toolbar.help.\(action.rawValue)")
+                .padding([.top, .trailing], -7)
+            }
+        }
     }
 
     private func selectedAction(isMore: Bool) -> BrowserToolbarAction {
@@ -606,7 +629,11 @@ struct BrowserToolbarSettingsView: View {
     }
 
     private func availableActions(isMore: Bool) -> [BrowserToolbarAction] {
-        let visibleActions = BrowserToolbarAction.allCases.filter {
+        // Keep web PiP near the top of both pickers, without replacing a
+        // user's saved slots or changing the serialized action order.
+        var candidates = BrowserToolbarAction.allCases.filter { $0 != .webPiP }
+        candidates.insert(.webPiP, at: 7)
+        let visibleActions = candidates.filter {
             !BrowserToolbarConfigurationService.temporarilyUnavailableActions.contains($0)
                 && (search.isEmpty || $0.localizedTitle.localizedCaseInsensitiveContains(search))
         }
@@ -618,6 +645,20 @@ struct BrowserToolbarSettingsView: View {
     }
 }
 
+private extension BrowserToolbarAction {
+    @MainActor var usage: String? {
+        switch self {
+        case .webPiP: AppLocalization.string("toolbar_help_pip") + "\n\n" + AppLocalization.string("web_pip_hint")
+        case .tabs: FeatureText.text("tab_swipe_illustrated_hint")
+        case .wifiTransfer: ToolText.text("start_transfer") + "\n" + ToolText.text("wifi_hint")
+        case .privateBrowsing: AppLocalization.string("privacy_incognito_desc")
+        case .screenshot:
+            ["web_capture_viewport", "web_capture_full_page", "web_capture_pdf", "web_capture_offline"]
+                .map { AppLocalization.string($0) }.joined(separator: " · ") + "\n\n" + AppLocalization.string("web_capture_live_text_hint")
+        default: nil
+        }
+    }
+}
 
 // Both toolbar editors use the same four-column picker and selection treatment.
 enum ToolbarActionPickerLayout {

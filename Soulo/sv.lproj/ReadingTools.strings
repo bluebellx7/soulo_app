@@ -448,9 +448,9 @@
 "media_player_system" = "System";
 "media_airplay_mirroring_hint" = "Detta format kan inte skickas direkt med systemspelaren. Öppna Control Center, välj Skärmspegling och välj sedan din TV eller Mac.";
 "userscript_check_updates" = "Kontrollera uppdateringar";
-"extensions_auto_update" = "Uppdatera tillägg automatiskt";
+"extensions_auto_update" = "Automatiska uppdateringar";
 "userscript_update_no_url" = "Ingen uppdateringsadress anges. Importera en nyare skriptfil för att uppdatera den.";
-"userscript_update_manual_hint" = "När Installerade öppnas kontrolleras upp till 4 skript per besök, vart och ett en gång per 24 timmar. Pausar vid privat surfning, strömsparläge eller hög värme. Uppdateringar måste granskas.";
+"userscript_update_manual_hint" = "Tillägg och skript uppdateras automatiskt. Nya skriptbehörigheter kräver ditt godkännande.";
 "userscript_update_latest" = "Uppdaterad";
 "userscript_update_invalid" = "Uppdateringen är ogiltig, tillhör ett annat skript eller har en inkonsekvent version.";
 "userscript_update_changed" = "Detta skript ändrades efter kontrollen. Sök efter uppdateringar igen.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Start och flikar";
 "browsing_interface" = "Gränssnitt";
 "browsing_web_display" = "Webbsidor";
-"manual_backups_empty" = "Inga manuella backups ännu";
+"backup_source_manual" = "Manuell";
+"backup_source_initial" = "Ursprunglig";
+"backup_list_empty" = "Inga säkerhetskopior än";
 "browsing_display_settings_legacy" = "Webbläsarvisning";
 "media_lock_orientation" = "Lås orienteringen";
 "media_unlock_orientation" = "Lås upp orienteringen";

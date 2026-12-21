@@ -1,4 +1,9 @@
-• Schakel de audiomodus in om op de achtergrond naar een video te blijven luisteren.
-• Sla de audio van lokale video's op als MP3.
-• Sleep de afspeelknop op de tijdlijn om voorbeeldbeelden te zien bij ondersteunde video's.
-• Het wisselen van tabbladen, het herstellen van de scrolpositie bij het teruggaan en de compatibiliteit met extensies zijn verbeterd.
+Web in beeld-in-beeld
+Kies de hele video voor een livestream. Selecteer een gebied om ook ondertitels of de score te zien. Sleep om te selecteren en pas de hoeken aan. Op de achtergrond kan de pagina pauzeren.
+
+iCloud
+• Je kunt zoekopdrachten, de laatste drie dagen van je browsegeschiedenis, de afspeelpositie van webvideo’s en eigen achtergronden apart synchroniseren. Kijk op een ander apparaat verder waar je was gebleven.
+• Ontbrekende extensies en scripts worden automatisch geïnstalleerd met hun instellingen en rechten. Bij conflicten blijft de lokale kopie behouden. Gewone tabbladen komen automatisch in de huidige lijst. Pagina’s laden zodra je ze selecteert.
+• Voeg bladwijzers handmatig toe, versleep ze of sorteer ze op naam of datum. Verwijder meerdere mappen en bladwijzers tegelijk.
+
+De app start sneller en synchroniseert een lange geschiedenis sneller. Een probleem waardoor de app kon vastlopen bij het aanpassen van de werkbalk op de startpagina is opgelost.

@@ -865,6 +865,7 @@ struct WebViewContainer: View {
     @State private var swipeActionTask: Task<Void, Never>?
     @State private var fullscreenHintDismissTask: Task<Void, Never>?
     @State private var showCaptureOptions = false
+    @StateObject private var webPiP = WebPagePiP()
     @State private var showResourceInspector = false
     @State private var showResourcesAfterImagePreview = false
     @State private var showArticleReader = false
@@ -881,6 +882,7 @@ struct WebViewContainer: View {
     @State private var archiveNotice: String?
     @State private var contextImageSaveError: String?
     @State private var showTranslationSheet = false
+    @State private var translationUsesAppDefault = false
     @AppStorage(WebTranslationPreferences.regionShortcutKey) private var showsRegionTranslationShortcut = false
     @AppStorage(WebTranslationPreferences.appleTargetKey) private var appleTranslationTargetID = ""
     @AppStorage(WebTranslationPreferences.regionTargetKey) private var regionTranslationTargetID = ""
@@ -916,7 +918,16 @@ struct WebViewContainer: View {
                 }
             }
             .modifier(SafariCompatibilityFeedback(presenter: safariCompatibilityPresenter))
-            .onDisappear { dismissSwipePanel(); toolbarPageDismissal.reset() }
+            .overlay {
+                if webPiP.phase != .idle {
+                    WebPagePiPOverlay(session: webPiP, top: obscuredTopInset,
+                                      bottom: showsBottomToolbar ? pageBottomClearance : 0)
+                }
+            }
+            .statusNotice($webPiP.notice)
+            .preference(key: WebPiPSourceKey.self,
+                        value: webPiP.phase == .system ? ObjectIdentifier(webViewModel) : nil)
+            .onDisappear { webPiP.stop(); dismissSwipePanel(); toolbarPageDismissal.reset() }
     }
 
     private var showsIPadAddressEditor: Bool {
@@ -1368,6 +1379,7 @@ struct WebViewContainer: View {
         .modifier(VideoOrientationErrorAlert(message: $webViewModel.videoOrientationError))
         .onCompatibleChange(of: isActiveTab) { _, active in
             if !active {
+                webPiP.stop()
                 webViewModel.cancelRegionTranslation()
                 showAddressEditor = false
                 dismissSwipePanel()
@@ -1451,6 +1463,7 @@ struct WebViewContainer: View {
         }
         .onCompatibleChange(of: showTranslationSheet) { _, isPresented in
             guard !isPresented else { return }
+            translationUsesAppDefault = false
             Task { @MainActor in
                 await webViewModel.refreshPageTranslationState()
             }
@@ -1809,10 +1822,11 @@ struct WebViewContainer: View {
                 pdfResult: $pdfResult,
                 captureError: $captureError,
                 showTranslationSheet: $showTranslationSheet,
+                translationUsesAppDefault: translationUsesAppDefault,
                 onCapture: capturePage,
                 onExportPDF: exportPagePDF,
                 onSaveArchive: savePageArchive,
-                onOpenURL: openURLFromBrowserControls
+                onOpenURL: { webViewModel.loadURL($0) }
             )
         )
         .statusNotice($archiveNotice)
@@ -2291,6 +2305,17 @@ struct WebViewContainer: View {
             onOpenSafariCompatibility: { openSafariCompatibilityMode() },
             onOpenDefaultBrowser: { openCurrentPageInDefaultBrowser() },
             onCapturePage: { showCaptureOptions = true },
+            onWebPiP: {
+                guard isActiveTab else { return }
+                if webPiP.phase != .idle { webPiP.stop(); return }
+                webViewModel.cancelRegionTranslation()
+                webPiP.select(webViewModel.webView, frames: webViewModel.mediaFrameInfos)
+                webPiP.restoreSource = { [weak searchVM, weak tabManager, weak webViewModel] in
+                    guard let webViewModel, tabManager?.activeWebViewModel === webViewModel else { return }
+                    searchVM?.isSearching = true
+                }
+            },
+            webPiPRunning: webPiP.phase != .idle,
             onInspectResources: { showResourceInspector = true },
             onReadArticle: { showArticleReader = true },
             onTranslatePage: { showTranslationSheet = true },
@@ -2616,10 +2641,7 @@ struct WebViewContainer: View {
             || webViewModel.isTranslatingPage
             || webViewModel.imageTranslationRequest != nil
             || isGoogleTranslationPageURL(webViewModel.currentURL)
-        if !hasTranslation {
-            presentAddressTranslationForAppLanguage()
-            return
-        }
+        translationUsesAppDefault = !hasTranslation
         showTranslationSheet = true
     }
 
@@ -2686,17 +2708,6 @@ struct WebViewContainer: View {
             }
             webViewModel.startRegionTranslation(target: target)
         }
-    }
-
-    private func presentAddressTranslationForAppLanguage() {
-        let defaults = UserDefaults.standard
-        let appLanguage = AppConstants.canonicalLanguageCode(
-            defaults.string(forKey: AppConstants.StorageKeys.selectedLanguage)
-                ?? AppConstants.preferredLanguageCode()
-        )
-        defaults.set(appLanguage, forKey: WebTranslationPreferences.appleTargetKey)
-        defaults.set(appLanguage, forKey: "web_translation_google_target")
-        showTranslationSheet = true
     }
 
     private func capturePage(_ mode: WebPageCaptureMode) {
@@ -2859,6 +2870,7 @@ private struct WebToolsPresentationModifier: ViewModifier {
     @Binding var pdfResult: WebPagePDFResult?
     @Binding var captureError: String?
     @Binding var showTranslationSheet: Bool
+    let translationUsesAppDefault: Bool
     let onCapture: (WebPageCaptureMode) -> Void
     let onExportPDF: () -> Void
     let onSaveArchive: () -> Void
@@ -2903,15 +2915,12 @@ private struct WebToolsPresentationModifier: ViewModifier {
                     pageURL: webViewModel.currentURL,
                     onOpenURL: onOpenURL,
                     onAppleTranslationApplied: { source, target, includeImages in
-                        webViewModel.enableAppleFollowLinkTranslation(source: source, target: target, includeImages: includeImages)
+                        webViewModel.recordAppleTranslation(source: source, target: target, includeImages: includeImages)
                     },
                     onGoogleTranslationOpened: { target in
-                        webViewModel.enableGoogleFollowLinkTranslation(target: target)
+                        webViewModel.recordGoogleTranslation(target: target)
                     },
-                    onRestore: {
-                        webViewModel.disableFollowLinkTranslation()
-                        webViewModel.updatePageTranslationApplied(false)
-                    },
+                    onRestore: { webViewModel.restoreOriginalTranslation() },
                     onStartImageTranslation: { webViewModel.startImageTranslation(target: $0) },
                     onStartRegionTranslation: { webViewModel.startRegionTranslation(target: $0) },
                     onStopImageTranslation: {
@@ -2927,7 +2936,18 @@ private struct WebToolsPresentationModifier: ViewModifier {
                     },
                     isImageTranslationActive: webViewModel.imageTranslationRequest != nil,
                     canStartRegionTranslation: webViewModel.canStartRegionTranslation,
-                    isPageTranslationApplied: webViewModel.isPageTranslationApplied
+                    isPageTranslationApplied: webViewModel.isPageTranslationApplied,
+                    preferencePage: webViewModel.translationPage,
+                    currentChoice: webViewModel.currentTranslationChoice,
+                    usesAppDefault: translationUsesAppDefault,
+                    followsLinks: Binding(
+                        get: { webViewModel.translatesFollowingLinks },
+                        set: { value in
+                            let target = webViewModel.currentTranslationChoice?.target
+                                ?? WebTranslationLanguageCatalog.preferredIdentifier
+                            webViewModel.setTranslationFollowing(value, target: target)
+                        }
+                    )
                 )
                 .presentationDetents([.fraction(0.68), .large])
                 .presentationDragIndicator(.visible)

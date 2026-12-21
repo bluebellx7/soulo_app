@@ -802,6 +802,7 @@ import SwiftUI
         let web = try await make()
         _ = try await web.callAsyncJavaScript("v.currentTime=4;v.playbackRate=1.5;await v.play();return true", arguments: [:], in: nil, contentWorld: .defaultClient)
         try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(session.protectsPageFromClosure)
         await session.capture()
         session.setActive(false)
         try await Task.sleep(for: .milliseconds(200))
@@ -1104,4 +1105,28 @@ extension WebMediaPlaybackBridgeTests {
         XCTAssertEqual(selected?.sourcePageURL?.absoluteString, "https://www.example.com/watch/1")
     }
 
+}
+
+extension WebMediaPlaybackBridgeTests {
+    func testFormInputProtectsTabFromRemoteClose() async throws {
+        let session = WebMediaSession()
+        let config = WKWebViewConfiguration()
+        session.install(on: config.userContentController)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 420), configuration: config)
+        session.webView = view
+        defer { session.detach(); view.stopLoading() }
+        view.loadHTMLString("<textarea id='draft'></textarea>", baseURL: URL(string: "https://forms.example/"))
+        for _ in 0..<100 {
+            if (try? await view.evaluateJavaScript("!!document.querySelector('textarea')")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        _ = try await view.evaluateJavaScript("draft.dispatchEvent(new Event('input', {bubbles: true}))")
+        XCTAssertFalse(session.protectsPageFromClosure)
+        let edited = try await view.evaluateJavaScript("draft.focus();document.execCommand('insertText', false, 'draft')")
+        XCTAssertEqual(edited as? Bool, true)
+        for _ in 0..<40 where !session.protectsPageFromClosure { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertTrue(session.protectsPageFromClosure)
+        session.reset()
+        XCTAssertFalse(session.protectsPageFromClosure)
+    }
 }

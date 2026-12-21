@@ -19,6 +19,9 @@ struct BrowserTab: Identifiable, Equatable {
     var isPinned = false
     var suspendedURL: URL?
     var lastAccessedAt = Date()
+    var importedAddress: URL?
+    var unopenedSource: String?
+    var importedSource: String?
 
     init(id: UUID = UUID(), keyword: String? = nil, platform: SearchPlatform? = nil,
          webViewModel: WebViewModel? = nil, navigationOpenerID: UUID? = nil,
@@ -80,6 +83,9 @@ private struct SavedTab: Codable {
     var interactionState: Data? = nil
     var isPinned: Bool? = nil
     var browserIdentity: BrowserIdentity? = nil
+    var importedAddress: URL?
+    var unopenedSource: String?
+    var importedSource: String?
 }
 
 private struct SavedState: Codable {
@@ -456,18 +462,17 @@ final class TabManager: ObservableObject {
 
     // MARK: - Tab Closing
 
-    func closeTab(at index: Int, animated: Bool = true, nextActiveTabID: UUID? = nil) {
+    func closeTab(at index: Int, animated: Bool = true, nextActiveTabID: UUID? = nil, userInitiated: Bool = true) {
         guard tabs.indices.contains(index) else { return }
         let wasActive = index == activeTabIndex
         if wasActive { dismissFindInPage() }
         let tab = tabs[index]
+        rememberClosedTabs([tab], userInitiated: userInitiated)
         tabSuspensions.removeValue(forKey: tab.id)?.cancel()
         unregisterWebExtensionTab(tab)
         tab.webViewModel.releaseWebViewRuntime()
         UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
         tab.webViewModel.deletePersistedSnapshot()
-
-        rememberClosedTabs([tab])
 
         desktopModeTabs.remove(tab.id)
         recentTabIDs.removeAll { $0 == tab.id }
@@ -488,13 +493,13 @@ final class TabManager: ObservableObject {
         scheduleSaveToDisk()
     }
 
-    func closeTab(id: UUID) {
+    func closeTab(id: UUID, userInitiated: Bool = true) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
-        closeTab(at: index)
+        closeTab(at: index, userInitiated: userInitiated)
     }
 
     /// Close an identity snapshot in one pass without activating intermediate tabs.
-    func closeTabs(ids: Set<UUID>) {
+    func closeTabs(ids: Set<UUID>, userInitiated: Bool = true) {
         let closing = tabs.filter { ids.contains($0.id) }
         guard !closing.isEmpty else { return }
         let closingIDs = Set(closing.map(\.id))
@@ -505,7 +510,7 @@ final class TabManager: ObservableObject {
             : currentID
         if closesCurrent { dismissFindInPage() }
 
-        rememberClosedTabs(tabsForOverview.filter { closingIDs.contains($0.id) })
+        rememberClosedTabs(tabsForOverview.filter { closingIDs.contains($0.id) }, userInitiated: userInitiated)
         for tab in closing {
             tabSuspensions.removeValue(forKey: tab.id)?.cancel()
             unregisterWebExtensionTab(tab)
@@ -526,9 +531,9 @@ final class TabManager: ObservableObject {
         scheduleSaveToDisk()
     }
 
-    func closeAllTabs() {
+    func closeAllTabs(userInitiated: Bool = true) {
         dismissFindInPage()
-        rememberClosedTabs(Array(tabs.reversed()))
+        rememberClosedTabs(Array(tabs.reversed()), userInitiated: userInitiated)
         discardTabs(tabs)
         clearActiveTabGroup()
         replaceLastClosedTabAndReturnHome()
@@ -612,8 +617,9 @@ final class TabManager: ObservableObject {
         activeTabIndex = 0
     }
 
-    private func rememberClosedTabs(_ closing: [BrowserTab]) {
+    private func rememberClosedTabs(_ closing: [BrowserTab], userInitiated: Bool = true) {
         guard !isPrivateBrowsingSession, !UserDefaults.standard.bool(forKey: "is_incognito") else { return }
+        if userInitiated { cloudSync?.closedTabs(closing) }
         let closed = closing.map { tab in
             RecentlyClosedTab(id: tab.id, title: tab.displayTitle, url: tab.webViewModel.currentURL ?? tab.suspendedURL,
                 keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned,
@@ -825,6 +831,7 @@ final class TabManager: ObservableObject {
     private func restoreTabMemory(at index: Int) {
         guard tabs.indices.contains(index) else { return }
         tabSuspensions.removeValue(forKey: tabs[index].id)?.cancel()
+        tabs[index].unopenedSource = nil
         tabs[index].isAlive = true
         // A quick switch back can beat asynchronous checkpoint capture. Reuse
         // the original runtime in that case, rather than reloading its page.
@@ -909,6 +916,83 @@ final class TabManager: ObservableObject {
 
     // MARK: - Persistence
 
+    weak var cloudSync: CloudDataSync?
+
+    var normalTabs: [BrowserTab] { isPrivateBrowsingSession ? inactiveGroup.tabs : tabs }
+
+    var syncsTabClosures: Bool { !isPrivateBrowsingSession && cloudSync?.enabled.contains(.tabs) == true }
+
+    // Keep a protected tab in place and reconsider it on the next exchange.
+    // Closing by URL alone could destroy an unrelated local copy of a page.
+    func applyCloudClosures(_ deletions: [String: Date], writer: String) {
+        let group = normalTabs
+        let selected = isPrivateBrowsingSession ? inactiveGroup.activeIndex : activeTabIndex
+        var closing = Set<UUID>()
+        for (index, tab) in group.enumerated() where index != selected && !tab.isPinned {
+            let model = tab.webViewModel
+            guard let address = CloudIdentity.portable(model.currentURL ?? tab.suspendedURL) else { continue }
+            let key: String
+            if tab.importedAddress == address {
+                guard let source = tab.importedSource ?? tab.unopenedSource else { continue }
+                key = source
+            } else {
+                key = CloudTab.sourceKey(writer: writer, id: tab.id)
+            }
+            guard deletions[key] != nil || deletions[CloudTab.pageKey(source: key, address: address)] != nil,
+                  !model.hasActivePageDownload, !model.isDownloading, model.activeDownloadCount == 0,
+                  !model.mediaSession.protectsPageFromClosure, !model.hasBottomVideoControls, model.configuredVideo == nil,
+                  model.webView == nil || !model.isLoading else { continue }
+            let player = MediaSession.shared
+            if player.url != nil && CloudIdentity.portable(player.pageURL) == address { continue }
+            closing.insert(tab.id)
+        }
+        guard !closing.isEmpty else { return }
+        if isPrivateBrowsingSession {
+            // Do not switch groups or expose normal pages in private recents.
+            let selectedID = group.indices.contains(selected) ? group[selected].id : nil
+            discardTabs(group.filter { closing.contains($0.id) })
+            inactiveGroup.tabs.removeAll { closing.contains($0.id) }
+            inactiveGroup.recentTabIDs.removeAll { closing.contains($0) }
+            inactiveGroup.activeIndex = inactiveGroup.tabs.firstIndex { $0.id == selectedID } ?? 0
+        } else {
+            closeTabs(ids: closing, userInitiated: false)
+        }
+        saveToDisk()
+    }
+
+    /// Combine the batch in memory. No request, history entry, new WebKit
+    /// instance or selection change occurs until a tab is actually opened.
+    func mergeCloudTabs(_ incoming: [CloudTab], replacing: [String: CloudTab]) {
+        var group = normalTabs
+        var changed = false
+        let selected = isPrivateBrowsingSession ? inactiveGroup.activeIndex : activeTabIndex
+        for index in group.indices where index != selected {
+            guard let key = group[index].unopenedSource, let update = replacing[key],
+                  !group[index].isAlive, group[index].suspendedURL == group[index].importedAddress else { continue }
+            group[index].importedAddress = update.address
+            group[index].suspendedURL = update.address
+            group[index].webViewModel.restoreSuspendedPage(update.address, interactionState: nil)
+            changed = true
+        }
+        for item in incoming {
+            var tab = BrowserTab(isPrivate: false)
+            tab.isAlive = false
+            tab.suspendedURL = item.address
+            tab.importedAddress = item.address
+            tab.unopenedSource = item.sourceKey
+            tab.importedSource = item.sourceKey
+            tab.webViewModel.mediaSession.setActive(false)
+            tab.webViewModel.setDesktopModeEnabled(prefersDesktopMode)
+            tab.webViewModel.restoreSuspendedPage(item.address, interactionState: nil)
+            group.append(tab)
+            changed = true
+        }
+        guard changed else { return }
+        if isPrivateBrowsingSession { inactiveGroup.tabs = group }
+        else { tabs = group }
+        saveToDisk()
+    }
+
     private func synchronizePersistenceObservers() {
         let ids = Set(tabs.map(\.id))
         persistenceObservers = persistenceObservers.filter { ids.contains($0.key) }
@@ -954,6 +1038,7 @@ final class TabManager: ObservableObject {
     func saveToDisk() {
         saveTask?.cancel()
         saveTask = nil
+        if !isPrivateBrowsingSession { cloudSync?.mark(.tabs) }
         let tabs = isPrivateBrowsingSession ? inactiveGroup.tabs : self.tabs
         let activeTabIndex = isPrivateBrowsingSession ? inactiveGroup.activeIndex : self.activeTabIndex
         guard !tabs.isEmpty else { return }
@@ -975,7 +1060,8 @@ final class TabManager: ObservableObject {
                 lastAccessedAt: tab.lastAccessedAt,
                 interactionState: tab.webViewModel.browserInteractionState(forPersistence: true),
                 isPinned: tab.isPinned ? true : nil,
-                browserIdentity: tab.webViewModel.browserIdentity == .automatic ? nil : tab.webViewModel.browserIdentity
+                browserIdentity: tab.webViewModel.browserIdentity == .automatic ? nil : tab.webViewModel.browserIdentity,
+                importedAddress: tab.importedAddress, unopenedSource: tab.unopenedSource, importedSource: tab.importedSource
             )
         }
         let restoredActiveIndex: Int
@@ -1046,6 +1132,9 @@ final class TabManager: ObservableObject {
             tab.createdAt = saved.createdAt ?? state.savedAt ?? .distantPast
             tab.lastAccessedAt = saved.lastAccessedAt ?? .distantPast
             tab.isPinned = saved.isPinned ?? false
+            tab.importedAddress = saved.importedAddress
+            tab.unopenedSource = saved.unopenedSource
+            tab.importedSource = saved.importedSource ?? saved.unopenedSource
             tab.webViewModel.setDesktopModeEnabled(prefersDesktopMode)
             if let identity = saved.browserIdentity { tab.webViewModel.setBrowserIdentity(identity) }
             tab.webViewModel.updateTitle(saved.pageTitle)

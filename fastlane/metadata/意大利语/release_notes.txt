@@ -1,4 +1,9 @@
-• Passa alla modalità audio per continuare ad ascoltare un video in background.
-• Estrai l’audio dei video locali in formato MP3.
-• Trascina il cursore di riproduzione per vedere le anteprime dei video supportati.
-• Abbiamo migliorato il passaggio tra schede, il ripristino della posizione quando torni a una pagina e la compatibilità con le estensioni.
+Web in Picture in Picture
+Scegli il video intero per seguire una diretta. Seleziona un’area per includere anche i sottotitoli o il punteggio. Trascina per selezionare e regola gli angoli. La pagina può fermarsi in background.
+
+iCloud
+• Puoi sincronizzare separatamente le ricerche, gli ultimi tre giorni di navigazione, il punto di riproduzione dei video web e gli sfondi personali. Riprendi un video su un altro dispositivo da dove lo avevi interrotto.
+• Le estensioni e gli script mancanti vengono installati automaticamente con le relative impostazioni e autorizzazioni. In caso di conflitto viene mantenuta la copia locale. Le schede normali si aggiungono automaticamente all’elenco corrente. Le pagine si caricano quando le selezioni.
+• Aggiungi i segnalibri a mano, trascinali per riordinarli o ordinali per nome o data. Puoi eliminare più cartelle e segnalibri insieme.
+
+Avvio più rapido e sincronizzazione più veloce delle cronologie estese. Risolto un arresto anomalo durante la modifica della barra degli strumenti della pagina iniziale.

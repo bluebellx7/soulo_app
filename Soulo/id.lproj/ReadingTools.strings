@@ -448,9 +448,9 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Format ini tidak dapat dikirim langsung dengan pemutar sistem. Buka Control Center, pilih Screen Mirroring, lalu pilih TV atau Mac Anda.";
 "userscript_check_updates" = "Periksa Pembaruan";
-"extensions_auto_update" = "Perbarui ekstensi otomatis";
+"extensions_auto_update" = "Pembaruan otomatis";
 "userscript_update_no_url" = "Tidak ada alamat pembaruan yang diberikan. Impor file skrip yang lebih baru untuk memperbaruinya.";
-"userscript_update_manual_hint" = "Membuka Terpasang memeriksa hingga 4 skrip per kunjungan, masing-masing sekali tiap 24 jam. Dijeda saat privat, daya rendah, atau suhu tinggi. Pembaruan harus ditinjau.";
+"userscript_update_manual_hint" = "Ekstensi dan skrip diperbarui otomatis. Izin baru untuk skrip memerlukan persetujuan Anda.";
 "userscript_update_latest" = "Terkini";
 "userscript_update_invalid" = "Pembaruan tidak valid, berasal dari skrip yang berbeda, atau memiliki versi yang tidak konsisten.";
 "userscript_update_changed" = "Skrip ini berubah setelah pemeriksaan. Periksa pembaruan lagi.";
@@ -662,7 +662,9 @@
 "browsing_startup_tabs" = "Mulai & Tab";
 "browsing_interface" = "Antarmuka";
 "browsing_web_display" = "Halaman Web";
-"manual_backups_empty" = "Belum ada cadangan manual";
+"backup_source_manual" = "Manual";
+"backup_source_initial" = "Awal";
+"backup_list_empty" = "Belum ada cadangan";
 "browsing_display_settings_legacy" = "Tampilan Penjelajahan";
 "media_lock_orientation" = "Kunci orientasi";
 "media_unlock_orientation" = "Buka kunci orientasi";

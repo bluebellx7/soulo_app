@@ -75,30 +75,43 @@ enum BookmarkLibraryService {
     static func removeFolder(_ folder: BookmarkFolderRecord, contents: FolderContents = .moveToParent,
                              context: NSManagedObjectContext) throws {
         guard folder.managedObjectContext === context, !folder.isDeleted else { return }
+        if case .delete = contents {
+            try removeSelection(bookmarks: [], folders: [folder.id], context: context)
+            return
+        }
         try context.save()
         do {
-            switch contents {
-            case .moveToParent:
-                let id = folder.id as NSUUID
-                let bookmarks = BookmarkRecord.request(predicate: NSPredicate(format: "folderID == %@", id))
-                let children = BookmarkFolderRecord.request(predicate: NSPredicate(format: "parentID == %@", id))
-                for item in try context.fetch(bookmarks) { item.folderID = folder.parentID }
-                for child in try context.fetch(children) { child.parentID = folder.parentID }
-                context.delete(folder)
-            case .delete:
-                let children = Dictionary(grouping: try context.fetch(BookmarkFolderRecord.request()), by: \.parentID)
-                var pending = [folder]
-                var deletedIDs = Set<UUID>()
+            let id = folder.id as NSUUID
+            let bookmarks = BookmarkRecord.request(predicate: NSPredicate(format: "folderID == %@", id))
+            let children = BookmarkFolderRecord.request(predicate: NSPredicate(format: "parentID == %@", id))
+            for item in try context.fetch(bookmarks) { item.folderID = folder.parentID }
+            for child in try context.fetch(children) { child.parentID = folder.parentID }
+            context.delete(folder)
+            try context.save()
+        } catch { context.rollback(); throw error }
+    }
+
+    /// Delete a selection in one save, even if search results include both a
+    /// parent and one of its descendants. A missing folder never deletes orphans.
+    static func removeSelection(bookmarks: Set<UUID>, folders: Set<UUID>, context: NSManagedObjectContext) throws {
+        guard !folders.isEmpty || !bookmarks.isEmpty else { return }
+        try context.save()
+        do {
+            var deleted = Set<UUID>()
+            if !folders.isEmpty {
+                let all = try context.fetch(BookmarkFolderRecord.request())
+                let children = Dictionary(grouping: all, by: \.parentID)
+                var pending = all.filter { folders.contains($0.id) }
                 while let current = pending.popLast() {
-                    guard deletedIDs.insert(current.id).inserted else { continue }
+                    guard deleted.insert(current.id).inserted else { continue }
                     pending.append(contentsOf: children[current.id] ?? [])
                     context.delete(current)
                 }
-                let bookmarks = BookmarkRecord.request(predicate: NSPredicate(format: "folderID != nil"))
-                bookmarks.fetchBatchSize = 100
-                for item in try context.fetch(bookmarks) {
-                    if let folderID = item.folderID, deletedIDs.contains(folderID) { context.delete(item) }
-                }
+            }
+            let request = BookmarkRecord.request()
+            request.fetchBatchSize = 100
+            for item in try context.fetch(request) {
+                if bookmarks.contains(item.id) || item.folderID.map(deleted.contains) == true { context.delete(item) }
             }
             try context.save()
         } catch { context.rollback(); throw error }

@@ -1,16 +1,20 @@
 Soulo este un browser pentru iPhone și iPad cu căutare pe mai multe platforme. Scrie o singură dată și treci între căutare, rețele sociale, videoclipuri, cumpărături, cunoștințe și AI fără să repeți interogarea.
 
+Web în imagine în imagine
+Alege întregul videoclip pentru o transmisie în direct. Selectează o zonă pentru a include subtitrările sau scorul. Trage pentru a selecta și ajustează colțurile. Pagina se poate opri în fundal.
+
 Alege Soulo ca browser implicit în Configurări pentru a deschide linkuri din alte aplicații.
 
 Filele obișnuite și cele private sunt grupate separat. Filele folosite recent apar primele. Glisează pe bara de adrese de jos pentru a schimba fila.
+
+iCloud
+Extensiile și scripturile lipsă se instalează automat cu setările și permisiunile lor. În caz de conflict se păstrează copia locală. Filele normale sunt adăugate automat în lista curentă. Paginile se încarcă la selectare.
 
 Descărcări BT: importă fișiere .torrent sau linkuri magnet, alege fișiere, pune pe pauză și reia. În iOS 26 pot continua în fundal când sistemul permite; versiunile anterioare salvează progresul și le pun pe pauză. Redă conținut BT compatibil în timpul descărcării și deschide fișiere MKV. Importă linkuri ed2k/thunder. Descărcările necesită surse disponibile; redarea depinde de codecuri.
 
 Alege cinci scurtături opționale pe ecranul principal pentru descărcări, fișiere, semne de carte, istoric, imagini de fundal și alte pagini. Bara de file a bibliotecii devine compactă la derulare.
 
 Salvează o secvență video ca GIF de 1–15 secunde sau ca Live Photo. Extrage sunetul din videoclipurile locale în format MP3.
-
-Păstrează paginile în mai multe file și folosește căutarea vocală, istoricul și grupurile de platforme. Schimbă platforma din ecranul principal și continuă traducerea după accesarea unui link. Detectează fișiere video, audio și imagini obișnuite din pagini, salvează fișierele acceptate și urmărește descărcările. Ai și vedere desktop sau mobilă, reîmprospătare prin tragere, partajare și linkuri din alte aplicații.
 
 • Căutare: adaugă platforme, organizează grupuri și schimbă ordinea. Caută textul selectat într-o filă Soulo nouă.
 • Reclame și confidențialitate: filtrează reclame, abonează-te la reguli externe și marchează reclame pentru ascundere. Gestionează filtrele și protecția împotriva urmăririi pentru fiecare site. Navigarea privată nu salvează istoricul.
@@ -22,7 +26,7 @@ Păstrează paginile în mai multe file și folosește căutarea vocală, istori
 • Scripturi și extensii: importă, editează și rulează scripturi JavaScript. WebExtensions compatibile necesită iOS 18.4 sau ulterior; funcțiile acceptate diferă în funcție de extensie.
 • Instrumente web: traduce pagini, text din imagini sau dintr-o zonă pe care o încercuiești. Căutare în pagină, captură completă, OCR, mod desktop/mobil, agent utilizator personalizat și certificate.
 • Marcaje: dosare și import/export de marcaje HTML pentru Chrome, Edge și alte browsere. Creează coduri QR ale paginilor cu pictograma site-ului, apoi distribuie, salvează sau copiază.
-• Personalizare: fundaluri, bară de instrumente și acțiuni rapide ale pictogramei aplicației. Acces prin widgeturi, Scurtături și scheme URL. Sincronizare opțională a configurărilor cu iCloud. Fundaluri separate pentru aspectul luminos și întunecat și un comutator pentru stratul imaginii.
+• Personalizare: fundaluri, bară de instrumente și acțiuni rapide ale pictogramei aplicației. Acces prin widgeturi, Scurtături și scheme URL. Alege dacă sincronizezi prin iCloud configurările, marcajele, istoricul și fundalurile. Fundaluri separate pentru aspectul luminos și întunecat și un comutator pentru stratul imaginii.
 
 Fișierele media, cărțile și extensiile depind de formate, restricțiile site-ului și versiunea sistemului. Înainte de descărcare, verifică dacă sursa permite salvarea conținutului.
 

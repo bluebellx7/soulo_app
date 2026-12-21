@@ -448,9 +448,9 @@
 "media_player_system" = "Система";
 "media_airplay_mirroring_hint" = "Этот формат нельзя отправить напрямую с помощью системного проигрывателя. Откройте Control Center, выберите «Зеркалирование экрана», затем выберите свой телевизор или Mac.";
 "userscript_check_updates" = "Проверить обновления";
-"extensions_auto_update" = "Автообновление расширений";
+"extensions_auto_update" = "Автообновление";
 "userscript_update_no_url" = "Адрес обновления не указан. Импортируйте новый файл сценария, чтобы обновить его.";
-"userscript_update_manual_hint" = "Открытие установленных проверяет до 4 скриптов за посещение, каждый раз в 24 часа. Пауза в приватном режиме, энергосбережении или при перегреве. Обновления требуют проверки.";
+"userscript_update_manual_hint" = "Расширения и скрипты обновляются автоматически. Новые разрешения для скриптов требуют вашего согласия.";
 "userscript_update_latest" = "Актуально";
 "userscript_update_invalid" = "Обновление недействительно, принадлежит другому скрипту или имеет несовместимую версию.";
 "userscript_update_changed" = "Этот скрипт изменился после проверки. Проверьте наличие обновлений еще раз.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Запуск и вкладки";
 "browsing_interface" = "Интерфейс";
 "browsing_web_display" = "Веб-страницы";
-"manual_backups_empty" = "Ручных копий пока нет";
+"backup_source_manual" = "Вручную";
+"backup_source_initial" = "Исходная";
+"backup_list_empty" = "Резервных копий пока нет";
 "browsing_display_settings_legacy" = "Вид браузера";
 "media_lock_orientation" = "Заблокировать ориентацию";
 "media_unlock_orientation" = "Разблокировать ориентацию";

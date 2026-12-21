@@ -1,4 +1,9 @@
-• Beralih ke mode audio untuk terus mendengarkan video di latar belakang.
-• Ekstrak audio dari video di perangkat sebagai file MP3.
-• Geser bilah pemutaran untuk melihat pratinjau adegan pada video yang didukung.
-• Kami menyempurnakan peralihan tab, pemulihan posisi gulir saat kembali ke halaman, dan kompatibilitas ekstensi.
+Gambar dalam Gambar Web
+Pilih seluruh video untuk siaran langsung. Pilih area halaman jika Anda juga ingin melihat teks atau skor. Seret untuk memilih dan atur ukuran dari sudut. Halaman dapat terjeda di latar belakang.
+
+iCloud
+• Aktifkan penyelarasan secara terpisah untuk pencarian, riwayat penelusuran tiga hari terakhir, posisi pemutaran video web, dan wallpaper pribadi. Lanjutkan menonton di perangkat lain dari posisi terakhir.
+• Ekstensi dan skrip yang belum ada dipasang otomatis beserta pengaturan dan izinnya. Jika terjadi konflik, salinan lokal dipertahankan. Tab biasa otomatis ditambahkan ke daftar saat ini. Halaman dimuat saat dipilih.
+• Tambahkan markah secara manual, seret untuk mengatur urutan, atau urutkan menurut nama atau tanggal. Hapus beberapa folder dan markah sekaligus.
+
+Aplikasi lebih cepat dibuka dan riwayat yang panjang lebih cepat diselaraskan. Kami memperbaiki masalah yang dapat membuat aplikasi tertutup saat Anda mengubah bar alat halaman utama.

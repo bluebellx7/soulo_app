@@ -1,1 +1,1 @@
-privatnost,kartice,preuzimanje videa,blokiranje oglasa,korisničke skripte,torrent,magnet,MKV,GIF,MP3
+privatnost,kartice,preuzimanje videa,blokiranje oglasa,korisničke skripte,iCloud,torrent,MKV,GIF,MP3

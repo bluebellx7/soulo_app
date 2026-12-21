@@ -75,6 +75,7 @@ struct SouloApp: App {
             historyExitPolicy.start()
             BrowserIntentLibrary.shared.context = store.mainContext
             BookmarkCloudSyncService.shared.attach(container: store.container)
+            CloudDataSync.shared.attach(store.container)
             return OpenLibrary(store: store, historyExitPolicy: historyExitPolicy)
         } catch {
             BrowserStartupTrace.mark("library_open_failed")
@@ -135,7 +136,7 @@ private struct SouloWindowRoot: View {
     @State private var activationTask: Task<Void, Never>?
     @State private var didHandleStartup = false
     @AppStorage("is_incognito") private var isIncognito = false
-    @AppStorage(WebExtensionStoreInstallService.automaticUpdatesKey) private var automaticallyUpdatesExtensions = false
+    @AppStorage(WebExtensionStoreInstallService.automaticUpdatesKey) private var automaticallyUpdatesExtensions = true
     @AppStorage(ClipboardPromptPreference.enabledKey)
     private var clipboardPromptEnabled = ClipboardPromptPreference.defaultEnabled
 
@@ -155,11 +156,13 @@ private struct SouloWindowRoot: View {
             .environmentObject(searchVM)
             .environmentObject(tabManager)
             .task(id: canAutomaticallyUpdateExtensions) {
-                guard canAutomaticallyUpdateExtensions, #available(iOS 18.4, *),
+                guard canAutomaticallyUpdateExtensions,
                       NSClassFromString("XCTestCase") == nil else { return }
                 do {
                     try await Task.sleep(for: .seconds(8))
                     while !Task.isCancelled && canAutomaticallyUpdateExtensions {
+                        await CustomMarketInstaller().updateInstalledAddOns(using: CustomMarketClient())
+                        await BrowserExtensionService.shared.checkAutomaticUserScriptUpdates()
                         await WebExtensionStoreInstallService.shared.checkAutomaticUpdates(service: BrowserExtensionService.shared)
                         try await Task.sleep(for: .seconds(3_600))
                     }
@@ -167,6 +170,7 @@ private struct SouloWindowRoot: View {
             }
             .task {
                 StorageAutomaticMaintenance.shared.register(tabManager)
+                CloudDataSync.shared.register(tabManager)
                 if !didHandleStartup {
                     didHandleStartup = true
                     if BrowserWindowTransferService.shared.claim(windowID: windowID, into: tabManager) {
@@ -178,8 +182,6 @@ private struct SouloWindowRoot: View {
                 }
                 VideoScreenAwakeService.shared.reloadUserPreference()
                 WidgetWallpaperPublisher.shared.schedule(wallpaperManager)
-                CloudSyncService.shared.startIfEnabled()
-                BookmarkCloudSyncService.shared.refresh()
             }
             .onCompatibleChange(of: shareDiagnostics, initial: true) { _, _ in AppDiagnostics.shared.refresh() }
             .onCompatibleChange(of: scenePhase, initial: true) { _, newPhase in
@@ -187,6 +189,8 @@ private struct SouloWindowRoot: View {
                     if shareDiagnostics { Task { await DiagnosticsQueue.shared.flush() } }
                     CloudSyncService.shared.refresh()
                     BookmarkCloudSyncService.shared.refresh()
+                    CloudDataSync.shared.register(tabManager)
+                    CloudDataSync.shared.refresh()
                     tabManager.synchronizeDesktopMode()
                     handlePendingSharedAction()
                     AppQuickActionService.shared.configureShortcuts()
@@ -197,6 +201,7 @@ private struct SouloWindowRoot: View {
                     LiveActivityService.shared.end()
                     tabManager.rememberVisibleScreen(isBrowsing: searchVM.isSearching)
                     tabManager.saveToDisk()
+                    CloudDataSync.shared.refreshTabs()
                 }
             }
             .onCompatibleChange(of: searchVM.isSearching) { _, isBrowsing in

@@ -1,16 +1,20 @@
 Soulo to przeglądarka na iPhone’a i iPada z wyszukiwaniem na wielu platformach. Wpisz zapytanie raz i przełączaj się między wyszukiwarkami, mediami społecznościowymi, filmami, zakupami, wiedzą i AI.
 
+Strona w obrazie
+Wybierz cały film, aby oglądać transmisję na żywo. Zaznacz obszar, aby widzieć też napisy lub wynik meczu. Przeciągnij, aby zaznaczyć. Dopasuj rogi. Strona może się zatrzymać w tle.
+
 Wybierz Soulo jako domyślną przeglądarkę w Ustawieniach, aby otwierać linki z innych aplikacji.
 
 Karty zwykłe i prywatne są w osobnych grupach. Ostatnio używane karty są wyświetlane jako pierwsze. Przesuń palcem po dolnym pasku adresu, aby zmienić kartę.
+
+iCloud
+Brakujące rozszerzenia i skrypty instalują się automatycznie z ustawieniami i uprawnieniami. W razie konfliktu pozostaje kopia lokalna. Zwykłe karty są automatycznie dodawane do bieżącej listy. Strony wczytują się po wybraniu karty.
 
 Pobieranie BT: importuj pliki .torrent lub linki magnet, wybieraj pliki, wstrzymuj i wznawiaj. W iOS 26 pobieranie może działać w tle, gdy system na to pozwala; starsze wersje zapisują postęp i wstrzymują zadanie. Odtwarzaj obsługiwane media BT podczas pobierania i otwieraj pliki MKV. Importuj linki ed2k/thunder. Pobieranie wymaga dostępnych źródeł; odtwarzanie zależy od kodeków.
 
 Wybierz pięć opcjonalnych skrótów na stronie głównej do pobierania, plików, zakładek, historii, tapet i innych stron. Pasek kart biblioteki zmniejsza się podczas przewijania.
 
 Zapisz fragment filmu jako GIF o długości od 1 do 15 sekund lub jako Live Photo. Przesuń w dół, aby zamknąć podgląd GIF-a lub zdjęcia Live Photo. Zapisz dźwięk z filmów na urządzeniu jako plik MP3.
-
-Korzystaj z wielu kart, wyszukiwania głosowego, historii i grup serwisów. Zmieniaj serwis na ekranie startowym i kontynuuj tłumaczenie po otwarciu linku. Wykrywaj popularne pliki wideo, audio i obrazy na stronach, zapisuj obsługiwane pliki i śledź pobieranie. Dostępne są też widok komputerowy i mobilny, odświeżanie gestem, udostępnianie oraz linki z innych aplikacji.
 
 • Wyszukiwanie: dodawaj platformy, grupuj je i zmieniaj kolejność. Szukaj zaznaczonego tekstu w nowej karcie Soulo.
 • Reklamy i prywatność: filtruj reklamy, subskrybuj zewnętrzne reguły i ręcznie wskazuj reklamy do ukrycia. Zarządzaj filtrami i ochroną przed śledzeniem dla witryn. Tryb prywatny nie zapisuje historii.
@@ -22,7 +26,7 @@ Korzystaj z wielu kart, wyszukiwania głosowego, historii i grup serwisów. Zmie
 • Skrypty i rozszerzenia: importuj, edytuj i uruchamiaj skrypty JavaScript. Zgodne WebExtensions wymagają iOS 18.4 lub nowszego; zakres obsługi zależy od rozszerzenia.
 • Narzędzia: tłumacz strony, tekst na obrazach lub w zakreślonym obszarze. Szukanie na stronie, zrzuty całych stron, OCR, tryb komputerowy/mobilny, własny agent użytkownika i certyfikaty.
 • Zakładki: foldery oraz import i eksport zakładek HTML używanych przez Chrome, Edge i inne przeglądarki. Twórz kody QR stron z ikoną witryny, udostępniaj je, zapisuj i kopiuj.
-• Personalizacja: tapety, pasek narzędzi i szybkie czynności ikony aplikacji. Dostęp przez widżety, Skróty i schematy URL. Opcjonalna synchronizacja ustawień przez iCloud. Osobne tła dla jasnego i ciemnego wyglądu oraz przełącznik warstwy na obrazie.
+• Personalizacja: tapety, pasek narzędzi i szybkie czynności ikony aplikacji. Dostęp przez widżety, Skróty i schematy URL. Wybierz, czy synchronizować przez iCloud ustawienia, zakładki, historię i tapety. Osobne tła dla jasnego i ciemnego wyglądu oraz przełącznik warstwy na obrazie.
 
 Multimedia, książki i rozszerzenia zależą od formatów, ograniczeń witryn i wersji systemu. Przed pobraniem sprawdź, czy źródło zezwala na zapis.
 

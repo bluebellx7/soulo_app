@@ -11,6 +11,7 @@ final class BrowserBenchmarkHTTPFixture: @unchecked Sendable {
         let at: Double
         let adFiltering: Bool?
         let scrollOffset: Double?
+        var navigation: [String: Double]? = nil
     }
     private let queue=DispatchQueue(label:"soulo.browser.benchmark.http")
     private let listener: NWListener
@@ -40,6 +41,22 @@ final class BrowserBenchmarkHTTPFixture: @unchecked Sendable {
                   let target=line.split(separator:" ").dropFirst().first,
                   let url=URLComponents(string:"http://localhost"+target) else{connection.cancel();return}
             let parameters=Dictionary((url.queryItems ?? []).map{($0.name,$0.value ?? "")},uniquingKeysWith:{_,last in last})
+            if url.path == "/load" || url.path == "/sample" {
+                let browser = parameters["browser"] == "safari" ? "safari" : "soulo"
+                let requested = parameters["kind"] ?? ""
+                let kind = ["article", "media", "feed"].contains(requested) ? requested : "article"
+                if url.path == "/sample" {
+                    let metrics = parameters.compactMapValues { Double($0) }
+                    marks.append(Mark(browser: browser, phase: kind, elapsed: metrics["ready"] ?? 0,
+                                      persisted: false, at: Date().timeIntervalSince1970,
+                                      adFiltering: parameters["ads"] == "true", scrollOffset: nil, navigation: metrics))
+                    send(connection, "", mime: "text/plain", cacheControl: "no-store")
+                } else {
+                    let trials = min(10, max(1, Int(parameters["trials"] ?? "") ?? 1))
+                    send(connection, loadPage(browser: browser, kind: kind, trials: trials), mime: "text/html;charset=utf-8")
+                }
+                return
+            }
             if url.path=="/_mark"{
                 marks.append(Mark(browser:parameters["browser"] ?? "",phase:parameters["phase"] ?? "",elapsed:Double(parameters["elapsed"] ?? "") ?? 0,persisted:parameters["persisted"]=="true",at:Date().timeIntervalSince1970,adFiltering:parameters["adFiltering"].flatMap { $0=="true" ? true : $0=="false" ? false : nil },scrollOffset:parameters["scrollOffset"].flatMap(Double.init)))
                 send(connection,"",mime:"text/plain",cacheControl:"no-store");return
@@ -51,6 +68,45 @@ final class BrowserBenchmarkHTTPFixture: @unchecked Sendable {
     private func send(_ connection:NWConnection,_ body:String,mime:String,cacheControl:String="max-age=3600"){
         let data=Data(body.utf8),header="HTTP/1.1 200 OK\r\nContent-Type: \(mime)\r\nContent-Length: \(data.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\r\n"
         connection.send(content:Data(header.utf8)+data,completion:.contentProcessed{_ in connection.cancel()})
+    }
+    // A random port separates runs. Within a run repeat the same three URLs
+    // so the initial visit and repeat visits can be compared independently.
+    private func loadPage(browser: String, kind: String, trials: Int) -> String {
+        let media = kind == "media"
+        let cards = (0..<(media ? 100 : 12)).map { i in
+            let poster = media && i % 5 == 0
+                ? "<video muted playsinline preload='none' width='300' height='168' poster='/poster.svg'></video>" : ""
+            return "<article><h2>阅读内容 \(i)</h2><p>固定排版、图片和正文，测量页面加载和显示速度。</p>\(poster)</article>"
+        }.joined()
+        return """
+        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Soulo page load test</title><style>body{margin:20px;font:16px system-ui;background:white;color:#222}
+        article{border-bottom:1px solid #ddd;padding:12px}h2{font-size:19px}</style></head>
+        <body><h1>Soulo page load test</h1><main>\(cards)</main><script>
+        const browser='\(browser)',kind='\(kind)',round=Number(sessionStorage.round||0);
+        if(kind==='feed'){
+          const rows=Array.from({length:350},(_,i)=>'<article><a href="#'+i+'">动态列表 '+i+'</a><p>内容更新</p></article>');
+          document.querySelector('main').innerHTML=rows.join('');
+        }
+        addEventListener('pageshow',()=>requestAnimationFrame(()=>requestAnimationFrame(async()=>{
+            const ready=performance.now(), nav=performance.getEntriesByType('navigation')[0];
+            const metrics={browser,kind,round,ready,ttfb:nav.responseStart,dom:nav.domContentLoadedEventEnd,
+              load:nav.loadEventEnd,bytes:nav.transferSize,rows:document.querySelectorAll('article').length,
+              ads:window.__souloAdBlockConfig?.cosmeticEnabled===true};
+            if(sessionStorage.departed)metrics.full=Date.now()-Number(sessionStorage.departed);
+            const fcp=performance.getEntriesByName('first-contentful-paint')[0];
+            if(fcp)metrics.fcp=fcp.startTime;
+            await fetch('/sample?'+new URLSearchParams(metrics),{cache:'no-store'});
+            if(kind==='feed')sessionStorage.round=round+1;
+            if(kind==='feed' && round+1>=\(trials)){
+              document.querySelector('h1').textContent='Soulo load test complete';return;
+            }
+            const url=new URL(location.href);
+            url.searchParams.set('kind',({article:'media',media:'feed',feed:'article'})[kind]);
+            setTimeout(()=>{sessionStorage.departed=Date.now();location.replace(url.href)},300);
+        })));
+        </script></body></html>
+        """
     }
     private func page(destination:Bool,browser:String,selection:Bool=false,history:Bool=false)->String{
         let hold=selection ? " style='user-select:none!important;-webkit-user-select:none!important'" : ""

@@ -1517,6 +1517,29 @@ final class DownloadPlaybackTests: XCTestCase {
         }
     }
 
+    func testProgressivePlaybackChecksRangeDatesBeforeHandingOffToPlayer() async throws {
+        let bytes = Data(repeating: 0x7A, count: 2 * 1024 * 1024)
+        let path = "/ranges.mp4"
+        let first = "Wed, 25 Nov 2026 04:33:34 GMT"
+        let other = "Wed, 25 Nov 2026 10:20:33 GMT"
+        for (date, tag) in [(other, false), (first, false), (other, true)] {
+            var headers = ["Last-Modified": first]
+            if tag { headers["ETag"] = "\"same-file\"" }
+            let server = try DownloadPlaybackHTTPFixture(files: [path: bytes], responseHeaders: [path: headers],
+                rangeResponseHeaders: { offset in offset == 0 ? [:] : ["Last-Modified": date] })
+            let url = try await server.start().appendingPathComponent("ranges.mp4")
+            defer { server.stop() }
+            let resource = WebMediaResource(kind: .video, url: url, title: "Ranges", posterURL: nil)
+            let asset = await WebResourceMediaService.asset(for: resource, webView: WKWebView(), cacheForPlayback: true)
+            let useCache = tag || first == date
+            XCTAssertEqual(asset.url == url, !useCache)
+            XCTAssertEqual(ProgressiveVideoPlaybackBridge.transfer(for: asset) != nil, useCache)
+            let ranges = server.receivedRequests.filter { $0.path == path }.compactMap { $0.headers["range"] }
+            let tail = "bytes=\(bytes.count - 1)-\(bytes.count - 1)"
+            XCTAssertEqual(ranges, tag ? ["bytes=0-4095"] : ["bytes=0-4095", tail])
+        }
+    }
+
     func testLargeMP4BodyPlaysFromAnOpenRangeEvenWhenNewRangesAreRefused() async throws {
         let block = 512 * 1024
         let bodyStart = 2 * block

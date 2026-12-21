@@ -294,21 +294,7 @@ private final class DecoderWorker: @unchecked Sendable {
         }
         CVPixelBufferUnlockBaseAddress(pixel, [])
         guard result >= 0 else { return nil }
-        var format: CMVideoFormatDescription?
-        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pixel, formatDescriptionOut: &format) == noErr,
-              let format else { return nil }
-        var timing = CMSampleTimingInfo(duration: .invalid,
-            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()), decodeTimeStamp: .invalid)
-        var frame: CMSampleBuffer?
-        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pixel, formatDescription: format,
-                  sampleTiming: &timing, sampleBufferOut: &frame) == noErr, let frame else { return nil }
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(frame, createIfNecessary: true),
-           CFArrayGetCount(attachments) > 0, let value = CFArrayGetValueAtIndex(attachments, 0) {
-            let item = Unmanaged<CFMutableDictionary>.fromOpaque(value).takeUnretainedValue()
-            CFDictionarySetValue(item, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
-                                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
-        }
-        return frame
+        return ImmediateVideoFrame.make(pixel)
     }
 
     // An update must be consumed even if the display still owns the pool.
@@ -372,5 +358,25 @@ final class PendingVideoFrame: @unchecked Sendable {
             defer { frame = nil }
             return frame
         }
+    }
+}
+
+enum ImmediateVideoFrame {
+    static func make(_ pixel: CVPixelBuffer) -> CMSampleBuffer? {
+        var format: CMVideoFormatDescription?
+        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pixel, formatDescriptionOut: &format) == noErr,
+              let format else { return nil }
+        var timing = CMSampleTimingInfo(duration: .invalid,
+            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()), decodeTimeStamp: .invalid)
+        var frame: CMSampleBuffer?
+        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pixel, formatDescription: format,
+                  sampleTiming: &timing, sampleBufferOut: &frame) == noErr, let frame else { return nil }
+        if let attachments = CMSampleBufferGetSampleAttachmentsArray(frame, createIfNecessary: true),
+           CFArrayGetCount(attachments) > 0, let value = CFArrayGetValueAtIndex(attachments, 0) {
+            let item = Unmanaged<CFMutableDictionary>.fromOpaque(value).takeUnretainedValue()
+            CFDictionarySetValue(item, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
+                                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+        }
+        return frame
     }
 }

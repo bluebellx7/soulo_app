@@ -100,6 +100,7 @@ final class CloudSyncService: NSObject, ObservableObject {
     private static let localJournalKey = "soulo.settings.local.journal.v3"
     private static let localSnapshotKey = "soulo.settings.local.snapshot.v3"
     private let defaults: UserDefaults
+    private let accountMonitor: CloudDataSync?
     private let store: any CloudSettingsStore
     private let backups: CloudSettingsBackupStore
     private let writerID: String
@@ -107,6 +108,7 @@ final class CloudSyncService: NSObject, ObservableObject {
     private let now: () -> Date
     private var defaultsObserver: NSObjectProtocol?
     private var remoteObserver: NSObjectProtocol?
+    private var localCheckScheduled = false
     private var pendingUpload: DispatchWorkItem?
     private var uploadGeneration = 0
     private var isApplyingRemote = false
@@ -202,7 +204,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         "last_selected_group_id",
         "platform_config",
         "custom_groups",
-        "region_name_overrides"
+        "region_name_overrides", WebTranslationRules.storageKey
     ] + SiteOptimizationRules.all.map(\.preferenceKey)
 
     // Preferences that are intentionally local and excluded from portable backups.
@@ -216,6 +218,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         "tab_overview_grouped", "platform_management_layout", "home_recent_searches_collapsed", "files.gridView",
         "fav_section_collapsed", "wallpaper_collapsed_sections", "web_episode_dock_edge", "web_episode_dock_fraction",
         "web_episodes_descending", "web_translation_apple_target", "web_translation_google_target", "wifi.requiresPairing",
+        WebTranslationRules.googlePermissionKey,
         "reader.chineseDisplay", "reader.continuous", "reader.font", "reader.fontSize", "reader.lineHeight", "reader.theme"
     ]
     private static let platformPreferenceKeys: Set<String> = [
@@ -225,10 +228,12 @@ final class CloudSyncService: NSObject, ObservableObject {
 
     init(defaults: UserDefaults = .standard,
          store: (any CloudSettingsStore)? = nil,
+         accountMonitor: CloudDataSync? = nil,
          backups: CloudSettingsBackupStore? = nil,
          writerID: String? = nil, now: @escaping () -> Date = Date.init,
          reload: (() -> Void)? = nil) {
         self.defaults = defaults
+        self.accountMonitor = accountMonitor ?? (store == nil && defaults === UserDefaults.standard ? .shared : nil)
         self.store = store ?? UbiquitousCloudSettingsStore()
         self.backups = backups ?? CloudSettingsBackupStore()
         self.now = now
@@ -243,7 +248,14 @@ final class CloudSyncService: NSObject, ObservableObject {
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: defaults, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.processLocalChanges() }
+            MainActor.assumeIsolated {
+                guard let self, self.isStarted, !self.isApplyingRemote, !self.localCheckScheduled else { return }
+                self.localCheckScheduled = true
+                Task { @MainActor [weak self] in
+                    self?.localCheckScheduled = false
+                    self?.processLocalChanges()
+                }
+            }
         }
         // Starting later avoids re-entering ThemeManager during singleton init.
     }
@@ -251,7 +263,7 @@ final class CloudSyncService: NSObject, ObservableObject {
     private var isEnabled: Bool { defaults.bool(forKey: AppConstants.StorageKeys.iCloudSyncEnabled) }
 
     func startIfEnabled() {
-        guard isEnabled, !isStarted else { return }
+        guard isEnabled, !isStarted, accountMonitor?.verifyAccount() != false else { return }
         BrowserStartupTrace.mark("cloud_sync_start")
         defer { BrowserStartupTrace.mark("cloud_sync_end") }
         do {
@@ -294,7 +306,7 @@ final class CloudSyncService: NSObject, ObservableObject {
 
     func setEnabled(_ enabled: Bool) {
         if isEnabled != enabled { defaults.set(enabled, forKey: AppConstants.StorageKeys.iCloudSyncEnabled) }
-        if enabled { startIfEnabled() }
+        if enabled { accountMonitor?.didEnableSync(); startIfEnabled() }
         else {
             cancelUpload()
             isStarted = false
@@ -306,8 +318,9 @@ final class CloudSyncService: NSObject, ObservableObject {
     func handleCloudChange(reason: Int?) {
         guard isEnabled, isStarted else { return }
         if reason == NSUbiquitousKeyValueStoreAccountChange {
-            setEnabled(false)
-            hasSyncIssue = true
+            cancelUpload()
+            accountMonitor?.identityDidChange()
+            if !isEnabled { setEnabled(false) }
         } else if reason == NSUbiquitousKeyValueStoreQuotaViolationChange {
             hasSyncIssue = true
         } else { processRemoteChanges() }
@@ -319,6 +332,9 @@ final class CloudSyncService: NSObject, ObservableObject {
     func processLocalChanges() {
         guard isEnabled, isStarted, !isApplyingRemote, var journal else { return }
         let current = CloudSettingsSyncEngine.snapshot(defaults)
+        // Most notifications concern unrelated usage counters or cloud state.
+        // Avoid decoding every search platform for an identical property list.
+        guard !(current as NSDictionary).isEqual(to: lastObserved) else { return }
         do {
             guard try CloudSettingsSyncEngine.recordEdits(from: lastObserved, to: current, in: &journal, date: now()) else {
                 lastObserved = current
@@ -334,10 +350,11 @@ final class CloudSyncService: NSObject, ObservableObject {
     }
 
     func processRemoteChanges() {
-        guard isEnabled, isStarted, !isApplyingRemote else { return }
+        guard isEnabled, isStarted, !isApplyingRemote, accountMonitor?.verifyAccount() != false else { return }
         processLocalChanges()
-        guard CloudSettingsSyncEngine.equal(lastObserved, CloudSettingsSyncEngine.snapshot(defaults)) else { return }
-        guard let journal else { return }
+        let local = CloudSettingsSyncEngine.snapshot(defaults)
+        guard (local as NSDictionary).isEqual(to: lastObserved) || CloudSettingsSyncEngine.equal(lastObserved, local),
+              let journal else { return }
         do {
             var journals = [journal]
             let cloud = store.dictionaryRepresentation
@@ -354,8 +371,20 @@ final class CloudSyncService: NSObject, ObservableObject {
                 guard let data = value as? Data else { throw CocoaError(.coderReadCorrupt) }
                 journals.append(try CloudSettingsSyncEngine.decodeJournal(data, expectedWriter: String(key.dropFirst(Self.journalPrefix.count))))
             }
-            let local = CloudSettingsSyncEngine.snapshot(defaults)
-            let merged = try CloudSettingsSyncEngine.merged(journals, onto: local)
+            var merged = try CloudSettingsSyncEngine.merged(journals, onto: local)
+            // The settings journal and photo files arrive independently. Do not
+            // activate an empty source while its image is still on another device.
+            if defaults === UserDefaults.standard, reload == nil {
+                if merged["wallpaper_source"] as? String == WallpaperSource.photo.rawValue {
+                    let manager = WallpaperManager.shared
+                    if !FileManager.default.fileExists(atPath: manager.customPhotoFile(for: manager.displayAppearance).path) {
+                        merged["wallpaper_source"] = local["wallpaper_source"]
+                    }
+                }
+                if merged["wallpaper_only_favorites"] as? Bool == true, WallpaperManager.shared.favorites.isEmpty {
+                    merged["wallpaper_only_favorites"] = local["wallpaper_only_favorites"]
+                }
+            }
             guard !CloudSettingsSyncEngine.equal(local, merged) else { return }
             // A daily recovery copy must exist before applying cloud settings.
             try backups.saveDaily(local, date: now())
@@ -369,9 +398,19 @@ final class CloudSyncService: NSObject, ObservableObject {
         } catch { hasSyncIssue = true }
     }
 
+    func stopForAccountChange() {
+        setEnabled(false)
+        journal = nil
+        defaults.removeObject(forKey: Self.localJournalKey)
+        defaults.removeObject(forKey: Self.localSnapshotKey)
+    }
+
     func refresh() {
-        guard isEnabled else { return }
-        startIfEnabled()
+        guard isEnabled, accountMonitor?.verifyAccount() != false else { return }
+        if !isStarted {
+            startIfEnabled() // Already downloads, reconciles and schedules the first upload.
+            return
+        }
         store.synchronize()
         processRemoteChanges()
         if isStarted {
@@ -457,7 +496,10 @@ final class CloudSyncService: NSObject, ObservableObject {
         }
 
         setEnabled(false)
-        if scope.contains(.app), reload == nil { BookmarkCloudSyncService.shared.setEnabled(false) }
+        if scope.contains(.app), reload == nil {
+            BookmarkCloudSyncService.shared.setEnabled(false)
+            CloudDataSync.shared.disableAll()
+        }
         isApplyingRemote = true
         defer { isApplyingRemote = false }
 
@@ -515,7 +557,7 @@ final class CloudSyncService: NSObject, ObservableObject {
 
     func flushUpload() {
         cancelUpload()
-        guard isEnabled, isStarted, !isApplyingRemote, let journal else { return }
+        guard isEnabled, isStarted, !isApplyingRemote, let journal, accountMonitor?.verifyAccount() != false else { return }
         do {
             let data = try CloudSettingsSyncEngine.encodeJournal(journal)
             let key = Self.journalPrefix + writerID

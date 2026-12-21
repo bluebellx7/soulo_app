@@ -288,6 +288,40 @@ import Vision
         XCTAssertLessThan(measuredHeight, 50, "Lazy tab layout must leave the page its vertical space")
     }
 
+    func testRepeatedPreviewPreservesFileButChangesAndMissingFilesAreSaved() async throws {
+        let id = UUID()
+        let fixture = try await snapshotFixture(id: id, privateMode: false)
+        let (model, web, _, _) = fixture
+        defer { closeSnapshotFixture(fixture); model.deletePersistedSnapshot() }
+        model.configureSnapshotPersistence(id: id, isPrivate: false)
+        let testWeb = try XCTUnwrap(web as? TabSnapshotFixtureWebView)
+        let file = WebViewModel.snapshotDirectory.appendingPathComponent(id.uuidString + ".jpg")
+        func capture(_ color: UIColor) async throws -> (Data, UInt64) {
+            testWeb.blankSnapshot = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 500)).image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 300, height: 500))
+                color.setFill()
+                context.fill(CGRect(x: 30, y: 40, width: 240, height: 300))
+            }
+            await model.captureSnapshot(afterScreenUpdates: true)
+            // The production read queues behind the asynchronous save.
+            model.releaseSnapshotMemory()
+            await model.loadSnapshotIfNeeded()
+            XCTAssertNotNil(model.snapshot)
+            let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+            return (try Data(contentsOf: file), try XCTUnwrap(attributes[.systemFileNumber] as? NSNumber).uint64Value)
+        }
+        let first = try await capture(.red)
+        let same = try await capture(.red)
+        XCTAssertEqual(same.0, first.0)
+        XCTAssertEqual(same.1, first.1)
+        let changed = try await capture(.blue)
+        XCTAssertNotEqual(changed.0, first.0)
+        try FileManager.default.removeItem(at: file)
+        let recovered = try await capture(.blue)
+        XCTAssertEqual(recovered.0, changed.0)
+    }
+
     func testSnapshotLoadsOnDemandAndCanBeEvictedWithoutLosingDiskPreview() async throws {
         let wasPrivate = UserDefaults.standard.object(forKey: "is_incognito")
         UserDefaults.standard.set(false, forKey: "is_incognito")

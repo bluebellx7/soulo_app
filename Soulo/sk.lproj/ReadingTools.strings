@@ -448,9 +448,9 @@
 "media_player_system" = "Systém";
 "media_airplay_mirroring_hint" = "Tento formát nie je možné odoslať priamo pomocou systémového prehrávača. Otvorte Control Center, vyberte Screen Mirroring a potom vyberte svoj TV alebo Mac.";
 "userscript_check_updates" = "Skontrolujte aktualizácie";
-"extensions_auto_update" = "Automaticky aktualizovať rozšírenia";
+"extensions_auto_update" = "Automatické aktualizácie";
 "userscript_update_no_url" = "Nie je uvedená žiadna aktualizačná adresa. Importujte novší súbor skriptu a aktualizujte ho.";
-"userscript_update_manual_hint" = "Otvorenie Nainštalovaných skontroluje najviac 4 skripty, každý raz za 24 hodín. Pozastaví sa v súkromnom režime, pri nízkej spotrebe alebo vysokej teplote. Aktualizácie vyžadujú kontrolu.";
+"userscript_update_manual_hint" = "Rozšírenia a skripty sa aktualizujú automaticky. Nové povolenia skriptov vyžadujú váš súhlas.";
 "userscript_update_latest" = "Aktuálne";
 "userscript_update_invalid" = "Aktualizácia je neplatná, patrí inému skriptu alebo má nekonzistentnú verziu.";
 "userscript_update_changed" = "Tento skript sa po kontrole zmenil. Znova skontrolujte aktualizácie.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Spustenie a karty";
 "browsing_interface" = "Rozhranie";
 "browsing_web_display" = "Webové stránky";
-"manual_backups_empty" = "Zatiaľ žiadne ručné zálohy";
+"backup_source_manual" = "Ručná";
+"backup_source_initial" = "Počiatočná";
+"backup_list_empty" = "Zatiaľ žiadne zálohy";
 "browsing_display_settings_legacy" = "Zobrazenie prehliadania";
 "media_lock_orientation" = "Uzamknúť orientáciu";
 "media_unlock_orientation" = "Odomknúť orientáciu";

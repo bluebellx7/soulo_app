@@ -22,6 +22,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
     case reload
     case hideToolbar
     case screenshot
+    case webPiP
     case translate
     case readerMode
     case resources
@@ -69,6 +70,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .reload: "browser_reload"
         case .hideToolbar: "hide_browser_toolbar"
         case .screenshot: "web_capture"
+        case .webPiP: "web_pip"
         case .translate: "web_translate"
         case .readerMode: "reader_mode"
         case .resources: "resource_inspector_title"
@@ -116,6 +118,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .reload: "arrow.clockwise"
         case .hideToolbar: BrowserChromeSymbol.toolbarVisibility
         case .screenshot: "camera.viewfinder"
+        case .webPiP: "pip.enter"
         case .translate: "character.bubble"
         case .readerMode: "doc.text"
         case .resources: "play.rectangle.on.rectangle"

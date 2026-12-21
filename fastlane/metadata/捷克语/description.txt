@@ -1,16 +1,20 @@
 Soulo je prohlížeč pro iPhone a iPad s hledáním na více platformách. Zadejte dotaz jednou a přepínejte mezi vyhledávači, sociálními sítěmi, videem, nákupy, znalostmi a AI bez dalšího psaní.
 
+Web v obraze
+Pro živý přenos vyberte celé video. Pokud chcete vidět i titulky nebo skóre, označte oblast stránky. Tažením vyberte oblast, rohy upravte velikost. Na pozadí se stránka může pozastavit.
+
 V Nastavení vyberte Soulo jako výchozí prohlížeč pro otevírání odkazů z jiných aplikací.
 
 Běžné a anonymní panely jsou v samostatných skupinách. Naposledy použité panely se zobrazují jako první. Mezi panely přepnete přejetím po dolním adresním řádku.
+
+iCloud
+Chybějící rozšíření a skripty se automaticky nainstalují s nastavením a oprávněními. Při konfliktu se zachová místní kopie. Běžné panely se automaticky přidají do aktuálního seznamu. Stránky se načtou až po výběru.
 
 Stahování BT: importujte soubory .torrent nebo odkazy magnet, vyberte soubory, pozastavte a pokračujte. V iOS 26 může stahování běžet na pozadí, pokud to systém dovolí; starší verze uloží průběh a pozastaví jej. Přehrávejte podporovaná BT média během stahování a otevírejte soubory MKV. Importujte odkazy ed2k/thunder. Stahování vyžaduje dostupné zdroje; přehrávání závisí na kodecích.
 
 Nastavte pět volitelných zkratek na úvodní stránce pro stahování, soubory, záložky, historii, tapety a další stránky. Lišta karet knihovny se při posouvání zmenší.
 
 Uložte si část videa jako GIF o délce 1 až 15 sekund nebo jako Live Photo. Přejetím dolů zavřete náhled GIFu nebo snímku Live Photo. Uložte zvuk z videí v zařízení jako soubory MP3.
-
-Mějte stránky na více kartách a používejte hlasové hledání, historii a skupiny platforem. Přepínejte platformy na úvodní obrazovce a pokračujte v překladu po otevření odkazu. Na stránkách najdete běžné video, zvuk a obrázky, podporované soubory uložíte a stahování můžete sledovat. Nechybí režim počítače a mobilu, obnovení tažením, sdílení ani odkazy z jiných aplikací.
 
 • Hledání: přidávejte platformy, seskupujte je a měňte pořadí. Vybraný text vyhledejte na novém panelu Soulo.
 • Reklamy a soukromí: filtrace reklam, odběr externích pravidel a ruční označování reklam ke skrytí. Spravujte filtry a ochranu proti sledování pro jednotlivé weby. Anonymní prohlížení neukládá historii.
@@ -22,7 +26,7 @@ Mějte stránky na více kartách a používejte hlasové hledání, historii a 
 • Skripty a rozšíření: importujte, upravujte a spouštějte uživatelské skripty JavaScript. Kompatibilní WebExtensions vyžadují iOS 18.4 nebo novější; podpora se liší podle rozšíření.
 • Webové nástroje: překládejte stránky, text na obrázcích nebo v zakroužkované oblasti. Hledání na stránce, snímky celých stránek, OCR, počítačový/mobilní režim, vlastní user agent a certifikáty.
 • Záložky: složky a import/export HTML záložek pro Chrome, Edge a další prohlížeče. Vytvářejte QR kódy stránek s ikonou webu, sdílejte, ukládejte a kopírujte je.
-• Přizpůsobení: tapety, nástrojová lišta a rychlé akce ikony aplikace. Přístup přes widgety, Zkratky a URL schémata. Volitelná synchronizace nastavení přes iCloud. Samostatná pozadí pro světlý a tmavý vzhled a přepínač vrstvy přes obrázek.
+• Přizpůsobení: tapety, nástrojová lišta a rychlé akce ikony aplikace. Přístup přes widgety, Zkratky a URL schémata. Vyberte, zda se mají přes iCloud synchronizovat nastavení, záložky, historie a tapety. Samostatná pozadí pro světlý a tmavý vzhled a přepínač vrstvy přes obrázek.
 
 Média, knihy a rozšíření závisejí na formátech, omezeních webu a verzi systému. Před stažením ověřte, zda zdroj povoluje uložení obsahu.
 

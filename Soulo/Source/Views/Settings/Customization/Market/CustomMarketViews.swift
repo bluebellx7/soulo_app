@@ -69,6 +69,7 @@ struct CustomMarketWorkDetailView: View {
     @State private var extensionInstalled = false
     @State private var showsInstalledWork = false
     @State private var extensionReview: WebExtensionInstallPreview?
+    @State private var scriptAccessReview: UserScriptUpdatePreview?
     @State private var showsReport = false
     @State private var reportCategory: MarketReportCategory = .inappropriate
     @State private var reportDetail = ""
@@ -146,6 +147,16 @@ struct CustomMarketWorkDetailView: View {
             }
         }
         .task(id: workID) { await model.load(workID) }
+        .sheet(item: $scriptAccessReview) { preview in
+            if case .loaded(let work) = model.phase {
+                UserScriptUpdateReviewView(preview: preview) { record in
+                    CustomMarketInstaller(platforms: platforms, library: library, records: installStore)
+                        .recordScriptInstalled(work, record: record)
+                    message = CustomizationText.text("applied")
+                    error = nil
+                }
+            }
+        }
         .sheet(item: $extensionReview, onDismiss: {
             if extensionInstalled {
                 extensionInstalled = false
@@ -546,6 +557,10 @@ struct CustomMarketWorkDetailView: View {
                 HapticsManager.success()
                 return
             }
+            if let preview = try installer.scriptUpdatePreview(for: work), preview.needsNewAccess {
+                scriptAccessReview = preview
+                return
+            }
             let outcome = try await installer.installAsync(work, into: scope)
             if outcome == .requiresExtensionReview {
                 extensionReview = try await installer.prepareExtensionPreview(for: work)
@@ -561,7 +576,7 @@ struct CustomMarketWorkDetailView: View {
                 message = CustomizationText.text(work.module == .platform ? "platform_exists" : "installed")
             case .requiresExtensionReview: break
             }
-            asksToViewInstalled = outcome == .installed || outcome == .updated
+            asksToViewInstalled = outcome == .installed || (outcome == .updated && work.module != .script && work.module != .webExtension)
             HapticsManager.success()
         } catch {
             message = nil

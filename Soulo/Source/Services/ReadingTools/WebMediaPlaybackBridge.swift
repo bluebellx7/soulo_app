@@ -1179,6 +1179,9 @@ struct WebMediaPlaybackHandoff {
     private var suspensionApplied = false
     private var frames: [String: WKFrameInfo] = [:]
     private var liveMediaFrames = Set<String>()
+    private var playingFrames = Set<String>()
+    private var hasEditedForm = false
+    var protectsPageFromClosure: Bool { hasEditedForm || !playingFrames.isEmpty || hasLiveExtensionMedia }
     private weak var installedController: WKUserContentController?
     private var pendingRestoration: [String: [[String: Any]]] = [:]
     private var mainDocumentKey: String?
@@ -1218,6 +1221,8 @@ struct WebMediaPlaybackHandoff {
 
     func reset() {
         generation += 1
+        hasEditedForm = false
+        playingFrames.removeAll()
         checkpoints.removeAll(); pendingRestoration.removeAll(); frames.removeAll(); liveMediaFrames.removeAll()
         mainDocumentKey = nil
         playbackHandoff = nil
@@ -1229,6 +1234,7 @@ struct WebMediaPlaybackHandoff {
     }
     func detach() {
         generation += 1
+        playingFrames.removeAll()
         frames.removeAll(); liveMediaFrames.removeAll(); webView = nil; mainDocumentKey = nil
         historyProgress.removeAll(); historyProbe = nil
     }
@@ -1313,11 +1319,14 @@ struct WebMediaPlaybackHandoff {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.webView === webView, message.world.name == Self.world.name,
-              let body = message.body as? [String: Any], let key = body["url"] as? String,
+              let body = message.body as? [String: Any] else { return }
+        if body["edited"] as? Bool == true { hasEditedForm = true; return }
+        guard let key = body["url"] as? String,
               let items = body["items"] as? [[String: Any]] else { return }
         if body["retired"] as? Bool == true {
             updateVideoHistory(items, in: message.frameInfo, frameKey: key)
             historyProgress = historyProgress.filter { !$0.key.hasPrefix(key + "|") }
+            playingFrames.remove(key)
             liveMediaFrames.remove(key); frames.removeValue(forKey: key)
             save(items, for: key)
             return
@@ -1325,12 +1334,17 @@ struct WebMediaPlaybackHandoff {
         if message.frameInfo.isMainFrame {
             if let mainDocumentKey, mainDocumentKey != key {
                 generation += 1
+                hasEditedForm = false
+                playingFrames.removeAll()
                 frames.removeAll(); liveMediaFrames.removeAll(); checkpoints.removeAll(); pendingRestoration.removeAll()
                 historyProgress.removeAll(); historyProbe = nil
             }
             mainDocumentKey = key
         }
         if frames.count < 24 || frames[key] != nil { frames[key] = message.frameInfo }
+        if frames[key] != nil, items.contains(where: { $0["playing"] as? Bool == true }) {
+            playingFrames.insert(key)
+        } else { playingFrames.remove(key) }
         if frames[key] != nil, items.contains(where: { !($0["src"] as? String ?? "").isEmpty }) {
             liveMediaFrames.insert(key)
         } else { liveMediaFrames.remove(key) }
@@ -1410,6 +1424,15 @@ struct WebMediaPlaybackHandoff {
     static let source = #"""
     (() => {
         if (window.__souloMediaCheckpoint) return;
+        // One bit per document, including subframes. Never read or send field values.
+        function edited(event) {
+            if (!event.isTrusted) return;
+            window.removeEventListener('input', edited, true);
+            window.removeEventListener('change', edited, true);
+            try { window.webkit.messageHandlers.souloMediaSession.postMessage({edited:true}); } catch (_) {}
+        }
+        window.addEventListener('input', edited, true);
+        window.addEventListener('change', edited, true);
         const restored = new WeakSet(), registered = new WeakSet(), tracked = new Set();
         const playedVideo = new WeakSet(), nativeFullscreen = new WeakSet();
         const fullscreenProgress = new WeakMap();

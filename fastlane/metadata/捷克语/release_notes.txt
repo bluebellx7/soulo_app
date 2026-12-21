@@ -1,4 +1,9 @@
-• Přepněte do režimu zvuku a poslouchejte video dál na pozadí.
-• Uložte zvuk z videí v zařízení jako soubory MP3.
-• Při přetahování posuvníku přehrávání se u podporovaných videí zobrazují náhledy snímků.
-• Vylepšili jsme přepínání panelů, obnovení pozice při návratu na stránku a kompatibilitu s rozšířeními.
+Web v obraze
+Pro živý přenos vyberte celé video. Pokud chcete vidět i titulky nebo skóre, označte oblast stránky. Tažením vyberte oblast, rohy upravte velikost. Na pozadí se stránka může pozastavit.
+
+iCloud
+• Vyhledávání, poslední tři dny prohlížení, pozici přehrávání webových videí a vlastní tapety můžete synchronizovat zvlášť. Na jiném zařízení pokračujte ve sledování tam, kde jste skončili.
+• Chybějící rozšíření a skripty se automaticky nainstalují s nastavením a oprávněními. Při konfliktu se zachová místní kopie. Běžné panely se automaticky přidají do aktuálního seznamu. Stránky se načtou až po výběru.
+• Přidávejte záložky ručně, měňte jejich pořadí přetažením nebo je řaďte podle názvu či data. Můžete smazat více složek a záložek najednou.
+
+Aplikace se rychleji spouští a synchronizuje rozsáhlou historii. Opravili jsme pád při úpravě panelu nástrojů na úvodní stránce.

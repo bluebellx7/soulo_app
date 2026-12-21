@@ -1,1 +1,1 @@
-privacidade,abas,baixar vídeo,bloquear anúncios,scripts,extensões,tradução,torrent,magnet,MKV,GIF
+privacidade,abas,baixar vídeo,bloquear anúncios,scripts,extensões,tradução,iCloud,torrent,magnet,MKV

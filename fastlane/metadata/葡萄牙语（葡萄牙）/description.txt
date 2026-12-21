@@ -1,16 +1,20 @@
 Soulo é um navegador de pesquisa multiplataforma para iPhone e iPad. Escreva uma vez e alterne entre pesquisas, redes sociais, vídeos, compras, conhecimento e IA sem repetir a consulta.
 
+Web em imagem na imagem
+Escolha o vídeo completo para acompanhar uma emissão em direto. Selecione uma área para incluir legendas ou o resultado. Arraste para selecionar e ajuste pelos cantos. A página pode parar em segundo plano.
+
 Escolha o Soulo como navegador predefinido nas Definições para abrir ligações de outras apps.
 
 Os separadores normais e privados ficam em grupos separados. Os utilizados recentemente aparecem primeiro. Passe o dedo na barra de endereço inferior para mudar de separador.
+
+iCloud
+Os separadores normais são adicionados automaticamente à lista atual. As páginas são carregadas ao selecionar um separador.
 
 Transferências BT: importe ficheiros .torrent ou ligações magnet, escolha ficheiros, pause e retome. No iOS 26 podem continuar em segundo plano quando o sistema permite; as versões anteriores guardam o progresso e pausam. Reproduza conteúdos BT compatíveis durante a transferência e abra ficheiros MKV. Importe ligações ed2k/thunder. As transferências exigem fontes disponíveis; a reprodução depende dos codecs.
 
 Escolha cinco atalhos opcionais no ecrã inicial para transferências, ficheiros, marcadores, histórico, fundos e outras páginas. A barra de separadores da biblioteca fica mais compacta ao deslocar.
 
 Guarde um excerto de vídeo como GIF de 1 a 15 segundos ou como Live Photo. Extraia o áudio de vídeos locais em MP3.
-
-Organize a navegação com vários separadores, pesquisa por voz, histórico e grupos de plataformas. Mude de plataforma no ecrã inicial e continue a traduzir depois de abrir uma ligação. Detete vídeos, áudio e imagens comuns nas páginas, guarde ficheiros compatíveis e acompanhe as transferências. Use também as vistas de computador e telemóvel, atualize ao puxar, partilhe e abra ligações de outras apps.
 
 • Pesquisa: adicione plataformas, organize grupos e altere a ordem. Selecione texto para pesquisar num novo separador do Soulo.
 • Publicidade e privacidade: filtre anúncios, subscreva listas de terceiros e marque anúncios para ocultar. Faça a gestão dos filtros e da proteção contra seguimento por site. A navegação privada não guarda o histórico.
@@ -22,7 +26,7 @@ Organize a navegação com vários separadores, pesquisa por voz, histórico e g
 • Scripts e extensões: importe, edite e execute scripts JavaScript. As WebExtensions compatíveis requerem iOS 18.4 ou posterior; o suporte varia por extensão.
 • Ferramentas web: traduza páginas, texto em imagens ou numa área que circunde. Pesquisa na página, captura de página inteira, OCR, modo computador/telemóvel, agente de utilizador e certificados.
 • Marcadores: organize em pastas e importe ou exporte marcadores HTML usados pelo Chrome, Edge e outros navegadores. Crie códigos QR de páginas com o ícone do site para partilhar, guardar ou copiar.
-• Personalização: fundos, barra de ferramentas e ações rápidas do ícone da app. Aceda através de widgets, Atalhos e esquemas de URL. Sincronize as definições com iCloud se desejar. Fundos separados para os modos claro e escuro e opção de camada sobre a imagem.
+• Personalização: fundos, barra de ferramentas e ações rápidas do ícone da app. Aceda através de widgets, Atalhos e esquemas de URL. Escolha o que sincronizar através do iCloud entre definições, marcadores, históricos e papéis de parede. Fundos separados para os modos claro e escuro e opção de camada sobre a imagem.
 
 Os conteúdos, livros e extensões dependem dos formatos, restrições do site e versão do sistema. Antes de descarregar, confirme que a origem permite guardar o conteúdo.
 

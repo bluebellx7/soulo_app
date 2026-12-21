@@ -448,9 +448,9 @@
 "media_player_system" = "sustav";
 "media_airplay_mirroring_hint" = "Ovaj se format ne može poslati izravno sa playerom sustava. Otvorite Control Center, odaberite Screen Mirroring, zatim odaberite svoj TV ili Mac.";
 "userscript_check_updates" = "Provjerite ažuriranja";
-"extensions_auto_update" = "Automatski ažuriraj proširenja";
+"extensions_auto_update" = "Automatska ažuriranja";
 "userscript_update_no_url" = "Nije navedena adresa ažuriranja. Uvezite noviju datoteku skripte da biste je ažurirali.";
-"userscript_update_manual_hint" = "Otvaranje instaliranih provjerava do 4 skripte po posjetu, svaku jednom u 24 sata. Pauzira u privatnom načinu, štednji energije ili pri visokoj temperaturi. Ažuriranja treba pregledati.";
+"userscript_update_manual_hint" = "Proširenja i skripte ažuriraju se automatski. Nova dopuštenja skripti zahtijevaju vaše odobrenje.";
 "userscript_update_latest" = "Ažurno";
 "userscript_update_invalid" = "Ažuriranje je nevažeće, pripada drugoj skripti ili ima nedosljednu verziju.";
 "userscript_update_changed" = "Ova se skripta promijenila nakon provjere. Ponovo provjeri ima li ažuriranja.";
@@ -662,7 +662,9 @@
 "browsing_startup_tabs" = "Pokretanje i kartice";
 "browsing_interface" = "Sučelje";
 "browsing_web_display" = "Web-stranice";
-"manual_backups_empty" = "Još nema ručnih kopija";
+"backup_source_manual" = "Ručno";
+"backup_source_initial" = "Početno";
+"backup_list_empty" = "Još nema sigurnosnih kopija";
 "browsing_display_settings_legacy" = "Prikaz pregledavanja";
 "media_lock_orientation" = "Zaključaj orijentaciju";
 "media_unlock_orientation" = "Otključaj orijentaciju";

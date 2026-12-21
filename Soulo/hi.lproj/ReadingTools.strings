@@ -448,9 +448,9 @@
 "media_player_system" = "सिस्टम";
 "media_airplay_mirroring_hint" = "यह प्रारूप सीधे सिस्टम प्लेयर के साथ नहीं भेजा जा सकता. Control Center खोलें, स्क्रीन मिररिंग चुनें, फिर अपना टीवी या मैक चुनें।";
 "userscript_check_updates" = "अपडेट जांचें";
-"extensions_auto_update" = "एक्सटेंशन अपने आप अपडेट करें";
+"extensions_auto_update" = "अपने आप अपडेट करें";
 "userscript_update_no_url" = "कोई अद्यतन पता नहीं दिया गया है. इसे अद्यतन करने के लिए एक नई स्क्रिप्ट फ़ाइल आयात करें।";
-"userscript_update_manual_hint" = "इंस्टॉल सूची खोलने पर अधिकतम 4 स्क्रिप्ट जाँची जाती हैं, हर स्क्रिप्ट 24 घंटे में एक बार। निजी ब्राउज़िंग, कम शक्ति या अधिक ताप में जाँच रुकती है। अपडेट की समीक्षा आवश्यक है।";
+"userscript_update_manual_hint" = "एक्सटेंशन और स्क्रिप्ट अपने आप अपडेट होते हैं। स्क्रिप्ट की नई अनुमतियों के लिए आपकी मंज़ूरी ज़रूरी है।";
 "userscript_update_latest" = "अप टू डेट";
 "userscript_update_invalid" = "अद्यतन अमान्य है, किसी भिन्न स्क्रिप्ट से संबंधित है, या असंगत संस्करण है।";
 "userscript_update_changed" = "जाँच के बाद यह स्क्रिप्ट बदल गई। अपडेट के लिए दोबारा जांचें.";
@@ -662,7 +662,9 @@
 "browsing_startup_tabs" = "शुरुआत और टैब";
 "browsing_interface" = "इंटरफ़ेस";
 "browsing_web_display" = "वेबपृष्ठ";
-"manual_backups_empty" = "अभी कोई मैनुअल बैकअप नहीं";
+"backup_source_manual" = "मैनुअल";
+"backup_source_initial" = "प्रारंभिक";
+"backup_list_empty" = "अभी कोई बैकअप नहीं है";
 "browsing_display_settings_legacy" = "ब्राउज़िंग का प्रदर्शन";
 "media_lock_orientation" = "स्क्रीन की दिशा लॉक करें";
 "media_unlock_orientation" = "स्क्रीन की दिशा अनलॉक करें";

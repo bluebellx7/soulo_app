@@ -448,9 +448,9 @@
 "media_player_system" = "সিস্টেম";
 "media_airplay_mirroring_hint" = "এই বিন্যাসটি সিস্টেম প্লেয়ারের সাথে সরাসরি পাঠানো যাবে না। Control Center খুলুন, স্ক্রীন মিররিং নির্বাচন করুন, তারপর আপনার টিভি বা Mac নির্বাচন করুন৷";
 "userscript_check_updates" = "আপডেট চেক করুন";
-"extensions_auto_update" = "এক্সটেনশন স্বয়ংক্রিয়ভাবে আপডেট করুন";
+"extensions_auto_update" = "স্বয়ংক্রিয় আপডেট";
 "userscript_update_no_url" = "কোন আপডেট ঠিকানা প্রদান করা হয় না. এটি আপডেট করতে একটি নতুন স্ক্রিপ্ট ফাইল আমদানি করুন৷";
-"userscript_update_manual_hint" = "ইনস্টল করা তালিকা খুললে প্রতি বার সর্বোচ্চ ৪টি স্ক্রিপ্ট, প্রতিটি ২৪ ঘণ্টায় একবার পরীক্ষা হয়। ব্যক্তিগত ব্রাউজিং, কম শক্তি বা বেশি তাপে বিরতি থাকে। আপডেটে সম্মতি লাগে।";
+"userscript_update_manual_hint" = "এক্সটেনশন ও স্ক্রিপ্ট স্বয়ংক্রিয়ভাবে আপডেট হয়। স্ক্রিপ্টের নতুন অনুমতির জন্য আপনার সম্মতি প্রয়োজন।";
 "userscript_update_latest" = "আপ টু ডেট";
 "userscript_update_invalid" = "আপডেটটি অবৈধ, একটি ভিন্ন স্ক্রিপ্টের অন্তর্গত, বা একটি অসামঞ্জস্যপূর্ণ সংস্করণ রয়েছে৷";
 "userscript_update_changed" = "এই স্ক্রিপ্ট চেক পরে পরিবর্তন. আপডেটের জন্য আবার চেক করুন.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "শুরু ও ট্যাব";
 "browsing_interface" = "ইন্টারফেস";
 "browsing_web_display" = "ওয়েবপৃষ্ঠা";
-"manual_backups_empty" = "এখনও ম্যানুয়াল ব্যাকআপ নেই";
+"backup_source_manual" = "ম্যানুয়াল";
+"backup_source_initial" = "প্রাথমিক";
+"backup_list_empty" = "এখনও কোনো ব্যাকআপ নেই";
 "browsing_display_settings_legacy" = "ব্রাউজিংয়ের প্রদর্শন";
 "media_lock_orientation" = "পর্দার অভিমুখ লক করুন";
 "media_unlock_orientation" = "পর্দার অভিমুখ আনলক করুন";

@@ -1,4 +1,9 @@
-• Ses moduna geçerek videoyu arka planda dinlemeye devam edin.
-• Cihazınızdaki videoların sesini MP3 olarak kaydedin.
-• Desteklenen videolarda kareleri önizlemek için oynatma çubuğunu sürükleyin.
-• Sekme geçişleri, sayfaya geri dönüldüğünde kaydırma konumunun geri yüklenmesi ve uzantılarla uyumluluk iyileştirildi.
+Web için Resim İçinde Resim
+Canlı yayın için videonun tamamını seçin. Altyazıları veya skoru da görmek için sayfada bir alan seçin. Seçmek için sürükleyin, köşelerden boyutlandırın. Sayfa arka planda durabilir.
+
+iCloud
+• Aramaları, son üç günlük tarama geçmişini, web videolarındaki oynatma konumunu ve kendi duvar kâğıtlarınızı ayrı ayrı eşzamanlayın. Başka bir aygıtta kaldığınız yerden izlemeye devam edin.
+• Eksik uzantılar ve betikler ayarları ve izinleriyle birlikte otomatik yüklenir. Çakışma durumunda yerel kopya korunur. Normal sekmeler mevcut listeye otomatik eklenir. Sayfalar seçildiğinde yüklenir.
+• Yer imlerini elle ekleyin, sürükleyerek yeniden sıralayın veya ada ya da tarihe göre sıralayın. Birden fazla klasörü ve yer imini aynı anda silin.
+
+Uygulama artık daha hızlı açılıyor ve uzun geçmiş kayıtlarını daha hızlı eşzamanlıyor. Ana sayfa araç çubuğu düzenlenirken oluşabilen bir çökme giderildi.

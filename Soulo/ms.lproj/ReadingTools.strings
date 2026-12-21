@@ -448,9 +448,9 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Format ini tidak boleh dihantar terus dengan pemain sistem. Buka Control Center, pilih Pencerminan Skrin, kemudian pilih TV atau Mac anda.";
 "userscript_check_updates" = "Semak Kemas Kini";
-"extensions_auto_update" = "Kemas kini sambungan secara automatik";
+"extensions_auto_update" = "Kemas kini automatik";
 "userscript_update_no_url" = "Tiada alamat kemas kini diberikan. Import fail skrip yang lebih baharu untuk mengemas kininya.";
-"userscript_update_manual_hint" = "Membuka Dipasang menyemak sehingga 4 skrip setiap lawatan, setiap skrip sekali setiap 24 jam. Dijeda ketika peribadi, kuasa rendah atau suhu tinggi. Kemas kini memerlukan semakan.";
+"userscript_update_manual_hint" = "Sambungan dan skrip dikemas kini secara automatik. Kebenaran baharu untuk skrip memerlukan kelulusan anda.";
 "userscript_update_latest" = "Terkini";
 "userscript_update_invalid" = "Kemas kini tidak sah, tergolong dalam skrip lain atau mempunyai versi yang tidak konsisten.";
 "userscript_update_changed" = "Skrip ini berubah selepas semakan. Semak kemas kini sekali lagi.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Permulaan & Tab";
 "browsing_interface" = "Antara Muka";
 "browsing_web_display" = "Halaman Web";
-"manual_backups_empty" = "Belum ada sandaran manual";
+"backup_source_manual" = "Manual";
+"backup_source_initial" = "Awal";
+"backup_list_empty" = "Belum ada sandaran";
 "browsing_display_settings_legacy" = "Paparan Penyemakan Imbas";
 "media_lock_orientation" = "Kunci orientasi";
 "media_unlock_orientation" = "Buka kunci orientasi";

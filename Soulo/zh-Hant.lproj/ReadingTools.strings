@@ -512,9 +512,9 @@
 "media_airplay_mirroring_hint" = "此格式無法透過系統播放器直接投放。請開啟控制中心，選擇「螢幕鏡像輸出」，再選擇電視或 Mac。";
 
 "userscript_check_updates" = "檢查更新";
-"extensions_auto_update" = "自動更新擴充功能";
+"extensions_auto_update" = "自動更新";
 "userscript_update_no_url" = "此腳本未提供更新網址，可重新匯入新版檔案。";
-"userscript_update_manual_hint" = "進入已安裝列表後自動檢查，每次最多 4 個腳本、每個腳本每 24 小時最多一次；私密瀏覽、低耗電或高溫時暫停。更新安裝前仍需確認。";
+"userscript_update_manual_hint" = "有新版本時自動更新延伸功能和腳本。腳本需要新增權限時，會等你授權後再更新。";
 "userscript_update_latest" = "已是最新版本";
 "userscript_update_invalid" = "更新檔案無效、與原腳本不符，或版本不一致。";
 "userscript_update_changed" = "腳本已發生變更，請重新檢查更新。";
@@ -728,7 +728,9 @@
 "browsing_startup_tabs" = "啟動與分頁";
 "browsing_interface" = "介面顯示";
 "browsing_web_display" = "網頁顯示";
-"manual_backups_empty" = "尚無手動備份";
+"backup_source_manual" = "手動";
+"backup_source_initial" = "初始";
+"backup_list_empty" = "尚無備份";
 "browsing_display_settings_legacy" = "瀏覽介面顯示";
 "media_lock_orientation" = "鎖定方向";
 "media_unlock_orientation" = "解除方向鎖定";

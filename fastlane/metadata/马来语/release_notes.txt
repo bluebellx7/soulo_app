@@ -1,4 +1,9 @@
-• Tukar kepada mod audio untuk terus mendengar video di latar belakang.
-• Ekstrak audio daripada video pada peranti sebagai fail MP3.
-• Seret peluncur main balik untuk melihat pratonton babak dalam video yang disokong.
-• Kami menambah baik pertukaran tab, pemulihan kedudukan tatal apabila kembali ke halaman dan keserasian sambungan.
+Gambar dalam Gambar Web
+Pilih seluruh video untuk siaran langsung. Pilih kawasan halaman untuk turut memaparkan sari kata atau skor. Seret untuk memilih dan laraskan bucu. Halaman mungkin terhenti di latar belakang.
+
+iCloud
+• Segerakkan carian, sejarah pelayaran tiga hari terakhir, kedudukan main balik video web dan kertas dinding anda secara berasingan. Sambung menonton pada peranti lain dari tempat anda berhenti.
+• Sambungan dan skrip yang tiada dipasang secara automatik bersama tetapan dan kebenaran. Jika berlaku konflik, salinan setempat dikekalkan. Tab biasa ditambahkan secara automatik pada senarai semasa. Halaman dimuatkan apabila dipilih.
+• Tambah penanda buku secara manual, seret untuk menyusun semula atau isih mengikut nama atau tarikh. Padam beberapa folder dan penanda buku serentak.
+
+Aplikasi dibuka dengan lebih pantas dan sejarah yang panjang disegerakkan dengan lebih cepat. Kami membetulkan masalah yang boleh menyebabkan aplikasi tertutup semasa bar alat halaman utama diedit.

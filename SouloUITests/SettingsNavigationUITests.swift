@@ -1021,7 +1021,10 @@ final class SettingsNavigationUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Sync & Backups"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches["settings.icloud-sync"].exists)
         XCTAssertTrue(app.switches["settings.icloud-bookmarks"].exists)
-        XCTAssertTrue(app.staticTexts["Manual backups"].exists)
+        XCTAssertFalse(app.buttons["settings.backups.save"].exists)
+        XCTAssertFalse(app.buttons["settings.backups.manage"].exists)
+        app.buttons["settings.backups.jump"].tap()
+        XCTAssertTrue(app.navigationBars["Settings Backups"].waitForExistence(timeout: 5))
         let save = app.buttons["settings.backups.save"]
         XCTAssertTrue(save.waitForExistence(timeout: 8)); save.tap()
         let restore = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings.backups.restore.")).firstMatch
@@ -1063,13 +1066,15 @@ final class SettingsNavigationUITests: XCTestCase {
         XCTAssertTrue(confirmClear.waitForExistence(timeout: 5)); confirmClear.tap()
         let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: manage)
         XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 5), .completed)
-        let history = app.staticTexts["Automatic & previous backups"]
-        scrollStorageRow(history, in: app)
-        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        let sources = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings.backups.source."))
+        XCTAssertTrue(sources.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(sources.allElementsBoundByIndex.contains { $0.label.hasPrefix("Manual") })
         let retained = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings.backups.restore.")).firstMatch
         scrollStorageRow(retained, in: app)
         XCTAssertTrue(retained.exists)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "configuration-backup-restored-interactive"; shot.lifetime = .keepAlways; add(shot)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["settings.backups.jump"].waitForExistence(timeout: 5))
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back' OR label == 'Settings'")).firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5), app.debugDescription)
         back.tap()

@@ -448,9 +448,9 @@
 "media_player_system" = "System";
 "media_airplay_mirroring_hint" = "Dette formatet kan ikke sendes direkte med systemspilleren. Åpne Control Center, velg Skjermspeiling, og velg deretter TV-en eller Mac-en.";
 "userscript_check_updates" = "Sjekk oppdateringer";
-"extensions_auto_update" = "Oppdater utvidelser automatisk";
+"extensions_auto_update" = "Automatiske oppdateringer";
 "userscript_update_no_url" = "Ingen oppdateringsadresse er oppgitt. Importer en nyere skriptfil for å oppdatere den.";
-"userscript_update_manual_hint" = "Åpning av Installert sjekker opptil 4 skript per besøk, hvert én gang i døgnet. Pauser ved privat nettlesing, lav strøm eller høy varme. Oppdateringer må gjennomgås.";
+"userscript_update_manual_hint" = "Utvidelser og skript oppdateres automatisk. Nye skripttillatelser må godkjennes av deg.";
 "userscript_update_latest" = "Oppdatert";
 "userscript_update_invalid" = "Oppdateringen er ugyldig, tilhører et annet skript eller har en inkonsekvent versjon.";
 "userscript_update_changed" = "Dette skriptet ble endret etter kontrollen. Se etter oppdateringer igjen.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Oppstart og faner";
 "browsing_interface" = "Grensesnitt";
 "browsing_web_display" = "Nettsider";
-"manual_backups_empty" = "Ingen manuelle backups ennå";
+"backup_source_manual" = "Manuell";
+"backup_source_initial" = "Første";
+"backup_list_empty" = "Ingen sikkerhetskopier ennå";
 "browsing_display_settings_legacy" = "Nettleservisning";
 "media_lock_orientation" = "Lås retningen";
 "media_unlock_orientation" = "Lås opp retningen";

@@ -1,4 +1,9 @@
-• Bytt til lydmodus for å fortsette å lytte til en video i bakgrunnen.
-• Lagre lyden fra lokale videoer som MP3-filer.
-• Dra i avspillingsmarkøren for å se miniatyrbilder i videoer som støtter det.
-• Vi har forbedret fanebytte, gjenoppretting av rulleposisjonen når du går tilbake, og kompatibiliteten med utvidelser.
+Nett i bilde-i-bilde
+Velg hele videoen for en direktesending. Marker et område for å få med teksting eller stillingen. Dra for å velge, og juster hjørnene. Siden kan stoppe i bakgrunnen.
+
+iCloud
+• Synkroniser søk, de tre siste dagene med nettleserhistorikk, avspillingsposisjoner for nettvideoer og egne bakgrunner hver for seg. Se videre på en annen enhet der du slapp.
+• Manglende utvidelser og skript installeres automatisk med innstillinger og tillatelser. Ved konflikter beholdes den lokale kopien. Vanlige faner legges automatisk til i den gjeldende listen. Sidene lastes når du velger dem.
+• Legg til bokmerker manuelt, dra dem på plass eller sorter etter navn eller dato. Slett flere mapper og bokmerker samtidig.
+
+Appen starter raskere og bruker mindre tid på å synkronisere lang historikk. Vi har rettet en feil som kunne få appen til å avslutte når du endret verktøylinjen på startsiden.

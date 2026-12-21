@@ -448,9 +448,9 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Bu format doğrudan sistem oynatıcısıyla gönderilemez. Control Center uygulamasını açın, Ekran Aynalama'yı seçin, ardından TV'nizi veya Mac'inizi seçin.";
 "userscript_check_updates" = "Güncellemeleri Kontrol Et";
-"extensions_auto_update" = "Uzantıları otomatik güncelle";
+"extensions_auto_update" = "Otomatik güncellemeler";
 "userscript_update_no_url" = "Güncelleme adresi sağlanmadı. Güncellemek için daha yeni bir komut dosyasını içe aktarın.";
-"userscript_update_manual_hint" = "Yüklüler açıldığında ziyaret başına en çok 4 betik, her biri 24 saatte bir denetlenir. Gizli tarama, düşük güç veya yüksek sıcaklıkta duraklar. Güncellemeler inceleme gerektirir.";
+"userscript_update_manual_hint" = "Uzantılar ve betikler otomatik olarak güncellenir. Yeni betik izinleri için onayınız gerekir.";
 "userscript_update_latest" = "güncel";
 "userscript_update_invalid" = "Güncelleme geçersiz, farklı bir betiğe ait veya tutarsız bir sürüme sahip.";
 "userscript_update_changed" = "Bu komut dosyası kontrolden sonra değişti. Güncellemeleri tekrar kontrol edin.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Başlangıç ve Sekmeler";
 "browsing_interface" = "Arayüz";
 "browsing_web_display" = "Web Sayfaları";
-"manual_backups_empty" = "Henüz elle alınmış yedek yok";
+"backup_source_manual" = "Elle";
+"backup_source_initial" = "İlk";
+"backup_list_empty" = "Henüz yedek yok";
 "browsing_display_settings_legacy" = "Tarayıcı Görünümü";
 "media_lock_orientation" = "Yönü kilitle";
 "media_unlock_orientation" = "Yön kilidini aç";

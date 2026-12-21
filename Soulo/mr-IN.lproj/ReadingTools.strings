@@ -448,9 +448,9 @@
 "media_player_system" = "प्रणाली";
 "media_airplay_mirroring_hint" = "हे स्वरूप सिस्टम प्लेअरसह थेट पाठविले जाऊ शकत नाही. Control Center उघडा, स्क्रीन मिररिंग निवडा, नंतर तुमचा टीव्ही किंवा Mac निवडा.";
 "userscript_check_updates" = "अद्यतने तपासा";
-"extensions_auto_update" = "एक्स्टेन्शन आपोआप अपडेट करा";
+"extensions_auto_update" = "स्वयंचलित अपडेट";
 "userscript_update_no_url" = "कोणताही अपडेट पत्ता दिलेला नाही. ती अपडेट करण्यासाठी नवीन स्क्रिप्ट फाइल आयात करा.";
-"userscript_update_manual_hint" = "स्थापित यादी उघडल्यावर प्रत्येक भेटीत जास्तीत जास्त 4 स्क्रिप्ट, प्रत्येक 24 तासांत एकदा तपासली जाते. खाजगी ब्राउझिंग, कमी ऊर्जा किंवा जास्त तापात थांबते. अद्यतनाची समीक्षा आवश्यक आहे.";
+"userscript_update_manual_hint" = "एक्स्टेंशन आणि स्क्रिप्ट आपोआप अपडेट होतात. स्क्रिप्टच्या नवीन परवानग्यांसाठी तुमची मंजुरी आवश्यक आहे.";
 "userscript_update_latest" = "अद्ययावत";
 "userscript_update_invalid" = "अद्यतन अवैध आहे, भिन्न स्क्रिप्टचे आहे किंवा विसंगत आवृत्ती आहे.";
 "userscript_update_changed" = "तपासणीनंतर ही स्क्रिप्ट बदलली. अद्यतनांसाठी पुन्हा तपासा.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "सुरुवात आणि टॅब";
 "browsing_interface" = "इंटरफेस";
 "browsing_web_display" = "वेबपृष्ठे";
-"manual_backups_empty" = "अद्याप मॅन्युअल बॅकअप नाही";
+"backup_source_manual" = "मॅन्युअल";
+"backup_source_initial" = "प्रारंभिक";
+"backup_list_empty" = "अद्याप बॅकअप नाहीत";
 "browsing_display_settings_legacy" = "ब्राउझिंगचे प्रदर्शन";
 "media_lock_orientation" = "स्क्रीनची दिशा लॉक करा";
 "media_unlock_orientation" = "स्क्रीनची दिशा अनलॉक करा";

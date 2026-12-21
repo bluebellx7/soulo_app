@@ -20,7 +20,7 @@ class SettingsViewModel: ObservableObject {
 
     func clearWebViewCache(context: NSManagedObjectContext? = nil) {
         if let context {
-            SearchHistoryService.clearBrowsingHistory(context: context)
+            SearchHistoryService.clearBrowsingHistory(context: context, userInitiated: false)
         }
         let dataStore = WKWebsiteDataStore.default()
         let dataTypes = WKWebsiteDataStore.allWebsiteDataTypes()

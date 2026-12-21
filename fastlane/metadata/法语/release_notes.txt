@@ -1,4 +1,9 @@
-• Passez en mode audio pour continuer à écouter une vidéo en arrière-plan.
-• Extrayez le son de vos vidéos locales en MP3.
-• Faites glisser le curseur de lecture pour voir un aperçu des vidéos compatibles.
-• Nous avons amélioré le passage entre les onglets, la restauration de la position de défilement au retour sur une page et la compatibilité avec les extensions.
+Web en incrustation
+Choisissez la vidéo entière pour suivre un direct. Sélectionnez une zone pour afficher aussi les sous-titres ou le score. Faites glisser pour sélectionner, puis ajustez les coins. La page peut se figer en arrière-plan.
+
+iCloud
+• Activez séparément la synchronisation des recherches, des trois derniers jours de navigation, de la progression des vidéos web et des fonds d’écran personnels. Reprenez une vidéo sur un autre appareil.
+• Les extensions et scripts manquants sont installés automatiquement avec leurs réglages et autorisations. En cas de conflit, la copie locale est conservée. Les onglets normaux rejoignent automatiquement la liste actuelle. Les pages se chargent à la sélection.
+• Ajoutez des signets à la main, réorganisez-les par glisser-déposer ou triez-les par nom ou par date. Supprimez plusieurs dossiers et signets à la fois.
+
+Le démarrage et la synchronisation des historiques volumineux sont plus rapides. Un problème de fermeture inattendue lors de la modification de la barre d’outils de l’accueil a été corrigé.

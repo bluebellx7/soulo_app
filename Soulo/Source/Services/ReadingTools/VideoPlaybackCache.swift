@@ -92,6 +92,7 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
         let byteCount: Int
         let mimeType: String?
         let version: String?
+        let usesModificationDate: Bool
     }
     typealias BodyConsumer = @Sendable (Data, Info) throws -> Void
 
@@ -170,8 +171,10 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
             guard bounds.count == 2, let last = Int64(bounds[0]), let total = Int64(bounds[1]),
                   last >= request.range.lowerBound, last < request.range.upperBound, last < total else { return false }
             let count = Int(last - request.range.lowerBound + 1)
+            let entityTag = http.value(forHTTPHeaderField: "ETag")
+            let modified = http.value(forHTTPHeaderField: "Last-Modified")
             requests[dataTask.taskIdentifier]?.info = Info(length: total, byteCount: count, mimeType: http.mimeType?.lowercased(),
-                version: http.value(forHTTPHeaderField: "ETag") ?? http.value(forHTTPHeaderField: "Last-Modified"))
+                version: entityTag ?? modified, usesModificationDate: entityTag == nil && modified != nil)
             return true
         }
         completionHandler(allowed ? .allow : .cancel)
@@ -261,7 +264,7 @@ private final class VideoBodyStream: @unchecked Sendable {
 /// Direct files play through the same range cache that fills in the background.
 /// Only verified ranges are read from the sparse file.
 private actor ProgressiveVideoCache {
-    private static let chunkSize: Int64 = 512 * 1024
+    static let chunkSize: Int64 = 512 * 1024
     private static let openingChunkSize: Int64 = 2 * 1024 * 1024
     let total: Int64
     let transfer = VideoPlaybackTransfer()
@@ -573,6 +576,16 @@ private actor ProgressiveVideoCache {
             default: throw URLError(.unsupportedURL)
             }
             try Task.checkCancellation()
+            // Some CDNs timestamp each stored range independently. If those dates
+            // differ, a sparse cache would reject the rest of the file after the
+            // first block. Let AVPlayer open the original URL before playback starts.
+            if info.usesModificationDate, info.length > ProgressiveVideoCache.chunkSize {
+                let (_, tail) = try await network.read((info.length - 1)..<info.length, probing: true)
+                guard tail.length == info.length, tail.usesModificationDate, tail.version == info.version else {
+                    throw URLError(.badServerResponse)
+                }
+                try Task.checkCancellation()
+            }
             let cache = try ProgressiveVideoCache(total: info.length, version: info.version, network: network, context: context,
                                                   mp4Prefix: fileExtension == "mp4" ? prefix : Data())
             let server = try await TorrentStreamServer.start(size: info.length, name: "video." + fileExtension) { [weak cache] offset, count in

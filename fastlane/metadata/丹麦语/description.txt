@@ -1,16 +1,20 @@
 Soulo er en browser til iPhone og iPad med søgning på flere platforme. Skriv én gang, og skift mellem søgemaskiner, sociale medier, video, shopping, viden og AI uden at gentage søgningen.
 
+Web i billede-i-billede
+Vælg hele videoen til en liveudsendelse. Markér et område for også at se undertekster eller stillingen. Træk for at vælge, og juster hjørnerne. Siden kan gå på pause i baggrunden.
+
 Vælg Soulo som standardbrowser i Indstillinger for at åbne links fra andre apps.
 
 Almindelige og private faner er samlet i hver sin gruppe. De senest brugte faner vises først. Skub på adresselinjen nederst for at skifte fane.
+
+iCloud
+Manglende udvidelser og scripts installeres automatisk med deres indstillinger og tilladelser. Ved konflikter bevares den lokale kopi. Almindelige faner føjes automatisk til den aktuelle liste. Sider indlæses, når du vælger dem.
 
 BT-downloads: Importér .torrent-filer eller magnetlinks, vælg filer, sæt på pause og fortsæt. På iOS 26 kan downloads fortsætte i baggrunden, når systemet tillader det; tidligere versioner gemmer fremdriften og sætter på pause. Afspil understøttede BT-medier under download, og åbn MKV-filer. Importér ed2k/thunder-links. Downloads kræver tilgængelige kilder; afspilning afhænger af codecs.
 
 Vælg fem valgfrie genveje på startsiden til downloads, filer, bogmærker, historik, baggrunde og andre sider. Bibliotekets fanelinje bliver kompakt, når du ruller.
 
 Gem et videoklip som en GIF på 1–15 sekunder eller et Live Photo. Skub ned for at lukke forhåndsvisningen af en GIF eller et Live Photo. Gem lyden fra lokale videoer som MP3-filer.
-
-Hold styr på sider med flere faner, stemmesøgning, søgehistorik og grupper af platforme. Skift platform på startsiden, og fortsæt oversættelsen efter et link. Find almindelige video-, lyd- og billedfiler på websider, gem understøttede filer, og følg downloads. Skrivebords- og mobilvisning, træk for at opdatere, deling og links fra andre apps gør det lettere at browse.
 
 • Søgning: tilføj platforme, saml dem i grupper, og vælg rækkefølgen. Søg efter markeret tekst i en ny Soulo-fane.
 • Annoncer og privatliv: filtrer annoncer, abonnér på eksterne regler, og markér annoncer, du vil skjule. Administrer filtre og sporingsbeskyttelse pr. websted. Privat browsing gemmer ikke historik.
@@ -22,7 +26,7 @@ Hold styr på sider med flere faner, stemmesøgning, søgehistorik og grupper af
 • Scripts og udvidelser: Importer, rediger og kør JavaScript-brugerscripts. Kompatible WebExtensions kræver iOS 18.4 eller nyere; understøttelsen varierer efter udvidelse.
 • Webværktøjer: Oversæt sider, tekst i billeder eller et område, du tegner en cirkel om. Søg på siden, tag skærmbilleder af hele sider, genkend tekst, skift mellem computer- og mobilvisning, tilpas brugeragenten og se certifikater.
 • Bogmærker: mapper og import/eksport af HTML-bogmærker til Chrome, Edge og andre browsere. Opret QR-koder med webstedets ikon, og del, gem eller kopiér dem.
-• Tilpasning: baggrunde, værktøjslinje og hurtige handlinger på appikonet. Åbn funktioner via widgets, Genveje og URL-skemaer. Synkroniser eventuelt indstillinger med iCloud. Separate baggrunde til lyst og mørkt udseende og en kontakt til billedlaget.
+• Tilpasning: baggrunde, værktøjslinje og hurtige handlinger på appikonet. Åbn funktioner via widgets, Genveje og URL-skemaer. Vælg, om du vil synkronisere indstillinger, bogmærker, historik og baggrunde via iCloud. Separate baggrunde til lyst og mørkt udseende og en kontakt til billedlaget.
 
 Medier, bøger og udvidelser afhænger af formater, webstedets begrænsninger og systemversion. Tjek før download, at kilden tillader at gemme indholdet.
 

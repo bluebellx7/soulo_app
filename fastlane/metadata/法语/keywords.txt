@@ -1,1 +1,1 @@
-privé,onglets,télécharger vidéo,bloqueur de pub,scripts,extensions,traduction,torrent,magnet,MKV,GIF
+privé,onglets,télécharger vidéo,bloqueur de pub,scripts,extensions,traduction,iCloud,torrent,MKV,GIF

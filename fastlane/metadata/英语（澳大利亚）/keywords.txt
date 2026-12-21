@@ -1,1 +1,1 @@
-private browsing,tabs,video downloader,ad blocker,userscripts,extensions,torrent,magnet,MKV,GIF,MP3
+private browsing,tabs,video downloader,ad blocker,userscripts,extensions,iCloud,torrent,MKV,GIF,MP3

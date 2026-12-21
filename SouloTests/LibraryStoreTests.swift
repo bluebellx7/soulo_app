@@ -15,6 +15,44 @@ final class BookmarkCloudSyncTests: XCTestCase {
         service.attach(container: library.container)
         return (library, service)
     }
+    func testFolderOrderDoesNotChangeLegacyFieldAllowList() throws {
+        struct Legacy: Decodable { let fields: [String: BookmarkSyncField] }
+        let stamp = BookmarkSyncStamp(baseline: false, date: Date(), sequence: 1, writer: "Phone")
+        let record = BookmarkSyncRecord(kind: .folder, fields: [
+            "title": .init(value: "Folder", stamp: stamp), "sortOrder": .init(value: "2", stamp: stamp)
+        ])
+        let bytes = try PropertyListEncoder().encode(record)
+        XCTAssertEqual(try PropertyListDecoder().decode(Legacy.self, from: bytes).fields.keys.sorted(), ["title"])
+        XCTAssertEqual(try PropertyListDecoder().decode(BookmarkSyncRecord.self, from: bytes), record)
+    }
+
+    func testManualOrderAndBatchFolderRemovalReachOtherDevice() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let transport = BookmarkTestTransport(root: root.appendingPathComponent("Cloud"))
+        let (phone, a) = try peer("Phone", root: root, transport: transport)
+        let (pad, b) = try peer("Pad", root: root, transport: transport)
+        defer { a.setEnabled(false); b.setEnabled(false) }
+        let one = BookmarkFolderRecord(title: "One"), two = BookmarkFolderRecord(title: "Two")
+        phone.mainContext.insert(one)
+        phone.mainContext.insert(two)
+        try phone.mainContext.save()
+        let first = try BookmarkService.create(title: "A", address: "a.example", folderID: one.id, favorite: false, context: phone.mainContext)
+        let second = try BookmarkService.create(title: "B", address: "b.example", folderID: one.id, favorite: false, context: phone.mainContext)
+        a.setEnabled(true); b.setEnabled(true)
+        await a.synchronizeNow(); await b.synchronizeNow()
+        try BookmarkService.reorderFolders([two.id, one.id], context: phone.mainContext)
+        try BookmarkService.reorder([first.id, second.id], context: phone.mainContext)
+        await a.synchronizeNow(); await b.synchronizeNow()
+        let request = BookmarkFolderRecord.request(sortBy: BookmarkSort.manual.descriptors(folders: true))
+        XCTAssertEqual(try pad.mainContext.fetch(request).map(\.id), [two.id, one.id])
+        XCTAssertEqual(try pad.mainContext.fetch(BookmarkService.displayRequest()).map(\.id), [first.id, second.id])
+        try BookmarkLibraryService.removeSelection(bookmarks: [], folders: [one.id, two.id], context: pad.mainContext)
+        await b.synchronizeNow(); await a.synchronizeNow()
+        XCTAssertEqual(try phone.mainContext.count(for: request), 0)
+        XCTAssertEqual(try phone.mainContext.count(for: BookmarkRecord.request()), 0)
+    }
+
     func testActualSaveObserversTwoPeersOfflineEditsAndExplicitDeletion() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("BookmarkTransport-\(UUID())")
         let transport = BookmarkTestTransport(root: root.appendingPathComponent("Cloud"))

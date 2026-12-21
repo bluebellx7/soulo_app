@@ -1,4 +1,9 @@
-• Preklopite v zvočni način in še naprej poslušajte video v ozadju.
-• Shranite zvok iz lokalnih videoposnetkov v obliki MP3.
-• Povlecite drsnik za predvajanje, da v podprtih videoposnetkih prikažete sličice.
-• Izboljšali smo preklapljanje med zavihki, obnovitev položaja pri vrnitvi na stran in združljivost z razširitvami.
+Splet v sliki
+Za prenos v živo izberite celoten videoposnetek. Označite območje, da vključite še podnapise ali rezultat. Povlecite za izbor in prilagodite vogale. Stran se lahko v ozadju ustavi.
+
+iCloud
+• Ločeno lahko sinhronizirate iskanja, zgodovino brskanja zadnjih treh dni, položaj predvajanja spletnih videoposnetkov in lastna ozadja. V drugi napravi nadaljujte ogled tam, kjer ste končali.
+• Manjkajoče razširitve in skripti se samodejno namestijo z nastavitvami in dovoljenji. Ob sporu se ohrani lokalna kopija. Navadni zavihki se samodejno dodajo na trenutni seznam. Strani se naložijo ob izbiri.
+• Ročno dodajte zaznamke, povlecite jih v želeni vrstni red ali jih razvrstite po imenu ali datumu. Izbrišite več map in zaznamkov hkrati.
+
+Aplikacija se zažene hitreje in hitreje sinhronizira obsežno zgodovino. Odpravili smo napako, zaradi katere se je lahko zaprla med urejanjem orodne vrstice na začetni strani.

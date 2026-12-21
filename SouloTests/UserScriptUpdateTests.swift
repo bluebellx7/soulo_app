@@ -61,7 +61,7 @@ import SwiftUI
         } catch BrowserExtensionError.unreadableScript {}
     }
 
-    func testAutomaticMetadataChecksAreThrottledPersistTheirBadgeAndNeverInstallCode() async throws {
+    func testAutomaticUpdatesRespectOptOutAndCooldownAcrossRestarts() async throws {
         guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { throw XCTSkip("Automatic probes pause in Low Power Mode") }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("auto-updates-" + UUID().uuidString)
         let suite = "AutomaticScriptUpdates." + UUID().uuidString
@@ -72,20 +72,34 @@ import SwiftUI
         defer { defaults.removePersistentDomain(forName:suite); session.invalidateAndCancel(); try? FileManager.default.removeItem(at:root) }
         let service = BrowserExtensionService(extensionRoot:root,requirementSession:session,updateDefaults:defaults)
         let old = try installed(service,extra:"// @updateURL https://scripts.example/test.meta.js")
-        UpdateFixtureProtocol.set(["/test.meta.js":script("2.0",extra:"// @downloadURL https://scripts.example/never-auto-download.user.js")])
-        let now = Date(timeIntervalSince1970:1_000_000)
-        await service.checkAutomaticUserScriptUpdates(now:now)
-        XCTAssertEqual(service.availableUserScriptUpdateVersions[old.id],"2.0")
-        XCTAssertEqual(service.userScript(id:old.id)?.source,old.source)
-        XCTAssertEqual(UpdateFixtureProtocol.requestedPaths(),["/test.meta.js"])
-        await service.checkAutomaticUserScriptUpdates(now:now.addingTimeInterval(3600))
-        let restarted = BrowserExtensionService(extensionRoot:root,requirementSession:session,updateDefaults:defaults)
-        XCTAssertEqual(restarted.availableUserScriptUpdateVersions[old.id],"2.0")
-        await restarted.checkAutomaticUserScriptUpdates(now:now.addingTimeInterval(3600))
-        XCTAssertEqual(UpdateFixtureProtocol.requestedPaths().count,1)
-        await restarted.checkAutomaticUserScriptUpdates(now:now.addingTimeInterval(86401))
-        XCTAssertEqual(UpdateFixtureProtocol.requestedPaths(),["/test.meta.js","/test.meta.js"])
-        XCTAssertEqual(restarted.userScript(id:old.id)?.source,old.source)
+        let next = script("2.0", extra: "// @updateURL https://scripts.example/test.meta.js", body: "window.updated=true;")
+        UpdateFixtureProtocol.set(["/test.meta.js": script("2.0", extra: "// @downloadURL https://scripts.example/test.user.js"),
+                                   "/test.user.js": next])
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertTrue(WebExtensionStoreInstallService.automaticUpdatesEnabled(in: defaults))
+        defaults.set(false, forKey: WebExtensionStoreInstallService.automaticUpdatesKey)
+        await service.checkAutomaticUserScriptUpdates(now: now)
+        XCTAssertTrue(UpdateFixtureProtocol.requestedPaths().isEmpty)
+        defaults.set(true, forKey: WebExtensionStoreInstallService.automaticUpdatesKey)
+        let firstEditor = UUID(), secondEditor = UUID()
+        service.setScriptEditor(firstEditor, scriptID: old.id)
+        service.setScriptEditor(secondEditor, scriptID: old.id)
+        service.setScriptEditor(firstEditor, scriptID: nil)
+        await service.checkAutomaticUserScriptUpdates(now: now)
+        XCTAssertTrue(UpdateFixtureProtocol.requestedPaths().isEmpty)
+        service.setScriptEditor(secondEditor, scriptID: nil)
+        await service.checkAutomaticUserScriptUpdates(now: now)
+        XCTAssertNil(service.availableUserScriptUpdateVersions[old.id])
+        XCTAssertEqual(service.userScript(id: old.id)?.source, next)
+        XCTAssertEqual(UpdateFixtureProtocol.requestedPaths(), ["/test.meta.js", "/test.user.js"])
+        await service.checkAutomaticUserScriptUpdates(now: now.addingTimeInterval(3600))
+        let restarted = BrowserExtensionService(extensionRoot: root, requirementSession: session, updateDefaults: defaults)
+        XCTAssertNil(restarted.availableUserScriptUpdateVersions[old.id])
+        await restarted.checkAutomaticUserScriptUpdates(now: now.addingTimeInterval(3600))
+        XCTAssertEqual(UpdateFixtureProtocol.requestedPaths().count, 2)
+        await restarted.checkAutomaticUserScriptUpdates(now: now.addingTimeInterval(86401))
+        XCTAssertEqual(UpdateFixtureProtocol.requestedPaths(), ["/test.meta.js", "/test.user.js", "/test.meta.js"])
+        XCTAssertEqual(restarted.userScript(id: old.id)?.source, next)
     }
 
     func testAutomaticChecksHaveABoundedBatchAndSkipPrivateBrowsing() async throws {
@@ -115,7 +129,8 @@ import SwiftUI
         await service.checkAutomaticUserScriptUpdates(now:now.addingTimeInterval(1),limit:99)
         XCTAssertEqual(UpdateFixtureProtocol.requestedPaths().count,6)
         XCTAssertEqual(Set(UpdateFixtureProtocol.requestedPaths()).count,6)
-        XCTAssertEqual(service.availableUserScriptUpdateVersions.count,6)
+        XCTAssertTrue(service.availableUserScriptUpdateVersions.isEmpty)
+        XCTAssertEqual(service.userScripts.filter { $0.namespace?.hasPrefix("soulo.tests.batch.") == true && $0.version == "2.0" }.count, 6)
     }
 
     func testVersionsCompareNumericallyAndTreatPrereleasesAndBuildMetadataCorrectly() {
@@ -132,7 +147,7 @@ import SwiftUI
         XCTAssertNil(UserScriptUpdateLoader.checkURL(for: UserScriptRecord(name: "Off", source: "", updateURL: "none", downloadURL: "https://scripts.example/test.user.js")))
         XCTAssertNil(UserScriptUpdateLoader.checkURL(for: UserScriptRecord(name: "Built in", source: "", sourceURL: "https://scripts.example/test.user.js", isBuiltIn: true)))
     }
-    func testMetadataUpdateRequiresReviewThenKeepsIDStorageAndOffState() async throws {
+    func testMetadataUpdateKeepsIDStorageAndOffStateWithoutReview() async throws {
         let (service, root, session) = try manager()
         defer { session.invalidateAndCancel(); try? FileManager.default.removeItem(at: root) }
         let old = try installed(service, extra: "// @updateURL https://scripts.example/test.meta.js")
@@ -140,14 +155,39 @@ import SwiftUI
         service.setUserScriptEnabled(old.id, enabled: false)
         let next = script("1.10", extra: "// @downloadURL ./test.user.js", body: "window.__updated = true;")
         UpdateFixtureProtocol.set(["/test.meta.js": script("1.10", extra: "// @downloadURL ./test.user.js"), "/test.user.js": next])
-        let checked = try await service.previewUserScriptUpdate(old.id)
-        let preview = try XCTUnwrap(checked)
-        XCTAssertEqual(service.userScript(id: old.id)?.source, old.source, "Checking must never install code")
-        let updated = try await service.applyUserScriptUpdate(preview)
+        guard case .installed(let updated) = try await service.updateUserScript(old.id) else {
+            return XCTFail("An ordinary update must apply immediately")
+        }
         XCTAssertEqual(updated.id, old.id); XCTAssertEqual(updated.installedAt, old.installedAt)
         XCTAssertFalse(updated.isEnabled); XCTAssertEqual(updated.storedValues?["setting"], #"{"value":"keep"}"#)
         XCTAssertEqual(updated.source, next); XCTAssertEqual(updated.version, "1.10")
     }
+    func testScriptUpdatePreservesCustomNameAndSiteAndTiming() async throws {
+        let (service, root, session) = try manager()
+        defer { session.invalidateAndCancel(); try? FileManager.default.removeItem(at: root) }
+        let original = try service.saveUserScript(id: nil, fallbackName: "Test", source: script("1.0"),
+            explicitPatterns: ["https://example.com/news/*"], injectionTime: .documentStart,
+            explicitName: "Custom", sourceURL: URL(string: "https://scripts.example/test.user.js"))
+        UpdateFixtureProtocol.set(["/test.user.js": script("2.0", body: "window.updated=true;")])
+        guard case .installed(let updated) = try await service.updateUserScript(original.id) else { return XCTFail() }
+        XCTAssertEqual(updated.name, "Custom")
+        XCTAssertEqual(updated.matchPatterns, original.matchPatterns)
+        XCTAssertEqual(updated.injectionTime, original.injectionTime)
+    }
+
+    func testScriptUpdateDoesNotExpandPermissionsWithoutApproval() async throws {
+        let (service, root, session) = try manager()
+        defer { session.invalidateAndCancel(); try? FileManager.default.removeItem(at: root) }
+        let old = try installed(service)
+        for extra in ["// @match https://another.example/*", "// @grant GM_xmlhttpRequest", "// @connect *"] {
+            UpdateFixtureProtocol.set(["/test.user.js": script("2.0", extra: extra, body: "window.updated=true;")])
+            guard case .needsAccess = try await service.updateUserScript(old.id) else { return XCTFail(extra) }
+            XCTAssertEqual(service.availableUserScriptUpdateVersions[old.id], "2.0")
+            XCTAssertEqual(service.userScript(id: old.id)?.source, old.source)
+            XCTAssertTrue(service.updatingUserScripts.isEmpty)
+        }
+    }
+
     func testEqualOrOlderVersionDoesNotDownloadAnUpdate() async throws {
         let (service, root, session) = try manager()
         defer { session.invalidateAndCancel(); try? FileManager.default.removeItem(at: root) }
@@ -158,11 +198,11 @@ import SwiftUI
             XCTAssertNil(result); XCTAssertEqual(service.userScript(id: old.id)?.source, old.source)
         }
     }
-    func testUpdateReviewLayout() async throws {
+    func testNewPermissionReviewLayout() async throws {
         let (service, root, session) = try manager()
         defer { session.invalidateAndCancel(); try? FileManager.default.removeItem(at: root) }
         let old = try installed(service)
-        UpdateFixtureProtocol.set(["/test.user.js": script("2.0", body: "window.__updated = true;")])
+        UpdateFixtureProtocol.set(["/test.user.js": script("2.0", extra: "// @grant GM_xmlhttpRequest", body: "window.__updated = true;")])
         let checked = try await service.previewUserScriptUpdate(old.id)
         let preview = try XCTUnwrap(checked)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)

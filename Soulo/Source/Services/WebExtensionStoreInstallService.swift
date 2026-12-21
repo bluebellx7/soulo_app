@@ -22,6 +22,7 @@ enum WebExtensionStoreInstallError: LocalizedError {
     case insecureRedirect
     case invalidResponse
     case packageTooLarge
+    case unavailable
 
     var errorDescription: String? {
         switch self {
@@ -35,6 +36,8 @@ enum WebExtensionStoreInstallError: LocalizedError {
             AppLocalization.string("web_extension_store_download_failed")
         case .packageTooLarge:
             AppLocalization.string("web_extension_store_package_too_large")
+        case .unavailable:
+            AppLocalization.string("cloud_store_missing")
         }
     }
 }
@@ -280,6 +283,20 @@ final class WebExtensionStoreInstallService: ObservableObject {
 
     private init() {}
 
+    nonisolated static func automaticUpdatesEnabled(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: automaticUpdatesKey) == nil || defaults.bool(forKey: automaticUpdatesKey)
+    }
+
+    // A direct package is eligible only when the installation has a stable
+    // identity to check against the replacement downloaded from the same URL.
+    nonisolated static func updateSource(for record: WebExtensionRecord) -> String? {
+        if let source = storeUpdateSource(for: record.sourceURL) { return source }
+        guard let source = record.sourceURL, record.packageIdentity?.isEmpty == false,
+              let package = try? WebExtensionStoreLinkResolver.resolve(source), package.store == .direct,
+              package.downloadURL.user == nil, package.downloadURL.password == nil else { return nil }
+        return source
+    }
+
     nonisolated static func officialUpdateSource(for source: String?) -> String? {
         guard let source, officialUpdateSources.contains(source) else { return nil }
         return source
@@ -297,14 +314,15 @@ final class WebExtensionStoreInstallService: ObservableObject {
     }
 
     func checkAutomaticUpdates(service: BrowserExtensionService, defaults: UserDefaults = .standard, now: Date = .now) async {
-        guard !checkingAutomatically, !Task.isCancelled, defaults.bool(forKey: Self.automaticUpdatesKey),
+        guard #available(iOS 18.4, *), BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
+              !checkingAutomatically, !Task.isCancelled, Self.automaticUpdatesEnabled(in: defaults), !defaults.bool(forKey: "is_incognito"),
               BrowserResourcePolicy.shared.allowsSpeculation else { return }
         let time = now.timeIntervalSince1970
         let installedIDs = Set(service.webExtensions.map { $0.id.uuidString })
         var checked = (defaults.dictionary(forKey: Self.automaticCheckTimesKey) as? [String: Double] ?? [:])
             .filter { installedIDs.contains($0.key) }
         let candidates = service.webExtensions.filter { record in
-            guard Self.storeUpdateSource(for: record.sourceURL) != nil else { return false }
+            guard Self.updateSource(for: record) != nil else { return false }
             let previous = checked[record.id.uuidString] ?? .zero
             return previous > time || time - previous >= 24 * 60 * 60
         }.sorted { checked[$0.id.uuidString, default: 0] < checked[$1.id.uuidString, default: 0] }
@@ -312,11 +330,11 @@ final class WebExtensionStoreInstallService: ObservableObject {
         checkingAutomatically = true
         defer { checkingAutomatically = false }
         for record in candidates.prefix(4) {
-            guard !Task.isCancelled, defaults.bool(forKey: Self.automaticUpdatesKey),
+            guard !Task.isCancelled, Self.automaticUpdatesEnabled(in: defaults), !defaults.bool(forKey: "is_incognito"),
                   BrowserResourcePolicy.shared.allowsSpeculation else { return }
             guard !updating.contains(record.id), !service.loadingWebExtensions.contains(record.id) else { continue }
             do {
-                _ = try await applyStoreUpdate(for: record.id, service: service)
+                _ = try await applyStoreUpdate(for: record.id, service: service, automaticDefaults: defaults)
             } catch {
                 // A failed request has the same backoff. Users can retry from Check Updates.
                 if Task.isCancelled { return }
@@ -328,10 +346,11 @@ final class WebExtensionStoreInstallService: ObservableObject {
     }
 
     /// Store updates reuse the existing consent and the installer's transactional rollback.
-    func applyStoreUpdate(for id: UUID, service: BrowserExtensionService? = nil) async throws -> WebExtensionRecord? {
+    func applyStoreUpdate(for id: UUID, service: BrowserExtensionService? = nil,
+                          automaticDefaults: UserDefaults? = nil) async throws -> WebExtensionRecord? {
         let service = service ?? .shared
         guard let record = service.webExtensions.first(where: { $0.id == id }),
-              let source = Self.storeUpdateSource(for: record.sourceURL) else {
+              let source = Self.updateSource(for: record) else {
             throw WebExtensionStoreInstallError.invalidLink
         }
         if Self.officialUpdateSource(for: source) != nil, record.packageIdentity != "url:" + source {
@@ -348,9 +367,14 @@ final class WebExtensionStoreInstallService: ObservableObject {
         } else {
             verifiedEdgePackage = nil
         }
-        guard let preview = try await previewUpdate(for: record, service: service, edge: verifiedEdgePackage) else { return nil }
+        guard let preview = try await previewUpdate(for: record, service: service, edge: verifiedEdgePackage,
+                                                    automatic: automaticDefaults != nil) else { return nil }
         defer { service.discardWebExtensionPreview(preview) }
         try Task.checkCancellation()
+        if let defaults = automaticDefaults {
+            guard Self.automaticUpdatesEnabled(in: defaults), !defaults.bool(forKey: "is_incognito"),
+                  BrowserResourcePolicy.shared.allowsSpeculation else { throw CancellationError() }
+        }
         return try await service.installWebExtension(preview, access: preview.access)
     }
 
@@ -359,9 +383,9 @@ final class WebExtensionStoreInstallService: ObservableObject {
     }
 
     private func previewUpdate(for record: WebExtensionRecord, service: BrowserExtensionService,
-                               edge: EdgeExtensionUpdateManifest.Package?) async throws -> WebExtensionInstallPreview? {
+                               edge: EdgeExtensionUpdateManifest.Package?, automatic: Bool = false) async throws -> WebExtensionInstallPreview? {
         guard let source = record.sourceURL else { return nil }
-        let update = try await preview(from: source, replacing: record.id, service: service, edge: edge)
+        let update = try await preview(from: source, replacing: record.id, service: service, edge: edge, automatic: automatic)
         var keepPreview = false
         defer {
             if !keepPreview { service.discardWebExtensionPreview(update) }
@@ -370,7 +394,7 @@ final class WebExtensionStoreInstallService: ObservableObject {
         guard let version = update.version, !version.isEmpty,
               record.packageIdentity.map({ update.identity == $0 }) ?? true,
               record.verifiedStoreIdentifier.map({ update.verifiedStoreIdentifier == $0 }) ?? true,
-              update.replacingResourceName == record.storedResourceName else {
+              update.replacingID == record.id, update.replacingResourceName == record.storedResourceName else {
             throw WebExtensionStoreInstallError.invalidResponse
         }
         if let edge, UserScriptUpdateLoader.isNewer(edge.version, than: version)
@@ -411,10 +435,10 @@ final class WebExtensionStoreInstallService: ObservableObject {
         return try EdgeExtensionUpdateManifest.read(metadata, identifier: identifier)
     }
 
-    private func makeSession(for store: WebExtensionRemotePackage.Store) -> URLSession {
+    private func makeSession(for store: WebExtensionRemotePackage.Store, automatic: Bool = false) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 60
-        configuration.timeoutIntervalForResource = 180
+        configuration.timeoutIntervalForRequest = automatic ? 12 : 60
+        configuration.timeoutIntervalForResource = automatic ? 35 : 180
         return URLSession(
             configuration: configuration,
             delegate: WebExtensionStoreSessionDelegate(store: store),
@@ -432,19 +456,19 @@ final class WebExtensionStoreInstallService: ObservableObject {
     }
 
     func preview(from rawValue: String, replacing id: UUID? = nil,
-                 service: BrowserExtensionService? = nil) async throws -> WebExtensionInstallPreview {
-        try await preview(from: rawValue, replacing: id, service: service ?? .shared, edge: nil)
+                 service: BrowserExtensionService? = nil, automatic: Bool = false) async throws -> WebExtensionInstallPreview {
+        try await preview(from: rawValue, replacing: id, service: service ?? .shared, edge: nil, automatic: automatic)
     }
 
     private func preview(from rawValue: String, replacing id: UUID?, service: BrowserExtensionService,
-                         edge: EdgeExtensionUpdateManifest.Package?) async throws -> WebExtensionInstallPreview {
+                         edge: EdgeExtensionUpdateManifest.Package?, automatic: Bool = false) async throws -> WebExtensionInstallPreview {
         let package = try WebExtensionStoreLinkResolver.resolve(rawValue)
         var download = package
         if let edge {
             download = WebExtensionRemotePackage(store: .edge, downloadURL: edge.url, fileExtension: package.fileExtension,
                                                  identifier: package.identifier)
         }
-        let localURL = try await downloadPackage(download)
+        let localURL = try await downloadPackage(download, automatic: automatic)
         defer { try? FileManager.default.removeItem(at: localURL) }
         if let edge {
             // Edge may deliver via HTTP. Authenticate the bytes using the hash from Microsoft's HTTPS update endpoint.
@@ -471,12 +495,12 @@ final class WebExtensionStoreInstallService: ObservableObject {
 
     /// All caller-supplied links pass the HTTPS resolver above. This separated
     /// transport also covers the store's approved CDN redirects.
-    func downloadPackage(_ package: WebExtensionRemotePackage) async throws -> URL {
+    func downloadPackage(_ package: WebExtensionRemotePackage, automatic: Bool = false) async throws -> URL {
         do {
             BrowserStartupTrace.mark("extension_store_download_start")
             var request = URLRequest(url: package.downloadURL)
             request.setValue(AppConstants.desktopWebViewUserAgent, forHTTPHeaderField: "User-Agent")
-            let session = makeSession(for: package.store)
+            let session = makeSession(for: package.store, automatic: automatic)
             defer { session.finishTasksAndInvalidate() }
 
             var temporaryDownload: URL
@@ -501,6 +525,9 @@ final class WebExtensionStoreInstallService: ObservableObject {
                 throw error
             }
             defer { try? FileManager.default.removeItem(at: temporaryDownload) }
+            if let status = (response as? HTTPURLResponse)?.statusCode, [404, 410].contains(status) {
+                throw WebExtensionStoreInstallError.unavailable
+            }
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode) else {
                 throw WebExtensionStoreInstallError.invalidResponse

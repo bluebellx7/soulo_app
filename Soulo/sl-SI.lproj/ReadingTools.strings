@@ -448,9 +448,9 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Te oblike ni mogoče poslati neposredno s sistemskim predvajalnikom. Odprite Control Center, izberite Screen Mirroring, nato izberite svoj TV ali Mac.";
 "userscript_check_updates" = "Preverite posodobitve";
-"extensions_auto_update" = "Samodejno posodabljaj razširitve";
+"extensions_auto_update" = "Samodejne posodobitve";
 "userscript_update_no_url" = "Naslov za posodobitev ni naveden. Uvozite novejšo skriptno datoteko, da jo posodobite.";
-"userscript_update_manual_hint" = "Odpiranje Nameščenih preveri do 4 skripte na obisk, vsakega enkrat v 24 urah. Premor pri zasebnem brskanju, nizki porabi ali visoki temperaturi. Posodobitve zahtevajo pregled.";
+"userscript_update_manual_hint" = "Razširitve in skripti se posodabljajo samodejno. Nova dovoljenja skriptov morate odobriti.";
 "userscript_update_latest" = "Ažurno";
 "userscript_update_invalid" = "Posodobitev je neveljavna, pripada drugemu skriptu ali ima nedosledno različico.";
 "userscript_update_changed" = "Ta skript se je po preverjanju spremenil. Znova poiščite posodobitve.";
@@ -662,7 +662,9 @@
 "browsing_startup_tabs" = "Zagon in zavihki";
 "browsing_interface" = "Vmesnik";
 "browsing_web_display" = "Spletne strani";
-"manual_backups_empty" = "Ni še ročnih kopij";
+"backup_source_manual" = "Ročno";
+"backup_source_initial" = "Začetno";
+"backup_list_empty" = "Ni še varnostnih kopij";
 "browsing_display_settings_legacy" = "Prikaz brskanja";
 "media_lock_orientation" = "Zakleni usmerjenost";
 "media_unlock_orientation" = "Odkleni usmerjenost";

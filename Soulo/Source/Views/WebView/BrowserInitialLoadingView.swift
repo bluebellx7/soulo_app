@@ -7,6 +7,8 @@ struct BrowserInitialLoadingView: View {
     var showsCanvas = true
     var contentBottomInset: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsIndicator = false
 
     var body: some View {
         ZStack {
@@ -14,74 +16,68 @@ struct BrowserInitialLoadingView: View {
                 (colorScheme == .dark ? Color.black : Color.white)
                     .ignoresSafeArea()
             }
-            VStack(spacing: 6) {
-                LoadingBrandMark()
-                Text(LanguageManager.shared.localizedString("loading"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 24)
+            if showsIndicator {
+                VStack(spacing: 8) {
+                    LoadingRing(reduceMotion: reduceMotion)
+                    if reduceMotion {
+                        Text(LanguageManager.shared.localizedString("loading"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 24)
+                    }
+                }
+                .padding(.bottom, contentBottomInset)
+                .accessibilityHidden(true)
             }
-            .padding(.bottom, contentBottomInset)
-            .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(LanguageManager.shared.localizedString("loading")) + Text(" ") + Text(url.host ?? url.absoluteString))
         .accessibilityIdentifier("browser.initial-loading")
+        .accessibilityHidden(!showsIndicator)
+        // The overlay disappears on first content, cancelling this wait. Redirects
+        // within that first navigation should not restart the clock.
+        .task {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled else { return }
+            showsIndicator = true
+        }
+        .onDisappear { showsIndicator = false }
     }
 }
 
-/// A compact brushwork spinner with a soft highlight and one rotation animation.
-/// The white matte is removed only when rendering this view; the source asset
-/// and other uses of the app logo remain unchanged.
-private struct LoadingBrandMark: View {
+private struct LoadingRing: View {
+    let reduceMotion: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isVisible = false
 
-    private var shouldAnimate: Bool { isVisible && scenePhase == .active && !reduceMotion }
-
-    private var mark: some View {
-        Image("LoadingLogo")
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-    }
-
-    private var markMask: some View {
-        mark.colorInvert().brightness(0.35).contrast(8).luminanceToAlpha()
-    }
-
     var body: some View {
-        artwork
-            .rotationEffect(.degrees(shouldAnimate ? 360 : 0))
-            .animation(shouldAnimate ? .linear(duration: 0.8).repeatForever(autoreverses: false) : nil,
-                       value: shouldAnimate)
-            .frame(width: 64, height: 64)
-            .clipped()
+        let spinning = isVisible && scenePhase == .active && !reduceMotion
+        let dark = colorScheme == .dark
+        let gold = Color(hex: dark ? "F2C77D" : "CF9D48")
+        let tip = Color(hex: dark ? "FFF1C7" : "BD862E")
+        let track = gold.opacity(dark ? 0.21 : 0.16)
+
+        // One stroke keeps the highlight on the track even during keyboard and toolbar transitions.
+        Circle().inset(by: 3)
+            .stroke(AngularGradient(stops: [
+                .init(color: track, location: 0),
+                .init(color: gold.opacity(0.36), location: 0.3),
+                .init(color: gold, location: 0.68),
+                .init(color: tip, location: 0.8),
+                .init(color: track, location: 0.815),
+                .init(color: track, location: 1)
+            ], center: .center), lineWidth: 2.6)
+            .frame(width: 42, height: 42)
+            .rotationEffect(.degrees(spinning ? 360 : 0))
+            .animation(spinning ? .linear(duration: 0.76).repeatForever(autoreverses: false) : nil,
+                       value: spinning)
+            .opacity(isVisible || reduceMotion ? 1 : 0)
+            .animation(isVisible && !reduceMotion ? .easeOut(duration: 0.15) : nil, value: isVisible)
             .onAppear { isVisible = true }
             .onDisappear { isVisible = false }
-    }
-
-    private var artwork: some View {
-        ZStack {
-            mark
-                .colorMultiply(colorScheme == .dark ? .white : Color(hex: "F5E6C8"))
-                .brightness(colorScheme == .dark ? 0.10 : 0.03)
-                .mask { markMask }
-
-            AngularGradient(stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .clear, location: 0.55),
-                .init(color: (colorScheme == .dark ? Color(hex: "FFF0CC") : Color(hex: "D4B57D")).opacity(0.55), location: 0.78),
-                .init(color: .clear, location: 1)
-            ], center: .center)
-            .mask { markMask }
-        }
-        .frame(width: 108, height: 108)
-        .opacity(0.9)
     }
 }

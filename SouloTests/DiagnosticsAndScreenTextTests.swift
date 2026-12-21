@@ -39,6 +39,32 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         }
     }
 
+    @MainActor func testMenuCompatibilityRequiresOriginalPublisherWorker() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = #"{"manifest_version":3,"name":"__MSG_brandName__","version":"1.35.2","permissions":["contextMenus"],"background":{"scripts":["background.js"]}}"#
+        let worker = root.appendingPathComponent("background.js")
+        let source = Data(#"var zb=T$()?["action"]:["browser_action","page_action"];"#.utf8)
+        try Data(manifest.utf8).write(to: root.appendingPathComponent("manifest.json"))
+        try source.write(to: worker)
+        try await WebExtensionPackagePreparer.installCompatibilityLayer(in: root)
+        XCTAssertEqual(try Data(contentsOf: worker), source)
+    }
+
+    @MainActor func testCatCatchPopupFixLeavesOtherDistributionsUntouched() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("js"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = #"{"manifest_version":3,"name":"__MSG_catCatch__","version":"2.7.4","permissions":["tabs"]}"#
+        let popup = root.appendingPathComponent("js/popup.js")
+        let source = Data(#"const html = `<img src="${data.favIconUrl}"/>`;"#.utf8)
+        try Data(manifest.utf8).write(to: root.appendingPathComponent("manifest.json"))
+        try source.write(to: popup)
+        try await WebExtensionPackagePreparer.installCompatibilityLayer(in: root)
+        XCTAssertEqual(try Data(contentsOf: popup), source)
+    }
+
     @MainActor func testScriptCatRedirectsAreSubmittedTogetherOnlyWhenSupported() throws {
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript(#"""
@@ -158,6 +184,35 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         }
     }
 
+    func testLifetimeDaysIncludeFirstDateAndRespectLocalMidnightAndDST() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        func date(_ day: Int, _ hour: Int) throws -> Date {
+            try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour)))
+        }
+        let first = try date(7, 23)
+        let record = SouloPurchaseRecord.verified(first)
+        XCTAssertEqual(record.daysSinceFirstDownload(asOf: first, calendar: calendar), 1)
+        XCTAssertEqual(record.daysSinceFirstDownload(asOf: try date(8, 0), calendar: calendar), 2)
+        // Spring forward. These three dates span only 24 elapsed hours.
+        let third = try date(9, 0)
+        XCTAssertEqual(third.timeIntervalSince(first), 86_400)
+        XCTAssertEqual(record.daysSinceFirstDownload(asOf: third, calendar: calendar), 3)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        XCTAssertEqual(record.daysSinceFirstDownload(asOf: third, calendar: calendar), 2)
+        XCTAssertNil(record.daysSinceFirstDownload(asOf: first.addingTimeInterval(-1)))
+        XCTAssertNil(SouloPurchaseRecord.unavailable.daysSinceFirstDownload(asOf: third))
+        XCTAssertNil(SouloPurchaseRecord.loading.daysSinceFirstDownload(asOf: third))
+    }
+
+    func testPurchaseRecordRejectsSandboxForeignAndFutureDates() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(SouloPurchaseRecord.verifiedDate(date, production: true, bundleMatches: true), .verified(date))
+        XCTAssertEqual(SouloPurchaseRecord.verifiedDate(date, production: false, bundleMatches: true), .unavailable)
+        XCTAssertEqual(SouloPurchaseRecord.verifiedDate(date, production: true, bundleMatches: false), .unavailable)
+        XCTAssertEqual(SouloPurchaseRecord.verifiedDate(.distantFuture, production: true, bundleMatches: true), .unavailable)
+    }
+
     @MainActor func testExtensionErrorsAreReportedOnlyWhenAdded() {
         let warning = NSError(domain: "WKWebExtensionErrorDomain", code: 6)
         let rules = NSError(domain: "WKWebExtensionErrorDomain", code: 7)
@@ -171,8 +226,29 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         XCTAssertEqual(tracker.addedIssues(in: [rules]), [rules])
     }
 
-    @available(iOS 18.4, *)
+    func testStoreDownloadAndUnsupportedWebExtensionDiagnostics() {
+        XCTAssertEqual(SouloDiagnostic.failure(WebExtensionStoreInstallError.unavailable,
+                                              stage: "download")?.1, "extension.7111")
+        if #unavailable(iOS 18.4) {
+            let error = NSError(domain: "WKWebExtensionContextErrorDomain", code: 7,
+                                userInfo: [NSLocalizedDescriptionKey: "TypeError: privateURL is not a function"])
+            XCTAssertEqual(SouloDiagnostic.failure(error, stage: "context")?.1, "webkit.7")
+        }
+    }
+
+    func testNewExtensionFailuresOnlySendStableCategories() throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires WebExtension support") }
+        for (message, expected) in [("TypeError: privateURL is not a function", "extension.7108"),
+                                    ("TypeError: undefined is not an object (privateURL)", "extension.7109"),
+                                    ("Error: Invalid call to someAPI(privateURL)", "extension.7110")] {
+            let error = NSError(domain: "WKWebExtensionContextErrorDomain", code: 7,
+                                userInfo: [NSLocalizedDescriptionKey: message])
+            XCTAssertEqual(SouloDiagnostic.failure(error, stage: "context")?.1, expected)
+        }
+    }
+
     @MainActor func testContextExceptionsKeepOnlyClassAndRemainDistinctFromRules() throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires WebExtension support") }
         let domain = "WKWebExtensionContextErrorDomain"
         let details = "private-token (https://example.org/secret.js:9:10)"
         let reference = NSError(domain: domain, code: 7, userInfo: [NSLocalizedDescriptionKey: "ReferenceError: " + details])
@@ -207,13 +283,36 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         }
     }
 
-    @available(iOS 18.4, *)
+    @MainActor func testContextAPIFamiliesRemainDistinctWithoutSendingArguments() throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires WebExtension support") }
+        let tracker = ExtensionDiagnosticTracker(manifestIssues: [])
+        let cases = [("runtime.sendMessage", 7112), ("tabs.query", 7113),
+                     ("declarativeNetRequest.updateDynamicRules", 7114), ("userScripts.register", 7115),
+                     ("contextMenus.update", 7116), ("storage.local.set", 7117),
+                     ("webRequest.onCompleted.addListener", 7118), ("permissions.contains", 7120),
+                     ("unknown.tabs.query", 7110)]
+        func issue(_ text: String) -> NSError {
+            NSError(domain: "WKWebExtensionContextErrorDomain", code: 7, userInfo: [NSLocalizedDescriptionKey: text])
+        }
+        let issues = cases.map { issue("Error: Invalid call to \($0.0)(). secret (https://example.invalid/private)") }
+        XCTAssertEqual(tracker.addedIssues(in: issues + issues).count, cases.count)
+        XCTAssertTrue(tracker.addedIssues(in: issues).isEmpty)
+        for (error, item) in zip(issues, cases) {
+            XCTAssertEqual(SouloDiagnostic.failure(error, stage: "context")?.1, "extension.\(item.1)")
+        }
+        for name in ["chrome", "browser", "custom"] {
+            let error = issue("TypeError: undefined is not an object (evaluating '\(name).private.token')")
+            XCTAssertEqual(SouloDiagnostic.contextScriptCode(error), name == "custom" ? "extension.7109" : "extension.7119")
+        }
+    }
+
     @MainActor func testNativePortDiagnosticsDistinguishPermissionsWithoutCollectingMessages() throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires WebExtension support") }
         let messages = [
             ("connectNative", "Extension permission required: userScripts.", "extension.7106"),
             ("sendNativeMessage", "Extension permission required: userScripts.", "extension.7106"),
             ("connectNative", "Soulo on iOS does not support persistent native messaging.", "extension.7107"),
-            ("connectNative", "Extension permission required: other.", "ScriptError")
+            ("connectNative", "Extension permission required: other.", "extension.7112")
         ]
         for (method, reason, code) in messages {
             let tracker = ExtensionDiagnosticTracker(manifestIssues: [])
@@ -226,8 +325,8 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         }
     }
 
-    @available(iOS 18.4, *)
-    func testSameWebKitCodeKeepsTheCorrectDiagnosticStage() {
+    func testSameWebKitCodeKeepsTheCorrectDiagnosticStage() throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires WebExtension support") }
         for (domain, code, stage) in [
             ("WKWebExtensionErrorDomain", 2, "package"),
             ("WKWebExtensionErrorDomain", 6, "manifest"),

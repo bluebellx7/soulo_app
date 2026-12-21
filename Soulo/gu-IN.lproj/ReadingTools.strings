@@ -448,9 +448,9 @@
 "media_player_system" = "સિસ્ટમ";
 "media_airplay_mirroring_hint" = "આ ફોર્મેટ સીધું સિસ્ટમ પ્લેયર સાથે મોકલી શકાતું નથી. Control Center ખોલો, સ્ક્રીન મિરરિંગ પસંદ કરો, પછી તમારું ટીવી અથવા Mac પસંદ કરો.";
 "userscript_check_updates" = "અપડેટ્સ તપાસો";
-"extensions_auto_update" = "એક્સ્ટેન્શન આપમેળે અપડેટ કરો";
+"extensions_auto_update" = "આપમેળે અપડેટ";
 "userscript_update_no_url" = "કોઈ અપડેટ સરનામું આપવામાં આવ્યું નથી. તેને અપડેટ કરવા માટે નવી સ્ક્રિપ્ટ ફાઇલ આયાત કરો.";
-"userscript_update_manual_hint" = "ઇન્સ્ટોલ કરેલી યાદી ખોલતાં દરેક મુલાકાતે વધુમાં વધુ 4 સ્ક્રિપ્ટ તપાસાય છે, દરેક 24 કલાકમાં એકવાર. ખાનગી બ્રાઉઝિંગ, ઓછી ઊર્જા કે વધારે ગરમીમાં વિરામ રહે છે. અપડેટની સમીક્ષા જરૂરી છે.";
+"userscript_update_manual_hint" = "એક્સ્ટેન્શન અને સ્ક્રિપ્ટ આપમેળે અપડેટ થાય છે. સ્ક્રિપ્ટની નવી પરવાનગીઓ માટે તમારી મંજૂરી જરૂરી છે.";
 "userscript_update_latest" = "અપ ટુ ડેટ";
 "userscript_update_invalid" = "અપડેટ અમાન્ય છે, અલગ સ્ક્રિપ્ટનું છે અથવા અસંગત સંસ્કરણ ધરાવે છે.";
 "userscript_update_changed" = "ચેક પછી આ સ્ક્રિપ્ટ બદલાઈ ગઈ. અપડેટ્સ માટે ફરીથી તપાસો.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "શરૂઆત અને ટૅબ";
 "browsing_interface" = "ઇન્ટરફેસ";
 "browsing_web_display" = "વેબપૃષ્ઠો";
-"manual_backups_empty" = "હજુ કોઈ મેન્યુઅલ બૅકઅપ નથી";
+"backup_source_manual" = "મેન્યુઅલ";
+"backup_source_initial" = "પ્રારંભિક";
+"backup_list_empty" = "હજુ સુધી કોઈ બૅકઅપ નથી";
 "browsing_display_settings_legacy" = "બ્રાઉઝિંગનું પ્રદર્શન";
 "media_lock_orientation" = "દિશા લૉક કરો";
 "media_unlock_orientation" = "દિશા અનલૉક કરો";

@@ -48,6 +48,9 @@ final class FeatureGuidanceUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         searchSettings(app, query: "Backups", destination: "backups")
         XCTAssertTrue(app.staticTexts["settings.backups.explanation"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["settings.backups.save"].exists)
+        app.buttons["settings.backups.jump"].tap()
+        XCTAssertTrue(app.buttons["settings.backups.save"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["settings.backups.save"].isHittable)
         capture(app, name: "backup-guidance-light")
         let manage = app.buttons["settings.backups.manage"]
@@ -68,6 +71,8 @@ final class FeatureGuidanceUITests: XCTestCase {
             XCTAssertTrue(app.buttons["settings.backups.save"].exists)
             XCTAssertTrue(manage.isEnabled, "Cancel must keep existing backups")
         }
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["settings.backups.jump"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         searchSettings(app, query: "Quick Actions", destination: "quickActions")
         XCTAssertTrue(app.staticTexts["quick-actions.explanation"].waitForExistence(timeout: 5))

@@ -140,6 +140,8 @@ final class CustomMarketInstallStore: ObservableObject {
     private let backupKey = "soulo_custom_market_platform_backups"
     @Published private(set) var revision = 0
     @Published fileprivate(set) var latestPublishedVersions: [String: Int] = [:]
+    fileprivate var checkingAddOns = false
+    fileprivate var addOnAttempts: [String: (version: Int, date: Date)] = [:]
 
     private let reportsInstallations: Bool
     private let receiptsKey = "soulo_custom_market_install_receipts"
@@ -521,11 +523,21 @@ struct CustomMarketInstaller {
             return try install(work, into: scope)
         case .script:
             try Self.verifyIntegrity(of: work)
-            let outcome = try await installScript(work)
-            if outcome == .installed || outcome == .updated { records.reportInstallation(work) }
-            return outcome
+            if let preview = try scriptUpdatePreview(for: work) {
+                guard !preview.needsNewAccess else { throw CustomMarketError.codePolicy(AppLocalization.string("userscript_permissions_title")) }
+                let updated = try await extensions.applyUserScriptUpdate(preview)
+                recordScriptInstalled(work, record: updated)
+                return .updated
+            }
+            return try await installScript(work)
         case .webExtension:
             try Self.verifyIntegrity(of: work)
+            if case .installed = state(for: work) { return .alreadyInstalled }
+            if let saved = records[work.id], saved.module == .webExtension, saved.revokedAt == nil,
+               case .updateAvailable = state(for: work) {
+                try await updateExtension(work, replacing: saved)
+                return .updated
+            }
             return .requiresExtensionReview
         }
     }
@@ -557,6 +569,82 @@ struct CustomMarketInstaller {
             installedAt: Date()
         )
         records.reportInstallation(work)
+    }
+
+    private func updateExtension(_ work: MarketWorkDetail, replacing saved: CustomMarketInstalledWork) async throws {
+        guard let id = saved.extensionID, let current = extensions.webExtensions.first(where: { $0.id == id }) else {
+            throw CancellationError()
+        }
+        let preview = try await prepareExtensionPreview(for: work)
+        defer { extensions.discardWebExtensionPreview(preview) }
+        try Task.checkCancellation()
+        guard records[work.id] == saved, preview.replacingID == id,
+              preview.replacingResourceName == current.storedResourceName,
+              preview.identity == current.packageIdentity,
+              preview.verifiedStoreIdentifier == current.verifiedStoreIdentifier else { throw CustomMarketError.integrityMismatch }
+        if let old = current.version, let next = preview.version, UserScriptUpdateLoader.isNewer(old, than: next) {
+            throw CustomMarketError.invalidResponse
+        }
+        let updated = try await extensions.installWebExtension(preview, access: preview.access)
+        recordExtensionInstalled(work, record: updated)
+    }
+
+    /// Reuse the version list from the existing revocation check. Only fetch
+    /// newer published add-ons, never home pages, platforms or widgets.
+    func updateInstalledAddOns(using api: any CustomMarketAPI, defaults: UserDefaults = .standard, now: Date = Date()) async {
+        func allowed() -> Bool {
+            !Task.isCancelled && WebExtensionStoreInstallService.automaticUpdatesEnabled(in: defaults)
+                && !defaults.bool(forKey: "is_incognito") && BrowserResourcePolicy.shared.allowsSpeculation
+        }
+        guard allowed(), !records.checkingAddOns, !records.latestPublishedVersions.isEmpty else { return }
+        records.checkingAddOns = true
+        defer { records.checkingAddOns = false }
+        let installed = records.all
+        var remaining = 4
+        let queue = records.latestPublishedVersions.sorted {
+            (records.addOnAttempts[$0.key]?.date ?? .distantPast) < (records.addOnAttempts[$1.key]?.date ?? .distantPast)
+        }
+        for (id, version) in queue {
+            guard remaining > 0, allowed() else { return }
+            guard let saved = installed[id], saved.revokedAt == nil, version > saved.version,
+                  saved.module == .script || saved.module == .webExtension else { continue }
+            if let attempt = records.addOnAttempts[id], attempt.version == version,
+               now.timeIntervalSince(attempt.date) < 3_600 { continue }
+            if saved.module == .webExtension {
+                guard #available(iOS 18.4, *), BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
+                      extensions.webExtensions.contains(where: { $0.id == saved.extensionID }) else { continue }
+            } else {
+                guard let scriptID = saved.scriptID, let script = extensions.userScript(id: scriptID),
+                      script.isEnabled, script.isBuiltIn != true, !extensions.updatingUserScripts.contains(scriptID),
+                      !extensions.isEditingUserScript(scriptID),
+                      (script.updatedAt ?? script.installedAt) <= saved.installedAt else { continue }
+            }
+            remaining -= 1
+            // Give the rest of the queue a turn, but retry temporary failures on the next hourly check.
+            records.addOnAttempts[id] = (version, now)
+            do {
+                let work = try await api.work(id: id)
+                guard allowed() else { records.addOnAttempts[id] = nil; return }
+                guard records[id] == saved, work.id == id, work.module == saved.module, work.package.module == work.module,
+                      work.version == version, work.packageSha256?.count == 64,
+                      CustomMarketConfiguration.isVersion(CustomMarketConfiguration.appVersion, atLeast: work.minSouloVersion),
+                      !CustomMarketBlockedAuthorStore.shared.isBlocked(work.authorRef) else { continue }
+                try Self.verifyIntegrity(of: work)
+                if work.module == .webExtension {
+                    try await updateExtension(work, replacing: saved)
+                } else {
+                    guard let preview = try scriptUpdatePreview(for: work),
+                          (preview.installed.updatedAt ?? preview.installed.installedAt) <= saved.installedAt else { continue }
+                    if !preview.needsNewAccess {
+                        let script = try await extensions.applyUserScriptUpdate(preview, automatic: true)
+                        recordScriptInstalled(work, record: script)
+                    }
+                }
+            } catch {
+                if error is CancellationError || Task.isCancelled { records.addOnAttempts[id] = nil }
+                if Task.isCancelled { return }
+            }
+        }
     }
 
     // MARK: - Per-module installers
@@ -621,6 +709,24 @@ struct CustomMarketInstaller {
         return wasUpdate ? .updated : .installed
     }
 
+    func scriptUpdatePreview(for work: MarketWorkDetail) throws -> UserScriptUpdatePreview? {
+        guard work.module == .script, case .updateAvailable = state(for: work),
+              let id = records[work.id]?.scriptID, let existing = extensions.userScript(id: id),
+              let source = work.package.script?.source else { return nil }
+        try Self.verifyIntegrity(of: work)
+        try CustomMarketCodeAudit.auditUserScript(source)
+        let metadata = try extensions.previewUserScript(source: source, fallbackName: work.name).metadata
+        guard metadata.name != nil, !metadata.patterns.isEmpty,
+              existing.namespace == metadata.namespace else { throw CustomMarketError.invalidResponse }
+        return UserScriptUpdatePreview(installed: existing, source: source, sourceURL: nil, metadata: metadata)
+    }
+
+    func recordScriptInstalled(_ work: MarketWorkDetail, record: UserScriptRecord) {
+        records[work.id] = .init(module: .script, version: work.version, name: work.name,
+                                 scriptID: record.id, packageSha256: work.packageSha256, installedAt: Date())
+        records.reportInstallation(work)
+    }
+
     private func installScript(_ work: MarketWorkDetail) async throws -> CustomMarketInstallOutcome {
         guard let source = work.package.script?.source else { throw CustomizationInputError.format }
         try CustomMarketCodeAudit.auditUserScript(source)
@@ -638,8 +744,7 @@ struct CustomMarketInstaller {
             injectionTime: nil
         )
         let wasUpdate = priorID != nil
-        records[work.id] = .init(module: .script, version: work.version, name: work.name,
-                                 scriptID: saved.id, packageSha256: work.packageSha256, installedAt: Date())
+        recordScriptInstalled(work, record: saved)
         return wasUpdate ? .updated : .installed
     }
 

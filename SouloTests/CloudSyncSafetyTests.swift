@@ -165,6 +165,46 @@ final class CloudSyncSafetyTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([CustomGroup].self, from: XCTUnwrap(local.data(forKey: "custom_groups"))).map(\.id), [group.id])
     }
 
+    func testTranslationRulesMergeAndDeleteIndependentlyWithoutSyncingGooglePermission() throws {
+        let a = defaults(), b = defaults(), cloud = TestCloudSettingsStore()
+        let first = service(a, cloud: cloud, id: "a"), second = service(b, cloud: cloud, id: "b")
+        first.setEnabled(true)
+        second.setEnabled(true)
+        let site = WebTranslationRules.Rule(provider: .google, target: "zh-CN")
+        let language = WebTranslationRules.Rule(provider: .apple, target: "ja")
+        WebTranslationRules.update("site.example.org", from: nil, to: site, defaults: a)
+        WebTranslationRules.update("language.fr", from: nil, to: language, defaults: b)
+        a.set(true, forKey: WebTranslationRules.googlePermissionKey)
+        a.set("Translation test", forKey: "home_title")
+        func synchronize() {
+            first.processLocalChanges()
+            second.processLocalChanges()
+            first.flushUpload()
+            second.flushUpload()
+            first.processRemoteChanges()
+            second.processRemoteChanges()
+        }
+        synchronize()
+        for local in [a, b] {
+            XCTAssertEqual(WebTranslationRules.read(local), ["site.example.org": site, "language.fr": language])
+        }
+        XCTAssertFalse(b.bool(forKey: WebTranslationRules.googlePermissionKey))
+        let data = try XCTUnwrap(cloud.dictionaryRepresentation[CloudSyncService.journalPrefix + "a"] as? Data)
+        let legacy = try JSONDecoder().decode(CloudSettingsJournal.self, from: data)
+        XCTAssertFalse(legacy.records.keys.contains { $0.hasPrefix("translation.") })
+        XCTAssertNotNil(legacy.records["setting.home_title"])
+        let replacement = WebTranslationRules.Rule(provider: .apple, target: "de")
+        WebTranslationRules.update("site.example.org", from: site, to: nil, defaults: b)
+        WebTranslationRules.update("language.fr", from: language, to: replacement, defaults: a)
+        synchronize()
+        for local in [a, b] {
+            XCTAssertEqual(WebTranslationRules.read(local), ["language.fr": replacement])
+        }
+        WebTranslationRules.update("language.fr", from: replacement, to: nil, defaults: a)
+        synchronize()
+        XCTAssertEqual(WebTranslationRules.read(b), [:])
+    }
+
     func testDifferentSettingsEditedConcurrentlyConvergeWithoutWholeSnapshotReplacement() throws {
         let a = defaults(), b = defaults(), cloud = TestCloudSettingsStore()
         a.set("Soulo", forKey: "home_title"); a.set("dark", forKey: "appearance")
@@ -492,12 +532,24 @@ final class CloudSyncSafetyTests: XCTestCase {
     func testQuotaAndAccountChangeRetainLocalData() throws {
         let local = defaults(), cloud = TestCloudSettingsStore()
         local.set("Local", forKey: "home_title")
-        let sync = service(local, cloud: cloud, id: "a")
+        var identity = CloudAccount.ready("first")
+        let monitor = CloudDataSync(defaults: local, locationProvider: { nil }, accountCheck: { identity })
+        let sync = CloudSyncService(defaults: local, store: cloud, accountMonitor: monitor,
+                                    backups: backupStore(), writerID: "a", reload: {})
         sync.setEnabled(true)
         cloud.dictionaryRepresentation["occupied"] = Data(repeating: 1, count: 960_000)
         sync.flushUpload()
         XCTAssertTrue(sync.hasSyncIssue)
         XCTAssertTrue(cloud.writes.isEmpty)
+        sync.handleCloudChange(reason: NSUbiquitousKeyValueStoreAccountChange)
+        XCTAssertTrue(sync.isStarted)
+        identity = .unavailable
+        sync.handleCloudChange(reason: NSUbiquitousKeyValueStoreAccountChange)
+        cloud.dictionaryRepresentation = [:]
+        sync.flushUpload()
+        XCTAssertTrue(cloud.writes.isEmpty)
+        XCTAssertTrue(local.bool(forKey: AppConstants.StorageKeys.iCloudSyncEnabled))
+        identity = .changed
         sync.handleCloudChange(reason: NSUbiquitousKeyValueStoreAccountChange)
         XCTAssertFalse(sync.isStarted)
         XCTAssertFalse(local.bool(forKey: AppConstants.StorageKeys.iCloudSyncEnabled))

@@ -448,9 +448,9 @@
 "media_player_system" = "النظام";
 "media_airplay_mirroring_hint" = "لا يمكن إرسال هذا التنسيق مباشرة مع مشغل النظام. افتح Control Center، واختر Screen Mirroring، ثم حدد جهاز التلفزيون أو جهاز Mac الخاص بك.";
 "userscript_check_updates" = "التحقق من التحديثات";
-"extensions_auto_update" = "تحديث الإضافات تلقائيًا";
+"extensions_auto_update" = "التحديث التلقائي";
 "userscript_update_no_url" = "لم يتم توفير عنوان التحديث. قم باستيراد ملف نصي أحدث لتحديثه.";
-"userscript_update_manual_hint" = "يفحص فتح المثبتة حتى 4 نصوص في كل زيارة، مرة لكل نص خلال 24 ساعة. يتوقف في التصفح الخاص أو الطاقة المنخفضة أو الحرارة العالية. تتطلب التحديثات مراجعة.";
+"userscript_update_manual_hint" = "يتم تحديث الإضافات والبرامج النصية تلقائيًا. تحتاج أذونات البرامج النصية الجديدة إلى موافقتك.";
 "userscript_update_latest" = "حتى الآن";
 "userscript_update_invalid" = "التحديث غير صالح، أو ينتمي إلى برنامج نصي مختلف، أو يحتوي على إصدار غير متناسق.";
 "userscript_update_changed" = "تم تغيير هذا البرنامج النصي بعد الفحص. تحقق من وجود تحديثات مرة أخرى.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "البدء وعلامات التبويب";
 "browsing_interface" = "الواجهة";
 "browsing_web_display" = "صفحات الويب";
-"manual_backups_empty" = "لا توجد نسخ يدوية بعد";
+"backup_source_manual" = "يدوي";
+"backup_source_initial" = "أولي";
+"backup_list_empty" = "لا توجد نسخ احتياطية بعد";
 "browsing_display_settings_legacy" = "عرض التصفح";
 "media_lock_orientation" = "قفل اتجاه الشاشة";
 "media_unlock_orientation" = "إلغاء قفل اتجاه الشاشة";

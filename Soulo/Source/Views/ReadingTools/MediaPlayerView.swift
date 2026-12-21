@@ -2127,6 +2127,11 @@ struct InlineVideoSurface: UIViewRepresentable {
         var doubleTap: UITapGestureRecognizer?
         private var lastDoubleTap: CFTimeInterval = 0
         weak var video: MediaPictureInPicture.Surface?
+        override func willRemoveSubview(_ subview: UIView) {
+            // The primary host may reparent a surface first mounted by the thumbnail.
+            if subview === video { video = nil }
+            super.willRemoveSubview(subview)
+        }
         func mountVideoIfNeeded() {
             guard window != nil, !bounds.isEmpty, video?.superview !== self, video?.window == nil,
                   let surface = MediaSession.shared.pictureInPicture.attach(id: attachment,

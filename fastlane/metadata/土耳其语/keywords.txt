@@ -1,1 +1,1 @@
-gizli,sekmeler,video indirme,reklam engelleme,betikler,uzantılar,çeviri,torrent,magnet,MKV,GIF,MP3
+gizli,sekmeler,video indirme,reklam engelleme,betikler,uzantılar,çeviri,iCloud,torrent,MKV,GIF,MP3

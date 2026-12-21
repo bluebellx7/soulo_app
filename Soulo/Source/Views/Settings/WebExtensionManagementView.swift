@@ -291,13 +291,16 @@ struct WebExtensionManagementView: View {
                     errorMessage = service.webExtensionErrors[id] ?? AppLocalization.string("save_failed")
                 } else { dismiss() }
             }
-        } message: { Text(AppAccessibility.formatted("userscript_delete_message", record?.name ?? "")) }
+        } message: {
+            Text(CloudDeletionNotice.message(AppAccessibility.formatted("userscript_delete_message", record?.name ?? ""),
+                                             for: record.map(service.isLocalCloudPackage) == true ? .packages : .extensions))
+        }
     }
 
     private func updateHeader(_ record: WebExtensionRecord) -> some View {
-        let package = record.sourceURL.flatMap { try? WebExtensionStoreLinkResolver.resolve($0) }
+        let updateSource = WebExtensionStoreInstallService.updateSource(for: record)
         let detailsURL = WebExtensionStoreInstallService.updateDetailsURL(for: record.sourceURL)
-        let sourceHost = detailsURL?.host ?? record.sourceURL.flatMap(URL.init(string:))?.host ?? package?.downloadURL.host
+        let sourceHost = detailsURL?.host ?? record.sourceURL.flatMap(URL.init(string:))?.host
         return AddOnUpdateHeader(symbol: "puzzlepiece.extension", version: record.version, sourceHost: sourceHost,
             onOpenSource: detailsURL.map { url in
                 { if let onOpenSource { onOpenSource(url) } else { openURL(url) } }
@@ -305,15 +308,7 @@ struct WebExtensionManagementView: View {
             status: updateMessage, actionID: "extensions.management-check-update", statusID: "extensions.management-update-status",
             checking: checkingOnline || store.updating.contains(id),
             actionDisabled: preparation != nil || service.loadingWebExtensions.contains(id),
-            onCheck: package.map { _ in
-                {
-                    if WebExtensionStoreInstallService.storeUpdateSource(for: record.sourceURL) != nil {
-                        updateFromStore(record)
-                    } else {
-                        prepare(online: true) { try await WebExtensionStoreInstallService.shared.previewUpdate(for: record) }
-                    }
-                }
-            })
+            onCheck: updateSource.map { _ in { updateFromStore(record) } })
     }
 
     private func updateFromStore(_ record: WebExtensionRecord) {
@@ -353,28 +348,24 @@ struct WebExtensionManagementView: View {
         do { try service.setWebExtensionAccess(next, id: id) } catch { errorMessage = error.localizedDescription }
     }
 
-    private func prepare(online: Bool = false, actionKey: String? = nil,
-                         _ operation: @escaping () async throws -> WebExtensionInstallPreview?) {
+    private func prepare(actionKey: String? = nil,
+                         _ operation: @escaping () async throws -> WebExtensionInstallPreview) {
         guard preparation == nil else { return }
-        checkingOnline = online
         updateMessage = nil
         preparation = Task { @MainActor in
-            defer { preparation = nil; checkingOnline = false }
+            defer { preparation = nil }
             do {
                 let item = try await operation()
                 if Task.isCancelled {
-                    if let item { service.discardWebExtensionPreview(item) }
-                } else if let item {
+                    service.discardWebExtensionPreview(item)
+                } else {
                     reviewAction = actionKey
                     preview = item
-                } else if online {
-                    updateMessage = ToolText.text("userscript_update_latest")
                 }
             } catch is CancellationError {
                 if !Task.isCancelled { updateMessage = ToolText.text("userscript_update_changed") }
             } catch {
-                if online { updateMessage = error.localizedDescription }
-                else { errorMessage = error.localizedDescription }
+                if !Task.isCancelled { errorMessage = error.localizedDescription }
             }
         }
     }
@@ -382,8 +373,12 @@ struct WebExtensionManagementView: View {
 
 enum WebExtensionUpdateStatus {
     static func message(from record: WebExtensionRecord, to updated: WebExtensionRecord?) -> String {
-        guard let version = updated?.version else { return ToolText.text("userscript_update_latest") }
-        return "\(record.version.map { "v" + $0 } ?? "—") → v\(version)"
+        message(from: record.version, to: updated?.version)
+    }
+
+    static func message(from previous: String?, to next: String?) -> String {
+        guard let next else { return ToolText.text("userscript_update_latest") }
+        return "\(previous.map { "v" + $0 } ?? "—") → v\(next)"
     }
 }
 

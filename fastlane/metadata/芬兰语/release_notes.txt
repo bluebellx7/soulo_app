@@ -1,4 +1,9 @@
-• Siirry äänitilaan ja jatka videon kuuntelua taustalla.
-• Tallenna laitteella olevan videon ääni MP3-tiedostona.
-• Näet tuettujen videoiden esikatselukuvat vetämällä toistopalkin liukusäädintä.
-• Paransimme välilehtien vaihtoa, vierityskohdan palautusta sivulle palattaessa ja yhteensopivuutta laajennusten kanssa.
+Verkkosivu kuva kuvassa
+Valitse koko video suoraa lähetystä varten. Rajaa alue, jos haluat nähdä myös tekstityksen tai pistetilanteen. Valitse vetämällä ja säädä kokoa kulmista. Sivu voi pysähtyä taustalla.
+
+iCloud
+• Voit ottaa hakujen, kolmen viime päivän selaushistorian, verkkovideoiden toistokohtien ja omien taustakuvien synkronoinnin käyttöön erikseen. Jatka katselua toisella laitteella siitä, mihin jäit.
+• Puuttuvat laajennukset ja komentosarjat asennetaan automaattisesti asetuksineen ja käyttöoikeuksineen. Ristiriitatilanteessa paikallinen kopio säilytetään. Tavalliset välilehdet lisätään automaattisesti nykyiseen luetteloon. Sivut ladataan vasta, kun valitset ne.
+• Lisää kirjanmerkkejä käsin, järjestä niitä vetämällä tai lajittele nimen tai päivämäärän mukaan. Voit poistaa useita kansioita ja kirjanmerkkejä kerralla.
+
+Sovellus käynnistyy ja synkronoi pitkän historian aiempaa nopeammin. Korjasimme kaatumisen, joka saattoi ilmetä aloitussivun työkalupalkkia muokattaessa.

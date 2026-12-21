@@ -448,9 +448,9 @@
 "media_player_system" = "Sistema";
 "media_airplay_mirroring_hint" = "Aquest format no es pot enviar directament amb el reproductor del sistema. Obriu Control Center, seleccioneu Screen Mirroring i, a continuació, seleccioneu el vostre televisor o Mac.";
 "userscript_check_updates" = "Comproveu les actualitzacions";
-"extensions_auto_update" = "Actualitza les extensions automàticament";
+"extensions_auto_update" = "Actualitzacions automàtiques";
 "userscript_update_no_url" = "No es proporciona cap adreça d'actualització. Importeu un fitxer d'script més recent per actualitzar-lo.";
-"userscript_update_manual_hint" = "Obrir Instal·lats comprova fins a 4 scripts per visita, una vegada cada 24 hores per script. Es pausa en navegació privada, baix consum o calor elevada. Les actualitzacions requereixen revisió.";
+"userscript_update_manual_hint" = "Les extensions i els scripts s’actualitzen automàticament. Els permisos nous dels scripts requereixen aprovació.";
 "userscript_update_latest" = "Actualitzat";
 "userscript_update_invalid" = "L'actualització no és vàlida, pertany a un script diferent o té una versió incoherent.";
 "userscript_update_changed" = "Aquest script ha canviat després de la comprovació. Torneu a comprovar si hi ha actualitzacions.";
@@ -662,7 +662,9 @@
 "browsing_startup_tabs" = "Inici i pestanyes";
 "browsing_interface" = "Interfície";
 "browsing_web_display" = "Pàgines web";
-"manual_backups_empty" = "Encara no hi ha còpies manuals";
+"backup_source_manual" = "Manual";
+"backup_source_initial" = "Inicial";
+"backup_list_empty" = "Encara no hi ha còpies de seguretat";
 "browsing_display_settings_legacy" = "Visualització de navegació";
 "media_lock_orientation" = "Bloqueja l’orientació";
 "media_unlock_orientation" = "Desbloqueja l’orientació";

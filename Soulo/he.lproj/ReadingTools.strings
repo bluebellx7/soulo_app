@@ -448,9 +448,9 @@
 "media_player_system" = "מערכת";
 "media_airplay_mirroring_hint" = "לא ניתן לשלוח פורמט זה ישירות עם נגן המערכת. פתח את Control Center, בחר בשיקוף מסך ולאחר מכן בחר בטלוויזיה או ב-Mac שלך.";
 "userscript_check_updates" = "בדוק עדכונים";
-"extensions_auto_update" = "עדכון אוטומטי של הרחבות";
+"extensions_auto_update" = "עדכונים אוטומטיים";
 "userscript_update_no_url" = "לא מסופקת כתובת לעדכון. ייבא קובץ סקריפט חדש יותר כדי לעדכן אותו.";
-"userscript_update_manual_hint" = "פתיחת מותקנים בודקת עד 4 סקריפטים בכל ביקור, כל אחד פעם ב-24 שעות. הבדיקות מושהות בגלישה פרטית, חיסכון בסוללה או חום גבוה. עדכונים דורשים בדיקה.";
+"userscript_update_manual_hint" = "הרחבות וסקריפטים מתעדכנים אוטומטית. הרשאות חדשות לסקריפטים דורשות את אישורך.";
 "userscript_update_latest" = "מעודכן";
 "userscript_update_invalid" = "העדכון אינו חוקי, שייך לסקריפט אחר או בעל גרסה לא עקבית.";
 "userscript_update_changed" = "סקריפט זה השתנה לאחר הבדיקה. בדוק שוב אם יש עדכונים.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "הפעלה וכרטיסיות";
 "browsing_interface" = "ממשק";
 "browsing_web_display" = "דפי אינטרנט";
-"manual_backups_empty" = "עדיין אין גיבויים ידניים";
+"backup_source_manual" = "ידני";
+"backup_source_initial" = "ראשוני";
+"backup_list_empty" = "עדיין אין גיבויים";
 "browsing_display_settings_legacy" = "תצוגת גלישה";
 "media_lock_orientation" = "נעילת כיוון המסך";
 "media_unlock_orientation" = "ביטול נעילת כיוון המסך";

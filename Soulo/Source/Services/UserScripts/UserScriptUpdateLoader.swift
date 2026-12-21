@@ -4,12 +4,50 @@ struct UserScriptUpdatePreview: Identifiable {
     var id: UUID { installed.id }
     let installed: UserScriptRecord
     let source: String
-    let sourceURL: URL
+    let sourceURL: URL?
     let metadata: UserScriptMetadata
+    let originalMetadata: UserScriptMetadata
+
+    @MainActor init(installed: UserScriptRecord, source: String, sourceURL: URL?, metadata: UserScriptMetadata) {
+        self.installed = installed
+        self.source = source
+        self.sourceURL = sourceURL
+        self.metadata = metadata
+        self.originalMetadata = BrowserExtensionService.parseMetadata(from: installed.source)
+    }
+
+    // Preserve the user's overrides when a publisher changes the defaults.
+    @MainActor var customPatterns: [String]? {
+        let original = originalMetadata.patterns
+        return (original.isEmpty ? ["*://*/*"] : original) == installed.matchPatterns ? nil : installed.matchPatterns
+    }
+
+    @MainActor var needsNewAccess: Bool {
+        let sites = customPatterns ?? (metadata.patterns.isEmpty ? ["*://*/*"] : metadata.patterns)
+        guard Set(sites).isSubset(of: installed.matchPatterns),
+              Set(installed.excludePatterns ?? []).isSubset(of: metadata.excludePatterns),
+              Set(metadata.connectDomains).isSubset(of: installed.connectDomains ?? []) else { return true }
+        if !installed.allowsNormalTabs && (metadata.runInContexts.isEmpty || metadata.runInContexts.contains("normal-tabs")) {
+            return true
+        }
+        let old = Set((installed.grants ?? []).map { $0.lowercased() })
+        let next = Set(metadata.grants.map { $0.lowercased() })
+        // In this runtime an omitted @grant exposes legacy APIs, while
+        // explicit "none" denies them. Treat dropping restrictions as a grant.
+        if next.contains("none") { return false }
+        if old.contains("none") { return true }
+        if next.isEmpty { return !old.isEmpty }
+        return !next.isSubset(of: old)
+    }
 }
 
-/// Checks never run while a webpage loads. The extension manager may probe
-/// bounded metadata; downloading and applying a new script requires review.
+enum UserScriptUpdateOutcome {
+    case current
+    case installed(UserScriptRecord)
+    case needsAccess(UserScriptUpdatePreview)
+}
+
+/// Validate identity and version before staging code or resolving dependencies.
 @MainActor enum UserScriptUpdateLoader {
     static func loadInstallSource(_ url: URL, session: URLSession) async throws -> (source: String, url: URL) {
         guard url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else {
@@ -52,15 +90,6 @@ struct UserScriptUpdatePreview: Identifiable {
         return UserScriptUpdatePreview(installed: script, source: downloaded.source, sourceURL: downloaded.url, metadata: next)
     }
 
-    static func availableVersion(_ script: UserScriptRecord, session: URLSession) async throws -> String? {
-        guard let url = checkURL(for: script) else { return nil }
-        let probe = try await fetch(url, session: session, maximumSize: BrowserExtensionService.maximumUserScriptSize, metadataOnly: true)
-        let next = try metadata(in: probe.source)
-        guard let version = next.version, !version.isEmpty,
-              script.namespace.map({ next.namespace == $0 }) ?? true else { throw Failure("userscript_update_invalid") }
-        return script.version.map { isNewer(version, than: $0) } ?? true ? version : nil
-    }
-
     private static func metadata(in source: String) throws -> UserScriptMetadata {
         guard source.range(of: #"(?m)^\s*//\s*==UserScript=="#, options: .regularExpression) != nil,
               source.range(of: #"(?m)^\s*//\s*==/UserScript=="#, options: .regularExpression) != nil else { throw Failure("userscript_update_invalid") }
@@ -69,8 +98,7 @@ struct UserScriptUpdatePreview: Identifiable {
         return result
     }
 
-    nonisolated private static func fetch(_ url: URL, session: URLSession, maximumSize: Int,
-                                         metadataOnly: Bool = false) async throws -> (source: String, url: URL) {
+    nonisolated private static func fetch(_ url: URL, session: URLSession, maximumSize: Int) async throws -> (source: String, url: URL) {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
         request.setValue("application/javascript, text/javascript, text/plain;q=0.9", forHTTPHeaderField: "Accept")
         let (bytes, response) = try await session.bytes(for: request)
@@ -80,14 +108,9 @@ struct UserScriptUpdatePreview: Identifiable {
               !["text/html", "application/xhtml+xml"].contains(response.mimeType?.lowercased() ?? "") else { throw URLError(.badServerResponse) }
         guard response.expectedContentLength <= maximumSize else { throw BrowserExtensionError.scriptTooLarge }
         var data = Data()
-        let closing = Data("==/UserScript==".utf8)
         for try await byte in bytes {
-            guard data.count < maximumSize, !metadataOnly || data.count < 128 * 1_024 else { throw BrowserExtensionError.scriptTooLarge }
+            guard data.count < maximumSize else { throw BrowserExtensionError.scriptTooLarge }
             data.append(byte)
-            if metadataOnly, data.count & 0x3ff == 0, let end = data.range(of: closing) {
-                data = data.prefix(end.upperBound)
-                break
-            }
         }
         guard let text = String(data: data, encoding: .utf8) else { throw BrowserExtensionError.unreadableScript }
         return (text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text, final)

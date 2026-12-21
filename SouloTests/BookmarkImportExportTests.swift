@@ -5,6 +5,50 @@ import SwiftData
 
 final class BookmarkImportExportTests: XCTestCase {
     @MainActor
+    func testManualAddSortAndNestedSelectionAreIndependent() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try LibraryStore(url: folder.appendingPathComponent("Sort.sqlite"))
+        let context = store.mainContext
+        let first = BookmarkFolderRecord(title: "A")
+        let second = BookmarkFolderRecord(title: "B")
+        let child = BookmarkFolderRecord(title: "Child", parentID: first.id)
+        let grandchild = BookmarkFolderRecord(title: "Deep", parentID: child.id)
+        let other = BookmarkFolderRecord(title: "Keep")
+        for folder in [first, second, child, grandchild, other] { context.insert(folder) }
+        try context.save()
+        let keep = try BookmarkService.create(title: "", address: "kept.example/path", folderID: other.id,
+                                             favorite: true, context: context)
+        XCTAssertTrue(keep.isFavorite)
+        XCTAssertEqual(keep.title, "kept.example")
+        XCTAssertEqual(keep.folderID, other.id)
+        XCTAssertThrowsError(try BookmarkService.create(title: "bad", address: "javascript:void(0)", folderID: nil, favorite: false, context: context))
+        XCTAssertThrowsError(try BookmarkService.create(title: "bad", address: "https://example.com", folderID: UUID(), favorite: false, context: context))
+        let a = try BookmarkService.create(title: "Page 10", address: "a.example", folderID: first.id, favorite: false, context: context)
+        let b = try BookmarkService.create(title: "Page 2", address: "b.example", folderID: first.id, favorite: false, context: context)
+        a.dateAdded = Date(timeIntervalSince1970: 1)
+        b.dateAdded = Date(timeIntervalSince1970: 2)
+        try context.save()
+        func sorted(_ order: BookmarkSort) throws -> [UUID] {
+            try context.fetch(BookmarkRecord.request(sortBy: order.descriptors(folders: false))).filter { $0.folderID == first.id }.map(\.id)
+        }
+        try BookmarkService.reorder([a.id, b.id], context: context)
+        XCTAssertEqual(try sorted(.nameAscending), [b.id, a.id])
+        XCTAssertEqual(try sorted(.nameDescending), [a.id, b.id])
+        XCTAssertEqual(try sorted(.newest), [b.id, a.id])
+        XCTAssertEqual(try sorted(.oldest), [a.id, b.id])
+        XCTAssertEqual(try sorted(.manual), [a.id, b.id])
+        try BookmarkService.reorderFolders([second.id, first.id], context: context)
+        XCTAssertLessThan(second.sortOrder, first.sortOrder)
+        let root = try BookmarkService.create(title: "root", address: "root.example", folderID: nil, favorite: false, context: context)
+        let deep = try BookmarkService.create(title: "deep", address: "deep.example", folderID: grandchild.id, favorite: false, context: context)
+        try BookmarkLibraryService.removeSelection(bookmarks: [root.id, deep.id], folders: [first.id, child.id, second.id], context: context)
+        XCTAssertEqual(try context.fetch(BookmarkFolderRecord.request()), [other])
+        XCTAssertEqual(try context.fetch(BookmarkRecord.request()), [keep])
+    }
+
+    @MainActor
     func testEditingBookmarkUpdatesItsDestinationInPlace() throws {
         let store = try LibraryStore(inMemory: true)
         let context = store.mainContext

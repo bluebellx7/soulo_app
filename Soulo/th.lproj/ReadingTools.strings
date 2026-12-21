@@ -448,9 +448,9 @@
 "media_player_system" = "ระบบ";
 "media_airplay_mirroring_hint" = "ไม่สามารถส่งรูปแบบนี้โดยตรงกับเครื่องเล่นระบบ เปิด Control Center เลือกการสะท้อนหน้าจอ จากนั้นเลือกทีวีหรือ Mac ของคุณ";
 "userscript_check_updates" = "ตรวจสอบการอัปเดต";
-"extensions_auto_update" = "อัปเดตส่วนขยายอัตโนมัติ";
+"extensions_auto_update" = "อัปเดตอัตโนมัติ";
 "userscript_update_no_url" = "ไม่มีการระบุที่อยู่การอัพเดต นำเข้าไฟล์สคริปต์ที่ใหม่กว่าเพื่ออัปเดต";
-"userscript_update_manual_hint" = "เปิดรายการที่ติดตั้งเพื่อตรวจได้สูงสุด 4 สคริปต์ต่อครั้ง แต่ละสคริปต์ตรวจหนึ่งครั้งใน 24 ชั่วโมง พักเมื่อท่องเว็บส่วนตัว ใช้พลังงานต่ำ หรือร้อนมาก ต้องตรวจทานก่อนอัปเดต";
+"userscript_update_manual_hint" = "ส่วนขยายและสคริปต์จะอัปเดตอัตโนมัติ สิทธิ์ใหม่ของสคริปต์ต้องได้รับการอนุมัติจากคุณ";
 "userscript_update_latest" = "ถึงวันที่";
 "userscript_update_invalid" = "การอัปเดตไม่ถูกต้อง เป็นของสคริปต์อื่น หรือมีเวอร์ชันที่ไม่สอดคล้องกัน";
 "userscript_update_changed" = "สคริปต์นี้มีการเปลี่ยนแปลงหลังจากการตรวจสอบ ตรวจสอบการอัปเดตอีกครั้ง";
@@ -662,7 +662,9 @@
 "browsing_startup_tabs" = "การเริ่มต้นและแท็บ";
 "browsing_interface" = "ส่วนติดต่อ";
 "browsing_web_display" = "หน้าเว็บ";
-"manual_backups_empty" = "ยังไม่มีข้อมูลสำรองที่สร้างเอง";
+"backup_source_manual" = "ด้วยตนเอง";
+"backup_source_initial" = "เริ่มต้น";
+"backup_list_empty" = "ยังไม่มีข้อมูลสำรอง";
 "browsing_display_settings_legacy" = "การแสดงผลการท่องเว็บ";
 "media_lock_orientation" = "ล็อกแนวหน้าจอ";
 "media_unlock_orientation" = "ปลดล็อกแนวหน้าจอ";

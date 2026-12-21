@@ -1,4 +1,9 @@
-• Uključite način rada za zvuk kako biste nastavili slušati videozapis u pozadini.
-• Izdvojite zvuk iz lokalnih videozapisa u MP3 datoteke.
-• Povucite klizač za reprodukciju za pregled kadrova u podržanim videozapisima.
-• Poboljšani su prebacivanje između kartica, vraćanje na prethodni položaj na stranici i kompatibilnost s proširenjima.
+Web u slici
+Za prijenos uživo odaberite cijeli videozapis. Označite područje kako biste vidjeli i titlove ili rezultat. Povucite za odabir i prilagodite kutove. Stranica se može zaustaviti u pozadini.
+
+iCloud
+• Zasebno uključite sinkronizaciju pretraživanja, zadnja tri dana pregledavanja, položaja reprodukcije webvideozapisa i vlastitih pozadina. Nastavite gledati na drugom uređaju gdje ste stali.
+• Proširenja i skripte koji nedostaju instaliraju se automatski s postavkama i dopuštenjima. U slučaju sukoba zadržava se lokalna kopija. Obične kartice automatski se dodaju na trenutni popis. Stranice se učitavaju tek kad ih odaberete.
+• Ručno dodajte oznake, promijenite redoslijed povlačenjem ili ih razvrstajte po nazivu ili datumu. Izbrišite više mapa i oznaka odjednom.
+
+Aplikacija se brže pokreće i brže sinkronizira opsežnu povijest. Ispravljen je problem zbog kojeg se aplikacija mogla zatvoriti pri uređivanju alatne trake na početnoj stranici.

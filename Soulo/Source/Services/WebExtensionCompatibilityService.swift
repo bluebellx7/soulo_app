@@ -43,7 +43,8 @@ enum WebExtensionPackagePreparer {
         try WebExtensionFloccusLayout.prepare(in: root, manifest: manifest)
     }
 
-    static func prepare(sourceURL: URL, in installDirectory: URL, reusingInstalledResources: Bool = false) async throws -> URL {
+    static func prepare(sourceURL: URL, in installDirectory: URL, reusingInstalledResources: Bool = false,
+                        retainLocalArchive: Bool = false) async throws -> URL {
         let destination = installDirectory.appendingPathComponent(
             preparedResourceName,
             isDirectory: true
@@ -73,6 +74,12 @@ enum WebExtensionPackagePreparer {
                 BrowserStartupTrace.mark("extension_archive_payload", detail: "bytes=\(zipData.count)")
                 preparationStage = "archive-extraction"
                 try SafeZIPExtractor.extract(zipData, to: destination)
+                // Store a small original beside this version, outside WebKit's
+                // served resources. Failure to retain it must not block installation.
+                if retainLocalArchive && zipData.count <= CloudExtension.packageLimit {
+                    let copy = installDirectory.appendingPathComponent(CloudExtension.archiveName)
+                    try? zipData.write(to: copy, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                }
             }
             preparationStage = "compatibility"
             try await installCompatibilityLayer(in: destination, reusingInstalledResources: reusingInstalledResources)
@@ -227,7 +234,7 @@ enum WebExtensionPackagePreparer {
             needsUTF8EventPage = true
         }
         try WebExtensionScriptCatAdapter.prepare(in: resourceDirectory, manifest: &manifest)
-        try prepareCatCatchHeartbeat(in: resourceDirectory, manifest: manifest)
+        try prepareCatCatch(in: resourceDirectory, manifest: manifest)
         if #available(iOS 27, *) {
             try prepareNextAITranslatorPorts(in: resourceDirectory, manifest: manifest)
             try prepareImmersiveTranslateMenus(in: resourceDirectory, manifest: manifest)
@@ -680,7 +687,12 @@ enum WebExtensionPackagePreparer {
         try updated.write(to: worker, options: .atomic)
     }
 
-    private static let immersiveTranslateWorkerHash = "b5110ffed8adcf4fdb437c62558577b26d4ecd3110861d964c631473e0e91f8d"
+    private static let immersiveTranslateWorkers: [String: (digest: String, menu: String, replacement: String)] = [
+        "1.35.2": ("652a90851f272f89b696ba7c042a8ff9bfac858167c11e9273e60f5423ca7755",
+                   #"zb=T$()?["action"]:["browser_action","page_action"]"#, #"zb=["action"]"#),
+        "1.36.5": ("b5110ffed8adcf4fdb437c62558577b26d4ecd3110861d964c631473e0e91f8d",
+                   #"K5=_ce()?["action"]:["browser_action","page_action"]"#, #"K5=["action"]"#)
+    ]
 
     private static func verifiedEventPageScripts(in root: URL, worker: URL, manifest: [String: Any]) -> [String]? {
         guard let permissions = manifest["permissions"] as? [String] else { return nil }
@@ -688,10 +700,11 @@ enum WebExtensionPackagePreparer {
         let expectedHash: String
         var loader: String?
         switch manifest["version"] as? String {
-        case "1.36.5" where manifest["name"] as? String == "__MSG_brandName__":
-            guard #available(iOS 27, *), manifest["manifest_version"] as? Int == 3 else { return nil }
+        case let version? where manifest["name"] as? String == "__MSG_brandName__" && immersiveTranslateWorkers[version] != nil:
+            guard #available(iOS 27, *), manifest["manifest_version"] as? Int == 3,
+                  let worker = immersiveTranslateWorkers[version] else { return nil }
             scripts = ["background.js"]
-            expectedHash = immersiveTranslateWorkerHash
+            expectedHash = worker.digest
         case "7.18.69" where manifest["name"] as? String == "__MSG_appName__" && manifest["short_name"] as? String == "Liner":
             // This loader only imports scripts. Its first, optional import is
             // absent in the store package. Leave custom distributions alone.
@@ -828,16 +841,17 @@ enum WebExtensionPackagePreparer {
     private static func prepareImmersiveTranslateMenus(in root: URL, manifest: [String: Any]) throws {
         // WebKit rejects the entire MV3 menu if it includes a legacy action
         // context. Use the bundle's existing MV3 path, including on upgrade.
-        guard manifest["name"] as? String == "__MSG_brandName__", manifest["version"] as? String == "1.36.5",
+        guard manifest["name"] as? String == "__MSG_brandName__",
+              let version = manifest["version"] as? String, let worker = immersiveTranslateWorkers[version],
               manifest["manifest_version"] as? Int == 3,
               let scripts = (manifest["background"] as? [String: Any])?["scripts"] as? [String],
               scripts.last == "background.js",
               let url = try? resourceURL("background.js", in: root),
               let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
-              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == immersiveTranslateWorkerHash,
-              let range = bytes.range(of: Data(#"K5=_ce()?["action"]:["browser_action","page_action"]"#.utf8)) else { return }
+              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == worker.digest,
+              let range = bytes.range(of: Data(worker.menu.utf8)) else { return }
         // The implicit background page relies on the file's UTF-8 BOM.
-        try writePatchedScript(bytes, replacing: range, with: #"K5=["action"]"#, to: url)
+        try writePatchedScript(bytes, replacing: range, with: worker.replacement, to: url)
     }
 
     private static func prepareUBOLiteFrameStyles(in root: URL, manifest: [String: Any]) throws {
@@ -861,9 +875,19 @@ enum WebExtensionPackagePreparer {
         }
     }
 
-    private static func prepareCatCatchHeartbeat(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["name"] as? String == "__MSG_catCatch__", manifest["version"] as? String == "2.7.4",
-              let file = try? resourceURL("js/content-script.js", in: root),
+    private static func prepareCatCatch(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["name"] as? String == "__MSG_catCatch__", manifest["version"] as? String == "2.7.4" else { return }
+        // No favicon is normal. Keep the publisher's placeholder and late
+        // update, but don't request a packaged image literally named "undefined".
+        if let popup = try? resourceURL("js/popup.js", in: root),
+           let bytes = try? Data(contentsOf: popup),
+           SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == "3ca61bce64c6d566485e41868bbc7ab4b90b2797241fbd47c5c809fee8272e47",
+           let source = String(data: bytes, encoding: .utf8) {
+            let updated = source.replacingOccurrences(of: #"src="${data.favIconUrl}""#,
+                with: #"${data.favIconUrl ? `src="${data.favIconUrl}"` : ""}"#)
+            try Data(updated.utf8).write(to: popup, options: .atomic)
+        }
+        guard let file = try? resourceURL("js/content-script.js", in: root),
               let data = try? Data(contentsOf: file),
               SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == "0977c5564b5a40eedc617b891a59253f7b24e4a0c0773e4028537ef5c0d03ff3",
               let source = String(data: data, encoding: .utf8),

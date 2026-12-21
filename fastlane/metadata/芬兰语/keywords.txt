@@ -1,1 +1,1 @@
-yksityisyys,välilehdet,videolataus,mainosten esto,skriptit,laajennukset,torrent,magnet,MKV,GIF,MP3
+yksityisyys,välilehdet,videolataus,mainosten esto,skriptit,laajennukset,iCloud,torrent,MKV,GIF,MP3

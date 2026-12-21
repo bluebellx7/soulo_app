@@ -223,7 +223,8 @@ struct ExtensionCenterView: View {
                 service.deleteUserScript(script.id)
             }
         } message: { script in
-            Text(AppAccessibility.formatted("userscript_delete_message", script.name))
+            Text(CloudDeletionNotice.message(AppAccessibility.formatted("userscript_delete_message", script.name),
+                                             show: script.isBuiltIn != true && CloudDeletionNotice.enabled(.extensions)))
         }
         .overlay {
             if isInstalling {
@@ -255,11 +256,15 @@ struct ExtensionCenterView: View {
                 service.deleteWebExtension(item.id)
                 extensionPendingDeletion = nil
             }
-        } message: { item in Text(AppAccessibility.formatted("userscript_delete_message", item.name)) }
+        } message: { item in
+            Text(CloudDeletionNotice.message(AppAccessibility.formatted("userscript_delete_message", item.name),
+                                             for: service.isLocalCloudPackage(item) ? .packages : .extensions))
+        }
     }
 
     private var installedContent: some View {
         List {
+            CloudExtensionStatusLink()
             Section {
                 userScriptExperimentalNotice
             }
@@ -419,7 +424,7 @@ struct ExtensionCenterView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("extensions.manage-" + item.id.uuidString)
-            if WebExtensionStoreInstallService.storeUpdateSource(for: item.sourceURL) != nil {
+            if WebExtensionStoreInstallService.updateSource(for: item) != nil {
                 Button { updateInstalledExtension(item) } label: {
                     installedActionLabel(AppLocalization.string("extension_update"), symbol: "arrow.clockwise",
                                          isUpdating: checkingExtensionID == item.id || store.updating.contains(item.id))
@@ -613,10 +618,10 @@ struct ExtensionCenterView: View {
                 if offersUpdate {
                     Button { updateInstalledScript(script) } label: {
                         installedActionLabel(AppLocalization.string("extension_update"), symbol: "arrow.clockwise",
-                                             isUpdating: checkingScriptID == script.id)
+                                             isUpdating: checkingScriptID == script.id || service.updatingUserScripts.contains(script.id))
                     }
                     .buttonStyle(.borderless)
-                    .disabled(checkingScriptID != nil || isLoading)
+                    .disabled(checkingScriptID != nil || isLoading || service.updatingUserScripts.contains(script.id))
                     .accessibilityIdentifier("userscripts.installed-check-update." + script.id.uuidString)
                 }
             }
@@ -684,9 +689,11 @@ struct ExtensionCenterView: View {
         scriptUpdateTask = Task { @MainActor in
             defer { checkingScriptID = nil; scriptUpdateTask = nil }
             do {
-                scriptUpdatePreview = try await service.previewUserScriptUpdate(script.id)
-                if scriptUpdatePreview == nil {
-                    scriptUpdateMessages[script.id] = ToolText.text("userscript_update_latest")
+                switch try await service.updateUserScript(script.id) {
+                case .current: scriptUpdateMessages[script.id] = ToolText.text("userscript_update_latest")
+                case .installed(let updated):
+                    scriptUpdateMessages[script.id] = WebExtensionUpdateStatus.message(from: script.version, to: updated.version)
+                case .needsAccess(let preview): scriptUpdatePreview = preview
                 }
             } catch is CancellationError {
                 if !Task.isCancelled { scriptUpdateMessages[script.id] = ToolText.text("userscript_update_changed") }
@@ -1455,6 +1462,7 @@ private struct UserScriptCatalogRedirectView: UIViewRepresentable {
 
 struct UserScriptEditorView: View {
     private let scriptID: UUID?
+    private let cloudCopy: Bool
     private let siteRule: SiteOptimizationRule?
     private let builtInDescription: String?
     @State private var name: String
@@ -1464,15 +1472,17 @@ struct UserScriptEditorView: View {
     @State private var errorMessage: String?
     @State private var sourceCopied = false
     @State private var isSaving = false
+    @State private var editorToken = UUID()
     @State private var updateTask: Task<Void, Never>?
     @State private var updatePreview: UserScriptUpdatePreview?
     @State private var updateMessage: String?
     @ObservedObject private var service = BrowserExtensionService.shared
     @Environment(\.dismiss) private var dismiss
 
-    init(script: UserScriptRecord?, siteRule: SiteOptimizationRule? = nil) {
+    init(script: UserScriptRecord?, siteRule: SiteOptimizationRule? = nil, cloudCopy: Bool = false) {
+        self.cloudCopy = cloudCopy
         self.siteRule = siteRule
-        scriptID = script?.id
+        scriptID = cloudCopy ? nil : script?.id
         builtInDescription = script.flatMap { record in
             record.namespace == BuiltInUserScripts.readerNamespace ? BuiltInUserScripts.displayDescription(for: record) : nil
         }
@@ -1489,6 +1499,7 @@ struct UserScriptEditorView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         Form {
+            if cloudCopy { Text(AppLocalization.string("cloud_script_copy")).font(.footnote).foregroundStyle(.secondary) }
             Section {
                 TextField(LanguageManager.shared.localizedString("userscript_name"), text: $name)
                 Picker(LanguageManager.shared.localizedString("userscript_run_at"), selection: $injectionTime) {
@@ -1589,15 +1600,13 @@ struct UserScriptEditorView: View {
         .interactiveDismissDisabled(isSaving)
         .dismissKeyboardOnBackgroundTap()
         .sheet(item: $updatePreview) { preview in
-            UserScriptUpdateReviewView(preview: preview) { record in
-                name = record.name
-                source = record.source
-                patternsText = record.matchPatterns.joined(separator: "\n")
-                injectionTime = record.injectionTime
-                updateMessage = ToolText.text("userscript_update_latest")
-            }
+            UserScriptUpdateReviewView(preview: preview, onUpdated: showUpdatedScript)
         }
-        .onDisappear { updateTask?.cancel() }
+        .onAppear { service.setScriptEditor(editorToken, scriptID: scriptID) }
+        .onDisappear {
+            service.setScriptEditor(editorToken, scriptID: nil)
+            updateTask?.cancel()
+        }
         .navigationTitle(LanguageManager.shared.localizedString(scriptID == nil ? "userscript_new" : "userscript_edit"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -1630,7 +1639,7 @@ struct UserScriptEditorView: View {
         return AddOnUpdateHeader(symbol: "chevron.left.forwardslash.chevron.right", version: script.version,
             nextVersion: service.availableUserScriptUpdateVersions[script.id], sourceHost: url?.host,
             status: message, actionID: "userscripts.editor.check-update", statusID: "userscripts.editor.update-status",
-            checking: updateTask != nil, actionDisabled: changes || isSaving,
+            checking: updateTask != nil || service.updatingUserScripts.contains(script.id), actionDisabled: changes || isSaving,
             onCheck: url.map { _ in { checkForUpdate(script.id) } })
     }
 
@@ -1640,14 +1649,25 @@ struct UserScriptEditorView: View {
         updateTask = Task { @MainActor in
             defer { updateTask = nil }
             do {
-                updatePreview = try await service.previewUserScriptUpdate(id)
-                if updatePreview == nil { updateMessage = ToolText.text("userscript_update_latest") }
+                switch try await service.updateUserScript(id) {
+                case .current: updateMessage = ToolText.text("userscript_update_latest")
+                case .installed(let record): showUpdatedScript(record)
+                case .needsAccess(let preview): updatePreview = preview
+                }
             } catch is CancellationError {
                 if !Task.isCancelled { updateMessage = ToolText.text("userscript_update_changed") }
             } catch {
                 updateMessage = error.localizedDescription
             }
         }
+    }
+
+    private func showUpdatedScript(_ record: UserScriptRecord) {
+        name = record.name
+        source = record.source
+        patternsText = record.matchPatterns.joined(separator: "\n")
+        injectionTime = record.injectionTime
+        updateMessage = ToolText.text("userscript_update_latest")
     }
 
     private func copySource() {
@@ -1685,7 +1705,8 @@ struct UserScriptEditorView: View {
                     source: source,
                     explicitPatterns: patterns,
                     injectionTime: injectionTime,
-                    explicitName: name
+                    explicitName: name,
+                    saveDisabledCopy: cloudCopy
                 )
                 dismiss()
             } catch {

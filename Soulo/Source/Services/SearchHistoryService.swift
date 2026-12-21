@@ -148,13 +148,14 @@ struct SearchHistoryService {
         purgeExpiredBrowsingHistory(referenceDate: referenceDate, context: context, save: true)
     }
 
-    static func clearBrowsingHistory(context: NSManagedObjectContext) {
+    static func clearBrowsingHistory(context: NSManagedObjectContext, userInitiated: Bool = true) {
         let descriptor = SearchHistoryRecord.request(predicate: NSPredicate(format: "visitedURLString != nil"))
         guard let all = try? context.fetch(descriptor) else { return }
+        let removed = userInitiated ? all.compactMap(CloudHistory.init) : []
         for item in all where item.isWebVisit {
             context.delete(item)
         }
-        try? context.save()
+        do { try context.save(); recordRemoval(removed, in: context) } catch { return }
     }
 
     static func isVisibleInHistory(_ item: SearchHistoryRecord, referenceDate: Date = Date()) -> Bool {
@@ -238,13 +239,22 @@ struct SearchHistoryService {
         return components.url?.absoluteString
     }
 
+    // Only deliberate deletion after a successful save is portable. Retention
+    // and duplicate cleanup must never generate cross-device tombstones.
+    private static func recordRemoval(_ items: [CloudHistory], in context: NSManagedObjectContext) {
+        guard !items.isEmpty else { return }
+        NotificationCenter.default.post(name: .souloHistoryRemoved, object: context, userInfo: ["items": items])
+    }
+
     // MARK: - Delete Entry
 
     static func deleteEntry(_ item: SearchHistoryRecord, context: NSManagedObjectContext, index: CSSearchableIndex = .default()) {
         let identifier = "search-history-\(item.id.uuidString)"
+        let removed = CloudHistory(item)
         context.delete(item)
         do {
             try context.save()
+            if let removed { recordRemoval([removed], in: context) }
             SpotlightIndexingService.deindexItem(id: identifier, index: index)
         } catch {}
     }
@@ -261,9 +271,11 @@ struct SearchHistoryService {
         let entries = try context.fetch(request)
         guard !entries.isEmpty else { return }
         let identifiers = entries.map { "search-history-\($0.id.uuidString)" }
+        let removed = entries.compactMap(CloudHistory.init)
         for entry in entries { context.delete(entry) }
         do {
             try context.save()
+            recordRemoval(removed, in: context)
         } catch {
             // Undo only this operation, not unrelated pending library changes.
             for entry in entries where entry.isDeleted { context.insert(entry) }
@@ -282,10 +294,12 @@ struct SearchHistoryService {
     static func clearAll(in context: NSManagedObjectContext, index: CSSearchableIndex = .default()) throws {
         let descriptor = SearchHistoryRecord.request()
         let all = try context.fetch(descriptor)
+        let removed = all.compactMap(CloudHistory.init)
         for item in all {
             context.delete(item)
         }
         try context.save()
+        recordRemoval(removed, in: context)
         SpotlightIndexingService.deindexAll(domain: "soulo.history", index: index)
     }
 

@@ -5,6 +5,39 @@ import XCTest
 
 @MainActor
 final class BrowserWebViewPoolTests: XCTestCase {
+    func testFirstSubmissionAdvancesOnlyPendingWarmupInMatchingMode() throws {
+        let pool = BrowserWebViewPool(warmupDelay: .seconds(60), refillDelay: .seconds(60))
+        defer {
+            NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+            pool.suspend()
+        }
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        pool.activate(isIncognito: true)
+        pool.prepareForSubmittedNavigation(isIncognito: false)
+        XCTAssertNil(pool.preparedWebView)
+        pool.prepareForSubmittedNavigation(isIncognito: true)
+        let spare = try XCTUnwrap(pool.preparedWebView)
+        XCTAssertNil(spare.url)
+        XCTAssertFalse(spare.configuration.websiteDataStore.isPersistent)
+        pool.prepareForSubmittedNavigation(isIncognito: true)
+        let active = pool.makeWebView(isIncognito: true, for: nil)
+        XCTAssertTrue(active === spare)
+        pool.prepareForSubmittedNavigation(isIncognito: true)
+        XCTAssertNil(pool.preparedWebView)
+    }
+
+    func testSubmissionRespectsWarmupSuppression() {
+        let pool = BrowserWebViewPool(warmupDelay: .seconds(60), allowsWarmupInMode: { !$0 })
+        defer { pool.suspend() }
+        pool.activate(isIncognito: true)
+        pool.prepareForSubmittedNavigation(isIncognito: true)
+        XCTAssertNil(pool.preparedWebView)
+        pool.activate(isIncognito: false)
+        pool.handleMemoryPressure()
+        pool.prepareForSubmittedNavigation(isIncognito: false)
+        XCTAssertNil(pool.preparedWebView)
+    }
+
     func testSpeculativeWarmupWaitsForKeyboardDismissal() async throws {
         let pool = BrowserWebViewPool(warmupDelay: .milliseconds(10), refillDelay: .seconds(60))
         defer {

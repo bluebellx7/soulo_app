@@ -77,7 +77,7 @@
             <p>Share diagnostics is on by default and can be disabled in Privacy settings. When enabled, Soulo sends extension installation and runtime error codes, system crash diagnostics, app and OS versions, extension IDs or hashed package names, extension versions and available app binary identifiers and stack offsets to api2.dkluge.com. Reports exclude page URLs, passwords and script contents. DKluge uses them to troubleshoot problems and periodically deletes reports older than 30 days. Turning off sharing stops uploads and removes pending reports.</p>
 
             <h2>3. Local Data Storage</h2>
-            <p>The following data is stored locally on your device by default. Only the settings described in the next section leave your device when you explicitly enable iCloud sync:</p>
+            <p>The following data is stored locally on your device by default. The next section explains how to choose what to sync with iCloud.</p>
             <ul>
                 <li><strong>Search History:</strong> Your recent search keywords are saved using SwiftData for quick access. You can clear this at any time in Settings → Privacy.</li>
                 <li><strong>Bookmarks:</strong> Pages you bookmark are stored locally. You can delete them individually or clear all.</li>
@@ -86,7 +86,7 @@
             </ul>
 
             <h2>4. iCloud Sync</h2>
-            <p>If you enable iCloud sync in Settings, appearance, home-screen, browser, privacy, wallpaper preferences, platform configuration, toolbar layout, and site rules are synced through Apple's iCloud Key-Value Store. Search and browsing history, bookmarks, cache, cookies and login data, downloads, private-browsing state, usage statistics, and wallpaper image files are never synced. Synced settings are protected by Apple and accessible only through your Apple ID. Soulo does not have access to your iCloud credentials.</p>
+            <p>Choose which data to sync through your Apple account in iCloud. Options include settings, bookmarks, searches, three days of browsing history, web video history and progress, normal tab addresses, extensions, and wallpapers. Regular tabs merge automatically and load when selected. When you turn on sync for a category, deleting history, bookmarks or wallpapers, uninstalling extensions or scripts, and closing tabs apply to linked copies on your other devices. Tabs in use stay open while they are active. Extension sync includes store links and user script source. Check scripts for personal information. You can also opt in to sync newly imported local extension packages up to 16 MB. Missing extensions and scripts are installed automatically with their saved settings and persistent permissions. Local copies are kept in case of conflicts. Wallpaper sync includes selected photos and favorites. Private browsing, cookies, login sessions, extension runtime data, downloads, and caches stay local. Turning sync off stops transfers and keeps existing copies on the device and in iCloud.</p>
 
             <h2>5. Permissions</h2>
             <ul>
@@ -97,7 +97,7 @@
 
             <h2>6. Third-Party Content</h2>
             <p>Search results are displayed from third-party platforms via WebView. Each platform has its own privacy policy and data practices. Soulo does not control, modify, or intercept the content displayed by these platforms, beyond optional ad filtering and login popup removal for improved user experience.</p>
-            <p><strong>User-installed scripts:</strong> UserScript is an experimental, opt-in browser feature. A script you choose to install can read or modify matching web pages and may make network requests according to its code. Soulo does not install scripts automatically or send their data to a Soulo server. Only install and enable scripts from authors you trust.</p>
+            <p><strong>User-installed scripts:</strong> UserScript is an experimental, opt-in browser feature. A script you choose to install can read or modify matching web pages and may make network requests according to its code. If you enable extension sync, Soulo automatically installs your synced scripts. Soulo does not send script data to its servers. Only install and enable scripts from authors you trust.</p>
 
             <h2>7. Ad Filtering</h2>
             <p>Soulo includes an optional ad blocker that can be enabled in Settings. When enabled, it blocks network requests to known advertising domains and hides ad elements using CSS/JavaScript injection. This feature operates entirely within the app's WebView and does not affect other apps or browsers.</p>

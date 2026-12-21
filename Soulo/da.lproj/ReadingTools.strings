@@ -448,9 +448,9 @@
 "media_player_system" = "System";
 "media_airplay_mirroring_hint" = "Dette format kan ikke sendes direkte med systemafspilleren. Åbn Control Center, vælg Screen Mirroring, og vælg derefter dit tv eller din Mac.";
 "userscript_check_updates" = "Tjek opdateringer";
-"extensions_auto_update" = "Opdater udvidelser automatisk";
+"extensions_auto_update" = "Automatiske opdateringer";
 "userscript_update_no_url" = "No update address is provided. Import a newer script file to update it.";
-"userscript_update_manual_hint" = "Åbning af Installeret kontrollerer op til 4 scripts pr. besøg, hvert script én gang pr. 24 timer. Pauser ved privat browsing, energibesparelse eller høj varme. Opdateringer skal gennemgås.";
+"userscript_update_manual_hint" = "Udvidelser og scripts opdateres automatisk. Nye tilladelser til scripts kræver din godkendelse.";
 "userscript_update_latest" = "Op til dato";
 "userscript_update_invalid" = "Opdateringen er ugyldig, tilhører et andet script eller har en inkonsekvent version.";
 "userscript_update_changed" = "Dette script ændrede sig efter kontrollen. Se efter opdateringer igen.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Opstart og faner";
 "browsing_interface" = "Grænseflade";
 "browsing_web_display" = "Websider";
-"manual_backups_empty" = "Ingen manuelle backups endnu";
+"backup_source_manual" = "Manuel";
+"backup_source_initial" = "Første";
+"backup_list_empty" = "Ingen sikkerhedskopier endnu";
 "browsing_display_settings_legacy" = "Browservisning";
 "media_lock_orientation" = "Lås retning";
 "media_unlock_orientation" = "Lås retning op";

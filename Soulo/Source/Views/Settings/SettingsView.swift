@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 import PhotosUI
+import StoreKit
 
 struct SettingsView: View {
     var allowsPullToDismiss = false
@@ -17,6 +18,7 @@ struct SettingsView: View {
 
     @State private var settingsQuery = ""
     @State private var settingsPath = NavigationPath()
+    @State private var purchaseRecord = SouloPurchaseRecord.loading
     @AppStorage(BrowserLinkOpeningMode.preferenceKey) private var linkOpeningMode = BrowserLinkOpeningMode.defaultMode
     @ObservedObject private var marketSubmissions = CustomMarketSubmissionLinkStore.shared
     @State private var quickClearNotice: String?
@@ -52,13 +54,19 @@ struct SettingsView: View {
                                     } else {
                                         NavigationLink(value: entry.destination) {
                                             SettingsNavigationLabel(icon: entry.icon, color: neutralIconColor, title: settingsTitle(entry.key))
-                                        }.accessibilityIdentifier("settings." + String(describing: entry.destination))
+                                        }.accessibilityIdentifier("settings." + entry.linkID)
                                     }
                                 }
                                 if showsCleanup { quickClearButton }
                             }
                         }
                     } else {
+                        if let entry = membershipEntry {
+                            Section {
+                                settingsLink(entry.destination, title: AppLocalization.string(entry.key),
+                                             icon: entry.icon, id: entry.linkID)
+                            }
+                        }
                         Section {
                             AppAppearanceSettingsRow()
                             settingsLink(.wallpaper, title: LText("settings_wallpaper"), icon: "photo", id: "wallpaper")
@@ -86,6 +94,8 @@ struct SettingsView: View {
                             settingsLink(.browsingDisplay, title: ToolText.text("browsing_display_settings"), icon: "rectangle.topthird.inset.filled", id: "browsingDisplay",
                                 description: LanguageManager.shared.localizedString("browser_link_opening") + " · "
                                     + LanguageManager.shared.localizedString(linkOpeningMode.titleKey))
+                            settingsLink(.translation, title: LanguageManager.shared.localizedString("web_translate_preferences"),
+                                         icon: "character.book.closed", id: "translation")
                             settingsLink(.video, title: ToolText.text("video_settings"), icon: "play.rectangle", id: "video")
                             settingsLink(.interaction, title: ToolText.text("gestures_shortcuts_settings"), icon: "hand.draw", id: "interaction")
                             settingsLink(.adBlock, title: ToolText.text("settings_ads_and_privacy"), icon: "shield.lefthalf.filled", id: "protection")
@@ -123,6 +133,12 @@ struct SettingsView: View {
             .searchable(text: $settingsQuery, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: LanguageManager.shared.localizedString("search"))
             .task { await StorageQuickCleanupService.shared.refreshSize() }
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                let record = await SouloPurchaseRecord.read()
+                guard !Task.isCancelled else { return }
+                purchaseRecord = record
+            }
             .navigationDestination(for: Destination.self) { [tabManager, searchVM, dismiss, appVersion] destination in
                 SettingsDestinationView(destination: destination, tabManager: tabManager,
                     searchVM: searchVM, dismiss: dismiss, appVersion: appVersion)
@@ -168,6 +184,14 @@ struct SettingsView: View {
         let key: String
         let icon: String
         var id: Destination { destination }
+        var linkID: String {
+            if case .membership = destination { return "membership" }
+            return String(describing: destination)
+        }
+    }
+    private var membershipEntry: SearchEntry? {
+        guard case .verified(let date) = purchaseRecord else { return nil }
+        return SearchEntry(destination: .membership(date), key: "app_benefits", icon: SettingsSouloLogo.assetName)
     }
     private static let searchableEntries: [SearchEntry] = [
         .init(destination: .appearance, key: "settings_appearance", icon: "circle.lefthalf.filled"),
@@ -176,6 +200,7 @@ struct SettingsView: View {
         .init(destination: .language, key: "settings_language", icon: "globe"),
         .init(destination: .wallpaper, key: "settings_wallpaper", icon: "photo"),
         .init(destination: .webAppearance, key: "web_appearance", icon: "circle.lefthalf.filled"),
+        .init(destination: .translation, key: "web_translate_preferences", icon: "character.book.closed"),
         .init(destination: .video, key: "video_settings", icon: "play.rectangle"),
         .init(destination: .interaction, key: "gestures_shortcuts_settings", icon: "hand.draw"),
         .init(destination: .shake, key: "shake_action", icon: "iphone.radiowaves.left.and.right"),
@@ -206,9 +231,12 @@ struct SettingsView: View {
     }
 
     private var searchEntries: [SearchEntry] {
-        Self.searchableEntries.filter { entry in
+        var entries = Self.searchableEntries
+        if let entry = membershipEntry { entries.insert(entry, at: 0) }
+        return entries.filter { entry in
             let aliases: [String]
             switch entry.destination {
+            case .membership: aliases = ["member_lifetime", "member_purchased", "member_days", "member_benefits"]
             case .appearance: aliases = ["dynamic_theme", "settings_section_appearance", "theme_system", "theme_light", "theme_dark"]
             case .wallpaper: aliases = ["appearance_home_settings"]
             case .platforms: aliases = ["settings_platforms", "show_platform_bar", "auto_hide_platform_bar", "home_quick_search"]
@@ -216,12 +244,13 @@ struct SettingsView: View {
             case .privacy: aliases = ["clipboard_detected", "paste_from_clipboard", "privacy_blur", "privacy_diagnostics"]
             case .storage: aliases = ["privacy_section_data", "privacy_clear_cache", "privacy_clear_history", "privacy_clear_bookmarks", "privacy_clear_browsing_on_exit"]
             case .gestures: aliases = ["gesture_title"]
+            case .translation: aliases = ["web_translate", "web_translate_site", "web_translate_language", "web_translate_google"]
             case .interaction: aliases = ["gestures_feedback_settings"]
             case .toolbar: aliases = ["toolbar_customize", "toolbar_more_panel", "home_toolbar_browser_tools"]
             case .feedbackPreferences: aliases = ["gesture_haptics", "gesture_sound"]
             case .homeDisplay: aliases = ["home_screen", "home_display_settings", "edit_title", "edit_subtitle", "show_bookmarks_home", "show_recent_searches_home", "live_activity"]
             case .browsingDisplay: aliases = ["browsing_display_settings_legacy", "screen_keep_awake", "browsing_startup_tabs", "browser_link_opening", "context_show_previews", "popup_open_current_tab", "tab_open_new", "browsing_interface", "browsing_web_display", "restore_last_page_on_launch", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll"]
-            case .backups: aliases = ["settings_backups", "icloud_settings_sync", "icloud_bookmark_sync", "manual_settings_backups"]
+            case .backups: aliases = ["settings_backups", "icloud_settings_sync", "icloud_bookmark_sync", "manual_settings_backups", "recovery_settings_backups"]
             case .quickActions: aliases = ["quick_actions_title", "quick_actions_explanation"]
             case .telegram: aliases = ["feedback_telegram", "feedback_qq_group"]
             case .version: aliases = ["settings_section_about_support", "settings_section_support", "settings_version", "settings_rate", "settings_feedback", "URL Scheme"]
@@ -233,7 +262,7 @@ struct SettingsView: View {
                 group = "settings_personalization"
             case .backups, .storage:
                 group = "settings_data"
-            case .version, .telegram:
+            case .membership, .version, .telegram:
                 group = "settings_section_support"
             default:
                 group = "browsing"
@@ -265,8 +294,9 @@ struct SettingsView: View {
     // Value-based links defer service/archive initialization until a subpage
     // is actually opened, instead of constructing every destination at once.
     fileprivate enum Destination: Hashable {
+        case membership(Date)
         case appearance, defaultBrowser, platforms, language, wallpaper, appIcon, webAppearance, video, shake, toolbar, homeToolbar
-        case gestures, websiteZoom, feedbackPreferences, homeDisplay, browsingDisplay, interaction
+        case gestures, websiteZoom, feedbackPreferences, homeDisplay, browsingDisplay, interaction, translation
         case customization
         case adBlock, privacy, extensions, backups, quickActions, version, storage, telegram
     }
@@ -562,6 +592,7 @@ private struct SettingsDestinationView: View {
     let appVersion: String
     @ViewBuilder var body: some View {
         switch destination {
+        case .membership(let date): LifetimeMembershipView(purchaseDate: date)
         case .appearance:
             AppAppearanceSettingsView()
         case .defaultBrowser: BrowsingDisplaySettingsView()
@@ -586,6 +617,7 @@ private struct SettingsDestinationView: View {
         case .homeToolbar: HomeToolbarSettingsView()
         case .homeDisplay: HomeToolbarSettingsView(startsAtVisibility: true)
         case .browsingDisplay: BrowsingDisplaySettingsView()
+        case .translation: TranslationPreferencesView()
         case .adBlock: ProtectionSettingsView()
         case .privacy: ProtectionSettingsView(initialPage: .privacy)
         case .extensions:
@@ -865,6 +897,23 @@ private struct SettingsDetailDoneButton: View {
     }
 }
 
+private struct SettingsSouloLogo: View {
+    static let assetName = SouloAppIconStyle.soulo.previewAssetName
+    let size: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
+        Image(decorative: Self.assetName)
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5) }
+    }
+}
+
 struct IconBadge: View {
     let systemName: String
     let color: Color
@@ -938,8 +987,13 @@ struct SettingsRowLabel: View {
 
     var body: some View {
         HStack(alignment: hasDescription ? .top : .center, spacing: 12) {
-            IconBadge(systemName: icon, color: color)
-                .accessibilityHidden(true)
+            if icon == SettingsSouloLogo.assetName {
+                SettingsSouloLogo(size: 30)
+                    .frame(width: 32, height: 32)
+            } else {
+                IconBadge(systemName: icon, color: color)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body).foregroundStyle(.primary)
                 if let description, !description.isEmpty {
@@ -977,4 +1031,92 @@ struct IdentifiableImage: Identifiable {
 
 #Preview {
     SettingsView()
+}
+
+// This is a purchase record for the current paid app. A future free
+// download must never be treated as proof of paid access by this view.
+enum SouloPurchaseRecord: Equatable {
+    case loading, verified(Date), unavailable
+
+    static func verifiedDate(_ date: Date, production: Bool, bundleMatches: Bool, now: Date = Date()) -> Self {
+        guard production, bundleMatches, date > Date(timeIntervalSince1970: 0), date <= now else { return .unavailable }
+        return .verified(date)
+    }
+
+    /// Count local calendar dates, including the first one, even across DST.
+    func daysSinceFirstDownload(asOf now: Date, calendar: Calendar = .current) -> Int? {
+        guard case .verified(let first) = self, first <= now,
+              let elapsed = calendar.dateComponents([.day], from: calendar.startOfDay(for: first),
+                                                   to: calendar.startOfDay(for: now)).day,
+              elapsed >= 0 else { return nil }
+        return elapsed + 1
+    }
+
+    static func read() async -> Self {
+        #if targetEnvironment(simulator)
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SOULO_UI_TEST_PURCHASE_DATE"] == "1" {
+            return .verified(Date(timeIntervalSince1970: 1_700_000_000))
+        }
+        #endif
+        // Simulator StoreKit can ask for Apple Account credentials, but can
+        // never supply a production purchase date.
+        return .unavailable
+        #else
+        guard case .verified(let transaction) = try? await AppTransaction.shared else { return .unavailable }
+        return verifiedDate(transaction.originalPurchaseDate, production: transaction.environment == .production,
+                            bundleMatches: transaction.bundleID == Bundle.main.bundleIdentifier)
+        #endif
+    }
+}
+
+private struct LifetimeMembershipView: View {
+    let purchaseDate: Date
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var referenceDate = Date()
+
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 12) {
+                    SettingsSouloLogo(size: 64)
+                    Text(AppLocalization.string("member_lifetime"))
+                        .font(.title2.bold()).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                LabeledContent(AppLocalization.string("member_purchased")) {
+                    Text(purchaseDate, format: .dateTime.year().month().day().hour().minute())
+                        .multilineTextAlignment(.trailing)
+                }
+                .accessibilityIdentifier("membership.purchase")
+                if let days = SouloPurchaseRecord.verified(purchaseDate).daysSinceFirstDownload(asOf: referenceDate) {
+                    LabeledContent(AppLocalization.string("member_days")) {
+                        // The duration is used only for localized day units and plural forms.
+                        Text(Duration.seconds(days * 86_400).formatted(
+                            .units(allowed: [.days], width: .wide).locale(LanguageManager.shared.locale)
+                        ))
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(.primary)
+                    }
+                    .accessibilityIdentifier("membership.days")
+                }
+            }
+            Section(AppLocalization.string("member_benefits")) {
+                Text(AppLocalization.string("member_rights"))
+                    .accessibilityIdentifier("membership.benefits")
+            }
+        }
+        .navigationTitle(AppLocalization.string("app_benefits"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onCompatibleChange(of: scenePhase) { _, state in
+            if state == .active { referenceDate = Date() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            referenceDate = Date()
+        }
+    }
 }

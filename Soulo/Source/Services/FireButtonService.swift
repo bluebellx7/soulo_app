@@ -44,7 +44,7 @@ enum BrowserCacheService {
         tabManager?.tabs.forEach { $0.webViewModel.clearSnapshotCache() }
         await WebViewModel.deleteAllPersistedSnapshotsAndWait()
         if let historyContext {
-            SearchHistoryService.clearBrowsingHistory(context: historyContext)
+            SearchHistoryService.clearBrowsingHistory(context: historyContext, userInitiated: false)
         }
 
         await WebsiteStorageService.clearBrowserCaches()

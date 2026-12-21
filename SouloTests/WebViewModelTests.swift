@@ -1729,6 +1729,205 @@ final class WebViewModelTests: XCTestCase {
         XCTAssertEqual(model.googleFollowLinkTarget, "zh-CN")
     }
 
+    func testTranslationSiteKeepsEnglishAfterManualAppleTranslationAndRevisitInChineseApp() throws {
+        let id = "TranslationRevisit." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
+        defer { defaults.removePersistentDomain(forName: id) }
+        defaults.set("zh-Hans", forKey: AppConstants.StorageKeys.selectedLanguage)
+        defaults.set("zh", forKey: WebTranslationPreferences.appleTargetKey)
+        let model = WebViewModel()
+        model.configureSnapshotPersistence(id: UUID(), isPrivate: false)
+        let url = try XCTUnwrap(URL(string: "https://news.example.org/a"))
+        model.updateCurrentURL(url)
+        model.recordAppleTranslation(source: Locale.Language(identifier: "zh-Hans"),
+                                     target: Locale.Language(identifier: "en"), includeImages: false)
+        let page = try XCTUnwrap(model.translationPage)
+        let choice = try XCTUnwrap(WebTranslationRules.panelChoice(page: page, current: model.currentTranslationChoice,
+                                                                 defaults: defaults))
+        XCTAssertEqual(choice, .init(provider: .apple, target: "en"))
+        WebTranslationRules.update(page.site, from: nil, to: choice, defaults: defaults)
+
+        model.resetPageTranslationState()
+        XCTAssertNil(model.currentTranslationChoice)
+        let next = try XCTUnwrap(URL(string: "https://news.example.org/b"))
+        model.updateCurrentURL(next)
+        XCTAssertEqual(WebTranslationRules.panelChoice(page: model.translationPage, current: nil, defaults: defaults), choice)
+        XCTAssertEqual(WebTranslationRules.automaticRule(for: next, source: "zh-CN", isPrivate: false,
+                                                         defaults: defaults), choice)
+        XCTAssertEqual(defaults.string(forKey: WebTranslationPreferences.appleTargetKey), "zh")
+        XCTAssertEqual(defaults.string(forKey: AppConstants.StorageKeys.selectedLanguage), "zh-Hans")
+    }
+
+    func testTranslationSiteTargetPickerUpdatesExistingRuleWithoutChangingLanguageRule() throws {
+        let id = "TranslationPicker." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
+        defer { defaults.removePersistentDomain(forName: id) }
+        let url = try XCTUnwrap(URL(string: "https://news.example.org/article"))
+        let page = try XCTUnwrap(WebTranslationRules.Page(url: url, source: "fr", isPrivate: false))
+        let language = try XCTUnwrap(page.language)
+        let original = WebTranslationRules.Rule(provider: .apple, target: "zh", includeImages: true)
+        let global = WebTranslationRules.Rule(provider: .apple, target: "zh")
+        WebTranslationRules.update(language, from: nil, to: global, defaults: defaults)
+        WebTranslationRules.update(page.site, from: nil, to: original, defaults: defaults)
+        WebTranslationRules.selectTarget("en", provider: .apple, on: page, replacing: "zh", defaults: defaults)
+        let english = original.changingTarget(to: "en")
+        XCTAssertEqual(WebTranslationRules.read(defaults), [page.site: english, language: global])
+        XCTAssertEqual(english.includeImages, true)
+        XCTAssertEqual(WebTranslationRules.automaticRule(for: url, source: "fr", isPrivate: false,
+                                                         defaults: defaults), english)
+        // A stale picker, another provider, or a private tab must not overwrite the site.
+        WebTranslationRules.selectTarget("ja", provider: .apple, on: page, replacing: "zh", defaults: defaults)
+        WebTranslationRules.selectTarget("ja", provider: .google, on: page, replacing: "en", defaults: defaults)
+        WebTranslationRules.selectTarget("ja", provider: .apple, on: nil, replacing: "en", defaults: defaults)
+        XCTAssertEqual(WebTranslationRules.read(defaults)[page.site], english)
+        WebTranslationRules.update(page.site, from: english, to: nil, defaults: defaults)
+        WebTranslationRules.selectTarget("en", provider: .apple, on: page, replacing: "zh", defaults: defaults)
+        XCTAssertEqual(WebTranslationRules.read(defaults), [language: global])
+    }
+
+    func testTranslationPreferencesRetainImageAndGoogleTargetsWhenPanelReopens() async throws {
+        let (window, webView) = try await makeCaptureWebView(html: "<p>这是测试网页。</p>", size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let model = WebViewModel()
+        model.webView = webView
+        let url = try XCTUnwrap(webView.url)
+        model.updateCurrentURL(url)
+        model.startImageTranslation(target: Locale.Language(identifier: "en"))
+        XCTAssertEqual(model.currentTranslationChoice, .init(provider: .apple, target: "en", includeImages: true))
+        model.resetPageTranslationState()
+        XCTAssertNil(model.currentTranslationChoice)
+        let translated = try XCTUnwrap(googleTranslationURL(pageURL: url, target: "en"))
+        model.updateCurrentURL(translated)
+        XCTAssertEqual(model.currentTranslationChoice, .init(provider: .google, target: "en"))
+        model.updateCurrentURL(url)
+        XCTAssertNil(model.currentTranslationChoice)
+    }
+
+    func testTranslationRulesMatchExactHostBeforeSourceLanguageAndIgnoreRegion() throws {
+        let id = "TranslationRules." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
+        defer { defaults.removePersistentDomain(forName: id) }
+        let url = try XCTUnwrap(URL(string: "https://News.Example.org/a?q=unrelated#top"))
+        let page = try XCTUnwrap(WebTranslationRules.Page(url: url, source: "en-GB", isPrivate: false))
+        XCTAssertEqual(page.site, "site.news.example.org")
+        XCTAssertEqual(page.language, "language.en")
+        XCTAssertEqual(WebTranslationRules.languageKey("pt-PT"), WebTranslationRules.languageKey("pt-BR"))
+        XCTAssertEqual(WebTranslationRules.languageKey("zh-Hant"), WebTranslationRules.languageKey("zh-TW"))
+        XCTAssertNotEqual(WebTranslationRules.languageKey("zh-CN"), WebTranslationRules.languageKey("zh-TW"))
+        XCTAssertNil(WebTranslationRules.languageKey("und"))
+        let language = WebTranslationRules.Rule(provider: .apple, target: "ja")
+        let site = WebTranslationRules.Rule(provider: .apple, target: "zh")
+        let languageKey = try XCTUnwrap(page.language)
+        WebTranslationRules.update(languageKey, from: nil, to: language, defaults: defaults)
+        WebTranslationRules.update(page.site, from: nil, to: site, defaults: defaults)
+        let stored = try XCTUnwrap(defaults.data(forKey: WebTranslationRules.storageKey))
+        XCTAssertFalse(String(decoding: stored, as: UTF8.self).contains("unrelated"))
+        func rule(_ url: URL, _ source: String) -> WebTranslationRules.Rule? {
+            WebTranslationRules.automaticRule(for: url, source: source, isPrivate: false, defaults: defaults)
+        }
+        XCTAssertEqual(rule(url, "en-US"), site)
+        XCTAssertEqual(rule(url, "fr"), site)
+        XCTAssertNil(rule(url, "zh-Hans"))
+        let other = try XCTUnwrap(URL(string: "https://www.news.example.org/a"))
+        XCTAssertEqual(rule(other, "en-US"), language)
+        XCTAssertNil(rule(other, "fr"))
+        WebTranslationRules.update(page.site, from: site, to: nil, defaults: defaults)
+        XCTAssertEqual(rule(url, "en-GB"), language)
+        WebTranslationRules.update(page.site, from: site, to: language, defaults: defaults)
+        XCTAssertNil(rule(url, "fr"), "A stale picker must not recreate a deleted rule.")
+    }
+
+    func testTranslationRulesKeepPrivatePagesAndSensitiveLinksOutOfGoogle() throws {
+        let id = "TranslationRules." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
+        defer { defaults.removePersistentDomain(forName: id) }
+        let google = WebTranslationRules.Rule(provider: .google, target: "zh-CN")
+        WebTranslationRules.update("language.fr", from: nil, to: google, defaults: defaults)
+        let url = try XCTUnwrap(URL(string: "https://news.example.org/story?page=2"))
+        func match(_ url: URL) -> WebTranslationRules.Rule? {
+            WebTranslationRules.automaticRule(for: url, source: "fr", isPrivate: false, defaults: defaults)
+        }
+        XCTAssertNil(match(url))
+        defaults.set(true, forKey: WebTranslationRules.googlePermissionKey)
+        XCTAssertEqual(match(url), google)
+        XCTAssertNil(WebTranslationRules.automaticRule(for: url, source: "fr", isPrivate: true, defaults: defaults))
+        XCTAssertNil(WebTranslationRules.Page(url: url, source: "fr", isPrivate: true))
+        XCTAssertNil(WebTranslationRules.automaticRule(for: url, source: nil, isPrivate: false, defaults: defaults))
+        for value in ["https://127.0.0.1/", "https://printer.local/", "https://name:pass@example.org/",
+                      "https://example.org/?access_token=a", "https://example.org/#secret",
+                      "https://example.org:8443/", "file:///tmp/a"] {
+            XCTAssertNil(match(try XCTUnwrap(URL(string: value))), value)
+        }
+        let translated = try XCTUnwrap(googleTranslationURL(pageURL: url, target: google.target))
+        XCTAssertNil(match(translated))
+        XCTAssertEqual(WebTranslationRules.Page(url: translated, source: "fr", isPrivate: false)?.site,
+                       "site.news.example.org")
+    }
+
+    func testTranslationIsOnePageUnlessTabFollowingIsChosen() {
+        let model = WebViewModel()
+        let source = Locale.Language(identifier: "fr"), target = Locale.Language(identifier: "en")
+        model.recordAppleTranslation(source: source, target: target, includeImages: false)
+        XCTAssertTrue(model.isPageTranslationApplied)
+        XCTAssertNil(model.followLinkTranslation)
+        model.setTranslationFollowing(true, target: "en")
+        XCTAssertEqual(model.followLinkTranslation?.sourceIdentifier, "fr")
+        model.setTranslationFollowing(false, target: "en")
+        XCTAssertNil(model.followLinkTranslation)
+        model.recordGoogleTranslation(target: "en")
+        XCTAssertNil(model.googleFollowLinkTarget)
+        model.restoreOriginalTranslation()
+        XCTAssertFalse(model.isPageTranslationApplied)
+        XCTAssertFalse(model.translatesFollowingLinks)
+    }
+
+    func testAutomaticTranslationChecksEachDocumentOnceAndSkipsRestore() async throws {
+        let (window, webView) = try await makeCaptureWebView(
+            html: "<html lang='fr'><body>Bonjour</body></html>", size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let original = try XCTUnwrap(webView.url)
+        let model = WebViewModel()
+        model.webView = webView
+        model.updateCurrentURL(original)
+        let defaults = UserDefaults.standard
+        let oldRules = defaults.object(forKey: WebTranslationRules.storageKey)
+        let oldConsent = defaults.object(forKey: WebTranslationRules.googlePermissionKey)
+        defer {
+            defaults.set(oldRules, forKey: WebTranslationRules.storageKey)
+            defaults.set(oldConsent, forKey: WebTranslationRules.googlePermissionKey)
+        }
+        let rule = WebTranslationRules.Rule(provider: .google, target: "zh-CN")
+        defaults.set(try JSONEncoder().encode(["site.capture.test": rule]), forKey: WebTranslationRules.storageKey)
+        defaults.set(true, forKey: WebTranslationRules.googlePermissionKey)
+        let blocker = CancelTranslationNavigation()
+        webView.navigationDelegate = blocker
+        defer { webView.navigationDelegate = nil }
+        model.pageDidFinishLoading(allowAutomaticTranslation: false)
+        await model.refreshPageTranslationState()
+        XCTAssertEqual(model.currentURL, original)
+        model.pageDidFinishLoading(allowAutomaticTranslation: true)
+        await model.refreshPageTranslationState()
+        XCTAssertEqual(model.currentURL, googleTranslationURL(pageURL: original, target: "zh-CN"))
+        model.restoreOriginalTranslation()
+        model.resetPageTranslationState()
+        model.updateCurrentURL(original)
+        model.pageDidFinishLoading(allowAutomaticTranslation: true)
+        await model.refreshPageTranslationState()
+        await model.refreshPageTranslationState()
+        XCTAssertEqual(model.currentURL, original)
+        model.resetPageTranslationState()
+        model.pageDidFinishLoading(allowAutomaticTranslation: true)
+        await model.refreshPageTranslationState()
+        XCTAssertTrue(isGoogleTranslationPageURL(model.currentURL))
+    }
+
+    private final class CancelTranslationNavigation: NSObject, WKNavigationDelegate {
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            decisionHandler(.cancel)
+        }
+    }
+
     @MainActor
     func testFollowLinkTranslationKeepsChoiceAcrossNavigationUntilRestored() {
         let model = WebViewModel()

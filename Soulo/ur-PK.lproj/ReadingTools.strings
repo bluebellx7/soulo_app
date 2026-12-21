@@ -448,9 +448,9 @@
 "media_player_system" = "سسٹم";
 "media_airplay_mirroring_hint" = "یہ فارمیٹ سسٹم پلیئر کے ساتھ براہ راست نہیں بھیجا جا سکتا۔ Control Center کھولیں، اسکرین مررنگ کا انتخاب کریں، پھر اپنا TV یا Mac منتخب کریں۔";
 "userscript_check_updates" = "اپڈیٹس چیک کریں۔";
-"extensions_auto_update" = "ایکسٹینشنز خودکار طور پر اپ ڈیٹ کریں";
+"extensions_auto_update" = "خودکار اپ ڈیٹس";
 "userscript_update_no_url" = "کوئی اپ ڈیٹ ایڈریس فراہم نہیں کیا گیا ہے۔ اسے اپ ڈیٹ کرنے کے لیے ایک نئی اسکرپٹ فائل درآمد کریں۔";
-"userscript_update_manual_hint" = "نصب شدہ فہرست کھولنے پر ہر بار زیادہ سے زیادہ 4 اسکرپٹس، ہر اسکرپٹ 24 گھنٹوں میں ایک بار جانچا جاتا ہے۔ نجی براؤزنگ، کم توانائی یا زیادہ گرمی میں توقف ہوتا ہے۔ اپ ڈیٹ کے لیے جائزہ ضروری ہے۔";
+"userscript_update_manual_hint" = "ایکسٹینشنز اور اسکرپٹس خود بخود اپ ڈیٹ ہوتے ہیں۔ اسکرپٹس کی نئی اجازتوں کے لیے آپ کی منظوری درکار ہے۔";
 "userscript_update_latest" = "تازہ ترین";
 "userscript_update_invalid" = "اپ ڈیٹ غلط ہے، کسی مختلف اسکرپٹ سے تعلق رکھتا ہے، یا اس کا ورژن متضاد ہے۔";
 "userscript_update_changed" = "یہ اسکرپٹ چیک کے بعد بدل گیا۔ اپ ڈیٹس کے لیے دوبارہ چیک کریں۔";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "آغاز اور ٹیبز";
 "browsing_interface" = "انٹرفیس";
 "browsing_web_display" = "ویب صفحات";
-"manual_backups_empty" = "ابھی کوئی دستی بیک اپ نہیں";
+"backup_source_manual" = "دستی";
+"backup_source_initial" = "ابتدائی";
+"backup_list_empty" = "ابھی کوئی بیک اپ نہیں ہے";
 "browsing_display_settings_legacy" = "براؤزنگ کی نمائش";
 "media_lock_orientation" = "اسکرین کی سمت مقفل کریں";
 "media_unlock_orientation" = "اسکرین کی سمت کا قفل کھولیں";

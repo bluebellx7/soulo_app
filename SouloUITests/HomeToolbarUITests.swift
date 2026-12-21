@@ -2,6 +2,92 @@ import XCTest
 
 @MainActor
 final class HomeToolbarUITests: XCTestCase {
+    func testLifetimeDetailsAndWebPiPHelpInBothPickers() {
+        checkMembershipAndHelp(chinese: false)
+    }
+
+    func testChineseLifetimeDetailsAndWebPiPHelp() {
+        checkMembershipAndHelp(chinese: true)
+    }
+
+    #if targetEnvironment(simulator)
+    func testMissingPurchaseHidesBenefitsInSettingsAndSearch() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launchArguments += ["-home_toolbar_actions", "(settings)", "-restore_last_page_on_launch", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        compactSettingsTap("home.toolbar.0", app: app)
+        XCTAssertTrue(app.buttons["settings.wallpaper"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["settings.membership"].exists)
+        compactSettingsCapture(app, name: "Settings without purchase date")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("Lifetime")
+        XCTAssertTrue(app.staticTexts["No Results"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["settings.membership"].exists)
+    }
+    #endif
+
+    private func checkMembershipAndHelp(chinese: Bool) {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launchEnvironment["SOULO_UI_TEST_PURCHASE_DATE"] = "1"
+        if chinese {
+            app.launchArguments[1] = "zh-Hans"
+            app.launchArguments += ["-home_toolbar_actions", "(settings)", "-restore_last_page_on_launch", "NO"]
+        }
+        app.launch()
+        defer { app.terminate() }
+        if chinese {
+            let settings = app.buttons["home.toolbar.0"]
+            XCTAssertTrue(settings.waitForExistence(timeout: 12))
+            settings.tap()
+            XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 8))
+        } else {
+            openCompactSettings(app)
+        }
+        XCTAssertTrue(app.buttons["settings.membership"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.buttons["settings.membership"].label, chinese ? "App 权益" : "App Benefits")
+        compactSettingsCapture(app, name: "Membership in Settings")
+        compactSettingsTap("settings.membership", app: app)
+        XCTAssertTrue(app.descendants(matching: .any)["membership.purchase"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["membership.retry"].exists)
+        let days = app.descendants(matching: .any)["membership.days"].firstMatch
+        XCTAssertTrue(days.waitForExistence(timeout: 5))
+        if chinese { XCTAssertTrue(app.staticTexts["已使用"].exists || days.label.contains("已使用")) }
+        compactSettingsCapture(app, name: "Lifetime membership")
+        app.navigationBars.buttons.firstMatch.tap()
+        compactSettingsTap("settings.toolbar", app: app)
+        for section in (chinese ? ["浏览", "更多"] : ["Browsing", "More"]) {
+            app.segmentedControls["browser-toolbar.section"].buttons[section].tap()
+            let option = app.buttons["browser-toolbar.action.webPiP"].firstMatch
+            compactSettingsReveal(option, app: app)
+            let wasSelected = option.isSelected
+            let info = app.buttons["browser-toolbar.help.webPiP"].firstMatch
+            XCTAssertTrue(info.waitForExistence(timeout: 4))
+            let tile = option.frame
+            let badge = info.frame
+            XCTAssertLessThan(badge.minY, tile.minY)
+            XCTAssertGreaterThan(badge.maxX, tile.maxX)
+            XCTAssertLessThanOrEqual(tile.minY - badge.minY, 10)
+            XCTAssertLessThanOrEqual(badge.maxX - tile.maxX, 10)
+            compactSettingsCapture(app, name: "Toolbar choices " + section)
+            if chinese {
+                // Tap the part of the badge that extends beyond the tile.
+                info.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.15)).tap()
+            } else {
+                info.tap()
+            }
+            XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 4))
+            compactSettingsCapture(app, name: "Web PiP guide " + section)
+            app.alerts.buttons.firstMatch.tap()
+            XCTAssertEqual(wasSelected, option.isSelected)
+            option.tap()
+            XCTAssertTrue(option.isSelected)
+        }
+    }
+
     func testSettingsNavigationAndIllustratedGestureGuides() {
         continueAfterFailure = false
         let app = compactSettingsApp()
@@ -132,7 +218,17 @@ final class HomeToolbarUITests: XCTestCase {
         compactSettingsTap("settings.backups", app: app)
         XCTAssertTrue(app.switches["settings.icloud-sync"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.switches["settings.icloud-sync"].value as? String, "0")
-        XCTAssertTrue(app.switches["settings.icloud-bookmarks"].exists)
+        for category in ["bookmarks", "tabs", "wallpapers", "extensions", "playback", "searches", "visits"] {
+            let toggle = app.switches["settings.icloud-" + category].firstMatch
+            for _ in 0..<4 {
+                if toggle.exists { break }
+                app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+            }
+            XCTAssertTrue(toggle.exists, category)
+        }
+        XCTAssertFalse(app.buttons["settings.backups.save"].exists)
+        compactSettingsTap("settings.backups.jump", app: app)
+        XCTAssertTrue(app.navigationBars["Settings Backups"].waitForExistence(timeout: 5))
         let backupActions = ["save", "import", "export"].map { app.buttons["settings.backups." + $0] }
         compactSettingsReveal(backupActions[0], app: app)
         for action in backupActions {
@@ -141,13 +237,11 @@ final class HomeToolbarUITests: XCTestCase {
             XCTAssertLessThanOrEqual(action.frame.height, 56)
             XCTAssertEqual(action.frame.midY, backupActions[0].frame.midY, accuracy: 1)
         }
-        compactSettingsCapture(app, name: "compact-settings-backups-with-sync")
+        compactSettingsCapture(app, name: "compact-settings-backup-list")
+        app.navigationBars.buttons.firstMatch.tap()
         let reset = app.buttons["settings.backups.reset-defaults"]
         compactSettingsReveal(reset, app: app)
         XCTAssertTrue(reset.isHittable)
-        for earlier in [backupActions[0], app.staticTexts["settings.backups.retention"]] where earlier.exists {
-            XCTAssertGreaterThan(reset.frame.midY, earlier.frame.midY)
-        }
         reset.tap()
         let resetApp = app.switches["settings.reset.app"]
         let resetPlatforms = app.switches["settings.reset.platforms"]
@@ -1335,7 +1429,10 @@ final class HomeToolbarUITests: XCTestCase {
         let backups = app.buttons["settings.backups"]
         reveal(backups, in: app); backups.tap()
         let save = app.buttons["settings.backups.save"]
-        XCTAssertTrue(app.staticTexts["settings.backups.explanation"].exists)
+        XCTAssertTrue(app.staticTexts["settings.backups.explanation"].waitForExistence(timeout: 5))
+        XCTAssertFalse(save.exists)
+        compactSettingsTap("settings.backups.jump", app: app)
+        XCTAssertTrue(app.navigationBars["设置备份"].waitForExistence(timeout: 5))
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         let restoreButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "settings.backups.restore."))
         let existing = restoreButtons.allElementsBoundByIndex.map(\.identifier)
@@ -1344,6 +1441,7 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
         let identifier = copy.identifier
         reveal(copy, in: app)
+        capture("Chinese backup list")
         let menu = try XCTUnwrap(app.buttons.matching(identifier: "更多").allElementsBoundByIndex.first {
             $0.isHittable && abs($0.frame.midY - copy.frame.midY) < 12
         })
@@ -1355,6 +1453,8 @@ final class HomeToolbarUITests: XCTestCase {
         app.alerts.buttons["删除"].tap()
         XCTAssertTrue(app.buttons[identifier].waitForNonExistence(timeout: 3))
         app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["settings.backups.jump"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
         let version = app.buttons["settings.version"]
         reveal(version, in: app)
         capture("Settings other and support icon columns")
@@ -1365,15 +1465,17 @@ final class HomeToolbarUITests: XCTestCase {
         let telegram = app.descendants(matching: .any)["feedback.telegram"].firstMatch
         XCTAssertTrue(telegram.waitForExistence(timeout: 5))
         XCTAssertTrue(telegram.isHittable)
-        XCTAssertTrue(app.staticTexts["加入群组，交流问题与建议。"].exists)
+        XCTAssertEqual(telegram.label, "Telegram 反馈群")
         capture("Feedback Telegram group entry")
-        app.navigationBars["用户反馈"].buttons["取消"].tap()
+        app.navigationBars.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(telegram.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         let settingsTelegram = app.buttons["settings.telegram"]
         reveal(settingsTelegram, in: app)
         for _ in 0..<3 where settingsTelegram.frame.maxY > app.frame.maxY - 80 { app.swipeUp() }
         settingsTelegram.tap()
         XCTAssertTrue(app.staticTexts["settings.telegram.link"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["加入群组，交流问题与建议。"].exists)
         capture("Settings Telegram group entry")
     }
 

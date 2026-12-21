@@ -1,16 +1,20 @@
 Soulo är en webbläsare för iPhone och iPad med sökning på flera plattformar. Skriv en gång och växla mellan sökmotorer, sociala medier, video, shopping, kunskap och AI utan att skriva igen.
 
+Webb i bild-i-bild
+Välj hela videon för en direktsändning. Markera ett område för att även visa undertexter eller ställningen. Dra för att välja och justera hörnen. Sidan kan pausas i bakgrunden.
+
 Välj Soulo som förvald webbläsare i Inställningar för att öppna länkar från andra appar.
 
 Vanliga och privata flikar ligger i separata grupper. De senast använda flikarna visas först. Svep på adressfältet längst ned för att byta flik.
+
+iCloud
+Tillägg och skript som saknas installeras automatiskt med inställningar och behörigheter. Vid konflikter behålls den lokala kopian. Vanliga flikar läggs automatiskt till i den aktuella listan. Sidorna läses in när du väljer dem.
 
 BT-hämtningar: Importera .torrent-filer eller magnetlänkar, välj filer, pausa och återuppta. På iOS 26 kan hämtningar fortsätta i bakgrunden när systemet tillåter det; äldre versioner sparar förloppet och pausar. Spela upp BT-medier som stöds under nedladdning och öppna MKV-filer. Importera ed2k/thunder-länkar. Nedladdningar kräver tillgängliga källor; uppspelning beror på kodekar.
 
 Välj fem valfria genvägar på startsidan till hämtningar, filer, bokmärken, historik, bakgrunder och andra sidor. Bibliotekets flikrad blir kompakt när du rullar.
 
 Spara ett videoklipp som en GIF på 1–15 sekunder eller som ett Live Photo. Svep nedåt för att stänga förhandsvisningen av en GIF eller en Live Photo. Spara ljudet från lokala videor som MP3-filer.
-
-Behåll dina sidor med flera flikar, röstsökning, sökhistorik och grupper av plattformar. Byt plattform från startsidan och fortsätt översätta efter att du följt en länk. Hitta vanliga video-, ljud- och bildfiler på webbsidor, spara filer som stöds och följ nedladdningar. Dator- och mobilvy, dra för att uppdatera, delning och länkar från andra appar ingår också.
 
 • Sökning: lägg till plattformar, gruppera och ordna dem. Sök markerad text i en ny Soulo-flik.
 • Annonser och integritet: filtrera annonser, prenumerera på externa regler och markera annonser att dölja. Hantera filter och spårningsskydd per webbplats. Privat surfning sparar ingen historik.
@@ -22,7 +26,7 @@ Behåll dina sidor med flera flikar, röstsökning, sökhistorik och grupper av 
 • Skript och tillägg: Importera, redigera och kör JavaScript-användarskript. Kompatibla WebExtensions kräver iOS 18.4 eller senare; stödet varierar mellan tillägg.
 • Webbverktyg: Översätt sidor, text i bilder eller ett område som du ringar in. Sök på sidan, ta helsidesskärmbilder, använd OCR, växla dator-/mobilläge, ställ in användaragent och visa certifikat.
 • Bokmärken: mappar och import/export av HTML-bokmärken för Chrome, Edge och andra webbläsare. Skapa QR-koder med webbplatsens ikon och dela, spara eller kopiera dem.
-• Anpassning: bakgrunder, verktygsfält och snabbåtgärder på appikonen. Öppna verktyg via widgetar, Genvägar och URL-scheman. Synkronisera inställningar med iCloud om du vill. Separata bakgrunder för ljust och mörkt utseende och en brytare för bildlagret.
+• Anpassning: bakgrunder, verktygsfält och snabbåtgärder på appikonen. Öppna verktyg via widgetar, Genvägar och URL-scheman. Välj om du vill synkronisera inställningar, bokmärken, historik och bakgrunder via iCloud. Separata bakgrunder för ljust och mörkt utseende och en brytare för bildlagret.
 
 Medier, böcker och tillägg beror på format, webbplatsbegränsningar och systemversion. Kontrollera före hämtning att källan tillåter att innehållet sparas.
 

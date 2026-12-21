@@ -31,8 +31,26 @@ struct BookmarkListEntry: Identifiable {
     }
 }
 
+enum BookmarkSort: String, CaseIterable {
+    case manual, nameAscending, nameDescending, newest, oldest
+
+    func descriptors(folders: Bool) -> [NSSortDescriptor] {
+        let id = NSSortDescriptor(key: "id", ascending: true)
+        switch self {
+        case .manual:
+            return [NSSortDescriptor(key: "sortOrder", ascending: true),
+                    NSSortDescriptor(key: "dateAdded", ascending: folders), id]
+        case .nameAscending, .nameDescending:
+            return [NSSortDescriptor(key: "title", ascending: self == .nameAscending,
+                                     selector: #selector(NSString.localizedStandardCompare(_:))), id]
+        case .newest, .oldest:
+            return [NSSortDescriptor(key: "dateAdded", ascending: self == .oldest), id]
+        }
+    }
+}
+
 struct BookmarkService {
-    static var sortDescriptors: [NSSortDescriptor] { [NSSortDescriptor(key: "sortOrder", ascending: true), NSSortDescriptor(key: "dateAdded", ascending: false), NSSortDescriptor(key: "id", ascending: true)] }
+    static var sortDescriptors: [NSSortDescriptor] { BookmarkSort.manual.descriptors(folders: false) }
 
     static func displayRequest(batchSize: Int = 64) -> NSFetchRequest<BookmarkRecord> {
         let request = BookmarkRecord.request(sortBy: sortDescriptors)
@@ -65,14 +83,34 @@ struct BookmarkService {
     /// Persist once on drop, rather than saving repeatedly while the finger moves.
     static func reorder(_ ids: [UUID], context: NSManagedObjectContext) throws {
         let all = try context.fetch(BookmarkRecord.request(sortBy: sortDescriptors))
-        let records = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        try reorder(ids, in: all, id: \.id, order: \.sortOrder, context: context)
+    }
+
+    static func reorderFolders(_ ids: [UUID], context: NSManagedObjectContext) throws {
+        let request = BookmarkFolderRecord.request(sortBy: BookmarkSort.manual.descriptors(folders: true))
+        try reorder(ids, in: context.fetch(request), id: \.id, order: \.sortOrder, context: context)
+    }
+
+    private static func reorder<T: NSManagedObject>(_ ids: [UUID], in all: [T], id: KeyPath<T, UUID>,
+                                                     order: ReferenceWritableKeyPath<T, Int64>,
+                                                     context: NSManagedObjectContext) throws {
         let unique = Set(ids)
-        guard unique.count == ids.count, unique.isSubset(of: Set(records.keys)) else { return }
+        guard unique.count > 1, unique.count == ids.count else { return }
+        let subset = all.filter { unique.contains($0[keyPath: id]) }
+        let records = Dictionary(subset.map { ($0[keyPath: id], $0) }, uniquingKeysWith: { a, _ in a })
+        guard subset.count == ids.count, records.count == ids.count, subset.map({ $0[keyPath: id] }) != ids else { return }
         var replacement = ids.makeIterator()
-        let ordered = all.map { unique.contains($0.id) ? records[replacement.next()!]! : $0 }
-        for (index, item) in ordered.enumerated() where item.sortOrder != Int64(index + 1) { item.sortOrder = Int64(index + 1) }
+        for (index, original) in all.enumerated() {
+            var item = original
+            if unique.contains(original[keyPath: id]), let next = replacement.next(), let chosen = records[next] {
+                item = chosen
+            }
+            let position = Int64(index + 1)
+            if item[keyPath: order] != position { item[keyPath: order] = position }
+        }
         if context.hasChanges { try context.save() }
     }
+
     /// Starred bookmarks from any folder win; otherwise use the newest saved
     /// pages. Do not show duplicate URLs or non-web links on the landing page.
     static func quickLinks(from bookmarks: some Collection<BookmarkRecord>, limit: Int = 8,
@@ -107,6 +145,24 @@ struct BookmarkService {
         let item = BookmarkRecord(title: title, urlString: url, platformName: platformName)
         context.insert(item)
         try? context.save()
+    }
+
+    @discardableResult
+    static func create(title: String, address: String, folderID: UUID?, favorite: Bool,
+                       context: NSManagedObjectContext) throws -> BookmarkRecord {
+        guard let url = editedURLString(address, original: "") else { throw URLError(.badURL) }
+        if let folderID {
+            let request = BookmarkFolderRecord.request(predicate: NSPredicate(format: "id == %@", folderID as NSUUID))
+            guard try context.count(for: request) > 0 else { throw CocoaError(.managedObjectReferentialIntegrity) }
+        }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let item = BookmarkRecord(title: title.isEmpty ? (URL(string: url)?.host ?? url) : title, urlString: url)
+        item.folderID = folderID
+        item.isFavorite = favorite
+        context.insert(item)
+        do { try context.save() }
+        catch { context.delete(item); throw error }
+        return item
     }
 
     static func editedURLString(_ input: String, original: String) -> String? {

@@ -4,8 +4,7 @@ struct UserScriptUpdatesView: View {
     var onOpenSource: ((URL) -> Void)?
     @ObservedObject private var service = BrowserExtensionService.shared
     @ObservedObject private var store = WebExtensionStoreInstallService.shared
-    @AppStorage(WebExtensionStoreInstallService.automaticUpdatesKey) private var automaticUpdates = false
-    @State private var updates: [UUID: UserScriptUpdatePreview] = [:]
+    @AppStorage(WebExtensionStoreInstallService.automaticUpdatesKey) private var automaticUpdates = true
     @State private var messages: [UUID: String] = [:]
     @State private var checking: UUID?
     @State private var task: Task<Void, Never>?
@@ -18,20 +17,18 @@ struct UserScriptUpdatesView: View {
         BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled ? service.webExtensions : []
     }
     private var checkableExtensions: [WebExtensionRecord] {
-        extensions.filter { WebExtensionStoreInstallService.storeUpdateSource(for: $0.sourceURL) != nil && !store.updating.contains($0.id) }
+        extensions.filter { WebExtensionStoreInstallService.updateSource(for: $0) != nil && !store.updating.contains($0.id) }
     }
     private var checkableScripts: [UserScriptRecord] {
-        scripts.filter { UserScriptUpdateLoader.checkURL(for: $0) != nil }
+        scripts.filter { UserScriptUpdateLoader.checkURL(for: $0) != nil && !service.updatingUserScripts.contains($0.id) }
     }
 
     var body: some View {
         List {
-            if #available(iOS 18.4, *), BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled {
-                Section {
-                    Toggle(ToolText.text("extensions_auto_update"), isOn: $automaticUpdates)
-                        .accessibilityIdentifier("extensions.automatic-updates")
-                }
-            }
+            Section {
+                Toggle(ToolText.text("extensions_auto_update"), isOn: $automaticUpdates)
+                    .accessibilityIdentifier("extensions.automatic-updates")
+            } footer: { Text(ToolText.text("userscript_update_manual_hint")) }
             if !extensions.isEmpty {
                 Section(AppLocalization.string("web_extensions")) {
                     ForEach(extensions, content: extensionRow)
@@ -41,8 +38,7 @@ struct UserScriptUpdatesView: View {
                 Section {
                     ForEach(scripts) { script in
                         Button {
-                            if let update = updates[script.id] { review = update }
-                            else { check([script], showReview: true) }
+                            check([script], showReview: true)
                         } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 5) {
@@ -55,15 +51,15 @@ struct UserScriptUpdatesView: View {
                                     }
                                 }
                                 Spacer()
-                                if checking == script.id { ProgressView() }
-                                else if updates[script.id] != nil || service.availableUserScriptUpdateVersions[script.id] != nil { Text(LanguageManager.shared.localizedString("extension_update")) }
+                                if checking == script.id || service.updatingUserScripts.contains(script.id) { ProgressView() }
+                                else if service.availableUserScriptUpdateVersions[script.id] != nil { Text(LanguageManager.shared.localizedString("extension_update")) }
                                 else { Image(systemName: "arrow.clockwise") }
                             }.frame(minHeight: 44)
                         }
-                        .disabled(checking != nil || UserScriptUpdateLoader.checkURL(for: script) == nil)
+                        .disabled(checking != nil || service.updatingUserScripts.contains(script.id) || UserScriptUpdateLoader.checkURL(for: script) == nil)
                         .accessibilityIdentifier("userscripts.update.check." + script.id.uuidString)
                     }
-                } footer: { Text(ToolText.text("userscript_update_manual_hint")) }
+                }
             }
         }
         .overlay {
@@ -73,6 +69,7 @@ struct UserScriptUpdatesView: View {
                     Text(AppLocalization.string("extensions_empty")).font(.headline)
                 }
                 .foregroundStyle(.secondary)
+                .allowsHitTesting(false)
             }
         }
         .navigationTitle(ToolText.text("userscript_check_updates"))
@@ -87,7 +84,6 @@ struct UserScriptUpdatesView: View {
         }
         .sheet(item: $review) { preview in
             UserScriptUpdateReviewView(preview: preview) { record in
-                updates[record.id] = nil
                 messages[record.id] = ToolText.text("userscript_update_latest")
             }
         }
@@ -108,7 +104,7 @@ struct UserScriptUpdatesView: View {
                 }
             }
             Spacer(minLength: 0)
-            if WebExtensionStoreInstallService.storeUpdateSource(for: record.sourceURL) != nil {
+            if WebExtensionStoreInstallService.updateSource(for: record) != nil {
                 Button {
                     check([], extensions: [record], showReview: false)
                 } label: {
@@ -152,13 +148,22 @@ struct UserScriptUpdatesView: View {
             }
             for script in scripts {
                 guard !Task.isCancelled else { return }
+                guard !service.updatingUserScripts.contains(script.id) else { continue }
                 checking = script.id
+                messages[script.id] = nil
                 do {
-                    let result = try await service.previewUserScriptUpdate(script.id)
-                    updates[script.id] = result
-                    messages[script.id] = result == nil ? ToolText.text("userscript_update_latest") : nil
-                    if showReview { review = result }
-                } catch is CancellationError { return }
+                    switch try await service.updateUserScript(script.id) {
+                    case .current: messages[script.id] = ToolText.text("userscript_update_latest")
+                    case .installed(let updated):
+                        messages[script.id] = WebExtensionUpdateStatus.message(from: script.version, to: updated.version)
+                    case .needsAccess(let preview):
+                        messages[script.id] = AppLocalization.string("userscript_permissions_title")
+                        if showReview { review = preview }
+                    }
+                } catch is CancellationError {
+                    if Task.isCancelled { return }
+                    messages[script.id] = ToolText.text("userscript_update_changed")
+                }
                 catch { messages[script.id] = error.localizedDescription }
             }
         }
@@ -198,7 +203,9 @@ struct UserScriptUpdateReviewView: View {
                             Text(preview.source).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                         }
                     }
-                    Text(preview.sourceURL.absoluteString).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    if let url = preview.sourceURL {
+                        Text(url.absoluteString).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                 }
                 if let error { Text(error).foregroundStyle(.red) }
                 Button {

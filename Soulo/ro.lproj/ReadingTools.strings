@@ -448,9 +448,9 @@
 "media_player_system" = "Sistem";
 "media_airplay_mirroring_hint" = "Acest format nu poate fi trimis direct cu playerul de sistem. Deschide Control Center, alege Screen Mirroring, apoi selectează televizorul sau Mac.";
 "userscript_check_updates" = "Verificați actualizările";
-"extensions_auto_update" = "Actualizează automat extensiile";
+"extensions_auto_update" = "Actualizări automate";
 "userscript_update_no_url" = "Nu este furnizată nicio adresă de actualizare. Importați un fișier script mai nou pentru a-l actualiza.";
-"userscript_update_manual_hint" = "Deschiderea listei Instalate verifică până la 4 scripturi per vizită, fiecare o dată la 24 de ore. Pauză în privat, la consum redus sau temperaturi ridicate. Actualizările necesită examinare.";
+"userscript_update_manual_hint" = "Extensiile și scripturile se actualizează automat. Permisiunile noi ale scripturilor necesită aprobarea ta.";
 "userscript_update_latest" = "La zi";
 "userscript_update_invalid" = "Actualizarea este nevalidă, aparține unui script diferit sau are o versiune inconsistentă.";
 "userscript_update_changed" = "Acest script s-a schimbat după verificare. Verificați din nou actualizările.";
@@ -662,7 +662,9 @@
 "browsing_startup_tabs" = "Pornire și file";
 "browsing_interface" = "Interfață";
 "browsing_web_display" = "Pagini web";
-"manual_backups_empty" = "Nu există copii manuale";
+"backup_source_manual" = "Manuală";
+"backup_source_initial" = "Inițială";
+"backup_list_empty" = "Nu există încă copii de rezervă";
 "browsing_display_settings_legacy" = "Afișarea navigării";
 "media_lock_orientation" = "Blochează orientarea";
 "media_unlock_orientation" = "Deblochează orientarea";

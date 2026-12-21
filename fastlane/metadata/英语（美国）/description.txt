@@ -1,16 +1,20 @@
 Soulo is a multi-search browser for iPhone and iPad. Enter a query once and switch between search, social, video, shopping, knowledge and AI platforms without typing it again.
 
+Web Picture in Picture
+Watch a live stream in full or frame the part of a page you want to keep in view, including captions or a scoreboard. Some pages may pause in the background.
+
 Choose Soulo as your default browser in Settings to open links from other apps.
 
 Regular and private tabs have separate groups. Your most recently used tabs and site groups appear first. Swipe on the bottom address bar to switch tabs.
+
+iCloud
+Open a regular tab on iPhone and find it on iPad. Pages load when selected. Private tabs stay on the device. Track extension installs and retry failed downloads.
 
 BT downloads: import .torrent files or magnet links, choose files, pause and resume. On iOS 26, downloads can continue in the background while the system permits; earlier versions pause and save progress. Play supported BT media while downloading and open MKV files. Import ed2k/thunder links. Downloads need available sources; playback depends on codecs.
 
 Choose up to five optional home shortcuts to open Downloads, Files, Bookmarks, History, Wallpaper and other pages. The Library tab bar becomes compact as you scroll.
 
 Save clips as GIFs (1–15 s) or Live Photos. Extract audio from local videos as MP3 files.
-
-Keep your place with multiple tabs, voice search, search history and platform groups. Switch platforms from the home screen, and continue translating after following a page link. Use Web Resources to find common video, audio and image files on webpages, save supported files and manage their progress in Downloads. Desktop and mobile site modes, pull to refresh, sharing and links from other apps make everyday browsing easier.
 
 • Search your way: Switch among search, social, video, shopping, knowledge and AI platforms. Add or hide platforms, organize groups and reorder them. Search selected text in a new tab, use voice input or return to search history.
 • Ads and privacy: Filter ads, subscribe to third-party rules and mark unwanted ads yourself. Manage filtering and tracking protection by site. Private browsing does not save history; you can also clear browsing data.
@@ -22,7 +26,7 @@ Keep your place with multiple tabs, voice search, search history and platform gr
 • Scripts and extensions: Import, edit and run JavaScript userscripts. Compatible WebExtensions require iOS 18.4 or later; support varies by extension.
 • Web tools: Translate pages, image text or an area you circle. Find in page, full-page screenshots, OCR, desktop/mobile modes, custom user agents, and site certificates.
 • Bookmarks and sharing: Organize bookmarks in folders and import or export HTML bookmarks used by Chrome, Edge and other browsers. Create webpage QR codes with the site's icon, then share, save or copy them.
-• Make it yours: Choose a light or dark appearance; customize wallpapers, the toolbar and app icon quick actions. Reach common tools through widgets, Shortcuts and URL schemes. Optionally sync settings with iCloud. Set separate light and dark backgrounds, with an image overlay switch.
+• Customize the toolbar and app icon shortcuts. Set light and dark wallpapers and toggle the overlay. Open tools via widgets, Shortcuts or URL schemes. Choose what to sync with iCloud, from bookmarks and settings to history and wallpapers.
 
 Media, books and extensions depend on formats, site restrictions and system version. Before downloading, confirm that the source permits saving.
 

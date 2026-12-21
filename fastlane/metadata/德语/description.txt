@@ -1,16 +1,20 @@
 Soulo ist ein Browser für die Suche auf mehreren Plattformen auf iPhone und iPad. Einmal eingeben und zwischen Suche, sozialen Netzwerken, Videos, Shopping, Wissen und KI wechseln – ohne die Suchbegriffe erneut zu tippen.
 
+Web-Bild-in-Bild
+Wähle für einen Livestream das ganze Video. Markiere einen Seitenbereich, um auch Untertitel oder Spielstände zu sehen. Bereich aufziehen und an den Ecken anpassen. Im Hintergrund kann die Seite pausieren.
+
 Wähle Soulo in den Einstellungen als Standardbrowser, um Links aus anderen Apps zu öffnen.
 
 Normale und private Tabs sind getrennt gruppiert. Zuletzt verwendete Tabs und Websitegruppen erscheinen zuerst. Wische zum Tabwechsel über die Adressleiste.
+
+iCloud
+Fehlende Erweiterungen und Skripte werden automatisch mit ihren Einstellungen und Berechtigungen installiert. Bei Konflikten bleibt die lokale Kopie erhalten. Normale Tabs erscheinen automatisch in der aktuellen Liste. Seiten werden erst beim Auswählen geladen.
 
 BT-Downloads: Importiere .torrent-Dateien oder Magnet-Links, wähle Dateien, pausiere und setze fort. Unter iOS 26 können Downloads im Hintergrund weiterlaufen, wenn das System es zulässt; ältere Versionen speichern den Fortschritt und pausieren. Spiele unterstützte BT-Medien während des Downloads ab und öffne MKV-Dateien. Importiere ed2k/thunder-Links. Downloads brauchen verfügbare Quellen; die Wiedergabe hängt von Codecs ab.
 
 Wähle fünf optionale Startseiten-Kurzbefehle für Downloads, Dateien, Lesezeichen, Verlauf, Hintergrundbilder und weitere Seiten. Die Tab-Leiste der Bibliothek wird beim Scrollen kompakter.
 
 Speichere Clips als GIF (1–15 Sek.) oder Live Photo. Extrahiere den Ton lokaler Videos als MP3.
-
-Mit mehreren Tabs, Spracheingabe, Suchverlauf und Plattformgruppen bleiben Sie organisiert. Wechseln Sie die Plattform auf der Startseite und übersetzen Sie nach dem Öffnen eines Links weiter. Erkennen Sie gängige Video-, Audio- und Bilddateien auf Webseiten, speichern Sie unterstützte Dateien und verfolgen Sie Downloads. Desktop- und Mobilansicht, Ziehen zum Aktualisieren, Teilen und Links aus anderen Apps erleichtern das Surfen.
 
 • Suche: Plattformen hinzufügen, gruppieren und sortieren. Markierten Text in einem neuen Soulo-Tab suchen.
 • Werbung und Datenschutz: Werbung filtern, externe Filterlisten abonnieren und störende Werbung selbst markieren. Filter und Tracking-Schutz pro Website verwalten. Privates Surfen speichert keinen Verlauf.
@@ -22,7 +26,7 @@ Mit mehreren Tabs, Spracheingabe, Suchverlauf und Plattformgruppen bleiben Sie o
 • Skripte und Erweiterungen: JavaScript-Benutzerskripte importieren, bearbeiten und ausführen. Kompatible WebExtensions erfordern iOS 18.4 oder neuer; die Unterstützung hängt von der Erweiterung ab.
 • Web-Werkzeuge: Übersetze Seiten, Bildtext oder einen eingekreisten Bereich. Seitensuche, Ganzseiten-Screenshots, OCR, Desktop-/Mobilmodus, eigener User-Agent und Zertifikate.
 • Lesezeichen: In Ordnern ordnen und HTML-Lesezeichen für Chrome, Edge und andere Browser importieren oder exportieren. Webseiten-QR-Codes mit Website-Symbol erstellen, teilen, speichern und kopieren.
-• Personalisierung: Hintergrundbilder, Symbolleiste und Schnellaktionen des App-Symbols anpassen. Widgets, Kurzbefehle und URL-Schemata für schnellen Zugriff nutzen. Einstellungen optional über iCloud synchronisieren. Separate Hintergründe für helles und dunkles Design und ein Schalter für die Bildebene.
+• Passe die Symbolleiste und die Schnellaktionen am App-Symbol an. Nutze Widgets, Kurzbefehle und URL-Schemata. Wähle eigene Hintergründe für Hell und Dunkel und schalte die Bildebene ein oder aus. Wähle, was du über iCloud synchronisierst.
 
 Medien, Bücher und Erweiterungen hängen von Formaten, Website-Beschränkungen und Systemversion ab. Prüfe vor dem Download, ob die Quelle das Speichern erlaubt.
 

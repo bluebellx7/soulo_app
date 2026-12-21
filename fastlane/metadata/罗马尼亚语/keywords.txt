@@ -1,1 +1,1 @@
-confidențialitate,file,descărcare video,blocare reclame,scripturi,extensii,torrent,magnet,MKV,GIF
+confidențialitate,file,descărcare video,blocare reclame,scripturi,extensii,iCloud,torrent,magnet,MKV

@@ -1,16 +1,20 @@
 Soulo is een browser voor iPhone en iPad waarmee je op meerdere platforms zoekt. Voer je zoekopdracht één keer in en wissel tussen zoekmachines, sociale media, video, winkelen, kennis en AI.
 
+Web in beeld-in-beeld
+Kies de hele video voor een livestream. Selecteer een gebied om ook ondertitels of de score te zien. Sleep om te selecteren en pas de hoeken aan. Op de achtergrond kan de pagina pauzeren.
+
 Kies Soulo als standaardbrowser in Instellingen om links uit andere apps te openen.
 
 Gewone tabbladen en privétabbladen staan in aparte groepen. Recent gebruikte tabbladen staan bovenaan. Veeg over de adresbalk onderaan om van tabblad te wisselen.
+
+iCloud
+Gewone tabbladen komen automatisch in de huidige lijst. Pagina’s laden zodra je ze selecteert.
 
 BT-downloads: importeer .torrent-bestanden of magnetlinks, kies bestanden, pauzeer en hervat. Op iOS 26 kunnen downloads op de achtergrond doorgaan als het systeem dat toestaat; eerdere versies bewaren de voortgang en pauzeren. Speel ondersteunde BT-media af tijdens het downloaden en open MKV-bestanden. Importeer ed2k/thunder-links. Downloads vereisen beschikbare bronnen; afspelen hangt af van codecs.
 
 Kies vijf optionele snelkoppelingen op het startscherm voor downloads, bestanden, bladwijzers, geschiedenis, achtergronden en andere pagina’s. De tabbladbalk van de bibliotheek wordt compacter tijdens het scrollen.
 
 Bewaar een videofragment als GIF van 1 tot 15 seconden of als Live Photo. Sla de audio van lokale video's op als MP3.
-
-Behoud je plek met meerdere tabbladen, spraakgestuurd zoeken, zoekgeschiedenis en platformgroepen. Wissel vanaf het beginscherm van platform en blijf vertalen nadat je een link volgt. Herken gangbare video-, audio- en afbeeldingsbestanden op webpagina’s, bewaar ondersteunde bestanden en volg downloads. Kies een desktop- of mobiele weergave, trek om te vernieuwen, deel pagina’s en open links uit andere apps.
 
 • Zoeken: voeg platforms toe, groepeer ze en bepaal de volgorde. Zoek geselecteerde tekst in een nieuw Soulo-tabblad.
 • Advertenties en privacy: filter advertenties, abonneer je op externe filterregels en markeer advertenties om ze te verbergen. Beheer filters en trackingbescherming per site. Privénavigatie bewaart geen geschiedenis.
@@ -22,7 +26,7 @@ Behoud je plek met meerdere tabbladen, spraakgestuurd zoeken, zoekgeschiedenis e
 • Scripts en extensies: importeer, bewerk en gebruik JavaScript-gebruikersscripts. Compatibele WebExtensions vereisen iOS 18.4 of nieuwer; de ondersteuning verschilt per extensie.
 • Webtools: vertaal pagina’s, tekst in afbeeldingen of een gebied dat je omcirkelt. Zoek op pagina, maak volledige schermafbeeldingen, gebruik OCR, kies desktop of mobiel, stel een useragent in en bekijk certificaten.
 • Bladwijzers: mappen en import/export van HTML-bladwijzers voor Chrome, Edge en andere browsers. Maak pagina-QR-codes met het sitepictogram om te delen, bewaren of kopiëren.
-• Personaliseren: achtergronden, werkbalk en snelle taken via het app-pictogram. Open functies met widgets, Opdrachten en URL-schema's. Synchroniseer instellingen desgewenst via iCloud. Aparte achtergronden voor licht en donker, met een schakelaar voor de afbeeldingslaag.
+• Personaliseren: achtergronden, werkbalk en snelle taken via het app-pictogram. Open functies met widgets, Opdrachten en URL-schema's. Kies zelf wat je via iCloud synchroniseert, zoals bladwijzers en instellingen. Aparte achtergronden voor licht en donker, met een schakelaar voor de afbeeldingslaag.
 
 Media, boeken en extensies zijn afhankelijk van formaten, websitebeperkingen en systeemversie. Controleer vóór het downloaden of de bron opslaan toestaat.
 

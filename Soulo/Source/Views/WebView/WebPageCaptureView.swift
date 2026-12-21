@@ -359,7 +359,7 @@ enum WebPageCaptureService {
         return drewPage && containsPagePixels(image) ? image : nil
     }
 
-    private static func snapshot(
+    static func snapshot(
         _ webView: WKWebView,
         configuration: WKSnapshotConfiguration,
         timeout: Duration? = nil

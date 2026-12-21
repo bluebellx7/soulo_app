@@ -448,9 +448,9 @@
 "media_player_system" = "시스템";
 "media_airplay_mirroring_hint" = "이 형식은 시스템 플레이어로 직접 전송할 수 없습니다. Control Center을 열고 Screen Mirroring을 선택한 다음 TV 또는 Mac을 선택하세요.";
 "userscript_check_updates" = "업데이트 확인";
-"extensions_auto_update" = "확장 프로그램 자동 업데이트";
+"extensions_auto_update" = "자동 업데이트";
 "userscript_update_no_url" = "업데이트 주소가 제공되지 않습니다. 최신 스크립트 파일을 가져와서 업데이트하세요.";
-"userscript_update_manual_hint" = "설치됨을 열면 방문당 최대 4개, 스크립트마다 24시간에 한 번 확인합니다. 비공개 탐색, 저전력 또는 고온에서는 일시 중지합니다. 업데이트 설치 전 검토가 필요합니다.";
+"userscript_update_manual_hint" = "확장 프로그램과 스크립트가 자동으로 업데이트됩니다. 스크립트에 새 권한을 부여하려면 승인이 필요합니다.";
 "userscript_update_latest" = "최신";
 "userscript_update_invalid" = "업데이트가 잘못되었거나, 다른 스크립트에 속하거나, 버전이 일관되지 않습니다.";
 "userscript_update_changed" = "이 스크립트는 확인 후 변경되었습니다. 업데이트를 다시 확인하세요.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "시작 및 탭";
 "browsing_interface" = "인터페이스";
 "browsing_web_display" = "웹페이지";
-"manual_backups_empty" = "수동 백업이 없습니다";
+"backup_source_manual" = "수동";
+"backup_source_initial" = "최초";
+"backup_list_empty" = "아직 백업이 없습니다";
 "browsing_display_settings_legacy" = "브라우징 화면 표시";
 "media_lock_orientation" = "화면 방향 잠금";
 "media_unlock_orientation" = "화면 방향 잠금 해제";

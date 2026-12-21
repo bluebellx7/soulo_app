@@ -275,6 +275,89 @@ final class CustomMarketInstallerTests: XCTestCase {
 
     private func copies(of url: String) -> [SearchPlatform] { PlatformDataStore.shared.platforms.filter { $0.searchURLTemplate == url } }
 
+    func testOnlyExistingMarketExtensionsUpdateWithoutASecondInstallReview() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Native extensions") }
+        let service = BrowserExtensionService(extensionRoot: tempDir.appendingPathComponent("extensions"))
+        installer.extensions = service
+        func work(_ version: Int) throws -> MarketWorkDetail {
+            let package = MarketPackage(minSouloVersion: "1.2.23", webExtension: .init(manifest: [
+                "name": .string("Market test"), "manifest_version": .integer(3), "version": .string("\(version).0"),
+                "description": .string("Market update fixture"), "permissions": .array([.string("tabs")])
+            ], files: [:]))
+            return MarketWorkDetail(id: workID, module: .webExtension, name: "Market test", summary: "", authorName: "QA",
+                version: version, minSouloVersion: "1.2.23", host: "", packageSha256: try package.canonicalSHA256(), package: package)
+        }
+        let first = try work(1)
+        let outcome = try await installer.installAsync(first, into: .region(.international))
+        XCTAssertEqual(outcome, .requiresExtensionReview)
+        let preview = try await installer.prepareExtensionPreview(for: first)
+        var access = preview.access
+        access.setPermission("tabs", allowed: false)
+        let record = try await service.installWebExtension(preview, access: access)
+        defer { service.deleteWebExtension(record.id) }
+        installer.recordExtensionInstalled(first, record: record)
+        service.setWebExtensionEnabled(record.id, enabled: false)
+        let update = try await installer.installAsync(work(2), into: .region(.international))
+        XCTAssertEqual(update, .updated)
+        XCTAssertEqual(service.webExtensions.map(\.id), [record.id])
+        XCTAssertEqual(service.webExtensions.first?.version, "2.0")
+        XCTAssertEqual(service.webExtensions.first?.isEnabled, false)
+        XCTAssertFalse(service.webExtensionAccess(record.id).allowsPermission("tabs"))
+        XCTAssertEqual(records[workID]?.version, 2)
+    }
+
+    func testMarketAutoUpdateReusesPublishedStatusAndNeverInstallsUnknownWorks() async throws {
+        guard BrowserResourcePolicy.shared.allowsSpeculation else { throw XCTSkip("Updates paused") }
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = BrowserExtensionService(extensionRoot: tempDir.appendingPathComponent("scripts"), updateDefaults: defaults)
+        installer.extensions = service
+        func package(_ version: Int) -> MarketPackage {
+            MarketPackage(minSouloVersion: "1.2.23", scriptSource: """
+            // ==UserScript==
+            // @name Market fixture
+            // @version \(version).0
+            // @match https://example.org/*
+            // @grant none
+            // ==/UserScript==
+            window.installed = \(version);
+            """)
+        }
+        let first = package(1), next = package(2)
+        let initial = MarketWorkDetail(id: workID, module: .script, name: "Fixture", summary: "", authorName: "QA",
+            version: 1, minSouloVersion: "1.2.23", host: "", packageSha256: try first.canonicalSHA256(), package: first)
+        _ = try await installer.installAsync(initial, into: .region(.international))
+        let id = try XCTUnwrap(records[workID]?.scriptID)
+        let status = try JSONSerialization.data(withJSONObject: ["items": [
+            ["workId": workID, "version": 1, "status": "approved", "revoked": false, "latestPublishedVersion": 2],
+            ["workId": "unknown", "version": 1, "status": "approved", "revoked": false, "latestPublishedVersion": 5]
+        ]])
+        let detail = try JSONSerialization.data(withJSONObject: ["id": workID, "version": 2, "name": "Fixture",
+            "authorName": "QA", "minSouloVersion": "1.2.23", "packageSha256": try next.canonicalSHA256(),
+            "package": try JSONSerialization.jsonObject(with: JSONEncoder().encode(next))])
+        let api = CustomMarketClient(baseURL: URL(string: "https://example.org/api")!, session: MarketStubProtocol.session())
+        MarketStubProtocol.reset()
+        MarketStubProtocol.handler = { (200, $0.url?.lastPathComponent == "status" ? status : detail) }
+        _ = try await installer.refreshInstalled(using: api)
+        defaults.set(false, forKey: WebExtensionStoreInstallService.automaticUpdatesKey)
+        await installer.updateInstalledAddOns(using: api, defaults: defaults)
+        XCTAssertEqual(MarketStubProtocol.requests.count, 1)
+        defaults.set(true, forKey: WebExtensionStoreInstallService.automaticUpdatesKey)
+        let now = Date()
+        MarketStubProtocol.handler = { _ in (503, Data()) }
+        await installer.updateInstalledAddOns(using: api, defaults: defaults, now: now)
+        XCTAssertEqual(service.userScript(id: id)?.version, "1.0")
+        MarketStubProtocol.handler = { _ in (200, detail) }
+        await installer.updateInstalledAddOns(using: api, defaults: defaults, now: now.addingTimeInterval(10))
+        XCTAssertEqual(MarketStubProtocol.requests.count, 2)
+        await installer.updateInstalledAddOns(using: api, defaults: defaults, now: now.addingTimeInterval(3_600))
+        await installer.updateInstalledAddOns(using: api, defaults: defaults, now: now.addingTimeInterval(7_200))
+        XCTAssertEqual(service.userScript(id: id)?.version, "2.0")
+        XCTAssertEqual(records[workID]?.version, 2)
+        XCTAssertEqual(MarketStubProtocol.requests.count, 3)
+    }
+
     func testInstallPlatformAndVerifyIntegrityMismatchIsBlocked() throws {
         let uniqueURL = "https://example.org/search-\(UUID().uuidString.prefix(8))?q=%@"
         let tampered = platformWork(url: uniqueURL, sha: String(repeating: "0", count: 64))

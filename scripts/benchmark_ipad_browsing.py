@@ -19,7 +19,7 @@ def main():
     parser.add_argument('--device', required=True, help='Physical iPad hardware UDID')
     parser.add_argument('--team', required=True, help='Development team for the test driver')
     parser.add_argument('--output', type=Path, required=True, help='New local artifact directory')
-    parser.add_argument('--workload', choices=['fixture', 'live', 'interaction', 'history', 'recorder'], default='fixture')
+    parser.add_argument('--workload', choices=['fixture', 'pageload', 'live', 'interaction', 'history', 'recorder'], default='fixture')
     parser.add_argument('--browser', choices=['both', 'safari', 'webkit', 'soulo', 'all'], default='both', help='webkit/all add a minimal WKWebView control for the fixed fixture')
     parser.add_argument('--scrolls', type=int, choices=range(0,11), default=4)
     parser.add_argument('--trials', type=int, choices=range(1,11), default=3)
@@ -98,7 +98,7 @@ import WebKit
             target.setdefault(key, {}).update(environment)
     configured_run = products / 'IPadBenchmark.xctestrun'
     configured_run.write_bytes(plistlib.dumps(config))
-    method = {'fixture':'testFixtureComparison', 'live':'testLiveSaltComparison', 'interaction':'testLongPressSelectionAndHistory', 'recorder':'testFixtureDiagnosticsAreNotCached', 'history':'testScrolledHistoryPreservesPosition'}[args.workload]
+    method = {'fixture':'testFixtureComparison', 'pageload':'testPageLoadComparison', 'live':'testLiveSaltComparison', 'interaction':'testLongPressSelectionAndHistory', 'recorder':'testFixtureDiagnosticsAreNotCached', 'history':'testScrolledHistoryPreservesPosition'}[args.workload]
     command = ['xcodebuild', '-xctestrun', str(configured_run), '-destination', destination, '-parallel-testing-enabled', 'NO', '-only-testing:BrowserBenchTests/IPadBrowserBenchmarkUITests/' + method, '-resultBundlePath', str(state / 'Results.xcresult'), 'test-without-building']
     test_log = state / 'test.log'
     trace = None

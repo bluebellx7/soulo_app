@@ -131,6 +131,12 @@ struct HomeView: View {
         searchVM.isSearching && !showsHomeInNewTab
     }
 
+    @State private var pipSource: ObjectIdentifier?
+    private var keepsPiPPage: Bool {
+        guard let pipSource, !showsHomeInNewTab, let model = tabManager.activeWebViewModel else { return false }
+        return pipSource == ObjectIdentifier(model)
+    }
+
     private var keyboardCommandsEnabled: Bool {
         scenePhase == .active && !showSettings && !showCustomHomeSearch && libraryDestination == nil && !showExtensionCenter
             && !showScanner && !showPlatformManagement && !showVoiceInput && !showAppShareSheet && wallpaperPreview == nil
@@ -142,7 +148,9 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            homeSurface
+            // Keep the navigation stack independent of the full type of the
+            // home overlays and destinations during SwiftUI's first layout.
+            AnyView(homeSurface)
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbarBackground(.hidden, for: .navigationBar)
                 .mediaPlayerNavigation()
@@ -298,15 +306,22 @@ struct HomeView: View {
             }
 
             Group {
-                if showsBrowsingPage {
+                // The current page owns both the WebKit stream and AVKit's
+                // source view. Going Home must not unmount either during PiP.
+                if showsBrowsingPage || keepsPiPPage {
                     SearchResultsView(
                         speechService: speechService,
                         onOpenSettings: { showSettings = true },
                         onCustomLandingAction: performHomeToolbarAction
                     )
+                    .opacity(showsBrowsingPage ? 1 : 0)
+                    .allowsHitTesting(showsBrowsingPage)
+                    .disabled(!showsBrowsingPage)
+                    .accessibilityHidden(!showsBrowsingPage)
                     .transition(reduceMotion ? .identity :
                         .opacity.combined(with: .offset(x: 18)))
-                } else {
+                }
+                if !showsBrowsingPage {
                     Group {
                         if let html = customLanding?.html, html.landingPreset != nil {
                             VStack(spacing: 0) {
@@ -356,6 +371,7 @@ struct HomeView: View {
             }
             .animation(reduceMotion || showsTabOverview ? nil : .easeOut(duration: 0.2), value: showsBrowsingPage)
         }
+        .onPreferenceChange(WebPiPSourceKey.self) { pipSource = $0 }
         .background {
             // Match the system launch screen until the wallpaper is available.
             Color("LaunchScreenColor").ignoresSafeArea()
@@ -363,7 +379,7 @@ struct HomeView: View {
     }
 
     private var homeSurfaceDestinations: some View {
-        homeSurfaceBase
+        AnyView(homeSurfaceBase)
         .sheet(item: $platformPrompt) { request in
             PlatformSearchPrompt(request: request, onSubmit: runPlatformSearch)
         }
@@ -436,7 +452,7 @@ struct HomeView: View {
     }
 
     private var homeSurfacePresentation: some View {
-        homeSurfaceDestinations
+        AnyView(homeSurfaceDestinations)
         .sheet(isPresented: $showScanner, onDismiss: {
             guard let value = pendingScan else { return }
             pendingScan = nil
@@ -481,6 +497,8 @@ struct HomeView: View {
                 deleteRecentSearches(matching: nil)
             }
             Button(languageManager.localizedString("cancel"), role: .cancel) {}
+        } message: {
+            if CloudDeletionNotice.enabled(.searches) { Text(CloudDeletionNotice.warning) }
         }
         .alert(languageManager.localizedString("save_failed"), isPresented: $searchDeletionFailed) {
             Button(languageManager.localizedString("done"), role: .cancel) {}
@@ -508,7 +526,7 @@ struct HomeView: View {
     }
 
     private var homeSurfaceWithKeyboard: some View {
-        homeSurfacePresentation
+        AnyView(homeSurfacePresentation)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             homeKeyboard = .visible
         }
@@ -550,6 +568,10 @@ struct HomeView: View {
         .onDisappear {
             reviewTask?.cancel()
             wallpaperLoadTask?.cancel()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .souloCloudSearchesChanged, object: modelContext)) { _ in
+            guard !UserDefaults.standard.bool(forKey: "is_incognito") else { return }
+            searchVM.loadRecentSearches(context: modelContext)
         }
         .onCompatibleChange(of: showsHomeInNewTab) { _, usesHome in
             if usesHome { searchVM.clearSearch(keepBrowsing: true) }
@@ -737,10 +759,14 @@ struct HomeView: View {
 
     private func playLastVideo() {
         if searchVM.isIncognito { replayBlocked = true; return }
-        if let entry = WebVideoHistory.shared.latestForReplay(isPrivate: searchVM.isIncognito) {
-            replayEntry = entry
-        } else {
-            libraryDestination = .playbackHistory
+        Task { @MainActor in
+            let history = await WebVideoHistory.loadShared()
+            guard !searchVM.isIncognito, replayEntry == nil, libraryDestination == nil else { return }
+            if let entry = history.latestForReplay(isPrivate: false) {
+                replayEntry = entry
+            } else {
+                libraryDestination = .playbackHistory
+            }
         }
     }
 
@@ -786,7 +812,7 @@ struct HomeView: View {
             GeometryReader { viewport in
                 let width = max(0, viewport.size.width - 2 * HomeLandingSpacing.toolbarSideInset)
                 let toolbar = HomeToolbarMetrics(width: homeToolbar.layout.placement == .bottom ? min(526, width) : width,
-                    count: homeToolbarIndices.count, style: homeToolbar.layout.style)
+                    count: homeToolbar.actions.count(where: { $0 != .none }), style: homeToolbar.layout.style)
                 homeContent(toolbar: toolbar, bottomSafeArea: viewport.safeAreaInsets.bottom)
                     .overlayPreferenceValue(HomeToolbarContentBounds.self) { bounds in
                         ZStack {
@@ -1306,8 +1332,6 @@ struct HomeView: View {
 
     // MARK: - Top Bar
 
-    private var homeToolbarIndices: [Int] { homeToolbar.actions.indices.filter { homeToolbar.actions[$0] != .none } }
-
     private func reservesHomeToolbar(_ placement: HomeToolbarLayout.Placement) -> Bool {
         homeToolbar.isVisible && !homeKeyboard.occupiesLayout && homeToolbar.layout.placement == placement
     }
@@ -1316,13 +1340,13 @@ struct HomeView: View {
         WallpaperForegroundRegion(contrast: wallpaperManager.contrast(in: wallpaperFrame),
             fallbackDarkInk: wallpaperManager.source == .solid && usesLightWallpaperContent) { darkInk in
             let appearance = HomeToolbarAppearance(lightWallpaper: darkInk, source: wallpaperManager.source)
-            HomeToolbarStrip(indices: homeToolbarIndices, metrics: metrics, style: homeToolbar.layout.style,
-                appearance: appearance) { homeToolbarButton($0, appearance: appearance) }
+            let actions = homeToolbar.actions
+            HomeToolbarStrip(indices: actions.indices.filter { actions[$0] != .none }, metrics: metrics, style: homeToolbar.layout.style,
+                appearance: appearance) { homeToolbarButton($0, action: actions[$0], appearance: appearance) }
         }
     }
 
-    private func homeToolbarButton(_ index: Int, appearance: HomeToolbarAppearance) -> some View {
-        let action = homeToolbar.actions[index]
+    private func homeToolbarButton(_ index: Int, action: HomeToolbarAction, appearance: HomeToolbarAppearance) -> some View {
         let face = HomeToolbarButtonFace(action: action, appearance: appearance,
             isActive: action == .privateBrowsing && searchVM.isIncognito,
             isLoading: action == .refreshWallpaper && isRefreshingWallpaper,

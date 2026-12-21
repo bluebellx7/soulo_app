@@ -52,6 +52,27 @@ struct SouloDiagnostic: Codable, Sendable {
         static let persistentBackground = "extension.7105"
         static let userScriptPortDenied = "extension.7106"
         static let persistentNativePort = "extension.7107"
+        static let missingFunction = "extension.7108"
+        static let missingObject = "extension.7109"
+        static let invalidAPICall = "extension.7110"
+        static let storeUnavailable = "extension.7111"
+
+        // One broad "invalid call" group used to hide unrelated failures
+        // raised together by the same extension. Never forward a method name.
+        static func invalidCall(_ call: Substring) -> String {
+            guard let dot = call.firstIndex(of: ".") else { return invalidAPICall }
+            switch call[..<dot] {
+            case "runtime", "port": return "extension.7112"
+            case "tabs", "windows": return "extension.7113"
+            case "declarativeNetRequest": return "extension.7114"
+            case "scripting", "userScripts": return "extension.7115"
+            case "action", "browserAction", "pageAction", "menus", "contextMenus": return "extension.7116"
+            case "storage": return "extension.7117"
+            case "webRequest", "webNavigation": return "extension.7118"
+            case "permissions": return "extension.7120"
+            default: return invalidAPICall
+            }
+        }
     }
 
     // Error 7 has a different meaning in the manifest and context domains.
@@ -74,6 +95,21 @@ struct SouloDiagnostic: Codable, Sendable {
         }
         if message.hasPrefix("Error: Invalid call to runtime.connectNative(). Soulo on iOS does not support persistent native messaging.") {
             return ExtensionIssue.persistentNativePort
+        }
+        // Report a fixed category only. JS expressions and API arguments
+        // can contain page URLs or account data.
+        let invalidCall = "Error: Invalid call to "
+        if message.hasPrefix(invalidCall) {
+            return ExtensionIssue.invalidCall(message.dropFirst(invalidCall.count).prefix(64))
+        }
+        if message.hasPrefix("TypeError: ") {
+            let prefix = message.prefix(256)
+            if prefix.contains(" is not a function") { return ExtensionIssue.missingFunction }
+            if prefix.contains(" is not an object") {
+                if prefix.contains(" is not an object (evaluating 'chrome.") ||
+                    prefix.contains(" is not an object (evaluating 'browser.") { return "extension.7119" }
+                return ExtensionIssue.missingObject
+            }
         }
         let code = scriptCode(message)
         if code != "ScriptError" || message.hasPrefix("Error: ") { return code }
@@ -105,6 +141,9 @@ struct SouloDiagnostic: Codable, Sendable {
             }
         }
         if underlying is WebExtensionBackgroundStartupError { return ("background", ExtensionIssue.startupTimeout) }
+        if let store = underlying as? WebExtensionStoreInstallError, case .unavailable = store {
+            return (phase, ExtensionIssue.storeUnavailable)
+        }
         if let failure = underlying as? BrowserExtensionError, case .incompatiblePersistentBackground = failure {
             return ("manifest", ExtensionIssue.persistentBackground)
         }

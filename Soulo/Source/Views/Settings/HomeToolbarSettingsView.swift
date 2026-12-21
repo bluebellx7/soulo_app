@@ -106,7 +106,7 @@ struct HomeToolbarEditor: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: Binding(get: { choiceSlot != nil }, set: { if !$0 { choiceSlot = nil } })) {
-            if let slot = choiceSlot {
+            if let slot = choiceSlot, draft.indices.contains(slot) {
                 actionPicker(for: slot)
             }
         }
@@ -377,8 +377,11 @@ struct HomeToolbarEditor: View {
 
     private func toolbarStrip(_ slots: [Int], metrics: HomeToolbarMetrics, editable: Bool,
                               appearance: HomeToolbarAppearance) -> some View {
-        HomeToolbarStrip(indices: slots, metrics: metrics, style: layout.style, appearance: appearance) { slot in
-            let action = draft[slot]
+        let actions = draft
+        let slots = slots.filter { actions.indices.contains($0) }
+        let visible = slots.filter { actions[$0] != .none }
+        return HomeToolbarStrip(indices: slots, metrics: metrics, style: layout.style, appearance: appearance) { slot in
+            let action = actions[slot]
             Button {
                 section = .buttons
                 search = ""
@@ -410,7 +413,6 @@ struct HomeToolbarEditor: View {
                     .updating($reorderDrag) { value, drag, _ in drag = ReorderDrag(slot: slot, offset: value.translation) }
                     .onEnded { value in
                         guard let source = slots.firstIndex(of: slot) else { return }
-                        let visible = slots.filter { draft[$0] != .none }
                         let target = metrics.target(from: source, translation: value.translation, count: visible.count,
                             rightToLeft: direction == .rightToLeft)
                         if visible.indices.contains(target) { reorder(slot, to: visible[target]) }
@@ -419,7 +421,6 @@ struct HomeToolbarEditor: View {
             )
             .accessibilityActions {
                 if section == .buttons, action != .none {
-                    let visible = slots.filter { draft[$0] != .none }
                     if let index = visible.firstIndex(of: slot) {
                         if index > 0 { Button(ToolText.text("quick_actions_up")) { reorder(slot, to: visible[index - 1]) } }
                         if index + 1 < visible.count { Button(ToolText.text("quick_actions_down")) { reorder(slot, to: visible[index + 1]) } }
@@ -430,7 +431,7 @@ struct HomeToolbarEditor: View {
     }
 
     private func reorder(_ source: Int, to destination: Int) {
-        guard source != destination else { return }
+        guard source != destination, draft.indices.contains(source), draft.indices.contains(destination) else { return }
         let action = draft.remove(at: source)
         draft.insert(action, at: destination)
         HapticsManager.selection()
@@ -885,6 +886,15 @@ struct HomeToolbarMetrics {
     }
 
     var rows: Int { (count + columns - 1) / columns }
+
+    // A preference overlay can retain the previous layout for a frame while
+    // editing/restoring the toolbar. Partition only the current snapshot.
+    func slotRows(_ slots: [Int]) -> [ArraySlice<Int>] {
+        stride(from: 0, to: slots.count, by: columns).map { start in
+            slots[start...].prefix(columns)
+        }
+    }
+
     var size: CGSize {
         CGSize(width: CGFloat(columns) * buttonWidth + CGFloat(columns - 1) * spacing + 2 * horizontalInset,
                height: CGFloat(rows) * Self.rowHeight + CGFloat(max(0, rows - 1)) * Self.rowSpacing + 2 * verticalInset)
@@ -921,11 +931,9 @@ struct HomeToolbarStrip<Cell: View>: View {
 
     var body: some View {
         VStack(spacing: HomeToolbarMetrics.rowSpacing) {
-            ForEach(0..<metrics.rows, id: \.self) { row in
-                let start = row * metrics.columns
-                let end = min(indices.count, start + metrics.columns)
+            ForEach(metrics.slotRows(indices), id: \.startIndex) { row in
                 HStack(spacing: metrics.spacing) {
-                    ForEach(indices[start..<end], id: \.self) { index in
+                    ForEach(row, id: \.self) { index in
                         cell(index)
                             .frame(width: metrics.buttonWidth, height: HomeToolbarMetrics.rowHeight)
                     }

@@ -1,4 +1,9 @@
-• Activa el mode d’àudio per continuar escoltant un vídeo en segon pla.
-• Extreu l’àudio dels vídeos locals en format MP3.
-• Arrossega el control de reproducció per veure miniatures dels vídeos compatibles.
-• Hem millorat el canvi de pestanya, la recuperació de la posició en tornar a una pàgina i la compatibilitat amb les extensions.
+Web en imatge sobre imatge
+Tria el vídeo sencer per seguir un directe. Selecciona una àrea per veure també els subtítols o el marcador. Arrossega per seleccionar i ajusta les cantonades. El web es pot aturar en segon pla.
+
+iCloud
+• Pots sincronitzar per separat les cerques, els tres darrers dies de navegació, el progrés dels vídeos del web i els fons de pantalla propis. Continua mirant un vídeo en un altre dispositiu allà on ho havies deixat.
+• Les extensions i els scripts que falten s’instal·len automàticament amb els ajustos i permisos. En cas de conflicte, es conserva la còpia local. Les pestanyes normals s’afegeixen automàticament a la llista actual. Les pàgines es carreguen en seleccionar-les.
+• Afegeix marcadors manualment, arrossega’ls per reordenar-los o ordena’ls per nom o data. Pots eliminar diverses carpetes i marcadors alhora.
+
+L’app s’obre més de pressa i sincronitza més ràpidament els historials llargs. S’ha corregit un tancament inesperat en editar la barra d’eines de la pàgina d’inici.

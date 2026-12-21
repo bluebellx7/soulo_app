@@ -1,1 +1,1 @@
-privát,lapok,videóletöltés,reklámblokkoló,felhasználói szkript,bővítmények,torrent,magnet,MKV,GIF
+privát,lapok,videóletöltés,reklámblokkoló,felhasználói szkript,bővítmények,iCloud,torrent,magnet,MKV

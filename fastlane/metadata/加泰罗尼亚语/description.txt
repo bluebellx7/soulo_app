@@ -1,16 +1,20 @@
 Soulo és un navegador de cerca multiplataforma per a iPhone i iPad. Escriu una vegada i canvia entre cercadors, xarxes socials, vídeos, compres, coneixement i IA sense repetir la consulta.
 
+Web en imatge sobre imatge
+Tria el vídeo sencer per seguir un directe. Selecciona una àrea per veure també els subtítols o el marcador. Arrossega per seleccionar i ajusta les cantonades. El web es pot aturar en segon pla.
+
 Tria Soulo com a navegador per defecte a Configuració per obrir enllaços d’altres apps.
 
 Les pestanyes normals i privades s’agrupen per separat. Les més recents apareixen primer. Canvia de pestanya lliscant el dit per la barra d’adreces inferior.
+
+iCloud
+Les pestanyes normals s’afegeixen automàticament a la llista actual. Les pàgines es carreguen en seleccionar-les.
 
 Descàrregues BT: importa fitxers .torrent o enllaços magnet, tria fitxers, posa en pausa i reprèn. A iOS 26 poden continuar en segon pla si el sistema ho permet; les versions anteriors desen el progrés i les pausen. Reprodueix contingut BT compatible mentre es baixa i obre fitxers MKV. Importa enllaços ed2k/thunder. Les baixades necessiten fonts disponibles; la reproducció depèn dels còdecs.
 
 Configura cinc dreceres opcionals a l’inici per obrir descàrregues, fitxers, adreces d’interès, historial, fons i altres pàgines. La barra de pestanyes de la biblioteca es compacta en desplaçar-te.
 
 Desa un fragment de vídeo com a GIF d’1 a 15 segons o com a Live Photo. Llisca cap avall per tancar la previsualització d’un GIF o d’una Live Photo. Extreu l’àudio dels vídeos locals en format MP3.
-
-Navega amb diverses pestanyes, cerca per veu, historial i grups de plataformes. Canvia de plataforma des de l’inici i continua traduint després d’obrir un enllaç. Detecta vídeos, àudio i imatges habituals de les pàgines, desa els fitxers compatibles i consulta les baixades. També tens vista d’ordinador o mòbil, actualització arrossegant, opcions per compartir i enllaços d’altres apps.
 
 • Cerca: afegeix plataformes, agrupa-les i ordena-les. Selecciona text per cercar-lo en una pestanya nova del Soulo.
 • Publicitat i privacitat: filtra anuncis, subscriu-te a regles de tercers i marca anuncis per amagar-los. Gestiona filtres i protecció contra el seguiment per lloc web. La navegació privada no desa l’historial.
@@ -22,7 +26,7 @@ Navega amb diverses pestanyes, cerca per veu, historial i grups de plataformes. 
 • Scripts i extensions: importa, edita i executa scripts JavaScript. Les WebExtensions compatibles requereixen iOS 18.4 o posterior; el suport varia segons l’extensió.
 • Eines web: tradueix pàgines, text en imatges o una àrea que encerclis. Cerca a la pàgina, captures completes, OCR, modes escriptori/mòbil, agent d’usuari propi i certificats web.
 • Marcadors: carpetes i importació/exportació de marcadors HTML de Chrome, Edge i altres navegadors. Crea codis QR de pàgines amb la icona del lloc per compartir, desar o copiar.
-• Personalització: fons, barra d’eines i accions ràpides de la icona de l’app. Accés amb ginys, Dreceres i esquemes URL. Sincronització opcional de la configuració amb iCloud. Fons separats per als modes clar i fosc i un interruptor per a la capa de la imatge.
+• Personalització: fons, barra d’eines i accions ràpides de la icona de l’app. Accés amb ginys, Dreceres i esquemes URL. Tria què vols sincronitzar amb l’iCloud entre la configuració, els marcadors, els historials i els fons de pantalla. Fons separats per als modes clar i fosc i un interruptor per a la capa de la imatge.
 
 Els continguts, llibres i extensions depenen dels formats, les restriccions dels llocs i la versió del sistema. Abans de baixar, confirma que la font permet desar el contingut.
 

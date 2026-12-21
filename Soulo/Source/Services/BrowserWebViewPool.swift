@@ -114,6 +114,16 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
         self.isIncognito = isIncognito
     }
 
+    /// A first submission can arrive while warmup is waiting for the keyboard.
+    /// Start WebKit while SwiftUI constructs the browser, without navigating.
+    func prepareForSubmittedNavigation(isIncognito: Bool) {
+        guard self.isIncognito == isIncognito, lastAcquiredWebView == nil,
+              let pending = warmupTask else { return }
+        pending.cancel()
+        warmupTask = nil
+        prepareSpare()
+    }
+
     private func scheduleWarmup(after delay: Duration) {
         guard isActive, allowsWarmupInMode(isIncognito), resources.allowsSpeculation, !isSuppressedForMemoryPressure,
               preparedWebView == nil, warmupTask == nil else { return }
@@ -129,17 +139,21 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
             } catch { return }
             guard let self else { return }
             self.warmupTask = nil
-            guard self.isActive, self.allowsWarmupInMode(self.isIncognito), self.resources.allowsSpeculation, !self.isSuppressedForMemoryPressure,
-                  self.preparedWebView == nil else { return }
-            BrowserStartupTrace.mark("warmup_start")
-            let webView = AccessibleWebView(frame: .zero, configuration: Self.configuration(isIncognito: self.isIncognito, for: nil))
-            BrowserStartupTrace.mark("warmup_constructed")
-            self.preparedWebView = webView
-            webView.navigationDelegate = self
-            // Start WebKit without a navigation: no network request, synthetic
-            // back item, page-ready callback, or tab-specific scripts/bridges.
-            self.startWebKit(webView)
+            self.prepareSpare()
         }
+    }
+
+    private func prepareSpare() {
+        guard isActive, allowsWarmupInMode(isIncognito), resources.allowsSpeculation,
+              !isSuppressedForMemoryPressure, preparedWebView == nil else { return }
+        BrowserStartupTrace.mark("warmup_start")
+        let webView = AccessibleWebView(frame: .zero, configuration: Self.configuration(isIncognito: isIncognito, for: nil))
+        BrowserStartupTrace.mark("warmup_constructed")
+        preparedWebView = webView
+        webView.navigationDelegate = self
+        // Start WebKit without a navigation: no network request, synthetic
+        // back item, page-ready callback, or tab-specific scripts/bridges.
+        startWebKit(webView)
     }
 
     private func startWebKit(_ webView: AccessibleWebView) {

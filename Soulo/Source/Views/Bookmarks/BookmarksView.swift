@@ -19,7 +19,57 @@ struct BookmarksView: View {
     }
 }
 
+private extension BookmarkSort {
+    var label: String {
+        switch self {
+        case .manual: AppLocalization.string("bookmark_manual_sort")
+        case .nameAscending: FeatureText.text("Name A–Z")
+        case .nameDescending: FeatureText.text("Name Z–A")
+        case .newest: FeatureText.text("Newest first")
+        case .oldest: FeatureText.text("Oldest first")
+        }
+    }
+}
+
 struct BookmarksContentView: View {
+    @ObservedObject var searchVM: SearchViewModel
+    var openTarget: BookmarkOpenTarget = .currentTab
+    var onClose: (() -> Void)? = nil
+    var embeddedInLibrary = false
+    @AppStorage("bookmark_sort_mode") private var sorting = BookmarkSort.manual
+    @State private var path: [UUID] = []
+    @State private var search = ""
+    @State private var showOnlyFavorites = false
+    @State private var editingOrder = false
+
+    var body: some View {
+        BookmarkBrowser(searchVM: searchVM, openTarget: openTarget, onClose: onClose, embedded: embeddedInLibrary,
+                        sorting: $sorting, path: $path, search: $search, favorites: $showOnlyFavorites, editingOrder: $editingOrder)
+            .id(sorting)
+    }
+}
+
+private struct BookmarkBrowser: View {
+    // Rebuild the two batched fetch requests together. Navigation, search and
+    // the quick-links filter belong to the parent and survive an order change.
+    init(searchVM: SearchViewModel, openTarget: BookmarkOpenTarget, onClose: (() -> Void)?, embedded: Bool,
+         sorting: Binding<BookmarkSort>, path: Binding<[UUID]>, search: Binding<String>, favorites: Binding<Bool>,
+         editingOrder: Binding<Bool>) {
+        self.searchVM = searchVM
+        self.openTarget = openTarget
+        self.onClose = onClose
+        embeddedInLibrary = embedded
+        _sorting = sorting
+        _path = path
+        _search = search
+        _showOnlyFavorites = favorites
+        _editingOrder = editingOrder
+        let request = BookmarkService.displayRequest()
+        request.sortDescriptors = sorting.wrappedValue.descriptors(folders: false)
+        _bookmarks = FetchRequest(fetchRequest: request)
+        _folders = FetchRequest(sortDescriptors: sorting.wrappedValue.descriptors(folders: true))
+    }
+
     private struct FolderRemoval {
         let objectID: NSManagedObjectID
         let hasContents: Bool
@@ -46,13 +96,13 @@ struct BookmarksContentView: View {
     @Environment(\.libraryPageIsActive) private var libraryPageIsActive
     @Environment(\.managedObjectContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @FetchRequest(fetchRequest: BookmarkService.displayRequest()) private var bookmarks: FetchedResults<BookmarkRecord>
-    @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "dateAdded", ascending: true)]) private var folders: FetchedResults<BookmarkFolderRecord>
+    @FetchRequest private var bookmarks: FetchedResults<BookmarkRecord>
+    @FetchRequest private var folders: FetchedResults<BookmarkFolderRecord>
     @ObservedObject var searchVM: SearchViewModel
     var openTarget: BookmarkOpenTarget = .currentTab
     var onClose: (() -> Void)? = nil
     var embeddedInLibrary = false
-    @State private var path: [UUID] = []
+    @Binding var path: [UUID]
     @State private var importing = false
     @State private var exporting = false
     @State private var busy = false
@@ -64,15 +114,21 @@ struct BookmarksContentView: View {
     @State private var folderPrompt = false
     @State private var removingFolder: FolderRemoval?
     @State private var moving: BookmarkMoveTarget?
-    @State private var search = ""
-    @State private var showOnlyFavorites = false
+    @Binding var search: String
+    @Binding var showOnlyFavorites: Bool
     @State private var editingBookmark: BookmarkRecord?
+    @Binding var sorting: BookmarkSort
+    @Binding var editingOrder: Bool
+    @State private var addingBookmark = false
+    @State private var selectedFolderIDs = Set<UUID>()
     @State private var selecting = false
     @State private var selectedIDs = Set<UUID>()
     @State private var confirmDeletion = false
     @State private var entryLimit = LibraryListPagination.initialLimit
     @EnvironmentObject private var tabManager: TabManager
 
+    private var selectedCount: Int { selectedIDs.count + selectedFolderIDs.count }
+    private var canMove: Bool { !selecting && sorting == .manual && search.isEmpty }
     private var parentID: UUID? { path.last }
     private var visibleFolders: [FolderRow] {
         guard !showOnlyFavorites else { return [] }
@@ -133,7 +189,11 @@ struct BookmarksContentView: View {
             }
             Button(ToolText.text("cancel"), role: .cancel) { removingFolder = nil }
         } message: { removal in
-            if removal.hasContents { Text(ToolText.text("favorites_remove_note")) }
+            Text(CloudDeletionNotice.message(removal.hasContents ? ToolText.text("favorites_remove_note") : "",
+                                             show: CloudDeletionNotice.bookmarks))
+        }
+        .sheet(isPresented: $addingBookmark) {
+            BookmarkEditor(folderID: parentID, favorite: showOnlyFavorites) { search = "" }
         }
         .sheet(item: $editingBookmark) { item in
             BookmarkEditor(bookmark: item)
@@ -157,14 +217,39 @@ struct BookmarksContentView: View {
             }
         }
         .onCompatibleChange(of: folders.map(\.id)) { _, ids in
+            selectedFolderIDs.formIntersection(ids)
             while let last = path.last, !ids.contains(last) { path.removeLast() }
         }
-        .onCompatibleChange(of: path) { _, _ in entryLimit = LibraryListPagination.initialLimit }
-        .onCompatibleChange(of: search) { _, _ in entryLimit = LibraryListPagination.initialLimit }
-        .onCompatibleChange(of: showOnlyFavorites) { _, _ in entryLimit = LibraryListPagination.initialLimit }
+        .onCompatibleChange(of: path) { _, _ in resetFilter() }
+        .onCompatibleChange(of: search) { _, _ in resetFilter() }
+        .onCompatibleChange(of: showOnlyFavorites) { _, _ in resetFilter() }
     }
 
-    private var bookmarksList: some View {
+    private func clearSelection() {
+        selectedIDs.removeAll()
+        selectedFolderIDs.removeAll()
+    }
+
+    private func resetFilter() {
+        clearSelection()
+        editingOrder = false
+        entryLimit = LibraryListPagination.initialLimit
+    }
+
+    // iPad drag sessions near the handle can autoscroll an enclosing
+    // horizontal pager, even if its pan gesture has been disabled.
+    private var usesSeparateOrderView: Bool { embeddedInLibrary && UIDevice.current.userInterfaceIdiom == .pad }
+    private var separateOrderView: Binding<Bool> {
+        Binding(get: { usesSeparateOrderView && editingOrder && sorting == .manual },
+                set: { if !$0 { editingOrder = false } })
+    }
+
+    private var orderDoneButton: some View {
+        Button(ToolText.text("done")) { editingOrder = false }
+            .accessibilityIdentifier("favorites.order.done")
+    }
+
+    private func bookmarksList(orderOnly: Bool = false) -> some View {
         let limit = entryLimit
         let shownFolders = visibleFolders
         let page = BookmarkService.displayPage(in: bookmarks, limit: limit, matching: matchesCurrentFilter)
@@ -172,38 +257,40 @@ struct BookmarksContentView: View {
         let prefetchIDs = LibraryListPagination.prefetchIDs(shownBookmarks, hasMore: page.hasMore, id: \.id)
         let counts = folderItemCounts(for: shownFolders)
         return List {
-            Section {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(LanguageManager.shared.localizedString("search"), text: $search)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never)
-                        .accessibilityIdentifier("favorites.search")
-                    if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
-                    Button {
-                        showOnlyFavorites.toggle()
-                        HapticsManager.selection()
-                    } label: {
-                        Image(systemName: showOnlyFavorites ? "heart.fill" : "heart")
-                            .foregroundStyle(showOnlyFavorites ? Color.themePrimary : Color.secondary)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(LanguageManager.shared.localizedString("ntp_quick_links"))
-                    .accessibilityIdentifier("favorites.heart-filter")
-                    .accessibilityAddTraits(showOnlyFavorites ? .isSelected : [])
-                }
-                .frame(minHeight: AppControlMetrics.minimumHitSize)
-                .preservesKeyboardFocusOnTap()
-                .listRowInsets(LibraryPageLayout.searchRowInsets)
-            }
-            if !showOnlyFavorites, let id = parentID, let folder = folders.first(where: { $0.id == id }) {
+            if !orderOnly {
                 Section {
-                    Button(action: goToParent) {
-                        Label(folder.title, systemImage: "chevron.left")
-                            .font(.subheadline.weight(.semibold)).lineLimit(1)
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField(LanguageManager.shared.localizedString("search"), text: $search)
+                            .autocorrectionDisabled().textInputAutocapitalization(.never)
+                            .accessibilityIdentifier("favorites.search")
+                        if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
+                        Button {
+                            showOnlyFavorites.toggle()
+                            HapticsManager.selection()
+                        } label: {
+                            Image(systemName: showOnlyFavorites ? "heart.fill" : "heart")
+                                .foregroundStyle(showOnlyFavorites ? Color.themePrimary : Color.secondary)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(LanguageManager.shared.localizedString("ntp_quick_links"))
+                        .accessibilityIdentifier("favorites.heart-filter")
+                        .accessibilityAddTraits(showOnlyFavorites ? .isSelected : [])
                     }
-                    .accessibilityLabel(ToolText.text("favorites_parent") + " · " + folder.title)
-                    .accessibilityIdentifier("favorites.parent")
+                    .frame(minHeight: AppControlMetrics.minimumHitSize)
+                    .preservesKeyboardFocusOnTap()
+                    .listRowInsets(LibraryPageLayout.searchRowInsets)
+                }
+                if !showOnlyFavorites, let id = parentID, let folder = folders.first(where: { $0.id == id }) {
+                    Section {
+                        Button(action: goToParent) {
+                            Label(folder.title, systemImage: "chevron.left")
+                                .font(.subheadline.weight(.semibold)).lineLimit(1)
+                        }
+                        .accessibilityLabel(ToolText.text("favorites_parent") + " · " + folder.title)
+                        .accessibilityIdentifier("favorites.parent")
+                    }
                 }
             }
             if shownFolders.isEmpty && shownBookmarks.isEmpty {
@@ -230,9 +317,20 @@ struct BookmarksContentView: View {
                 }
             } else {
                 Section {
-                    ForEach(shownFolders) { folder in folderRow(folder, count: counts[folder.id, default: FolderCount()]) }
+                    ForEach(shownFolders) { folder in
+                        folderRow(folder, count: counts[folder.id, default: FolderCount()])
+                            .moveDisabled(!canMove)
+                    }
+                    .onMove { indices, destination in
+                        guard canMove else { return }
+                        var orderedIDs = shownFolders.map(\.id)
+                        orderedIDs.move(fromOffsets: indices, toOffset: destination)
+                        do { try BookmarkService.reorderFolders(orderedIDs, context: modelContext) }
+                        catch { modelContext.rollback(); notice = error.localizedDescription }
+                    }
                     ForEach(shownBookmarks) { item in
                         bookmarkRow(item)
+                            .moveDisabled(!canMove)
                             .onAppear {
                                 if prefetchIDs.contains(item.id), entryLimit == limit {
                                     entryLimit += LibraryListPagination.increment
@@ -240,21 +338,24 @@ struct BookmarksContentView: View {
                             }
                     }
                         .onMove { indices, destination in
+                            guard canMove else { return }
                             var orderedIDs = shownBookmarks.map(\.id)
                             orderedIDs.move(fromOffsets: indices, toOffset: destination)
                             do { try BookmarkService.reorder(orderedIDs, context: modelContext) }
                             catch { modelContext.rollback(); notice = error.localizedDescription }
                         }
-                        .moveDisabled(selecting)
                 }
             }
-            Section {
-                Text(ToolText.text("favorites_format")).font(.footnote).foregroundStyle(.secondary)
-            }.listRowBackground(Color.clear)
+            if !orderOnly {
+                Section {
+                    Text(ToolText.text("favorites_format")).font(.footnote).foregroundStyle(.secondary)
+                }.listRowBackground(Color.clear)
+            }
         }
+        .environment(\.editMode, .constant(editingOrder && canMove && (orderOnly || !usesSeparateOrderView) ? .active : .inactive))
         .libraryListLayout(embedded: embeddedInLibrary)
         .background {
-            if libraryPageIsActive, parentID != nil, !showOnlyFavorites, !selecting, !busy {
+            if libraryPageIsActive, parentID != nil, !showOnlyFavorites, !selecting, !editingOrder, !busy {
                 LibraryFolderBackSwipe(onBack: goToParent)
             }
         }
@@ -279,7 +380,15 @@ struct BookmarksContentView: View {
     }
 
     private var managedList: some View {
-        bookmarksList
+        bookmarksList()
+        .fullScreenCover(isPresented: separateOrderView) {
+            NavigationStack {
+                bookmarksList(orderOnly: true)
+                    .navigationTitle(BookmarkSort.manual.label)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { orderDoneButton } }
+            }
+        }
         .disabled(busy)
         // Observe the picker state here as well as in the sheet binding.
         // Changing only folderID can leave the fetched order unchanged, so
@@ -292,15 +401,37 @@ struct BookmarksContentView: View {
             }
         }
         .toolbar {
-            if libraryPageIsActive {
+            if libraryPageIsActive && editingOrder && !usesSeparateOrderView {
+                ToolbarItem(placement: .topBarTrailing) { orderDoneButton }
+            } else if libraryPageIsActive && !selecting {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button { addingBookmark = true } label: {
+                            Label(ToolText.text("bookmark"), systemImage: "bookmark.fill")
+                        }
+                        .accessibilityIdentifier("favorites.add")
                         Button { editingFolder = nil; folderName = ""; folderPrompt = true } label: {
                             Label(ToolText.text("favorites_new_folder"), systemImage: "folder.badge.plus")
                         }
-                        Button { selecting.toggle(); if !selecting { selectedIDs.removeAll() } } label: {
-                            Label(ToolText.text(selecting ? "done" : "select"), systemImage: "checkmark.circle")
+                        Button { selecting = true } label: {
+                            Label(ToolText.text("episodes_select"), systemImage: "checkmark.circle")
                         }
+                        .accessibilityIdentifier("favorites.select")
+                        Menu {
+                            ForEach(BookmarkSort.allCases, id: \.self) { option in
+                                Button {
+                                    sorting = option
+                                    editingOrder = option == .manual
+                                } label: {
+                                    if sorting == option { Label(option.label, systemImage: "checkmark") }
+                                    else { Text(option.label) }
+                                }
+                                .disabled(option == .manual && !search.isEmpty)
+                            }
+                        } label: {
+                            Label(FeatureText.text("Sort"), systemImage: "arrow.up.arrow.down")
+                        }
+                        .accessibilityIdentifier("favorites.sort")
                         Divider()
                         Button { importing = true } label: {
                             Label(ToolText.text("favorites_import"), systemImage: "square.and.arrow.down")
@@ -319,26 +450,37 @@ struct BookmarksContentView: View {
             if selecting {
                 HStack {
                     Button(FeatureText.text("Select visible")) {
-                        selectedIDs.formUnion(bookmarks.lazy.filter(matchesCurrentFilter).map(\.id))
+                        selectedIDs = Set(bookmarks.lazy.filter(matchesCurrentFilter).map(\.id))
+                        selectedFolderIDs = Set(visibleFolders.map(\.id))
+                    }
+                    if selectedCount > 0 {
+                        Button(action: clearSelection) { Image(systemName: "xmark.circle") }
+                            .accessibilityLabel(ToolText.text("image_batch_deselect_all"))
                     }
                     Spacer()
-                    Text("\(selectedIDs.count)").monospacedDigit()
+                    Text("\(selectedCount)").monospacedDigit()
                     Button(role: .destructive) { confirmDeletion = true } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
-                        .disabled(selectedIDs.isEmpty)
-                    Button(ToolText.text("done")) { selecting = false; selectedIDs.removeAll() }
+                        .disabled(selectedCount == 0)
+                        .accessibilityIdentifier("favorites.deleteSelected")
+                    Button(ToolText.text("done")) { selecting = false; clearSelection() }
                 }.padding(.horizontal).background(.regularMaterial)
             }
         }
         .confirmationDialog(LanguageManager.shared.localizedString("delete"), isPresented: $confirmDeletion, titleVisibility: .visible) {
             Button(LanguageManager.shared.localizedString("delete"), role: .destructive) {
                 do {
-                    try modelContext.save()
-                    let selected = bookmarks.filter { !$0.isDeleted && $0.managedObjectContext != nil && selectedIDs.contains($0.id) }
-                    for item in selected { modelContext.delete(item) }
-                    try modelContext.save(); selectedIDs.removeAll()
-                } catch { modelContext.rollback(); notice = error.localizedDescription }
+                    try BookmarkLibraryService.removeSelection(bookmarks: selectedIDs, folders: selectedFolderIDs,
+                                                               context: modelContext)
+                    clearSelection()
+                    selecting = false
+                } catch { notice = error.localizedDescription }
             }
-        } message: { Text(String(format: FeatureText.text("Delete %lld selected bookmarks?"), Int64(selectedIDs.count))) }
+        } message: {
+            let detail = selectedFolderIDs.isEmpty
+                ? String(format: FeatureText.text("Delete %lld selected bookmarks?"), Int64(selectedIDs.count))
+                : String(format: ToolText.text("delete_folders_message"), selectedCount)
+            Text(CloudDeletionNotice.message(detail, show: CloudDeletionNotice.bookmarks))
+        }
         .onCompatibleChange(of: selecting ? bookmarks.map(\.id) : []) { _, ids in selectedIDs.formIntersection(Set(ids)) }
 
     }
@@ -351,38 +493,56 @@ struct BookmarksContentView: View {
             folderName = record.title
             folderPrompt = true
         }
-        return Button { path.append(folder.id); search = "" } label: {
+        return Button {
+            if selecting {
+                if !selectedFolderIDs.insert(folder.id).inserted { selectedFolderIDs.remove(folder.id) }
+            } else if !editingOrder {
+                path.append(folder.id)
+                search = ""
+            }
+        } label: {
             HStack(spacing: 12) {
+                if selecting {
+                    Image(systemName: selectedFolderIDs.contains(folder.id) ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(Color.themePrimary).accessibilityHidden(true)
+                }
                 Image(systemName: "folder.fill").font(.title2).foregroundStyle(Color.themePrimary).frame(width: 28)
                 Text(folder.title).font(.system(size: 15, weight: .medium)).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
                 Text("\(count.total)")
                     .font(.caption).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                if !selecting && !editingOrder {
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                }
             }.padding(.vertical, 6).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selectedFolderIDs.contains(folder.id) ? .isSelected : [])
         .contextMenu {
-            Button { openFolder(folder.id) } label: {
-                Label(ToolText.text("favorites_open_all"), systemImage: "square.on.square")
-            }
-            .disabled(count.links == 0)
-            .accessibilityIdentifier("favorites.open-all")
-            Button(action: rename) {
-                Label(ToolText.text("favorites_rename"), systemImage: "pencil")
-            }
-            Button { if let record = folder.record(in: modelContext) { moving = .folder(record) } } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
-            Button(role: .destructive) { removingFolder = removal } label: {
-                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+            if !selecting && !editingOrder {
+                Button { openFolder(folder.id) } label: {
+                    Label(ToolText.text("favorites_open_all"), systemImage: "square.on.square")
+                }
+                .disabled(count.links == 0)
+                .accessibilityIdentifier("favorites.open-all")
+                Button(action: rename) {
+                    Label(ToolText.text("favorites_rename"), systemImage: "pencil")
+                }
+                Button { if let record = folder.record(in: modelContext) { moving = .folder(record) } } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+                Button(role: .destructive) { removingFolder = removal } label: {
+                    Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+                }
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) { removingFolder = removal } label: {
-                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
-            }.tint(.red)
-            Button(action: rename) {
-                Label(ToolText.text("favorites_rename"), systemImage: "pencil")
-            }.tint(.gray)
+            if !selecting && !editingOrder {
+                Button(role: .destructive) { removingFolder = removal } label: {
+                    Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+                }.tint(.red)
+                Button(action: rename) {
+                    Label(ToolText.text("favorites_rename"), systemImage: "pencil")
+                }.tint(.gray)
+            }
         }
         .background(LibrarySwipeActionsRegion())
     }
@@ -407,7 +567,7 @@ struct BookmarksContentView: View {
                 if !selectedIDs.insert(item.id).inserted { selectedIDs.remove(item.id) }
                 return
             }
-            openBookmark(item.urlString, target: openTarget)
+            if !editingOrder { openBookmark(item.urlString, target: openTarget) }
         } label: {
             HStack(spacing: 12) {
                 if selecting { Image(systemName: selectedIDs.contains(item.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(Color.themePrimary) }
@@ -435,31 +595,36 @@ struct BookmarksContentView: View {
             }.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selectedIDs.contains(item.id) ? .isSelected : [])
         .accessibilityIdentifier("favorites.bookmark.\(item.id)")
         .contextMenu {
-            BookmarkOpeningMenu(
-                onOpenNew: { openBookmark(item.urlString, target: .newTab) },
-                onOpenPrivate: { openBookmark(item.urlString, target: .privateTab) }
-            )
-            Divider()
-            Button { if let record = item.record(in: modelContext) { toggleFavorite(record) } } label: {
-                Label(FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), systemImage: item.isFavorite ? "heart.slash" : "heart")
-            }
-            Button(action: move) { Label(ToolText.text("favorites_move"), systemImage: "folder") }
-            Button { editingBookmark = item.record(in: modelContext) } label: {
-                Label(AppLocalization.string("edit"), systemImage: "pencil")
-            }
-            ShareLink(item: item.urlString) { Label(ToolText.text("share"), systemImage: "square.and.arrow.up") }
-            Button(role: .destructive, action: remove) {
-                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+            if !selecting && !editingOrder {
+                BookmarkOpeningMenu(
+                    onOpenNew: { openBookmark(item.urlString, target: .newTab) },
+                    onOpenPrivate: { openBookmark(item.urlString, target: .privateTab) }
+                )
+                Divider()
+                Button { if let record = item.record(in: modelContext) { toggleFavorite(record) } } label: {
+                    Label(FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), systemImage: item.isFavorite ? "heart.slash" : "heart")
+                }
+                Button(action: move) { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+                Button { editingBookmark = item.record(in: modelContext) } label: {
+                    Label(AppLocalization.string("edit"), systemImage: "pencil")
+                }
+                ShareLink(item: item.urlString) { Label(ToolText.text("share"), systemImage: "square.and.arrow.up") }
+                Button(role: .destructive, action: remove) {
+                    Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+                }
             }
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive, action: remove) {
-                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
-            }.tint(.red)
-            Button(action: move) { Label(ToolText.text("favorites_move"), systemImage: "folder") }
-                .tint(.gray)
+            if !selecting && !editingOrder {
+                Button(role: .destructive, action: remove) {
+                    Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+                }.tint(.red)
+                Button(action: move) { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+                    .tint(.gray)
+            }
         }
         .background(LibrarySwipeActionsRegion())
     }
@@ -541,24 +706,30 @@ private enum BookmarkMoveTarget: Identifiable {
 struct BookmarkEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.managedObjectContext) private var context
-    private let bookmark: BookmarkRecord
+    private let bookmark: BookmarkRecord?
+    private let folderID: UUID?
+    private let favorite: Bool
+    private let onCreated: () -> Void
     private let originalTitle: String
     private let originalAddress: String
     @State private var title: String
     @State private var address: String
     @State private var saveError: String?
 
-    init(bookmark: BookmarkRecord) {
+    init(bookmark: BookmarkRecord? = nil, folderID: UUID? = nil, favorite: Bool = false, onCreated: @escaping () -> Void = {}) {
         self.bookmark = bookmark
-        originalTitle = bookmark.title
-        originalAddress = bookmark.urlString
+        self.folderID = folderID
+        self.favorite = favorite
+        self.onCreated = onCreated
+        originalTitle = bookmark?.title ?? ""
+        originalAddress = bookmark?.urlString ?? ""
         _title = State(initialValue: originalTitle)
         _address = State(initialValue: originalAddress)
     }
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var validAddress: String? { BookmarkService.editedURLString(address, original: originalAddress) }
-    private var canSave: Bool { validAddress != nil && (!trimmedTitle.isEmpty || title == originalTitle) }
+    private var canSave: Bool { validAddress != nil && (bookmark == nil || !trimmedTitle.isEmpty || title == originalTitle) }
 
     var body: some View {
         NavigationStack {
@@ -585,7 +756,7 @@ struct BookmarkEditor: View {
                     }
                 }
             }
-            .navigationTitle(AppLocalization.string("edit"))
+            .navigationTitle(bookmark == nil ? ToolText.text("bookmark") : AppLocalization.string("edit"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -609,8 +780,13 @@ struct BookmarkEditor: View {
     private func save() {
         guard canSave, let validAddress else { return }
         do {
-            try BookmarkService.update(bookmark, title: title == originalTitle ? nil : trimmedTitle,
-                                       urlString: validAddress == originalAddress ? nil : validAddress, context: context)
+            if let bookmark {
+                try BookmarkService.update(bookmark, title: title == originalTitle ? nil : trimmedTitle,
+                                           urlString: validAddress == originalAddress ? nil : validAddress, context: context)
+            } else {
+                try BookmarkService.create(title: trimmedTitle, address: validAddress, folderID: folderID, favorite: favorite, context: context)
+                onCreated()
+            }
             dismiss()
         } catch { saveError = error.localizedDescription }
     }

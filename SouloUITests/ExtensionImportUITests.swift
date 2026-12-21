@@ -48,6 +48,37 @@ final class ExtensionImportUITests: XCTestCase {
         }
     }
 
+    func testDiagnosticsBrandAndSharedUpdateSwitch() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "zh-Hans", "-appearance", "light", "-wallpaper_source", "gradient",
+            "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-restore_last_page_on_launch", "NO",
+            "-home_toolbar_actions", "(settings)", "-web_extensions.automatic_updates", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 12))
+        settings.tap()
+        let entry = app.buttons["settings.extensions"]
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 6))
+        for _ in 0..<4 where !entry.isHittable { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        XCTAssertTrue(entry.isHittable)
+        entry.tap()
+        let updates = app.buttons["userscripts.updates"]
+        XCTAssertTrue(updates.waitForExistence(timeout: 6))
+        let hint = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "自动向 Soulo 发送")).firstMatch
+        for _ in 0..<10 where !hint.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(hint.isHittable)
+        let diagnostics = XCTAttachment(screenshot: app.screenshot())
+        diagnostics.name = "Soulo diagnostics"
+        diagnostics.lifetime = .keepAlways
+        add(diagnostics)
+        updates.tap()
+        let automatic = app.switches["extensions.automatic-updates"]
+        XCTAssertTrue(automatic.waitForExistence(timeout: 5))
+        XCTAssertEqual(automatic.value as? String, "0")
+    }
+
     func testStoreUpdateListUpdatesSilentlyAndOpensOriginalListing() throws {
         guard ProcessInfo.processInfo.environment["SOULO_EXTENSION_UPDATE_UI_QA"] == "1" else {
             throw XCTSkip("Requires the store fixtures in the simulator")
@@ -60,7 +91,8 @@ final class ExtensionImportUITests: XCTestCase {
         updateList.tap()
         let autoUpdate = app.switches["extensions.automatic-updates"]
         XCTAssertTrue(autoUpdate.waitForExistence(timeout: 5))
-        XCTAssertEqual(autoUpdate.value as? String, "0")
+        let initial = try XCTUnwrap(autoUpdate.value as? String)
+        let toggled = initial == "1" ? "0" : "1"
         for name in ["Chrome", "Edge", "Firefox", "Soulo"] {
             XCTAssertTrue(app.staticTexts["Store Update QA " + name].waitForExistence(timeout: 5))
         }
@@ -76,11 +108,11 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars["Permissions"].exists)
         let toggleThumb = autoUpdate.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
         toggleThumb.tap()
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: autoUpdate)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 4), .completed, app.debugDescription)
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", toggled), object: autoUpdate)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 4), .completed, app.debugDescription)
         toggleThumb.tap()
-        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: autoUpdate)
-        XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 4), .completed, app.debugDescription)
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", initial), object: autoUpdate)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 4), .completed, app.debugDescription)
         app.buttons["extensions.update.manage." + edgeID].tap()
         let listing = app.buttons["extensions.management-store-page"]
         XCTAssertTrue(listing.waitForExistence(timeout: 5), app.debugDescription)
@@ -1058,7 +1090,7 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertEqual(permission.value as? String, requested)
     }
 
-    func testScriptEditorKeepsUpdateVisibleAndReviewsBeforeInstalling() throws {
+    func testScriptEditorKeepsUpdateVisibleAndInstallsWithoutConfirmation() throws {
         guard ProcessInfo.processInfo.environment["SOULO_SCRIPT_EDITOR_QA"] == "1" else {
             throw XCTSkip("Requires a simulator with the local script update fixture installed")
         }
@@ -1067,6 +1099,7 @@ final class ExtensionImportUITests: XCTestCase {
         app.launchArguments = ["-app_language", "en-US", "-AppleLanguages", "(en-US)", "-appearance", "light",
                                "-icloud_sync_enabled", "NO", "-is_incognito", "NO",
                                "-restore_last_page_on_launch", "NO", "-home_toolbar_actions", "(settings)"]
+        app.launchArguments += ["-web_extensions.automatic_updates", "NO"]
         app.launch()
         defer { app.terminate() }
 
@@ -1097,9 +1130,8 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, initialToggle)
         inlineUpdate.tap()
         let install = app.buttons["userscripts.update.install"]
-        XCTAssertTrue(install.waitForExistence(timeout: 12), app.debugDescription)
-        app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(install.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "→ v2.0")).firstMatch.waitForExistence(timeout: 12))
+        XCTAssertFalse(install.exists)
         XCTAssertTrue(row.isHittable)
         row.tap()
 
@@ -1110,12 +1142,7 @@ final class ExtensionImportUITests: XCTestCase {
         XCTAssertTrue(check.isHittable)
         XCTAssertEqual(check.frame.minY, initial, accuracy: 4)
         check.tap()
-        for _ in 0..<4 where !install.isHittable {
-            if install.exists { app.swipeUp() }
-            else if install.waitForExistence(timeout: 3) { app.swipeUp() }
-        }
-        XCTAssertTrue(install.isHittable, app.debugDescription)
-        install.tap()
+        XCTAssertFalse(install.exists)
         let status = app.staticTexts["userscripts.editor.update-status"]
         XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(status.label, "Up to date")

@@ -79,6 +79,158 @@ final class ExtensionArchiveTests: XCTestCase {
         return try await WebExtensionPackagePreparer.prepare(sourceURL: file, in: install)
     }
 
+    @MainActor func testAutomaticStoreRestoreUsesValidatedPreviewAndOnlyPermanentDeclaredAccess() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Native extensions") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let name = "StoreSync." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            defaults.removePersistentDomain(forName: name)
+        }
+        let folder = root.appendingPathComponent("cloud")
+        let file = root.appendingPathComponent("fixture.zip")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let manifest = Data(#"{"manifest_version":3,"name":"Cloud fixture","version":"1.0","permissions":["storage"],"host_permissions":["https://example.org/*"]}"#.utf8)
+        try archive(entries: [("manifest.json", manifest)]).write(to: file)
+        let id = "abcdefghijklmnopabcdefghijklmnop"
+        let page = try XCTUnwrap(WebExtensionStoreLinkResolver.storePage(for: id))
+        var access = WebExtensionAccess.requested(permissions: ["storage", "unrequested"], sites: ["https://example.org/*"])
+        access.permissions["temporary"] = Date().addingTimeInterval(300)
+        access.setSite("https://example.org/*", allowed: false)
+        let installation = UUID()
+        let config = CloudExtensionConfiguration(installation: installation, changed: Date(), enabled: true, access: access.portableAccess)
+        XCTAssertNil(config.access?.permissions["temporary"])
+        let item = CloudExtension(name: "Cloud fixture", version: "1.0", storePage: page, script: nil, configuration: config)
+        let disk = CloudDataDisk(provider: { (folder, "test") })
+        let writer = CloudIdentity.hash("sender")
+        let journal = try await disk.makeLocal(kind: .extensions, writer: writer,
+            entries: [.init(date: .distantPast, origin: writer, value: .addon(item))], photoFiles: [:])
+        try await disk.commit(disk.plan(journal, account: "test", metadata: [], removals: [:]))
+        let receiver = BrowserExtensionService(extensionRoot: root.appendingPathComponent("receiver"), updateDefaults: defaults)
+        var previews = 0
+        let sync = CloudDataSync(defaults: defaults, locationProvider: { (folder, "test") }, extensions: receiver,
+                                 previewExtension: { received, service in
+            previews += 1
+            XCTAssertEqual(received.storePage, page)
+            return (try await service.previewWebExtension(from: file, sourceURL: page), nil)
+        })
+        sync.attach(try LibraryStore(inMemory: true).container)
+        sync.setEnabled(true, for: .extensions)
+        await sync.synchronizeNow()
+        let copy = try XCTUnwrap(receiver.webExtensions.first)
+        defer { receiver.deleteWebExtension(copy.id) }
+        XCTAssertTrue(copy.isEnabled)
+        XCTAssertEqual(copy.cloudInstallation, installation)
+        XCTAssertEqual(copy.access?.permissions, ["storage": .distantFuture])
+        XCTAssertEqual(copy.access?.deniedSites, ["https://example.org/*": .distantFuture])
+        await sync.synchronizeNow()
+        XCTAssertEqual(previews, 1)
+        XCTAssertEqual(receiver.webExtensions.count, 1)
+        XCTAssertTrue(sync.extensions.isEmpty)
+    }
+
+    @MainActor func testLocalArchiveReimportAllowsAutomaticInstallAndRestoresAccess() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Native extensions") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let name = "ArchiveSync." + UUID().uuidString
+        let d = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            d.removePersistentDomain(forName: name)
+        }
+        let directory = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try manifest.write(to: directory.appendingPathComponent("manifest.json"))
+        let sender = BrowserExtensionService(extensionRoot: root.appendingPathComponent("sender"), updateDefaults: d)
+        let legacy = try await sender.installWebExtension(from: directory)
+        defer { sender.deleteWebExtension(legacy.id) }
+        XCTAssertEqual(try sender.cloudInventory().rows.map(\.source), [.missing])
+        let package = root.appendingPathComponent("original.zip")
+        let bytes = archive()
+        try bytes.write(to: package)
+        let preview = try await sender.previewWebExtension(from: package, replacing: legacy.id)
+        let updated = try await sender.installWebExtension(preview, access: preview.access)
+        XCTAssertEqual(updated.id, legacy.id)
+        var access = preview.access
+        access.blockedHosts = ["blocked.example.org"]
+        access.privateBrowsingAllowed = false
+        try sender.setWebExtensionAccess(access, id: updated.id)
+        sender.setWebExtensionEnabled(updated.id, enabled: false)
+        XCTAssertEqual(try sender.cloudInventory().rows.map(\.source), [.package])
+        let folder = root.appendingPathComponent("cloud")
+        let service = CloudDataSync(defaults: d, locationProvider: { (folder, "test") }, extensions: sender)
+        service.attach(try LibraryStore(inMemory: true).container)
+        service.setEnabled(true, for: .extensions)
+        await service.synchronizeNow()
+        XCTAssertFalse(service.uploadedInventories.contains(.packages))
+        let disk = CloudDataDisk(provider: { (folder, "test") })
+        let remote = CloudDataJournal(kind: .packages, writer: CloudIdentity.hash("receiver"))
+        let before = try await disk.plan(remote, account: "test", metadata: [], removals: [:])
+        XCTAssertTrue(before.suggestions.isEmpty)
+        service.setEnabled(true, for: .packages)
+        await service.synchronizeNow()
+        XCTAssertTrue(service.uploadedInventories.contains(.packages))
+        let after = try await disk.plan(remote, account: "test", metadata: [], removals: [:])
+        guard case let .addon(proposal) = after.suggestions.first else { return XCTFail("Expected a package for review") }
+        XCTAssertEqual(proposal.archive, bytes)
+        XCTAssertEqual(proposal.name, legacy.name)
+        let suite = name + ".receiver"
+        let other = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { other.removePersistentDomain(forName: suite) }
+        let receiver = BrowserExtensionService(extensionRoot: root.appendingPathComponent("receiver"), updateDefaults: other)
+        let receiving = CloudDataSync(defaults: other, locationProvider: { (folder, "test") }, extensions: receiver)
+        receiving.attach(try LibraryStore(inMemory: true).container)
+        receiving.setEnabled(true, for: .extensions)
+        receiving.setEnabled(true, for: .packages)
+        await receiving.synchronizeNow()
+        XCTAssertTrue(receiving.issues.isEmpty)
+        XCTAssertTrue(receiving.packages.isEmpty)
+        let restored = try XCTUnwrap(receiver.webExtensions.first)
+        XCTAssertEqual(restored.name, updated.name)
+        XCTAssertFalse(restored.isEnabled)
+        XCTAssertEqual(restored.access?.blockedHosts, access.blockedHosts)
+        XCTAssertEqual(restored.access?.privateBrowsingAllowed, false)
+        access.blockedHosts = ["other.example.org"]
+        try sender.setWebExtensionAccess(access, id: updated.id)
+        await service.synchronizeNow()
+        await receiving.synchronizeNow()
+        XCTAssertEqual(receiver.webExtensions.first?.access?.blockedHosts, access.blockedHosts)
+        XCTAssertEqual(receiver.webExtensions.count, 1)
+        receiver.deleteWebExtension(restored.id)
+        await receiving.synchronizeNow()
+        XCTAssertTrue(receiver.webExtensions.isEmpty)
+        await service.synchronizeNow()
+        XCTAssertTrue(sender.webExtensions.isEmpty)
+        XCTAssertTrue(service.issues.isEmpty && receiving.issues.isEmpty)
+    }
+
+    @MainActor func testCloudPackageUsesOriginalReviewedArchiveWithoutProfileOrAccess() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("Local")
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        let bytes = archive()
+        let file = root.appendingPathComponent("sample.zip")
+        try bytes.write(to: file)
+        let installed = try await WebExtensionPackagePreparer.prepare(sourceURL: file, in: local, retainLocalArchive: true)
+        let original = local.appendingPathComponent(CloudExtension.archiveName)
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installed.appendingPathComponent(CloudExtension.archiveName).path))
+        try Data("secret".utf8).write(to: local.appendingPathComponent("profile.json"))
+        let disk = CloudDataDisk(provider: { (root.appendingPathComponent("cloud"), "sample") })
+        let item = CloudPackageFile(name: "Test", version: "1", url: original, root: local)
+        let journal = try await disk.makeLocal(kind: .packages, writer: CloudIdentity.hash("sender"), entries: [], photoFiles: [:], packages: [item])
+        let send = try await disk.plan(journal, account: "sample", metadata: [], removals: [:])
+        try await disk.commit(send)
+        let receive = try await disk.plan(.init(kind: .packages, writer: CloudIdentity.hash("receiver")), account: "sample", metadata: [], removals: [:])
+        guard case .addon(let synced) = receive.suggestions.first else { return XCTFail("Missing package") }
+        XCTAssertEqual(synced.archive, bytes)
+        XCTAssertNil(synced.script)
+        XCTAssertNil(synced.storePage)
+        _ = try await prepare(try XCTUnwrap(synced.archive), at: root.appendingPathComponent("Reinstall"))
+    }
+
     func testZIPXPIAndBothCRXHeadersPreserveExtensionResources() async throws {
         let zip = archive()
         var crx2 = Data("Cr24".utf8)

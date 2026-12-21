@@ -32,8 +32,28 @@ struct LibraryHistoryContentView: View {
 }
 
 struct WebVideoHistoryList: View {
+    @State private var history: WebVideoHistory?
+    var recordsInline: Binding<Bool>?
+    var embeddedInLibrary = false
+    var onPlay: ((WebVideoHistoryEntry) -> Void)?
+    let onOpen: (WebVideoHistoryEntry) -> Void
+
+    var body: some View {
+        if let history {
+            LoadedVideoHistoryList(history: history, recordsInline: recordsInline, embeddedInLibrary: embeddedInLibrary,
+                                   onPlay: onPlay, onOpen: onOpen)
+        } else {
+            ProgressView().task {
+                let store = await WebVideoHistory.loadShared()
+                if !Task.isCancelled { history = store }
+            }
+        }
+    }
+}
+
+private struct LoadedVideoHistoryList: View {
     @Environment(\.locale) private var locale
-    @ObservedObject private var history = WebVideoHistory.shared
+    @ObservedObject var history: WebVideoHistory
     @State private var query = ""
     @State private var expanded: [Date: Bool] = [:]
     @State private var selected: WebVideoHistoryEntry?
@@ -67,7 +87,7 @@ struct WebVideoHistoryList: View {
             Button(AppLocalization.string("clear_all"), role: .destructive, action: clearHistory)
             Button(AppLocalization.string("cancel"), role: .cancel) {}
         } message: {
-            Text(AppLocalization.string("action_irreversible"))
+            Text(CloudDeletionNotice.message(AppLocalization.string("action_irreversible"), for: .playback))
         }
         .alert(AppLocalization.string("web_video_history"), isPresented: Binding(
             get: { clearFailure != nil },

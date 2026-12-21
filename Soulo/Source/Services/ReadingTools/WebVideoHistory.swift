@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import WebKit
 
-struct WebVideoHistoryEntry: Codable, Equatable, Identifiable {
+struct WebVideoHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     var title: String
     let originalPage: URL
@@ -53,10 +53,35 @@ struct WebVideoHistoryEntry: Codable, Equatable, Identifiable {
 }
 
 /// Store individual protected records, so saving progress does not rewrite the
-/// whole history. This directory is independent of web history and iCloud sync.
+/// whole history. Only the optional portable projection is shared with iCloud.
 @MainActor final class WebVideoHistory: ObservableObject {
-    static let shared = WebVideoHistory(directory: FileManager.default.urls(for: .applicationSupportDirectory,
-        in: .userDomainMask)[0].appendingPathComponent("WebVideoHistory", isDirectory: true))
+    private static let sharedDirectory = FileManager.default.urls(for: .applicationSupportDirectory,
+        in: .userDomainMask)[0].appendingPathComponent("WebVideoHistory", isDirectory: true)
+    private static var instance: WebVideoHistory?
+    private static var loading: Task<[UUID: WebVideoHistoryEntry], Never>?
+    static var shared: WebVideoHistory {
+        if let instance { return instance }
+        let store = WebVideoHistory(directory: sharedDirectory)
+        store.cloudSync = .shared
+        instance = store
+        return store
+    }
+
+    /// UI and sync share the same background scan. A player that started in
+    /// the meantime owns the live store, including any newly saved progress.
+    static func loadShared() async -> WebVideoHistory {
+        if let instance { return instance }
+        let folder = sharedDirectory
+        let task = loading ?? Task.detached(priority: .utility) { readRecords(in: folder) }
+        loading = task
+        let rows = await task.value
+        loading = nil
+        if let instance { return instance }
+        let store = WebVideoHistory(directory: folder, initial: rows)
+        store.cloudSync = .shared
+        instance = store
+        return store
+    }
 
     @Published private(set) var records: [UUID: WebVideoHistoryEntry] = [:]
     func latestForReplay(isPrivate: Bool) -> WebVideoHistoryEntry? {
@@ -66,13 +91,19 @@ struct WebVideoHistoryEntry: Codable, Equatable, Identifiable {
 
     private(set) var clearGeneration: UInt64 = 0
     private let directory: URL
+    weak var cloudSync: CloudDataSync?
     private var directoryPrepared = false
     private var requestedRefresh: (id: UUID, expires: ContinuousClock.Instant)?
 
-    init(directory: URL) {
+    init(directory: URL, initial: [UUID: WebVideoHistoryEntry]? = nil) {
         self.directory = directory
+        records = initial ?? Self.readRecords(in: directory)
+    }
+
+    nonisolated private static func readRecords(in directory: URL) -> [UUID: WebVideoHistoryEntry] {
+        var records: [UUID: WebVideoHistoryEntry] = [:]
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory,
-            includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return }
+            includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return [:] }
         let decoder = JSONDecoder()
         for file in files where file.pathExtension == "json" {
             guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 100_000,
@@ -82,6 +113,7 @@ struct WebVideoHistoryEntry: Codable, Equatable, Identifiable {
                   WebVideoHistoryEntry.webURL(record.mediaURL) != nil else { continue }
             records[record.id] = record
         }
+        return records
     }
 
     @discardableResult
@@ -167,7 +199,9 @@ struct WebVideoHistoryEntry: Codable, Equatable, Identifiable {
 
     func delete(_ id: UUID) {
         guard records[id] != nil, (try? removeRecordFile(id)) != nil else { return }
-        records.removeValue(forKey: id)
+        if let item = records.removeValue(forKey: id), let cloudSync, cloudSync.enabled.contains(.playback) {
+            cloudSync.deleted([item.cloudKey], in: .playback)
+        }
     }
 
     func clearAll() throws {
@@ -183,8 +217,78 @@ struct WebVideoHistoryEntry: Codable, Equatable, Identifiable {
                 if firstError == nil { firstError = error }
             }
         }
+        if let cloudSync, cloudSync.enabled.contains(.playback) {
+            cloudSync.deleted(records.values.filter { remaining[$0.id] == nil }.map(\.cloudKey), in: .playback)
+        }
         records = remaining
         if let firstError { throw firstError }
+    }
+
+    private enum Edit: Sendable {
+        case write(WebVideoHistoryEntry, Data)
+        case remove(UUID)
+    }
+
+    nonisolated private static func prepareEdits(_ changes: [String: CloudDataJournal.Record],
+                                                   records: [UUID: WebVideoHistoryEntry]) async throws -> [Edit] {
+        let existing = Dictionary(grouping: records.values, by: \.cloudKey)
+        var reserved = Set(records.keys)
+        var edits = [Edit]()
+        let encoder = JSONEncoder()
+        for (key, row) in changes {
+            try Task.checkCancellation()
+            let matches = existing[key] ?? []
+            if case .playback(let other) = row.value {
+                guard other.cloudKey == key, other.portableCopy == other else { throw CloudDataError.invalid }
+                let local = matches.max { $0.lastPlayed < $1.lastPlayed }
+                if let local, local.lastPlayed > other.lastPlayed { continue }
+                let id = local?.id ?? (reserved.contains(other.id) ? UUID() : other.id)
+                reserved.insert(id)
+                let keepSource = local?.portableCopy?.mediaURL == other.mediaURL
+                let incoming = WebVideoHistoryEntry(id: id, title: other.title,
+                    originalPage: local?.originalPage ?? other.originalPage, episodePage: other.episodePage,
+                    episodeTitle: other.episodeTitle, mediaURL: keepSource ? local?.mediaURL ?? other.mediaURL : other.mediaURL,
+                    referrer: keepSource ? local?.referrer : nil, audioURL: keepSource ? local?.audioURL : other.audioURL,
+                    delivery: other.delivery, elapsed: other.elapsed, duration: other.duration,
+                    lastPlayed: other.lastPlayed, titleIsVerified: other.titleIsVerified)
+                if incoming == local { continue }
+                edits.append(.write(incoming, try encoder.encode(incoming)))
+            } else if row.value == nil {
+                for item in matches where item.lastPlayed <= row.date {
+                    edits.append(.remove(item.id))
+                }
+            }
+        }
+        return edits
+    }
+
+    func applyCloudRecords(_ changes: [String: CloudDataJournal.Record], isCurrent: () -> Bool) async throws {
+        guard !changes.isEmpty else { return }
+        let edits = try await Self.prepareEdits(changes, records: records)
+        var offset = 0
+        while offset < edits.count {
+            try Task.checkCancellation()
+            guard isCurrent() else { return }
+            let deadline = ContinuousClock.now + .milliseconds(4)
+            // Publish once per slice. A seek or deletion between slices invalidates
+            // the plan. Only successfully written files become visible.
+            do {
+                var batch = records
+                defer { records = batch }
+                repeat {
+                    switch edits[offset] {
+                    case let .write(entry, bytes):
+                        try write(bytes, id: entry.id)
+                        batch[entry.id] = entry
+                    case .remove(let id):
+                        try removeRecordFile(id)
+                        batch.removeValue(forKey: id)
+                    }
+                    offset += 1
+                } while offset < edits.count && ContinuousClock.now < deadline
+            }
+            if offset < edits.count { await Task.yield() }
+        }
     }
 
     private func removeRecordFile(_ id: UUID) throws {
@@ -197,18 +301,25 @@ struct WebVideoHistoryEntry: Codable, Equatable, Identifiable {
 
     private func file(for id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".json") }
 
+    private func write(_ data: Data, id: UUID) throws {
+        if !directoryPrepared {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var folder = directory
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? folder.setResourceValues(values)
+            directoryPrepared = true
+        }
+        do {
+            try data.write(to: file(for: id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch { directoryPrepared = false; throw error }
+    }
+
     private func save(_ record: WebVideoHistoryEntry) -> Bool {
         do {
-            if !directoryPrepared {
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                var folder = directory
-                var values = URLResourceValues(); values.isExcludedFromBackup = true
-                try? folder.setResourceValues(values)
-                directoryPrepared = true
-            }
-            let data = try JSONEncoder().encode(record)
-            try data.write(to: file(for: record.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try write(JSONEncoder().encode(record), id: record.id)
             records[record.id] = record
+            cloudSync?.mark(.playback)
             return true
         } catch { directoryPrepared = false; return false }
     }

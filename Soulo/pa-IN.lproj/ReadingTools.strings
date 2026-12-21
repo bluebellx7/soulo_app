@@ -448,9 +448,9 @@
 "media_player_system" = "ਸਿਸਟਮ";
 "media_airplay_mirroring_hint" = "ਇਹ ਫਾਰਮੈਟ ਸਿਸਟਮ ਪਲੇਅਰ ਨਾਲ ਸਿੱਧਾ ਨਹੀਂ ਭੇਜਿਆ ਜਾ ਸਕਦਾ ਹੈ। Control Center ਖੋਲ੍ਹੋ, ਸਕ੍ਰੀਨ ਮਿਰਰਿੰਗ ਚੁਣੋ, ਫਿਰ ਆਪਣਾ ਟੀਵੀ ਜਾਂ ਮੈਕ ਚੁਣੋ।";
 "userscript_check_updates" = "ਅੱਪਡੇਟਾਂ ਦੀ ਜਾਂਚ ਕਰੋ";
-"extensions_auto_update" = "ਐਕਸਟੈਂਸ਼ਨਾਂ ਨੂੰ ਆਪਣੇ ਆਪ ਅੱਪਡੇਟ ਕਰੋ";
+"extensions_auto_update" = "ਆਟੋਮੈਟਿਕ ਅੱਪਡੇਟ";
 "userscript_update_no_url" = "ਕੋਈ ਅੱਪਡੇਟ ਪਤਾ ਨਹੀਂ ਦਿੱਤਾ ਗਿਆ ਹੈ। ਇਸਨੂੰ ਅੱਪਡੇਟ ਕਰਨ ਲਈ ਇੱਕ ਨਵੀਂ ਸਕ੍ਰਿਪਟ ਫਾਈਲ ਨੂੰ ਆਯਾਤ ਕਰੋ।";
-"userscript_update_manual_hint" = "ਇੰਸਟਾਲ ਸੂਚੀ ਖੋਲ੍ਹਣ ’ਤੇ ਹਰ ਵਾਰ ਵੱਧ ਤੋਂ ਵੱਧ 4 ਸਕ੍ਰਿਪਟ, ਹਰ ਸਕ੍ਰਿਪਟ 24 ਘੰਟਿਆਂ ਵਿੱਚ ਇੱਕ ਵਾਰ ਜਾਂਚੀ ਜਾਂਦੀ ਹੈ। ਨਿੱਜੀ ਬ੍ਰਾਊਜ਼ਿੰਗ, ਘੱਟ ਪਾਵਰ ਜਾਂ ਵੱਧ ਗਰਮੀ ਵਿੱਚ ਰੁਕਦਾ ਹੈ। ਅੱਪਡੇਟ ਲਈ ਸਮੀਖਿਆ ਲੋੜੀਂਦੀ ਹੈ।";
+"userscript_update_manual_hint" = "ਐਕਸਟੈਂਸ਼ਨਾਂ ਅਤੇ ਸਕ੍ਰਿਪਟਾਂ ਆਪਣੇ ਆਪ ਅੱਪਡੇਟ ਹੁੰਦੀਆਂ ਹਨ। ਸਕ੍ਰਿਪਟਾਂ ਦੀਆਂ ਨਵੀਆਂ ਇਜਾਜ਼ਤਾਂ ਲਈ ਤੁਹਾਡੀ ਮਨਜ਼ੂਰੀ ਲੋੜੀਂਦੀ ਹੈ।";
 "userscript_update_latest" = "ਅੱਪ ਟੂ ਡੇਟ";
 "userscript_update_invalid" = "ਅੱਪਡੇਟ ਅਵੈਧ ਹੈ, ਇੱਕ ਵੱਖਰੀ ਸਕ੍ਰਿਪਟ ਨਾਲ ਸਬੰਧਿਤ ਹੈ, ਜਾਂ ਇੱਕ ਅਸੰਗਤ ਸੰਸਕਰਣ ਹੈ।";
 "userscript_update_changed" = "ਜਾਂਚ ਤੋਂ ਬਾਅਦ ਇਹ ਸਕ੍ਰਿਪਟ ਬਦਲ ਗਈ। ਅਪਡੇਟਾਂ ਲਈ ਦੁਬਾਰਾ ਜਾਂਚ ਕਰੋ।";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "ਸ਼ੁਰੂਆਤ ਅਤੇ ਟੈਬ";
 "browsing_interface" = "ਇੰਟਰਫੇਸ";
 "browsing_web_display" = "ਵੈੱਬਪੰਨੇ";
-"manual_backups_empty" = "ਅਜੇ ਕੋਈ ਮੈਨੁਅਲ ਬੈਕਅੱਪ ਨਹੀਂ";
+"backup_source_manual" = "ਮੈਨੁਅਲ";
+"backup_source_initial" = "ਸ਼ੁਰੂਆਤੀ";
+"backup_list_empty" = "ਹਾਲੇ ਕੋਈ ਬੈਕਅੱਪ ਨਹੀਂ";
 "browsing_display_settings_legacy" = "ਬ੍ਰਾਊਜ਼ਿੰਗ ਡਿਸਪਲੇ";
 "media_lock_orientation" = "ਸਕ੍ਰੀਨ ਦੀ ਦਿਸ਼ਾ ਲਾਕ ਕਰੋ";
 "media_unlock_orientation" = "ਸਕ੍ਰੀਨ ਦੀ ਦਿਸ਼ਾ ਅਨਲਾਕ ਕਰੋ";

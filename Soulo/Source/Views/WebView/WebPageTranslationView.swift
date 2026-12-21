@@ -10,6 +10,7 @@ private let webPageTranslationLogger = Logger(
 )
 
 enum WebTranslationPreferences {
+    static let googleTargetKey = "web_translation_google_target"
     static let appleTargetKey = "web_translation_apple_target"
     static let regionTargetKey = "web_translation_region_target"
     static let regionShortcutKey = "web_translation_region_shortcut"
@@ -30,6 +31,10 @@ struct WebPageTranslationSheet: View {
     var isImageTranslationActive = false
     var canStartRegionTranslation = true
     var isPageTranslationApplied = false
+    var preferencePage: WebTranslationRules.Page?
+    var currentChoice: WebTranslationRules.Rule?
+    var usesAppDefault = false
+    var followsLinks: Binding<Bool> = .constant(false)
 
     static var supportsRegionTranslation: Bool {
         if #available(iOS 18.0, *) { return WebTranslationProvider.availableCases.contains(.apple) }
@@ -49,19 +54,22 @@ struct WebPageTranslationSheet: View {
                 onTranslationProgress: onTranslationProgress,
                 isImageTranslationActive: isImageTranslationActive,
                 canStartRegionTranslation: canStartRegionTranslation,
-                isPageTranslationApplied: isPageTranslationApplied
+                isPageTranslationApplied: isPageTranslationApplied,
+                preferencePage: preferencePage, currentChoice: currentChoice,
+                usesAppDefault: usesAppDefault, followsLinks: followsLinks
             )
         } else {
             LegacyWebPageTranslationView(
                 pageURL: pageURL, onOpenURL: onOpenURL,
                 onGoogleTranslationOpened: onGoogleTranslationOpened,
-                onRestore: onRestore
+                onRestore: onRestore, preferencePage: preferencePage, currentChoice: currentChoice,
+                usesAppDefault: usesAppDefault, followsLinks: followsLinks
             )
         }
     }
 }
 
-private enum WebTranslationProvider: String, CaseIterable, Identifiable {
+enum WebTranslationProvider: String, CaseIterable, Identifiable, Codable {
     case apple
     case google
 
@@ -697,15 +705,20 @@ struct FollowLinkTranslationRuntime: View {
 
     var body: some View {
         Color.clear
-            .task(id: viewModel.pageRevision) {
+            .task(id: viewModel.requestedPageTranslation) {
                 guard !viewModel.isTranslatingPage,
-                      let preference = viewModel.followLinkTranslation,
+                      let preference = viewModel.requestedPageTranslation,
                       viewModel.pageRevision > preference.startAfterPageRevision,
                       let url = viewModel.webView?.url,
                       ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
 
                 let source = Locale.Language(identifier: preference.sourceIdentifier)
                 let target = Locale.Language(identifier: preference.targetIdentifier)
+                // A saved rule must not surprise the user with a system download prompt.
+                if viewModel.followLinkTranslation == nil {
+                    guard await LanguageAvailability().status(from: source, to: target) == .installed,
+                          !Task.isCancelled, viewModel.requestedPageTranslation == preference else { return }
+                }
                 if preference.includeImages {
                     configuration = nil
                     if viewModel.imageTranslationRequest == nil {
@@ -732,19 +745,24 @@ struct FollowLinkTranslationRuntime: View {
         let revision = configuredRevision
         guard !viewModel.isTranslatingPage,
               revision == viewModel.pageRevision,
-              let preference = viewModel.followLinkTranslation,
+              let preference = viewModel.requestedPageTranslation,
               revision > preference.startAfterPageRevision,
               !preference.includeImages, viewModel.imageTranslationRequest == nil,
               !viewModel.isPageTranslationApplied,
               let webView = viewModel.webView,
               let pageURL = webView.url?.absoluteString else { return }
 
+        func isCurrent() -> Bool {
+            !Task.isCancelled && revision == viewModel.pageRevision &&
+                viewModel.requestedPageTranslation == preference && viewModel.imageTranslationRequest == nil &&
+                viewModel.webView === webView && webView.url?.absoluteString == pageURL
+        }
         let workID = UUID()
         viewModel.beginPageTranslationWork(workID)
         defer { viewModel.endPageTranslationWork(workID) }
         do {
             try await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled, revision == viewModel.pageRevision, viewModel.imageTranslationRequest == nil else { return }
+            guard isCurrent() else { return }
             let snapshot = try await WebPageTranslationBridge.extract(from: webView)
             guard snapshot.pageURL == pageURL else { return }
             if let detected = snapshot.pageLanguage,
@@ -760,7 +778,7 @@ struct FollowLinkTranslationRuntime: View {
             )
             var translated: [(id: String, text: String)] = []
             for start in stride(from: 0, to: fragments.count, by: 24) {
-                guard !Task.isCancelled, revision == viewModel.pageRevision, viewModel.imageTranslationRequest == nil else { return }
+                guard isCurrent() else { return }
                 let batch = Array(fragments[start..<min(start + 24, fragments.count)])
                 let requests = batch.map {
                     TranslationSession.Request(sourceText: $0.text, clientIdentifier: $0.id)
@@ -773,10 +791,12 @@ struct FollowLinkTranslationRuntime: View {
                 })
                 viewModel.updatePageTranslationProgress(workID, completed: start + batch.count, total: fragments.count)
             }
-            guard !Task.isCancelled, revision == viewModel.pageRevision, viewModel.imageTranslationRequest == nil,
-                  !translated.isEmpty else { return }
+            guard isCurrent(), !translated.isEmpty else { return }
             try await WebPageTranslationBridge.apply(translated, snapshot: snapshot, to: webView)
-            viewModel.updatePageTranslationApplied(true)
+            guard isCurrent() else { return }
+            viewModel.recordAppleTranslation(source: Locale.Language(identifier: preference.sourceIdentifier),
+                                             target: Locale.Language(identifier: preference.targetIdentifier),
+                                             includeImages: false)
         } catch {
             webPageTranslationLogger.debug(
                 "Follow-link translation skipped: \(String(reflecting: error), privacy: .public)"
@@ -1015,7 +1035,7 @@ struct ImageTranslationRuntime: View {
                                                                   allowNoChanges: true)
             try check(job.request, on: webView)
             if applied, !viewModel.isPageTranslationApplied {
-                viewModel.enableAppleFollowLinkTranslation(source: job.source, target: job.request.target, includeImages: true)
+                viewModel.recordAppleTranslation(source: job.source, target: job.request.target, includeImages: true)
             }
             if reportsFragmentProgress {
                 viewModel.updatePageTranslationProgress(job.request.id, completed: start + fragments.count,
@@ -1146,13 +1166,19 @@ private struct SystemWebPageTranslationView: View {
     let isImageTranslationActive: Bool
     let canStartRegionTranslation: Bool
     let isPageTranslationApplied: Bool
+    let preferencePage: WebTranslationRules.Page?
+    let currentChoice: WebTranslationRules.Rule?
+    let usesAppDefault: Bool
+    let followsLinks: Binding<Bool>
+    @State private var didLoadChoice = false
+    @AppStorage(WebTranslationRules.storageKey) private var storedRules: Data?
 
     @Environment(\.dismiss) private var dismiss
     @State private var provider = WebTranslationProvider.defaultProvider
     @State private var appleTargets: [WebTranslationTarget] = []
     @State private var googleTargets: [WebTranslationTarget] = []
-    @AppStorage(WebTranslationPreferences.appleTargetKey) private var selectedAppleTargetID = ""
-    @AppStorage("web_translation_google_target") private var selectedGoogleTargetID = ""
+    @State private var selectedAppleTargetID = ""
+    @State private var selectedGoogleTargetID = ""
     @AppStorage("web_translation_include_images") private var includeImages = false
     @AppStorage(WebTranslationPreferences.regionShortcutKey) private var showsRegionShortcut = false
     @AppStorage(WebTranslationPreferences.regionTargetKey) private var regionTargetID = ""
@@ -1180,6 +1206,8 @@ private struct SystemWebPageTranslationView: View {
         Binding(
             get: { provider == .apple ? selectedAppleTargetID : selectedGoogleTargetID },
             set: { value in
+                let previous = provider == .apple ? selectedAppleTargetID : selectedGoogleTargetID
+                WebTranslationRules.selectTarget(value, provider: provider, on: preferencePage, replacing: previous)
                 if provider == .apple {
                     selectedAppleTargetID = value
                 } else {
@@ -1251,17 +1279,7 @@ private struct SystemWebPageTranslationView: View {
                         }
                     } else if !currentTargets.isEmpty {
                         NavigationLink {
-                            if provider == .apple {
-                                TranslationLanguagePicker(
-                                    targets: appleTargets,
-                                    selection: $selectedAppleTargetID
-                                )
-                            } else {
-                                TranslationLanguagePicker(
-                                    targets: googleTargets,
-                                    selection: $selectedGoogleTargetID
-                                )
-                            }
+                            TranslationLanguagePicker(targets: currentTargets, selection: selectedTargetID)
                         } label: {
                             HStack {
                                 Text(LanguageManager.shared.localizedString("web_translate_target"))
@@ -1281,6 +1299,13 @@ private struct SystemWebPageTranslationView: View {
                             }
                         }
                         .disabled(isTranslating)
+                    }
+                    if let preferencePage, let selectedTarget {
+                        TranslationPreferenceLink(page: preferencePage,
+                            choice: .init(provider: provider, target: selectedTarget.id,
+                                          includeImages: provider == .apple && includeImages ? true : nil),
+                            followsLinks: followsLinks)
+                            .disabled(isTranslating)
                     }
                     if provider == .apple, onStartImageTranslation != nil {
                         let title = LanguageManager.shared.localizedString("web_translate_image_text")
@@ -1431,6 +1456,15 @@ private struct SystemWebPageTranslationView: View {
                 await translate(using: session)
             }
             .task {
+                if !didLoadChoice {
+                    didLoadChoice = true
+                    if !usesAppDefault {
+                        selectedAppleTargetID = UserDefaults.standard.string(forKey: WebTranslationPreferences.appleTargetKey) ?? ""
+                        selectedGoogleTargetID = UserDefaults.standard.string(forKey: WebTranslationPreferences.googleTargetKey) ?? ""
+                    }
+                    if isGoogleTranslationPageURL(pageURL) { provider = .google }
+                    applyChoice(WebTranslationRules.panelChoice(page: preferencePage, current: currentChoice))
+                }
                 googleTargets = WebTranslationLanguageCatalog.googleTargets()
                 selectedGoogleTargetID = validTargetID(
                     selectedGoogleTargetID,
@@ -1445,6 +1479,12 @@ private struct SystemWebPageTranslationView: View {
                 } else {
                     isLoadingAppleLanguages = false
                 }
+            }
+            .onCompatibleChange(of: storedRules) { old, new in
+                guard !isTranslating, let preferencePage else { return }
+                let previous = preferencePage.match(in: old.flatMap { try? WebTranslationRules.decode($0) } ?? [:])
+                let next = preferencePage.match(in: new.flatMap { try? WebTranslationRules.decode($0) } ?? [:])
+                if previous != next { applyChoice(next) }
             }
             .onCompatibleChange(of: selectedAppleTargetID) { _, _ in
                 guard !isTranslating else { return }
@@ -1553,6 +1593,13 @@ private struct SystemWebPageTranslationView: View {
             .frame(width: 34, height: 34)
             .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .accessibilityHidden(true)
+    }
+
+    private func applyChoice(_ rule: WebTranslationRules.Rule?) {
+        guard let rule, WebTranslationProvider.availableCases.contains(rule.provider) else { return }
+        provider = rule.provider
+        if rule.provider == .apple { selectedAppleTargetID = rule.target }
+        else { selectedGoogleTargetID = rule.target }
     }
 
     private func loadAppleLanguages() async {
@@ -1879,8 +1926,8 @@ private struct SystemWebPageTranslationView: View {
         if let pageURL,
            isGoogleTranslationPageURL(pageURL),
            let sourceURL = googleTranslationSourcePageURL(from: pageURL) {
-            onOpenURL(sourceURL)
             onRestore()
+            onOpenURL(sourceURL)
             HapticsManager.success()
             dismiss()
             return
@@ -1913,10 +1960,16 @@ private struct LegacyWebPageTranslationView: View {
     let onOpenURL: (URL) -> Void
     let onGoogleTranslationOpened: (String) -> Void
     let onRestore: () -> Void
+    let preferencePage: WebTranslationRules.Page?
+    let currentChoice: WebTranslationRules.Rule?
+    let usesAppDefault: Bool
+    let followsLinks: Binding<Bool>
+    @State private var didLoadChoice = false
+    @AppStorage(WebTranslationRules.storageKey) private var storedRules: Data?
 
     @Environment(\.dismiss) private var dismiss
     @State private var targets: [WebTranslationTarget] = []
-    @AppStorage("web_translation_google_target") private var selectedTargetID = ""
+    @State private var selectedTargetID = ""
 
     private var canOpenGoogleTranslation: Bool {
         googleTranslationURL(pageURL: pageURL, target: selectedTargetID) != nil
@@ -1931,7 +1984,14 @@ private struct LegacyWebPageTranslationView: View {
             List {
                 if !targets.isEmpty {
                     NavigationLink {
-                        TranslationLanguagePicker(targets: targets, selection: $selectedTargetID)
+                        TranslationLanguagePicker(targets: targets, selection: Binding(
+                            get: { selectedTargetID },
+                            set: { id in
+                                WebTranslationRules.selectTarget(id, provider: .google, on: preferencePage,
+                                                                 replacing: selectedTargetID)
+                                selectedTargetID = id
+                            }
+                        ))
                     } label: {
                         HStack {
                             Text(LanguageManager.shared.localizedString("web_translate_target"))
@@ -1948,6 +2008,11 @@ private struct LegacyWebPageTranslationView: View {
                             .foregroundStyle(.secondary)
                         }
                     }
+                }
+
+                if let preferencePage, !selectedTargetID.isEmpty {
+                    TranslationPreferenceLink(page: preferencePage,
+                        choice: .init(provider: .google, target: selectedTargetID), followsLinks: followsLinks)
                 }
 
                 Section {
@@ -1996,6 +2061,14 @@ private struct LegacyWebPageTranslationView: View {
                 }
             }
             .task {
+                guard !didLoadChoice else { return }
+                didLoadChoice = true
+                if let rule = WebTranslationRules.panelChoice(page: preferencePage, current: currentChoice),
+                   rule.provider == .google {
+                    selectedTargetID = rule.target
+                } else if !usesAppDefault {
+                    selectedTargetID = UserDefaults.standard.string(forKey: WebTranslationPreferences.googleTargetKey) ?? ""
+                }
                 targets = WebTranslationLanguageCatalog.googleTargets()
                 let requestedTargetID = selectedTargetID.isEmpty
                     ? WebTranslationLanguageCatalog.preferredIdentifier
@@ -2004,6 +2077,11 @@ private struct LegacyWebPageTranslationView: View {
                     for: requestedTargetID,
                     in: targets
                 ) ?? targets.first?.id ?? "en"
+            }
+            .onCompatibleChange(of: storedRules) { _, _ in
+                if let rule = preferencePage?.match(in: WebTranslationRules.read()), rule.provider == .google {
+                    selectedTargetID = rule.target
+                }
             }
         }
     }

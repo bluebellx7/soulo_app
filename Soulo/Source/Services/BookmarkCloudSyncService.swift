@@ -28,6 +28,35 @@ struct BookmarkSyncRecord: Codable, Equatable, Sendable {
     var fields: [String: BookmarkSyncField]
     var deletion: BookmarkSyncStamp?
 }
+
+// Older clients strictly validate the keys inside fields. Keep the optional
+// folder order alongside that dictionary so they can still merge every link.
+extension BookmarkSyncRecord {
+    private enum CodingKeys: String, CodingKey { case kind, fields, deletion, folderOrder }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try values.decode(Kind.self, forKey: .kind)
+        fields = try values.decode([String: BookmarkSyncField].self, forKey: .fields)
+        deletion = try values.decodeIfPresent(BookmarkSyncStamp.self, forKey: .deletion)
+        if let order = try values.decodeIfPresent(BookmarkSyncField.self, forKey: .folderOrder) {
+            guard kind == .folder, fields["sortOrder"] == nil else { throw CocoaError(.coderReadCorrupt) }
+            fields["sortOrder"] = order
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(kind, forKey: .kind)
+        var common = fields
+        if kind == .folder {
+            try values.encodeIfPresent(common.removeValue(forKey: "sortOrder"), forKey: .folderOrder)
+        }
+        try values.encode(common, forKey: .fields)
+        try values.encodeIfPresent(deletion, forKey: .deletion)
+    }
+}
+
 struct BookmarkSyncJournal: Codable, Equatable, Sendable {
     var version = 1
     var writer: String
@@ -43,7 +72,7 @@ struct BookmarkSyncJournal: Codable, Equatable, Sendable {
         for (id, incoming) in other.records {
             let allowed: Set<String> = incoming.kind == .bookmark
                 ? ["title", "urlString", "dateAdded", "isFavorite", "sortOrder", "folderID", "platformName"]
-                : ["title", "dateAdded", "parentID"]
+                : ["title", "dateAdded", "parentID", "sortOrder"]
             guard UUID(uuidString: id) != nil, incoming.fields.count <= 8,
                   Set(incoming.fields.keys).isSubset(of: allowed),
                   incoming.fields.values.allSatisfy({ ($0.value?.utf8.count ?? 0) <= 65_536 && Self.valid($0.stamp, revision: other.revision) }),
@@ -111,7 +140,7 @@ private actor BookmarkSyncDisk {
         } else { read(url) }
         return try result?.get()
     }
-    func write(_ journal: BookmarkSyncJournal, to url: URL, coordinated: Bool = false) throws {
+    func write(_ journal: BookmarkSyncJournal, to url: URL, account: String? = nil) throws {
         try Task.checkCancellation()
         guard journal.revision >= revisions[url, default: 0] else { return }
         let encoder = PropertyListEncoder(); encoder.outputFormat = .binary
@@ -119,11 +148,15 @@ private actor BookmarkSyncDisk {
         guard data.count <= 64 * 1_024 * 1_024 else { throw CocoaError(.fileWriteOutOfSpace) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var writeError: Error?
+        let verifyIdentity = locationProvider == nil
         let write: (URL) -> Void = { destination in
-            do { try data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
-            catch { writeError = error }
+            do {
+                try Task.checkCancellation()
+                if verifyIdentity, let account, CloudAccount.current() != .ready(account) { throw CloudDataError.unavailable }
+                try data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            } catch { writeError = error }
         }
-        if coordinated {
+        if account != nil {
             var error: NSError?
             NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &error, byAccessor: write)
             if let error { throw error }
@@ -133,10 +166,10 @@ private actor BookmarkSyncDisk {
     }
     func locateCloud() -> (URL, String)? {
         if let locationProvider { return locationProvider() }
-        guard let token = FileManager.default.ubiquityIdentityToken,
-              let data = try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: false),
-              let root = FileManager.default.url(forUbiquityContainerIdentifier: BookmarkCloudSyncService.containerIdentifier) else { return nil }
-        return (root.appendingPathComponent("Documents/BookmarkSync/v1", isDirectory: true), SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
+        guard case let .ready(account) = CloudAccount.current(),
+              let root = FileManager.default.url(forUbiquityContainerIdentifier: BookmarkCloudSyncService.containerIdentifier),
+              CloudAccount.current() == .ready(account) else { return nil }
+        return (root.appendingPathComponent("Documents/BookmarkSync/v1", isDirectory: true), account)
     }
     func documents(metadata: [URL], root: URL) throws -> [URL] {
         guard locationProvider != nil else { return metadata }
@@ -257,7 +290,10 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
     }
     @objc private func preferenceChanged() {
         guard lastEnabled != enabled else { return }; lastEnabled = enabled
-        if enabled { load(); schedule() }
+        if enabled {
+            if usesMetadataQuery { CloudDataSync.shared.didEnableSync() }
+            load(); schedule()
+        }
         else { generation += 1; pending?.cancel(); syncing?.cancel(); query?.stop(); query = nil; cloudRoot = nil; uploadedRecords = nil; isSynchronizing = false }
     }
     @objc private func accountChanged() {
@@ -304,7 +340,8 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
         let item = object as! BookmarkFolderRecord
         var fields = ["title": item.title, "dateAdded": String(item.dateAdded.timeIntervalSince1970)]
         fields["parentID"] = item.parentID?.uuidString
-        return .init(id: item.id.uuidString, kind: .folder, fields: fields, changedKeys: Set(object.changedValues().keys).intersection(["title", "dateAdded", "parentID"]))
+        if item.sortOrder != 0 { fields["sortOrder"] = String(item.sortOrder) }
+        return .init(id: item.id.uuidString, kind: .folder, fields: fields, changedKeys: Set(object.changedValues().keys).intersection(["title", "dateAdded", "parentID", "sortOrder"]))
     }
     private func seed(_ snapshots: [BookmarkSyncSnapshot], into journal: inout BookmarkSyncJournal) {
         for item in snapshots where journal.records[item.id] == nil {
@@ -382,7 +419,7 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
         }
     }
     private func synchronize() async {
-        guard enabled, initialized, let context else { return }
+        guard enabled, initialized, let context, !usesMetadataQuery || CloudDataSync.shared.verifyAccount() else { return }
         guard syncing == nil else { needsAnotherPass = true; return }
         let currentGeneration = generation
         isSynchronizing = true
@@ -438,6 +475,7 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
                     if let latest = self.journal { try merged.merge(latest); merged.revision = max(merged.revision, latest.revision) }
                     var delta = merged
                     delta.records = merged.records.filter { id, record in self.reconciliationIDs.contains(id) || self.journal?.records[id] != record }
+                    guard !self.usesMetadataQuery || CloudAccount.current() == .ready(account) else { throw CloudDataError.unavailable }
                     try self.apply(delta, to: context)
                     merged.revision += 1; self.journal = merged; self.needsReconciliation = false
                     self.reconciliationIDs = []
@@ -446,7 +484,7 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
                 guard self.generation == currentGeneration, self.enabled, !Task.isCancelled else { return }
                 if let local = self.journal, local.revision < merged.revision { self.journal = merged; self.persist() }
                 if self.uploadedRecords != merged.records {
-                    try await self.disk.write(merged, to: root.appendingPathComponent(self.writer + ".soulo-bookmarks"), coordinated: true)
+                    try await self.disk.write(merged, to: root.appendingPathComponent(self.writer + ".soulo-bookmarks"), account: account)
                     self.uploadedRecords = merged.records
                 }
                 self.hasSyncIssue = failed
@@ -491,6 +529,7 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
                 if folder.managedObjectContext != nil, Self.snapshot(folder).fields == record.fields.compactMapValues(\.value) { continue }
                 if folder.managedObjectContext == nil { folder.id = uuid; context.insert(folder); folders[id] = folder }
                 folder.title = title; folder.dateAdded = Date(timeIntervalSince1970: seconds)
+                if record.fields["sortOrder"] != nil { folder.sortOrder = value("sortOrder").flatMap(Int64.init) ?? 0 }
                 folder.parentID = value("parentID").flatMap(UUID.init(uuidString:))
                 if folder.parentID == uuid { folder.parentID = nil }
             } else {

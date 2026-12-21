@@ -6,6 +6,9 @@ struct CloudSettingsJournal: Codable {
     var version = 3
     let writerID: String
     var records: [String: CloudSettingsRecord]
+    // Old v3 readers reject unknown record keys. Keep optional collections
+    // outside records on the wire, and merge them back before reconciliation.
+    var translationRecords: [String: CloudSettingsRecord]?
     // References carry identity only, never stock preferences. Groups can then
     // refer to built-ins without publishing a fresh device's default settings.
     var platformAliases: [String: String] = [:]
@@ -25,7 +28,8 @@ enum CloudSettingsSyncEngine {
     // Older devices and backup files can still contain these preferences.
     static let retiredKeys: Set<String> = ["show_top_search_bar", "keep_fullscreen_browsing"]
     private static let retiredRecordKeys = Set(retiredKeys.map { "setting." + $0 })
-    private static let collections: Set<String> = ["platform_config", "custom_groups", "region_name_overrides", "soulo_ad_block_subscriptions"]
+    private static let collections: Set<String> = ["platform_config", "custom_groups", "region_name_overrides", "soulo_ad_block_subscriptions", WebTranslationRules.storageKey]
+    private static let translationPrefix = "translation."
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -113,6 +117,12 @@ enum CloudSettingsSyncEngine {
                 result[key] = try encoder.encode(preferencesOnly(subscription))
             }
         }
+        if let value = values[WebTranslationRules.storageKey] {
+            guard let data = value as? Data else { throw CocoaError(.coderReadCorrupt) }
+            for (id, rule) in try WebTranslationRules.decode(data) {
+                result[translationPrefix + id] = try encoder.encode(rule)
+            }
+        }
         if let value = values["region_name_overrides"] {
             guard let data = value as? Data else { throw CocoaError(.coderReadCorrupt) }
             let names = try JSONDecoder().decode([String: String].self, from: data)
@@ -137,7 +147,15 @@ enum CloudSettingsSyncEngine {
         return journal
     }
 
-    static func encodeJournal(_ journal: CloudSettingsJournal) throws -> Data { try encoder.encode(journal) }
+    static func encodeJournal(_ journal: CloudSettingsJournal) throws -> Data {
+        var wire = journal
+        let translations = wire.records.filter { $0.key.hasPrefix(translationPrefix) }
+        if !translations.isEmpty {
+            wire.translationRecords = translations
+            for key in translations.keys { wire.records.removeValue(forKey: key) }
+        }
+        return try encoder.encode(wire)
+    }
 
     static func recordEdits(from before: Values, to after: Values,
                             in journal: inout CloudSettingsJournal, date: Date) throws -> Bool {
@@ -163,6 +181,11 @@ enum CloudSettingsSyncEngine {
     static func decodeJournal(_ data: Data, expectedWriter: String) throws -> CloudSettingsJournal {
         var journal = try JSONDecoder().decode(CloudSettingsJournal.self, from: data)
         guard journal.version == 3, journal.writerID == expectedWriter else { throw CocoaError(.coderReadCorrupt) }
+        for (key, record) in journal.translationRecords ?? [:] {
+            guard key.hasPrefix(translationPrefix), journal.records[key] == nil else { throw CocoaError(.coderReadCorrupt) }
+            journal.records[key] = record
+        }
+        journal.translationRecords = nil
         journal.records = journal.records.filter { !retiredRecordKeys.contains($0.key) }
         for (id, key) in journal.platformAliases {
             guard UUID(uuidString: id) != nil, key.hasPrefix("platform.") else { throw CocoaError(.coderReadCorrupt) }
@@ -206,6 +229,10 @@ enum CloudSettingsSyncEngine {
         if let data = local["custom_groups"] as? Data {
             for group in try JSONDecoder().decode([CustomGroup].self, from: data) { groups[group.id] = group }
         }
+        var translations: WebTranslationRules.Rules = [:]
+        if let data = local[WebTranslationRules.storageKey] as? Data {
+            translations = try WebTranslationRules.decode(data)
+        }
         var regions: [String: String] = [:]
         if let data = local["region_name_overrides"] as? Data {
             regions = try JSONDecoder().decode([String: String].self, from: data)
@@ -233,6 +260,9 @@ enum CloudSettingsSyncEngine {
             } else if key.hasPrefix("group.") {
                 let id = UUID(uuidString: String(key.dropFirst(6)))!
                 groups[id] = try data.map { try JSONDecoder().decode(CustomGroup.self, from: $0) }
+            } else if key.hasPrefix(translationPrefix) {
+                let id = String(key.dropFirst(translationPrefix.count))
+                translations[id] = try data.map { try JSONDecoder().decode(WebTranslationRules.Rule.self, from: $0) }
             } else if key.hasPrefix("region.") {
                 regions[String(key.dropFirst(7))] = try data.flatMap { try self.values($0)["value"] as? String }
             } else if key.hasPrefix("subscription.") {
@@ -267,6 +297,9 @@ enum CloudSettingsSyncEngine {
                 groups[id] = group
             }
             values["custom_groups"] = try encoder.encode(groups.values.sorted { $0.id.uuidString < $1.id.uuidString })
+        }
+        if local[WebTranslationRules.storageKey] != nil || winners.keys.contains(where: { $0.hasPrefix(translationPrefix) }) {
+            values[WebTranslationRules.storageKey] = translations.isEmpty ? nil : try encoder.encode(translations)
         }
         if local["region_name_overrides"] != nil || winners.keys.contains(where: { $0.hasPrefix("region.") }) {
             values["region_name_overrides"] = try encoder.encode(regions)
@@ -314,7 +347,7 @@ enum CloudSettingsSyncEngine {
             guard let factory = factoryPlatforms[key], let factoryData = try? encoder.encode(factory) else { return 1 }
             return (try? comparable(data, key: key)) == (try? comparable(factoryData, key: key)) ? 0 : 1
         }
-        if key.hasPrefix("group.") || key.hasPrefix("region.") { return 1 }
+        if key.hasPrefix("group.") || key.hasPrefix("region.") || key.hasPrefix(translationPrefix) { return 1 }
         if key.hasPrefix("subscription.") {
             guard let factory = factorySubscriptions[String(key.dropFirst(13))],
                   let factoryData = try? encoder.encode(preferencesOnly(factory)) else { return 1 }
@@ -342,6 +375,9 @@ enum CloudSettingsSyncEngine {
         } else if key.hasPrefix("group.") {
             guard let id = UUID(uuidString: String(key.dropFirst(6))) else { throw CocoaError(.coderReadCorrupt) }
             if let data, try JSONDecoder().decode(CustomGroup.self, from: data).id != id { throw CocoaError(.coderReadCorrupt) }
+        } else if key.hasPrefix(translationPrefix) {
+            let rule = try data.map { try JSONDecoder().decode(WebTranslationRules.Rule.self, from: $0) }
+            try WebTranslationRules.validate(rule, for: String(key.dropFirst(translationPrefix.count)))
         } else if key.hasPrefix("region.") {
             guard PlatformRegion(rawValue: String(key.dropFirst(7))) != nil else { throw CocoaError(.coderReadCorrupt) }
             if let data, try values(data)["value"] as? String == nil { throw CocoaError(.coderReadCorrupt) }

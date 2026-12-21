@@ -863,8 +863,9 @@ private struct TabDomainGroupRow: View {
                     }
                     Button(LanguageManager.shared.localizedString("cancel"), role: .cancel) { pendingClose = nil }
                 } message: { requested in
-                    Text(String(format: LanguageManager.shared.localizedString("tab_close_group_confirm"),
-                        requested.title, requested.tabs.count))
+                    let detail = String(format: LanguageManager.shared.localizedString("tab_close_group_confirm"),
+                                        requested.title, requested.tabs.count)
+                    Text(tabManager.syncsTabClosures ? detail + "\n\n" + AppLocalization.string("cloud_tab_close_notice") : detail)
                 }
                 .alert(FeatureText.text("Rename group"), isPresented: $renaming) {
                     TextField(LanguageManager.shared.localizedString("group_name"), text: $groupName)
@@ -1971,6 +1972,11 @@ enum TabPreviewLayout {
 private struct BrowserTabOptionsPanel: View {
     @ObservedObject var tabManager: TabManager
     @AppStorage("show_top_tab_bar") private var showTopTabBar = BrowserInitialPreferences.showsTopTabBarByDefault
+    private struct CloseRequest {
+        let title: String
+        let ids: Set<UUID>
+    }
+    @State private var pendingClose: CloseRequest?
     var dismissWhenHidingBar = false
     var onHidingTabBar: (() -> Void)? = nil
     let onDismiss: () -> Void
@@ -2010,8 +2016,7 @@ private struct BrowserTabOptionsPanel: View {
             .accessibilityIdentifier("tabs.new-tab")
             if tabManager.tabs.count > 1 {
                 Button {
-                    onDismiss()
-                    tabManager.closeOtherTabs()
+                    requestClose(others: true)
                 } label: {
                     Label(LanguageManager.shared.localizedString("tab_close_others"), systemImage: "xmark.circle")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -2021,8 +2026,7 @@ private struct BrowserTabOptionsPanel: View {
                 .accessibilityIdentifier("tabs.close-others")
             }
             Button(role: .destructive) {
-                onDismiss()
-                tabManager.closeAllTabs()
+                requestClose(others: false)
             } label: {
                 Label(LanguageManager.shared.localizedString("tab_close_all"), systemImage: "trash")
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -2034,6 +2038,27 @@ private struct BrowserTabOptionsPanel: View {
         .buttonStyle(.plain)
         .padding(16)
         .frame(width: 300)
+        .confirmationDialog(pendingClose?.title ?? "", isPresented: Binding(
+            get: { pendingClose != nil }, set: { if !$0 { pendingClose = nil } }
+        ), titleVisibility: .visible, presenting: pendingClose) { request in
+            Button(request.title, role: .destructive) {
+                guard !tabManager.isPrivateBrowsingSession else { return }
+                onDismiss()
+                tabManager.closeTabs(ids: request.ids)
+            }
+            Button(AppLocalization.string("cancel"), role: .cancel) {}
+        } message: { _ in Text(AppLocalization.string("cloud_tab_close_notice")) }
+    }
+
+    private func requestClose(others: Bool) {
+        if tabManager.syncsTabClosures {
+            let keep = others ? tabManager.activeTab?.id : nil
+            let ids = Set(tabManager.tabs.lazy.map(\.id).filter { $0 != keep })
+            pendingClose = CloseRequest(title: AppLocalization.string(others ? "tab_close_others" : "tab_close_all"), ids: ids)
+        } else {
+            onDismiss()
+            if others { tabManager.closeOtherTabs() } else { tabManager.closeAllTabs() }
+        }
     }
 
     private func tabBarPreview(isVisible: Bool) -> some View {

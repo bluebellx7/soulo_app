@@ -81,6 +81,8 @@ struct UserScriptRecord: Codable, Identifiable, Equatable {
     var isEnabled: Bool
     var installedAt: Date
     var updatedAt: Date?
+    var cloudInstallation: UUID?
+    var cloudChanged: Date?
 
     init(
         id: UUID = UUID(),
@@ -196,6 +198,8 @@ struct WebExtensionRecord: Codable, Identifiable, Equatable {
     var sourceURL: String? = nil
     var previousVersion: WebExtensionVersionSnapshot? = nil
     var verifiedStoreIdentifier: String? = nil
+    var cloudInstallation: UUID? = nil
+    var cloudChanged: Date? = nil
 }
 
 enum BrowserInstallPackageKind: String, Equatable {
@@ -346,9 +350,11 @@ enum BrowserExtensionError: LocalizedError {
 
 @MainActor
 final class BrowserExtensionService: ObservableObject {
+    weak var cloudSync: CloudDataSync?
     private(set) static weak var existingShared: BrowserExtensionService?
     static let shared: BrowserExtensionService = {
         let service = BrowserExtensionService()
+        service.cloudSync = .shared
         existingShared = service
         return service
     }()
@@ -364,12 +370,14 @@ final class BrowserExtensionService: ObservableObject {
     @Published private(set) var userScriptErrors: [UUID: String] = [:]
     @Published private(set) var userScriptRuntimeErrors: [UUID: String] = [:]
     @Published private(set) var availableUserScriptUpdateVersions: [UUID: String] = [:]
+    @Published private(set) var updatingUserScripts: Set<UUID> = []
     private var suppressedBuiltInNamespaces: Set<String> = []
     private let packagedExtensionIcons = NSCache<NSString, UIImage>()
     private var preparedExtensions: [UUID: WebExtensionInstallPreview] = [:]
     private var installingExtensionIDs: Set<UUID> = []
     private var installingExtensionPackageIdentities: Set<String> = []
     private(set) var storageRevisions: [UUID: Int] = [:]
+    private lazy var scriptValues = UserScriptValueStore(root: extensionRoot)
     private var extensionLoadRevisions: [UUID: UUID] = [:]
     private var stagedWebExtensionStates: [UUID: Bool] = [:]
     private var requirementTasks: [UUID: Task<Void, Never>] = [:]
@@ -377,6 +385,7 @@ final class BrowserExtensionService: ObservableObject {
     private let requirementSession: URLSession
     private let updateDefaults: UserDefaults
     private var automaticUpdateCheckInProgress = false
+    private var openScriptEditors: [UUID: UUID] = [:]
     static let updateCheckDatesKey = "userscript_update_checked_at"
     static let availableUpdateVersionsKey = "userscript_update_available_versions"
     private static let newTabExtensionKey = "browser_new_tab_extension_id"
@@ -443,17 +452,38 @@ final class BrowserExtensionService: ObservableObject {
                            forKey: Self.availableUpdateVersionsKey)
     }
 
-    /// Run only from the visible extension manager. Keep each visit bounded,
-    /// throttle each script for 24 hours, and leave applying updates to review.
+    // Each window owns its editor token. Closing one must not release another window's draft.
+    func setScriptEditor(_ token: UUID, scriptID: UUID?) {
+        openScriptEditors[token] = scriptID
+    }
+
+    func isEditingUserScript(_ id: UUID) -> Bool {
+        openScriptEditors.values.contains(id)
+    }
+
+    private var allowsAutomaticScriptUpdates: Bool {
+        WebExtensionStoreInstallService.automaticUpdatesEnabled(in: updateDefaults)
+            && !updateDefaults.bool(forKey: "is_incognito") && BrowserResourcePolicy.shared.allowsSpeculation
+    }
+
+    func updateUserScript(_ id: UUID, automatic: Bool = false) async throws -> UserScriptUpdateOutcome {
+        guard !automatic || (allowsAutomaticScriptUpdates && !isEditingUserScript(id)),
+              updatingUserScripts.insert(id).inserted else { throw CancellationError() }
+        defer { updatingUserScripts.remove(id) }
+        guard let preview = try await previewUserScriptUpdate(id) else { return .current }
+        if preview.needsNewAccess { return .needsAccess(preview) }
+        return .installed(try await applyUserScriptUpdate(preview, automatic: automatic))
+    }
+
+    /// The foreground scheduler and the installed list share one per-script cooldown.
     func checkAutomaticUserScriptUpdates(now: Date = Date(), limit: Int = 4) async {
-        guard !automaticUpdateCheckInProgress, !Task.isCancelled,
-              !updateDefaults.bool(forKey: "is_incognito"), !ProcessInfo.processInfo.isLowPowerModeEnabled,
-              ProcessInfo.processInfo.thermalState != .serious, ProcessInfo.processInfo.thermalState != .critical else { return }
+        guard !automaticUpdateCheckInProgress, !Task.isCancelled, allowsAutomaticScriptUpdates else { return }
         var dates = updateDefaults.dictionary(forKey: Self.updateCheckDatesKey) as? [String: Double] ?? [:]
         let timestamp = now.timeIntervalSince1970
         guard timestamp.isFinite else { return }
         let candidates = userScripts.filter { script in
-            guard script.isEnabled, script.isBuiltIn != true, UserScriptUpdateLoader.checkURL(for: script) != nil else { return false }
+            guard script.isEnabled, script.isBuiltIn != true, !isEditingUserScript(script.id),
+                  UserScriptUpdateLoader.checkURL(for: script) != nil else { return false }
             guard let last = dates[script.id.uuidString], last.isFinite else { return true }
             return last > timestamp || timestamp - last >= 24 * 60 * 60
         }.sorted { (dates[$0.id.uuidString] ?? 0) < (dates[$1.id.uuidString] ?? 0) }
@@ -462,14 +492,15 @@ final class BrowserExtensionService: ObservableObject {
         automaticUpdateCheckInProgress = true
         defer { automaticUpdateCheckInProgress = false }
         for script in candidates {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, allowsAutomaticScriptUpdates else { return }
+            guard !updatingUserScripts.contains(script.id),
+                  let current = userScript(id: script.id), current.isEnabled,
+                  current.updatedAt == script.updatedAt else { continue }
             do {
-                let version = try await UserScriptUpdateLoader.availableVersion(script, session: requirementSession)
-                try Task.checkCancellation()
-                guard let current = userScript(id: script.id), current.isEnabled,
-                      current.updatedAt == script.updatedAt else { continue }
-                availableUserScriptUpdateVersions[script.id] = version
-                persistAvailableUserScriptUpdates()
+                _ = try await updateUserScript(script.id, automatic: true)
+            } catch is CancellationError {
+                if Task.isCancelled { return }
+                continue
             } catch {
                 if Task.isCancelled { return }
                 // Failed servers receive the same backoff; reopening a page
@@ -483,22 +514,29 @@ final class BrowserExtensionService: ObservableObject {
     }
 
     @discardableResult
-    func applyUserScriptUpdate(_ preview: UserScriptUpdatePreview) async throws -> UserScriptRecord {
+    func applyUserScriptUpdate(_ preview: UserScriptUpdatePreview, automatic: Bool = false) async throws -> UserScriptRecord {
+        guard !automatic || !preview.needsNewAccess else { throw CancellationError() }
         func stillCurrent() -> Bool {
             guard let current = userScript(id: preview.id) else { return false }
+            if automatic && (!allowsAutomaticScriptUpdates || !current.isEnabled || isEditingUserScript(preview.id)) { return false }
             return current.isBuiltIn != true && current.source == preview.installed.source
                 && current.updatedAt == preview.installed.updatedAt
         }
         guard stillCurrent() else { throw CancellationError() }
-        let metadata = try Self.validateUserScriptSource(preview.source, explicitPatterns: nil)
-        // Re-fetch dependencies after review. An unchanged dependency URL may
-        // publish a new version, so the old installation's cache is unsuitable.
+        let patterns = preview.customPatterns
+        let metadata = try Self.validateUserScriptSource(preview.source, explicitPatterns: patterns)
+        // Re-fetch dependencies before replacing the installed copy.
         let sources = try await UserScriptRequirementLoader.resolve(metadata.requiredURLs,
             baseURL: preview.sourceURL, session: requirementSession)
         try Task.checkCancellation()
         guard stillCurrent() else { throw CancellationError() }
+        let original = preview.originalMetadata
+        let previous = preview.installed
         return try saveUserScript(id: preview.id, fallbackName: preview.installed.name, source: preview.source,
-            explicitPatterns: nil, injectionTime: nil, sourceURL: preview.sourceURL, requiredSources: sources)
+            explicitPatterns: patterns,
+            injectionTime: previous.injectionTime == original.injectionTime ? nil : previous.injectionTime,
+            explicitName: previous.name == original.name ? nil : previous.name,
+            sourceURL: preview.sourceURL, requiredSources: sources)
     }
 
     @discardableResult
@@ -569,7 +607,8 @@ final class BrowserExtensionService: ObservableObject {
         explicitPatterns: [String]?,
         injectionTime: UserScriptInjectionTime?,
         explicitName: String? = nil,
-        sourceURL: URL? = nil
+        sourceURL: URL? = nil,
+        saveDisabledCopy: Bool = false
     ) async throws -> UserScriptRecord {
         do {
             let metadata = try Self.validateUserScriptSource(source, explicitPatterns: explicitPatterns)
@@ -593,7 +632,7 @@ final class BrowserExtensionService: ObservableObject {
             return try saveUserScript(
                 id: id, fallbackName: fallbackName, source: source,
                 explicitPatterns: explicitPatterns, injectionTime: injectionTime,
-                explicitName: explicitName, sourceURL: baseURL, requiredSources: sources
+                explicitName: explicitName, sourceURL: baseURL, requiredSources: sources, saveDisabledCopy: saveDisabledCopy
             )
         } catch {
             AppDiagnostics.report(error, kind: .install, stage: "userscript", name: fallbackName)
@@ -610,7 +649,9 @@ final class BrowserExtensionService: ObservableObject {
         injectionTime: UserScriptInjectionTime?,
         explicitName: String? = nil,
         sourceURL: URL? = nil,
-        requiredSources: [String: String]? = nil
+        requiredSources: [String: String]? = nil,
+        saveDisabledCopy: Bool = false,
+        restoring configuration: CloudExtensionConfiguration? = nil
     ) throws -> UserScriptRecord {
         let metadata = try Self.validateUserScriptSource(source, explicitPatterns: explicitPatterns)
         let requestedPatterns = (explicitPatterns ?? metadata.patterns)
@@ -630,7 +671,11 @@ final class BrowserExtensionService: ObservableObject {
             [normalizedSourceURL, metadata.updateURL, metadata.downloadURL]
                 .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty }
         )
-        let existingRecord = id.flatMap { existingID in userScripts.first { $0.id == existingID } }
+        // A cloud restore must never resolve to an existing script by name,
+        // namespace or metadata URL. Runtime values always stay device-local.
+        let insertOnly = saveDisabledCopy || configuration != nil
+        if insertOnly && id != nil { throw BrowserExtensionError.invalidExtension }
+        let existingRecord = insertOnly ? nil : id.flatMap { existingID in userScripts.first { $0.id == existingID } }
             ?? (!identityURLs.isEmpty ? userScripts.first { existing in
                 !identityURLs.isDisjoint(with: Set(
                     [existing.sourceURL, existing.updateURL, existing.downloadURL].compactMap { $0 }
@@ -646,7 +691,7 @@ final class BrowserExtensionService: ObservableObject {
         if let missing = metadata.requiredURLs.first(where: { dependencySources[$0] == nil }) {
             throw UserScriptRequirementLoader.Failure(declaration: missing, underlying: URLError(.resourceUnavailable))
         }
-        let record = UserScriptRecord(
+        var record = UserScriptRecord(
             id: existingRecord?.id ?? id ?? UUID(),
             name: resolvedName,
             source: source,
@@ -669,13 +714,18 @@ final class BrowserExtensionService: ObservableObject {
             storedValues: existingRecord?.storedValues ?? [:],
             isBuiltIn: false,
             injectionTime: injectionTime ?? metadata.injectionTime,
-            isEnabled: existingRecord?.isEnabled ?? true,
+            isEnabled: configuration?.enabled ?? (saveDisabledCopy ? false : existingRecord?.isEnabled ?? true),
             installedAt: existingRecord?.installedAt ?? Date(),
             updatedAt: Date()
         )
 
+        record.cloudInstallation = configuration?.installation ?? existingRecord?.cloudInstallation
+        record.cloudChanged = configuration?.changed ?? Date()
         let previousScripts = userScripts
         let previousSuppression = suppressedBuiltInNamespaces
+        // An explicit ID can be reused after removal. Never attach an orphan
+        // journal from a previous installation to a newly saved script.
+        if existingRecord == nil, let id { try scriptValues.remove(id) }
         if existingRecord?.isBuiltIn == true, let namespace = existingRecord?.namespace {
             suppressedBuiltInNamespaces.insert(namespace)
         }
@@ -699,11 +749,12 @@ final class BrowserExtensionService: ObservableObject {
 
     func setUserScriptEnabled(_ id: UUID, enabled: Bool) {
         guard let index = userScripts.firstIndex(where: { $0.id == id }) else { return }
-        let previous = userScripts[index].isEnabled
-        guard previous != enabled else { return }
+        let previous = userScripts[index]
+        guard previous.isEnabled != enabled else { return }
         userScripts[index].isEnabled = enabled
+        userScripts[index].cloudChanged = Date()
         do { try writeExtensionStore() } catch {
-            userScripts[index].isEnabled = previous; userScriptErrors[id] = error.localizedDescription; return
+            userScripts[index] = previous; userScriptErrors[id] = error.localizedDescription; return
         }
         if enabled && userScripts[index].allowsNormalTabs && !userScripts[index].hasResolvedRequirements {
             resolveUserScriptRequirements(id, deferPageRefresh: true)
@@ -713,7 +764,7 @@ final class BrowserExtensionService: ObservableObject {
         notifyDeferredPageRefresh()
     }
 
-    func deleteUserScript(_ id: UUID) {
+    func deleteUserScript(_ id: UUID, fromCloud: Bool = false) {
         guard let script = userScript(id: id) else { return }
         let previousScripts = userScripts
         let previousSuppression = suppressedBuiltInNamespaces
@@ -726,6 +777,12 @@ final class BrowserExtensionService: ObservableObject {
             suppressedBuiltInNamespaces = previousSuppression
             userScriptErrors[id] = error.localizedDescription
             return
+        }
+        try? scriptValues.remove(id)
+        if script.isBuiltIn != true {
+            let installation = script.cloudInstallation ?? script.id
+            rememberRemoval(installation)
+            if !fromCloud { cloudSync?.uninstalled(installation, package: false) }
         }
         cancelRequirementResolution(id)
         userScriptErrors[id] = nil
@@ -796,17 +853,17 @@ final class BrowserExtensionService: ObservableObject {
             throw BrowserExtensionError.invalidStorageValue
         }
         var values = userScripts[index].storedValues ?? [:]
-        guard encodedValues.contains(where: { values[$0.key] != $0.value }) else { return }
-        values.merge(encodedValues) { _, new in new }
+        let changes = encodedValues.filter { values[$0.key] != $0.value }
+        guard !changes.isEmpty else { return }
+        values.merge(changes) { _, new in new }
         let totalSize = values.reduce(0) { result, item in
             result + item.key.utf8.count + item.value.utf8.count
         }
         guard totalSize <= Self.maximumStoredValuesSize else {
             throw BrowserExtensionError.invalidStorageValue
         }
-        let previous = userScripts[index].storedValues
+        try commitValues(scriptID, values: values, set: changes, remove: [])
         userScripts[index].storedValues = values
-        do { try writeExtensionStore() } catch { userScripts[index].storedValues = previous; throw error }
         publishStorage(scriptID: scriptID, origin: origin, mutationID: mutationID)
     }
 
@@ -820,13 +877,20 @@ final class BrowserExtensionService: ObservableObject {
 
     func deleteStoredValuesPersisting(forKeys keys: [String], scriptID: UUID, origin: String = "", mutationID: String = "") throws {
         guard let index = userScripts.firstIndex(where: { $0.id == scriptID }) else { throw BrowserExtensionError.invalidStorageValue }
-        let previous = userScripts[index].storedValues
-        guard let previous, keys.contains(where: { previous[$0] != nil }) else { return }
-        for key in keys {
-            userScripts[index].storedValues?.removeValue(forKey: key)
-        }
-        do { try writeExtensionStore() } catch { userScripts[index].storedValues = previous; throw error }
+        guard var values = userScripts[index].storedValues else { return }
+        let removed = keys.filter { values.removeValue(forKey: $0) != nil }
+        guard !removed.isEmpty else { return }
+        try commitValues(scriptID, values: values, set: [:], remove: removed)
+        userScripts[index].storedValues = values
         publishStorage(scriptID: scriptID, origin: origin, mutationID: mutationID)
+    }
+
+    private func commitValues(_ id: UUID, values: [String: String], set: [String: String], remove: [String]) throws {
+        // A journal without the catalogue that owns its script is unreachable.
+        guard try storeURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try scriptValues.commit(id, values: values, set: set, remove: remove)
     }
 
     func storageSnapshot(scriptID: UUID, origin: String = "", mutationID: String = "") -> [String: Any] {
@@ -864,11 +928,12 @@ final class BrowserExtensionService: ObservableObject {
     func setWebExtensionEnabled(_ id: UUID, enabled: Bool) {
         guard !installingExtensionIDs.contains(id) else { return }
         guard let index = webExtensions.firstIndex(where: { $0.id == id }) else { return }
-        let previous = webExtensions[index].isEnabled
-        guard previous != enabled else { return }
+        let previous = webExtensions[index]
+        guard previous.isEnabled != enabled else { return }
         webExtensions[index].isEnabled = enabled
+        webExtensions[index].cloudChanged = Date()
         do { try writeExtensionStore() } catch {
-            webExtensions[index].isEnabled = previous
+            webExtensions[index] = previous
             webExtensionErrors[id] = error.localizedDescription
             return
         }
@@ -896,6 +961,7 @@ final class BrowserExtensionService: ObservableObject {
             guard let enabled = stagedWebExtensionStates.removeValue(forKey: id),
                   !installingExtensionIDs.contains(id), records[index].isEnabled != enabled else { continue }
             records[index].isEnabled = enabled
+            records[index].cloudChanged = Date()
             changed.append(records[index])
         }
         guard !changed.isEmpty else { return }
@@ -910,7 +976,8 @@ final class BrowserExtensionService: ObservableObject {
         notifyDeferredPageRefresh()
     }
 
-    private func updateNativeWebExtensionState(_ record: WebExtensionRecord, deferPageRefresh: Bool = false) {
+    private func updateNativeWebExtensionState(_ record: WebExtensionRecord, deferPageRefresh: Bool = false,
+                                               restoreNewTabWhenReady: Bool = false) {
         let id = record.id
         let revision = UUID()
         extensionLoadRevisions[id] = revision
@@ -925,7 +992,12 @@ final class BrowserExtensionService: ObservableObject {
         loadingWebExtensions.insert(id)
         Task {
             defer {
-                if extensionLoadRevisions[id] == revision { loadingWebExtensions.remove(id) }
+                if extensionLoadRevisions[id] == revision {
+                    loadingWebExtensions.remove(id)
+                    if restoreNewTabWhenReady, webExtensions.first(where: { $0.id == id })?.cloudChanged == record.cloudChanged {
+                        restoreNewTab(true, id: id)
+                    }
+                }
             }
             do {
                 guard extensionLoadRevisions[id] == revision,
@@ -1035,7 +1107,8 @@ final class BrowserExtensionService: ObservableObject {
         return NativeWebExtensionRuntime.shared.newTabPageURL(for: id)
     }
 
-    func setNewTabExtension(_ id: UUID, enabled: Bool) {
+    func setNewTabExtension(_ id: UUID, enabled: Bool, fromCloud: Bool = false) {
+        let old = newTabExtensionID
         if enabled {
             guard !UserDefaults.standard.bool(forKey: BrowserInitialPreferences.newTabsUseHomeKey),
                   webExtensionNewTabURL(for: id) != nil else { return }
@@ -1044,7 +1117,15 @@ final class BrowserExtensionService: ObservableObject {
             guard newTabExtensionID == id else { return }
             newTabExtensionID = nil
         }
+        guard old != newTabExtensionID else { return }
         updateDefaults.set(newTabExtensionID?.uuidString, forKey: Self.newTabExtensionKey)
+        if !fromCloud {
+            for index in webExtensions.indices where webExtensions[index].id == old || webExtensions[index].id == newTabExtensionID {
+                webExtensions[index].cloudChanged = Date()
+            }
+            try? writeExtensionStore()
+            notifyDeferredPageRefresh()
+        }
     }
 
     func preferredNewTabURL() -> URL? {
@@ -1064,12 +1145,17 @@ final class BrowserExtensionService: ObservableObject {
         return NativeWebExtensionRuntime.shared.performCommand(command, id: id)
     }
 
-    func deleteWebExtension(_ id: UUID) {
+    func deleteWebExtension(_ id: UUID, fromCloud: Bool = false) {
         guard let record = webExtensions.first(where: { $0.id == id }) else { return }
         let previous = webExtensions
         webExtensions.removeAll { $0.id == id }
         do { try writeExtensionStore() } catch {
             webExtensions = previous; webExtensionErrors[id] = error.localizedDescription; return
+        }
+        let installation = record.cloudInstallation ?? id
+        rememberRemoval(installation)
+        if !fromCloud {
+            cloudSync?.uninstalled(installation, package: isLocalCloudPackage(record))
         }
         setNewTabExtension(id, enabled: false)
         stagedWebExtensionStates[id] = nil
@@ -1170,13 +1256,71 @@ final class BrowserExtensionService: ObservableObject {
             .appendingPathComponent(record.storedResourceName)
     }
 
+    private(set) var canReadCloudInventory = true
+
+    func cloudInventory() throws -> CloudExtensionInventory {
+        guard canReadCloudInventory else { throw CloudDataError.invalid }
+        var inventory = CloudExtensionInventory()
+        let market = CustomMarketInstallStore(defaults: updateDefaults).all
+        for record in webExtensions {
+            let config = CloudExtensionConfiguration(installation: record.cloudInstallation ?? record.id,
+                changed: record.cloudChanged ?? record.installedAt, enabled: record.isEnabled,
+                access: webExtensionAccess(record.id).portableAccess, newTab: newTabExtensionID == record.id)
+            var item = CloudExtension(name: record.name, version: record.version, storePage: record.cloudStorePage,
+                                      script: nil, configuration: config)
+            if item.storePage == nil {
+                item.marketID = market.first { _, work in
+                    work.module == .webExtension && work.extensionID == record.id && work.revokedAt == nil
+                }?.key
+            }
+            let source: CloudExtensionRow.Source
+            if item.valid {
+                inventory.links.append(item)
+                source = .link
+            } else if var package = publisherArchive(for: record) {
+                package.configuration = config
+                inventory.packages.append(package)
+                source = .package
+            } else {
+                source = item.storePage == nil && item.marketID == nil ? .missing : .unsupported
+            }
+            inventory.rows.append(.init(id: record.id, name: record.name, source: source, received: record.cloudInstallation != nil))
+        }
+        for record in userScripts where record.isBuiltIn != true {
+            let config = CloudExtensionConfiguration(installation: record.cloudInstallation ?? record.id,
+                changed: record.cloudChanged ?? record.updatedAt ?? record.installedAt, enabled: record.isEnabled)
+            let item = CloudExtension(name: record.name, version: record.version, storePage: nil, script: record.source,
+                                      configuration: config, patterns: record.matchPatterns, injection: record.injectionTime)
+            let valid = item.valid
+            inventory.rows.append(.init(id: record.id, name: record.name, source: valid ? .link : .unsupported, received: record.cloudInstallation != nil))
+            if valid { inventory.links.append(item) }
+        }
+        return inventory
+    }
+
+    private func publisherArchive(for record: WebExtensionRecord) -> CloudPackageFile? {
+        let segments = record.storedResourceName.split(separator: "/")
+        guard segments.count == 3, segments[0] == "Versions", UUID(uuidString: String(segments[1])) != nil,
+              segments[2] == WebExtensionPackagePreparer.preparedResourceName,
+              let directory = try? checkedResourceURL(id: record.id, name: record.storedResourceName) else { return nil }
+        let url = directory.deletingLastPathComponent().appendingPathComponent(CloudExtension.archiveName)
+        guard fileManager.fileExists(atPath: url.path) else { return nil }
+        return CloudPackageFile(name: record.name, version: record.version, url: url, root: webExtensionRoot)
+    }
+
     private func loadStore() {
         guard let data = try? Data(contentsOf: storeURL),
               let store = try? JSONDecoder().decode(BrowserExtensionStore.self, from: data) else {
+            canReadCloudInventory = !fileManager.fileExists(atPath: storeURL.path)
             return
         }
         userScripts = store.userScripts.map { stored in
             var script = stored
+            do {
+                if let values = try scriptValues.load(script.id) { script.storedValues = values }
+            } catch {
+                userScriptErrors[script.id] = error.localizedDescription
+            }
             // Recover declarations for scripts saved before they were stored.
             let metadata = Self.parseMetadata(from: script.source)
             script.requiredURLs = metadata.requiredURLs
@@ -1229,7 +1373,11 @@ final class BrowserExtensionService: ObservableObject {
     }
 
     private func writeExtensionStore(webExtensions records: [WebExtensionRecord]? = nil) throws {
-        let store = BrowserExtensionStore(userScripts: userScripts, webExtensions: records ?? webExtensions,
+        var catalogue = userScripts
+        for index in catalogue.indices where scriptValues.hasSnapshot(catalogue[index].id) {
+            catalogue[index].storedValues = nil
+        }
+        let store = BrowserExtensionStore(userScripts: catalogue, webExtensions: records ?? webExtensions,
                                           suppressedBuiltInNamespaces: suppressedBuiltInNamespaces)
         try fileManager.createDirectory(at: extensionRoot, withIntermediateDirectories: true)
         try JSONEncoder().encode(store).write(to: storeURL, options: .atomic)
@@ -1489,7 +1637,9 @@ extension BrowserExtensionService {
             let preparation = Task.detached(priority: .userInitiated) {
                 try Task.checkCancellation()
                 let result = try await WebExtensionPackagePreparer.prepare(sourceURL: source, in: stage,
-                    reusingInstalledResources: reusingInstalledResources)
+                    reusingInstalledResources: reusingInstalledResources,
+                    retainLocalArchive: !reusingInstalledResources && verifiedStoreIdentifier == nil
+                        && WebExtensionStoreLinkResolver.storePage(for: sourceURL?.absoluteString) == nil)
                 try Task.checkCancellation()
                 return result
             }
@@ -1534,10 +1684,12 @@ extension BrowserExtensionService {
     }
 
     @discardableResult
-    func installWebExtension(_ preview: WebExtensionInstallPreview, access: WebExtensionAccess) async throws -> WebExtensionRecord {
+    func installWebExtension(_ preview: WebExtensionInstallPreview, access: WebExtensionAccess,
+                             restoring configuration: CloudExtensionConfiguration? = nil) async throws -> WebExtensionRecord {
         try Task.checkCancellation()
         guard #available(iOS 18.4, *) else { throw BrowserExtensionError.unsupportedSystem }
         guard preparedExtensions[preview.id]?.resourceURL == preview.resourceURL else { throw CancellationError() }
+        if configuration != nil && preview.replacingID != nil { throw CloudDataError.conflict }
         let previous = preview.replacingID.flatMap { id in webExtensions.first { $0.id == id } }
         guard previous?.storedResourceName == preview.replacingResourceName else { throw CancellationError() }
         if preview.replacingID != nil && previous == nil { throw CancellationError() }
@@ -1563,12 +1715,18 @@ extension BrowserExtensionService {
         do {
             try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fileManager.moveItem(at: preview.resourceURL, to: destination)
+            let archive = preview.resourceURL.deletingLastPathComponent().appendingPathComponent(CloudExtension.archiveName)
+            if fileManager.fileExists(atPath: archive.path) {
+                try? fileManager.moveItem(at: archive, to: destination.deletingLastPathComponent().appendingPathComponent(CloudExtension.archiveName))
+            }
             NativeWebExtensionRuntime.shared.unload(id: id)
             replacedRuntime = true
             var record = WebExtensionRecord(id: id, name: preview.name, version: preview.version,
                 storedResourceName: relativeName, requestedPermissionCount: preview.permissions.count,
                 requestedSiteCount: preview.sites.count, compatibilityWarningCount: preview.warnings.count,
-                isEnabled: previous?.isEnabled ?? true, installedAt: previous?.installedAt ?? Date())
+                isEnabled: configuration?.enabled ?? previous?.isEnabled ?? true, installedAt: previous?.installedAt ?? Date())
+            record.cloudInstallation = configuration?.installation ?? previous?.cloudInstallation
+            record.cloudChanged = configuration?.changed ?? Date()
             record.access = access; record.packageIdentity = preview.identity; record.sourceURL = preview.sourceURL
             record.previousVersion = previous.map(WebExtensionVersionSnapshot.init)
             record.verifiedStoreIdentifier = preview.verifiedStoreIdentifier
@@ -1646,10 +1804,11 @@ extension BrowserExtensionService {
         guard access.blockedHosts.allSatisfy({ WebExtensionAccess.normalizedHost($0) == $0 }) else {
             throw BrowserExtensionError.invalidExtension
         }
-        let previous = webExtensions[index].access
+        let previous = webExtensions[index]
         let previouslyAllowedUserScripts = webExtensionAccess(id).allowsPermission("userScripts")
         webExtensions[index].access = access
-        do { try writeExtensionStore() } catch { webExtensions[index].access = previous; throw error }
+        webExtensions[index].cloudChanged = Date()
+        do { try writeExtensionStore() } catch { webExtensions[index] = previous; throw error }
         if #available(iOS 18.4, *) {
             let runtime = NativeWebExtensionRuntime.shared
             runtime.applyAccess(access, id: id)
@@ -1766,10 +1925,19 @@ extension BrowserExtensionService {
                 onAccessChange: { [weak self] access in
                     guard let self, !self.installingExtensionIDs.contains(record.id),
                           let index = self.webExtensions.firstIndex(where: { $0.id == record.id }) else { return false }
-                    let previous = self.webExtensions[index].access
+                    let previous = self.webExtensions[index]
+                    let changed = previous.access?.portableAccess != access.portableAccess
                     self.webExtensions[index].access = access
-                    do { try self.writeExtensionStore(); return true }
-                    catch { self.webExtensions[index].access = previous; self.webExtensionErrors[record.id] = error.localizedDescription; return false }
+                    if changed { self.webExtensions[index].cloudChanged = Date() }
+                    do {
+                        try self.writeExtensionStore()
+                        if changed { self.notifyDeferredPageRefresh() }
+                        return true
+                    } catch {
+                        self.webExtensions[index] = previous
+                        self.webExtensionErrors[record.id] = error.localizedDescription
+                        return false
+                    }
                 })
         } catch {
             if !installingExtensionIDs.contains(record.id) {
@@ -4098,13 +4266,13 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         guard let id = nativeTab.browserTabID,
               tabManager?.tabs.contains(where: { $0.id == id }) == true,
               let tabManager else { throw NativeWebExtensionHostError.tabUnavailable }
-        tabManager.closeTab(id: id)
+        tabManager.closeTab(id: id, userInitiated: false)
         synchronizeBrowserTabs()
     }
 
     fileprivate func closeBrowserWindow(_ window: NativeExtensionWindow) throws {
         guard window === browserWindow, let tabManager else { throw NativeWebExtensionHostError.browserUnavailable }
-        tabManager.closeAllTabs()
+        tabManager.closeAllTabs(userInitiated: false)
     }
 
     func webExtensionController(
@@ -5988,4 +6156,141 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
     }
 
     func shouldBypassPermissions(for context: WKWebExtensionContext) -> Bool { false }
+}
+
+extension BrowserExtensionService {
+    func isLocalCloudPackage(_ record: WebExtensionRecord) -> Bool {
+        record.cloudStorePage == nil && !CustomMarketInstallStore(defaults: updateDefaults).all.values.contains {
+            $0.module == .webExtension && $0.extensionID == record.id && $0.revokedAt == nil
+        }
+    }
+
+    func applyCloudUninstall(_ installation: UUID, script: Bool) throws {
+        if script {
+            guard let record = userScripts.first(where: { ($0.cloudInstallation ?? $0.id) == installation }),
+                  record.isBuiltIn != true else { return }
+            deleteUserScript(record.id, fromCloud: true)
+            if userScript(id: record.id) != nil { throw CloudDataError.conflict }
+        } else {
+            guard let record = webExtensions.first(where: { ($0.cloudInstallation ?? $0.id) == installation }) else { return }
+            guard !installingExtensionIDs.contains(record.id), stagedWebExtensionStates[record.id] == nil,
+                  !loadingWebExtensions.contains(record.id) else { throw CloudDataError.incomplete }
+            deleteWebExtension(record.id, fromCloud: true)
+            if webExtensions.contains(where: { $0.id == record.id }) { throw CloudDataError.conflict }
+        }
+    }
+
+    private static let removedCloudIDs = "soulo.extensions.removedInstallations"
+
+    private func rememberRemoval(_ id: UUID) {
+        var removed = Set(updateDefaults.stringArray(forKey: Self.removedCloudIDs) ?? [])
+        removed.insert(id.uuidString)
+        updateDefaults.set(Array(removed), forKey: Self.removedCloudIDs)
+    }
+
+    private func removed(_ id: UUID) -> Bool {
+        updateDefaults.stringArray(forKey: Self.removedCloudIDs)?.contains(id.uuidString) == true
+    }
+
+    /// Installed items keep their local UUID, storage, and pending user edits.
+    /// Only an explicit edit from the same installation family can change them.
+    func restoreCloudExtension(_ item: CloudExtension, preview: CloudExtension.PreviewLoader,
+                               stillActive: () -> Bool) async throws {
+        guard let config = item.configuration, config.valid(script: item.script != nil) else { throw CloudDataError.conflict }
+        guard !removed(config.installation) else { return }
+        try Task.checkCancellation()
+        guard stillActive() else { throw CancellationError() }
+        if let source = item.script {
+            let patterns = item.patterns
+            let metadata = try Self.validateUserScriptSource(source, explicitPatterns: patterns)
+            if let index = userScripts.firstIndex(where: { ($0.cloudInstallation ?? $0.id) == config.installation }) {
+                let previous = userScripts[index]
+                guard config.changed > (previous.cloudChanged ?? previous.updatedAt ?? previous.installedAt) else { return }
+                guard previous.source == source, previous.isBuiltIn != true else { throw CloudDataError.conflict }
+                var updated = previous
+                updated.isEnabled = config.enabled
+                updated.matchPatterns = patterns ?? previous.matchPatterns
+                updated.injectionTime = item.injection ?? previous.injectionTime
+                updated.cloudChanged = config.changed
+                userScripts[index] = updated
+                do { try writeExtensionStore() } catch { userScripts[index] = previous; throw error }
+                if !config.enabled { cancelRequirementResolution(previous.id) }
+                else if updated.allowsNormalTabs && !updated.hasResolvedRequirements {
+                    resolveUserScriptRequirements(previous.id, deferPageRefresh: true)
+                }
+                notifyDeferredPageRefresh()
+                return
+            }
+            func conflicts() -> Bool {
+                userScripts.contains {
+                    $0.name.caseInsensitiveCompare(item.name) == .orderedSame || $0.source == source ||
+                    (metadata.namespace != nil && $0.namespace == metadata.namespace && $0.name == metadata.name)
+                }
+            }
+            guard !conflicts() else { throw CloudDataError.conflict }
+            let sources = try await UserScriptRequirementLoader.resolve(metadata.requiredURLs, baseURL: nil,
+                                                                        cachedSources: [:], session: requirementSession)
+            try Task.checkCancellation()
+            guard stillActive(), !removed(config.installation) else { throw CancellationError() }
+            guard !conflicts() else { throw CloudDataError.conflict }
+            try saveUserScript(id: nil, fallbackName: item.name, source: source, explicitPatterns: patterns,
+                               injectionTime: item.injection, explicitName: item.name, requiredSources: sources,
+                               restoring: config)
+            return
+        }
+        guard let stored = config.access else { throw CloudDataError.invalid }
+        if let index = webExtensions.firstIndex(where: { ($0.cloudInstallation ?? $0.id) == config.installation }) {
+            let previous = webExtensions[index]
+            guard config.changed > (previous.cloudChanged ?? previous.installedAt) else { return }
+            guard previous.version == item.version, previous.name == item.name,
+                  previous.cloudStorePage == item.storePage,
+                  stagedWebExtensionStates[previous.id] == nil, !installingExtensionIDs.contains(previous.id),
+                  !loadingWebExtensions.contains(previous.id) else { throw CloudDataError.conflict }
+            let details = webExtensionDetails(previous.id)
+            var updated = previous
+            updated.access = stored.respecting(permissions: details.permissions, sites: details.sites,
+                                               supportsPrivate: details.supportsPrivateBrowsing)
+            updated.isEnabled = config.enabled
+            updated.cloudChanged = config.changed
+            webExtensions[index] = updated
+            do { try writeExtensionStore() } catch { webExtensions[index] = previous; throw error }
+            if previous.isEnabled != updated.isEnabled {
+                updateNativeWebExtensionState(updated, deferPageRefresh: true, restoreNewTabWhenReady: config.newTab)
+            } else if #available(iOS 18.4, *), let access = updated.access {
+                let runtime = NativeWebExtensionRuntime.shared
+                if updated.isEnabled, previous.access?.allowsPermission("userScripts") != access.allowsPermission("userScripts") {
+                    runtime.unload(id: previous.id)
+                    updateNativeWebExtensionState(updated, deferPageRefresh: true, restoreNewTabWhenReady: config.newTab)
+                } else {
+                    runtime.applyAccess(access, id: previous.id)
+                }
+            }
+            restoreNewTab(config.newTab, id: previous.id)
+            notifyDeferredPageRefresh()
+            return
+        }
+
+        // A new package must pass the regular store/download, package and
+        // WebKit checks. Never let the installer's update path replace a copy.
+        func conflicts() -> Bool {
+            webExtensions.contains { $0.name.caseInsensitiveCompare(item.name) == .orderedSame ||
+                (item.storePage != nil && $0.cloudStorePage == item.storePage) }
+        }
+        guard !conflicts() else { throw CloudDataError.conflict }
+        let (candidate, work) = try await preview(item, self)
+        defer { discardWebExtensionPreview(candidate) }
+        try Task.checkCancellation()
+        guard stillActive(), !removed(config.installation) else { throw CancellationError() }
+        guard !conflicts(), candidate.replacingID == nil, candidate.version == item.version else { throw CloudDataError.conflict }
+        let grants = stored.respecting(permissions: candidate.permissions, sites: candidate.sites,
+                                       supportsPrivate: candidate.supportsPrivateBrowsing)
+        let installed = try await installWebExtension(candidate, access: grants, restoring: config)
+        if let work { CustomMarketInstaller(extensions: self).recordExtensionInstalled(work, record: installed) }
+        restoreNewTab(config.newTab, id: installed.id)
+    }
+
+    private func restoreNewTab(_ selected: Bool, id: UUID) {
+        guard newTabExtensionID == nil || newTabExtensionID == id else { return }
+        setNewTabExtension(id, enabled: selected, fromCloud: true)
+    }
 }

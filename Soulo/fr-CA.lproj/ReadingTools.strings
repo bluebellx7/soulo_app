@@ -448,9 +448,9 @@
 "media_player_system" = "Système";
 "media_airplay_mirroring_hint" = "Ce format ne peut pas être envoyé directement avec le lecteur système. Ouvrez Control Center, choisissez Screen Mirroring, puis sélectionnez votre téléviseur ou Mac.";
 "userscript_check_updates" = "Vérifier les mises à jour";
-"extensions_auto_update" = "Mettre à jour les extensions automatiquement";
+"extensions_auto_update" = "Mises à jour automatiques";
 "userscript_update_no_url" = "Aucune adresse de mise à jour n'est fournie. Importez un fichier de script plus récent pour le mettre à jour.";
-"userscript_update_manual_hint" = "Ouvrir Installés vérifie jusqu’à 4 scripts par visite, chacun une fois par 24 heures. Pause en navigation privée, économie d’énergie ou forte chaleur. Les mises à jour doivent être examinées.";
+"userscript_update_manual_hint" = "Les extensions et les scripts se mettent à jour automatiquement. Les nouvelles autorisations des scripts nécessitent votre accord.";
 "userscript_update_latest" = "À jour";
 "userscript_update_invalid" = "La mise à jour n'est pas valide, appartient à un script différent ou possède une version incohérente.";
 "userscript_update_changed" = "Ce script a changé après la vérification. Vérifiez à nouveau les mises à jour.";
@@ -661,7 +661,9 @@
 "browsing_startup_tabs" = "Démarrage et onglets";
 "browsing_interface" = "Interface";
 "browsing_web_display" = "Pages web";
-"manual_backups_empty" = "Aucune sauvegarde manuelle";
+"backup_source_manual" = "Manuelle";
+"backup_source_initial" = "Initiale";
+"backup_list_empty" = "Aucune sauvegarde pour le moment";
 "browsing_display_settings_legacy" = "Affichage de navigation";
 "media_lock_orientation" = "Verrouiller l’orientation";
 "media_unlock_orientation" = "Déverrouiller l’orientation";

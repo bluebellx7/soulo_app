@@ -5,7 +5,11 @@ import os
 
 @MainActor
 class WallpaperManager: ObservableObject {
-    static let shared = WallpaperManager()
+    static let shared: WallpaperManager = {
+        let manager = WallpaperManager()
+        manager.cloudSync = .shared
+        return manager
+    }()
     private static let logger = Logger(subsystem: "com.dkluge.Soulo", category: "Wallpaper")
 
     @Published var source: WallpaperSource {
@@ -90,6 +94,7 @@ class WallpaperManager: ObservableObject {
     @Published private(set) var displayAppearance: WallpaperAppearance = .dark
     @Published private(set) var appearancePresets: [WallpaperAppearance: WallpaperAppearancePreset] = [:]
     @Published private(set) var customPhotoRevision = 0
+    weak var cloudSync: CloudDataSync?
     private var photoWrites: [WallpaperAppearance: UUID] = [:]
 
     @Published var searchTopic: String {
@@ -721,10 +726,12 @@ class WallpaperManager: ObservableObject {
     func toggleFavorite(_ wallpaper: RemoteWallpaper) {
         if let index = favorites.firstIndex(where: { $0.id == wallpaper.id }) {
             favorites.remove(at: index)
+            cloudSync?.favoriteChanged(wallpaper, removed: true)
             removeHDCache(for: wallpaper.id)
             HapticsManager.medium()
         } else {
             var newFav = wallpaper; newFav.isFavorite = true; favorites.append(newFav)
+            cloudSync?.favoriteChanged(newFav, removed: false)
             // Cache HD image in background
             Task { await cacheHDImage(for: newFav) }
             HapticsManager.success()
@@ -1037,6 +1044,45 @@ class WallpaperManager: ObservableObject {
         let specific = customPhotoDestination(for: appearance)
         return FileManager.default.fileExists(atPath: specific.path) ? specific : customImageURL
     }
+    func removeCustomPhoto(for appearance: WallpaperAppearance, matching expectedDate: Date? = nil) throws {
+        guard photoWrites[appearance] == nil else { throw CloudDataError.conflict }
+        let file = customPhotoFile(for: appearance)
+        let manager = FileManager.default
+        let info = try file.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey])
+        guard let modified = info.contentModificationDate, info.isRegularFile == true, info.isSymbolicLink != true,
+              expectedDate == nil || expectedDate == modified else { throw CloudDataError.conflict }
+
+        // Older versions used one fallback for both appearances. Preserve the
+        // other appearance before removing the fallback or a newer override.
+        if manager.fileExists(atPath: customImageURL.path) {
+            let other = customPhotoDestination(for: appearance == .light ? .dark : .light)
+            if !manager.fileExists(atPath: other.path) {
+                try manager.moveItem(at: customImageURL, to: other)
+            } else {
+                try manager.removeItem(at: customImageURL)
+            }
+            try? manager.removeItem(at: WallpaperImageDecoder.previewURL(for: customImageURL))
+        }
+        if file != customImageURL {
+            try manager.removeItem(at: file)
+            try? manager.removeItem(at: WallpaperImageDecoder.previewURL(for: file))
+        }
+        customPhotoRevision &+= 1
+        if expectedDate == nil { cloudSync?.removedPhoto(appearance, modified: modified) }
+        if source == .photo {
+            imageLoadRevision = UUID()
+            cachedImageLoadTask?.cancel()
+            if appearance == displayAppearance {
+                customImage = nil
+                currentImage = nil
+                currentImageID = ""
+                currentImageURLString = nil
+            } else if customImage == nil {
+                loadCustomImage()
+            }
+        }
+    }
+
     func customPhotoPreview(for appearance: WallpaperAppearance, targetPixels: CGSize = CGSize(width: 900, height: 1200)) async -> UIImage? {
         let file = customPhotoFile(for: appearance)
         let work = Task.detached(priority: .userInitiated) {
@@ -1044,8 +1090,12 @@ class WallpaperManager: ObservableObject {
         }
         return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }
-    func saveCustomPhoto(_ data: Data, for appearance: WallpaperAppearance) async throws {
+    func saveCustomPhoto(_ data: Data, for appearance: WallpaperAppearance,
+                         syncing photo: CloudPhoto? = nil, replacing previous: CloudPhoto? = nil,
+                         canCommit: () -> Bool = { true }) async throws {
+        if photo != nil, photoWrites[appearance] != nil { throw CloudDataError.conflict }
         let revision = UUID(); photoWrites[appearance] = revision
+        defer { if photoWrites[appearance] == revision { photoWrites.removeValue(forKey: appearance) } }
         let target = customPhotoDestination(for: appearance)
         let staging = target.deletingLastPathComponent().appendingPathComponent(".wallpaper-" + revision.uuidString)
         let pixels = Self.backgroundPixels
@@ -1065,6 +1115,18 @@ class WallpaperManager: ObservableObject {
         let image = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         try Task.checkCancellation()
         guard photoWrites[appearance] == revision else { throw CancellationError() }
+        guard canCommit() else { throw CancellationError() }
+        if let photo {
+            let current = customPhotoFile(for: appearance)
+            if let previous {
+                guard previous.family != nil, previous.family == photo.family, let date = previous.modified,
+                      try current.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate == date
+                else { throw CloudDataError.conflict }
+            } else if FileManager.default.fileExists(atPath: current.path) { throw CloudDataError.conflict }
+            if let modified = photo.modified {
+                try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: staging.path)
+            }
+        }
         if FileManager.default.fileExists(atPath: target.path) {
             _ = try FileManager.default.replaceItemAt(target, withItemAt: staging)
         } else { try FileManager.default.moveItem(at: staging, to: target) }
@@ -1072,6 +1134,7 @@ class WallpaperManager: ObservableObject {
         try? FileManager.default.removeItem(at: preview)
         try? FileManager.default.moveItem(at: WallpaperImageDecoder.previewURL(for: staging), to: preview)
         customPhotoRevision &+= 1
+        if photo == nil { cloudSync?.mark(.wallpapers) }
         if source == .photo, appearance == displayAppearance {
             imageLoadRevision = UUID(); cachedImageLoadTask?.cancel()
             customImage = image; currentImage = image; currentImageID = "custom_" + revision.uuidString
