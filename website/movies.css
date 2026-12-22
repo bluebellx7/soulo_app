@@ -94,8 +94,8 @@ html[data-resolved-theme="dark"] .quick-mark:not(.has-icon) { background: #33304
 .site-mark { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; color: #7464b0; background: #efecf8; border: 1px solid #7464b00a; border-radius: 11px; font-size: 14px; font-weight: 600; letter-spacing: -.5px; }
 .category-movies .site-mark, .category-cloud .site-mark { background: #ebeffb; color: #607ab1; }
 .category-series .site-mark, .category-discovery .site-mark { background: #f9edf2; color: #ac708d; }
-.category-anime .site-mark, .category-subtitles .site-mark { background: #eeebfa; color: #8668bf; }
-.category-documentary .site-mark, .category-tools .site-mark { background: #e8f1f7; color: #57849e; }
+.category-anime .site-mark { background: #eeebfa; color: #8668bf; }
+.category-tools .site-mark { background: #e8f1f7; color: #57849e; }
 html[data-resolved-theme="dark"] .movie-category .site-mark { background: #333044; border-color: #ffffff06; color: #c4b8f6; }
 .movies-page :is(.site-mark, .quick-mark).has-icon { position: relative; isolation: isolate; background: transparent; border-color: transparent; }
 .has-icon::before, .has-icon::after { content: ""; position: absolute; pointer-events: none; }

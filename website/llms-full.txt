@@ -1,6 +1,6 @@
 # Soulo website context
 
-Updated: 2026-11-30
+Updated: 2026-12-22
 Canonical website: https://soulo.dkluge.com/
 
 ## What is Soulo?
@@ -21,6 +21,12 @@ URL: https://soulo.dkluge.com/sources.html
 
 The directory groups URL-based search templates into AI search, general search, academic research, social content, developer tools, shopping, comics and illustration, video, and books. Every template includes a `%@` placeholder for the URL-encoded query. Visitors can preview a platform, filter entries, and copy one platform, one category or all visible entries as JSON for import into Soulo. Templates may require a login or be affected by the destination's regional policies. Website entry links are included in static HTML.
 
+## Soulo 网站导航 / Directory
+
+https://soulo.dkluge.com/directory.html
+
+Browse all unique destinations by category or search by name and domain. The directory links to the five original guides. Third-party media collections, file indexes and download sites are grouped under Resources.
+
 ## Soulo 影视导航 / watch guide
 
 URL: https://soulo.dkluge.com/movies.html
@@ -38,11 +44,9 @@ Categories and uses:
 - 动漫番剧: animation, seasonal schedules, anime communities and screenshot lookup.
 - 找片搜索: title search and website discovery, including the supplied 80s search URL.
 - 网盘资源: cloud-drive resource search and sharing communities.
-- 字幕与台词: subtitle communities, subtitle tools and dialogue search.
 - 影评与片单: reviews, ratings, themed lists, box-office data and movie discovery.
-- 纪录与直播: documentary directories, CCTV and sports information.
 
-Descriptions summarize intended use and are not independent claims about content rights, access conditions, availability or streaming quality. The directory's editorial date is recorded in movies.json. External websites manage their own accounts, media and playback services. The 2026-11-01 review checked destination pages in Chrome, including redirects and page content; the 2026-11-02 follow-up updated a migrated entry and removed one that redirected to an unrelated page. The directory has 70 entries. Login-required entries are labeled. Site icons are served as local PNG assets. Availability can change with time, location and access conditions. Do not describe them as operated or endorsed by Soulo.
+Descriptions summarize intended use and are not independent claims about content rights, access conditions, availability or streaming quality. The directory's editorial date is recorded in movies.json. External websites manage their own accounts, media and playback services. The 2026-11-01 review checked destination pages in Chrome, including redirects and page content; the 2026-11-02 follow-up updated a migrated entry and removed one that redirected to an unrelated page. The directory has 61 entries. Login-required entries are labeled. Site icons are served as local PNG assets. Availability can change with time, location and access conditions. Do not describe them as operated or endorsed by Soulo.
 
 ## Soulo 资源搜索 / Resource Search
 

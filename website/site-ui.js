@@ -82,7 +82,7 @@
       'movies.sidebarAction': '浏览可导入的搜索源',
       'movies.resetFilters': '查看全部网站',
       'movies.aboutTitle': '一份按用途整理的影视收藏夹。',
-      'movies.aboutDesc': 'Soulo 影视导航收录综合影视、官方平台、海外访问、电影下载、追剧、动漫、找片搜索、网盘资源、字幕台词、影评片单和纪录直播。每个入口都标注网站名称、域名与用途，点击后在新标签页打开。',
+      'movies.aboutDesc': 'Soulo 影视导航收录综合影视、官方平台、海外访问、电影下载、追剧、动漫、找片搜索、网盘资源和影评片单。每个入口都标注网站名称、域名与用途，点击后在新标签页打开。',
       'movies.faq1Q': '怎么找到想要的网站？',
       'movies.faq1A': '按左侧分类浏览，或搜索网站名称、域名和用途。点击网站卡片打开对应网站，点击爱心将入口加入当前浏览器的收藏。',
       'movies.faq2Q': '收藏保存在哪里？',
@@ -177,7 +177,7 @@
       'movies.sidebarAction': 'Browse importable search sources',
       'movies.resetFilters': 'Show All Sites',
       'movies.aboutTitle': 'A movie directory organized by how you watch.',
-      'movies.aboutDesc': 'Soulo Movies curates streaming sites, official platforms, overseas-access websites, downloads, series, anime, search engines, cloud shares, subtitles, reviews, and documentaries. Each entry shows its name, domain, and purpose, opening in a new tab.',
+      'movies.aboutDesc': 'Soulo Movies curates streaming sites, official platforms, overseas-access websites, downloads, series, anime, search engines, cloud shares, and reviews. Each entry shows its name, domain, and purpose, opening in a new tab.',
       'movies.faq1Q': 'How do I find the site I need?',
       'movies.faq1A': 'Browse categories on the left or search by name, domain, or tag. Click any card to visit the site, or click the heart icon to save it to your browser favorites.',
       'movies.faq2Q': 'Where are my favorites stored?',
@@ -289,20 +289,18 @@
     anime: {zh: ['动漫番剧', '新番时间表、动画与二次元社区。'], en: ['Anime', 'Seasonal schedules, animation catalogs, and ACG communities.']},
     search: {zh: ['找片搜索', '有了片名，就从这里找起。'], en: ['Movie Search', 'Already have a title in mind? Start searching here.']},
     cloud: {zh: ['网盘资源', '按关键词查找云盘资源与分享社区。'], en: ['Cloud Drives', 'Find cloud drive links and sharing communities by keyword.']},
-    subtitles: {zh: ['字幕与台词', '补一份字幕，或找回那句忘不掉的对白。'], en: ['Subtitles & Quotes', 'Download subtitles or find a movie by a memorable line.']},
     discovery: {zh: ['影评与片单', '不知道看什么时，给自己一点灵感。'], en: ['Reviews & Lists', 'Curated watchlists and ratings when you need inspiration.']},
-    documentary: {zh: ['纪录与直播', '真实世界的故事，还有正在发生的现场。'], en: ['Docs & Live TV', 'Real-world documentaries and live broadcasts.']},
   };
 
   const pageTitles = {
     zh: {
       sources: 'Soulo 搜索源目录 - 可直接导入的搜索模板',
-      movies: '影视导航 - 电影、追剧、动漫与字幕网站目录 | Soulo',
+      movies: '影视导航 - 电影、剧集、动漫与影评网站目录 | Soulo',
       privacy: '隐私政策 - Soulo'
     },
     en: {
       sources: 'Soulo Search Sources - Importable Search Templates',
-      movies: 'Movies Directory - Streaming, Anime, Subtitles & Watchlists | Soulo',
+      movies: 'Movies Directory - Streaming, Anime, Reviews & Watchlists | Soulo',
       privacy: 'Privacy Policy - Soulo'
     }
   };

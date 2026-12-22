@@ -161,8 +161,8 @@
       : (noFavorites ? '把喜欢的入口留在这里' : '没有找到匹配的网站');
     emptyDescription.textContent = extra?.[noFavorites ? 'directory.emptyFavorites' : 'directory.emptyDescription']
       || (isEn()
-        ? (noFavorites ? 'Click the heart icon on a card to build your watchlist.' : 'Try a website name, domain, or category like Anime or Subtitles.')
-        : (noFavorites ? '点击网站卡片上的爱心，建立自己的观影收藏夹。' : '试试网站名称、域名，或“动漫”“字幕”等分类。'));
+        ? (noFavorites ? 'Click the heart icon on a card to build your watchlist.' : 'Try a website name, domain, or category like Anime or Reviews.')
+        : (noFavorites ? '点击网站卡片上的爱心，建立自己的观影收藏夹。' : '试试网站名称、域名，或“动漫”“影评”等分类。'));
   }
   if (browseLink) {
     browseLink.addEventListener('click', event => {

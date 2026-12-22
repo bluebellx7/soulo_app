@@ -4,16 +4,7 @@
         <a class="brand" href="./" aria-label="Soulo 首页"{{home_current}}><img src="images/web/app-icon-108.webp" width="36" height="36" alt="" /><span>Soulo</span></a>
         <div class="nav-links">
           <a class="nav-entry" href="custom-market.html"{{custom_market_current}}>{{nav_store}}<span class="nav-market-full" data-nav-i18n="customMarket">自定义市场</span><span class="nav-market-compact" data-nav-i18n="marketShort">自定义市场</span></a>
-          <details class="nav-directory"{{directory_current}}>
-            <summary class="nav-entry"><span data-nav-i18n="directoryMenu">导航</span>{{nav_chevron}}</summary>
-            <ul class="nav-directory-links">
-              <li><a href="movies.html"{{movies_current}}>{{nav_play}}<span data-nav-i18n="movies">影视导航</span></a></li>
-              <li><a href="resources.html"{{resources_current}}>{{nav_grid}}<span data-nav-i18n="resources">资源搜索</span></a></li>
-              <li><a href="reading.html"{{reading_current}}>{{nav_book}}<span data-nav-i18n="reading">阅读导航</span></a></li>
-              <li><a href="music.html"{{music_current}}>{{nav_headphones}}<span data-nav-i18n="music">音乐资源</span></a></li>
-              <li><a href="stocks.html"{{stocks_current}}>{{nav_chart}}<span data-nav-i18n="stocks">股票导航</span></a></li>
-            </ul>
-          </details>
+          <a class="nav-entry" href="directory.html"{{directory_current}}>{{nav_grid}}<span data-nav-i18n="directoryMenu">导航</span></a>
         </div>
         <div class="nav-tools">
           <button id="language-toggle" type="button" aria-label="Switch navigation to English" title="切换导航语言">EN</button>
@@ -21,5 +12,4 @@
         </div>
       </nav>
     </header>
-    <script src="navigation.js" defer></script>
     <!-- site-nav:end -->

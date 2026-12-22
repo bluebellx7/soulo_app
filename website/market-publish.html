@@ -17,9 +17,9 @@
     <link rel="stylesheet" href="home.css?v=e53421bd" />
     <link rel="stylesheet" href="extensions.css?v=569a08ac" />
     <link rel="stylesheet" href="custom-market.css?v=03236193" />
-    <link rel="stylesheet" href="navigation.css?v=2178d035" />
+    <link rel="stylesheet" href="navigation.css?v=28087feb" />
     <link rel="stylesheet" href="market-account.css?v=9cc3b06e" />
-    <script src="site-ui.js?v=75189b62" defer></script>
+    <script src="site-ui.js?v=12af2eb9" defer></script>
     <script src="market-qrcode.js?v=18ae399f" defer></script>
     <script src="market-account.js?v=2a12839e" defer></script>
   </head>
@@ -31,16 +31,7 @@
         <a class="brand" href="./" aria-label="Soulo 首页"><img src="images/web/app-icon-108.webp?v=3b1ff126" width="36" height="36" alt="" /><span>Soulo</span></a>
         <div class="nav-links">
           <a class="nav-entry" href="custom-market.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.5-5h-13L4 9Z"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></svg><span class="nav-market-full" data-nav-i18n="customMarket">自定义市场</span><span class="nav-market-compact" data-nav-i18n="marketShort">自定义市场</span></a>
-          <details class="nav-directory">
-            <summary class="nav-entry"><span data-nav-i18n="directoryMenu">导航</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-            <ul class="nav-directory-links">
-              <li><a href="movies.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 11 7-11 7V5Z"/></svg><span data-nav-i18n="movies">影视导航</span></a></li>
-              <li><a href="resources.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span data-nav-i18n="resources">资源搜索</span></a></li>
-              <li><a href="reading.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1Zm0 0v15"/></svg><span data-nav-i18n="reading">阅读导航</span></a></li>
-              <li><a href="music.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span data-nav-i18n="music">音乐资源</span></a></li>
-              <li><a href="stocks.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M6 15l5-5 4 3 6-7"/></svg><span data-nav-i18n="stocks">股票导航</span></a></li>
-            </ul>
-          </details>
+          <a class="nav-entry" href="directory.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span data-nav-i18n="directoryMenu">导航</span></a>
         </div>
         <div class="nav-tools">
           <button id="language-toggle" type="button" aria-label="Switch navigation to English" title="切换导航语言">EN</button>
@@ -48,7 +39,6 @@
         </div>
       </nav>
     </header>
-    <script src="navigation.js?v=992745e8" defer></script>
     <!-- site-nav:end -->
     <main class="catalog-wrap market-account-shell" id="main-content" data-author-page="publish">
       <nav class="market-account-nav" aria-label="投稿导航" data-label-zh="投稿导航" data-label-en="Publishing navigation">

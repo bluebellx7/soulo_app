@@ -14,7 +14,7 @@ if [[ ! "$REMOTE_DIR" =~ ^/[A-Za-z0-9_./-]+$ || "$REMOTE_DIR/" == */../* ||
     exit 1
 fi
 
-for file in index.html home.css home.js site.css site-ui.js navigation.css sources.html sources.css sources.js sources.json privacy.html \
+for file in index.html home.css home.js site.css site-ui.js navigation.css directory.html directory.css sources.html sources.css sources.js sources.json privacy.html \
     movies.html movies.css movies.js movies.json resources.html magnets.html magnets.json pans.html pans.json stocks.html stocks.json reading.html reading.json music.html music.json content-directories.css navigation.js favicon.svg robots.txt sitemap.xml llms.txt llms-full.txt \
     extensions.html extensions.css extensions.js extensions.json downloads/soulo-search-platform.zip \
     custom-market.html custom-market.css custom-market.js market-admin.html market-admin.css market-admin.js \
@@ -126,6 +126,8 @@ market-qrcode.js text/javascript|application/javascript
 market-admin.html text/html
 market-admin.js text/javascript|application/javascript
 downloads/soulo-search-platform.zip application/zip|application/octet-stream
+directory.html text/html
+directory.css text/css
 movies.html text/html
 resources.html text/html
 stocks.html text/html

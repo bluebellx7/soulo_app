@@ -77,11 +77,12 @@ def jsonld(value):
 
 def navigation(page):
     template = (ROOT/'scripts/templates/navigation.html').read_text().strip()
-    for key, file in [('home', 'index.html'), ('custom_market', 'custom-market.html'), ('movies', 'movies.html'), ('resources', 'resources.html'), ('reading', 'reading.html'), ('music', 'music.html'), ('stocks', 'stocks.html')]:
-        template = template.replace('{{'+key+'_current}}', ' aria-current="page"' if page == file else '')
-    is_directory = page in {'movies.html', 'resources.html', 'reading.html', 'music.html', 'stocks.html'}
-    template = template.replace('{{directory_current}}', ' data-current-directory' if is_directory else '')
-    for name in ['store', 'play', 'grid', 'book', 'headphones', 'chart', 'chevron']:
+    for key, file in [('home', 'index.html'), ('custom_market', 'custom-market.html'), ('directory', 'directory.html')]:
+        current = ' aria-current="page"' if page == file else ''
+        if key == 'directory' and page in {'movies.html', 'resources.html', 'reading.html', 'music.html', 'stocks.html'}:
+            current = ' aria-current="location"'
+        template = template.replace('{{'+key+'_current}}', current)
+    for name in ['store', 'grid']:
         template = template.replace('{{nav_'+name+'}}', icon(name))
     return template
 
@@ -138,6 +139,17 @@ def build_existing_page(file):
     return finish_page(source, file)
 
 
+def directory_graph(data, page_file, page_title, breadcrumb_name, list_name, summary_suffix):
+    sites, categories = data['sites'], data['categories']
+    return {
+        '@context': 'https://schema.org', '@graph': [
+            {'@type': 'WebSite', '@id': BASE+'#website', 'name': 'Soulo', 'url': BASE},
+            {'@type': 'CollectionPage', '@id': BASE+page_file+'#webpage', 'url': BASE+page_file, 'name': page_title, 'description': f'按 {len(categories)} 个分类整理的 {len(sites)} 个{summary_suffix}。', 'inLanguage': 'zh-CN', 'dateModified': data['updated'], 'isPartOf': {'@id': BASE+'#website'}, 'breadcrumb': {'@id': BASE+page_file+'#breadcrumb'}, 'mainEntity': {'@id': BASE+page_file+'#directory'}, 'about': [{'@type':'Thing', 'name':c['name']} for c in categories]},
+            {'@type': 'BreadcrumbList', '@id': BASE+page_file+'#breadcrumb', 'itemListElement': [{'@type':'ListItem','position':1,'name':'Soulo','item':BASE},{'@type':'ListItem','position':2,'name':breadcrumb_name,'item':BASE+page_file}]},
+            {'@type': 'ItemList', '@id': BASE+page_file+'#directory', 'name':list_name, 'numberOfItems': len(sites), 'itemListOrder':'https://schema.org/ItemListUnordered', 'itemListElement':[{'@type':'ListItem','position':i+1,'item':{'@type':'WebSite','name':s['name'],'url':s['url'],'description':s['description']}} for i,s in enumerate(sites)]},
+        ]}
+
+
 def build_directory(data, template_file, page_file, page_title, breadcrumb_name, list_name, summary_suffix, extra_tokens=None):
     sites, categories = data['sites'], data['categories']
     ids, urls = set(), set()
@@ -164,13 +176,7 @@ def build_directory(data, template_file, page_file, page_title, breadcrumb_name,
               <button class="favorite-button" type="button" data-favorite="{site['id']}" aria-label="收藏{esc(site['name'])}" aria-pressed="false" title="收藏{esc(site['name'])}">{icon('heart')}</button>
             </article>''')
         sections.append(f'''<section class="movie-category category-{cid}" id="{cid}" data-section="{cid}"{group_attr} aria-labelledby="heading-{cid}"><div class="movie-section-heading"><div>{icon(category['icon'])}<h2 id="heading-{cid}">{esc(name)}</h2><span class="section-count">{len(items)}</span></div><p>{esc(category['description'])}</p></div><div class="movie-grid">{''.join(cards)}</div></section>''')
-    graph = {
-        '@context': 'https://schema.org', '@graph': [
-            {'@type': 'WebSite', '@id': BASE+'#website', 'name': 'Soulo', 'url': BASE},
-            {'@type': 'CollectionPage', '@id': BASE+page_file+'#webpage', 'url': BASE+page_file, 'name': page_title, 'description': f'按 {len(categories)} 个分类整理的 {len(sites)} 个{summary_suffix}。', 'inLanguage': 'zh-CN', 'dateModified': data['updated'], 'isPartOf': {'@id': BASE+'#website'}, 'breadcrumb': {'@id': BASE+page_file+'#breadcrumb'}, 'mainEntity': {'@id': BASE+page_file+'#directory'}, 'about': [{'@type':'Thing', 'name':c['name']} for c in categories]},
-            {'@type': 'BreadcrumbList', '@id': BASE+page_file+'#breadcrumb', 'itemListElement': [{'@type':'ListItem','position':1,'name':'Soulo','item':BASE},{'@type':'ListItem','position':2,'name':breadcrumb_name,'item':BASE+page_file}]},
-            {'@type': 'ItemList', '@id': BASE+page_file+'#directory', 'name':list_name, 'numberOfItems': len(sites), 'itemListOrder':'https://schema.org/ItemListUnordered', 'itemListElement':[{'@type':'ListItem','position':i+1,'item':{'@type':'WebSite','name':s['name'],'url':s['url'],'description':s['description']}} for i,s in enumerate(sites)]},
-        ]}
+    graph = directory_graph(data, page_file, page_title, breadcrumb_name, list_name, summary_suffix)
     tokens = {'site_count':str(len(sites)), 'category_count':str(len(categories)), 'updated':data['updated'], 'structured_data':jsonld(graph), 'category_links':''.join(links), 'catalog':'\n'.join(sections), 'navigation':navigation(page_file)}
     tokens.update({f'{key}_icon': icon(key) for key in ICONS})
     tokens['arrow'] = icon('arrow')
@@ -182,9 +188,89 @@ def build_directory(data, template_file, page_file, page_title, breadcrumb_name,
     return finish_page(template, page_file)
 
 
+def overview_sections():
+    sections = json.loads((ROOT/'scripts/templates/directory.json').read_text())
+    # Explicit site assignments take precedence in mixed categories such as comics.
+    categories, overrides = {}, {}
+    for section in sections:
+        for group in section['groups']:
+            group['entries'] = []
+            for key, index in [('categories', categories), ('sites', overrides)]:
+                for selector in group.get(key, []):
+                    assert selector not in index, f'Duplicate directory assignment: {selector}'
+                    index[selector] = group
+
+    by_url = {}
+    for source in ('movies', 'reading', 'music', 'stocks', 'magnets', 'pans'):
+        data = json.loads((SITE/(source+'.json')).read_text())
+        names = {c['id']:c['name'] for c in data['categories']}
+        for site in data['sites']:
+            category = source+'.'+site['category']
+            key = source+'.'+site['id']
+            group = overrides.pop(key, None) or categories.get(category)
+            assert group, f'Unclassified directory entry: {key} ({category})'
+            # A destination shared by two guides appears once, with both sets of search terms.
+            if site['url'] not in by_url:
+                by_url[site['url']] = {**site, 'keywords': []}
+                group['entries'].append(by_url[site['url']])
+            by_url[site['url']]['keywords'].extend([
+                site['name'], site.get('name_en', ''), names[site['category']],
+                *site['tags'], *site.get('tags_en', [])
+            ])
+    assert not overrides, f'Unknown directory entries: {list(overrides)}'
+    return [s for s in sections if s.get('enabled', True) and any(g['entries'] for g in s['groups'])]
+
+
+def build_overview():
+    sections = overview_sections()
+    sites = [s for section in sections for group in section['groups'] for s in group['entries']]
+    graph = directory_graph({'sites':sites, 'categories':sections, 'updated':'2026-12-22'},
+                            'directory.html', 'Soulo 网站导航', '网站导航', '网站目录', '网站入口')
+
+    def text(zh, en):
+        return f'<span{bilingual(zh, en)}>{esc(zh)}</span>'
+
+    def category_link(cid, zh, en, symbol, count):
+        return (f'<a href="#{cid}" data-filter="{cid}">{icon(symbol)}{text(zh, en)}'
+                f'<small>{count}</small></a>')
+
+    links = [category_link('all', '全部', 'All', 'grid', len(sites))]
+    content = []
+    for section in sections:
+        cid = section['id']
+        count = sum(len(g['entries']) for g in section['groups'])
+        links.append(category_link(cid, section['name'], section['en'], section['icon'], count))
+        guide = ''
+        if 'guide' in section:
+            href, zh, en = section['guide']
+            guide = f'<a class="guide-link" href="{esc(href)}">{text(zh, en)}{icon("arrow")}</a>'
+        content.append(f'<section id="{cid}" class="directory-section" aria-labelledby="title-{cid}">'
+                       f'<div class="section-title"><h2 id="title-{cid}">{text(section["name"], section["en"])}</h2>{guide}</div>')
+        for group in section['groups']:
+            if not group['entries']:
+                continue
+            content.append(f'<div class="site-group"><h3>{text(group["name"], group["en"])}</h3><ul>')
+            for site in group['entries']:
+                domain = urlparse(site['url']).netloc.removeprefix('www.')
+                terms = [domain, section['name'], section['en'], group['name'], group['en'], *site['keywords']]
+                search = ' '.join(dict.fromkeys(terms)).lower()
+                name = text(site['name'], site.get('name_en',site['name']))
+                content.append(f'<li data-search="{esc(search)}"><a href="{esc(site["url"])}" target="_blank" rel="noopener noreferrer">'
+                               f'{movie_mark(site, "directory-icon")}<span class="site-title">{name}<small>{esc(domain)}</small></span></a></li>')
+            content.append('</ul></div>')
+        content.append('</section>')
+    tokens = {'navigation': navigation('directory.html'), 'structured_data': jsonld(graph),
+              'category_links': ''.join(links), 'catalog': '\n'.join(content),
+              'search_icon': icon('search')}
+    template = (ROOT/'scripts/templates/directory.html').read_text()
+    for key, value in tokens.items():
+        template = template.replace('{{'+key+'}}', value)
+    return finish_page(template, 'directory.html')
+
+
 def build_movies():
     data = json.loads((SITE/'movies.json').read_text())
-    return build_directory(data, 'movies.html', 'movies.html', 'Soulo 影视导航', '影视导航', '影视网站目录', '影视网站入口，涵盖电影、剧集、动漫、字幕与影评')
+    return build_directory(data, 'movies.html', 'movies.html', 'Soulo 影视导航', '影视导航', '影视网站目录', '影视网站入口，涵盖电影、剧集、动漫与影评')
 
 
 def build_extensions():
@@ -446,7 +532,7 @@ def main():
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     changed = []
-    pages = [('movies.html', build_movies()), ('extensions.html', build_extensions()), ('custom-market.html', build_custom_market()), ('resources.html', build_resources()), ('stocks.html', build_stocks()), ('magnets.html', build_directory_redirect('magnet', 'engine')), ('pans.html', build_directory_redirect('cloud', 'cloud-engine')), ('reading.html', build_content_directory('reading')), ('music.html', build_content_directory('music')), ('sources.html', build_sources())]
+    pages = [('directory.html', build_overview()), ('movies.html', build_movies()), ('extensions.html', build_extensions()), ('custom-market.html', build_custom_market()), ('resources.html', build_resources()), ('stocks.html', build_stocks()), ('magnets.html', build_directory_redirect('magnet', 'engine')), ('pans.html', build_directory_redirect('cloud', 'cloud-engine')), ('reading.html', build_content_directory('reading')), ('music.html', build_content_directory('music')), ('sources.html', build_sources())]
     pages.extend((file, build_existing_page(file)) for file in ('index.html', 'privacy.html', 'market-publish.html', 'market-submissions.html'))
     pages.append(('market-admin.html', version_assets((SITE/'market-admin.html').read_text())))
     for file, content in pages:

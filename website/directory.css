@@ -1,0 +1,175 @@
+.directory-page {
+  --selection: #efecfb;
+  --rail: 184px;
+  --gap: clamp(26px, 4vw, 64px);
+  background: var(--hero);
+}
+html[data-resolved-theme="dark"] .directory-page { --selection: #302a47; }
+.directory-page [hidden] { display: none; }
+.directory-heading, .directory-layout {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  column-gap: var(--gap);
+}
+.directory-heading { align-items: center; margin-block: 36px; }
+.directory-heading h1 {
+  display: block;
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -.035em;
+}
+.directory-query {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg);
+  color: var(--muted);
+  padding-inline: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.directory-query svg { width: 21px; height: 21px; flex: none; }
+.directory-query:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; color: var(--accent); }
+.directory-query input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  height: 52px;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.directory-query input::placeholder { color: var(--muted); opacity: 1; }
+.directory-layout { align-items: start; min-height: 60vh; }
+.directory-index {
+  position: sticky;
+  top: calc(var(--site-header-height) + 20px);
+  display: grid;
+  gap: 4px;
+}
+.directory-index a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding-inline: 13px;
+  border-radius: 12px;
+  font-weight: 550;
+}
+.directory-index a[aria-current] { color: var(--accent); background: var(--selection); }
+.directory-index svg { width: 19px; height: 19px; flex-shrink: 0; }
+.directory-index small { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.directory-index a:not([aria-current]) :is(svg, small) { color: var(--muted); }
+#directory-status { position: absolute; height: 1px; width: 1px; overflow: hidden; clip-path: inset(50%); }
+.directory-section { scroll-margin-top: 18px; margin-bottom: 42px; }
+.section-title, .guide-link, .site-group h3 { display: flex; align-items: center; }
+.section-title { justify-content: space-between; min-height: 44px; }
+.section-title h2 { font-size: 25px; line-height: 1.3; font-weight: 650; letter-spacing: -.025em; }
+.guide-link { min-height: 44px; gap: 6px; color: var(--accent); font-size: 14px; font-weight: 550; }
+.guide-link svg { width: 17px; height: 17px; }
+.guide-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.site-group { margin-top: 14px; }
+.site-group + .site-group { margin-top: 20px; }
+.site-group h3 { gap: 15px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.site-group h3::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+.site-group ul {
+  margin: 7px -8px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 12px;
+  list-style: none;
+}
+.site-group a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  height: 100%;
+  padding: 6px 8px;
+  border-radius: 12px;
+  line-height: 1.4;
+}
+@media (hover: hover) {
+  .site-group a:hover, .directory-index a:not([aria-current]):hover { background: var(--bg); color: var(--accent); }
+}
+.site-group a:active { background: var(--selection); }
+.directory-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--selection);
+  font-weight: 600;
+  overflow: hidden;
+}
+.directory-icon.has-icon { background: #fff; }
+.directory-icon img { object-fit: contain; }
+.site-title { min-width: 0; overflow-wrap: anywhere; font-weight: 550; line-height: 1.25; }
+.site-title small {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.no-results { text-align: center; padding: 12vh 0; }
+.no-results button { background: none; color: var(--accent); min-height: 44px; border: 0; }
+.directory-page .site-footer { border-top: 1px solid var(--line); }
+@media (max-width: 1100px) {
+  .site-group ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 870px) {
+  .directory-heading { display: flex; justify-content: space-between; gap: 18px; margin-block: 22px 14px; }
+  .directory-heading h1 { font-size: 26px; }
+  .directory-query { flex: 1; }
+  .directory-query input { height: 46px; }
+  .directory-layout { display: block; }
+  .directory-index {
+    top: var(--site-header-height);
+    z-index: 1;
+    background: var(--hero);
+    padding-block: 5px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .directory-index a { min-height: 44px; padding-inline: 10px; font-size: 14px; }
+  .directory-index svg { display: none; }
+  .directory-section { scroll-margin-top: 64px; }
+}
+@media (max-width: 690px) {
+  .directory-heading { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  .directory-index { gap: 2px; justify-content: start; }
+  .directory-index a { padding-inline: 8px; }
+  .directory-index small { display: none; }
+  .site-group ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
+  .site-group a { gap: 9px; font-size: 14px; }
+  .directory-icon { height: 32px; width: 32px; border-radius: 9px; }
+  .directory-icon img { width: 28px; height: 28px; }
+  .section-title h2 { font-size: 22px; }
+  .directory-section { margin-bottom: 27px; }
+}
+@media (max-width: 480px) {
+  .directory-index { justify-content: space-between; gap: 1px; }
+  .directory-index a { padding-inline: clamp(4px, 1.5vw, 7px); justify-content: center; }
+  html:lang(en) .directory-index { display: grid; grid-template-columns: repeat(4, auto); justify-content: stretch; }
+  html:lang(en) .directory-index a { padding-inline: 2px; }
+  html:lang(en) .directory-section { scroll-margin-top: 110px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

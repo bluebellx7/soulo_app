@@ -62,7 +62,7 @@ async function main() {
     await page.locator('#reset-filters').click();
     await page.keyboard.press('/');
     assert.equal(await page.locator('#movie-search').evaluate(e => e === document.activeElement), true);
-    await page.keyboard.type('字幕');
+    await page.keyboard.type('影评');
     await page.keyboard.press('Escape');
     assert.equal(await visible(), total);
     assert.equal(await page.locator('html').getAttribute('data-resolved-theme'), 'dark');
@@ -189,7 +189,7 @@ async function main() {
       assert.equal(await visible(), 1);
       await page.locator('#language-toggle').click();
       assert.equal(await page.locator('.movie-card:visible h3').innerText(), data.sites.find(site => site.id === first).name_en);
-      assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 6);
+      assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 2);
       await page.locator('[data-favorite="'+first+'"]').click();
       assert.equal(await visible(), 0);
       assert.match(await page.locator('#empty-description').innerText(), kind === 'reading' ? /reading list/ : /listening list/);
@@ -216,15 +216,37 @@ async function main() {
     await page.goto(base+'/');
     assert.equal(await page.locator('.nav-links a[href="#features"]').count(), 0);
     assert.equal(await page.locator('.nav-links a[href="custom-market.html"]').innerText(), '自定义市场');
-    assert.equal(await page.locator('.nav-links a[href="movies.html"]').count(), 1);
-    assert.equal(await page.locator('.nav-links a[href="resources.html"]').count(), 1);
-    assert.equal(await page.locator('.nav-links a[href="stocks.html"]').count(), 1);
-    assert.equal(await page.locator('.nav-links a[href="magnets.html"], .nav-links a[href="pans.html"]').count(), 0);
+    const directoryLink = page.locator('.nav-links a[href="directory.html"]');
+    assert.equal(await directoryLink.innerText(), '导航');
+    await directoryLink.click();
+    await page.waitForURL('**/directory.html');
+    assert.equal(await directoryLink.getAttribute('aria-current'), 'page');
+    const destinations = new Set([movieData, readingData, musicData, stockData, magnetData, panData]
+      .flatMap(data => data.sites.map(site => site.url)));
+    const directoryLinks = page.locator('#sites .site-group a:visible');
+    assert.equal(await directoryLinks.count(), destinations.size);
+    assert.deepEqual(new Set(await directoryLinks.evaluateAll(links => links.map(a => a.getAttribute('href')))), destinations);
+    assert.equal(await page.locator('.guide-link').count(), 5);
+    await page.locator('[data-filter="resources"]').click();
+    assert.equal(await page.locator('.directory-section:visible').count(), 1);
+    assert.ok(await page.locator('#resources').isVisible());
+    assert.ok(await page.locator('#resources a[href="https://www.pbkan.com/"]').isVisible());
+    assert.equal(await page.locator('#resources a[href*="netflix.com"]').count(), 0);
+    await page.goBack();
+    await page.waitForSelector('#movies:visible');
+    await page.locator('#directory-search').fill('NETFLIX 影视');
+    assert.equal(await directoryLinks.count(), 1);
     await page.locator('#language-toggle').click();
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
-    assert.equal(await page.locator('.nav-links a[href="movies.html"]').innerText(), 'Movies');
-    assert.equal(await page.locator('.nav-links a[href="resources.html"]').innerText(), 'Resources');
-    assert.equal(await page.locator('.nav-links a[href="stocks.html"]').innerText(), 'Stocks');
+    assert.equal(await directoryLink.innerText(), 'Directory');
+    assert.equal(await page.locator('h1').innerText(), 'Website directory');
+    await page.locator('#directory-search').fill('not-a-real-website');
+    assert.ok(await page.locator('.no-results').isVisible());
+    await page.locator('.no-results button').click();
+    assert.equal(await directoryLinks.count(), destinations.size);
+    await page.locator('#movies .guide-link').click();
+    await page.waitForURL('**/movies.html');
+    assert.equal(await directoryLink.getAttribute('aria-current'), 'location');
     await page.goto(base+'/sources.html');
     const sourceCount = await page.locator('.source-card').count();
     assert.equal(sourceCount, 85);
@@ -276,7 +298,7 @@ async function main() {
     for (const width of [320, 360, 390, 768, 1024, 1081, 1280]) {
       await page.setViewportSize({width, height: 900});
       let homeNavigation;
-      for (const file of ['', 'custom-market.html', 'market-publish.html', 'market-submissions.html', 'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html', 'sources.html', 'privacy.html', 'extensions.html']) {
+      for (const file of ['', 'custom-market.html', 'market-publish.html', 'market-submissions.html', 'directory.html', 'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html', 'sources.html', 'privacy.html', 'extensions.html']) {
         await page.goto(base+'/'+file);
         const dimensions = await page.evaluate(() => ({viewport:innerWidth, content:document.documentElement.scrollWidth}));
         assert.ok(dimensions.content <= dimensions.viewport, `${file || 'index.html'} overflows at ${width}px: ${dimensions.content}`);
@@ -291,37 +313,34 @@ async function main() {
         });
         if (!file) homeNavigation = navigation;
         else assert.deepEqual(navigation, homeNavigation, `Navigation differs on ${file} at ${width}px`);
-        assert.deepEqual((await page.locator('[data-shared-nav] .nav-links a').allTextContents()).map(s => s.trim()), ['Custom Market','Movies','Resources','Reading','Music','Stocks']);
+        assert.deepEqual(await page.locator('[data-shared-nav] .nav-links a').evaluateAll(links => links.map(a => a.getAttribute('href'))),
+          ['custom-market.html', 'directory.html']);
+        assert.ok(await directoryLink.isVisible());
+        assert.equal(await directoryLink.innerText(), 'Directory');
         assert.equal(await page.locator('#language-toggle').innerText(), '中文');
-        assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 6);
+        assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 2);
+        if (file === 'directory.html') {
+          const firstHeight = await page.locator('.site-group li a').first().evaluate(link => link.getBoundingClientRect().height);
+          assert.ok(firstHeight >= 44 && firstHeight <= 50, `Directory row height at ${width}px: ${firstHeight}`);
+          assert.ok(await page.locator('.directory-index [data-filter="resources"]').isVisible());
+        }
         if (await page.locator('.site-footer').count()) {
           assert.equal(await page.locator('.footer-links a[href="custom-market.html"]').count(), 1);
           const tools = page.locator('.footer-links a[href="https://www.dkluge.com/zh/bag"]');
           assert.equal(await tools.getAttribute('target'), '_blank');
           assert.match(await tools.getAttribute('rel'), /noopener/);
         }
-        const market = page.locator('.nav-links a[href="custom-market.html"]');
-        const toggle = page.locator('.nav-menu-toggle');
-        if (width <= 1080) {
-          assert.equal(await page.locator('.nav-links').isVisible(), false);
-          await toggle.click();
-          assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-          assert.ok(await market.isVisible());
-          await page.keyboard.press('Escape');
-          assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-          assert.equal(await toggle.evaluate(e => e === document.activeElement), true);
-          await toggle.click();
-          await page.locator('main h1').first().click();
-          assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-        } else {
-          assert.equal(await toggle.isVisible(), false);
-          assert.ok(await market.isVisible());
-        }
+        assert.ok(await page.locator('.nav-links a[href="custom-market.html"]').isVisible());
+        assert.equal(await page.locator('[data-shared-nav] summary').count(), 0);
       }
     }
     const nojs = await browser.newContext({javaScriptEnabled: false, viewport: {width: 1280, height: 900}});
     const plain = await nojs.newPage();
-    await plain.goto(base+'/movies.html');
+    await plain.goto(base+'/directory.html');
+    assert.equal(await plain.locator('.site-group a:visible').count(), destinations.size);
+    assert.equal(await plain.locator('#directory-search').isVisible(), false);
+    await plain.locator('#movies .guide-link').click();
+    await plain.waitForURL('**/movies.html');
     assert.equal(await plain.locator('.movie-card:visible').count(), total);
     assert.equal(await plain.locator('.movie-category:visible').count(), movieData.categories.length);
     assert.equal(await plain.locator('.favorite-button:visible').count(), 0);
@@ -340,7 +359,7 @@ async function main() {
       await plain.setViewportSize({width: 390, height: 844});
       await plain.goto(base+'/'+kind+'.html');
       assert.equal(await plain.locator('.movie-card:visible').count(), data.sites.length);
-      assert.equal(await plain.locator('.nav-links a:visible').count(), 6);
+      assert.equal(await plain.locator('.nav-links a:visible').count(), 2);
       assert.equal(await plain.locator('.nav-menu-toggle').isVisible(), false);
     }
     const unavailableClipboard = await browser.newContext();
@@ -371,7 +390,7 @@ async function main() {
     await privatePage.locator('#show-favorites').click();
     assert.equal(await privatePage.locator('.movie-card:visible').count(), 1);
     assert.deepEqual(errors, []);
-    console.log(`PASS: merged resources and legacy favorites, stock navigation, ${readingData.sites.length} reading and ${musicData.sites.length} music entries; bilingual search, isolated favorites, icons, tools link, responsive menus, identical navigation at 7 widths, clipboard, no-JS, and blocked storage.`);
+    console.log(`PASS: merged resources and legacy favorites, stock navigation, ${readingData.sites.length} reading and ${musicData.sites.length} music entries; bilingual search, isolated favorites, icons, tools link, directory filters and identical navigation at 7 widths, clipboard, no-JS, and blocked storage.`);
   } finally {
     await browser.close();
   }

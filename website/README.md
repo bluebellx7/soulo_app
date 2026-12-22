@@ -6,13 +6,14 @@
 
 ## 页面与设计
 
-- `index.html`：产品首页。固定页头直接显示「自定义市场」和「导航」，「导航」展开影视、资源、阅读、音乐和股票目录；支持中英文切换。
+- `index.html`：产品首页。固定页头直接显示「自定义市场」和「导航」，「导航」直接打开网站导航页。支持中英文切换。
+- `directory.html` 汇总 5 个专题导航的 150 个不同网址，按影视、阅读、音乐、股票、网盘和资源类展示。支持按名称、域名和关键词搜索。
 - `sources.html`：85 个搜索模板、9 个分类，支持分类筛选、搜索及单项 / 分类 / 当前结果复制。
-- `movies.html`：70 个影视网站、11 个分类，支持筛选、搜索和浏览器本地收藏。
+- `movies.html`：61 个影视网站、9 个分类，支持筛选、搜索和浏览器本地收藏。
 - `resources.html`：合并磁力与网盘搜索，包含 49 个去重入口与 8 个分类。原 `magnets.html`、`pans.html` 会转到资源搜索，已有收藏可以继续使用。
 - `stocks.html`：牛盘盘、行情图表与公共数据，共 19 个入口，支持分类、搜索与本地收藏。
-- `reading.html`：iBooks、SoBooks 等 10 个电子书资源、找书搜索与阅读工具；支持搜索、分类和本地收藏。
-- `music.html`：歌曲搜索、无损资源、数字专辑与配乐音效，共 8 个入口；支持搜索、分类和本地收藏。
+- `reading.html`：21 个漫画、电子书、找书搜索和阅读工具入口；支持搜索、分类和本地收藏。
+- `music.html`：歌曲搜索、无损资源、数字专辑与配乐音效，共 11 个入口；支持搜索、分类和本地收藏。
 - `privacy.html`：App 隐私政策。
 
 配色使用冷白 `#f6f7fb`、雾灰、墨色 `#242532` 与紫色 `#6957bc`；深色页面使用中性黑 `#111217`、灰紫表面与浅紫文字。正文使用 Avenir Next / 苹方，目录保留明确的文字层级和紧凑的网站卡片。站点图标以本地 PNG 提供，图标后方叠加同源图片的模糊背景，悬停或键盘聚焦时轻微展开，效果限制在卡片内部；缺少图标时显示文字标记；目录页没有外部字体、前端框架或运行时目录数据请求。
@@ -21,7 +22,7 @@
 
 更新原始插画后，先运行 `python3 scripts/optimize_website_images.py`，再运行网站生成器；可用 `python3 scripts/optimize_website_images.py --check` 检查网页图片是否同步。原 App 图片不修改。
 
-`favicon.svg` 内嵌原 App 图标的缩小版本，通过 SVG clipPath 形成透明圆角。八个页面均加载百度统计代码。
+`favicon.svg` 内嵌原 App 图标的缩小版本，通过 SVG clipPath 形成透明圆角。公开页面均加载百度统计代码。
 
 ## 自定义市场与审核页
 
@@ -34,11 +35,15 @@
 
 ## 更新目录
 
+总览页由 `scripts/templates/directory.html` 和 `scripts/templates/directory.json` 生成，复用各专题原始 JSON，按完整网址去重。`categories` 使用“源文件名.分类 ID”，`sites` 使用“源文件名.站点 ID”，单个站点的配置优先。新增分类时应同步配置总览页分组。
+
+第三方聚合、文件检索及下载入口集中在 `resources` 分组。将该组的 `enabled` 改为 `false` 后重新生成，即可在总览页同时移除分类入口、网站列表和对应结构化数据。原专题页及 JSON 仍可访问。如需全站撤下站点，还要清理相应专题源文件中的条目及重复网址。
+
 影视、磁力与网盘目录源数据分别在 `website/movies.json`、`website/magnets.json` 与 `website/pans.json`，股票导航源数据在 `website/stocks.json`，所有条目均使用 `images/stock-icons/` 下的网站真实图标。影视使用 `scripts/templates/movies.html`，资源与股票导航共用 `scripts/templates/search-directory.html`。新增网站时维护唯一 ID、名称、HTTPS 地址、分类、用途简介、标签与图标文字；可选的 `icon` 指向 `images/movie-icons/` 或 `images/stock-icons/` 下的本地 PNG。`updated` 是整理日期，不能解释为全部站点的可用性保证。
 
 搜索源数据在 `website/sources.json`，页面模板在 `scripts/templates/sources.html`，样式和交互分别在 `sources.css` 与 `sources.js`。生成器将目录及客户端数据直接写入 HTML；页面 JavaScript 只负责筛选和复制，不发起数据或图标字体请求。复制成功后保留浏览位置，配置预览按需展开；剪贴板不可用时展开预览供手动复制。
 
-所有页面的顶部导航统一使用 `scripts/templates/navigation.html` 和 `website/navigation.css`。由生成器填入当前页面状态，品牌、菜单、语言与主题控件以及响应式尺寸与首页一致。全站支持中英文切换。修改公共导航后运行生成器，将八个页面一并提交。
+所有页面的顶部导航统一使用 `scripts/templates/navigation.html` 和 `website/navigation.css`。由生成器填入当前页面状态，品牌、菜单、语言与主题控件以及响应式尺寸与首页一致。全站支持中英文切换。修改公共导航后运行生成器，将受影响的页面一并提交。
 
 ```sh
 python3 scripts/build_website.py
@@ -46,13 +51,13 @@ python3 scripts/build_website.py --check
 python3 scripts/check_website.py
 ```
 
-生成文件 `movies.html`、`resources.html`、`stocks.html`、`magnets.html`、`pans.html`、`reading.html`、`music.html` 和 `sources.html` 随源文件一并提交。分类、名称、简介、链接和结构化数据在原始 HTML 中存在，不依赖 JavaScript 执行。禁用 JavaScript 时隐藏收藏和筛选控件，目录链接仍可使用。
+生成文件 `directory.html`、`movies.html`、`resources.html`、`stocks.html`、`magnets.html`、`pans.html`、`reading.html`、`music.html` 和 `sources.html` 随源文件一并提交。分类、名称、简介、链接和结构化数据在原始 HTML 中存在，不依赖 JavaScript 执行。禁用 JavaScript 时隐藏收藏和筛选控件，目录链接仍可使用。
 
 ## SEO 与 AI 搜索
 
-八个页面具有独立标题、描述、canonical、Open Graph、Twitter 元数据、图标和 JSON-LD。首页描述 WebSite、Organization 与 SoftwareApplication；目录采用 CollectionPage、ItemList 和 BreadcrumbList；隐私页采用 WebPage 与 BreadcrumbList。结构化数据与实际页面内容对应，不添加虚构评分、价格或视频条目。
+公开页面具有独立标题、描述、canonical、Open Graph、Twitter 元数据、图标和 JSON-LD。首页描述 WebSite、Organization 与 SoftwareApplication；目录采用 CollectionPage、ItemList 和 BreadcrumbList；隐私页采用 WebPage 与 BreadcrumbList。结构化数据与实际页面内容对应，不添加虚构评分、价格或视频条目。
 
-`sitemap.xml` 包含八个公开页面与真实编辑日期，`robots.txt` 提供站点地图入口并允许既有搜索和 AI 爬虫。`llms.txt` 与 `llms-full.txt` 提供页面链接、产品事实、目录用途与边界；它们是便于读取的补充资料，不是搜索收录所需的特殊协议。摘要区分 App 隐私政策和官网百度统计，避免沿用旧摘要中“官网无分析服务”等不准确表述。
+`sitemap.xml` 包含公开页面与真实编辑日期，`robots.txt` 提供站点地图入口并允许既有搜索和 AI 爬虫。`llms.txt` 与 `llms-full.txt` 提供页面链接、产品事实、目录用途与边界；它们是便于读取的补充资料，不是搜索收录所需的特殊协议。摘要区分 App 隐私政策和官网百度统计，避免沿用旧摘要中“官网无分析服务”等不准确表述。
 
 首页中英文共用一个 canonical URL，因此没有伪造相同 URL 的语言替代页面。新增独立英文 URL 后再维护双向 hreflang 与站点地图。
 
@@ -85,4 +90,4 @@ node scripts/tests/website_browser_checks.cjs
 
 2026-11-02 的链接检查、修正地址与暂缓收录的原始条目保存在 `docs/website-link-audit-2026-11-02.json`。访问限制不等同于网站永久失效；重新加入前应复核实际内容，不把验证码或未完成加载的页面算作通过。
 
-顶部六个目录入口使用本地 SVG 图标，在线工具链接位于页脚。`navigation.js` 在 1080px 及以下提供目录开合、Escape、外侧点击和响应式恢复；禁用 JavaScript 时直接显示链接列表。新页面与顶部导航均须通过 `scripts/tests/website_browser_checks.cjs` 的浏览器检查。
+顶部菜单直接链接自定义市场和网站导航。总览页的 `navigation.js` 负责站点搜索与分类筛选。禁用 JavaScript 时，分类链接可跳转至对应分组。

@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT/'website'
 BASE = 'https://soulo.dkluge.com/'
-PAGES = ['index.html', 'custom-market.html', 'sources.html', 'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html', 'privacy.html', 'extensions.html']
+PAGES = ['index.html', 'custom-market.html', 'directory.html', 'sources.html', 'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html', 'privacy.html', 'extensions.html']
 
 
 class Page(HTMLParser):
@@ -98,6 +98,20 @@ def check():
         assert directory['numberOfItems'] == len(data['sites'])
         assert {x['item']['url'] for x in directory['itemListElement']} == {s['url'] for s in data['sites']}
         print(f'{page_name}: {len(cards)} sites across {len(data["categories"])} categories OK')
+    overview = pages['directory.html']
+    entries = [a['href'] for t,a in overview.tags if t == 'a' and a.get('target') == '_blank' and a.get('href') != 'https://www.dkluge.com/zh/bag']
+    expected = {site['url'] for data in directories.values() for site in data['sites']}
+    groups = json.loads((ROOT/'scripts/templates/directory.json').read_text())
+    if all(group.get('enabled', True) for group in groups):
+        assert set(entries) == expected, 'Missing or extra directory destinations'
+    assert len(entries) == len(set(entries)) and set(entries) <= expected
+    assert not {'subtitles', 'documentary'} & {c['id'] for c in directories['movies']['categories']}
+    guides = [a['href'] for t,a in overview.tags if a.get('class') == 'guide-link']
+    assert guides == [g['guide'][0] for g in groups if 'guide' in g and g.get('enabled', True)]
+    listing = next(x for x in overview.schema[0]['@graph'] if x['@type'] == 'ItemList')
+    assert listing['numberOfItems'] == len(entries)
+    assert [x['item']['url'] for x in listing['itemListElement']] == entries
+    print(f'directory.html: {len(entries)} unique destinations, guide links and structured data OK')
     source_data = json.loads((SITE/'sources.json').read_text())
     source_cards = [a for t,a in pages['sources.html'].tags if 'source-card' in a.get('class','').split()]
     assert len(source_cards) == len(source_data['sources'])
@@ -108,7 +122,7 @@ def check():
         assert sum(a.get('id') == 'language-toggle' for t,a in page.tags) == 1
         assert sum(a.get('id') == 'theme-toggle' for t,a in page.tags) == 1
         assert any(t == 'link' and a.get('href','').startswith('navigation.css?') for t,a in page.tags)
-        assert sum(t == 'script' and a.get('src','').startswith('navigation.js?') for t,a in page.tags) == 1
+        assert sum(t == 'script' and a.get('src','').startswith('navigation.js?') for t,a in page.tags) == (file == 'directory.html')
         assert any(t == 'a' and a.get('href') == 'https://www.dkluge.com/zh/bag' and a.get('target') == '_blank' and 'noopener' in a.get('rel','') for t,a in page.tags)
     assert not any(t == 'a' and a.get('href') == '#features' for t,a in pages['index.html'].tags)
     sitemap = ET.parse(SITE/'sitemap.xml')
@@ -120,14 +134,11 @@ def check():
     for file in ['llms.txt','llms-full.txt']:
         text = (SITE/file).read_text()
         assert all(BASE + ('' if p == 'index.html' else p) in text for p in PAGES)
-    expected_nav = ['custom-market.html', 'movies.html', 'resources.html', 'reading.html', 'music.html', 'stocks.html']
     for file in [*PAGES, 'market-publish.html', 'market-submissions.html']:
         nav = (SITE/file).read_text().split('<!-- site-nav:start -->', 1)[1].split('<!-- site-nav:end -->', 1)[0]
-        primary, menu = nav.split('<details class="nav-directory"', 1)
-        submenu = Page(menu.split('</details>', 1)[0])
-        assert [a['href'] for t, a in Page(primary).tags if t == 'a'] == ['./', expected_nav[0]], (file, 'primary navigation links')
-        assert sum(t == 'summary' for t, _ in submenu.tags) == 1, (file, 'directory trigger')
-        assert [a['href'] for t, a in submenu.tags if t == 'a'] == expected_nav[1:], (file, 'directory links')
+        header = Page(nav)
+        assert [a['href'] for t, a in header.tags if t == 'a'] == ['./', 'custom-market.html', 'directory.html'], (file, 'primary links')
+        assert not any(t in ('details', 'summary') for t, _ in header.tags), (file, 'unexpected dropdown')
     print('Directory data, sitemap and site summaries OK')
 
 

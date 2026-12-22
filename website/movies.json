@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-26",
+  "updated": "2026-12-22",
   "categories": [
     {
       "id": "official",
@@ -54,18 +54,6 @@
       "name": "网盘资源",
       "description": "按关键词查找云盘资源与分享社区。",
       "icon": "cloud"
-    },
-    {
-      "id": "subtitles",
-      "name": "字幕与台词",
-      "description": "补一份字幕，或找回那句忘不掉的对白。",
-      "icon": "caption"
-    },
-    {
-      "id": "documentary",
-      "name": "纪录与直播",
-      "description": "真实世界的故事，还有正在发生的现场。",
-      "icon": "globe"
     }
   ],
   "sites": [
@@ -505,80 +493,6 @@
       "icon": "images/movie-icons/upyunso.png"
     },
     {
-      "id": "sysub",
-      "name": "深影译站",
-      "url": "https://sysub.com/",
-      "category": "subtitles",
-      "description": "海外剧字幕与翻译作品。",
-      "tags": [
-        "字幕",
-        "海外剧"
-      ],
-      "mark": "译",
-      "icon": "images/movie-icons/sysub.png"
-    },
-    {
-      "id": "zhaotaici",
-      "name": "找台词",
-      "url": "https://zhaotaici.cn/",
-      "category": "subtitles",
-      "description": "通过一句台词查找影片。",
-      "tags": [
-        "台词搜索"
-      ],
-      "mark": "词",
-      "icon": "images/movie-icons/zhaotaici.png"
-    },
-    {
-      "id": "33",
-      "name": "33 台词",
-      "url": "https://33.agilestudio.cn/",
-      "category": "subtitles",
-      "description": "检索影视台词与对白片段。",
-      "tags": [
-        "台词搜索"
-      ],
-      "mark": "33",
-      "icon": "images/movie-icons/33.png"
-    },
-    {
-      "id": "quodb",
-      "name": "QuoDB",
-      "url": "https://www.quodb.com/",
-      "category": "subtitles",
-      "description": "按英文台词搜索电影对白。",
-      "tags": [
-        "英文台词"
-      ],
-      "mark": "Q",
-      "icon": "images/movie-icons/quodb.png"
-    },
-    {
-      "id": "daofire",
-      "name": "盗火线",
-      "url": "https://dao-fire.com/",
-      "category": "documentary",
-      "description": "纪录片条目与资源整理。",
-      "tags": [
-        "纪录片"
-      ],
-      "mark": "火",
-      "icon": "images/movie-icons/daofire.png"
-    },
-    {
-      "id": "zhibo8",
-      "name": "直播吧",
-      "url": "https://www.zhibo8.com/",
-      "category": "documentary",
-      "description": "体育赛事资讯与直播入口。",
-      "tags": [
-        "体育",
-        "直播"
-      ],
-      "mark": "8",
-      "icon": "images/movie-icons/zhibo8.png"
-    },
-    {
       "id": "site-bbibb-top",
       "name": "4K 在线",
       "url": "https://www.bbibb.top/",
@@ -798,19 +712,6 @@
       "icon": "images/movie-icons/site-cinefox-com.png"
     },
     {
-      "id": "site-treehousesub-com",
-      "name": "树屋经典影视",
-      "url": "https://treehousesub.com/forum.php",
-      "category": "subtitles",
-      "description": "经典影视讨论与字幕分享论坛。",
-      "tags": [
-        "经典影视",
-        "论坛"
-      ],
-      "mark": "树",
-      "icon": "images/movie-icons/site-treehousesub-com.png"
-    },
-    {
       "id": "site-ymck-pro",
       "name": "影猫の仓库",
       "url": "https://ymck.pro/",
@@ -902,19 +803,6 @@
       "icon": "images/movie-icons/site-animetox-com.png"
     },
     {
-      "id": "site-assrt-net",
-      "name": "射手网（伪）",
-      "url": "https://assrt.net/",
-      "category": "subtitles",
-      "description": "搜索与下载电影、剧集字幕。",
-      "tags": [
-        "字幕",
-        "字幕搜索"
-      ],
-      "mark": "射",
-      "icon": "images/movie-icons/site-assrt-net.png"
-    },
-    {
       "id": "site-cn1-xgcartoon-com",
       "name": "西瓜卡通",
       "url": "https://cn1.xgcartoon.com/",
@@ -926,19 +814,6 @@
       ],
       "mark": "西",
       "icon": "images/movie-icons/site-cn1-xgcartoon-com.png"
-    },
-    {
-      "id": "site-05jl-com",
-      "name": "纪录片之家",
-      "url": "https://www.05jl.com/",
-      "category": "documentary",
-      "description": "按主题浏览纪录片条目与资源信息。",
-      "tags": [
-        "纪录片",
-        "分类目录"
-      ],
-      "mark": "纪",
-      "icon": "images/movie-icons/site-05jl-com.png"
     },
     {
       "id": "czzy",
