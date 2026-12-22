@@ -1,34 +1,30 @@
 [
   {
     "id": "movies", "name": "影视", "en": "Film & TV", "icon": "film",
-    "guide": ["movies.html", "影视导航", "Movie guide"],
     "groups": [
-      {"name": "官方平台", "en": "Official platforms", "categories": ["movies.official"]},
-      {"name": "影评与片单", "en": "Reviews & watchlists", "categories": ["movies.discovery"]},
-      {"name": "剧集资讯与番组查询", "en": "Series news & anime schedules", "sites": ["movies.koreayule", "movies.ribenyule", "movies.trace", "movies.site-bgmlist-com", "movies.site-animetox-com"]}
+      {"name": "官方平台", "en": "Official platforms", "categories": ["movies.official"], "international": ["netflix", "disney", "site-apple-com"]},
+      {"name": "影评与片单", "en": "Reviews & watchlists", "categories": ["movies.discovery"], "international": ["rotten", "boxoffice", "site-impawards-com"]},
+      {"name": "剧集资讯与番组查询", "en": "Series news & anime schedules", "sites": ["movies.koreayule", "movies.ribenyule", "movies.trace", "movies.site-bgmlist-com", "movies.site-animetox-com"], "international": ["trace"]}
     ]
   },
   {
     "id": "reading", "name": "阅读", "en": "Reading", "icon": "book",
-    "guide": ["reading.html", "阅读导航", "Reading guide"],
     "groups": [
-      {"name": "公开书库与阅读工具", "en": "Open libraries & reading tools", "categories": ["reading.public", "reading.tools"]},
+      {"name": "公开书库与阅读工具", "en": "Open libraries & reading tools", "categories": ["reading.public", "reading.tools"], "international": ["gutenberg", "standard-ebooks", "calibre"]},
       {"name": "漫画平台", "en": "Comics platforms", "sites": ["reading.dongmanmanhua", "reading.zymk", "reading.mkzhan", "reading.manben", "reading.manmanapp"]}
     ]
   },
   {
     "id": "music", "name": "音乐", "en": "Music", "icon": "headphones",
-    "guide": ["music.html", "音乐导航", "Music guide"],
     "groups": [
       {"name": "数字专辑、配乐与音效", "en": "Albums, music & sound effects", "categories": ["music.albums", "music.audio"]}
     ]
   },
   {
     "id": "stocks", "name": "股票", "en": "Stocks", "icon": "chart",
-    "guide": ["stocks.html", "股票导航", "Stock guide"],
     "groups": [
-      {"name": "行情与图表", "en": "Markets & charts", "categories": ["stocks.mainland", "stocks.global"]},
-      {"name": "公共数据", "en": "Public data", "categories": ["stocks.public-data"]}
+      {"name": "行情与图表", "en": "Markets & charts", "categories": ["stocks.mainland", "stocks.global"], "international": ["tradingview", "google-finance"]},
+      {"name": "公共数据", "en": "Public data", "categories": ["stocks.public-data"], "international": ["fred", "cftc", "bis", "imf", "worldbank"]}
     ]
   },
   {
@@ -39,14 +35,13 @@
   },
   {
     "id": "resources", "enabled": true, "name": "资源类", "en": "Resources", "icon": "grid",
-    "guide": ["resources.html", "资源搜索", "Resource search"],
     "groups": [
-      {"name": "影视聚合与找片", "en": "Streaming & film search", "categories": ["movies.streaming", "movies.overseas", "movies.search", "movies.series"]},
-      {"name": "动漫与番剧", "en": "Anime collections", "categories": ["movies.anime", "magnets.anime"]},
+      {"name": "影视聚合与找片", "en": "Streaming & film search", "categories": ["movies.streaming", "movies.overseas", "movies.search", "movies.series"], "international": ["site-cinefox-com"]},
+      {"name": "动漫与番剧", "en": "Anime collections", "categories": ["movies.anime", "magnets.anime"], "international": ["nyaa", "nyaa-cn"]},
       {"name": "影视下载", "en": "Film downloads", "categories": ["movies.movies", "magnets.movie"]},
-      {"name": "磁力与种子搜索", "en": "Magnet & torrent search", "categories": ["magnets.engine", "magnets.global"]},
+      {"name": "磁力与种子搜索", "en": "Magnet & torrent search", "categories": ["magnets.engine", "magnets.global"], "international": ["eztv", "rutracker"]},
       {"name": "网盘搜索与分享", "en": "Shared file search", "categories": ["movies.cloud", "pans.engine", "pans.community", "pans.special"]},
-      {"name": "电子书与漫画", "en": "eBooks & comics", "categories": ["reading.ebooks", "reading.search", "reading.comics"]},
+      {"name": "电子书与漫画", "en": "eBooks & comics", "categories": ["reading.ebooks", "reading.search", "reading.comics"], "international": ["z-library", "annas-archive"]},
       {"name": "音乐搜索与下载", "en": "Music search & downloads", "categories": ["music.search"]}
     ]
   }

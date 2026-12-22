@@ -3,16 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>资源搜索 | Soulo</title>
-    <link rel="canonical" href="https://soulo.dkluge.com/resources.html" />
+    <title>网站导航 | Soulo</title>
+    <link rel="canonical" href="https://soulo.dkluge.com/directory.html" />
     <script>
-      const destination = new URL('resources.html', location.href);
+      const destination = new URL('directory.html', location.href);
       destination.search = location.search;
-      destination.hash = 'magnet' === 'cloud' && location.hash === '#engine'
-        ? 'cloud-engine' : location.hash || 'magnet';
+      destination.hash = 'resources';
       location.replace(destination);
     </script>
-    <noscript><meta http-equiv="refresh" content="0;url=resources.html#engine" /></noscript>
+    <noscript><meta http-equiv="refresh" content="0;url=directory.html#resources" /></noscript>
   </head>
-  <body><main><p><a href="resources.html#engine">前往资源搜索 / Open Resource Search</a></p></main></body>
+  <body><main><p><a href="directory.html#resources">前往网站导航 / Open directory</a></p></main></body>
 </html>

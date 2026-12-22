@@ -8,13 +8,15 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT/'website'
 BASE = 'https://soulo.dkluge.com/'
 PAGES = ['index.html', 'custom-market.html', 'directory.html', 'sources.html', 'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html', 'privacy.html', 'extensions.html']
+LEGACY_PAGES = {'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html'}
+PUBLIC_PAGES = set(PAGES) - LEGACY_PAGES
 
 
 class Page(HTMLParser):
@@ -106,12 +108,10 @@ def check():
         assert set(entries) == expected, 'Missing or extra directory destinations'
     assert len(entries) == len(set(entries)) and set(entries) <= expected
     assert not {'subtitles', 'documentary'} & {c['id'] for c in directories['movies']['categories']}
-    guides = [a['href'] for t,a in overview.tags if a.get('class') == 'guide-link']
-    assert guides == [g['guide'][0] for g in groups if 'guide' in g and g.get('enabled', True)]
     listing = next(x for x in overview.schema[0]['@graph'] if x['@type'] == 'ItemList')
     assert listing['numberOfItems'] == len(entries)
     assert [x['item']['url'] for x in listing['itemListElement']] == entries
-    print(f'directory.html: {len(entries)} unique destinations, guide links and structured data OK')
+    print(f'directory.html: {len(entries)} unique destinations and structured data OK')
     source_data = json.loads((SITE/'sources.json').read_text())
     source_cards = [a for t,a in pages['sources.html'].tags if 'source-card' in a.get('class','').split()]
     assert len(source_cards) == len(source_data['sources'])
@@ -127,17 +127,26 @@ def check():
     assert not any(t == 'a' and a.get('href') == '#features' for t,a in pages['index.html'].tags)
     sitemap = ET.parse(SITE/'sitemap.xml')
     ns = {'s':'http://www.sitemaps.org/schemas/sitemap/0.9'}
-    assert {n.text for n in sitemap.findall('s:url/s:loc',ns)} == {BASE + ('' if f == 'index.html' else f) for f in PAGES}
+    assert {n.text for n in sitemap.findall('s:url/s:loc',ns)} == {BASE + ('' if f == 'index.html' else f) for f in PUBLIC_PAGES}
     for node in sitemap.findall('s:url/s:lastmod', ns):
         assert date.fromisoformat(node.text) <= date.today(), 'Future sitemap date'
     assert 'Sitemap: '+BASE+'sitemap.xml' in (SITE/'robots.txt').read_text()
     for file in ['llms.txt','llms-full.txt']:
         text = (SITE/file).read_text()
-        assert all(BASE + ('' if p == 'index.html' else p) in text for p in PAGES)
+        assert all(BASE + ('' if p == 'index.html' else p) in text for p in PUBLIC_PAGES)
+        assert not any(BASE + p in text for p in LEGACY_PAGES), (file, 'legacy directory')
+    old_urls = {BASE + file for file in LEGACY_PAGES | {'pans.html', 'magnets.html'}}
+    for path in SITE.glob('*.html'):
+        for tag, attrs in Page(path.read_text()).tags:
+            if tag == 'a' and urlparse(attrs.get('href', '')).path:
+                href = urlparse(urljoin(BASE + path.name, attrs['href']))._replace(query='', fragment='').geturl()
+                assert href not in old_urls, (path.name, 'legacy link', href)
     for file in [*PAGES, 'market-publish.html', 'market-submissions.html']:
         nav = (SITE/file).read_text().split('<!-- site-nav:start -->', 1)[1].split('<!-- site-nav:end -->', 1)[0]
         header = Page(nav)
-        assert [a['href'] for t, a in header.tags if t == 'a'] == ['./', 'custom-market.html', 'directory.html'], (file, 'primary links')
+        links = [a['href'] for t, a in header.tags if t == 'a']
+        assert len(links) == 3 and links[0] == './' and links[2] == 'directory.html', (file, 'primary links')
+        assert re.fullmatch(r'custom-market\.html\?v=[a-f0-9]{8}', links[1]), (file, 'market link')
         assert not any(t in ('details', 'summary') for t, _ in header.tags), (file, 'unexpected dropdown')
     print('Directory data, sitemap and site summaries OK')
 

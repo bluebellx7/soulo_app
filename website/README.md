@@ -10,7 +10,7 @@
 - `directory.html` 汇总 5 个专题导航的 150 个不同网址，按影视、阅读、音乐、股票、网盘和资源类展示。支持按名称、域名和关键词搜索。
 - `sources.html`：85 个搜索模板、9 个分类，支持分类筛选、搜索及单项 / 分类 / 当前结果复制。
 - `movies.html`：61 个影视网站、9 个分类，支持筛选、搜索和浏览器本地收藏。
-- `resources.html`：合并磁力与网盘搜索，包含 49 个去重入口与 8 个分类。原 `magnets.html`、`pans.html` 会转到资源搜索，已有收藏可以继续使用。
+- `resources.html`：合并磁力与网盘搜索，包含 49 个去重入口与 8 个分类。原 `magnets.html`、`pans.html` 会转到新导航的「资源类」。
 - `stocks.html`：牛盘盘、行情图表与公共数据，共 19 个入口，支持分类、搜索与本地收藏。
 - `reading.html`：21 个漫画、电子书、找书搜索和阅读工具入口；支持搜索、分类和本地收藏。
 - `music.html`：歌曲搜索、无损资源、数字专辑与配乐音效，共 11 个入口；支持搜索、分类和本地收藏。
@@ -35,7 +35,7 @@
 
 ## 更新目录
 
-总览页由 `scripts/templates/directory.html` 和 `scripts/templates/directory.json` 生成，复用各专题原始 JSON，按完整网址去重。`categories` 使用“源文件名.分类 ID”，`sites` 使用“源文件名.站点 ID”，单个站点的配置优先。新增分类时应同步配置总览页分组。
+总览页由 `scripts/templates/directory.html` 和 `scripts/templates/directory.json` 生成，复用各专题原始 JSON，按完整网址去重。`categories` 使用“源文件名.分类 ID”，`sites` 使用“源文件名.站点 ID”，单个站点的配置优先。新增分类时应同步配置总览页分组。混合分组中的 `international` 列出该组要排在后面的海外站点 ID。国内与海外站点各自保留原有顺序，专题页不受影响。
 
 第三方聚合、文件检索及下载入口集中在 `resources` 分组。将该组的 `enabled` 改为 `false` 后重新生成，即可在总览页同时移除分类入口、网站列表和对应结构化数据。原专题页及 JSON 仍可访问。如需全站撤下站点，还要清理相应专题源文件中的条目及重复网址。
 
@@ -90,4 +90,4 @@ node scripts/tests/website_browser_checks.cjs
 
 2026-11-02 的链接检查、修正地址与暂缓收录的原始条目保存在 `docs/website-link-audit-2026-11-02.json`。访问限制不等同于网站永久失效；重新加入前应复核实际内容，不把验证码或未完成加载的页面算作通过。
 
-顶部菜单直接链接自定义市场和网站导航。总览页的 `navigation.js` 负责站点搜索与分类筛选。禁用 JavaScript 时，分类链接可跳转至对应分组。
+顶部菜单直接链接自定义市场和网站导航。站内入口、站点地图和摘要统一指向 `directory.html`。原有五个专题页保留旧网址和本地收藏功能。总览页的 `navigation.js` 负责站点搜索与分类筛选。禁用 JavaScript 时，分类链接可跳转至对应分组。

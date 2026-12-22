@@ -3,7 +3,7 @@
   const messages = {
     zh: {
       skip: '跳到主要内容', navigation: '主导航', customMarket: '自定义市场', marketShort: '自定义市场', movies: '影视导航', resources: '资源搜索', reading: '阅读导航', music: '音乐资源', stocks: '股票导航', tools: '在线工具', directoryMenu: '导航', browser: '浏览器',
-      moviesTitle: '下一部心头好，从这里找。', moviesIntro: '电影、追剧、动漫、影评和片单，按用途整理的影视网站收藏夹。', exploreMovies: '探索影视导航',
+      directoryTitle: '常用网站，按分类找。', directoryIntro: '浏览影视、阅读、音乐等分类，或直接搜索网站名称和域名。', exploreDirectory: '打开网站导航',
       eyebrow: '为 iPhone 打造的多平台搜索浏览器', tagline: '一次输入，搜索更多。',
       intro: '在 40+ 搜索、视频、社区和 AI 平台间快速切换。\n广告拦截、BT 与资源下载、画中画播放、网页翻译与脚本扩展，一步即达。',
       downloadOn: '下载于', availability: 'iOS 17.0 及以上 · 无需注册 Soulo 账号', scan: '用 iPhone 扫码下载', scanHint: '或直接在 App Store 搜索 Soulo',
@@ -27,7 +27,7 @@
     },
     en: {
       skip: 'Skip to content', navigation: 'Main navigation', customMarket: 'Custom Market', marketShort: 'Market', movies: 'Movies', resources: 'Resources', reading: 'Reading', music: 'Music', stocks: 'Stocks', tools: 'Tools', directoryMenu: 'Directory', browser: 'Browser',
-      moviesTitle: 'Find your next favorite story.', moviesIntro: 'Explore a Chinese-language directory of film, series, anime, review, and watchlist websites.', exploreMovies: 'Explore the watch guide',
+      directoryTitle: 'Find sites by category.', directoryIntro: 'Browse film, reading, music, and more, or search by name or domain.', exploreDirectory: 'Open directory',
       eyebrow: 'Multi-platform search, made for iPhone', tagline: 'One query. More places to search.',
       intro: 'Switch between 40+ search, video, community, and AI platforms.\nAd blocking, BT & media downloads, PiP playback, translation, and extensions, all within reach.',
       downloadOn: 'Download on the', availability: 'iOS 17.0 or later · No Soulo account needed', scan: 'Scan with your iPhone', scanHint: 'Or search for Soulo on the App Store',

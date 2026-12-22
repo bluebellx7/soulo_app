@@ -86,17 +86,24 @@ async function main() {
       localStorage.setItem('soulo-magnet-favorites', JSON.stringify(['xcili', 'seedhub']));
       localStorage.setItem('soulo-pan-favorites', JSON.stringify(['pan-qianfan', 'seedhub-pan']));
     });
-    await page.goto(base+'/magnets.html');
-    await page.waitForURL('**/resources.html#magnet');
+    const checkAlias = async alias => {
+      await page.goto(base+'/'+alias);
+      await page.waitForURL('**/directory.html#resources');
+      assert.ok(await page.locator('#resources').isVisible());
+      assert.equal(await page.locator('.directory-section:visible').count(), 1);
+    };
+    await checkAlias('magnets.html');
+    await page.goto(base+'/resources.html#magnet');
     assert.equal(await page.locator('[data-resource-group="magnet"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await visible(), magnetData.sites.length);
     assert.equal(await page.locator('[data-category="official"]').isVisible(), false);
-    await page.goto(base+'/pans.html');
-    await page.waitForURL('**/resources.html#cloud');
+    await checkAlias('pans.html');
+    await page.goto(base+'/resources.html#cloud');
     assert.equal(await page.locator('[data-resource-group="cloud"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await visible(), resourceTotal - magnetUrls.size);
-    await page.goto(base+'/pans.html#engine');
-    await page.waitForURL('**/resources.html#cloud-engine');
+    await checkAlias('pans.html#engine');
+    await page.goto(base+'/resources.html#cloud-engine');
+    assert.ok(await page.locator('#cloud-engine').isVisible());
     await page.goto(base+'/resources.html');
     assert.equal(await visible(), resourceTotal);
     await page.locator('#movie-search').fill('xcili.net');
@@ -215,7 +222,7 @@ async function main() {
     await page.locator('[data-favorite="gequbao"]').click();
     await page.goto(base+'/');
     assert.equal(await page.locator('.nav-links a[href="#features"]').count(), 0);
-    assert.equal(await page.locator('.nav-links a[href="custom-market.html"]').innerText(), '自定义市场');
+    assert.equal(await page.locator('.nav-links a[href^="custom-market.html?v="]').innerText(), '自定义市场');
     const directoryLink = page.locator('.nav-links a[href="directory.html"]');
     assert.equal(await directoryLink.innerText(), '导航');
     await directoryLink.click();
@@ -226,7 +233,10 @@ async function main() {
     const directoryLinks = page.locator('#sites .site-group a:visible');
     assert.equal(await directoryLinks.count(), destinations.size);
     assert.deepEqual(new Set(await directoryLinks.evaluateAll(links => links.map(a => a.getAttribute('href')))), destinations);
-    assert.equal(await page.locator('.guide-link').count(), 5);
+    assert.equal(await page.locator('.guide-link').count(), 0);
+    const platforms = page.locator('#movies .site-group').first().locator('.site-title > span');
+    assert.deepEqual((await platforms.allTextContents()).slice(-3), ['Netflix', 'Disney+', 'Apple TV']);
+    assert.equal(await platforms.first().innerText(), '哔哩哔哩');
     await page.locator('[data-filter="resources"]').click();
     assert.equal(await page.locator('.directory-section:visible').count(), 1);
     assert.ok(await page.locator('#resources').isVisible());
@@ -244,8 +254,7 @@ async function main() {
     assert.ok(await page.locator('.no-results').isVisible());
     await page.locator('.no-results button').click();
     assert.equal(await directoryLinks.count(), destinations.size);
-    await page.locator('#movies .guide-link').click();
-    await page.waitForURL('**/movies.html');
+    await page.goto(base+'/movies.html');
     assert.equal(await directoryLink.getAttribute('aria-current'), 'location');
     await page.goto(base+'/sources.html');
     const sourceCount = await page.locator('.source-card').count();
@@ -286,12 +295,15 @@ async function main() {
     assert.ok(archive.ok());
     assert.equal((await archive.body()).subarray(0, 4).toString('hex'), '504b0304');
     await page.goto(base+'/');
-    await page.locator('.nav-links a[href="custom-market.html"]').click();
-    await page.waitForURL('**/custom-market.html');
-    assert.equal(await page.locator('.nav-links a[aria-current="page"]').getAttribute('href'), 'custom-market.html');
+    await page.locator('.nav-links a[href^="custom-market.html?v="]').click();
+    await page.waitForURL(url => url.pathname.endsWith('/custom-market.html') && url.searchParams.has('v'));
+    const marketHref = await page.locator('.nav-links a[aria-current="page"]').getAttribute('href');
+    assert.equal(new URL(marketHref, base).href, page.url());
+    await directoryLink.click();
+    await page.waitForURL('**/directory.html');
     await page.goto(base+'/');
     await page.locator('.sources-link a').click();
-    await page.waitForURL('**/custom-market.html?module=platform');
+    await page.waitForURL(url => url.pathname.endsWith('/custom-market.html') && url.searchParams.get('module') === 'platform' && url.searchParams.has('v'));
     await page.locator('.market-source-card').first().waitFor();
     assert.equal(await page.locator('.market-source-card').count(), sourceCount);
 
@@ -314,23 +326,30 @@ async function main() {
         if (!file) homeNavigation = navigation;
         else assert.deepEqual(navigation, homeNavigation, `Navigation differs on ${file} at ${width}px`);
         assert.deepEqual(await page.locator('[data-shared-nav] .nav-links a').evaluateAll(links => links.map(a => a.getAttribute('href'))),
-          ['custom-market.html', 'directory.html']);
+          [marketHref, 'directory.html']);
+        const legacyLinks = await page.locator('a[href]:not([href^="#"])').evaluateAll(links => links.filter(a =>
+          a.origin === location.origin && /^\/(movies|reading|music|resources|stocks|magnets|pans)\.html$/.test(a.pathname)
+        ).map(a => a.href));
+        assert.deepEqual(legacyLinks, [], file);
         assert.ok(await directoryLink.isVisible());
         assert.equal(await directoryLink.innerText(), 'Directory');
         assert.equal(await page.locator('#language-toggle').innerText(), '中文');
         assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 2);
         if (file === 'directory.html') {
+          const iconWidth = await page.locator('.directory-icon').first().evaluate(icon => icon.getBoundingClientRect().width);
+          assert.equal(iconWidth, width <= 690 ? 28 : 32);
           const firstHeight = await page.locator('.site-group li a').first().evaluate(link => link.getBoundingClientRect().height);
           assert.ok(firstHeight >= 44 && firstHeight <= 50, `Directory row height at ${width}px: ${firstHeight}`);
           assert.ok(await page.locator('.directory-index [data-filter="resources"]').isVisible());
         }
         if (await page.locator('.site-footer').count()) {
-          assert.equal(await page.locator('.footer-links a[href="custom-market.html"]').count(), 1);
+          assert.equal(await page.locator('.footer-links a[href^="custom-market.html?v="]').count(), 1);
+          assert.equal(await page.locator('.footer-links a[href="directory.html"]').innerText(), 'Directory');
           const tools = page.locator('.footer-links a[href="https://www.dkluge.com/zh/bag"]');
           assert.equal(await tools.getAttribute('target'), '_blank');
           assert.match(await tools.getAttribute('rel'), /noopener/);
         }
-        assert.ok(await page.locator('.nav-links a[href="custom-market.html"]').isVisible());
+        assert.ok(await page.locator('.nav-links a[href^="custom-market.html?v="]').isVisible());
         assert.equal(await page.locator('[data-shared-nav] summary').count(), 0);
       }
     }
@@ -339,13 +358,14 @@ async function main() {
     await plain.goto(base+'/directory.html');
     assert.equal(await plain.locator('.site-group a:visible').count(), destinations.size);
     assert.equal(await plain.locator('#directory-search').isVisible(), false);
-    await plain.locator('#movies .guide-link').click();
-    await plain.waitForURL('**/movies.html');
+    await plain.goto(base+'/movies.html');
     assert.equal(await plain.locator('.movie-card:visible').count(), total);
     assert.equal(await plain.locator('.movie-category:visible').count(), movieData.categories.length);
     assert.equal(await plain.locator('.favorite-button:visible').count(), 0);
     await plain.goto(base+'/pans.html');
-    await plain.waitForURL('**/resources.html#cloud-engine');
+    await plain.waitForURL('**/directory.html#resources');
+    assert.ok(await plain.locator('#resources').isVisible());
+    await plain.goto(base+'/resources.html#cloud-engine');
     assert.equal(await plain.locator('.movie-card:visible').count(), resourceTotal);
     assert.equal(await plain.locator('.movie-category:visible').count(), magnetData.categories.length + panData.categories.length);
     assert.equal(await plain.locator('.favorite-button:visible').count(), 0);

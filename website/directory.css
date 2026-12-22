@@ -67,12 +67,8 @@ html[data-resolved-theme="dark"] .directory-page { --selection: #302a47; }
 .directory-index a:not([aria-current]) :is(svg, small) { color: var(--muted); }
 #directory-status { position: absolute; height: 1px; width: 1px; overflow: hidden; clip-path: inset(50%); }
 .directory-section { scroll-margin-top: 18px; margin-bottom: 42px; }
-.section-title, .guide-link, .site-group h3 { display: flex; align-items: center; }
-.section-title { justify-content: space-between; min-height: 44px; }
-.section-title h2 { font-size: 25px; line-height: 1.3; font-weight: 650; letter-spacing: -.025em; }
-.guide-link { min-height: 44px; gap: 6px; color: var(--accent); font-size: 14px; font-weight: 550; }
-.guide-link svg { width: 17px; height: 17px; }
-.guide-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.section-title, .site-group h3 { display: flex; align-items: center; }
+.section-title { min-height: 44px; font-size: 25px; line-height: 1.3; font-weight: 650; letter-spacing: -.025em; }
 .site-group { margin-top: 14px; }
 .site-group + .site-group { margin-top: 20px; }
 .site-group h3 { gap: 15px; color: var(--muted); font-size: 14px; font-weight: 500; }
@@ -88,7 +84,7 @@ html[data-resolved-theme="dark"] .directory-page { --selection: #302a47; }
 .site-group a {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-height: 46px;
   height: 100%;
   padding: 6px 8px;
@@ -103,16 +99,16 @@ html[data-resolved-theme="dark"] .directory-page { --selection: #302a47; }
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   color: var(--accent);
   background: var(--selection);
   font-weight: 600;
   overflow: hidden;
 }
 .directory-icon.has-icon { background: #fff; }
-.directory-icon img { object-fit: contain; }
+.directory-icon img { width: 28px; height: 28px; object-fit: contain; }
 .site-title { min-width: 0; overflow-wrap: anywhere; font-weight: 550; line-height: 1.25; }
 .site-title small {
   display: block;
@@ -157,10 +153,10 @@ html[data-resolved-theme="dark"] .directory-page { --selection: #302a47; }
   .directory-index a { padding-inline: 8px; }
   .directory-index small { display: none; }
   .site-group ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
-  .site-group a { gap: 9px; font-size: 14px; }
-  .directory-icon { height: 32px; width: 32px; border-radius: 9px; }
-  .directory-icon img { width: 28px; height: 28px; }
-  .section-title h2 { font-size: 22px; }
+  .site-group a { gap: 8px; font-size: 14px; }
+  .directory-icon { height: 28px; width: 28px; border-radius: 8px; }
+  .directory-icon img { width: 24px; height: 24px; }
+  .section-title { font-size: 22px; }
   .directory-section { margin-bottom: 27px; }
 }
 @media (max-width: 480px) {

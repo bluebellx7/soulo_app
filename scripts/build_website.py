@@ -113,11 +113,19 @@ def version_assets(html_text):
 
 def finish_page(html_text, page):
     footer = []
-    for key, name, href in [('customMarket', '自定义市场', 'custom-market.html'), ('movies', '影视导航', 'movies.html'), ('resources', '资源搜索', 'resources.html'), ('reading', '阅读导航', 'reading.html'), ('music', '音乐资源', 'music.html'), ('stocks', '股票导航', 'stocks.html'), ('tools', '在线工具', 'https://www.dkluge.com/zh/bag'), ('privacy', '隐私政策', 'privacy.html'), ('support', '技术支持', 'https://www.dkluge.com/contact-us')]:
+    for key, name, href in [('customMarket', '自定义市场', 'custom-market.html'), ('directoryMenu', '导航', 'directory.html'), ('tools', '在线工具', 'https://www.dkluge.com/zh/bag'), ('privacy', '隐私政策', 'privacy.html'), ('support', '技术支持', 'https://www.dkluge.com/contact-us')]:
         current = ' aria-current="page"' if href == page else ''
         external = ' target="_blank" rel="noopener noreferrer"' if key == 'tools' else ''
         footer.append(f'<a href="{href}" data-i18n="{key}"{current}{external}>{name}</a>')
     html_text = re.sub(r'(<div class="footer-links">).*?(</div>)', lambda m: m[1]+''.join(footer)+m[2], html_text, flags=re.S)
+    # Refresh cached market pages when the shared header changes. Preserve module links.
+    nav_version = hashlib.sha256((ROOT/'scripts/templates/navigation.html').read_bytes()).hexdigest()[:8]
+    def market_link(match):
+        module = match[1]
+        prefix = f'?module={module}&amp;' if module else '?'
+        return f'href="custom-market.html{prefix}v={nav_version}"'
+    html_text = re.sub(r'href="custom-market\.html(?:\?module=([\w-]+))?(?:(?:\?|&amp;)v=[a-f0-9]+)?"',
+                       market_link, html_text)
     return version_assets(html_text)
 
 
@@ -218,6 +226,15 @@ def overview_sections():
                 *site['tags'], *site.get('tags_en', [])
             ])
     assert not overrides, f'Unknown directory entries: {list(overrides)}'
+    # Stable grouping keeps the original order within each region and leaves the guides alone.
+    for section in sections:
+        for group in section['groups']:
+            international = set(group.get('international', []))
+            if international:
+                entries = group['entries']
+                missing = international.difference(site['id'] for site in entries)
+                assert not missing, f'Unknown international entries in {group["name"]}: {missing}'
+                entries.sort(key=lambda site: site['id'] in international)
     return [s for s in sections if s.get('enabled', True) and any(g['entries'] for g in s['groups'])]
 
 
@@ -240,12 +257,8 @@ def build_overview():
         cid = section['id']
         count = sum(len(g['entries']) for g in section['groups'])
         links.append(category_link(cid, section['name'], section['en'], section['icon'], count))
-        guide = ''
-        if 'guide' in section:
-            href, zh, en = section['guide']
-            guide = f'<a class="guide-link" href="{esc(href)}">{text(zh, en)}{icon("arrow")}</a>'
         content.append(f'<section id="{cid}" class="directory-section" aria-labelledby="title-{cid}">'
-                       f'<div class="section-title"><h2 id="title-{cid}">{text(section["name"], section["en"])}</h2>{guide}</div>')
+                       f'<h2 class="section-title" id="title-{cid}">{text(section["name"], section["en"])}</h2>')
         for group in section['groups']:
             if not group['entries']:
                 continue
@@ -423,11 +436,6 @@ def build_stocks():
     )
 
 
-def build_directory_redirect(group, fallback):
-    template = (ROOT/'scripts/templates/directory-redirect.html').read_text()
-    return template.replace('{{group}}', group).replace('{{fallback}}', fallback)
-
-
 def build_content_directory(kind):
     data = json.loads((SITE/(kind+'.json')).read_text())
     reading = kind == 'reading'
@@ -532,7 +540,9 @@ def main():
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     changed = []
-    pages = [('directory.html', build_overview()), ('movies.html', build_movies()), ('extensions.html', build_extensions()), ('custom-market.html', build_custom_market()), ('resources.html', build_resources()), ('stocks.html', build_stocks()), ('magnets.html', build_directory_redirect('magnet', 'engine')), ('pans.html', build_directory_redirect('cloud', 'cloud-engine')), ('reading.html', build_content_directory('reading')), ('music.html', build_content_directory('music')), ('sources.html', build_sources())]
+    pages = [('directory.html', build_overview()), ('movies.html', build_movies()), ('extensions.html', build_extensions()), ('custom-market.html', build_custom_market()), ('resources.html', build_resources()), ('stocks.html', build_stocks()), ('reading.html', build_content_directory('reading')), ('music.html', build_content_directory('music')), ('sources.html', build_sources())]
+    redirect = (ROOT/'scripts/templates/directory-redirect.html').read_text()
+    pages.extend((file, redirect) for file in ('magnets.html', 'pans.html'))
     pages.extend((file, build_existing_page(file)) for file in ('index.html', 'privacy.html', 'market-publish.html', 'market-submissions.html'))
     pages.append(('market-admin.html', version_assets((SITE/'market-admin.html').read_text())))
     for file, content in pages:
