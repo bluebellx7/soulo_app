@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-16",
+  "updated": "2026-12-22",
   "categories": [
     {
       "id": "engine",
@@ -102,19 +102,6 @@
       "icon": "images/movie-icons/magnet-zhongziba.png"
     },
     {
-      "id": "tiantian-cili",
-      "name": "天天磁力",
-      "url": "https://d2.ttbt.me/",
-      "category": "engine",
-      "description": "磁力搜索入口，通过页面加载搜索服务。",
-      "tags": [
-        "磁力搜索",
-        "种子搜索"
-      ],
-      "mark": "天",
-      "icon": "images/movie-icons/magnet-tiantian-cili.png"
-    },
-    {
       "id": "1lou",
       "name": "BT之家 1LOU",
       "url": "https://www.1lou.pro/",
@@ -181,19 +168,6 @@
       "icon": "images/movie-icons/cilixiong.png"
     },
     {
-      "id": "xunlei8",
-      "name": "迅雷电影天堂",
-      "url": "https://xunlei8.org/",
-      "category": "movie",
-      "description": "提供 720P、1080P 与蓝光高清电影、电视剧磁力与种子下载。",
-      "tags": [
-        "蓝光电影",
-        "剧集下载"
-      ],
-      "mark": "雷",
-      "icon": "images/movie-icons/magnet-xunlei8.png"
-    },
-    {
       "id": "btdx8",
       "name": "比特大雄",
       "url": "https://www.btdx8.net/",
@@ -231,19 +205,6 @@
       ],
       "mark": "C",
       "icon": "images/movie-icons/site-chaospace-xyz.png"
-    },
-    {
-      "id": "yyets",
-      "name": "人人影视分享",
-      "url": "https://yyets.click/",
-      "category": "movie",
-      "description": "按作品条目整理的影视剧集磁力、种子与多渠道下载索引。",
-      "tags": [
-        "海外剧",
-        "磁力种子"
-      ],
-      "mark": "人",
-      "icon": "images/movie-icons/site-yyets-click.png"
     },
     {
       "id": "mikanani",

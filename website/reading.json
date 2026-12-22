@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-11",
+  "updated": "2026-12-22",
   "kind": "reading",
   "categories": [
     {
@@ -232,27 +232,6 @@
       ],
       "mark": "苦",
       "icon": "images/reading-icons/kgbook.png"
-    },
-    {
-      "id": "annas-archive",
-      "name": "安娜的档案",
-      "name_en": "Anna’s Archive",
-      "url": "https://annas-archive.gl/",
-      "category": "search",
-      "description": "聚合图书、论文与期刊索引，可按语言和格式筛选。",
-      "description_en": "Search books, papers, and periodicals with language and format filters.",
-      "tags": [
-        "图书搜索",
-        "论文",
-        "ISBN"
-      ],
-      "tags_en": [
-        "Book search",
-        "Papers",
-        "ISBN"
-      ],
-      "mark": "A",
-      "icon": "images/reading-icons/annas-archive.png"
     },
     {
       "id": "jiumo",

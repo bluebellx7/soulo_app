@@ -277,19 +277,6 @@
       "icon": "images/movie-icons/similar.png"
     },
     {
-      "id": "site-6huo-com",
-      "name": "预告片世界",
-      "url": "https://www.6huo.com/",
-      "category": "discovery",
-      "description": "电影预告、花絮与即将上映的作品。",
-      "tags": [
-        "预告片",
-        "花絮"
-      ],
-      "mark": "预",
-      "icon": "images/movie-icons/site-6huo-com.png"
-    },
-    {
       "id": "pbkan",
       "name": "片吧影视",
       "url": "https://www.pbkan.com/",
@@ -365,32 +352,6 @@
       ],
       "mark": "番",
       "icon": "images/movie-icons/fanxinzhui.png"
-    },
-    {
-      "id": "koreayule",
-      "name": "韩娱网",
-      "url": "https://koreayule.com/",
-      "category": "series",
-      "description": "韩剧、韩国电影与娱乐资讯。",
-      "tags": [
-        "韩剧",
-        "韩综"
-      ],
-      "mark": "韩",
-      "icon": "images/movie-icons/koreayule.png"
-    },
-    {
-      "id": "ribenyule",
-      "name": "日娱观察所",
-      "url": "https://ribenyule.com/",
-      "category": "series",
-      "description": "日剧、电影与日本娱乐资讯。",
-      "tags": [
-        "日剧",
-        "资讯"
-      ],
-      "mark": "观",
-      "icon": "images/movie-icons/ribenyule.png"
     },
     {
       "id": "trace",
