@@ -192,7 +192,7 @@ struct FeedbackView: View {
 
     private var supportEmail: some View {
         Link("contact@dkluge.com", destination: URL(string: "mailto:contact@dkluge.com")!)
-            .contextMenu {
+            .appContextMenu {
                 Button { UIPasteboard.general.string = "contact@dkluge.com" } label: {
                     Label(ToolText.text("copy"), systemImage: "doc.on.doc")
                 }

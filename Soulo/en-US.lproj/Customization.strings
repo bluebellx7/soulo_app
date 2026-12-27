@@ -210,6 +210,7 @@
 "home_cfg_top_more" = "Top-Right Menu";
 "home_cfg_bottom_menu" = "Bottom Menu";
 "home_cfg_pick_action" = "Choose Action";
+"home_link_template_only" = "Add to This Template Only";
 "home_cfg_add" = "Add Button";
 "home_cfg_reset" = "Reset Layout";
 "home_cfg_slot" = "Slot %@";

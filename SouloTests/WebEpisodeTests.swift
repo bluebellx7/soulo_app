@@ -438,11 +438,14 @@ final class WebEpisodeTests: XCTestCase {
             injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: WebEpisodeRuntime.world))
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800), configuration: config)
         web.loadHTMLString("<html><body>\(html)</body></html>", baseURL: URL(string: url))
-        for _ in 0..<100 {
-            if !capture.bodies.isEmpty { return (web, capture) }
+        // A cold WebContent process can take several seconds to start. Wait
+        // for the detector's first message, not a fixed page-load delay.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(12))
+        while capture.bodies.isEmpty, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(30))
         }
-        throw ReadingToolError.invalid
+        _ = try XCTUnwrap(capture.bodies.first, "No initial episode detector message (loading: \(web.isLoading))")
+        return (web, capture)
     }
 
     func testDisablingEpisodeDockStopsAutomaticScansButKeepsManualSelection() async throws {
@@ -700,6 +703,22 @@ final class WebEpisodeTests: XCTestCase {
         let list = try XCTUnwrap(WebEpisodeList.parse(body, pageURL: pageURL))
         XCTAssertEqual(list.sources[0].episodes.map(\.title), ["Valid", "Stream"])
         XCTAssertNil(WebEpisode(title: "Not a stream", url: URL(string: "https://cdn.example/play/page.html?url=movie.m3u8")!).directMediaResource)
+    }
+
+    func testFragmentNavigationDoesNotHideLateEpisodeDestinations() async throws {
+        let anchors = (1...350).map { "<a href='#\($0)'>EP\($0)</a>" }.joined()
+        let (web, capture) = try await page("<div id='feed'>\(anchors)</div>")
+        let url = try XCTUnwrap(web.url)
+        XCTAssertNil(WebEpisodeList.parse(try XCTUnwrap(capture.bodies.first), pageURL: url))
+        _ = try await web.evaluateJavaScript("""
+            const links = document.querySelectorAll('#feed a');
+            links[0].href = '/player/68351-1-1.html';
+            links[1].href = '/player/68351-1-2.html';
+            null
+            """)
+        for _ in 0..<100 where capture.bodies.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        let list = try XCTUnwrap(WebEpisodeList.parse(try XCTUnwrap(capture.bodies.last), pageURL: url))
+        XCTAssertEqual(list.sources.first?.episodes.map(\.title), ["EP1", "EP2"])
     }
 
     func testDynamicPlaylistsNormalizeOrderAndRejectUnrelatedOrUnsafeLinks() async throws {

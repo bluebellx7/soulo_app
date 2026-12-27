@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Vnesite ime in veljaven naslov HTTP ali HTTPS; iskalne predloge lahko uporabljajo %@.";
 "batch_import_new_group" = "Uvožena skupina";
 "image_resources" = "Viri";
+"toolbar_keep_awake" = "Ohrani zaslon";
 "screen_keep_awake" = "Naj bo zaslon vklopljen";
 "screen_keep_awake_desc" = "Preprečite samodejno zaklepanje, ko je aplikacija v ospredju.";
 "delete_items_confirm" = "Želite izbrisati izbrane elemente?";
@@ -461,6 +462,15 @@
 "video_settings" = "Nastavitve videa";
 "video_show_tools" = "Prikaži video orodja";
 "video_show_tools_desc" = "Pokažite orodja na spletnih videoposnetkih za hitrost predvajanja, prenose in celozaslonski način.";
+"browser_pull_down" = "Poteg navzdol";
+"browser_pull_refresh" = "Osveži";
+"browser_pull_force_refresh" = "Vsili osvežitev";
+"browser_pull_force_hint" = "Znova preveri vire strani. To lahko traja dlje.";
+"browser_pull_hint" = "Na vrhu strani povlecite navzdol in spustite, ko se krog zapolni.";
+"browser_image_free" = "Blokiraj slike";
+"browser_image_free_desc" = "Z blokiranjem samodejnih zahtev za slike na spletnih straneh prihranite podatke. Znova naložite odprte strani.";
+"video_preload" = "Vnaprej naloži videe";
+"video_preload_desc" = "Samo prek Wi-Fi ali etherneta, zunaj zasebnega brskanja. V predpomnilnik se lahko shrani celoten video. Na celotnem zaslonu se lahko naslednji del naloži po 30 s predpomnjenja ali do konca videa. Skupna velikost ni omejena. Poraba podatkov in začasnega prostora je lahko velika. Ob odhodu s strani se ustavi, ob menjavi aplikacije se začasno prekine.";
 "video_default_player" = "Privzeti predvajalnik";
 "video_default_player_desc" = "Uporablja se za videoposnetke v prenosih, datotekah in spletnih virih. Med predvajanjem lahko zamenjate igralce.";
 "video_hold_speed" = "Drži hitrost";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Motno steklo";
 "wallpaper_blur_amount" = "Moč zameglitve";
+"wallpaper_grain" = "Zrnatost";
 "wallpaper_grain_amount" = "Jakost zrnatosti";
 
-"home_quick_search_guide" = "Na začetnem zaslonu vnesite ključno besedo, izberite platformo in tapnite Išči na tipkovnici.";
+"home_quick_search_guide" = "Na začetni strani vnesite poizvedbo in tapnite platformo. Podrsajte navzgor, da skrijete predloge, ali navzdol, da jih znova prikažete.";
 "auto_hide_platform_bar_hint" = "Vrstica se skrije na spletnih mestih, ki niso na seznamu »Ne skrij na«, in se znova prikaže na mestih s seznama.";
 "platform_bar_never_hide_on" = "Ne skrij na";
 "platform_bar_search_engines" = "Iskalniki";
@@ -697,3 +708,7 @@
 "playlist_notice" = "Povezave lahko potečejo, so omejene ali vsebujejo žetone za dostop. Ne delite jih javno.";
 "playlist_resolve" = "Strani epizod se bodo nalagale zaporedoma za iskanje povezav do videoposnetkov.";
 "playlist_skipped" = "Preskočenih je bilo %d elementov brez samostojne povezave za predvajanje.";
+"tab_page_cache" = "Predpomnilnik zavihkov brez povezave";
+"tab_page_cache_desc" = "Med mirovanjem shrani običajne zavihke v napravo za branje brez povezave. Zapiranje zavihka ali izklop možnosti izbriše kopije. Ročno shranjene strani ostanejo.";
+"tab_page_offline" = "Lokalna kopija";
+"tab_page_recent" = "Zadnji obisk";

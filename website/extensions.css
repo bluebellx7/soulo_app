@@ -49,7 +49,7 @@ html[data-resolved-theme="dark"] .extension-tested li::before { color:#85cdb3; }
 
 /* Compact catalog rows; actions keep their full touch targets. */
 .extension-list { gap:14px; }
-.extension-card { padding:18px; border-radius:16px; }
+.extension-card { padding:18px; border-radius:16px; scroll-margin-top:14px; }
 .extension-identity { gap:12px; }
 .extension-identity > div { min-width:0; }
 .extension-logo { width:44px; height:44px; padding:3px; border-radius:10px; }

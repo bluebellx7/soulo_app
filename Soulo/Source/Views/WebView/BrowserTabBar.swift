@@ -32,18 +32,14 @@ struct BrowserTabBar: View {
                                 withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
                                     tabManager.closeTab(id: tab.id)
                                 }
+                            },
+                            onMoveToWindow: {
+                                if let configuration = BrowserWindowTransferService.shared.prepare(from: tabManager, tabID: tab.id) {
+                                    openWindow(value: configuration)
+                                }
                             }
                         )
                         .id(tab.id)
-                        .contextMenu {
-                            if UIDevice.current.userInterfaceIdiom == .pad {
-                                Button(FeatureText.text("Move tab to new window")) {
-                                    if let configuration = BrowserWindowTransferService.shared.prepare(from: tabManager, tabID: tab.id) {
-                                        openWindow(value: configuration)
-                                    }
-                                }
-                            }
-                        }
                         .transition(reduceMotion ? .identity : .asymmetric(
                             insertion: .scale(scale: 0.8).combined(with: .opacity),
                             removal: .scale(scale: 0.8).combined(with: .opacity)
@@ -104,6 +100,7 @@ private struct BrowserTabChip: View {
     let total: Int
     let onTap: () -> Void
     let onClose: () -> Void
+    let onMoveToWindow: () -> Void
 
     private var displayTitle: String {
         let title = webViewModel.pageTitle
@@ -181,7 +178,10 @@ private struct BrowserTabChip: View {
         .accessibilityAction(named: Text(LanguageManager.shared.localizedString("tab_close"))) {
             onClose()
         }
-        .contextMenu {
+        .appContextMenu {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                Button(FeatureText.text("Move tab to new window"), action: onMoveToWindow)
+            }
             Button(role: .destructive) {
                 onClose()
             } label: {
@@ -237,6 +237,8 @@ struct TabZoomSurface: UIViewRepresentable {
 
 @MainActor
 final class TabOverviewZoom {
+    static let duration: TimeInterval = 0.36
+    static let damping: CGFloat = 0.89
     fileprivate weak var canvas: UIView?
     fileprivate let cards = NSMapTable<WebViewModel, TabZoomSurface.Surface>(
         keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .weakMemory)
@@ -257,22 +259,34 @@ final class TabOverviewZoom {
     func open(from model: WebViewModel?) {
         cancel()
         guard let model else { return }
-        // Read the first layout once. The switcher is already appearing and
-        // remains usable if there is no matching bitmap or visible card.
         let request = UUID()
         pending = request
+        // SwiftUI can install the card before its first layout, especially
+        // after rotation. Don't hold up the switcher waiting for WebKit.
         DispatchQueue.main.async { [weak self, weak model] in
-            guard let self, pending == request, let model else { return }
-            pending = nil
-            animate(model, current: model, opening: true)
+            guard let self, let model else { return }
+            startWhenLaidOut(model, request: request, retries: 2)
         }
+    }
+
+    private func startWhenLaidOut(_ model: WebViewModel, request: UUID, retries: Int) {
+        guard pending == request else { return }
+        if retries > 0, cards.object(forKey: model)?.window == nil ||
+            cards.object(forKey: model)?.bounds.isEmpty != false {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(12)) { [weak self, weak model] in
+                guard let self, let model else { return }
+                startWhenLaidOut(model, request: request, retries: retries - 1)
+            }
+            return
+        }
+        pending = nil
+        animate(model, current: model, opening: true)
     }
 
     func close(to model: WebViewModel, current: WebViewModel?) {
         // An immediate tap on the same card should retrace the in-flight
         // transition, without jumping to the fully collapsed starting frame.
-        if openingModel === model, current === model, let animator, animator.isRunning,
-           let web = model.webView, model.matchingOverviewRect(in: web) != nil {
+        if openingModel === model, current === model, let animator, animator.isRunning {
             openingModel = nil
             animator.isReversed = true
             return
@@ -283,37 +297,55 @@ final class TabOverviewZoom {
 
     private func animate(_ model: WebViewModel, current: WebViewModel?, opening: Bool) {
         guard let canvas, let window = canvas.window, let marker = cards.object(forKey: model),
-              marker.model === model, marker.window === window, let image = model.snapshot,
-              image.size.width > 1, image.size.height > 1 else { return }
+              marker.model === model, marker.window === window else { return }
         let card = marker.convert(marker.bounds, to: canvas)
-        guard card.width > 1, card.height > 1, canvas.bounds.intersects(card),
-              TabPreviewLayout.fillsCard(snapshot: image.size, card: card.size) else { return }
+        guard card.width > 1, card.height > 1, canvas.bounds.intersects(card) else { return }
 
+        // A just-painted or scrolled page can precede its asynchronous bitmap.
+        // Use a temporary compositor snapshot for the animation only. Never
+        // start a second WebKit capture or write this surface to disk.
+        let web = current?.webView.flatMap { $0.window === window ? $0 : nil }
+        let matched = model === current ? web.flatMap { model.matchingOverviewRect(in: $0) } : nil
         let page: CGRect
-        if let web = current?.webView, web.window === window {
-            if model === current {
-                guard let rect = model.matchingOverviewRect(in: web) else { return }
-                page = web.convert(rect, to: canvas)
+        let imageSize: CGSize
+        let bitmap: UIView
+        if opening, let web, matched == nil, model.hasVisibleContent, model.errorMessage == nil,
+           model.offlinePage == nil, web.url == model.currentURL,
+           let surface = web.resizableSnapshotView(from: WebViewModel.overviewContentRect(in: web),
+                                                   afterScreenUpdates: false, withCapInsets: .zero) {
+            page = web.convert(WebViewModel.overviewContentRect(in: web), to: canvas)
+            imageSize = page.size
+            bitmap = surface
+        } else if let image = model.snapshot {
+            bitmap = UIImageView(image: image)
+            imageSize = image.size
+            if let web, let matched {
+                page = web.convert(matched, to: canvas)
             } else {
-                let viewport = web.convert(web.bounds, to: canvas)
-                let inset = (web.navigationDelegate as? WebViewRepresentable.Coordinator)?.snapshotTopInset ?? 0
-                page = TabPreviewLayout.pageRect(snapshot: image.size, viewport: viewport.size, topInset: inset)
+                let viewport = web.map { $0.convert($0.bounds, to: canvas) } ?? canvas.bounds.inset(by: canvas.safeAreaInsets)
+                let inset = (web?.navigationDelegate as? WebViewRepresentable.Coordinator)?.snapshotTopInset ?? 0
+                page = TabPreviewLayout.pageRect(snapshot: imageSize, viewport: viewport.size, topInset: inset)
                     .offsetBy(dx: viewport.minX, dy: viewport.minY)
             }
         } else {
-            guard !opening else { return }
-            let viewport = canvas.bounds.inset(by: canvas.safeAreaInsets)
-            page = TabPreviewLayout.pageRect(snapshot: image.size, viewport: viewport.size, topInset: 0)
-                .offsetBy(dx: viewport.minX, dy: viewport.minY)
+            // Blank, loading and evicted tabs still follow the same trajectory.
+            page = web.map { $0.convert($0.bounds, to: canvas) } ?? canvas.bounds.inset(by: canvas.safeAreaInsets)
+            imageSize = page.size
+            bitmap = UIView()
+            bitmap.backgroundColor = model.pageEdgePalette?.top.first.map { UIColor($0.color) } ?? .secondarySystemBackground
         }
         guard page.width > 1, page.height > 1, canvas.bounds.intersects(page),
-              TabPreviewLayout.fillsCard(snapshot: image.size, card: page.size) else { return }
+              TabPreviewLayout.fillsCard(snapshot: imageSize, card: card.size) else { return }
 
         let clip = UIView()
+        let inDeck = marker.radius > 20 && imageSize.height > imageSize.width && UIDevice.current.userInterfaceIdiom == .phone
+        if inDeck {
+            let top = model.pageEdgePalette?.top.first
+            clip.backgroundColor = top.map { UIColor($0.color) } ?? .systemBackground
+        }
         clip.isUserInteractionEnabled = false
         clip.clipsToBounds = true
         clip.layer.cornerCurve = .continuous
-        let bitmap = UIImageView(image: image)
         clip.addSubview(bitmap)
         canvas.addSubview(clip)
         moving = clip
@@ -324,15 +356,15 @@ final class TabOverviewZoom {
             let frame = onCard ? card : page
             clip.frame = frame
             clip.layer.cornerRadius = onCard ? marker.radius * card.width / max(1, marker.bounds.width) : 0
-            bitmap.frame = TabPreviewLayout.bitmapRect(snapshot: image.size, container: frame.size, isCard: onCard)
+            bitmap.frame = onCard && inDeck
+                ? TabDeckLayout.previewRect(imageSize, in: frame.size)
+                : TabPreviewLayout.bitmapRect(snapshot: imageSize, container: frame.size, isCard: onCard)
         }
         UIView.performWithoutAnimation { place(onCard: !opening) }
-        let duration = opening ? 0.21 : 0.20
-        let animator = UIViewPropertyAnimator(duration: duration,
-            controlPoint1: CGPoint(x: 0.2, y: 0.74), controlPoint2: CGPoint(x: 0.23, y: 1)) {
+        let animator = UIViewPropertyAnimator(duration: Self.duration, dampingRatio: Self.damping) {
             place(onCard: opening)
         }
-        animator.addAnimations({ clip.alpha = 0 }, delayFactor: 0.74)
+        animator.addAnimations({ clip.alpha = 0 }, delayFactor: 0.84)
         animator.addCompletion { [weak self] _ in
             clip.removeFromSuperview()
             guard let self, moving === clip else { return }
@@ -365,7 +397,14 @@ struct TabSwitcherOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showTabOptions = false
     @State private var orderedTabIDs: [UUID] = []
+    @State private var searchAfterMenuDismissal = false
+    @State private var showsSearch = false
     @State private var search = ""
+    // This lifetime spans filter and grouping changes, unlike a carousel
+    // or a recycled card. Only the first presentation unfolds the stack.
+    @State private var deckPresented = false
+    @State private var deckFocus: UUID?
+    @State private var resultsFocus: UUID?
     @State private var tabFilter = TabFilter.all
     @FocusState private var isSearchFocused: Bool
     @Environment(\.tabOverviewZoom) private var zoom
@@ -407,9 +446,21 @@ struct TabSwitcherOverlay: View {
             }
         }
         .onCompatibleChange(of: tabManager.isPrivateBrowsingSession) { _, _ in
-            tabFilter = .all
-            search = ""
+            endSearch()
+            deckFocus = nil
             orderedTabIDs = tabManager.tabsForOverview.map(\.id)
+        }
+        .task {
+            guard !deckPresented else { return }
+            if reduceMotion || UIDevice.current.userInterfaceIdiom != .phone {
+                deckPresented = true
+                return
+            }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            withAnimation(.timingCurve(0.17, 0.76, 0.26, 1, duration: 0.30).delay(0.045)) {
+                deckPresented = true
+            }
         }
         .transition(reduceMotion ? .identity : .opacity)
         .zIndex(500)
@@ -425,28 +476,14 @@ struct TabSwitcherOverlay: View {
                     if orderedTabIDs.isEmpty { orderedTabIDs = orderedTabs.map(\.id) }
                 }
                 .background(.ultraThinMaterial)
-                .overlay(Color.black.opacity(0.20))
+                .overlay(Color.black.opacity(tabManager.isPrivateBrowsingSession ? 0.54 : 0.30))
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { dismiss() }
                 .accessibilityHidden(true)
 
             VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
-                    TextField(LanguageManager.shared.localizedString("search"), text: $search)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never)
-                        .focused($isSearchFocused)
-                        .accessibilityIdentifier("tabs.search")
-                    if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") } }
-                    if !tabManager.isPrivateBrowsingSession && (tabFilter != .all || tabManager.tabs.contains(where: \.isPinned)) {
-                        tabFilterMenu
-                    }
-                }
-                .foregroundStyle(.primary).padding(.horizontal, 16).frame(minHeight: 44)
-                .background(Color.primary.opacity(0.10), in: Capsule())
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
+                if showsSearch { searchBar }
                 if orderedTabs.isEmpty && !tabManager.tabs.isEmpty {
                     CompatibleUnavailableView(LanguageManager.shared.localizedString("no_results"), systemImage: "magnifyingglass")
                         .foregroundStyle(.primary).frame(maxHeight: .infinity)
@@ -468,12 +505,15 @@ struct TabSwitcherOverlay: View {
                                     tabManager: tabManager,
                                     tabs: orderedTabs,
                                     pageViewport: size,
+                                    deckPresented: deckPresented,
+                                    focusedTabID: filtering ? $resultsFocus : $deckFocus,
+                                    filtering: filtering,
                                     onSelect: selectTab,
                                     onClose: closeTab
                                 )
                                 .id(search + tabFilter.rawValue)
-                                .frame(height: max(0, min(available.size.height * 0.84, 600)))
-                                .offset(y: -min(24, max(0, available.size.height * 0.08 - 12)))
+                                .frame(height: max(1, available.size.height - (orderedTabs.count > 20 ? 72 : 12)))
+                                .offset(y: orderedTabs.count > 20 ? -30 : 0)
                             }
                             Spacer(minLength: 0)
                         }
@@ -488,6 +528,52 @@ struct TabSwitcherOverlay: View {
                     .padding(.vertical, 12)
             }
         }
+    }
+
+    private var filtering: Bool {
+        tabFilter != .all || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                TextField(LanguageManager.shared.localizedString("search"), text: $search)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .focused($isSearchFocused)
+                    .submitLabel(.search)
+                    .accessibilityIdentifier("tabs.search")
+                if !search.isEmpty {
+                    Button { search = ""; isSearchFocused = true } label: {
+                        Image(systemName: "xmark.circle.fill").frame(width: 32, height: 44)
+                    }
+                    .accessibilityLabel(LanguageManager.shared.localizedString("accessibility_clear_search"))
+                }
+                if !tabManager.isPrivateBrowsingSession && (tabFilter != .all || tabManager.tabs.contains(where: \.isPinned)) {
+                    tabFilterMenu
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .frame(minHeight: 44)
+            .background(.white.opacity(0.14), in: Capsule())
+            Button(LanguageManager.shared.localizedString("cancel"), action: endSearch)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("tabs.cancel-search")
+        }
+        .foregroundStyle(.white).tint(.white)
+        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 20)
+        .padding(.top, 2)
+        .onAppear { isSearchFocused = true }
+    }
+
+    private func endSearch() {
+        isSearchFocused = false
+        showsSearch = false
+        search = ""
+        tabFilter = .all
+        resultsFocus = nil
     }
 
     private var privacyModeButton: some View {
@@ -563,6 +649,7 @@ struct TabSwitcherOverlay: View {
             .accessibilityIdentifier("tabs.options")
             .compatiblePopover(isPresented: $showTabOptions, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
                 tabOptionsPanel
+                    .background(MoreMenuDismissalObserver(onDismiss: finishMenuDismissal))
                     .compatiblePopoverAdaptation()
             }
 
@@ -595,8 +682,21 @@ struct TabSwitcherOverlay: View {
         }
     }
 
+    private func finishMenuDismissal() {
+        guard searchAfterMenuDismissal else { return }
+        searchAfterMenuDismissal = false
+        // The keyboard changes the dock's position. Wait until UIKit has
+        // released its popover anchor before moving that anchor.
+        DispatchQueue.main.async {
+            if showsSearch { isSearchFocused = true }
+            else { showsSearch = true }
+        }
+    }
+
     private var tabOptionsPanel: some View {
-        BrowserTabOptionsPanel(tabManager: tabManager, onDismiss: { showTabOptions = false }, onNewTab: {
+        BrowserTabOptionsPanel(tabManager: tabManager, onSearch: {
+            searchAfterMenuDismissal = true
+        }, onDismiss: { showTabOptions = false }, onNewTab: {
             // Close the overview before publishing the changed tab list. Older SwiftUI
             // can repeatedly lay out both the departing grid and the new tab during its spring.
             HapticsManager.light()
@@ -1039,7 +1139,6 @@ private struct GroupedTabSwipeToClose: ViewModifier {
                 GroupedTabLeftSwipeGesture(enabled: !voiceOverEnabled && !isClosing,
                     onChanged: { translation in
                         let next = min(0, max(-width, translation))
-                        if next < -threshold, offset >= -threshold { HapticsManager.light() }
                         offset = next
                     }, onEnded: { translation, velocity, cancelled in
                         guard !isClosing else { return }
@@ -1174,25 +1273,37 @@ private struct TabSwitcherCarousel: View {
     @ObservedObject var tabManager: TabManager
     let tabs: [BrowserTab]
     let pageViewport: CGSize
+    let deckPresented: Bool
+    @Binding var focusedTabID: UUID?
+    let filtering: Bool
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
 
     @State private var dragOffset: CGFloat = 0
-    @State private var isHorizontalDragging = false
-    @State private var focusedTabID: UUID?
+    @State private var horizontalGesture: Bool?
+    @State private var readerPaused = false
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     private var focusedIndex: Int {
         focusedTabID.flatMap { id in tabs.firstIndex { $0.id == id } }
-            ?? 0
+            ?? initialIndex
     }
 
-    private func previewIndices(stepDistance: CGFloat) -> Range<Int> {
-        guard !tabs.isEmpty else { return 0..<0 }
-        let offset = stepDistance > 0 ? Int((dragOffset / stepDistance).rounded()) : 0
-        let center = min(max(focusedIndex - offset, 0), tabs.count - 1)
-        return max(0, center - 2)..<min(tabs.count, center + 3)
+    private var initialIndex: Int {
+        // iPhone leaves the current app at the right edge, with the previous
+        // one in reach. Search results always start with their best match.
+        guard !filtering, UIDevice.current.userInterfaceIdiom == .phone, tabs.count > 1,
+              tabs.first?.id == tabManager.activeTab?.id, !voiceOverEnabled else { return 0 }
+        return 1
+    }
+
+    private var readerCandidate: BrowserTab? {
+        guard !readerPaused, horizontalGesture == nil, !tabManager.isPrivateBrowsingSession,
+              let focusedTabID else { return nil }
+        return TabDeckLayout.readerCandidate(in: tabs, focusedID: focusedTabID,
+            activeID: tabManager.activeTab?.id, pad: UIDevice.current.userInterfaceIdiom == .pad)
     }
 
     var body: some View {
@@ -1200,39 +1311,33 @@ private struct TabSwitcherCarousel: View {
             let previewRatio = TabPreviewLayout.aspect(isPad: UIDevice.current.userInterfaceIdiom == .pad,
                 snapshot: tabManager.activeTab?.webViewModel.snapshot?.size,
                 viewport: pageViewport)
-            let cardWidth = TabPreviewLayout.width(viewport: geo.size, aspect: previewRatio,
-                isPad: UIDevice.current.userInterfaceIdiom == .pad)
-            let cardSpacing = -cardWidth * 0.24
-            let stepDistance = cardWidth + cardSpacing
+            let pad = UIDevice.current.userInterfaceIdiom == .pad
+            let cardWidth = pad ? TabPreviewLayout.width(viewport: geo.size, aspect: previewRatio, isPad: true)
+                : min(geo.size.width * 0.70, max(1, geo.size.height - 38) * (geo.size.width > pageViewport.height ? 1.7 : 0.56))
+            let stepDistance = max(1, cardWidth * 0.78)
 
-            ZStack {
-                // Only nearby cards participate in layout, image loading and
-                // gestures, regardless of the number of saved tabs.
-                ForEach(previewIndices(stepDistance: stepDistance).map { ($0, tabs[$0]) }, id: \.1.id) { index, tab in
-                    TabSwitcherCardItem(
-                        index: index,
-                        tab: tab,
-                        isActive: tab.id == tabManager.activeTab?.id,
-                        focusedIndex: focusedIndex,
-                        cardWidth: cardWidth,
-                        stepDistance: stepDistance,
-                        dragOffset: dragOffset,
-                        viewportWidth: geo.size.width,
-                        viewportSize: pageViewport,
-                        onSelect: { _ in
-                            if let index = tabManager.tabs.firstIndex(where: { $0.id == tab.id }) { onSelect(index) }
-                        },
-                        onClose: { _ in
-                            guard let actualIndex = tabManager.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-                            if index == focusedIndex {
-                                let neighbor = index + 1 < tabs.count ? index + 1 : index - 1
-                                focusedTabID = tabs.indices.contains(neighbor) ? tabs[neighbor].id : nil
-                            }
-                            onClose(actualIndex)
-                        },
-                        tabManager: tabManager
-                    )
-                }
+            let focus = focusedIndex
+            let position = CGFloat(focus) + dragOffset / stepDistance
+            TabDeckTrack(position: position, tabs: tabs) { index, tab, distance in
+                TabSwitcherCardItem(
+                    index: index, tab: tab, isActive: tab.id == tabManager.activeTab?.id,
+                    distance: distance, cardWidth: cardWidth, viewportWidth: geo.size.width,
+                    folded: !deckPresented && !pad && !reduceMotion && !filtering && tab.id != tabManager.activeTab?.id,
+                    cardHeight: pad ? nil : min(max(1, geo.size.height - 38), cardWidth * 2.16),
+                    visibleCount: tabs.count, viewportSize: pageViewport,
+                    onSelect: { _ in
+                        if let index = tabManager.tabs.firstIndex(where: { $0.id == tab.id }) { onSelect(index) }
+                    },
+                    onClose: { _ in
+                        guard let actualIndex = tabManager.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+                        if index == focus {
+                            let neighbor = index + 1 < tabs.count ? index + 1 : index - 1
+                            focusedTabID = tabs.indices.contains(neighbor) ? tabs[neighbor].id : nil
+                        }
+                        onClose(actualIndex)
+                    },
+                    tabManager: tabManager
+                )
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .simultaneousGesture(
@@ -1241,11 +1346,8 @@ private struct TabSwitcherCarousel: View {
                         guard !voiceOverEnabled, tabs.count > 1 else { return }
                         let isHorizontal = abs(value.translation.width) > abs(value.translation.height)
 
-                        if !isHorizontalDragging && isHorizontal {
-                            isHorizontalDragging = true
-                        }
-
-                        if isHorizontalDragging {
+                        if horizontalGesture == nil { horizontalGesture = isHorizontal }
+                        if horizontalGesture == true {
                             dragOffset = resistedOffset(value.translation.width, stepDistance: stepDistance)
                         }
                     }
@@ -1254,7 +1356,7 @@ private struct TabSwitcherCarousel: View {
                             resetDrag()
                             return
                         }
-                        guard isHorizontalDragging else {
+                        guard horizontalGesture == true else {
                             resetDrag()
                             return
                         }
@@ -1262,19 +1364,47 @@ private struct TabSwitcherCarousel: View {
                         let projected = resistedOffset(value.predictedEndTranslation.width, stepDistance: stepDistance)
                         let targetIndex = targetIndex(for: projected, stepDistance: stepDistance)
 
-                        if targetIndex != focusedIndex {
-                            HapticsManager.selection()
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.29, dampingFraction: 0.88)) {
+                        if targetIndex != focus, tabs.indices.contains(targetIndex) {
+                            withAnimation(reduceMotion ? nil : .interactiveSpring(response: 0.31, dampingFraction: 0.96, blendDuration: 0.08)) {
                                 focusedTabID = tabs[targetIndex].id
                                 dragOffset = 0
                             }
                         } else {
                             resetDrag()
                         }
-                        isHorizontalDragging = false
+                        horizontalGesture = nil
                     }
             )
-            .onAppear { focusedTabID = tabs.first?.id }
+            .onAppear {
+                if !filtering, let focusedTabID, tabs.contains(where: { $0.id == focusedTabID }) { return }
+                if tabs.indices.contains(initialIndex) { focusedTabID = tabs[initialIndex].id }
+            }
+            .task(id: horizontalGesture == nil && !readerPaused ? focusedTabID : nil) {
+                guard horizontalGesture == nil, !readerPaused, let focusedTabID,
+                      let focused = tabs.first(where: { $0.id == focusedTabID }) else { return }
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                await focused.webViewModel.loadSnapshotIfNeeded(maximumPixelSize: TabSnapshotQuality.fullSize)
+            }
+            .task(id: readerCandidate?.id) {
+                guard let candidate = readerCandidate else { return }
+                // Ignore cards skipped during a swipe or a search.
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                guard !Task.isCancelled else { return }
+                await candidate.webViewModel.tabPage.prepareReader(viewport: pageViewport)
+            }
+            .onCompatibleChange(of: scenePhase) { _, phase in
+                readerPaused = phase != .active
+            }
+            .onReceive(BrowserResourcePolicy.shared.$allowsSpeculation.removeDuplicates()) { allowed in
+                if !allowed { LocalHTMLPreview.discardPrepared() }
+            }
+            .onCompatibleChange(of: readerCandidate?.id) { old, _ in
+                if let old { LocalHTMLPreview.releaseUnselected(old) }
+            }
+            .onDisappear {
+                if let id = readerCandidate?.id { LocalHTMLPreview.releaseUnselected(id) }
+            }
+            .onCompatibleChange(of: geo.size) { _, _ in resetDrag() }
             .onCompatibleChange(of: tabs.map(\.id)) { _, ids in
                 if let focusedTabID, ids.contains(focusedTabID) { return }
                 focusedTabID = tabs.first?.id
@@ -1290,7 +1420,7 @@ private struct TabSwitcherCarousel: View {
                     VStack(spacing: 0) {
                         Text("\(focusedIndex + 1) / \(tabs.count)")
                             .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.8))
-                        Slider(value: Binding(
+                        AppSlider(value: Binding(
                             get: { Double(focusedIndex) },
                             set: { value in
                                 let index = Int(value)
@@ -1303,7 +1433,7 @@ private struct TabSwitcherCarousel: View {
                         .accessibilityIdentifier("tabs.position")
                     }
                     .padding(.horizontal, 40)
-                    .offset(y: 42)
+                    .offset(y: 60)
                 }
             }
         }
@@ -1313,13 +1443,13 @@ private struct TabSwitcherCarousel: View {
         withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.88)) {
             dragOffset = 0
         }
-        isHorizontalDragging = false
+        horizontalGesture = nil
     }
 
     private func resistedOffset(_ proposed: CGFloat, stepDistance: CGFloat) -> CGFloat {
         let activeIndex = focusedIndex
-        let rightLimit = CGFloat(activeIndex) * stepDistance
-        let leftLimit = CGFloat(max(tabs.count - 1 - activeIndex, 0)) * stepDistance
+        let rightLimit = CGFloat(max(tabs.count - 1 - activeIndex, 0)) * stepDistance
+        let leftLimit = CGFloat(activeIndex) * stepDistance
 
         if proposed > rightLimit {
             return rightLimit + (proposed - rightLimit) * 0.24
@@ -1332,77 +1462,145 @@ private struct TabSwitcherCarousel: View {
 
     private func targetIndex(for projectedOffset: CGFloat, stepDistance: CGFloat) -> Int {
         guard stepDistance > 0 else { return focusedIndex }
-        let rawDelta = -projectedOffset / stepDistance
+        let rawDelta = projectedOffset / stepDistance
         var delta = Int(rawDelta.rounded())
 
         if delta == 0, abs(projectedOffset) > stepDistance * 0.22 {
-            delta = projectedOffset < 0 ? 1 : -1
+            delta = projectedOffset > 0 ? 1 : -1
         }
 
-        let proposedIndex = focusedIndex + delta
+        // Limit the extra coast, not the distance already covered by the finger.
+        let reached = Int((dragOffset / stepDistance).rounded())
+        let proposedIndex = focusedIndex + min(reached + 2, max(reached - 2, delta))
         return min(max(proposedIndex, 0), max(tabs.count - 1, 0))
     }
 }
 
 // MARK: - Tab Switcher Card Item (Extracted to prevent compiler timeout)
 
+/// The front page stays above older pages even as the focal point moves.
+/// The left stack compresses while the page on the right follows the finger.
+struct TabDeckLayout {
+    let offset: CGFloat
+    let scale: CGFloat
+    let visibleWidth: CGFloat
+
+    // iPad starts centered on the live page. Only consider its immediate
+    // neighbor, never scan ahead or prepare more than one local reader.
+    @MainActor static func readerCandidate(in tabs: [BrowserTab], focusedID: UUID,
+                                          activeID: UUID?, pad: Bool) -> BrowserTab? {
+        let target: BrowserTab?
+        if focusedID == activeID {
+            guard pad, tabs.first?.id == activeID, tabs.count > 1 else { return nil }
+            target = tabs[1]
+        } else {
+            target = tabs.first { $0.id == focusedID }
+        }
+        guard let target, target.id != activeID, !target.isAlive, target.suspendedURL != nil,
+              target.webViewModel.isPrivateBrowserTab == false else { return nil }
+        return target
+    }
+
+    static func visibleIndices(position: CGFloat, count: Int) -> Range<Int> {
+        guard count > 0 else { return 0..<0 }
+        let center = min(max(Int(position.rounded(.down)), 0), count - 1)
+        return max(0, center - 1)..<min(count, center + 4)
+    }
+
+    static func previewRect(_ image: CGSize, in card: CGSize) -> CGRect {
+        guard image.width > 0, image.height > 0, card.width > 0 else { return .zero }
+        let height = card.width * image.height / image.width
+        return CGRect(x: 0, y: min(card.width * 0.13, max(0, card.height - height)),
+                      width: card.width, height: height)
+    }
+
+    init(distance: CGFloat, width: CGFloat, card: CGFloat, single: Bool) {
+        func leading(_ d: CGFloat) -> CGFloat {
+            if single { return (width - card) / 2 }
+            let focus = (width - card) / 2 + card * 0.1
+            if d < 0 { return focus - card * 0.77 * d }
+            if d < 1 { return focus - card * 0.245 * d }
+            return focus - card * (0.245 + 0.093 * (d - 1))
+        }
+        scale = single ? 1 : 1 - min(max(distance + 1, 0), 4) * 0.016
+        offset = leading(distance) + card * scale / 2 - width / 2
+        visibleWidth = single ? card : min(card, max(0, min(width, leading(distance - 1)) - leading(distance)))
+    }
+}
+
+/// Interpolate one position. Every card uses the same progress through the
+/// compressed side of the deck, including cards entering during a fast flick.
+private struct TabDeckTrack<Card: View>: View, Animatable {
+    var position: CGFloat
+    let tabs: [BrowserTab]
+    let card: (Int, BrowserTab, CGFloat) -> Card
+
+    var animatableData: CGFloat {
+        get { position }
+        set { position = newValue }
+    }
+
+    var body: some View {
+        let indices = TabDeckLayout.visibleIndices(position: position, count: tabs.count)
+        ZStack {
+            ForEach(indices.map { ($0, tabs[$0]) }, id: \.1.id) { index, tab in
+                card(index, tab, CGFloat(index) - position)
+                    .zIndex(-Double(index))
+                    // A recycled card must never leave a fading copy behind.
+                    .transition(.identity)
+            }
+        }
+    }
+}
+
 private struct TabSwitcherCardItem: View {
     let index: Int
     let tab: BrowserTab
     let isActive: Bool
-    let focusedIndex: Int
+    let distance: CGFloat
     let cardWidth: CGFloat
-    let stepDistance: CGFloat
-    let dragOffset: CGFloat
     let viewportWidth: CGFloat
+    let folded: Bool
+    let cardHeight: CGFloat?
+    let visibleCount: Int
     let viewportSize: CGSize
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
     @ObservedObject var tabManager: TabManager
 
     var body: some View {
-        let baseOffsetX = CGFloat(index - focusedIndex) * stepDistance + dragOffset
-        let layerDistance = stepDistance > 0 ? abs(baseOffsetX / stepDistance) : 0
-        let zIndexVal = 100.0 - min(layerDistance, 5.0)
-
-        GeometryReader { _ in
-            let normalizedDistance = stepDistance > 0 ? (baseOffsetX / stepDistance) : 0.0
-            let clampedDistance = min(abs(normalizedDistance), 1.4)
-            let centeredness = max(0.0, 1.0 - clampedDistance / 1.4)
-
-            let scaleVal = 0.82 + centeredness * 0.18
-            let offsetValX = normalizedDistance * cardWidth * -0.14
-            let offsetValY = (1.0 - centeredness) * 22.0
-            let opacityVal = 0.74 + centeredness * 0.26
-
-            ZStack {
-                CardSwipeWrapper(
-                    index: index,
-                    onClose: { onClose(index) },
-                    onTap: { onSelect(index) }
-                ) {
-                    TabOverviewCard(
-                        webViewModel: tab.webViewModel,
-                        keyword: tab.keyword,
-                        suspendedURL: tab.suspendedURL,
-                        isActive: isActive,
-                        position: index + 1,
-                        total: tabManager.tabs.count,
-                        viewportSize: viewportSize,
-                        onTap: { onSelect(index) },
-                        onClose: { onClose(index) },
-                        isPinned: tab.isPinned,
-                        onTogglePin: tabManager.isPrivateBrowsingSession ? nil : { tabManager.togglePin(for: tab.id) }
-                    )
-                }
-                .scaleEffect(scaleVal)
-                .offset(x: baseOffsetX + offsetValX, y: offsetValY)
-                .opacity(opacityVal)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let layout = TabDeckLayout(distance: distance, width: viewportWidth, card: cardWidth, single: visibleCount == 1)
+        let headerWidth = layout.visibleWidth < 100 ? 26 : layout.visibleWidth - 30
+        return CardSwipeWrapper(
+            index: index,
+            onClose: { onClose(index) },
+            onTap: { onSelect(index) }
+        ) {
+            TabOverviewCard(
+                webViewModel: tab.webViewModel,
+                keyword: tab.keyword,
+                suspendedURL: tab.suspendedURL,
+                isActive: isActive,
+                position: index + 1,
+                total: visibleCount,
+                viewportSize: viewportSize,
+                deckHeight: cardHeight,
+                headerWidth: headerWidth,
+                onTap: { onSelect(index) },
+                onClose: { onClose(index) },
+                isPinned: tab.isPinned,
+                onTogglePin: tabManager.isPrivateBrowsingSession ? nil : { tabManager.togglePin(for: tab.id) }
+            )
         }
         .frame(width: cardWidth)
-        .zIndex(zIndexVal)
+        .scaleEffect(layout.scale)
+        // Grow from the same lower stack. Deeper cards travel a little
+        // farther, without delayed tasks or per-card gesture animations.
+        .scaleEffect(folded ? max(0.12, 0.38 - 0.10 * max(0, distance)) : 1, anchor: .bottom)
+        .offset(x: folded ? layout.offset * 0.22 + cardWidth * 0.14 : layout.offset,
+                y: folded ? cardWidth * 0.20 : 0)
+        .opacity(folded ? 0 : 1)
+        .allowsHitTesting(layout.visibleWidth > 6)
     }
 }
 
@@ -1416,7 +1614,8 @@ struct CardSwipeWrapper<Content: View>: View {
 
     @State private var dragOffset: CGSize = .zero
     @State private var isDismissed = false
-    @State private var isDraggingVertically = false
+    @State private var verticalGesture: Bool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     init(index: Int, onClose: @escaping () -> Void, onTap: @escaping () -> Void, @ViewBuilder content: () -> Content) {
@@ -1429,19 +1628,15 @@ struct CardSwipeWrapper<Content: View>: View {
     var body: some View {
         content
             .offset(y: dragOffset.height)
-            .opacity(isDismissed ? 0 : (1.0 - min(max(0, -dragOffset.height) / 250.0, 0.85)))
-            .scaleEffect(isDismissed ? 0.8 : (1.0 - min(max(0, -dragOffset.height) / 1000.0, 0.15)))
+            .allowsHitTesting(!isDismissed)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 8)
                     .onChanged { value in
                         guard !voiceOverEnabled else { return }
                         let isVertical = abs(value.translation.height) > abs(value.translation.width)
 
-                        if !isDraggingVertically && isVertical {
-                            isDraggingVertically = true
-                        }
-
-                        if isDraggingVertically {
+                        if verticalGesture == nil { verticalGesture = isVertical }
+                        if verticalGesture == true {
                             // Only allow dragging upwards (or tiny bit down with resistance)
                             let previousHeight = dragOffset.height
                             if value.translation.height < 0 {
@@ -1459,30 +1654,31 @@ struct CardSwipeWrapper<Content: View>: View {
                     .onEnded { value in
                         guard !voiceOverEnabled else {
                             dragOffset = .zero
-                            isDraggingVertically = false
+                            verticalGesture = nil
                             return
                         }
-                        if isDraggingVertically {
+                        if verticalGesture == true {
                             let velocity = value.predictedEndLocation.y - value.location.y
                             if value.translation.height < -100 || velocity < -150 {
                                 // Fly away animation
                                 HapticsManager.light()
-                                withAnimation(.easeOut(duration: 0.22)) {
-                                    dragOffset = CGSize(width: 0, height: -600)
+                                let duration = reduceMotion ? 0 : 0.23
+                                withAnimation(reduceMotion ? nil : .easeOut(duration: duration)) {
+                                    dragOffset = CGSize(width: 0, height: -max(900, UIScreen.main.bounds.height * 1.25))
                                     isDismissed = true
                                 }
                                 // Call onClose after animation
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
                                     onClose()
                                 }
                             } else {
                                 // Snap back
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                                withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.84)) {
                                     dragOffset = .zero
                                 }
                             }
                         }
-                        isDraggingVertically = false
+                        verticalGesture = nil
                     }
             )
     }
@@ -1567,6 +1763,8 @@ private struct TabOverviewCard: View {
     let position: Int
     let total: Int
     var viewportSize: CGSize = .zero
+    var deckHeight: CGFloat? = nil
+    var headerWidth: CGFloat? = nil
     let onTap: () -> Void
     let onClose: () -> Void
     var compactPreviewHeight: CGFloat? = nil
@@ -1574,6 +1772,7 @@ private struct TabOverviewCard: View {
     var onTogglePin: (() -> Void)? = nil
     @AppStorage("is_incognito") private var isIncognito = false
     @ScaledMetric(relativeTo: .caption) private var compactTitleHeight: CGFloat = 30
+    @State private var previewID = UUID()
 
     private var displayTitle: String {
         let title = webViewModel.pageTitle
@@ -1590,7 +1789,7 @@ private struct TabOverviewCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compactPreviewHeight == nil ? 10 : 7) {
+        VStack(alignment: .leading, spacing: compactPreviewHeight == nil ? 8 : 7) {
             if let compactPreviewHeight {
                 previewSurface
                     .frame(height: compactPreviewHeight)
@@ -1601,6 +1800,16 @@ private struct TabOverviewCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: compactTitleHeight, maxHeight: compactTitleHeight, alignment: .topLeading)
                     .padding(.horizontal, 2)
+            } else if let deckHeight {
+                cardHeader
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 26)
+                    // Clip a stable title instead of relaying out and dissolving
+                    // truncated text on every pixel of a horizontal pan.
+                    .mask(alignment: .leading) { Rectangle().frame(width: headerWidth) }
+                    .transaction { $0.animation = nil }
+                    .padding(.leading, min(24, deckHeight * 0.04))
+                previewSurface.frame(height: deckHeight)
             } else {
                 cardHeader
                     .padding(.horizontal, 4)
@@ -1614,7 +1823,7 @@ private struct TabOverviewCard: View {
         .allowsHitTesting(false)
         .overlay { TabOverviewTapSurface(onTap: onTap) }
         .contentShape(Rectangle())
-        .contextMenu {
+        .appContextMenu {
             if let onTogglePin {
                 Button(action: onTogglePin) {
                     tabContextLabel(pinTitleKey, systemImage: isPinned ? "pin.slash" : "pin")
@@ -1674,6 +1883,7 @@ private struct TabOverviewCard: View {
                 Button(LanguageManager.shared.localizedString(pinTitleKey), action: onTogglePin)
             }
         }
+        .onAppear { webViewModel.showOverviewCard(previewID) }
         .task(id: "\(webViewModel.snapshotRevision)-\(viewportSize.width)-\(viewportSize.height)") {
             // Fast drags and the position slider can pass many cards. Let
             // transient cards leave before queueing their image reads.
@@ -1681,12 +1891,7 @@ private struct TabOverviewCard: View {
             await webViewModel.prepareOverviewSnapshot(viewport: viewportSize,
                 maximumPixelSize: compactPreviewHeight == nil ? 1600 : 512)
         }
-        .onDisappear {
-            // Keep the current page's matching image ready for another opening.
-            if webViewModel.tabSwitchID != nil || webViewModel.showSnapshotWhileRestoring { return }
-            if isActive, webViewModel.webView?.window != nil { return }
-            webViewModel.releaseSnapshotMemory()
-        }
+        .onDisappear { webViewModel.hideOverviewCard(previewID, isActive: isActive) }
     }
 
     private var pinTitleKey: String { isPinned ? "tab_unpin_one" : "tab_pin_one" }
@@ -1706,7 +1911,7 @@ private struct TabOverviewCard: View {
     private var cardHeader: some View {
         let url = webViewModel.currentURL ?? suspendedURL
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        let iconSize: CGFloat = isPhone ? 18 : 20
+        let iconSize: CGFloat = isPhone ? 25 : 20
         let iconSlotSize: CGFloat = isPhone ? iconSize : 32
         return HStack(spacing: isPhone ? 6 : 10) {
             Group {
@@ -1728,17 +1933,17 @@ private struct TabOverviewCard: View {
                         .fill(.regularMaterial)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: isPhone ? 4 : 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: isPhone ? 6 : 8, style: .continuous))
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 tabTitle
-                    .font(.system(size: isPhone ? 14 : 17, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(.white.opacity(isActive ? 1 : 0.88))
+                    .font(.system(size: isPhone ? 14 : 17, weight: .semibold))
+                    .foregroundStyle(.white)
                     .lineLimit(1)
                     .shadow(color: .black.opacity(0.24), radius: 2, y: 1)
 
-                if !subtitle.isEmpty {
+                if !isPhone && !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.system(size: isPhone ? 11 : 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72))
@@ -1746,7 +1951,7 @@ private struct TabOverviewCard: View {
                 }
             }
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 0)
         }
     }
 
@@ -1760,7 +1965,7 @@ private struct TabOverviewCard: View {
     }
 
     private var previewSurface: some View {
-        let radius: CGFloat = compactPreviewHeight == nil ? 18 : 12
+        let radius: CGFloat = deckHeight.map { min(44, $0 * 0.075) } ?? (compactPreviewHeight == nil ? 18 : 12)
         return RoundedRectangle(cornerRadius: radius, style: .continuous)
             .fill(Color(UIColor.secondarySystemBackground))
             // The card owns the aspect ratio. Snapshot dimensions must never
@@ -1775,7 +1980,7 @@ private struct TabOverviewCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
-                if isActive || compactPreviewHeight != nil {
+                if compactPreviewHeight != nil || (isActive && deckHeight == nil) {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(.white.opacity(isActive ? 0.28 : 0.12), lineWidth: isActive ? 0.75 : 0.5)
                 }
@@ -1789,14 +1994,28 @@ private struct TabOverviewCard: View {
             .shadow(
                 color: .black.opacity(isActive ? 0.30 : 0.24),
                 radius: compactPreviewHeight == nil ? (isActive ? 26 : 18) : 6,
-                y: compactPreviewHeight == nil ? (isActive ? 14 : 10) : 3
+                y: deckHeight == nil ? (compactPreviewHeight == nil ? (isActive ? 14 : 10) : 3) : 2
             )
     }
 
     @ViewBuilder
     private var preview: some View {
         if let snapshot = webViewModel.snapshot {
-            TabSnapshotPreview(image: snapshot, isOverviewCard: true)
+            if let deckHeight, deckHeight > 267, snapshot.size.height > snapshot.size.width {
+                GeometryReader { proxy in
+                    let frame = TabDeckLayout.previewRect(snapshot.size, in: proxy.size)
+                    let edges = webViewModel.pageEdgePalette
+                    ZStack(alignment: .top) {
+                        LinearGradient(colors: [edges?.top.first?.color ?? Color(uiColor: .systemBackground),
+                                                edges?.bottom.first?.color ?? Color(uiColor: .systemBackground)],
+                                       startPoint: .top, endPoint: .bottom)
+                        Image(uiImage: snapshot).resizable()
+                            .frame(width: frame.width, height: frame.height).offset(y: frame.minY)
+                    }
+                }
+            } else {
+                TabSnapshotPreview(image: snapshot, isOverviewCard: true)
+            }
         } else {
             Rectangle()
                 .fill(Color(UIColor.tertiarySystemFill).opacity(0.5))
@@ -1886,18 +2105,9 @@ extension View {
     }
 }
 
-// Native context menus otherwise inherit the app accent color for template images.
 @MainActor
 private func tabContextLabel(_ key: String, systemImage: String) -> some View {
-    Label {
-        Text(LanguageManager.shared.localizedString(key))
-    } icon: {
-        if let image = UIImage(systemName: systemImage)?.withTintColor(.label, renderingMode: .alwaysOriginal) {
-            Image(uiImage: image)
-        } else {
-            Image(systemName: systemImage).foregroundStyle(.primary)
-        }
-    }
+    Label(LanguageManager.shared.localizedString(key), systemImage: systemImage)
 }
 
 struct TabSnapshotPreview: View {
@@ -1979,9 +2189,11 @@ private struct BrowserTabOptionsPanel: View {
     @State private var pendingClose: CloseRequest?
     var dismissWhenHidingBar = false
     var onHidingTabBar: (() -> Void)? = nil
+    var onSearch: (() -> Void)? = nil
     let onDismiss: () -> Void
     let onNewTab: () -> Void
-    var body: some View {
+
+    private var menuRows: some View {
         VStack(spacing: 14) {
             Toggle(isOn: Binding(get: { showTopTabBar }, set: { value in
                 if !value && dismissWhenHidingBar { onDismiss(); onHidingTabBar?() }
@@ -2004,6 +2216,18 @@ private struct BrowserTabOptionsPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Divider()
+            if let onSearch {
+                Button {
+                    onSearch()
+                    onDismiss()
+                } label: {
+                    Label(LanguageManager.shared.localizedString("search"), systemImage: "magnifyingglass")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("tabs.open-search")
+            }
             Button {
                 onDismiss()
                 onNewTab()
@@ -2037,6 +2261,13 @@ private struct BrowserTabOptionsPanel: View {
         }
         .buttonStyle(.plain)
         .padding(16)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            menuRows.fixedSize(horizontal: false, vertical: true)
+            ScrollView { menuRows }
+        }
         .frame(width: 300)
         .confirmationDialog(pendingClose?.title ?? "", isPresented: Binding(
             get: { pendingClose != nil }, set: { if !$0 { pendingClose = nil } }

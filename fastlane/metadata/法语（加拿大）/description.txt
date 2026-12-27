@@ -1,4 +1,6 @@
-Soulo est un navigateur multi-recherche pour iPhone et iPad. Entrez votre recherche une fois, puis passez entre moteurs de recherche, réseaux sociaux, vidéos, achats, connaissances et plateformes d’IA sans la retaper.
+Soulo est un navigateur pour iPhone et iPad. Saisissez votre recherche une seule fois pour passer d’un site à l’autre. Avec la recherche rapide, touchez une plateforme au-dessus du clavier pour afficher les résultats.
+
+Bloquez le chargement des images pour économiser vos données.
 
 Web en incrustation
 Sélectionnez la vidéo entière pour une diffusion en direct ou une zone de la page pour voir aussi les sous-titres et le pointage. Faites glisser pour sélectionner, puis ajustez les coins. La page peut se figer en arrière-plan.

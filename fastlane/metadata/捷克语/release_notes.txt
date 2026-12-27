@@ -1,9 +1,2 @@
-Web v obraze
-Pro živý přenos vyberte celé video. Pokud chcete vidět i titulky nebo skóre, označte oblast stránky. Tažením vyberte oblast, rohy upravte velikost. Na pozadí se stránka může pozastavit.
-
-iCloud
-• Vyhledávání, poslední tři dny prohlížení, pozici přehrávání webových videí a vlastní tapety můžete synchronizovat zvlášť. Na jiném zařízení pokračujte ve sledování tam, kde jste skončili.
-• Chybějící rozšíření a skripty se automaticky nainstalují s nastavením a oprávněními. Při konfliktu se zachová místní kopie. Běžné panely se automaticky přidají do aktuálního seznamu. Stránky se načtou až po výběru.
-• Přidávejte záložky ručně, měňte jejich pořadí přetažením nebo je řaďte podle názvu či data. Můžete smazat více složek a záložek najednou.
-
-Aplikace se rychleji spouští a synchronizuje rozsáhlou historii. Opravili jsme pád při úpravě panelu nástrojů na úvodní stránce.
+• Opravili jsme chybu, která někdy bránila otevření nabídky Další po ukončení přehrávání videa na celé obrazovce.
+• Na vlastních domovských stránkách se vyhledávací pole nyní plynuleji přesouvá nad klávesnici.

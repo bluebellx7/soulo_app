@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Podaj nazwę i prawidłowy adres HTTP lub HTTPS; szablony wyszukiwania mogą używać %@.";
 "batch_import_new_group" = "Importowana grupa";
 "image_resources" = "Zasoby";
+"toolbar_keep_awake" = "Nie wygaszaj";
 "screen_keep_awake" = "Pozostaw ekran włączony";
 "screen_keep_awake_desc" = "Zapobiegaj automatycznemu blokowaniu, gdy aplikacja jest na pierwszym planie.";
 "delete_items_confirm" = "Usunąć wybrane elementy?";
@@ -461,6 +462,15 @@
 "video_settings" = "Ustawienia wideo";
 "video_show_tools" = "Pokaż narzędzia wideo";
 "video_show_tools_desc" = "Pokaż narzędzia w filmach internetowych, aby sprawdzić prędkość odtwarzania, pobieranie i tryb pełnoekranowy.";
+"browser_pull_down" = "Pociągnięcie w dół";
+"browser_pull_refresh" = "Odśwież";
+"browser_pull_force_refresh" = "Wymuś odświeżenie";
+"browser_pull_force_hint" = "Ponownie sprawdza zasoby strony. Może to potrwać dłużej.";
+"browser_pull_hint" = "Na górze strony pociągnij w dół i puść, gdy okrąg się wypełni.";
+"browser_image_free" = "Blokuj obrazy";
+"browser_image_free_desc" = "Oszczędzaj dane, blokując automatyczne żądania obrazów na stronach. Odśwież otwarte strony.";
+"video_preload" = "Wczytuj filmy z wyprzedzeniem";
+"video_preload_desc" = "Tylko przez Wi-Fi lub Ethernet, poza trybem prywatnym. W pamięci podręcznej może znaleźć się całe wideo. Na pełnym ekranie po zbuforowaniu 30 s lub reszty wideo może zacząć się wczytywanie kolejnego odcinka. Brak limitu łącznego rozmiaru. Możliwe duże zużycie danych i miejsca tymczasowego. Opuszczenie strony kończy wczytywanie, zmiana aplikacji je wstrzymuje.";
 "video_default_player" = "Domyślny gracz";
 "video_default_player_desc" = "Używany do filmów w plikach do pobrania, plikach i zasobach internetowych. Możesz przełączać graczy podczas odtwarzania.";
 "video_hold_speed" = "Utrzymuj prędkość";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Matowe szkło";
 "wallpaper_blur_amount" = "Siła rozmycia";
+"wallpaper_grain" = "Ziarno filmu";
 "wallpaper_grain_amount" = "Intensywność ziarna";
 
-"home_quick_search_guide" = "Wpisz słowo kluczowe na ekranie głównym, wybierz platformę i stuknij Szukaj na klawiaturze.";
+"home_quick_search_guide" = "Wpisz zapytanie na stronie początkowej i stuknij platformę. Przesuń listę w górę, aby ukryć podpowiedzi, lub w dół, aby je przywrócić.";
 "auto_hide_platform_bar_hint" = "Pasek jest ukrywany na stronach, których nie ma na liście „Nie ukrywaj na”, i pojawia się ponownie na stronach z listy.";
 "platform_bar_never_hide_on" = "Nie ukrywaj na";
 "platform_bar_search_engines" = "Wyszukiwarki";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Linki mogą wygasać, mieć ograniczenia lub zawierać tokeny dostępu. Nie udostępniaj ich publicznie.";
 "playlist_resolve" = "Strony odcinków zostaną wczytane kolejno w celu znalezienia linków do filmów.";
 "playlist_skipped" = "Pominięto %d pozycji bez osobnego linku do odtwarzania.";
+"tab_page_cache" = "Pamięć kart offline";
+"tab_page_cache_desc" = "W czasie bezczynności zapisuje zwykłe karty na urządzeniu do czytania offline. Zamknięcie karty lub wyłączenie opcji usuwa kopie. Strony zapisane ręcznie pozostają.";
+"tab_page_offline" = "Kopia offline";
+"tab_page_recent" = "Ostatnia wizyta";

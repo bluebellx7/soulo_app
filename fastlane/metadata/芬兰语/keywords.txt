@@ -1,1 +1,1 @@
-yksityisyys,välilehdet,videolataus,mainosten esto,skriptit,laajennukset,iCloud,torrent,MKV,GIF,MP3
+datansäästö,yksityisyys,välilehdet,videolataus,mainosten esto,skriptit,laajennukset,iCloud,torrent

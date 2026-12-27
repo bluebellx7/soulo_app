@@ -164,6 +164,14 @@
   const hidden = new Set(state.hidden);
   const hiddenEntries = new Set(state.hiddenEntries || []);
   const shownCollections = new Set(state.shownCollections || []);
+  const applyDefaults = () => {
+    if (!configuration.homeDefaults) return;
+    if (readingRoom) state.readingRoomShowsRecents = false;
+    for (const {id, node} of entries) {
+      if (!supplemental.has(id) && (id === 'recent' || node.id === 'recent-panel')) hidden.add(id);
+    }
+  };
+  if (!configuration.hasSavedLayout) applyDefaults();
   if (hiddenEntries.size) indexControls();
   const shortcutSection = entries.find(entry => entry.node === shortcutBar);
   const shortcuts = () => state.shortcutActions ?? state.readingRoomShortcuts ??
@@ -223,6 +231,12 @@
     }
     main [data-layout-shortcuts] > button { min-inline-size: 0; min-block-size: 44px; }
     main [data-layout-shortcuts] > button img { flex: none; }
+    @media (max-width: 360px) {
+      body > [data-soulo-surface="toolbar"][data-soulo-shortcuts]:has(> button:nth-child(5)),
+      body > [data-soulo-surface="toolbar"][data-soulo-shortcuts]:has(> button:nth-child(5)) > button {
+        padding-inline: 1px;
+      }
+    }
     main [data-layout-shortcuts] .sl-dock-label {
       display: block; min-inline-size: 0; max-inline-size: 100%;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -384,9 +398,8 @@
       --layout-ink: var(--sl-tone-ink) !important;
       --layout-surface: var(--sl-tone-card) !important;
     }
-    html[data-catalog-layout="panorama"][data-template-theme] .panel {
-      background: linear-gradient(145deg, var(--sl-tone-glass), var(--sl-tone-card));
-      border-color: var(--sl-tone-line);
+    html[data-catalog-layout="panorama"][data-template-theme] .panel > form {
+      background: var(--sl-wallpaper-glass);
     }
   `;
   document.head.append(css);
@@ -509,7 +522,7 @@
     const desired = [...buttons, ...local];
     if (desired.length !== shortcutBar.childElementCount ||
         desired.some((button, index) => button !== shortcutBar.children[index])) shortcutBar.replaceChildren(...desired);
-    const columns = configuration.id === 'quiet-grid' && desired.length === 6 ? 3 : Math.min(5, desired.length);
+    const columns = configuration.id === 'quiet-grid' ? desired.length : Math.min(5, desired.length);
     shortcutBar.style.setProperty('--sl-dock-columns', Math.max(1, columns));
     shortcutBar.toggleAttribute('data-dense', selection.length >= 4);
     for (const id of selection) {
@@ -961,6 +974,7 @@
       hidden.clear();
       hiddenEntries.clear();
       shownCollections.clear();
+      applyDefaults();
       apply();
       persist();
       render();

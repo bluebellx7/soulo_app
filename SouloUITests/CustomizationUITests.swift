@@ -101,9 +101,9 @@ final class CustomizationUITests: XCTestCase {
         app.buttons["customization.preview.wallpaper"].tap()
         let solid = app.buttons["wallpaper.source.solid"]
         XCTAssertTrue(app.navigationBars["Wallpaper"].waitForExistence(timeout: 5), app.debugDescription)
-        if !solid.isHittable {
-            app.scrollViews["wallpaper.sources"].firstMatch.swipeLeft()
-        }
+        let sources = app.scrollViews["wallpaper.sources"].firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 5))
+        if !solid.exists || solid.frame.midX >= sources.frame.maxX { sources.swipeLeft() }
         solid.tap()
         XCTAssertTrue(solid.isSelected)
         app.navigationBars["Wallpaper"].buttons["Done"].tap()
@@ -165,6 +165,7 @@ final class CustomizationUITests: XCTestCase {
         let dismissLayout = app.webViews.buttons["Done"].firstMatch
         XCTAssertTrue(dismissLayout.waitForExistence(timeout: 6), app.debugDescription)
         capture("Home layout opened by pressing blank space")
+        app.webViews.descendants(matching: .any)["Recent Searches"].firstMatch.tap()
         dismissLayout.tap()
 
         let term = "Soulo menu " + String(UUID().uuidString.prefix(6))
@@ -458,7 +459,7 @@ final class CustomizationUITests: XCTestCase {
     func testIPadFullScreenWorkspace() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad workspace") }
         openCustomization()
-        let sidebar = app.staticTexts["My Customizations"].firstMatch
+        let sidebar = app.descendants(matching: .any)["customization.workspace.module.home"].firstMatch
         XCTAssertTrue(sidebar.waitForExistence(timeout: 8), app.debugDescription)
         let example = app.buttons["customization.example"]
         XCTAssertTrue(example.waitForExistence(timeout: 6), app.debugDescription)
@@ -517,6 +518,178 @@ final class CustomizationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["customization.guide"].isHittable)
     }
 
+    private func checkSearchDock() {
+        let field = app.otherElements["home.search.field"]
+        let panel = app.otherElements["home.quick-search.platforms"]
+        XCTAssertLessThanOrEqual(panel.frame.maxY, field.frame.minY)
+        // XCUI's key plane can exclude the prediction row.
+        let gap = app.keyboards.firstMatch.frame.minY - field.frame.maxY
+        let predictions: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 55 : 44
+        XCTAssertLessThanOrEqual(min(abs(gap - 8), abs(gap - 8 - predictions)), 8)
+    }
+
+    func testInstalledSouloTemplateControlsAndQuickLink() throws {
+        let web = app.webViews.firstMatch
+        let addLink = web.buttons.matching(NSPredicate(format: "label IN %@", ["Add to Quick Links", "添加快捷链接"])).firstMatch
+        guard addLink.waitForExistence(timeout: 6) else { throw XCTSkip("Requires the Soulo template with the Quick Links picker") }
+        let chineseControls = addLink.label == "添加快捷链接"
+        let tabs = app.descendants(matching: .any)["home.tabs"].firstMatch
+        let menu = app.buttons["home.menu"].firstMatch
+        guard !menu.exists, !tabs.exists, !web.links["Template QA"].firstMatch.exists else {
+            throw XCTSkip("Requires the home fixture with both corner switches disabled")
+        }
+        let dismiss = app.buttons["clipboard.dismiss"].firstMatch
+        if dismiss.exists { dismiss.tap() }
+        let blank = app.coordinate(withNormalizedOffset: CGVector(dx: 0.10, dy: 0.20))
+        blank.press(forDuration: 0.8)
+        let done = web.buttons["完成"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 4), app.debugDescription)
+        for title in ["左上角标签页", "右上角更多"] {
+            web.descendants(matching: .any)[title].firstMatch.tap()
+        }
+        done.tap()
+        XCTAssertTrue(tabs.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(menu.exists)
+        let nativeSearch = app.textFields["search.query"]
+        let inline = web.searchFields.firstMatch
+        let search = inline.exists ? inline : nativeSearch
+        capture("Soulo enabled corners")
+        let bar = app.otherElements["home.search.field"]
+        let attached = NSPredicate { _, _ in
+            let gap = addLink.frame.minY - (inline.exists ? inline : bar).frame.maxY
+            return gap >= 0 && gap <= 24
+        }
+        expectation(for: attached, evaluatedWith: nil)
+        waitForExpectations(timeout: 3)
+        search.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(nativeSearch.waitForExistence(timeout: 4))
+        nativeSearch.typeText("Soulo")
+        XCTAssertTrue(app.buttons["browser.platformGroupPicker"].waitForExistence(timeout: 4), app.debugDescription)
+        checkSearchDock()
+        capture("Soulo native search")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.008, dy: 0.13)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(addLink.waitForExistence(timeout: 5))
+        let templateOnly = web.buttons[chineseControls ? "仅添加到此模板" : "Add to This Template Only"].firstMatch
+        addLink.tap()
+        XCTAssertTrue(templateOnly.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        capture("Quick link destinations")
+        let native = web.buttons.matching(NSPredicate(format: "label IN %@", ["Manage Quick Links", "管理快速链接"])).firstMatch
+        native.tap()
+        let doneManaging = app.buttons["quick-links.done"].firstMatch
+        XCTAssertTrue(doneManaging.waitForExistence(timeout: 4), app.debugDescription)
+        doneManaging.tap()
+        XCTAssertTrue(doneManaging.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(templateOnly.exists)
+        addLink.tap()
+        templateOnly.tap()
+        let title = web.textFields.firstMatch
+        let url = web.textFields.element(boundBy: 1)
+        func enter(_ value: String, in field: XCUIElement) {
+            field.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4), app.debugDescription)
+            // Use individual keystrokes in WKWebView. The simulator can
+            // coalesce and drop the tail of a single synthesized burst.
+            for character in value { field.typeText(String(character)) }
+            let committed = NSPredicate(format: "value == %@", value)
+            expectation(for: committed, evaluatedWith: field)
+            waitForExpectations(timeout: 3)
+            XCTAssertEqual(field.value as? String, value)
+        }
+        func add(_ name: String, _ address: String) {
+            XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+            // A second tap would mask focus loss when the keyboard changes the viewport.
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4), app.debugDescription)
+            XCTAssertTrue(title.isHittable && url.isHittable)
+            for character in name { app.typeText(String(character)) }
+            XCTAssertEqual(title.value as? String, name)
+            enter(address, in: url)
+            let save = web.buttons[chineseControls ? "保存" : "Save"].firstMatch
+            XCTAssertGreaterThan(save.frame.minY, app.frame.minY + 50)
+            XCTAssertLessThanOrEqual(url.frame.maxY, app.keyboards.firstMatch.frame.minY)
+            if name == "Template QA" { capture("Template add editor") }
+            save.tap()
+            XCTAssertTrue(web.links[name].firstMatch.waitForExistence(timeout: 4), app.debugDescription)
+        }
+        add("Template QA", "example.org")
+        addLink.tap()
+        templateOnly.tap()
+        add("Second QA", "example.net")
+        let second = web.links["Second QA"].firstMatch
+        let first = web.links["Template QA"].firstMatch
+        XCTAssertGreaterThan(second.frame.minX, first.frame.minX)
+        second.press(forDuration: 0.65, thenDragTo: first)
+        let reordered = NSPredicate { _, _ in
+            first.exists && second.exists && second.frame.minX < first.frame.minX
+        }
+        expectation(for: reordered, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+        capture("Template icons reordered")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(web.links["Template QA"].firstMatch.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(tabs.exists)
+        XCTAssertTrue(menu.exists)
+        XCTAssertLessThan(web.links["Second QA"].firstMatch.frame.minX, web.links["Template QA"].firstMatch.frame.minX)
+        capture("Template restored")
+        addLink.press(forDuration: 0.7)
+        let finish = web.buttons[chineseControls ? "完成" : "Done"].firstMatch
+        let editableFirst = web.buttons["Template QA"].firstMatch
+        XCTAssertTrue(finish.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(editableFirst.isHittable)
+        XCTAssertTrue(search.isHittable)
+        capture("Template manager")
+        editableFirst.tap()
+        XCTAssertTrue(web.buttons[chineseControls ? "取消" : "Cancel"].firstMatch.waitForExistence(timeout: 4))
+        web.buttons[chineseControls ? "取消" : "Cancel"].firstMatch.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        finish.tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 4))
+        let edit = web.buttons[chineseControls ? "编辑" : "Edit"].firstMatch
+        second.press(forDuration: 0.45)
+        XCTAssertTrue(edit.waitForExistence(timeout: 2), app.debugDescription)
+        capture("Template held menu")
+        blank.tap()
+        XCTAssertTrue(edit.waitForNonExistence(timeout: 2))
+        second.press(forDuration: 1.15)
+        XCTAssertTrue(edit.waitForExistence(timeout: 2))
+        edit.tap()
+        XCTAssertTrue(web.buttons[chineseControls ? "删除" : "Delete"].firstMatch.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertGreaterThan(web.buttons[chineseControls ? "保存" : "Save"].firstMatch.frame.minY, app.frame.minY + 50)
+        XCTAssertEqual(url.value as? String, "https://example.net/")
+        capture("Template link editor")
+        web.buttons[chineseControls ? "删除" : "Delete"].firstMatch.tap()
+        web.buttons[chineseControls ? "确认删除" : "Confirm"].firstMatch.tap()
+        XCTAssertTrue(second.waitForNonExistence(timeout: 4))
+        blank.press(forDuration: 0.8)
+        web.buttons[chineseControls ? "管理快捷链接" : "Manage Quick Links"].firstMatch.tap()
+        XCTAssertTrue(web.buttons[chineseControls ? "完成" : "Done"].firstMatch.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(search.isHittable)
+        XCTAssertTrue(editableFirst.isHittable)
+        web.buttons[chineseControls ? "完成" : "Done"].firstMatch.tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 4))
+    }
+
+    func testInstalledInlineHomeUsesNativeSearch() throws {
+        let web = app.webViews.firstMatch
+        let field = web.searchFields.firstMatch
+        guard field.waitForExistence(timeout: 6) else { throw XCTSkip("Requires an installed inline-search home") }
+        capture("Inline resting home")
+        field.tap()
+        let native = app.textFields["search.query"]
+        XCTAssertTrue(native.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        native.typeText("Soulo")
+        XCTAssertTrue(app.buttons["browser.platformGroupPicker"].waitForExistence(timeout: 5), app.debugDescription)
+        checkSearchDock()
+        capture("Inline native focus")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.13)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+    }
+
     func testTidalTemplateLayoutAndPrompt() throws {
         let web = app.webViews.firstMatch
         let heading = web.staticTexts["Tidal Desk"]
@@ -551,6 +724,7 @@ final class CustomizationUITests: XCTestCase {
         blank.press(forDuration: 0.85)
         XCTAssertTrue(layout.waitForExistence(timeout: 6))
         favorites.tap()
+        web.descendants(matching: .any)["Recent searches"].firstMatch.tap()
         web.buttons["Move Recent searches up"].tap()
         web.buttons["Done"].tap()
         XCTAssertTrue(web.staticTexts["Bookmarks"].exists)
@@ -619,7 +793,7 @@ final class CustomizationUITests: XCTestCase {
         moveTabs.tap()
         web.buttons["Done"].tap()
         XCTAssertLessThan(tabs.frame.minX, downloads.frame.minX)
-        XCTAssertTrue(web.staticTexts["Recent searches"].exists)
+        XCTAssertFalse(web.staticTexts["Recent searches"].exists)
         app.terminate()
         app.launch()
         XCTAssertTrue(web.buttons["Settings"].firstMatch.waitForExistence(timeout: 6))
@@ -633,7 +807,7 @@ final class CustomizationUITests: XCTestCase {
         web.buttons["Reset Layout"].tap()
         web.buttons["Done"].tap()
         XCTAssertTrue(tabs.exists)
-        XCTAssertTrue(web.staticTexts["Recent searches"].exists)
+        XCTAssertFalse(web.staticTexts["Recent searches"].exists)
     }
 
     func testNewTabPreviewOpensItsLayoutOnBlankPress() {

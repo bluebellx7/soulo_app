@@ -325,6 +325,9 @@ struct CustomizationEditorView: View {
                 List {
                     Section {
                         interfaceRow("Soulo.getContext()", description: "html_api_context")
+                        interfaceRow("Soulo.getContext().quickLinks", label: AppLocalization.string("ntp_quick_links"))
+                        interfaceRow("Soulo.getContext().wrapQuickLinks", label: FeatureText.text("Wrap links on Home"))
+                        interfaceRow("Soulo.perform(\"quickLinks\")", label: FeatureText.text("Manage Quick Links"))
                         interfaceRow("Soulo.search(query)", description: "html_api_search")
                         interfaceRow("Soulo.voiceSearch()", description: "html_api_voice")
                         interfaceRow("soulo:contextchange", description: "html_api_context_event")
@@ -635,9 +638,13 @@ struct CustomizationEditorView: View {
     }
 
     private func interfaceRow(_ name: String, description: String) -> some View {
+        interfaceRow(name, label: CustomizationText.text(description))
+    }
+
+    private func interfaceRow(_ name: String, label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).font(.subheadline.monospaced().weight(.medium))
-            Text(CustomizationText.text(description)).font(.footnote).foregroundStyle(.secondary)
+            Text(label).font(.footnote).foregroundStyle(.secondary)
         }
         .textSelection(.enabled)
     }

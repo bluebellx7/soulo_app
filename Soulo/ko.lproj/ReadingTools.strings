@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "이름과 유효한 HTTP 또는 HTTPS 주소를 입력하세요. 검색 템플릿에는 %@를 사용할 수 있습니다.";
 "batch_import_new_group" = "가져온 그룹";
 "image_resources" = "자원";
+"toolbar_keep_awake" = "화면 켜짐 유지";
 "screen_keep_awake" = "화면 켜짐 유지";
 "screen_keep_awake_desc" = "앱이 포그라운드에 있는 동안 자동 잠금을 방지합니다.";
 "delete_items_confirm" = "선택한 항목을 삭제하시겠습니까?";
@@ -461,6 +462,15 @@
 "video_settings" = "동영상 설정";
 "video_show_tools" = "비디오 도구 표시";
 "video_show_tools_desc" = "재생 속도, 다운로드 및 전체 화면에 대한 웹 비디오 도구를 표시합니다.";
+"browser_pull_down" = "페이지 아래로 당기기";
+"browser_pull_refresh" = "새로고침";
+"browser_pull_force_refresh" = "강력 새로고침";
+"browser_pull_force_hint" = "페이지 리소스를 다시 확인하므로 시간이 더 걸릴 수 있습니다.";
+"browser_pull_hint" = "페이지 맨 위에서 아래로 당긴 후 원이 채워지면 놓으세요.";
+"browser_image_free" = "이미지 차단";
+"browser_image_free_desc" = "웹 페이지에서 이미지를 자동으로 요청하지 않도록 해 데이터를 절약합니다. 열려 있는 페이지는 새로고침하세요.";
+"video_preload" = "동영상 미리 로드";
+"video_preload_desc" = "Wi-Fi 또는 유선 네트워크에서만 작동하며 비공개 탐색 중에는 꺼집니다. 동영상 전체를 캐시할 수 있습니다. 전체 화면에서는 30초 분량이나 남은 부분이 버퍼링되면 다음 회차를 미리 로드할 수 있습니다. 총 용량 제한이 없어 데이터와 임시 저장 공간을 많이 사용할 수 있습니다. 페이지를 떠나면 중지되고 다른 앱으로 전환하면 일시 정지됩니다.";
 "video_default_player" = "기본 플레이어";
 "video_default_player_desc" = "다운로드, 파일 및 웹 리소스의 비디오에 사용됩니다. 재생 중에 플레이어를 전환할 수 있습니다.";
 "video_hold_speed" = "속도 유지";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "반투명 유리";
 "wallpaper_blur_amount" = "흐림 강도";
+"wallpaper_grain" = "필름 입자";
 "wallpaper_grain_amount" = "입자 강도";
 
-"home_quick_search_guide" = "홈 화면에서 검색어를 입력하고 플랫폼을 선택한 뒤 키보드의 검색 버튼을 누르세요.";
+"home_quick_search_guide" = "홈에서 검색어를 입력하고 플랫폼을 탭해 검색하세요. 목록을 위로 쓸어올리면 추천 검색어가 숨겨지고 아래로 쓸어내리면 다시 나타납니다.";
 "auto_hide_platform_bar_hint" = "‘숨기지 않을 사이트’에 없는 사이트에서는 막대를 숨기고, 목록에 있는 사이트에서는 다시 표시합니다.";
 "platform_bar_never_hide_on" = "숨기지 않을 사이트";
 "platform_bar_search_engines" = "검색 엔진";
@@ -696,3 +707,7 @@
 "playlist_notice" = "링크가 만료되거나 제한될 수 있으며 액세스 토큰이 포함될 수 있습니다. 공개 공유하지 마세요.";
 "playlist_resolve" = "동영상 링크를 찾기 위해 회차별 페이지를 차례로 불러옵니다.";
 "playlist_skipped" = "단독 재생 링크가 없는 항목 %d개를 건너뛰었습니다.";
+"tab_page_cache" = "탭 오프라인 캐시";
+"tab_page_cache_desc" = "유휴 시간에 일반 탭을 기기에 저장해 오프라인에서 읽을 수 있습니다. 탭을 닫거나 이 설정을 끄면 사본이 삭제됩니다. 직접 저장한 페이지는 유지됩니다.";
+"tab_page_offline" = "오프라인 사본";
+"tab_page_recent" = "최근 방문";

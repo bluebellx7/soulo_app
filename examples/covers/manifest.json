@@ -8,7 +8,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 141936
+    "bytes": 130366
   },
   {
     "workId": "7420b0ba-4c7e-46d1-99f4-fb22b776c990",
@@ -19,7 +19,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 186937
+    "bytes": 70896
   },
   {
     "workId": "8e33de16-1021-4e87-9a23-0f9ab18ccf8b",
@@ -30,7 +30,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 85964
+    "bytes": 85069
   },
   {
     "workId": "4faba48c-66fa-4bdd-b88d-a3e8b5ddcdb4",
@@ -41,7 +41,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 128782
+    "bytes": 119428
   },
   {
     "workId": "44c9297f-36b6-4364-9965-c1cc7a9582cf",
@@ -52,7 +52,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 97628
+    "bytes": 129459
   },
   {
     "workId": "004e234a-8883-48e5-a1e7-1cd0edf235a8",
@@ -63,7 +63,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 82134
+    "bytes": 85092
   },
   {
     "workId": "b470b238-e24d-44b5-8423-18a21afff4d9",
@@ -74,7 +74,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 106018
+    "bytes": 97049
   },
   {
     "workId": "f3681aef-3a75-4d96-a5b0-ffc1b3777289",
@@ -85,7 +85,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 74934
+    "bytes": 141854
   },
   {
     "workId": "20ab37ae-70ef-4bee-a670-49a833f87904",
@@ -96,7 +96,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 201879
+    "bytes": 202856
   },
   {
     "workId": "d7a7619b-05b4-44af-8267-1826ed4d707d",
@@ -107,7 +107,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 91516
+    "bytes": 92226
   },
   {
     "workId": "2bb5a50f-9720-41fa-8f54-c8ff38a889e3",
@@ -118,7 +118,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 80991
+    "bytes": 83451
   },
   {
     "workId": "964c0b7a-ab15-419b-b3e8-d6f8cb9a1c77",
@@ -129,7 +129,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 66784
+    "bytes": 70612
   },
   {
     "workId": "23a01b3b-1b80-4a24-a087-2bbced453583",
@@ -140,7 +140,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 62687
+    "bytes": 62502
   },
   {
     "workId": "d7757697-bf68-4d5f-984d-094a09704475",
@@ -151,7 +151,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 93137
+    "bytes": 97751
   },
   {
     "workId": "802c78c9-3fec-412a-95ab-2a9dca4c7531",
@@ -162,7 +162,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 66346
+    "bytes": 67169
   },
   {
     "workId": "7f4abf57-22f4-4d60-a8c0-8327a6aee424",
@@ -173,7 +173,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 70473
+    "bytes": 80159
   },
   {
     "workId": "8abf4a78-3059-4e6e-b197-2afc3156a826",
@@ -272,7 +272,7 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 134707
+    "bytes": 143321
   },
   {
     "workId": "0cb49717-cc28-454a-b69a-c987deacd536",
@@ -283,6 +283,17 @@
     "mimeType": "image/jpeg",
     "width": 634,
     "height": 1200,
-    "bytes": 194015
+    "bytes": 120870
+  },
+  {
+    "workId": "4b97c7e0-3112-4902-bcbf-038d1b915c16",
+    "module": "home",
+    "name": "Soulo",
+    "sourceFile": "home/soulo.html",
+    "coverFile": "covers/home-soulo.jpg",
+    "mimeType": "image/jpeg",
+    "width": 634,
+    "height": 1200,
+    "bytes": 88682
   }
 ]

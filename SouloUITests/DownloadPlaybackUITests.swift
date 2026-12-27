@@ -11,6 +11,7 @@ final class DownloadPlaybackUITests: XCTestCase {
         let name = "Failed-QA-\(UUID().uuidString.prefix(8)).mp4"
         let filePath = "/" + name
         let firstRequest = OSAllocatedUnfairLock(initialState: true)
+        let recovered = OSAllocatedUnfairLock(initialState: false)
         let page = """
         <meta name="viewport" content="width=device-width">
         <h1>Download source page</h1>
@@ -28,7 +29,7 @@ final class DownloadPlaybackUITests: XCTestCase {
             heldPaths: [filePath],
             responseHeaders: [filePath: ["Content-Disposition": "attachment; filename=\"\(name)\"", "Content-Type": "video/mp4"]],
             errorResponse: { request in
-                guard request.path == filePath else { return nil }
+                guard request.path == filePath, !recovered.withLock({ $0 }) else { return nil }
                 return firstRequest.withLock { first in
                     defer { first = false }
                     return first ? nil : 404
@@ -43,6 +44,8 @@ final class DownloadPlaybackUITests: XCTestCase {
                                "-browser_link_opening_mode", "website",
                                "-browser_toolbar_actions", "(home,back,address,more)", "-browser_more_menu_actions", "(library)",
                                "-video.showsWebTools", "YES", "-video.showsWebDownloadControls", "YES"]
+        let appearance = ProcessInfo.processInfo.environment["SOULO_DOWNLOAD_MENU_APPEARANCE"] ?? "light"
+        app.launchArguments += ["-browser.swipe.haptics", "NO", "-browser.swipe.sound", "NO", "-appearance", appearance]
         app.launch()
         defer { app.terminate() }
 
@@ -71,13 +74,30 @@ final class DownloadPlaybackUITests: XCTestCase {
         let detailsLink = app.webViews.links["Open series details"]
         let detailHeading = app.webViews.staticTexts["Series details"]
         let episodesDownloads = app.buttons["browser.episodes-downloads"]
+        let copyAction = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "downloads.copy-link.")).firstMatch
         let failurePrefix = "downloads.failure."
         let failedRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", failurePrefix, name)).firstMatch
-        func expectSourcePageAfterClosingDownloads() async {
+        func expectSourcePageAfterClosingDownloads(viaMenu: Bool = false) async {
             XCTAssertTrue(failedRow.waitForExistence(timeout: 10), app.debugDescription)
             let source = app.buttons["downloads.open-original." + failedRow.identifier.dropFirst(failurePrefix.count)]
             XCTAssertTrue(source.isHittable, app.debugDescription)
-            source.tap()
+            if viaMenu {
+                let sourceTitle = source.label
+                failedRow.press(forDuration: 0.7)
+                let action = app.buttons["downloads.menu.open-original"].firstMatch
+                XCTAssertTrue(action.waitForExistence(timeout: 4), app.debugDescription)
+                XCTAssertEqual(action.label, sourceTitle)
+                XCTAssertTrue(["Open original page", "打开原网页"].contains(action.label), action.label)
+                XCTAssertFalse(app.buttons["web_video_history_open_original"].exists)
+                XCTAssertTrue(copyAction.exists)
+                let menu = XCTAttachment(screenshot: app.screenshot())
+                menu.name = "failed-download-menu-" + appearance
+                menu.lifetime = .keepAlways
+                add(menu)
+                action.tap()
+            } else {
+                source.tap()
+            }
             let visibleBrowser = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 !failedRow.exists && !downloadSection.exists && !episodesDownloads.exists
                     && originalHeading.exists && link.isHittable
@@ -86,7 +106,7 @@ final class DownloadPlaybackUITests: XCTestCase {
         }
 
         app.open(try XCTUnwrap(URL(string: "soulo://downloads")))
-        await expectSourcePageAfterClosingDownloads()
+        await expectSourcePageAfterClosingDownloads(viaMenu: true)
 
         detailsLink.tap()
         XCTAssertTrue(detailHeading.waitForExistence(timeout: 10), app.debugDescription)
@@ -105,6 +125,27 @@ final class DownloadPlaybackUITests: XCTestCase {
         XCTAssertTrue(episodesDownloads.waitForExistence(timeout: 5), app.debugDescription)
         episodesDownloads.tap()
         await expectSourcePageAfterClosingDownloads()
+
+        recovered.withLock { $0 = true }
+        app.open(try XCTUnwrap(URL(string: "soulo://downloads")))
+        XCTAssertTrue(failedRow.waitForExistence(timeout: 8))
+        let retry = app.buttons["downloads.retry." + failedRow.identifier.dropFirst(failurePrefix.count)]
+        failedRow.press(forDuration: 0.7)
+        XCTAssertTrue(retry.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(["Retry Download", "重试下载"].contains(retry.label), retry.label)
+        retry.tap()
+        let completed = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "downloads.open.", name))
+        XCTAssertTrue(completed.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertEqual(completed.count, 1)
+        XCTAssertFalse(failedRow.exists)
+        completed.firstMatch.press(forDuration: 0.65)
+        XCTAssertTrue(copyAction.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "downloads.retry.")).firstMatch.exists)
+        let finishedMenu = XCTAttachment(screenshot: app.screenshot())
+        finishedMenu.name = "finished-download-menu-" + appearance
+        finishedMenu.lifetime = .keepAlways
+        add(finishedMenu)
     }
 
     @MainActor

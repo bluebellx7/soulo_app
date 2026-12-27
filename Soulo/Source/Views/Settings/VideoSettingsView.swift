@@ -4,6 +4,7 @@ struct VideoSettingsView: View {
     @AppStorage(VideoPlaybackPreferences.takesOverWebPlayersKey) private var takesOverWebPlayers = false
     @AppStorage(VideoPlaybackPreferences.skipsHLSAdsKey) private var skipsHLSAds = false
     @AppStorage(VideoPlaybackPreferences.showsToolsKey) private var showsTools = true
+    @AppStorage(VideoPlaybackPreferences.preloadKey) private var preloadsVideo = false
     @AppStorage(VideoPlaybackPreferences.holdSpeedKey) private var holdSpeed = 2.0
     @AppStorage(VideoPlaybackPreferences.showsEpisodeDockKey) private var showsEpisodeDock = true
 
@@ -26,6 +27,14 @@ struct VideoSettingsView: View {
                     .accessibilityIdentifier("video-settings.tools")
             } footer: {
                 Text(ToolText.text("video_show_tools_desc"))
+            }
+            if showsTools {
+                Section {
+                    Toggle(ToolText.text("video_preload"), isOn: $preloadsVideo)
+                        .accessibilityIdentifier("video-settings.preload")
+                } footer: {
+                    Text(ToolText.text("video_preload_desc"))
+                }
             }
             Section {
                 Toggle(ToolText.text("video_show_episode_dock"), isOn: $showsEpisodeDock)

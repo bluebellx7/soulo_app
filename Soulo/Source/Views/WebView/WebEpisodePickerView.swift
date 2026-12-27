@@ -254,16 +254,14 @@ struct WebEpisodePickerView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(episode.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .contextMenu {
-            if showsVideoDownloadControls && !isSelecting && episode.action == nil {
-                Button {
-                    downloads.enqueue([episode], pageTitle: viewModel.pageTitle, viewModel: viewModel)
-                } label: {
-                    Label(LanguageManager.shared.localizedString("download"), systemImage: "arrow.down.circle")
-                }
-                .disabled(job?.isActive == true || viewModel.webView == nil)
-                .accessibilityIdentifier("browser.episode-download")
+        .appContextMenu(isEnabled: showsVideoDownloadControls && !isSelecting && episode.action == nil) {
+            Button {
+                downloads.enqueue([episode], pageTitle: viewModel.pageTitle, viewModel: viewModel)
+            } label: {
+                Label(LanguageManager.shared.localizedString("download"), systemImage: "arrow.down.circle")
             }
+            .disabled(job?.isActive == true || viewModel.webView == nil)
+            .accessibilityIdentifier("browser.episode-download")
         }
         .disabled(openingEpisodeID != nil || selectingDownloads && episode.action != nil)
         .id(episode.id)

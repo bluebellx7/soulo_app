@@ -81,6 +81,8 @@ private struct SavedTab: Codable {
     let createdAt: Date?
     let lastAccessedAt: Date?
     var interactionState: Data? = nil
+    var edgePalette: WebPageEdgePalette?
+    var verticalOffset: CGFloat?
     var isPinned: Bool? = nil
     var browserIdentity: BrowserIdentity? = nil
     var importedAddress: URL?
@@ -189,6 +191,7 @@ final class TabManager: ObservableObject {
         backgroundObserver = NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
+                    LocalHTMLPreview.discardPrepared()
                     self?.activeWebViewModel?.takeSnapshot()
                     self?.saveToDisk()
                 }
@@ -469,9 +472,9 @@ final class TabManager: ObservableObject {
         let tab = tabs[index]
         rememberClosedTabs([tab], userInitiated: userInitiated)
         tabSuspensions.removeValue(forKey: tab.id)?.cancel()
-        unregisterWebExtensionTab(tab)
         tab.webViewModel.releaseWebViewRuntime()
         UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
+        tab.webViewModel.tabPage.close()
         tab.webViewModel.deletePersistedSnapshot()
 
         desktopModeTabs.remove(tab.id)
@@ -513,9 +516,9 @@ final class TabManager: ObservableObject {
         rememberClosedTabs(tabsForOverview.filter { closingIDs.contains($0.id) }, userInitiated: userInitiated)
         for tab in closing {
             tabSuspensions.removeValue(forKey: tab.id)?.cancel()
-            unregisterWebExtensionTab(tab)
             tab.webViewModel.releaseWebViewRuntime()
             UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
+            tab.webViewModel.tabPage.close()
             tab.webViewModel.deletePersistedSnapshot()
         }
         desktopModeTabs.subtract(closingIDs)
@@ -544,6 +547,7 @@ final class TabManager: ObservableObject {
     func synchronizePrivacyMode() -> Bool {
         let isPrivate = UserDefaults.standard.bool(forKey: "is_incognito")
         guard isPrivate != isPrivateBrowsingSession else { return false }
+        LocalHTMLPreview.discardPrepared()
         if !isPrivateBrowsingSession, !tabs.isEmpty { saveToDisk() }
         dismissFindInPage()
 
@@ -603,9 +607,9 @@ final class TabManager: ObservableObject {
         for tab in tabs {
             tabSuspensions.removeValue(forKey: tab.id)?.cancel()
             tab.webViewModel.mediaSession.setActive(false)
-            unregisterWebExtensionTab(tab)
             tab.webViewModel.releaseWebViewRuntime()
             UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
+            tab.webViewModel.tabPage.close()
             tab.webViewModel.deletePersistedSnapshot()
         }
     }
@@ -671,6 +675,7 @@ final class TabManager: ObservableObject {
             showTabOverview = false
             return
         }
+        BrowserStartupTrace.mark("tab_switch_start")
         if showTabOverview {
             activeWebViewModel?.refreshOverviewSnapshot(afterScreenUpdates: false)
         } else {
@@ -742,6 +747,7 @@ final class TabManager: ObservableObject {
             if i == activeTabIndex {
                 if !tabs[i].isAlive { restoreTabMemory(at: i) }
                 model.refreshExtensionRuntimeIfNeeded()
+                if recordAccess { model.tabPage.schedule() }
             } else if tabs[i].isAlive, !model.isDownloading, model.activeDownloadCount == 0 {
                 let emptyTab = model.currentURL == nil && !model.isLoading && !model.isScriptOpenedWindow
                     && !model.hasPresentedContent && model.errorMessage == nil
@@ -766,6 +772,7 @@ final class TabManager: ObservableObject {
     }
 
     func releaseInactiveTabsForMemoryPressure() {
+        TabPageSession.memoryWarning()
         memoryPressureUntil = ContinuousClock.now.advanced(by: .seconds(60))
         for index in inactiveGroup.tabs.indices {
             releaseInactiveGroupTab(&inactiveGroup.tabs[index])
@@ -787,7 +794,6 @@ final class TabManager: ObservableObject {
         if model.webView != nil {
             tab.suspendedURL = model.currentURL ?? tab.suspendedURL
             tab.isAlive = false
-            unregisterWebExtensionTab(tab)
             model.releaseWebViewRuntime()
         }
         model.releaseSnapshotMemory()
@@ -815,16 +821,12 @@ final class TabManager: ObservableObject {
                 self.restoreTabMemory(at: currentIndex)
                 return
             }
-            self.unregisterWebExtensionTab(self.tabs[currentIndex])
+            // A redirect or same-document navigation can finish while
+            // WebKit is saving the preview and media state.
+            if let url = model.currentURL, self.tabs[currentIndex].suspendedURL != url {
+                self.tabs[currentIndex].suspendedURL = url
+            }
             model.releaseWebViewRuntime()
-        }
-    }
-
-    private func unregisterWebExtensionTab(_ tab: BrowserTab) {
-        guard BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
-              let webView = tab.webViewModel.webView else { return }
-        if #available(iOS 18.4, *) {
-            NativeWebExtensionRuntime.shared.unregister(webView)
         }
     }
 
@@ -837,7 +839,7 @@ final class TabManager: ObservableObject {
         // the original runtime in that case, rather than reloading its page.
         if let url = tabs[index].suspendedURL, tabs[index].webViewModel.webView == nil {
             let model = tabs[index].webViewModel
-            model.loadCachedURL(url)
+            model.loadCachedURL(model.currentURL ?? url)
             Task { @MainActor [weak model] in
                 await model?.loadSnapshotIfNeeded(forRestoration: true)
             }
@@ -852,8 +854,23 @@ final class TabManager: ObservableObject {
         guard let webView = activeWebViewModel?.webView, webView.window != nil else { return }
         webView.isFindInteractionEnabled = true
         findWebView = webView
-        webView.findInteraction?.searchText = ""
-        webView.findInteraction?.presentFindNavigator(showingReplace: false)
+        guard let interaction = webView.findInteraction else { return }
+        interaction.searchText = ""
+        interaction.presentFindNavigator(showingReplace: false)
+        // On iPad a floating keyboard can leave a live find session without
+        // ever presenting the navigator. Retry once after keyboard placement.
+        guard webView.traitCollection.userInterfaceIdiom == .pad,
+              !interaction.isFindNavigatorVisible, let session = interaction.activeFindSession else { return }
+        Task { @MainActor [weak self, weak webView, weak interaction, weak session] in
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard let webView, let interaction, let session,
+                      self?.findWebView === webView, webView.window?.isKeyWindow == true,
+                      webView.findInteraction === interaction, interaction.activeFindSession === session,
+                      !interaction.isFindNavigatorVisible else { return }
+            }
+            interaction?.presentFindNavigator(showingReplace: false)
+        }
     }
 
     func dismissFindInPage() {
@@ -1059,6 +1076,8 @@ final class TabManager: ObservableObject {
                 createdAt: tab.createdAt,
                 lastAccessedAt: tab.lastAccessedAt,
                 interactionState: tab.webViewModel.browserInteractionState(forPersistence: true),
+                edgePalette: tab.webViewModel.pageEdgePalette,
+                verticalOffset: tab.webViewModel.tabPage.offset,
                 isPinned: tab.isPinned ? true : nil,
                 browserIdentity: tab.webViewModel.browserIdentity == .automatic ? nil : tab.webViewModel.browserIdentity,
                 importedAddress: tab.importedAddress, unopenedSource: tab.unopenedSource, importedSource: tab.importedSource
@@ -1078,6 +1097,24 @@ final class TabManager: ObservableObject {
         if let data = try? JSONEncoder().encode(state) {
             UserDefaults.standard.set(data, forKey: storageKey)
         }
+    }
+
+    /// Include inactive windows. Decode only identifiers on the maintenance
+    /// queue, without restoring WebKit histories or constructing any models.
+    nonisolated static func savedPageIDs(userDefaults: UserDefaults = .standard) -> Set<UUID> {
+        struct Window: Decodable {
+            struct Entry: Decodable { let id: String }
+            let tabs: [Entry]
+        }
+        var ids = Set<UUID>()
+        let prefix = "soulo_saved_tabs."
+        for (key, value) in userDefaults.dictionaryRepresentation() where key == "soulo_saved_tabs" ||
+            (key.hasPrefix(prefix) && UUID(uuidString: String(key.dropFirst(prefix.count))) != nil) {
+            if let data = value as? Data, let window = try? JSONDecoder().decode(Window.self, from: data) {
+                ids.formUnion(window.tabs.compactMap { UUID(uuidString: $0.id) })
+            }
+        }
+        return ids
     }
 
     /// Recover the last normal window when older versions generated a new
@@ -1140,6 +1177,8 @@ final class TabManager: ObservableObject {
             tab.webViewModel.updateTitle(saved.pageTitle)
             if let url = restoredURL {
                 tab.webViewModel.restoreSuspendedPage(url, interactionState: discardHistory ? nil : saved.interactionState)
+                if let palette = saved.edgePalette, palette.isValid { tab.webViewModel.pageEdgePalette = palette }
+                if let y = saved.verticalOffset, y.isFinite { tab.webViewModel.tabPage.retainedOffset = max(0, y) }
             }
             tab.isAlive = false
             tab.suspendedURL = restoredURL

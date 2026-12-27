@@ -183,6 +183,106 @@ final class SettingsNavigationUITests: XCTestCase {
         add(quickSearch)
     }
 
+    func testPagePullMenuIsInBrowsingSettingsAndOffersNone() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        configure(app, enabled: false, fromSettings: true)
+        app.launchArguments += ["-app_language", "zh-Hans", "-restore_last_page_on_launch", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let browsing = app.buttons["settings.browsingDisplay"]
+        scrollStorageRow(browsing, in: app)
+        browsing.tap()
+        let menu = app.buttons["settings.browsingDisplay.pullDown"]
+        scrollStorageRow(menu, in: app)
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "Web page pull action"
+        picture.lifetime = .keepAlways
+        add(picture)
+        menu.tap()
+        let none = app.buttons["无"].firstMatch
+        XCTAssertTrue(none.waitForExistence(timeout: 4))
+        let choices = XCTAttachment(screenshot: app.screenshot())
+        choices.name = "Web page pull choices"
+        choices.lifetime = .keepAlways
+        add(choices)
+        func checkSelection(_ title: String) {
+            let selected = NSPredicate(format: "value == %@", title)
+            let expectation = XCTNSPredicateExpectation(predicate: selected, object: menu)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 4), .completed)
+        }
+        none.tap()
+        checkSelection("无")
+        menu.tap()
+        app.buttons["强制刷新"].firstMatch.tap()
+        checkSelection("强制刷新")
+        menu.tap()
+        app.buttons["刷新"].firstMatch.tap()
+        checkSelection("刷新")
+    }
+
+    func testBlockImagesCanBeFoundAndToggledWithoutAdBlocking() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        configure(app, enabled: false, fromSettings: true)
+        app.launchArguments += ["-restore_last_page_on_launch", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let search = revealSearch(in: app)
+        search.tap()
+        search.typeText("Block Images")
+        // A hardware keyboard can delay the iPad software keyboard until
+        // after typing. Let the sheet move before resolving the row's frame.
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 4)
+        let browsing = app.buttons["settings.browsingDisplay"]
+        XCTAssertTrue(browsing.waitForExistence(timeout: 5))
+        browsing.tap()
+        let toggle = app.switches["settings.browsingDisplay.blockImages"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let initial = toggle.value as? String
+        XCTAssertTrue(initial == "0" || initial == "1")
+        let control = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+        control.tap()
+        XCTAssertEqual(toggle.value as? String, initial == "0" ? "1" : "0")
+        control.tap()
+        XCTAssertEqual(toggle.value as? String, initial)
+    }
+
+    func testTranslationPreferencesOpenFromBrowsingSettingsAndDirectSearch() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        configure(app, enabled: false, fromSettings: true)
+        app.launch(); defer { app.terminate() }
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let browsing = app.buttons["settings.browsingDisplay"]
+        let translation = app.buttons["settings.translation"]
+        scrollStorageRow(browsing, in: app)
+        XCTAssertFalse(translation.exists)
+        browsing.tap()
+        XCTAssertTrue(app.navigationBars["Browsing Settings"].waitForExistence(timeout: 5))
+        scrollStorageRow(translation, in: app)
+        translation.tap()
+        let title = app.navigationBars["Translation preferences"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Browsing Settings"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        let search = revealSearch(in: app)
+        search.tap()
+        search.typeText("Translation")
+        XCTAssertTrue(translation.waitForExistence(timeout: 5))
+        translation.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+    }
+
     func testFourSettingsGroupsKeepDirectSearchAndNestedPagesWorking() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
@@ -1095,6 +1195,30 @@ final class SettingsNavigationUITests: XCTestCase {
         return search
     }
 
+    private func openStorageSearchResult(in app: XCUIApplication) {
+        let result = app.buttons["settings.storage"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // XCTest can briefly dismiss and re-present the software keyboard
+            // during typeText, moving the whole sheet after it finds the row.
+            let deadline = Date().addingTimeInterval(5)
+            var last = CGRect.null
+            var stableSince = Date()
+            while Date() < deadline {
+                let frame = result.frame
+                if frame != last || !result.isHittable {
+                    stableSince = Date()
+                    last = frame
+                } else if Date().timeIntervalSince(stableSince) >= 0.5 {
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+        }
+        XCTAssertTrue(result.isHittable)
+        result.tap()
+    }
+
     private func scrollStorageRow(_ row: XCUIElement, in app: XCUIApplication) {
         _ = app.navigationBars.firstMatch.waitForExistence(timeout: 5)
         let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.tables.firstMatch
@@ -1235,7 +1359,7 @@ final class SettingsNavigationUITests: XCTestCase {
         app.buttons["home.toolbar.0"].tap()
         let search = revealSearch(in: app)
         XCTAssertTrue(search.waitForExistence(timeout: 5)); search.tap(); search.typeText("Storage")
-        app.buttons["Storage"].firstMatch.tap()
+        openStorageSearchResult(in: app)
         let entry = app.buttons["storage.cleanup"]
         XCTAssertTrue(entry.waitForExistence(timeout: 10)); entry.tap()
         let safe = app.buttons["storage.cleanup.choice.webData"]
@@ -2261,4 +2385,51 @@ private final class AdSettingsPageFixture: @unchecked Sendable {
         }
     }
     func stop() { listener.cancel() }
+}
+
+extension SettingsNavigationUITests {
+    func testManageAutomaticTabCopiesIndependently() async throws {
+        continueAfterFailure = false
+        let name = "Saved article " + UUID().uuidString.prefix(6)
+        let page = "<meta name='viewport' content='width=device-width'><title>\(name)</title><p>\(name)</p>"
+        let server = try DownloadPlaybackHTTPFixture(files: ["/cache.html":Data(page.utf8)],
+            responseHeaders: ["/cache.html":["Cache-Control":"no-cache"]])
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        configure(app, enabled: false, fromSettings: true)
+        app.launchArguments += ["-soulo_primary_browser_window_id", UUID().uuidString,
+            "-is_incognito", "NO", "-privacy_https_upgrade_enabled","NO",
+            "-privacy_clear_browsing_on_exit","NO","-restore_last_page_on_launch","NO",
+            "-browser_automatic_tab_pages", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        app.open(root.appendingPathComponent("cache.html"))
+        XCTAssertTrue(app.webViews.staticTexts[name].firstMatch.waitForExistence(timeout:15))
+        try await Task.sleep(for:.seconds(3))
+        app.terminate()
+        app.launch()
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout:10))
+        settings.tap()
+        let search = revealSearch(in: app)
+        XCTAssertTrue(search.waitForExistence(timeout:5))
+        search.tap()
+        search.typeText("Storage")
+        openStorageSearchResult(in: app)
+        openStorageSubgroup("cache", in:app)
+        let item = app.buttons["storage.manage.tabPages"]
+        XCTAssertTrue(item.waitForExistence(timeout:8))
+        item.tap()
+        let label = app.buttons.matching(NSPredicate(format: "label CONTAINS %@",name)).firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout:8),app.debugDescription)
+        label.tap()
+        let action = app.buttons["storage.tabPages.delete"]
+        XCTAssertTrue(action.exists)
+        action.tap()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(label.waitForNonExistence(timeout:6))
+        XCTAssertTrue(app.navigationBars["Offline tab cache"].exists)
+    }
 }

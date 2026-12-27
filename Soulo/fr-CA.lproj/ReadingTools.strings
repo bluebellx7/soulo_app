@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Saisissez un nom et une URL HTTP ou HTTPS valide. Les modèles de recherche peuvent utiliser %@.";
 "batch_import_new_group" = "Groupe importé";
 "image_resources" = "Ressources";
+"toolbar_keep_awake" = "Écran actif";
 "screen_keep_awake" = "Garder l'écran allumé";
 "screen_keep_awake_desc" = "Empêchez le verrouillage automatique lorsque l'application est au premier plan.";
 "delete_items_confirm" = "Supprimer les éléments sélectionnés ?";
@@ -461,6 +462,15 @@
 "video_settings" = "Réglages vidéo";
 "video_show_tools" = "Afficher les outils vidéo";
 "video_show_tools_desc" = "Affichez des outils sur les vidéos Web pour la vitesse de lecture, les téléchargements et le plein écran.";
+"browser_pull_down" = "Tirer la page vers le bas";
+"browser_pull_refresh" = "Actualiser";
+"browser_pull_force_refresh" = "Forcer l’actualisation";
+"browser_pull_force_hint" = "Vérifie à nouveau les ressources de la page. Cela peut prendre plus de temps.";
+"browser_pull_hint" = "En haut de la page, tirez vers le bas et relâchez quand le cercle est complet.";
+"browser_image_free" = "Bloquer les images";
+"browser_image_free_desc" = "Empêche les pages de demander automatiquement des images pour économiser des données. Rechargez les pages ouvertes.";
+"video_preload" = "Précharger les vidéos";
+"video_preload_desc" = "Wi-Fi ou Ethernet uniquement, hors navigation privée. La vidéo entière peut être mise en cache. En plein écran, l’épisode suivant peut se précharger après 30 s de mise en mémoire tampon ou une fois la fin chargée. Aucune limite de taille totale. Consommation de données et d’espace temporaire potentiellement élevée. Arrêt en quittant la page et pause lors du changement d’app.";
 "video_default_player" = "Joueur par défaut";
 "video_default_player_desc" = "Utilisé pour les vidéos dans les téléchargements, les fichiers et les ressources Web. Vous pouvez changer de joueur pendant la lecture.";
 "video_hold_speed" = "Maintenir la vitesse";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Verre dépoli";
 "wallpaper_blur_amount" = "Intensité du flou";
+"wallpaper_grain" = "Grain argentique";
 "wallpaper_grain_amount" = "Intensité du grain";
 
-"home_quick_search_guide" = "Saisissez un mot-clé à l’accueil, choisissez une plateforme, puis touchez Rechercher sur le clavier.";
+"home_quick_search_guide" = "Saisissez vos mots-clés sur la page d’accueil et touchez une plateforme. Faites glisser la liste vers le haut pour masquer les suggestions ou vers le bas pour les revoir.";
 "auto_hide_platform_bar_hint" = "La barre se masque sur les sites absents de « Ne jamais masquer sur » et réapparaît sur ceux de la liste.";
 "platform_bar_never_hide_on" = "Ne jamais masquer sur";
 "platform_bar_search_engines" = "Moteurs de recherche";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Les liens peuvent expirer, être restreints ou contenir des jetons d’accès. Ne les publiez pas.";
 "playlist_resolve" = "Les pages des épisodes seront chargées une par une pour trouver les liens vidéo.";
 "playlist_skipped" = "%d éléments ignorés faute de lien de lecture autonome.";
+"tab_page_cache" = "Cache hors ligne des onglets";
+"tab_page_cache_desc" = "En période d’inactivité, les onglets ordinaires sont enregistrés sur l’appareil pour la lecture hors ligne. Fermer l’onglet ou désactiver l’option efface les copies. Les pages enregistrées manuellement sont conservées.";
+"tab_page_offline" = "Copie hors ligne";
+"tab_page_recent" = "Dernière visite";

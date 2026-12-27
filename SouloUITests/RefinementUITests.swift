@@ -177,6 +177,8 @@ final class RefinementUITests: XCTestCase {
         await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             server.receivedRequests.contains { $0.path == "/site-icon.png" }
         }, object: nil)], timeout: 8)
+        app.buttons["tabs.options"].tap()
+        app.buttons["tabs.open-search"].tap()
         let search = app.textFields["tabs.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5)); search.tap(); search.typeText(title)
         let options = app.buttons["tabs.group.options.host:127.0.0.1"]
@@ -187,8 +189,15 @@ final class RefinementUITests: XCTestCase {
         field.press(forDuration: 1)
         if app.menuItems["Select All"].exists { app.menuItems["Select All"].tap() }
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 100) + "QA Group")
-        app.alerts.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["QA Group"].waitForExistence(timeout: 5))
+        let alert = app.alerts.firstMatch
+        let renamed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "QA Group"), object: field)
+        await fulfillment(of: [renamed], timeout: 5)
+        alert.buttons["Save"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 4))
+        // The group name and count form one accessible header button.
+        let header = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+            "tabs.group.host:127.0.0.1", "QA Group")).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
         options.tap()
         let pin = app.buttons["Pin group"]
         if pin.exists { pin.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.3)).tap() }

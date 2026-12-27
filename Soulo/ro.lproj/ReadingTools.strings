@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Introdu un nume și un URL HTTP sau HTTPS valid; șabloanele de căutare pot folosi %@.";
 "batch_import_new_group" = "Grup importat";
 "image_resources" = "Resurse";
+"toolbar_keep_awake" = "Ecran activ";
 "screen_keep_awake" = "Păstrați ecranul pornit";
 "screen_keep_awake_desc" = "Preveniți blocarea automată în timp ce aplicația este în prim-plan.";
 "delete_items_confirm" = "Ștergeți elementele selectate?";
@@ -461,6 +462,15 @@
 "video_settings" = "Setări video";
 "video_show_tools" = "Afișați instrumente video";
 "video_show_tools_desc" = "Afișați instrumente pe videoclipurile web pentru viteza de redare, descărcări și ecran complet.";
+"browser_pull_down" = "Tragere în jos";
+"browser_pull_refresh" = "Reîmprospătează";
+"browser_pull_force_refresh" = "Forțează reîmprospătarea";
+"browser_pull_force_hint" = "Verifică din nou resursele paginii. Poate dura mai mult.";
+"browser_pull_hint" = "Trage în jos din partea de sus a paginii și eliberează când se umple cercul.";
+"browser_image_free" = "Blochează imaginile";
+"browser_image_free_desc" = "Economisește date împiedicând paginile web să solicite automat imagini. Reîncarcă paginile deschise.";
+"video_preload" = "Preîncarcă videoclipuri";
+"video_preload_desc" = "Doar prin Wi-Fi sau Ethernet, în afara navigării private. Se poate stoca întregul videoclip în cache. Pe ecran complet, episodul următor se poate încărca după stocarea a 30 s în avans sau a restului videoclipului. Fără limită de dimensiune totală. Poate consuma multe date și spațiu temporar. Se oprește la ieșirea de pe pagină și se suspendă la schimbarea aplicației.";
 "video_default_player" = "Jucător implicit";
 "video_default_player_desc" = "Folosit pentru videoclipuri în descărcări, fișiere și resurse web. Puteți schimba jucătorii în timpul redării.";
 "video_hold_speed" = "Țineți viteza";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Sticlă mată";
 "wallpaper_blur_amount" = "Intensitatea estompării";
+"wallpaper_grain" = "Granulație";
 "wallpaper_grain_amount" = "Intensitatea granulației";
 
-"home_quick_search_guide" = "Introdu un cuvânt-cheie pe ecranul principal, alege o platformă, apoi atinge Caută pe tastatură.";
+"home_quick_search_guide" = "Scrie pe pagina de pornire și atinge o platformă pentru a căuta. Glisează în sus pentru a ascunde sugestiile sau în jos pentru a le vedea din nou.";
 "auto_hide_platform_bar_hint" = "Ascunde bara pe site-urile care nu sunt în „Nu ascunde pe” și o afișează din nou pe cele din listă.";
 "platform_bar_never_hide_on" = "Nu ascunde pe";
 "platform_bar_search_engines" = "Motoare de căutare";
@@ -697,3 +708,7 @@
 "playlist_notice" = "Linkurile pot expira, pot avea restricții sau pot conține coduri de acces. Nu le distribui public.";
 "playlist_resolve" = "Paginile episoadelor se vor încărca pe rând pentru a găsi linkurile video.";
 "playlist_skipped" = "S-au omis %d elemente fără link de redare independent.";
+"tab_page_cache" = "Memorie cache offline pentru file";
+"tab_page_cache_desc" = "În perioadele de inactivitate, salvează filele normale pe dispozitiv pentru citire offline. Închiderea filei sau dezactivarea opțiunii șterge copiile. Paginile salvate manual rămân.";
+"tab_page_offline" = "Copie offline";
+"tab_page_recent" = "Ultima vizită";

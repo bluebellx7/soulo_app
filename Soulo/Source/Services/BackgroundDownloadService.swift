@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import ImageIO
 
 final class BackgroundDownloadService: NSObject, URLSessionDownloadDelegate {
     static let shared = BackgroundDownloadService()
@@ -70,6 +71,12 @@ final class BackgroundDownloadService: NSObject, URLSessionDownloadDelegate {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let prefix = try handle.read(upToCount: 128) ?? Data()
+        // A real image (e.g. an error placeholder) must not become a
+        // successful MP4 download. The HTTP type alone is unreliable.
+        if extensionName == "mp4", mime.hasPrefix("image/"),
+           let image = CGImageSourceCreateWithData(prefix as CFData, nil), CGImageSourceGetType(image) != nil {
+            throw WebResourceDownloadError.invalidResponse
+        }
         let sample = String(data: prefix, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased() ?? ""
@@ -258,7 +265,13 @@ final class BackgroundDownloadService: NSObject, URLSessionDownloadDelegate {
         totalBytesExpectedToWrite: Int64
     ) {
         if let part = VideoDownloadPart(downloadTask), (downloadTask.response as? HTTPURLResponse)?.statusCode != 200 {
-            videoFile(id: part.id)?.recordBytes(bytesWritten)
+            guard (downloadTask.response as? HTTPURLResponse)?.statusCode == 206,
+                  let file = videoFile(id: part.id),
+                  file.recordBytes(bytesWritten, part: part.index, received: totalBytesWritten) else { return }
+            DispatchQueue.main.async {
+                guard self.videoFile(id: part.id) === file else { return }
+                DownloadManagerService.shared.updateProgress(id: part.id, completed: file.displayBytes, total: file.total)
+            }
             return
         }
         guard let id = Self.downloadID(downloadTask) else { return }
@@ -468,6 +481,9 @@ final class BackgroundDownloadService: NSObject, URLSessionDownloadDelegate {
               (info.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased() == "identity",
               info.mimeType != "text/html", info.mimeType != "application/json",
               let validator = Self.entityValidator(info),
+              // Image CDNs can assign different dates to ranges of one MP4.
+              // A failed If-Range would turn each part into a full download.
+              info.mimeType?.hasPrefix("image/") != true || validator.hasPrefix("\""),
               manager.playbackSource(for: item.id) === source,
               manager.downloads.contains(where: { $0.id == item.id && $0.status == .inProgress }),
               let file = try? BackgroundVideoFile(id: item.id, total: info.expectedContentLength, validator: validator) else { return nil }
@@ -536,12 +552,12 @@ final class BackgroundDownloadService: NSObject, URLSessionDownloadDelegate {
                         await self.presentVideoDownload(file, item: item, source: manager.playbackSource(for: item.id))
                         guard let current = manager.downloads.first(where: { $0.id == part.id && [.inProgress, .paused].contains($0.status) }),
                               self.videoFile(id: part.id) === file else { return }
-                        manager.updateProgress(id: part.id, completed: file.received, total: file.total)
+                        manager.updateProgress(id: part.id, completed: file.displayBytes, total: file.total)
                         self.enqueueVideoParts(file.missingParts(excluding: []), file: file, request: request, id: part.id,
                                                using: session, paused: current.status == .paused)
                     }
                 } else {
-                    manager.updateProgress(id: part.id, completed: file.received, total: file.total)
+                    manager.updateProgress(id: part.id, completed: file.displayBytes, total: file.total)
                 }
                 if file.isComplete { self.finishVideoDownload(file, id: part.id) }
             }
@@ -651,7 +667,7 @@ final class BackgroundDownloadService: NSObject, URLSessionDownloadDelegate {
             enqueueVideoParts(missing, file: file, request: request, id: item.id, using: session, paused: false)
         }
         for task in tasks where task.state == .suspended { task.resume() }
-        manager.updateProgress(id: item.id, completed: file.received, total: file.total)
+        manager.updateProgress(id: item.id, completed: file.displayBytes, total: file.total)
     }
 
     @MainActor
@@ -720,12 +736,19 @@ private final class BackgroundVideoFile: @unchecked Sendable {
     private var scheduled = Set<Int>()
     private var measuredBytes: Int64 = 0
     private var measuredSince = ContinuousClock.now
+    private var pendingBytes: [Int: Int64] = [:]
+    private var nextProgressUpdate = ContinuousClock.now
     let total: Int64
     let validator: String
     private let chunkSize: Int64
     var partCount: Int { Int((total - 1) / chunkSize + 1) }
     var isComplete: Bool { lock.withLock { manifest.receivedParts.count == partCount } }
     var received: Int64 { lock.withLock { receivedBytes } }
+    // Partial ranges contribute to download progress only. Playback and
+    // resume must still use exclusively the verified ranges in the manifest.
+    var displayBytes: Int64 {
+        lock.withLock { min(total - 1, receivedBytes + pendingBytes.values.reduce(0, +)) }
+    }
     private var receivedBytes: Int64 { manifest.receivedParts.reduce(0) { $0 + Int64(range(for: $1).count) } }
     private var stagingFile: URL { directory.appendingPathComponent("media") }
     private var manifestFile: URL { directory.appendingPathComponent("ranges.json") }
@@ -806,14 +829,20 @@ private final class BackgroundVideoFile: @unchecked Sendable {
         }
     }
 
-    func recordBytes(_ bytes: Int64) {
+    func recordBytes(_ bytes: Int64, part: Int, received: Int64) -> Bool {
         lock.withLock {
-            guard !closed, bytes > 0 else { return }
+            guard !closed, bytes > 0, (0..<partCount).contains(part),
+                  !manifest.receivedParts.contains(part) else { return false }
+            pendingBytes[part] = min(max(received, 0), Int64(range(for: part).count))
             measuredBytes += bytes
             let now = ContinuousClock.now
-            guard measuredSince.duration(to: now) >= .milliseconds(500) else { return }
-            transfer.record(bytes: measuredBytes, started: measuredSince, finished: now)
-            measuredBytes = 0; measuredSince = now
+            if measuredSince.duration(to: now) >= .milliseconds(500) {
+                transfer.record(bytes: measuredBytes, started: measuredSince, finished: now)
+                measuredBytes = 0; measuredSince = now
+            }
+            guard now >= nextProgressUpdate else { return false }
+            nextProgressUpdate = now + .milliseconds(250)
+            return true
         }
     }
 
@@ -832,6 +861,7 @@ private final class BackgroundVideoFile: @unchecked Sendable {
             try handle.seek(toOffset: UInt64(range.lowerBound))
             while let data = try input.read(upToCount: 128 * 1_024), !data.isEmpty { try handle.write(contentsOf: data) }
             try handle.synchronize()
+            pendingBytes.removeValue(forKey: index)
             manifest.receivedParts.insert(index)
             try JSONEncoder().encode(manifest).write(to: manifestFile, options: .atomic)
             transfer.setCachedBytes(receivedBytes, total: total)

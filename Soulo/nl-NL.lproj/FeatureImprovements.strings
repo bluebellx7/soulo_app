@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo-extensies";
 
+"Manage Quick Links" = "Snelkoppelingen beheren";
+"Bookmarked" = "Bewaard";
+"Wrap links on Home" = "Links op de startpagina laten teruglopen";
+"Added to Home" = "Toegevoegd aan startpagina";
+"Add to Home" = "Toevoegen aan startpagina";
+"Bookmark Only" = "Alleen bladwijzer opslaan";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Sleep om de volgorde te wijzigen. Houd een link ingedrukt om deze te verwijderen. Bladwijzers blijven bewaard.";
 "Add to Quick Links" = "Toevoegen aan snelle links";
 "Remove from Quick Links" = "Verwijderen uit snelle links";
 "Mark bookmarks with a heart to show them here." = "Houd een bladwijzer ingedrukt en markeer deze met een hart om hem hier te tonen.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Alle platforms vervangen?";
 "A settings backup is saved before replacement." = "Vóór het vervangen wordt een reservekopie van de instellingen opgeslagen.";
 
-"Take over web players" = "Webspelers overnemen";
-"Only takes over website fullscreen. Extension players stay independent." = "Neemt alleen schermvullende weergave van websites over. Spelers van extensies blijven onafhankelijk.";
+"Take over web players" = "Webvideo op volledig scherm";
+"Only takes over website fullscreen. Extension players stay independent." = "De knop voor volledig scherm in de webspeler opent de systeemspeler niet.";
 
 "App size is the installed program and resources, not the App Store download size." = "De appgrootte is het geïnstalleerde programma met bronnen, niet de App Store-download.";
 "App data is the total of the categories below." = "Appgegevens zijn het totaal van de onderstaande categorieën.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Grootte knoppenbalk";
 "reset_app_scope_description" = "Weergave, startpagina, browsen, privacy, knoppenbalken en appicoon.";
 "reset_platform_scope_description" = "Herstelt standaardplatformen en verwijdert de toegevoegde platformen en groepen.";
+"Retry Download" = "Download opnieuw proberen";

@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Indtast et navn og en gyldig HTTP- eller HTTPS-URL. Søgeskabeloner kan bruge %@.";
 "batch_import_new_group" = "Importeret gruppe";
 "image_resources" = "Ressourcer";
+"toolbar_keep_awake" = "Hold vågen";
 "screen_keep_awake" = "Hold skærmen tændt";
 "screen_keep_awake_desc" = "Undgå automatisk låsning, mens appen er i forgrunden.";
 "delete_items_confirm" = "Vil du slette valgte elementer?";
@@ -461,6 +462,15 @@
 "video_settings" = "Videoindstillinger";
 "video_show_tools" = "Vis videoværktøjer";
 "video_show_tools_desc" = "Vis værktøjer på webvideoer til afspilningshastighed, downloads og fuldskærm.";
+"browser_pull_down" = "Træk ned på siden";
+"browser_pull_refresh" = "Opdater";
+"browser_pull_force_refresh" = "Gennemtving opdatering";
+"browser_pull_force_hint" = "Tjekker sidens ressourcer igen. Det kan tage længere tid.";
+"browser_pull_hint" = "Træk ned øverst på siden, og slip, når cirklen er fuld.";
+"browser_image_free" = "Bloker billeder";
+"browser_image_free_desc" = "Spar data ved at forhindre websider i automatisk at anmode om billeder. Genindlæs åbne sider.";
+"video_preload" = "Forudindlæs video";
+"video_preload_desc" = "Kun via Wi-Fi eller Ethernet og ikke ved privat browsing. Hele videoen kan gemmes i cachen. På fuld skærm kan næste afsnit indlæses, når 30 sekunder eller resten af videoen er bufret. Ingen samlet størrelsesgrænse. Kan bruge meget data og midlertidig plads. Stopper, når du forlader siden, og sættes på pause ved appskift.";
 "video_default_player" = "Standardafspiller";
 "video_default_player_desc" = "Bruges til videoer i downloads, filer og webressourcer. Du kan skifte afspiller under afspilning.";
 "video_hold_speed" = "Hold farten";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Matteret glas";
 "wallpaper_blur_amount" = "Sløringsstyrke";
+"wallpaper_grain" = "Filmkorn";
 "wallpaper_grain_amount" = "Kornstyrke";
 
-"home_quick_search_guide" = "Indtast et søgeord på startsiden, vælg en platform, og tryk på Søg på tastaturet.";
+"home_quick_search_guide" = "Skriv på startsiden, og tryk på en platform for at søge. Skub op på listen for at skjule forslag, eller skub ned for at se dem igen.";
 "auto_hide_platform_bar_hint" = "Skjuler linjen på websteder, der ikke står under “Skjul aldrig på”, og viser den igen på websteder på listen.";
 "platform_bar_never_hide_on" = "Skjul aldrig på";
 "platform_bar_search_engines" = "Søgemaskiner";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Links kan udløbe, være begrænsede eller indeholde adgangstokens. Del dem ikke offentligt.";
 "playlist_resolve" = "Siderne for de enkelte afsnit indlæses én ad gangen for at finde videolinks.";
 "playlist_skipped" = "Sprang %d elementer uden selvstændigt afspilningslink over.";
+"tab_page_cache" = "Faner offline";
+"tab_page_cache_desc" = "Gem almindelige faner på enheden i inaktive perioder til offline læsning. Luk fanen eller slå funktionen fra for at slette kopierne. Manuelt gemte sider bevares.";
+"tab_page_offline" = "Offlinekopi";
+"tab_page_recent" = "Seneste besøg";

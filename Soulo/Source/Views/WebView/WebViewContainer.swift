@@ -821,7 +821,11 @@ struct WebViewContainer: View {
     @State private var pendingShareCapture: Task<Void, Never>?
     @State private var retryShareCapture = false
     @State private var showExternalConfirm: Bool = false
-    @State private var showBookmarkToast: Bool = false
+    @State private var quickLinkCandidate: BookmarkListEntry?
+    @State private var bookmarkSaveError: String?
+    @AppStorage(HomePageElement.bookmarksKey) private var showBookmarksOnHome = HomePageElement.bookmarks.defaultVisibility
+    @State private var bookmarkToastID: UUID?
+    private var showBookmarkToast: Bool { bookmarkToastID != nil }
     @State private var showLinkCopiedToast: Bool = false
     private struct ContextNotice: Identifiable {
         let id = UUID()
@@ -850,7 +854,7 @@ struct WebViewContainer: View {
     @State private var packageInstallPresentation: BrowserPackageInstallPresentation?
     @State private var packageInstallNotice: String?
     @State private var showExternalOpenFailed = false
-    @State private var showDownloadFailed = false
+    @State private var downloadFailureMessage: String?
     @State private var showAddressEditor = false
     @State private var requestVoiceAfterAddressEditorDismisses = false
     @State private var showFullscreenExitHandle = false
@@ -944,9 +948,11 @@ struct WebViewContainer: View {
 
     private var browserPageLayers: some View {
         let loadError = webViewModel.isLoading ? nil : webViewModel.errorMessage.flatMap { $0.isEmpty ? nil : $0 }
-        let webPageCovered = isShowingNewTabPage || loadError != nil
-        let footerBackground = webPageCovered ? nil : pinnedFooterBackground
-        let confirmationClearance = bottomOverlayClearance + (footerBackground != nil ? webViewModel.pinnedFooter?.height ?? 0 : 0)
+        let offline = isActiveTab && !isShowingNewTabPage ? webViewModel.offlinePage : nil
+        let webPageCovered = isShowingNewTabPage || loadError != nil || offline != nil
+        let footer = !webPageCovered && showsBottomToolbar && usesWebPageOverlayToolbar ? webViewModel.pinnedFooter : nil
+        let footerBackground = footer.flatMap(pinnedFooterBackground)
+        let confirmationClearance = bottomOverlayClearance + (footer?.height ?? 0)
         let toolbarScheme: ColorScheme = footerBackground.map { $0.luminance < 0.5 ? .dark : .light }
             ?? browserChromeColorScheme ?? appColorScheme
         return ZStack(alignment: .bottom) {
@@ -972,6 +978,7 @@ struct WebViewContainer: View {
                             ? pageBottomClearance : 0,
                         usesNativePageViewport: !webPageCovered && usesNativePageViewport,
                         onFullscreenHandleSwipe: canRevealFullscreenHandle ? revealFullscreenHandleAfterSwipe : nil,
+                        onPullAction: performPullAction,
                         onVideoToolsUsed: { url, title in
                             guard isActiveTab, !searchVM.isIncognito, webViewModel.isPrivateBrowserTab != true else { return }
                             SearchHistoryService.recordWebVisit(url: url, title: title, usedVideoTools: true, context: modelContext)
@@ -997,9 +1004,7 @@ struct WebViewContainer: View {
                                                       topInset: reservedTopInset ?? obscuredTopInset)
                                         .task(id: id) { await webViewModel.waitForTabPaint(id) }
                                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
-                                } else if webViewModel.showSnapshotWhileRestoring,
-                                   let snapshot = webViewModel.snapshot,
-                                   webViewModel.currentURL != nil {
+                                } else if !isShowingNewTabPage, let snapshot = webViewModel.restorationCover {
                                     RestoringPageSnapshot(image: snapshot, topInset: reservedTopInset ?? obscuredTopInset)
                                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                                 }
@@ -1039,7 +1044,12 @@ struct WebViewContainer: View {
                         .transition(.opacity)
                     }
 
-                    if let loadError {
+                    if let offline {
+                        RestoredTabPage(record: offline, session: webViewModel.tabPage, cover: webViewModel.snapshot)
+                            .id(offline.revision)
+                            .padding(.top, reservedTopInset ?? obscuredTopInset)
+                            .padding(.bottom, showsBottomToolbar ? max(0, pageBottomClearance - pageViewportBottomInset) : 0)
+                    } else if let loadError {
                         BrowserLoadErrorView(
                             message: loadError,
                             url: webViewModel.errorPageURL,
@@ -1143,7 +1153,7 @@ struct WebViewContainer: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: swipe.direction == .right ? -24 : 24)).combined(with: .scale(scale: 0.92)))
                     .zIndex(90)
             }
-            if isActiveTab, showsWebVideoTools, webViewModel.configuredVideo != nil,
+            if isActiveTab, !webPageCovered, showsWebVideoTools, webViewModel.configuredVideo != nil,
                !webViewModel.configuredVideoUsesInlineControl,
                webViewModel.domainNavigationConfirmation == nil {
                 VStack {
@@ -1155,7 +1165,7 @@ struct WebViewContainer: View {
                             coordinator.playConfiguredVideo(on: web)
                         } label: {
                             Image(systemName: "play.fill").font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.94))
+                                .foregroundStyle(webViewModel.configuredVideoPreloaded ? Color.green : Color.white.opacity(0.94))
                                 .frame(width: 40, height: 40)
                                 .background {
                                     Circle().fill(.ultraThinMaterial)
@@ -1175,19 +1185,25 @@ struct WebViewContainer: View {
             if isActiveTab, let rate = webViewModel.videoHoldSpeed {
                 VStack {
                     VideoPlaybackSpeedToast(rate: rate)
-                        .padding(.top, 12)
                         .accessibilityIdentifier("browser.video-hold-speed")
+                        .padding(.top, obscuredTopInset)
                     Spacer(minLength: 0)
                 }
                 .allowsHitTesting(false)
                 .transition(.opacity)
                 .zIndex(80)
             }
-            if showBookmarkToast {
+            if let id = bookmarkToastID {
                 toastView(
-                    icon: isBookmarked ? "bookmark.fill" : "bookmark.slash",
-                    text: LanguageManager.shared.localizedString(isBookmarked ? "bookmark_added" : "bookmark_removed")
+                    icon: isBookmarked ? "checkmark.circle.fill" : "bookmark.slash",
+                    text: LanguageManager.shared.localizedString(isBookmarked ? "bookmark_added" : "bookmark_removed"),
+                    iconColor: isBookmarked ? .green : .white
                 )
+                .accessibilityIdentifier("bookmark.toast.status")
+                .task(id: id) {
+                    do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                    if bookmarkToastID == id { withAnimation { bookmarkToastID = nil } }
+                }
             }
 
             if let contextNotice {
@@ -1217,16 +1233,16 @@ struct WebViewContainer: View {
                 )
             }
 
-            if showDownloadFailed {
+            if let downloadFailureMessage {
                 toastView(
                     icon: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90",
-                    text: LanguageManager.shared.localizedString("save_failed"),
+                    text: downloadFailureMessage,
                     iconColor: .orange
                 )
             }
 
             if showsBottomToolbar, let toolbarTabBoundary,
-               !showBookmarkToast, !showLinkCopiedToast, !showExternalOpenFailed, !showDownloadFailed,
+               !showBookmarkToast, !showLinkCopiedToast, !showExternalOpenFailed, downloadFailureMessage == nil,
                webViewModel.domainNavigationConfirmation == nil, !showExternalConfirm {
                 toastView(icon: "rectangle.on.rectangle", text: toolbarTabBoundary.title)
                     .id(toolbarTabBoundary)
@@ -1371,6 +1387,8 @@ struct WebViewContainer: View {
                     .background(.regularMaterial)
             }
         }
+        .quickLinkToast($quickLinkCandidate, bottomInset: bottomOverlayClearance)
+        .statusNotice($bookmarkSaveError)
         .alert(ToolText.text("error"), isPresented: $webViewModel.manualAdError) {
             Button(ToolText.text("done"), role: .cancel) {}
         } message: {
@@ -1379,6 +1397,7 @@ struct WebViewContainer: View {
         .modifier(VideoOrientationErrorAlert(message: $webViewModel.videoOrientationError))
         .onCompatibleChange(of: isActiveTab) { _, active in
             if !active {
+                quickLinkCandidate = nil
                 webPiP.stop()
                 webViewModel.cancelRegionTranslation()
                 showAddressEditor = false
@@ -1521,6 +1540,17 @@ struct WebViewContainer: View {
             url: BrowserHandoff.eligibleURL(webViewModel.currentURL,
                 isPrivate: webViewModel.isPrivateBrowserTab ?? searchVM.isIncognito),
             title: webViewModel.pageTitle, enabled: isActiveTab))
+        // Home links and retained tabs can already have a URL before this view mounts.
+        .onCompatibleChange(of: isActiveTab ? webViewModel.currentURL : nil, initial: true) { _, url in
+            syncBookmarkState(for: url)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave, object: modelContext)) { note in
+            guard isActiveTab, let url = webViewModel.currentURL,
+                  [NSInsertedObjectsKey, NSDeletedObjectsKey, NSUpdatedObjectsKey].contains(where: { key in
+                      (note.userInfo?[key] as? Set<NSManagedObject>)?.contains { $0 is BookmarkRecord } == true
+                  }) else { return }
+            syncBookmarkState(for: url)
+        }
         .onCompatibleChange(of: webViewModel.currentURL) { _, url in
             if let selection = webViewModel.regionTranslationRequest, selection.url != url {
                 webViewModel.cancelRegionTranslation()
@@ -1529,7 +1559,7 @@ struct WebViewContainer: View {
             showExternalConfirm = false
             if isActiveTab { tabManager?.dismissFindInPage() }
             onPageStarted?()
-            syncBookmarkState(for: url)
+            quickLinkCandidate = nil
             if url != nil {
                 withAnimation(.easeOut(duration: 0.2)) { showNewTabPage = false }
             }
@@ -1574,11 +1604,12 @@ struct WebViewContainer: View {
             guard isActiveTab,
                   notification.object as AnyObject? === webViewModel else { return }
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                showDownloadFailed = true
+                downloadFailureMessage = notification.userInfo?["message"] as? String
+                    ?? LanguageManager.shared.localizedString("save_failed")
             }
             HapticsManager.error()
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                withAnimation { showDownloadFailed = false }
+                withAnimation { downloadFailureMessage = nil }
             }
         }
         // Link & image long-press handled by native WKUIDelegate context menus
@@ -1765,6 +1796,9 @@ struct WebViewContainer: View {
         }
         .fullScreenCover(item: $webViewModel.webVideoPlayback, onDismiss: {
             videoPlaybackOrientation?.end(); videoPlaybackOrientation = nil
+            if VideoPlaybackPreferences.preloadsVideo(), webViewModel.webVideoPlayback == nil, webViewModel.mediaSession.isActive {
+                WebVideoPreloader.shared.didDismiss(in: webViewModel.webView)
+            }
         }) { request in
             WebResourceMediaPlayerView(resource: request.resource,
                 pageURL: request.resource.sourcePageURL ?? webViewModel.currentURL,
@@ -1775,7 +1809,7 @@ struct WebViewContainer: View {
                         pageURL: request.resource.sourcePageURL, webView: webViewModel.webView)
                 }, souloStartAt: request.fullscreen ? request.time : nil, souloPlaying: request.playing, initialRate: request.rate,
                 initialFullscreenLandscape: UIDevice.current.userInterfaceIdiom == .phone ? request.initialFullscreenLandscape : nil,
-                preparedAsset: request.preparedAsset,
+                preparedAsset: request.preparedAsset, refreshSource: request.refreshSource,
                 episodeList: webViewModel.episodeList,
                 showsEpisodes: request.showsEpisodes)
                 .onAppear { videoPlaybackOrientation = request.orientation }
@@ -1790,9 +1824,6 @@ struct WebViewContainer: View {
                 showResourcesAfterImagePreview = true
                 webViewModel.imagePreview = nil
             })
-        }
-        .onCompatibleChange(of: webViewModel.showMediaDownloads) { _, show in
-            if show { showResourceInspector = true; webViewModel.showMediaDownloads = false }
         }
         .onCompatibleChange(of: webViewModel.showContextImages) { _, show in
             if show { showResourceInspector = true }
@@ -2138,13 +2169,14 @@ struct WebViewContainer: View {
         searchVM.isIncognito ? Color.teal.opacity(0.14) : nil
     }
 
-    private var pinnedFooterBackground: WebPageEdgeColor? {
-        guard showsBottomToolbar, usesWebPageOverlayToolbar,
-              let footer = webViewModel.pinnedFooter else { return nil }
+    private func pinnedFooterBackground(_ footer: WebPagePinnedFooter) -> WebPageEdgeColor? {
         if BrowserInitialPreferences.extendsPageBackground() {
             if let color = footer.color { return color }
             if let palette = webViewModel.pageEdgePalette { return WebPageEdgePalette.dominant(palette.bottom) }
         }
+        // A centered iPad toolbar leaves the page visible on either side.
+        // Keep the banner's clearance without covering the full width.
+        if UIDevice.current.userInterfaceIdiom == .pad { return nil }
         let value = appColorScheme == .dark ? 0.0 : 1.0
         return WebPageEdgeColor(red: value, green: value, blue: value)
     }
@@ -2462,6 +2494,20 @@ struct WebViewContainer: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { webViewModel.swipeActionRequest = nil }
     }
 
+    private func performPullAction(_ action: BrowserPullAction) {
+        guard isActiveTab, !showAddressEditor, !isShowingNewTabPage,
+              tabManager?.showTabOverview != true, webViewModel.manualAdSelection == nil,
+              webViewModel.domainNavigationConfirmation == nil else { return }
+        if let tabManager, tabManager.activeWebViewModel !== webViewModel { return }
+        switch action {
+        case .search: presentAddressEditor()
+        case .tabs: tabManager?.showTabOverview = true
+        case .newTab: tabManager?.openNewTab(); searchVM.isSearching = true
+        case .home: onGoHome?()
+        case .reload, .forceReload, .none: break
+        }
+    }
+
     private func canPerformSwipeAction(_ action: BrowserSwipeAction) -> Bool {
         switch action {
         case .back: webViewModel.canGoBack
@@ -2668,7 +2714,7 @@ struct WebViewContainer: View {
         .buttonStyle(.plain)
         .accessibilityLabel(LanguageManager.shared.localizedString("web_translate_region"))
         .accessibilityIdentifier("browser.translate.region.shortcut")
-        .contextMenu {
+        .appContextMenu {
             Button {
                 showsRegionTranslationShortcut = false
             } label: {
@@ -2803,15 +2849,21 @@ struct WebViewContainer: View {
         guard let url = webViewModel.currentURL?.absoluteString
                 ?? webViewModel.webView?.url?.absoluteString else { return }
         let title = webViewModel.pageTitle.isEmpty ? url : webViewModel.pageTitle
-        let added = bookmarkViewModel.toggleBookmark(
-            title: title, url: url, platformName: nil, context: modelContext
-        )
-        isBookmarked = added
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            showBookmarkToast = true
+        do {
+            let saved = try bookmarkViewModel.toggleBookmark(title: title, url: url, platformName: nil, context: modelContext)
+            quickLinkCandidate = nil
+            isBookmarked = saved != nil
+            if showBookmarksOnHome, let saved, BookmarkService.isQuickLinkURL(saved.urlString) {
+                bookmarkToastID = nil
+                quickLinkCandidate = BookmarkListEntry(saved)
+                return
+            }
+        } catch {
+            bookmarkSaveError = error.localizedDescription
+            return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            withAnimation { showBookmarkToast = false }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            bookmarkToastID = UUID()
         }
     }
 
@@ -3632,4 +3684,55 @@ struct RestoringPageSnapshot: View {
 private struct MarketWorkPresentation: Identifiable {
     let id = UUID()
     let workID: String
+}
+
+/// Keep the live document mounted and independent. Only the foreground tab
+/// presents a reader. Keep the still preview in place while it loads.
+private struct RestoredTabPage: View {
+    let record: TabPageRecord
+    let session: TabPageSession
+    let cover: UIImage?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var ready = false
+
+    var body: some View {
+        LocalHTMLPreview(url: TabPageStore.shared.root.appendingPathComponent(record.filename),
+                         session: session, onReady: { ready = true }, onFailure: { _ in
+            session.previewFailed(record)
+        })
+        .opacity(ready ? 1 : 0)
+        .background {
+            if !ready, let cover { RestoringPageSnapshot(image: cover) }
+        }
+        .accessibilityIdentifier("tabs.offline.reader")
+        .task(id: scenePhase == .active && !ready) {
+            // A missing WebKit response must not leave an invisible reader
+            // covering the live page. Restart the wait after backgrounding.
+            guard scenePhase == .active, !ready else { return }
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            guard !Task.isCancelled, !ready, scenePhase == .active else { return }
+            session.previewFailed(record)
+        }
+        .overlay(alignment: .bottom) {
+            if ready {
+                Button { session.resumeOnline() } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "doc.text")
+                        Text(ToolText.text("tab_page_offline"))
+                        Text(record.saved.formatted(date: .numeric, time: .shortened)).foregroundStyle(.secondary)
+                        Image(systemName: "arrow.clockwise").fontWeight(.semibold)
+                    }
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+                    .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(LanguageManager.shared.localizedString("browser_reload"))
+                .accessibilityIdentifier("tabs.offline.reload")
+                .padding(.bottom, 6)
+            }
+        }
+    }
 }

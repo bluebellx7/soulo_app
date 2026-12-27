@@ -7,6 +7,114 @@ enum AppControlMetrics {
     static let actionHeight: CGFloat = 44
 }
 
+/// A full-width, thumb-free track with native slider semantics for VoiceOver.
+struct AppSlider<Label: View>: View {
+    @Binding private var value: Double
+    private let bounds: ClosedRange<Double>
+    private let step: Double?
+    private let label: Label
+    private let onEditingChanged: (Bool) -> Void
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(value: Binding<Double>, in bounds: ClosedRange<Double> = 0...1, step: Double? = nil,
+         @ViewBuilder label: () -> Label = { EmptyView() },
+         onEditingChanged: @escaping (Bool) -> Void = { _ in }) {
+        _value = value
+        self.bounds = bounds
+        self.step = step
+        self.label = label()
+        self.onEditingChanged = onEditingChanged
+    }
+
+    @ViewBuilder private var control: some View {
+        if let step {
+            Slider(value: $value, in: bounds, step: step, label: { label }, onEditingChanged: onEditingChanged)
+        } else {
+            Slider(value: $value, in: bounds, label: { label }, onEditingChanged: onEditingChanged)
+        }
+    }
+
+    var body: some View {
+        let span = bounds.upperBound - bounds.lowerBound
+        let fraction = span > 0 ? min(1, max(0, (value - bounds.lowerBound) / span)) : 0
+        // Keep the real control in the hierarchy so assistive clients can
+        // query its track bounds, minimum, maximum and adjustable value.
+        Group {
+            if #available(iOS 26.0, *) {
+                control.sliderThumbVisibility(.hidden)
+            } else {
+                control.mask(Color.clear).overlay {
+                    GeometryReader { proxy in
+                        Capsule().fill(Color(uiColor: .systemFill))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(.tint).frame(width: proxy.size.width * fraction)
+                            }
+                    }
+                    .frame(height: 7)
+                    .opacity(isEnabled ? 1 : 0.4)
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+        .frame(minHeight: AppControlMetrics.minimumHitSize)
+        .overlay {
+            SliderInput { position in
+                var offset = (direction == .rightToLeft ? 1 - position : position) * span
+                if let step { offset = (offset / step).rounded() * step }
+                let next = min(bounds.upperBound, max(bounds.lowerBound, bounds.lowerBound + offset))
+                if next != value { value = next }
+            } editing: { onEditingChanged($0) }
+            .allowsHitTesting(isEnabled)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A vertical pan must reach the enclosing list even if it starts on the track.
+private struct SliderInput: UIViewRepresentable {
+    let update: (Double) -> Void
+    let editing: (Bool) -> Void
+
+    func makeUIView(context: Context) -> Surface { Surface() }
+
+    func updateUIView(_ view: Surface, context: Context) {
+        view.input = self
+    }
+
+    final class Surface: UIView {
+        var input: SliderInput?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(track(_:)))
+            pan.maximumNumberOfTouches = 1
+            addGestureRecognizer(pan)
+            addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(track(_:))))
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            guard gesture.view === self, let pan = gesture as? UIPanGestureRecognizer else {
+                return super.gestureRecognizerShouldBegin(gesture)
+            }
+            let translation = pan.translation(in: self)
+            return abs(translation.x) > abs(translation.y)
+        }
+
+        @objc private func track(_ gesture: UIGestureRecognizer) {
+            guard let input, bounds.width > 0 else { return }
+            if gesture.state == .began || gesture is UITapGestureRecognizer { input.editing(true) }
+            if gesture.state != .cancelled {
+                let x = min(1, max(0, gesture.location(in: self).x / bounds.width))
+                input.update(x)
+            }
+            if gesture.state == .ended || gesture.state == .cancelled { input.editing(false) }
+        }
+    }
+}
+
 extension View {
     func statusNotice(_ message: Binding<String?>, identifier: String = "status.notice",
                       onDismiss: (() -> Void)? = nil) -> some View {

@@ -93,7 +93,7 @@ struct ReaderArticle: Identifiable {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard navigationAction.targetFrame?.isMainFrame != false else { decisionHandler(.cancel); return }
         guard let source = articles.first?.url, let url = navigationAction.request.url, url.host == source.host, url.scheme == source.scheme, url.port == source.port else { decisionHandler(.cancel); cancelLoad(); return }
-        decisionHandler(.allow)
+        BrowserImagePolicy.allowNavigation(in: webView, decisionHandler: decisionHandler)
     }
     /// Late DOM content is common on fiction sites. Retry in the original session,
     /// without reloading the user's page or retaining work after cancellation.

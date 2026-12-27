@@ -7,7 +7,10 @@ enum ToolText {
         "files": "library_files_tab", "bookshelf": "library_books_tab",
         "done": "done", "cancel": "cancel", "retry": "retry", "search": "search",
         "share": "share", "delete_files": "delete", "pause": "pause",
-        "loading": "loading", "copied": "copied", "web_video_history": "web_video_history"
+        "loading": "loading", "copied": "copied", "web_video_history": "web_video_history",
+        "web_video_history_open_original": "web_video_history_open_original",
+        "install": "install", "load_error": "load_error", "browser_back": "browser_back",
+        "wallpaper_refresh": "wallpaper_refresh"
     ]
 
     static func text(_ key: String) -> String {
@@ -25,7 +28,9 @@ enum ToolText {
            case let localized = selected.localizedString(forKey: sharedKey, value: sharedKey, table: nil), localized != sharedKey {
             return localized
         }
-        let fallback = LocalizedResourceBundles.english.localizedString(forKey: key, value: key, table: "ReadingTools")
-        return fallback
+        let english = LocalizedResourceBundles.english
+        let fallback = english.localizedString(forKey: key, value: key, table: "ReadingTools")
+        guard fallback == key, let sharedKey = sharedKeys[key] else { return fallback }
+        return english.localizedString(forKey: sharedKey, value: key, table: nil)
     }
 }

@@ -155,7 +155,7 @@ struct LibraryView: View {
                                  onClose: closeForDownloadSource, embeddedInLibrary: true)
         case .history:
             LibraryHistoryContentView(searchVM: searchVM, onOpen: openSelection, onOpenVideoSource: openVideoSource,
-                                      embeddedInLibrary: true, showsPlayback: $showsPlaybackHistory)
+                                      onClose: closeForDownloadSource, embeddedInLibrary: true, showsPlayback: $showsPlaybackHistory)
         case .downloads: DownloadManagerContentView(embeddedInLibrary: true, onCloseForSourcePage: closeForDownloadSource)
         case .files: LibraryFilesView(embeddedInLibrary: true)
         }
@@ -290,7 +290,7 @@ private struct LegacyLibraryPage: View {
         case .bookmarks: BookmarksContentView(searchVM: searchVM, openTarget: bookmarkOpenTarget, onClose: onClose)
         case .history:
             LibraryHistoryContentView(searchVM: searchVM, onOpen: onOpen, onOpenVideoSource: onOpenVideoSource,
-                                      showsPlayback: showsPlayback)
+                                      onClose: onClose, showsPlayback: showsPlayback)
         case .downloads: DownloadManagerContentView(embeddedInLibrary: true, onCloseForSourcePage: onClose)
         case .files: LibraryFilesView(embeddedInLibrary: true)
         }

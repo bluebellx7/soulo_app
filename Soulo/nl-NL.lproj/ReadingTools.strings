@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Voer een naam en een geldige HTTP- of HTTPS-URL in. Zoeksjablonen kunnen %@ gebruiken.";
 "batch_import_new_group" = "Geïmporteerde groep";
 "image_resources" = "Hulpbronnen";
+"toolbar_keep_awake" = "Scherm aan";
 "screen_keep_awake" = "Houd het scherm ingeschakeld";
 "screen_keep_awake_desc" = "Voorkom automatische vergrendeling terwijl de app op de voorgrond staat.";
 "delete_items_confirm" = "Geselecteerde items verwijderen?";
@@ -461,6 +462,15 @@
 "video_settings" = "Video-instellingen";
 "video_show_tools" = "Toon videotools";
 "video_show_tools_desc" = "Toon tools op webvideo's voor afspeelsnelheid, downloads en volledig scherm.";
+"browser_pull_down" = "Pagina omlaag trekken";
+"browser_pull_refresh" = "Vernieuwen";
+"browser_pull_force_refresh" = "Geforceerd vernieuwen";
+"browser_pull_force_hint" = "Controleert de paginabronnen opnieuw. Dit kan langer duren.";
+"browser_pull_hint" = "Trek bovenaan de pagina omlaag en laat los als de cirkel vol is.";
+"browser_image_free" = "Afbeeldingen blokkeren";
+"browser_image_free_desc" = "Bespaar data door automatische aanvragen voor afbeeldingen te blokkeren. Laad geopende pagina’s opnieuw.";
+"video_preload" = "Video’s vooraf laden";
+"video_preload_desc" = "Alleen via wifi of ethernet, buiten de privémodus. De hele video kan in de cache worden opgeslagen. Bij volledig scherm kan de volgende aflevering laden zodra 30 seconden of de rest is gebufferd. Geen limiet op de totale grootte. Kan veel data en tijdelijke opslag gebruiken. Stopt bij het verlaten van de pagina en pauzeert bij het wisselen van app.";
 "video_default_player" = "Standaard speler";
 "video_default_player_desc" = "Gebruikt voor video's in downloads, bestanden en webbronnen. Tijdens het afspelen kunt u van speler wisselen.";
 "video_hold_speed" = "Houd snelheid vast";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Matglas";
 "wallpaper_blur_amount" = "Vervagingssterkte";
+"wallpaper_grain" = "Filmkorrel";
 "wallpaper_grain_amount" = "Korrelsterkte";
 
-"home_quick_search_guide" = "Typ een zoekterm op het beginscherm, kies een platform en tik op Zoek op het toetsenbord.";
+"home_quick_search_guide" = "Typ op de startpagina en tik op een platform om te zoeken. Veeg omhoog om suggesties te verbergen en omlaag om ze weer te zien.";
 "auto_hide_platform_bar_hint" = "Verbergt de balk op websites die niet in “Nooit verbergen op” staan en toont hem weer op websites uit de lijst.";
 "platform_bar_never_hide_on" = "Nooit verbergen op";
 "platform_bar_search_engines" = "Zoekmachines";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Links kunnen verlopen, beperkt zijn of toegangstokens bevatten. Deel ze niet openbaar.";
 "playlist_resolve" = "Afleveringspagina’s worden een voor een geladen om videolinks te vinden.";
 "playlist_skipped" = "%d items zonder zelfstandige afspeellink overgeslagen.";
+"tab_page_cache" = "Offline tabcache";
+"tab_page_cache_desc" = "Bewaar normale tabbladen bij inactiviteit op het apparaat om offline te lezen. Sluit het tabblad of schakel de optie uit om kopieën te wissen. Handmatig bewaarde pagina’s blijven staan.";
+"tab_page_offline" = "Offline kopie";
+"tab_page_recent" = "Laatst bezocht";

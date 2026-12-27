@@ -1,9 +1,2 @@
-Webb i bild-i-bild
-Välj hela videon för en direktsändning. Markera ett område för att även visa undertexter eller ställningen. Dra för att välja och justera hörnen. Sidan kan pausas i bakgrunden.
-
-iCloud
-• Synkronisera sökningar, de senaste tre dagarnas webbhistorik, uppspelningspositioner för webbvideor och egna bakgrunder var för sig. Fortsätt titta på en annan enhet där du slutade.
-• Tillägg och skript som saknas installeras automatiskt med inställningar och behörigheter. Vid konflikter behålls den lokala kopian. Vanliga flikar läggs automatiskt till i den aktuella listan. Sidorna läses in när du väljer dem.
-• Lägg till bokmärken manuellt, dra dem till rätt plats eller sortera efter namn eller datum. Radera flera mappar och bokmärken samtidigt.
-
-Appen startar snabbare och synkroniserar lång historik på kortare tid. Vi har åtgärdat en krasch som kunde inträffa när du ändrade verktygsfältet på startsidan.
+• Åtgärdade ett fel som ibland gjorde att menyn Mer inte gick att öppna efter att du lämnat helskärmsläget för en video.
+• På anpassade startsidor glider sökfältet nu mjukare på plats ovanför tangentbordet.

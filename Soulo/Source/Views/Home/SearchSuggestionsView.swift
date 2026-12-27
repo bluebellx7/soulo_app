@@ -118,9 +118,7 @@ private struct SuggestionChip: View {
         Button(action: onTap) {
             SuggestionChipLabel(text: text, lightWallpaper: lightWallpaper, contrast: contrast)
         }
-        // Let the system arbitrate the context menu and the normal Button tap.
-        // A high-priority custom long press consumes short taps on iOS 17.4.
-        .contextMenu {
+        .appContextMenu {
             Button(role: .destructive, action: onDelete) {
                 Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
             }

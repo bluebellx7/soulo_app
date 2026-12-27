@@ -26,6 +26,79 @@ final class BookmarkCloudSyncTests: XCTestCase {
         XCTAssertEqual(try PropertyListDecoder().decode(BookmarkSyncRecord.self, from: bytes), record)
     }
 
+    func testStandaloneQuickLinkSyncUsesSeparateCollectionAndPreservesBookmark() async throws {
+        struct OldJournal: Decodable { let records: [String: BookmarkSyncRecord] }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cloud = root.appendingPathComponent("Cloud")
+        let transport = BookmarkTestTransport(root: cloud)
+        let (phone, a) = try peer("Phone", root: root, transport: transport)
+        let (pad, b) = try peer("Pad", root: root, transport: transport)
+        defer { a.setEnabled(false); b.setEnabled(false) }
+        let saved = try BookmarkService.create(title: "Saved", address: "saved.example", folderID: nil, favorite: true, context: phone.mainContext)
+        let manual = try BookmarkService.createQuickLink(title: "Manual", address: "manual.example", context: phone.mainContext)
+        let id = manual.id
+        try BookmarkService.reorderQuickLinks([id, saved.id], context: phone.mainContext)
+        a.setEnabled(true); b.setEnabled(true)
+        await a.synchronizeNow(); await b.synchronizeNow()
+        let pinned = BookmarkService.quickLinkRequest(pinnedOnly: true)
+        XCTAssertEqual(try pad.mainContext.fetch(pinned).map(\.id), [id, saved.id])
+        XCTAssertEqual(try pad.mainContext.fetch(BookmarkService.displayRequest()).map(\.id), [saved.id])
+        let link = try XCTUnwrap(pad.mainContext.fetch(pinned).first)
+        XCTAssertTrue(link.isQuickLinkOnly)
+        try BookmarkService.update(link, title: "Changed", urlString: "https://updated.example/", context: pad.mainContext)
+        await b.synchronizeNow(); await a.synchronizeNow()
+        XCTAssertEqual(manual.title, "Changed")
+        XCTAssertFalse(BookmarkService.isBookmarked(url: "https://updated.example", context: phone.mainContext))
+        try BookmarkService.setQuickLink(XCTUnwrap(BookmarkListEntry(link)), enabled: false, context: pad.mainContext)
+        await b.synchronizeNow(); await a.synchronizeNow()
+        XCTAssertEqual(try phone.mainContext.fetch(BookmarkRecord.request()).map(\.id), [saved.id])
+        let accountDirectory = try XCTUnwrap(transport.location()?.0)
+        let files = try FileManager.default.contentsOfDirectory(at: accountDirectory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "soulo-bookmarks" }
+        XCTAssertFalse(files.isEmpty)
+        for file in files {
+            let old = try PropertyListDecoder().decode(OldJournal.self, from: Data(contentsOf: file))
+            XCTAssertNil(old.records[id.uuidString])
+            XCTAssertNotNil(old.records[saved.id.uuidString])
+        }
+    }
+
+    func testQuickLinkOrderMergesIndependentlyAndRemovalLeavesBothBookmarks() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let transport = BookmarkTestTransport(root: root.appendingPathComponent("Cloud"))
+        let (phone, a) = try peer("Phone", root: root, transport: transport)
+        let (pad, b) = try peer("Pad", root: root, transport: transport)
+        defer { a.setEnabled(false); b.setEnabled(false) }
+        let first = try BookmarkService.create(title: "First", address: "a.example", folderID: nil, favorite: true, context: phone.mainContext)
+        let second = try BookmarkService.create(title: "Second", address: "b.example", folderID: nil, favorite: true, context: phone.mainContext)
+        a.setEnabled(true); b.setEnabled(true)
+        await a.synchronizeNow(); await b.synchronizeNow()
+        let pinned = BookmarkService.quickLinkRequest(pinnedOnly: true)
+        let saved = try XCTUnwrap(pad.mainContext.fetch(pinned).first)
+        XCTAssertEqual(saved.id, first.id)
+        try BookmarkService.update(saved, title: "Edited on iPad", urlString: nil, context: pad.mainContext)
+        try BookmarkService.reorderQuickLinks([second.id, first.id], context: phone.mainContext)
+        await a.synchronizeNow(); await b.synchronizeNow(); await a.synchronizeNow()
+        XCTAssertEqual(try pad.mainContext.fetch(pinned).map(\.id), [second.id, first.id])
+        XCTAssertEqual(first.title, "Edited on iPad")
+        XCTAssertEqual(first.sortOrder, 0)
+        try BookmarkService.setQuickLink(XCTUnwrap(BookmarkListEntry(saved)), enabled: false, context: pad.mainContext)
+        await b.synchronizeNow(); await a.synchronizeNow()
+        XCTAssertEqual(try phone.mainContext.fetch(pinned).map(\.id), [second.id])
+        XCTAssertEqual(try phone.mainContext.count(for: BookmarkRecord.request()), 2)
+        XCTAssertFalse(first.isFavorite)
+        XCTAssertEqual(first.quickLinkOrder, 0)
+
+        struct Legacy: Decodable { let fields: [String: BookmarkSyncField] }
+        let order = BookmarkSyncField(value: "7", stamp: stamp("phone", 1))
+        let record = BookmarkSyncRecord(kind: .bookmark, fields: ["quickLinkOrder": order])
+        let bytes = try PropertyListEncoder().encode(record)
+        XCTAssertTrue(try PropertyListDecoder().decode(Legacy.self, from: bytes).fields.isEmpty)
+        XCTAssertEqual(try PropertyListDecoder().decode(BookmarkSyncRecord.self, from: bytes), record)
+    }
+
     func testManualOrderAndBatchFolderRemovalReachOtherDevice() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -262,6 +335,19 @@ private final class BookmarkTestTransport: @unchecked Sendable {
 
 @MainActor
 final class LibraryStoreTests: XCTestCase {
+    func testBrowserToggleDoesNotMaterializeTheEntireBookmarkList() throws {
+        let store = try LibraryStore(inMemory: true)
+        let model = BookmarkViewModel()
+        let url = "https://example.org/quick-link"
+        let saved = try XCTUnwrap(model.toggleBookmark(title: "Link", url: url, platformName: nil, context: store.mainContext))
+        XCTAssertTrue(model.isBookmarked(url: url, context: store.mainContext))
+        XCTAssertTrue(model.bookmarks.isEmpty)
+        model.loadBookmarks(context: store.mainContext)
+        XCTAssertEqual(model.bookmarks.map(\.id), [saved.id])
+        XCTAssertNil(try model.toggleBookmark(title: "Link", url: url, platformName: nil, context: store.mainContext))
+        XCTAssertTrue(model.bookmarks.isEmpty)
+    }
+
     func testCorruptLibraryExitsStartupLoadWithoutOverwritingStore() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -281,7 +367,7 @@ final class LibraryStoreTests: XCTestCase {
         let url = directory.appendingPathComponent("favorite.sqlite")
         let ids = (0..<4).map { _ in UUID() }
         try autoreleasepool {
-            let previous = NSPersistentContainer(name: "FavoriteOnly", managedObjectModel: LibraryStore.makeModel(includeOrder: false, includeVideoToolHistory: false))
+            let previous = NSPersistentContainer(name: "FavoriteOnly", managedObjectModel: LibraryStore.makeModel(includeOrder: false, includeVideoToolHistory: false, includeFolderOrder: false, includeQuickLinkOrder: false))
             previous.persistentStoreDescriptions = [NSPersistentStoreDescription(url: url)]
             var failure: Error?
             previous.loadPersistentStores { _, error in failure = error }; if let failure { throw failure }
@@ -321,7 +407,7 @@ final class LibraryStoreTests: XCTestCase {
         let url = directory.appendingPathComponent("previous.sqlite"), id = UUID(), folderID = UUID()
         let icon = Data(repeating: 37, count: 2 * 1024 * 1024)
         try autoreleasepool {
-            let previous = NSPersistentContainer(name: "Previous", managedObjectModel: LibraryStore.makeModel(includeFavorite: false, includeOrder: false, includeVideoToolHistory: false))
+            let previous = NSPersistentContainer(name: "Previous", managedObjectModel: LibraryStore.makeModel(includeFavorite: false, includeOrder: false, includeVideoToolHistory: false, includeFolderOrder: false, includeQuickLinkOrder: false))
             previous.persistentStoreDescriptions = [NSPersistentStoreDescription(url: url)]
             var failure: Error?
             previous.loadPersistentStores { _, error in failure = error }; if let failure { throw failure }
@@ -362,7 +448,7 @@ final class LibraryStoreTests: XCTestCase {
         let id = UUID()
         try autoreleasepool {
             let previous = NSPersistentContainer(name: "PreviousHistory",
-                managedObjectModel: LibraryStore.makeModel(includeVideoToolHistory: false))
+                managedObjectModel: LibraryStore.makeModel(includeVideoToolHistory: false, includeFolderOrder: false, includeQuickLinkOrder: false))
             let description = NSPersistentStoreDescription(url: location)
             description.shouldAddStoreAsynchronously = false
             previous.persistentStoreDescriptions = [description]
@@ -426,6 +512,176 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(history.last?.platformID, platformID)
     }
 
+    func testStandaloneQuickLinkSurvivesMigrationWithoutCreatingOrDeletingBookmarks() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("links.sqlite")
+        let id = UUID()
+        try autoreleasepool {
+            let old = NSPersistentContainer(name: "QuickLinks", managedObjectModel: LibraryStore.makeModel(includeStandaloneLinks: false))
+            old.persistentStoreDescriptions = [NSPersistentStoreDescription(url: url)]
+            var failure: Error?
+            old.loadPersistentStores { _, error in failure = error }
+            if let failure { throw failure }
+            let item = NSEntityDescription.insertNewObject(forEntityName: BookmarkRecord.entityName, into: old.viewContext)
+            item.setValue(id, forKey: "id")
+            item.setValue("Saved", forKey: "title")
+            item.setValue("https://saved.example/", forKey: "urlString")
+            item.setValue(Date(), forKey: "dateAdded")
+            item.setValue(true, forKey: "isFavorite")
+            item.setValue(7, forKey: "quickLinkOrder")
+            try old.viewContext.save()
+            old.viewContext.reset()
+            try old.persistentStoreCoordinator.remove(XCTUnwrap(old.persistentStoreCoordinator.persistentStores.first))
+        }
+        let pinned = BookmarkService.quickLinkRequest(pinnedOnly: true)
+        try autoreleasepool {
+            let store = try LibraryStore(url: url)
+            let context = store.mainContext
+            let saved = try XCTUnwrap(context.fetch(BookmarkService.displayRequest()).first)
+            XCTAssertEqual(saved.id, id)
+            XCTAssertFalse(saved.isQuickLinkOnly)
+            XCTAssertEqual(saved.quickLinkOrder, 7)
+            for invalid in ["javascript:alert(1)", "ftp://host.example", "https://user:pass@host.example", "https://saved.example"] {
+                XCTAssertThrowsError(try BookmarkService.createQuickLink(title: "", address: invalid, context: context))
+            }
+            let link = try BookmarkService.createQuickLink(title: "   ", address: "standalone.example", context: context)
+            XCTAssertEqual(link.title, "standalone.example")
+            XCTAssertTrue(link.isQuickLinkOnly)
+            XCTAssertFalse(BookmarkService.isBookmarked(url: "https://standalone.example/", context: context))
+            XCTAssertEqual(try BookmarkLibraryService.archive(context: context).links.map(\.title), ["Saved"])
+            XCTAssertThrowsError(try BookmarkService.update(link, title: "Bad", urlString: saved.urlString, context: context))
+            try BookmarkService.reorderQuickLinks([link.id, id], context: context)
+            try close(store)
+        }
+        let store = try LibraryStore(url: url)
+        let context = store.mainContext
+        let links = try context.fetch(pinned)
+        XCTAssertEqual(links.map(\.title), ["standalone.example", "Saved"])
+        let manual = try XCTUnwrap(links.first)
+        let sameURL = try XCTUnwrap(BookmarkService.toggleBookmark(title: "Real bookmark", url: manual.urlString, platformName: nil, context: context))
+        try BookmarkService.setQuickLink(XCTUnwrap(BookmarkListEntry(manual)), enabled: false, context: context)
+        XCTAssertEqual(try context.fetch(pinned).map(\.id), [id])
+        XCTAssertTrue(BookmarkService.isBookmarked(url: sameURL.urlString, context: context))
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), 2)
+    }
+
+    func testExistingManualOrderMigratesToIndependentQuickLinksAndSurvivesReopen() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("links.sqlite")
+        let ids = (0..<11).map { _ in UUID() }
+        try autoreleasepool {
+            let old = NSPersistentContainer(name: "ManualOrder", managedObjectModel: LibraryStore.makeModel(includeQuickLinkOrder: false))
+            old.persistentStoreDescriptions = [NSPersistentStoreDescription(url: url)]
+            var failure: Error?
+            old.loadPersistentStores { _, error in failure = error }
+            if let failure { throw failure }
+            for (index, id) in ids.enumerated() {
+                let item = NSEntityDescription.insertNewObject(forEntityName: BookmarkRecord.entityName, into: old.viewContext)
+                item.setValue(id, forKey: "id")
+                item.setValue("Link \(index)", forKey: "title")
+                item.setValue("https://example.org/\(index)", forKey: "urlString")
+                item.setValue(Date(), forKey: "dateAdded")
+                item.setValue(true, forKey: "isFavorite")
+                item.setValue(Int64(index + 1), forKey: "sortOrder")
+            }
+            try old.viewContext.save()
+            old.viewContext.reset()
+            try old.persistentStoreCoordinator.remove(XCTUnwrap(old.persistentStoreCoordinator.persistentStores.first))
+        }
+        let pinned = BookmarkService.quickLinkRequest(pinnedOnly: true)
+        try autoreleasepool {
+            let library = try LibraryStore(url: url)
+            let items = try library.mainContext.fetch(pinned)
+            XCTAssertEqual(BookmarkService.quickLinks(from: items, limit: .max).map(\.id), ids)
+            try BookmarkService.reorderQuickLinks(Array(ids.reversed()), context: library.mainContext)
+            try close(library)
+        }
+        let library = try LibraryStore(url: url)
+        XCTAssertEqual(try library.mainContext.fetch(pinned).map(\.id), Array(ids.reversed()))
+        XCTAssertEqual(try library.mainContext.fetch(BookmarkService.displayRequest()).map(\.id), ids)
+        try close(library)
+    }
+
+    func testBookmarkStatusAndToggleAgreeWhenWebKitAddsTheRootSlash() throws {
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        _ = try BookmarkService.create(title: "Home", address: "example.org", folderID: nil, favorite: true, context: context)
+        XCTAssertTrue(BookmarkService.isBookmarked(url: "https://example.org/", context: context))
+        for other in ["https://example.org/article", "https://example.org/?id=1", "https://example.org/#news",
+                      "http://example.org/", "https://example.org/%2F"] {
+            XCTAssertFalse(BookmarkService.isBookmarked(url: other, context: context), other)
+        }
+        XCTAssertNil(try BookmarkService.toggleBookmark(title: "Home", url: "https://example.org/", platformName: nil, context: context))
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), 0)
+        BookmarkService.add(title: "Results", url: "https://example.org/?q=a#b", platformName: nil, context: context)
+        XCTAssertTrue(BookmarkService.isBookmarked(url: "https://example.org?q=a#b", context: context))
+        XCTAssertFalse(BookmarkService.isBookmarked(url: "https://example.org?q=a#c", context: context))
+    }
+
+    func testRootSlashQuickLinksShareOneTileWithoutMergingSavedBookmarks() throws {
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        let addresses = ["https://example.org?q=1#part", "https://example.org/?q=1#part",
+                         "https://example.org/?q=2#part", "https://example.org/?q=1#other",
+                         "https://example.org/path", "https://example.org/path/"]
+        let saved = addresses.map { BookmarkRecord(title: $0, urlString: $0) }
+        saved.forEach(context.insert)
+        try context.save()
+        for item in saved {
+            try BookmarkService.setQuickLink(XCTUnwrap(BookmarkListEntry(item)), enabled: true, context: context)
+        }
+        XCTAssertFalse(saved[1].isFavorite)
+        // An import or a second device can already have both variants pinned.
+        saved[1].isFavorite = true
+        try context.save()
+        let pinned = BookmarkService.quickLinkRequest(pinnedOnly: true)
+        XCTAssertEqual(BookmarkService.quickLinks(from: try context.fetch(pinned)).count, 5)
+        try BookmarkService.setQuickLink(XCTUnwrap(BookmarkListEntry(saved[0])), enabled: false, context: context)
+        XCTAssertEqual(Set(try context.fetch(pinned).map(\.urlString)), Set(addresses.dropFirst(2)))
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), saved.count)
+    }
+
+    func testQuickLinkDragMovesHiddenCopiesWithTheVisibleLink() throws {
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        let items = try ["a", "a", "b", "c"].map { host in
+            try BookmarkService.create(title: host, address: "https://\(host).example", folderID: nil,
+                                       favorite: true, context: context)
+        }
+        let desired = [items[2], items[3], items[0]]
+        try BookmarkService.reorderQuickLinks(desired.map(\.id), context: context)
+        let pinned = try context.fetch(BookmarkService.quickLinkRequest(pinnedOnly: true))
+        XCTAssertEqual(BookmarkService.quickLinks(from: pinned).map(\.id), desired.map(\.id))
+        XCTAssertEqual(pinned.count, 4)
+        XCTAssertTrue(items.allSatisfy { $0.sortOrder == 0 })
+    }
+
+    func testLastQuickLinkRemovalHandlesDuplicateAddressesAndStaleActions() throws {
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        let first = try BookmarkService.create(title: "A", address: "example.org", folderID: nil, favorite: true, context: context)
+        let copy = try BookmarkService.create(title: "Copy", address: "example.org", folderID: nil, favorite: true, context: context)
+        let pinned = BookmarkService.quickLinkRequest(pinnedOnly: true)
+        XCTAssertEqual(BookmarkService.quickLinks(from: try context.fetch(pinned), limit: .max).count, 1)
+        let entry = try XCTUnwrap(BookmarkListEntry(first))
+        try BookmarkService.setQuickLink(entry, enabled: false, context: context)
+        XCTAssertTrue(try context.fetch(pinned).isEmpty)
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), 2)
+        try BookmarkService.setQuickLink(entry, enabled: true, context: context)
+        try BookmarkService.setQuickLink(XCTUnwrap(BookmarkListEntry(copy)), enabled: true, context: context)
+        XCTAssertEqual(try context.fetch(pinned).map(\.id), [first.id])
+        try BookmarkService.update(first, title: nil, urlString: "https://example.net", context: context)
+        XCTAssertThrowsError(try BookmarkService.setQuickLink(entry, enabled: false, context: context))
+        XCTAssertTrue(first.isFavorite)
+        BookmarkService.delete(first, context: context)
+        XCTAssertThrowsError(try BookmarkService.setQuickLink(entry, enabled: true, context: context))
+        XCTAssertFalse(copy.isFavorite)
+    }
+
     func testQuickLinksPreferHeartsAcrossFoldersAndFallBackWithoutDuplicates() throws {
         let library = try LibraryStore(inMemory: true)
         let pages = (0..<10).map { BookmarkRecord(title: "Page \($0)", urlString: "https://example.org/\($0)") }
@@ -486,6 +742,29 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(filtered.entries.map(\.id), records.suffix(1).map(\.id))
         XCTAssertFalse(filtered.hasMore)
         XCTAssertTrue(LibraryListPagination.prefetchIDs(filtered.entries, hasMore: filtered.hasMore, id: \.id).isEmpty)
+    }
+
+    func testHistoryRowDeletionOnlyRemovesTheSelectedVisitsOrPlatform() throws {
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        let page = SearchHistoryRecord(keyword: "Same", visitedURLString: "https://example.org/news")
+        let older = SearchHistoryRecord(keyword: "Earlier", visitedURLString: "https://example.org/news?utm_source=feed#story")
+        let otherPage = SearchHistoryRecord(keyword: "Same", visitedURLString: "https://example.org/news?page=2")
+        let term = SearchHistoryRecord(keyword: "Same", platformID: UUID())
+        let otherTerm = SearchHistoryRecord(keyword: "Same", platformID: UUID())
+        for row in [page, older, otherPage, term, otherTerm] { context.insert(row) }
+        try context.save()
+        func rows() throws -> [SearchHistoryRecord] { try context.fetch(SearchHistoryRecord.request()) }
+        let before = SearchHistoryService.displayPage(in: [page, older], limit: 10, referenceDate: Date()) { _ in true }
+        let displayed = try XCTUnwrap(before.entries.first)
+        let id = page.id
+        try SearchHistoryService.deleteDisplayedEntry(displayed.identity, in: rows(), context: context)
+        XCTAssertEqual(displayed.id, id, "The previous list must stay readable during the delete animation")
+        XCTAssertEqual(displayed.keyword, "Same")
+        XCTAssertEqual(Set(try rows().map(\.id)), [otherPage.id, term.id, otherTerm.id])
+        try SearchHistoryService.deleteDisplayedEntry(SearchHistoryService.identity(of: term), in: rows(), context: context)
+        XCTAssertEqual(Set(try rows().map(\.id)), [otherPage.id, otherTerm.id])
+        XCTAssertFalse(context.hasChanges)
     }
 
     func testHistoryPagesFindOlderMatchesAndHideSupersededTitles() {

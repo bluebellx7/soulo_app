@@ -47,17 +47,25 @@ struct SiteOptimizationRule: Codable, Identifiable, Sendable {
     }
 
     @MainActor var scriptRecord: UserScriptRecord {
+        makeScriptRecord(enabled: SiteOptimizationSettings.shared.isEnabled(self), includeSource: true)
+    }
+
+    @MainActor fileprivate func makeScriptRecord(enabled: Bool, includeSource: Bool) -> UserScriptRecord {
         let matches = hosts.map { "*://\($0)/*" }
-        let header = "// ==UserScript==\n// @name \(LanguageManager.shared.localizedString(nameKey))\n// @namespace com.dkluge.soulo.site.\(id)\n// @version \(version)\n"
-            + "// @description \(LanguageManager.shared.localizedString(descriptionKey))\n"
-            + matches.map { "// @match \($0)\n" }.joined()
-            + "// @run-at document-start\n// @grant none\n// ==/UserScript==\n\n"
-        return UserScriptRecord(id: recordID, name: LanguageManager.shared.localizedString(nameKey),
-            source: header + (SiteOptimizationRules.sources[resourceFile] ?? ""), matchPatterns: matches,
-            namespace: "com.dkluge.soulo.site." + id, version: version,
-            scriptDescription: LanguageManager.shared.localizedString(descriptionKey), isBuiltIn: true,
-            injectionTime: .documentStart, isEnabled: SiteOptimizationSettings.shared.isEnabled(self),
-            installedAt: Date(timeIntervalSince1970: 0))
+        let name = LanguageManager.shared.localizedString(nameKey)
+        let description = LanguageManager.shared.localizedString(descriptionKey)
+        let namespace = "com.dkluge.soulo.site." + id
+        var source = ""
+        if includeSource {
+            let header = "// ==UserScript==\n// @name \(name)\n// @namespace \(namespace)\n// @version \(version)\n"
+                + "// @description \(description)\n"
+                + matches.map { "// @match \($0)\n" }.joined()
+                + "// @run-at document-start\n// @grant none\n// ==/UserScript==\n\n"
+            source = header + (SiteOptimizationRules.sources[resourceFile] ?? "")
+        }
+        return UserScriptRecord(id: recordID, name: name, source: source, matchPatterns: matches,
+            namespace: namespace, version: version, scriptDescription: description, isBuiltIn: true,
+            injectionTime: .documentStart, isEnabled: enabled, installedAt: Date(timeIntervalSince1970: 0))
     }
 
     @MainActor private func configuration(enabled: Bool, navigationEnabled: Bool) -> String {
@@ -179,12 +187,13 @@ final class SiteOptimizationSettings: ObservableObject {
         defaults.set(enabled, forKey: rule.preferenceKey); reload()
         if needsRefresh { NotificationCenter.default.post(name: .browserExtensionsChanged, object: nil) }
     }
-    func script(for rule: SiteOptimizationRule) -> UserScriptRecord {
-        var script = rule.scriptRecord
-        script.isEnabled = isEnabled(rule)
-        if let edit = edits[rule.id] {
+    func script(for rule: SiteOptimizationRule, includeSource: Bool = true) -> UserScriptRecord {
+        let edit = edits[rule.id]
+        // Rendering installed rows must not load bundled JavaScript or build editor headers.
+        var script = rule.makeScriptRecord(enabled: isEnabled(rule), includeSource: includeSource && edit == nil)
+        if let edit {
             script.name = edit.name
-            script.source = edit.source
+            if includeSource { script.source = edit.source }
             script.matchPatterns = edit.patterns
             script.excludePatterns = edit.excludes
             script.injectionTime = edit.injectionTime

@@ -53,6 +53,47 @@ private actor SuggestionRequests {
         XCTAssertNil(SearchAutocompleteView.highlightedParts("A suggestion", query: "missing"))
     }
 
+    func testDockedKeyboardKeepsSearchAtTheSameEdgeThroughoutPresentation() {
+        let keyboard = CGRect(x: 0, y: 390, width: 402, height: 330)
+        for height: CGFloat in [680, 551, 390, 380] {
+            let size = CGSize(width: 402, height: height)
+            let area = HomeQuickSearchLayout.visibleArea(in: size, avoiding: keyboard)
+            XCTAssertEqual(area.maxY, min(height, keyboard.minY))
+            XCTAssertEqual(area.minY, 0)
+            XCTAssertEqual(HomeQuickSearchLayout.visibleArea(in: size, avoiding: .zero).size, size)
+        }
+    }
+
+    func testHomeQuickSearchAvoidsFloatingKeyboardOnlyOverTheSearchColumn() {
+        let screen = CGSize(width: 1200, height: 780)
+        func area(_ x: CGFloat, _ y: CGFloat) -> CGRect {
+            HomeQuickSearchLayout.visibleArea(in: screen, avoiding: CGRect(x: x, y: y, width: 280, height: 240))
+        }
+        XCTAssertEqual(area(0, 330), CGRect(origin: .zero, size: screen))
+        XCTAssertLessThan(area(440, 370).maxY, 370)
+        XCTAssertGreaterThan(area(440, 50).minY, 290)
+    }
+
+    func testQuickSearchReservesPlatformRowsAndReusesSuggestionSpace() {
+        func layout(_ width: CGFloat, _ height: CGFloat, collapsed: Bool, matches: Int = 2) -> HomeQuickSearchLayout {
+            HomeQuickSearchLayout(width: width, height: height, rowHeight: 66, rowLimit: 3, itemCount: matches,
+                                  allowsColumns: true, collapsed: collapsed)
+        }
+        for (width, height) in [(340.0, 340.0), (600, 240), (600, 410)] {
+            let open = layout(width, height, collapsed: false)
+            let compact = layout(width, height, collapsed: true)
+            XCTAssertEqual(open.matchCount, 2)
+            XCTAssertEqual(open.sideBySide, width == 600)
+            XCTAssertGreaterThanOrEqual(open.gridHeight, 140)
+            XCTAssertLessThanOrEqual(open.gridHeight + open.footerHeight + 53, height)
+            XCTAssertGreaterThan(compact.gridHeight, open.gridHeight)
+            XCTAssertEqual(compact.gridHeight + compact.footerHeight, open.gridHeight + open.footerHeight)
+        }
+        XCTAssertEqual(layout(320, 180, collapsed: false).matchCount, 1)
+        XCTAssertEqual(layout(320, 135, collapsed: false).matchCount, 0)
+        XCTAssertFalse(layout(340, 340, collapsed: true, matches: 0).isCollapsed)
+    }
+
     func testHomeAutocompleteBlendsMatchingHistoryAndSuggestions() {
         let history = ["Swift package", "Cooking", "Try SwiftUI", "SWIFT PACKAGE"]
         let remote = ["swift package", "swift concurrency", "swift language"]

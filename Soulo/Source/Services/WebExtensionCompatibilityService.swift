@@ -234,12 +234,16 @@ enum WebExtensionPackagePreparer {
             needsUTF8EventPage = true
         }
         try WebExtensionScriptCatAdapter.prepare(in: resourceDirectory, manifest: &manifest)
+        try prepareLinerStartup(in: resourceDirectory, manifest: manifest)
         try prepareCatCatch(in: resourceDirectory, manifest: manifest)
         if #available(iOS 27, *) {
             try prepareNextAITranslatorPorts(in: resourceDirectory, manifest: manifest)
             try prepareImmersiveTranslateMenus(in: resourceDirectory, manifest: manifest)
             try prepareUBOLiteFrameStyles(in: resourceDirectory, manifest: manifest)
         }
+        try prepareCookieEditor(in: resourceDirectory, manifest: manifest)
+        try prepareMobileStoreScripts(in: resourceDirectory, manifest: &manifest)
+        try prepareLiveCaptions(in: resourceDirectory, manifest: manifest)
         try prepareKeepaCookieChanges(in: resourceDirectory, manifest: manifest)
         try prepareGrammarly(in: resourceDirectory, manifest: manifest)
         try prepareBitwardenPopup(in: resourceDirectory, manifest: manifest)
@@ -687,6 +691,10 @@ enum WebExtensionPackagePreparer {
         try updated.write(to: worker, options: .atomic)
     }
 
+    // Edge and Chrome publish distinct builds with the same menu code.
+    private static let immersiveTranslateEdgeHashes = [
+        "1.36.5": "ae94191e6f30414395083a3ec91432b03b816ed16a90c2d7b3471d22fb87227e"
+    ]
     private static let immersiveTranslateWorkers: [String: (digest: String, menu: String, replacement: String)] = [
         "1.35.2": ("652a90851f272f89b696ba7c042a8ff9bfac858167c11e9273e60f5423ca7755",
                    #"zb=T$()?["action"]:["browser_action","page_action"]"#, #"zb=["action"]"#),
@@ -698,27 +706,36 @@ enum WebExtensionPackagePreparer {
         guard let permissions = manifest["permissions"] as? [String] else { return nil }
         let scripts: [String]
         let expectedHash: String
+        var alternateHash: String?
         var loader: String?
         switch manifest["version"] as? String {
+        case "1.0.8" where manifest["name"] as? String == "__MSG_extension_lite_name__":
+            // Stay exchanges script lists through window CustomEvents.
+            scripts = ["service/service-worker.js"]
+            expectedHash = "e5e56a6968592a1f8b38d243674503ff3e2bc95c9d7126f6a753bde10b0b9264"
         case let version? where manifest["name"] as? String == "__MSG_brandName__" && immersiveTranslateWorkers[version] != nil:
             guard #available(iOS 27, *), manifest["manifest_version"] as? Int == 3,
                   let worker = immersiveTranslateWorkers[version] else { return nil }
             scripts = ["background.js"]
             expectedHash = worker.digest
-        case "7.18.69" where manifest["name"] as? String == "__MSG_appName__" && manifest["short_name"] as? String == "Liner":
+            alternateHash = immersiveTranslateEdgeHashes[version]
+        case let version? where ["7.18.69", "7.18.71"].contains(version)
+            && manifest["name"] as? String == "__MSG_appName__" && manifest["short_name"] as? String == "Liner":
             // This loader only imports scripts. Its first, optional import is
             // absent in the store package. Leave custom distributions alone.
             guard !FileManager.default.fileExists(atPath: root.appendingPathComponent("backgrounds/secrets.js").path) else { return nil }
             loader = "backgrounds.js"
+            // The handler can finish its first storage read before WebKit
+            // loads the next script. Define the UUID helper before that read.
             scripts = ["constant", "migration", "utils", "adRelayBudget", "nanoAvailabilityProbe",
                        "endpoints", "quickAnswer", "youtubeSummary", "chatApis", "amplitude",
-                       "messageHandlerSync", "handler", "helper", "delivery.bundle"].map { "backgrounds/" + $0 + ".js" }
+                       "messageHandlerSync", "helper", "handler", "delivery.bundle"].map { "backgrounds/" + $0 + ".js" }
             expectedHash = "b14736e16a61e5b7301d5c465b60fe617c0b472b8c32d123ef72e2c998f0402c"
         case "2.7.4" where manifest["name"] as? String == "__MSG_catCatch__":
             // The publisher supports an event page: init.js defines G, so the
             // worker-only importScripts branch is skipped. Load the same dependencies in order.
             scripts = ["js/polyfill.js", "js/function.js", "js/templates.js", "js/init.js", "js/background.js"]
-            expectedHash = "20b0810a110e2781d7385651debdf97b2a4da94fd368e59bfcca44b1980ccc7f"
+            expectedHash = catCatchWorkerHash
         case "6.56.0" where permissions.contains("declarativeNetRequestWithHostAccess"):
             // AdBlock loads these classic dependencies before its bundled
             // background. The guarded importScripts block skips them in an
@@ -758,8 +775,31 @@ enum WebExtensionPackagePreparer {
         }
         guard let entry = loader ?? scripts.last, worker.path == root.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent(entry).path,
               let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
-              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == expectedHash else { return nil }
+              !bytes.isEmpty else { return nil }
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        guard digest == expectedHash || digest == alternateHash else { return nil }
         return scripts
+    }
+
+    private static func prepareLinerStartup(in root: URL, manifest: [String: Any]) throws {
+        // Recheck the original loader even for previously prepared event pages.
+        guard manifest["short_name"] as? String == "Liner",
+              let worker = try? resourceURL("backgrounds.js", in: root),
+              let scripts = verifiedEventPageScripts(in: root, worker: worker, manifest: manifest),
+              scripts.last == "backgrounds/delivery.bundle.js",
+              let background = manifest["background"] as? [String: Any],
+              background["page"] as? String == utf8BackgroundFilename || background["scripts"] as? [String] == scripts,
+              let file = try? resourceURL("backgrounds/handler.js", in: root),
+              let bytes = try? Data(contentsOf: file, options: .mappedIfSafe),
+              let start = bytes.range(of: Data("function connectNativePort(){".utf8)),
+              let call = bytes.range(of: Data("connectNativePort();".utf8), in: start.upperBound..<bytes.endIndex)
+        else { return }
+        // Only this exact block starts a listener for the Mac companion on
+        // launch. Preserve explicit requests and all other native messaging.
+        let block = bytes[start.lowerBound..<call.upperBound]
+        guard SHA256.hash(data: block).map({ String(format: "%02x", $0) }).joined()
+            == "e258eb03367edaf0866ca98cec6bab7289519376318670029495d81ade1c4895" else { return }
+        try writePatchedScript(bytes, replacing: call, with: "", to: file)
     }
 
     private static func prepareAdBlockBackground(in worker: URL) throws {
@@ -848,7 +888,9 @@ enum WebExtensionPackagePreparer {
               scripts.last == "background.js",
               let url = try? resourceURL("background.js", in: root),
               let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
-              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == worker.digest,
+              !bytes.isEmpty else { return }
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        guard digest == worker.digest || digest == immersiveTranslateEdgeHashes[version],
               let range = bytes.range(of: Data(worker.menu.utf8)) else { return }
         // The implicit background page relies on the file's UTF-8 BOM.
         try writePatchedScript(bytes, replacing: range, with: worker.replacement, to: url)
@@ -875,37 +917,520 @@ enum WebExtensionPackagePreparer {
         }
     }
 
+    private static let catCatchWorkerHash = "20b0810a110e2781d7385651debdf97b2a4da94fd368e59bfcca44b1980ccc7f"
+
     private static func prepareCatCatch(in root: URL, manifest: [String: Any]) throws {
         guard manifest["name"] as? String == "__MSG_catCatch__", manifest["version"] as? String == "2.7.4" else { return }
+        // This empty Chromium worker keepalive starts a frame lookup for every
+        // tab transition in our event page. No media handling depends on it.
+        if let background = manifest["background"] as? [String: Any], background["service_worker"] == nil,
+           let file = try? resourceURL("js/background.js", in: root),
+           let bytes = try? Data(contentsOf: file),
+           SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == catCatchWorkerHash,
+           let emptyListener = bytes.range(of: Data("chrome.webNavigation.onHistoryStateUpdated.addListener(function () { return; });".utf8)) {
+            try writePatchedScript(bytes, replacing: emptyListener, with: "", to: file)
+        }
         // No favicon is normal. Keep the publisher's placeholder and late
         // update, but don't request a packaged image literally named "undefined".
         if let popup = try? resourceURL("js/popup.js", in: root),
            let bytes = try? Data(contentsOf: popup),
-           SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == "3ca61bce64c6d566485e41868bbc7ab4b90b2797241fbd47c5c809fee8272e47",
+           ["3ca61bce64c6d566485e41868bbc7ab4b90b2797241fbd47c5c809fee8272e47",
+            "269814f32591f4a3f010f35390e6cf440b30eaf37fd8c854c5c3cf91e29aba33"].contains(
+                SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()),
            let source = String(data: bytes, encoding: .utf8) {
+            // Both the publisher file and the previous favicon-only patch use
+            // -1 when tabs.query returns no active tab. It has no frame tree.
+            let frames = "chrome.webNavigation.getAllFrames({ tabId: G.tabId },"
             let updated = source.replacingOccurrences(of: #"src="${data.favIconUrl}""#,
                 with: #"${data.favIconUrl ? `src="${data.favIconUrl}"` : ""}"#)
-            try Data(updated.utf8).write(to: popup, options: .atomic)
+                .replacingOccurrences(of: frames, with: "if (Number.isInteger(G.tabId) && G.tabId > 0) " + frames)
+            if updated != source { try Data(updated.utf8).write(to: popup, options: .atomic) }
         }
         guard let file = try? resourceURL("js/content-script.js", in: root),
               let data = try? Data(contentsOf: file),
-              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == "0977c5564b5a40eedc617b891a59253f7b24e4a0c0773e4028537ef5c0d03ff3",
-              let source = String(data: data, encoding: .utf8),
-              let retry = source.range(of: "Port.onDisconnect.addListener(connect);") else { return }
-        // On enable, a page can connect before the background has registered
-        // its listener. An immediate reconnect then spins in every live frame.
-        let updated = source.replacingCharacters(in: retry, with: "Port.onDisconnect.addListener(() => setTimeout(connect, 250));")
-        try Data(updated.utf8).write(to: file, options: .atomic)
+              // Store original and the previous fixed-delay adaptation.
+              ["0977c5564b5a40eedc617b891a59253f7b24e4a0c0773e4028537ef5c0d03ff3",
+               "3703132231572a6e8d2b1d15c80583a907cffd7b233c5fbe40f8e2ae4d79cb54"].contains(
+                SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()),
+              let start = data.range(of: Data("var Port;".utf8)),
+              let end = data.range(of: Data("    connect();".utf8), in: start.upperBound..<data.endIndex) else { return }
+        try writePatchedScript(data, replacing: start.lowerBound..<end.upperBound, with: catCatchHeartbeat, to: file)
+    }
+
+    // Each frame owns at most one port or retry. Stop on pagehide (including
+    // the back/forward cache) and resume only when that document returns.
+    static let catCatchHeartbeat = #"""
+    (()=>{
+      let port, timer, suspended=false, delay=250;
+      function retry(){
+        if(suspended || timer!==undefined)return;
+        timer=setTimeout(()=>{timer=undefined;connect();},delay);
+        delay=Math.min(30000, delay*2);
+      }
+      function connect(){
+        if(suspended || port || timer!==undefined)return;
+        try{
+          const current=port=chrome.runtime.connect(chrome.runtime.id,{name:"HeartBeat"});
+          current.onDisconnect.addListener(()=>{
+            void chrome.runtime.lastError;
+            if(port!==current)return;
+            port=undefined;
+            retry();
+          });
+          current.onMessage.addListener(()=>{if(port===current)delay=250;});
+          current.postMessage("HeartBeat");
+        }catch(_){
+          closePort();
+          retry();
+        }
+      }
+      function closePort(){
+        const old=port;
+        port=undefined;
+        try{old?.disconnect();}catch(_){}
+      }
+      addEventListener("pagehide",event=>{
+        if(!event.isTrusted)return;
+        suspended=true;
+        clearTimeout(timer);
+        timer=undefined;
+        closePort();
+      },true);
+      addEventListener("pageshow",event=>{
+        if(!event.isTrusted || !suspended)return;
+        suspended=false;
+        delay=250;
+        connect();
+      },true);
+      connect();
+    })();
+    """#
+
+    // Chrome and Edge ship identical modules in 1.13.0, but Chrome requests
+    // host access at runtime. Leave the manifest and existing grants intact.
+    private static func prepareCookieEditor(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["name"] as? String == "Cookie-Editor", manifest["version"] as? String == "1.13.0",
+              (manifest["action"] as? [String: Any])?["default_popup"] as? String == "interface/popup/cookie-list.html"
+        else { return }
+
+        func patch(_ path: String, _ hash: String, _ edit: (inout String) -> Void) throws {
+            guard let url = try? resourceURL(path, in: root), let data = try? Data(contentsOf: url),
+                  SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == hash,
+                  var source = String(data: data, encoding: .utf8) else { return }
+            edit(&source)
+            try Data(source.utf8).write(to: url, options: .atomic)
+        }
+        try patch("cookie-editor.js", "c479bbce44477b1f4e9ff881079cbf4e51660632cec989e9a21051c0e79671ac") {
+            $0 = $0.replacingOccurrences(of: ".cookies.onChanged.addListener", with: ".cookies?.onChanged?.addListener")
+        }
+        try patch("interface/lib/permissionHandler.js", "a317f537997ab3988477bd13a211ce9da91cca4f698b6511ca33acd4d8e58588") {
+            // A single-host grant suffices. Do not request every sibling too.
+            $0 = $0.replacingOccurrences(of: "        `${protocol}//*.${rootDomain}/*`,", with: "")
+        }
+        try patch("interface/popup/cookieHandlerPopup.js", "90b642b00144eb33d838e99f4c94a1fe42eaacfdce44cee0152ff27a73cb3d05") { source in
+            guard let start = source.range(of: "  init = (tabInfo) => {"),
+                  let events = source.range(of: "  onTabsChanged = "),
+                  let update = source.range(of: "  updateCurrentTab = (tabInfo) => {") else { return }
+            let listeners = String(source[events.lowerBound..<update.lowerBound])
+            source.replaceSubrange(start.lowerBound..., with: #"""
+              init = (tabs) => {
+                const api = this.browserDetector.getApi();
+                api.tabs.onUpdated.addListener(this.onTabsChanged);
+                api.tabs.onActivated.addListener(this.onTabActivated);
+                api.cookies?.onChanged?.addListener(() => this.emit('refresh'));
+                this.updateCurrentTab(tabs);
+              };
+
+            \#(listeners)\#(cookieEditorTabSelection)
+            }
+            """#)
+        }
+        try patch("interface/lib/genericCookieHandler.js", "e992ecf3daed6e2d8e0b3727b4118bed34db36ecb5d807a0c35f176a934a774e") {
+            // Empty domains can report success without storing a cookie, and
+            // WebKit's default path can include the document filename.
+            $0 = $0.replacingOccurrences(of: "domain: cookie.domain || ''", with: "domain: cookie.domain || undefined")
+                .replacingOccurrences(of: "path: cookie.path || null", with: #"path: cookie.path || new URL(url).pathname.replace(/\/[^/]*$/, '') || '/'"#)
+        }
+        try patch("interface/lib/headerstringFormat.js", "e897ab78e5c11c9b40e31620075c95a4baf302e87ce4c0af84de0c0a1884ae1d") {
+            // Values may contain '='. Don't mistake a tab-delimited Netscape
+            // record with a padded value for an HTTP Cookie header.
+            $0 = $0.replacingOccurrences(of: "const cookieParts = rawCookie.split('=');",
+                with: #"const cookieParts = rawCookie.match(/^([^=;\s]+)=([^\t\r\n]*)$/)?.slice(1) || [];"#)
+        }
+        try patch("interface/lib/netscapeFormat.js", "d5e540071c9b57052bc8e137b4448618d70686109926e8dfedc32e10688ca8a1") {
+            $0 = $0.replacingOccurrences(of: "expiration: elements[4],", with: "expirationDate: Number(elements[4]) || null,")
+        }
+        try patch("interface/popup/cookie-list.js", "4c3acedaf110a46ffe8532e1aaa817ac5a2c697557b2b129221684fe21cb1183") {
+            $0 = $0.replacingOccurrences(of: "cookieHandler.on('cookiesChanged', onCookiesChanged);",
+                with: "cookieHandler.on('cookiesChanged', onCookiesChanged);\n" + cookieEditorLegacyRefresh + cookieEditorRefresh)
+                .replacingOccurrences(of: "Cookie.hashCode(", with: "cookieKey(")
+                .replacingOccurrences(of: "removeCookie(listElement.dataset.name);", with: "removeListedCookie(loadedCookies[listElement.id]?.cookie);")
+                .replacingOccurrences(of: "removeCookie(loadedCookies[cookieId].cookie.name);", with: "removeListedCookie(loadedCookies[cookieId].cookie);")
+                .replacingOccurrences(of: "let cookie = cookieContainer ? cookieContainer.cookie : null;",
+                    with: "let cookie = cookieContainer ? {...cookieContainer.cookie} : null;")
+                .replacingOccurrences(of: "cookie.sameSite = sameSite;", with: #"""
+                  // WebKit also reports no_restriction for a cookie with no SameSite
+                  // attribute. A value-only edit should not turn on Secure.
+                  cookie.sameSite = sameSite === 'no_restriction' && cookie.sameSite === sameSite &&
+                    !cookie.secure && !secure ? undefined : sameSite;
+                """#)
+            if let start = $0.range(of: "      if (oldName !== name || oldHostOnly !== hostOnly) {"),
+               let end = $0.range(of: "\n    }", range: start.upperBound..<$0.endIndex) {
+                $0.replaceSubrange(start.lowerBound..<end.lowerBound, with: #"""
+                      const original = cookieContainer?.cookie;
+                      const tab = cookieHandler.currentTab;
+                      if (!tab?.cookieStoreId) return;
+                      cookieHandler.saveCookie(cookie, tab.url, (error, saved) => {
+                        if (error) return sendNotification(error);
+                        if (!saved || tab !== cookieHandler.currentTab) return;
+                        if (original && (oldName !== name || oldHostOnly !== hostOnly) &&
+                            cookieKey(original) !== cookieKey(saved)) {
+                          removeListedCookie(original, saved);
+                        } else {
+                          cookieContainer?.showSuccessAnimation();
+                        }
+                        cookieHandler.emit('refresh');
+                      });
+                """#)
+            }
+            if let start = $0.range(of: "  function removeCookie(name, url, callback) {"),
+               let end = $0.range(of: "\n  }", range: start.upperBound..<$0.endIndex) {
+                $0.replaceSubrange(start.lowerBound..<end.upperBound, with: cookieEditorRemoval)
+            }
+        }
+    }
+
+    // The publisher keys rows by name + domain only. Removing by the current
+    // document URL can delete the more specific cookie instead of the one
+    // selected. Resolve against the selected path and check the native match.
+    private static let cookieEditorRemoval = #"""
+    function cookieKey(cookie) {
+      return JSON.stringify([cookie.name, cookie.domain, cookie.path]);
+    }
+
+    async function removeListedCookie(cookie, replacement) {
+      const tab = cookieHandler.currentTab;
+      if (!cookie || !tab?.cookieStoreId) return;
+      try {
+        const api = browserDetector.getApi().cookies;
+        const details = item => {
+          const url = new URL(tab.url);
+          url.pathname = item.path;
+          return {name:item.name, url:url.href, storeId:tab.cookieStoreId};
+        };
+        const matches = async item => {
+          const match = await api.get(details(item));
+          return match && cookieKey(match) === cookieKey(item) && match.value === item.value;
+        };
+        // A failed rename must not destroy the original.
+        if ((replacement && !await matches(replacement)) || !await matches(cookie) || cookieHandler.currentTab !== tab) {
+          cookieHandler.emit('refresh');
+          return;
+        }
+        await api.remove(details(cookie));
+        cookieHandler.emit('refresh');
+      } catch (error) { sendNotification(error.message); }
+    }
+    """#
+
+    // WebKit omits cookieStoreId on Tab. Omitting storeId on a cookie API
+    // call selects the persistent store even when the active tab is private.
+    static let cookieEditorTabSelection = #"""
+      updateCurrentTab = async ([tab] = []) => {
+        const request = this.pendingTab = {};
+        let store;
+        if (typeof tab?.incognito === 'boolean' && /^https?:\/\//i.test(tab.url)) {
+          try {
+            const stores = await this.browserDetector.getApi().cookies.getAllCookieStores();
+            store = stores.find(s => s.incognito === tab.incognito && s.tabIds.includes(tab.id));
+          } catch (_) {}
+        }
+        if (request !== this.pendingTab) return;
+        const previous = this.currentTab;
+        this.currentTabId = tab?.id;
+        const next = store?.id ? {...tab, cookieStoreId:store.id} : {url:''};
+        if (previous && previous.id === next.id && previous.url === next.url &&
+            previous.cookieStoreId === next.cookieStoreId) return;
+        this.currentTab = next;
+        if (!this.isReady) {
+          this.isReady = true;
+          this.emit('ready');
+        } else {
+          this.emit('cookiesChanged');
+        }
+      };
+    """#
+
+    // iOS 18 exposes the event but delivers no changes. The user agent on
+    // iOS 27 also reports OS 18, so decide using the native OS version.
+    private static var cookieEditorLegacyRefresh: String {
+        if #available(iOS 26, *) { return "" }
+        return #"""
+        {
+          let timer;
+          const stop = () => { clearInterval(timer); timer = null; };
+          const resume = () => {
+            stop();
+            if (!document.hidden) timer = setInterval(() => cookieHandler.emit('refresh'), 1500);
+          };
+          document.addEventListener('visibilitychange', resume);
+          window.addEventListener('pagehide', stop);
+          window.addEventListener('pageshow', resume);
+          resume();
+        }
+
+        """#
+    }
+
+    // WebKit sends a notification without a changeInfo object. Coalesce
+    // bursts, diff only the selected store and URL, and keep unrelated drafts.
+    private static let cookieEditorRefresh = #"""
+    let refreshTimer;
+    cookieHandler.on('refresh', () => {
+      if (refreshTimer) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        const tab = cookieHandler.currentTab;
+        const visible = () => tab === cookieHandler.currentTab && !document.hidden && !disableButtons &&
+          document.querySelector('#button-bar-default.active');
+        if (!tab?.cookieStoreId || !visible()) return;
+        cookieHandler.getAllCookies(cookies => {
+          if (!visible()) return;
+          const seen = new Set();
+          for (const cookie of cookies) {
+            const id = cookieKey(cookie);
+            seen.add(id);
+            const old = loadedCookies[id]?.cookie;
+            if (!old || Object.keys(cookie).some(key => key !== 'storeId' && cookie[key] !== old[key]))
+              onCookiesChanged({cookie, removed:false});
+          }
+          for (const id of Object.keys(loadedCookies)) {
+            if (seen.has(id)) continue;
+            loadedCookies[id].html.remove();
+            delete loadedCookies[id];
+          }
+          if (!seen.size && cookiesListHtml) showNoCookies();
+          const search = document.getElementById('searchField');
+          if (search?.value && cookiesListHtml) filterCookies(search, search.value);
+        });
+      }, 100);
+    });
+    """#
+
+    // Use NextPage's own rules, XPath matching, scroll threshold, decoding and
+    // presentation. Resolve links before append() moves nodes to the live page.
+    private static let nextPageLoader = #"""
+    async function loadNextPages() {
+      const initial = location.href;
+      function pageURL(value, base) {
+        if (!value || !value.trim()) return null;
+        const url = new URL(value, base);
+        if (url.origin !== location.origin || url.username || url.password || !/^https?:$/.test(url.protocol)) return null;
+        url.hash = '';
+        return url.href;
+      }
+      function nextLink(doc, xpath, base) {
+        const link = getElementByXPath(doc, xpath);
+        if (!link) return null;
+        const value = link.getAttribute('href') || link.getAttribute('action') || link.value;
+        try { return pageURL(value, base); } catch { return null; }
+      }
+      const seen = new Set([pageURL(initial)]);
+      const decode = makeResponseDecodingFunction(getCurrentWebpageEncoding());
+      const rules = await getRulesForUrl(initial);
+      for (const {pageElement: items, nextLink: link} of rules) {
+        let parent, next;
+        try {
+          parent = findCommonAncestor(document, items);
+          if (parent) next = nextLink(document, link, document.baseURI);
+        } catch { continue; }
+        if (!next || seen.has(next)) continue;
+        let page = 0;
+        while (next && !seen.has(next)) {
+          await nodeProximityEvent(parent, 400);
+          if (!parent.isConnected || location.href !== initial) return;
+          const response = await fetch(next, {mode:'same-origin'});
+          const finalURL = pageURL(response.url);
+          if (!response.ok || !finalURL || seen.has(finalURL)) return;
+          seen.add(next);
+          seen.add(finalURL);
+          const html = stripHtmlTag(await decode(response));
+          const doc = await sanitizeNextPage(new DOMParser().parseFromString(html, 'text/html'));
+          const base = new URL(doc.querySelector('base[href]')?.getAttribute('href') || '', finalURL);
+          const fragments = getAllElementsByXPath(doc, items);
+          if (!fragments.snapshotLength || !parent.isConnected || location.href !== initial) return;
+          next = nextLink(doc, link, base);
+          for (const node of doc.querySelectorAll('a[href], img[src]')) {
+            const key = node.localName === 'a' ? 'href' : 'src';
+            const value = node.getAttribute(key);
+            if (value && !value.startsWith('#')) {
+              try {
+                const url = new URL(value, base);
+                if (/^https?:$/.test(url.protocol)) node.setAttribute(key, url.href);
+              } catch {}
+            }
+          }
+          append(parent, fragments, ++page);
+          // Apply the publisher's pacing between requests, not before showing results.
+          if (next && !seen.has(next)) await new Promise(resolve => setTimeout(resolve, 500));
+        }
+        return;
+      }
+    }
+    const startNextPage = () => loadNextPages().catch(log.error);
+    if (document.readyState === 'complete') startNextPage();
+    else window.addEventListener('load', startNextPage, {once:true});
+    """#
+
+    // Baidu also puts channel fields in the path (e.g. /from=.../ssid=.../s).
+    // Only search endpoints on these exact hosts can use the mobile pager.
+    static let nextPageBaiduSearch = #"""
+    page => (page.hostname === 'm.baidu.com' || page.hostname === 'mc.baidu.com') &&
+      /^\/(?:[a-z0-9_-]+=[^/]*\/)*s\/?$/i.test(page.pathname)
+    """#
+
+    private static func prepareMobileStoreScripts(in root: URL, manifest: inout [String: Any]) throws {
+        guard let name = manifest["name"] as? String, let version = manifest["version"] as? String else { return }
+        func verified(_ path: String, _ digest: String) -> (URL, String)? {
+            guard let url = try? resourceURL(path, in: root),
+                  let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
+                  SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == digest,
+                  let source = String(data: bytes, encoding: .utf8) else { return nil }
+            return (url, source)
+        }
+        switch (name, version) {
+        case ("__MSG_extensionName__", "3.0.5") where manifest["short_name"] as? String == "nextpage":
+            // NextPage reuses the first document's URL for every relative link,
+            // including links back to the same page. Only adapt the known scripts.
+            if let (file, source) = verified("src/contentScript.js",
+                "bd13d86ba52f9fc5cd70878db7c3ecf6130aa99767a1a1fa4dbbb48215c7129b"),
+               let start = source.range(of: "window.addEventListener('load'"),
+               let end = source.range(of: "async function getRulesForUrl") {
+                var updated = source
+                updated.replaceSubrange(start.lowerBound..<end.lowerBound, with: nextPageLoader + "\n")
+                try Data(updated.utf8).write(to: file, options: .atomic)
+            }
+            // An empty src tries to load the options document as an image in WebKit.
+            if let (file, source) = verified("options-page/index.html",
+                "1311335a33b0fe1024fef5d4dc30b1680b99c7824e8c724f83b088daa2f0340d") {
+                let updated = source.replacingOccurrences(of: #"<img src="" alt="Enlarged view""#,
+                                                          with: #"<img alt="Enlarged view""#)
+                try Data(updated.utf8).write(to: file, options: .atomic)
+            }
+            if let (file, source) = verified("src/handlers/handleFindUrlRules.js",
+                "ab66bff8ebf08bd452e1dab6a1f7a861d98eea48ec0ef4442914a6c4cf7d3c96") {
+                // The publisher only checks custom rules after a successful server
+                // response. Respect the blacklist first and keep local matches local.
+                guard let serverRules = source.range(of: "let resultsArray = JSON.parse(text);"),
+                      let errorHandler = source.range(of: "  }).catch(error => {") else { return }
+                var handler = source
+                handler.replaceSubrange(serverRules.lowerBound..<errorHandler.lowerBound, with: "return JSON.parse(text);\n")
+                let updated = handler
+                    .replacingOccurrences(of: "let userToken = await getUserToken();", with: """
+                    const local = await matchLocal(request.url, rules => rules);
+                    if (local.length) return local;
+                    // Baidu's mobile pager is an empty anchor followed by a
+                    // separate label. Resolve it locally, without sending queries.
+                    const page = new URL(request.url);
+                    if ((\(nextPageBaiduSearch))(page)) {
+                      return [{
+                        pageElement: "//*[@id='results']/*[contains(concat(' ',normalize-space(@class),' '),' c-result ')]",
+                        nextLink: "//*[@id='page-controller']//a[@href and contains(@class,'new-nextpage')]"
+                      }];
+                    }
+                    let userToken = await getUserToken();
+                    """)
+                    .replacingOccurrences(of: "let rx = new RegExp(url);", with: """
+                    if (!url || !pageElement || !nextLink) continue;
+                    let rx;
+                    try { rx = new RegExp(url); } catch { continue; }
+                    """)
+                try Data(updated.utf8).write(to: file, options: .atomic)
+            } else if let (file, source) = verified("src/handlers/handleFindUrlRules.js",
+                "0845c0fc9c55c57a06ea6eded365c46a57ad95d5c666bb19abbf8495901b783c") {
+                // Upgrade only the previous Soulo adaptation, without resetting user rules.
+                let updated = source.replacingOccurrences(of: "page.hostname === 'm.baidu.com' && page.pathname === '/s'",
+                                                          with: "(\(nextPageBaiduSearch))(page)")
+                try Data(updated.utf8).write(to: file, options: .atomic)
+            }
+        case ("__MSG_extension_lite_name__", "1.0.8"):
+            // Stay's file parser and content script both declare t at document_start.
+            guard let (url, source) = verified("source/downloader/file/parse.file.js",
+                "cc33e64053525e0e1cce1e84d67cfa03a985527aaf9efea467d3c40d90848d4b") else { return }
+            try Data("(function(){\n\(source)\n}).call(globalThis);".utf8).write(to: url, options: .atomic)
+        case ("__MSG_manifest_name__", "10.6.17"):
+            // Ghostery can query a tab while its first document is still unavailable.
+            guard let (url, source) = verified("background/adblocker/ancestors.js",
+                "f3eeeb0a2b55366f71ec377b3205980a015053580cdc4e1d5464cdad5369bb9b") else { return }
+            let updated = source.replacingOccurrences(of: "this.sync(tab.id, frames.map(",
+                                                      with: "if (!Array.isArray(frames)) return; this.sync(tab.id, frames.map(")
+            try Data(updated.utf8).write(to: url, options: .atomic)
+        case ("Raindrop.io", "6.8.7"):
+            guard var commands = manifest["commands"] as? [String: Any],
+                  (commands["_execute_action"] as? [String: Any])?.isEmpty == true,
+                  verified("background.js", "77b2e27b65ee8d742eab78a89eac29acc637ae0c575db5226f0c3d3af82b7c55") != nil else { return }
+            commands.removeValue(forKey: "_execute_action")
+            manifest["commands"] = commands
+        case ("__MSG_extensionName__", "3.7.1"):
+            // I don't care about cookies refreshes whitelist rule 1 concurrently
+            // with installing the full ruleset. WebKit can reject the whole batch.
+            guard let (url, source) = verified("data/background.js",
+                "5815726aebd555124970839e34ad838c7e976bb3958d8eb6c6d48e9b46c38c6e") else { return }
+            if manifest["description"] == nil { manifest["description"] = "__MSG_extensionDescription__" }
+            let updated = source.replacingOccurrences(of: "chrome.declarativeNetRequest.updateDynamicRules(",
+                                                       with: "queueDynamicRules(")
+            let queue = """
+            let pendingRules = Promise.resolve();
+            function queueDynamicRules(rules) {
+              pendingRules = pendingRules.then(() => chrome.declarativeNetRequest.updateDynamicRules(rules))
+                .catch(error => console.error(error));
+            }
+
+            """
+            try Data((queue + updated).utf8).write(to: url, options: .atomic)
+        default: break
+        }
+    }
+
+    private static func prepareLiveCaptions(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["version"] as? String == "5.6.0.0", manifest["name"] as? String == "__MSG_appName__",
+              (manifest["side_panel"] as? [String: Any])?["default_path"] as? String == "static/sidepanel.html",
+              let worker = try? resourceURL("service-worker.js", in: root) else { return }
+        // The setup tab also checks pin state before registering its buttons.
+        if let setup = try? resourceURL("setup.js", in: root),
+           let bytes = try? Data(contentsOf: setup, options: .mappedIfSafe),
+           SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()
+               == "91a9c0a105ecb62932e61dad45dce6e198fcbf9dad7209e60dc97a57e86728e6",
+           let source = String(data: bytes, encoding: .utf8) {
+            let updated = source.replacingOccurrences(of: "chrome.action.getUserSettings()",
+                with: "(chrome.action.getUserSettings?.() ?? Promise.resolve({isOnToolbar:false}))")
+            try Data(updated.utf8).write(to: setup, options: .atomic)
+        }
+        guard let data = try? Data(contentsOf: worker),
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
+                == "cadd08c040dae96e9c2a1da5c7c52d62791a6d27081debc032cb978db4831513",
+              let source = String(data: data, encoding: .utf8) else { return }
+        // The optional desktop zoom listener precedes the installation, action
+        // and message listeners. Use the publisher's null path for pin state.
+        let updated = source.replacingOccurrences(of: "chrome.tabs.onZoomChange.addListener(",
+            with: "chrome.tabs.onZoomChange?.addListener(")
+            .replacingOccurrences(of: "chrome.action.getUserSettings().catch(",
+                with: "(chrome.action.getUserSettings?.() ?? Promise.resolve(null)).catch(")
+        try Data(updated.utf8).write(to: worker, options: .atomic)
     }
 
     private static func prepareKeepaCookieChanges(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["version"] as? String == "5.80",
+        let hashes = [
+            "5.80": "6c2e6d1b0792b41d5d6f058dc78bf4ff96800bd881511300aedfbfbe6e83f825",
+            "5.81": "2c844c16aa91ac68e878ec18a8bbb1eb2b97cb7ee80ea9f56b4b3aa92810457e"
+        ]
+        guard let version = manifest["version"] as? String, let expected = hashes[version],
               manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx" else { return }
-        let worker = root.appendingPathComponent("keepa.js")
-        guard let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
+        guard let worker = try? resourceURL("keepa.js", in: root),
+              let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
               var source = String(data: bytes, encoding: .utf8) else { return }
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        guard digest == "6c2e6d1b0792b41d5d6f058dc78bf4ff96800bd881511300aedfbfbe6e83f825",
+        guard digest == expected,
               let opener = source.range(of: "  chrome.cookies.onChanged.addListener(b => {\n"),
               let closer = source.range(of: "\n  });", range: opener.upperBound..<source.endIndex) else { return }
 
@@ -1376,10 +1901,26 @@ enum WebExtensionPackagePreparer {
         const permissions = namespace.permissions;
         const contains = permissions?.contains;
         if (typeof contains === 'function' && !contains.__souloPermissionQuery) {
+          // Chrome extensions build origin queries from location.host, including
+          // the port. WebKit host permissions cover all ports. Only translate
+          // concrete HTTP(S) queries; never change a grant, request or removal.
+          const queryOrigin = origin => {
+            if (typeof origin !== 'string') return origin;
+            const match = /^(https?:\/\/[a-zA-Z0-9.-]+):([0-9]{1,5})\/\*$/.exec(origin);
+            return match && Number(match[2]) <= 65535 ? match[1] + '/*' : origin;
+          };
           // Older WebKit throws on queries for unknown Chrome permissions.
           // An unsupported read-only query can report the permission absent.
           // Preserve native validation and all grants, requests and events.
           const wrapped = function(request, callback) {
+            if (Array.isArray(request?.origins)) {
+              const origins = request.origins.map(queryOrigin);
+              if (origins.some((value, index) => value !== request.origins[index])) {
+                const args = Array.from(arguments);
+                args[0] = {...request, origins};
+                return Reflect.apply(contains, permissions, args);
+              }
+            }
             try { return Reflect.apply(contains, permissions, arguments); }
             catch (error) {
               const name = request && Object.keys(request).length === 1 && Array.isArray(request.permissions)
@@ -1700,41 +2241,77 @@ enum WebExtensionPackagePreparer {
         try{Object.defineProperty(navigation,'onCreatedNavigationTarget',{value:event,configurable:true});}catch(_){}
       }
       if(navigation&&(!navigation.onHistoryStateUpdated||!navigation.onReferenceFragmentUpdated)&&tabs?.onUpdated&&navigation.getFrame){
-        const documents=new Map(),subscriptions=new Map();let observing=false;
+        const documents=new Map(),subscriptions=new Map(),pending=new Map();
+        let observing=false,initialQuery;
         const hasListeners=()=>[...subscriptions.values()].some(listeners=>listeners.size);
-        const identity=async tabId=>{
-          const frame=await navigation.getFrame({tabId,frameId:0});
-          if(frame?.documentId)return {url:frame.url,id:frame.documentId};
-          if(!api.scripting?.executeScript)return null;
-          const result=await api.scripting.executeScript({target:{tabId,frameIds:[0]},func:()=>({url:location.href,id:String(performance.timeOrigin)})});
-          return result?.[0]?.result||null;
-        };
-        for(const name of ['onHistoryStateUpdated','onReferenceFragmentUpdated']){
-          if(navigation[name])continue;
-          const listeners=new Map();
-          const event={addListener(listener,filter){listeners.set(listener,filter);start();},removeListener(listener){listeners.delete(listener);},hasListener(listener){return listeners.has(listener);},hasListeners(){return listeners.size>0;}};
-          try{Object.defineProperty(navigation,name,{value:event,configurable:true});subscriptions.set(name,listeners);}catch(_){}
-        }
-        function start(){
-        if(observing)return;observing=true;
-        tabs.onUpdated.addListener(async(tabId,change)=>{
-          if(!hasListeners()||!change.url)return;
-          const before=documents.get(tabId);
+        // A tab can close or navigate again during either WebKit round trip.
+        // Only the latest lookup may run fallback code or publish an event.
+        async function refresh(tabId,notify=false){
+          if(!Number.isSafeInteger(tabId)||tabId<=0||!hasListeners())return;
+          const lookup={};
+          pending.set(tabId,lookup);
           try{
-            const current=await identity(tabId);if(!current)return;documents.set(tabId,current);
-            if(!before||before.id!==current.id||before.url===current.url)return;
+            const frame=await navigation.getFrame({tabId,frameId:0});
+            if(pending.get(tabId)!==lookup)return;
+            let current;
+            if(frame?.documentId)current={url:frame.url,id:frame.documentId};
+            else{
+              if(!api.scripting?.executeScript)return;
+              const result=await api.scripting.executeScript({target:{tabId,frameIds:[0]},func:()=>({url:location.href,id:String(performance.timeOrigin)})});
+              if(pending.get(tabId)!==lookup)return;
+              current=result?.[0]?.result;
+            }
+            if(!current?.id||typeof current.url!=='string')return;
+            const before=documents.get(tabId);
+            documents.set(tabId,current);
+            if(!notify||!before||before.id!==current.id||before.url===current.url)return;
             const details={tabId,frameId:0,parentFrameId:-1,url:current.url,timeStamp:Date.now(),documentId:current.id,documentLifecycle:'active',frameType:'outermost_frame'};
             const fragmentOnly=before.url.split('#')[0]===current.url.split('#')[0];
             for(const [name,listeners] of subscriptions){
               if(name==='onReferenceFragmentUpdated'&&!fragmentOnly)continue;
               for(const [listener,filter] of listeners)if(matchesNavigationURL(current.url,filter))try{listener(details);}catch(error){console.error(error);}
             }
-          }catch(_){}
-        });
-        navigation.onCommitted?.addListener(async details=>{if(!hasListeners()||details.frameId!==0)return;try{const current=await identity(details.tabId);if(current)documents.set(details.tabId,current);}catch(_){}});
-        tabs.onActivated?.addListener(async details=>{if(!hasListeners())return;try{const current=await identity(details.tabId);if(current)documents.set(details.tabId,current);}catch(_){}});
-        tabs.onRemoved?.addListener(tabId=>documents.delete(tabId));
-        tabs.query({active:true,currentWindow:true}).then(values=>{for(const tab of values)identity(tab.id).then(value=>{if(value)documents.set(tab.id,value);},()=>{});},()=>{});
+          }catch(_){}finally{if(pending.get(tabId)===lookup)pending.delete(tabId);}
+        }
+        function seed(tabId){
+          if(!pending.has(tabId)&&!documents.has(tabId))return refresh(tabId);
+        }
+        function start(){
+          if(!observing){
+            observing=true;
+            tabs.onUpdated.addListener((tabId,change)=>{if(change.url)return refresh(tabId,true);});
+            navigation.onCommitted?.addListener(details=>{if(details.frameId===0)return refresh(details.tabId);});
+            tabs.onActivated?.addListener(details=>seed(details.tabId));
+            tabs.onRemoved?.addListener(tabId=>{
+              documents.delete(tabId);
+              pending.delete(tabId);
+              initialQuery?.add(tabId);
+            });
+          }
+          const closed=initialQuery=new Set();
+          tabs.query({active:true,currentWindow:true}).then(values=>{
+            if(initialQuery===closed)for(const tab of values)if(!closed.has(tab.id))seed(tab.id);
+          },()=>{}).finally(()=>{if(initialQuery===closed)initialQuery=null;});
+        }
+        for(const name of ['onHistoryStateUpdated','onReferenceFragmentUpdated']){
+          if(navigation[name])continue;
+          const listeners=new Map();
+          const event={
+            addListener(listener,filter){
+              const first=!hasListeners();
+              listeners.set(listener,filter);
+              if(first)start();
+            },
+            removeListener(listener){
+              if(listeners.delete(listener)&&!hasListeners()){
+                documents.clear();
+                pending.clear();
+                initialQuery=null;
+              }
+            },
+            hasListener(listener){return listeners.has(listener);},hasListeners(){return listeners.size>0;}
+          };
+          try{Object.defineProperty(navigation,name,{value:event,configurable:true});subscriptions.set(name,listeners);}catch(_){}
         }
       }
     })();
@@ -1784,7 +2361,7 @@ enum WebExtensionPackagePreparer {
             + (try WebExtensionQuickSnipAdapter.prepare(in: root, manifest: manifest))
         if #available(iOS 27, *), WebExtensionAdGuardAdapter.matches(manifest) {
             if let file = try? resourceURL(WebExtensionAdGuardAdapter.entry, in: root) {
-                try WebExtensionAdGuardAdapter.prepareOptionalFlush(in: file)
+                try WebExtensionAdGuardAdapter.prepareOptionalAPIs(in: file)
             }
             backgroundBootstrap += WebExtensionAdGuardAdapter.script
         }
@@ -4379,7 +4956,7 @@ final class WebExtensionUserScripts: NSObject, WKScriptMessageHandlerWithReply {
         let worldID = raw["worldId"] as? String ?? ""
         guard worldID.count <= 256, !worldID.hasPrefix("_"), raw["world"] as? String != "MAIN" || worldID.isEmpty else { throw failure("Invalid user script world.") }
         let source = try sources(raw, entry: entry).joined(separator: "\n;\n")
-        let check = JSContext()!
+        guard let check = JSContext() else { throw failure("Unable to validate user script syntax.") }
         check.evaluateScript("new Function(" + (try json(source)) + ")")
         guard check.exception == nil else { throw failure("User script syntax error: " + (check.exception?.toString() ?? "invalid source")) }
         return raw
@@ -5140,7 +5717,7 @@ private enum WebExtensionRequestEventCompatibility {
       }
       function requestOrigin(details){
         const {tabId,frameId,documentId,type}=details;
-        if(!Number.isInteger(tabId)||tabId<0||!Number.isInteger(frameId)||frameId<0||!documentId
+        if(!Number.isSafeInteger(tabId)||tabId<=0||!Number.isInteger(frameId)||frameId<0||!documentId
           ||type==='main_frame'||type==='sub_frame')return null;
         const key=JSON.stringify([tabId,frameId,documentId]);
         if(pendingOrigins.has(key))return pendingOrigins.get(key);
@@ -5468,15 +6045,34 @@ enum WebExtensionAdGuardAdapter {
                  "ServiceWorkerGlobalScope"].contains { bytes.range(of: Data($0.utf8)) != nil }
     }
 
-    // Chrome's optional handler cache flush has no WebKit equivalent.
-    // Keep the native call and its error handling where it is implemented.
-    static func prepareOptionalFlush(in file: URL) throws {
+    static func prepareOptionalAPIs(in file: URL) throws {
+        guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe), bytes.count <= 12_000_000 else { return }
+        // Only change AdGuard's WebRTC probe. WebKit rejects the Chrome-only
+        // permission even when the setting is off. Keep the publisher's denial
+        // path for explicit requests and its permission check on supported hosts.
+        let check = "await chrome.permissions.contains({ permissions });"
+        let probe = "const permissions = StealthService.REQUIRED_PERMISSIONS;\n        const isPermissionGranted = "
+        var edits: [(Range<Data.Index>, String)] = []
+        if let range = bytes.range(of: Data((probe + check).utf8)) {
+            edits.append((range, probe + "!!chrome.privacy && " + check))
+        }
+        // Preserve the native handler cache flush wherever it exists.
         let call = Data("await browser_polyfill.webRequest.handlerBehaviorChanged();".utf8)
-        guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe), bytes.count <= 12_000_000,
-              let range = bytes.range(of: call),
-              bytes.range(of: Data("static async flushMemoryCache()".utf8),
-                          in: max(0, range.lowerBound - 100)..<range.lowerBound) != nil else { return }
-        try writePatchedScript(bytes, replacing: range, with: "await browser_polyfill.webRequest.handlerBehaviorChanged?.();", to: file)
+        if let range = bytes.range(of: call),
+           bytes.range(of: Data("static async flushMemoryCache()".utf8),
+                       in: max(0, range.lowerBound - 100)..<range.lowerBound) != nil {
+            edits.append((range, "await browser_polyfill.webRequest.handlerBehaviorChanged?.();"))
+        }
+        guard !edits.isEmpty else { return }
+        var result = Data(capacity: bytes.count + 32)
+        var index = bytes.startIndex
+        for (range, replacement) in edits.sorted(by: { $0.0.lowerBound < $1.0.lowerBound }) {
+            result.append(bytes[index..<range.lowerBound])
+            result.append(contentsOf: replacement.utf8)
+            index = range.upperBound
+        }
+        result.append(bytes[index...])
+        try result.write(to: file, options: .atomic)
     }
 
     // WebKit does not expose per-ID static overrides on every release. In
@@ -5688,21 +6284,52 @@ private enum WebExtensionSimpleGestureAdapter {
         let content = root.appendingPathComponent("content.js")
         if let source = verifiedSource(at: content, hashes: [
             "f396557fc84f259afd482dbb421ed2d751dd339d69e1671f0b418262a2f1956a",
-            "04ed75f4046ee5143237c267ca1ecaef1dbceea1d74609a33a3282ac49656af9"
+            "04ed75f4046ee5143237c267ca1ecaef1dbceea1d74609a33a3282ac49656af9",
+            "ceb2e09cc8f8a9814f753c9fd44b1b664332f9c404bac287dafd7dd57538c20a"
         ]) {
             // In quirks-mode documents WebKit scrolls the BODY, even when
             // touch recognition succeeds and documentElement has a scrollTo.
-            let corrected = source.replacingOccurrences(
+            var corrected = source.replacingOccurrences(
                 of: "t = t && t.tagName !== 'BODY' ? t : document.documentElement;",
                 with: "t = t && t.tagName !== 'BODY' ? t : (document.scrollingElement || document.documentElement);"
-            ).replacingOccurrences(of: "\tawait SimpleGesture.loadIni();", with: """
-            \tawait SimpleGesture.loadIni();
-            \tbrowser.runtime.onMessage.addListener(message => {
-            \t\tif (typeof message?.souloSimpleGestureRefresh === 'number') {
-            \t\t\treturn SimpleGesture.loadIni(message.souloSimpleGestureRefresh);
-            \t\t}
-            \t});
-            """)
+            )
+            if !corrected.contains("message?.souloSimpleGestureRefresh") {
+                corrected = corrected.replacingOccurrences(of: "\tawait SimpleGesture.loadIni();", with: """
+                \tawait SimpleGesture.loadIni();
+                \tbrowser.runtime.onMessage.addListener(message => {
+                \t\tif (typeof message?.souloSimpleGestureRefresh === 'number') {
+                \t\t\treturn SimpleGesture.loadIni(message.souloSimpleGestureRefresh);
+                \t\t}
+                \t});
+                """)
+            }
+            // A quick double tap can finish before the 200 ms hint even creates
+            // its view. Cancel the timer before hide()'s visibility checks.
+            corrected = corrected.replacingOccurrences(
+                of: "if (!toast.div) return;\n\t\t\tif (!toast.isVisible) return;\n\t\t\tclearTimeout(toast.timer);",
+                with: "clearTimeout(toast.timer);\n\t\t\tif (!toast.div || !toast.isVisible) return;"
+            )
+            // Reading a custom command name can finish after touchend, cancel,
+            // or a new stroke. Never use the next gesture's arrows or hide its hint.
+            corrected = corrected.replacingOccurrences(of: "if (await toast.setCurrentGesture()) {", with: """
+            if (!arrows) return;
+            \t\t\tconst stroke = arrows, count = stroke.length;
+            \t\t\tconst current = () => arrows === stroke && stroke.length === count;
+            \t\t\tconst ready = await toast.setCurrentGesture(current);
+            \t\t\tif (!current()) return;
+            \t\t\tif (ready) {
+            """).replacingOccurrences(of: "async setCurrentGesture() {", with: "async setCurrentGesture(current) {")
+                .replacingOccurrences(of: "const s = await suggestGestures(list, g?.cmd, input);",
+                                      with: "const s = await suggestGestures(list, g?.cmd, input, current);\n\t\t\tif (!current()) return false;")
+                .replacingOccurrences(of: "const suggestGestures = async (list, cmd, input) =>",
+                                      with: "const suggestGestures = async (list, cmd, input, current) =>")
+                .replacingOccurrences(of: "const name = await gestureName(v);",
+                                      with: "const name = await gestureName(v);\n\t\t\tif (!current()) return;")
+                .replacingOccurrences(of: "if (SimpleGesture.ini.toast) await toast.showGesture(false);", with: """
+                const held = arrows, length = held.length;
+                \t\t\tif (SimpleGesture.ini.toast) await toast.showGesture(false);
+                \t\t\tif (arrows !== held || held.length !== length) return;
+                """)
             try Data(corrected.utf8).write(to: content, options: .atomic)
         }
 

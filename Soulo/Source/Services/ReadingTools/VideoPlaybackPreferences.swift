@@ -10,6 +10,10 @@ enum VideoPlaybackPreferences {
     static func skipsHLSAds(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: skipsHLSAdsKey)
     }
+    static let preloadKey = "video.preload"
+    static func preloadsVideo(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: preloadKey) && showsTools(in: defaults)
+    }
     static let showsToolsKey = "video.showsWebTools"
     static let holdSpeedKey = "video.holdSpeed"
     static let showsEpisodeDockKey = "video.showsEpisodeDock"
@@ -54,6 +58,76 @@ struct VideoPlaybackSeek {
     let target: Double
     let started: ContinuousClock.Instant
     init(target: Double, started: ContinuousClock.Instant = .now) { self.target = target; self.started = started }
+
+    // Require at least one second of continuous media at the requested speed,
+    // or the remaining tail of the video. A byte count doesn't locate frames.
+    static func canResume(target: Double, duration: Double, rate: Float,
+                          buffered: [CMTimeRange], cache: @autoclosure () -> VideoCacheCoverage) -> Bool {
+        guard VideoPlaybackTime.isValid(duration), rate.isFinite, rate > 0, target >= 0, target < duration else { return false }
+        let end = min(duration, target + max(1, Double(rate)))
+        if buffered.contains(where: { $0.start.seconds <= target && $0.end.seconds >= end }) { return true }
+        // Avoid locking and flattening the segment index on an already-buffered tap.
+        let cache = cache()
+        if cache.isComplete { return true }
+        var through = target
+        let ranges = cache.ranges + buffered.compactMap(\.validSeconds)
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            guard range.lowerBound <= through else { break }
+            through = max(through, range.upperBound)
+            if through >= end { return true }
+        }
+        return false
+    }
+
+    static let spinnerDelay: Duration = .milliseconds(350)
+
+    // Only presentation uses the last timeline sample. Resuming playback
+    // always requires a fresh check of the player's actual loaded ranges.
+    func isBufferedRewind(from position: Double, duration: Double, progress: VideoCacheProgress) -> Bool {
+        guard target >= 0, target < position, duration.isFinite, duration > 0 else { return false }
+        return progress.timeFractions.contains { $0.contains(target / duration) }
+    }
+
+    // AVPlayer may report .playing at completion and switch to waiting a
+    // frame later. Check early while keeping the same 120 ms upper bound.
+    // Callers recheck the seek ID and playback intent after this suspension.
+    @MainActor static func settleSeekStatus(_ player: AVPlayer) async {
+        guard player.timeControlStatus != .paused, player.reasonForWaitingToPlay != .toMinimizeStalls,
+              let asset = player.currentItem?.asset as? AVURLAsset, VideoLoadingStatus.isOnline(asset.url) else { return }
+        for delay in [16, 32, 72] {
+            do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+            if player.timeControlStatus == .paused || player.reasonForWaitingToPlay == .toMinimizeStalls { return }
+        }
+    }
+
+    @MainActor func resumeIfBuffered(_ player: AVPlayer, rate: Float) {
+        guard player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+              player.reasonForWaitingToPlay == .toMinimizeStalls,
+              Self.hasBufferedMedia(player, at: target, rate: rate) else { return }
+        player.playImmediately(atRate: rate)
+    }
+
+    // A seek completed while paused has no pending completion to restart it.
+    // Keep AVPlayer's normal priming for cold starts and unbuffered positions.
+    @MainActor static func play(_ player: AVPlayer, rate: Float, resumingAt position: Double?) {
+        player.defaultRate = rate
+        if let position, position > 0, player.timeControlStatus == .paused,
+           hasBufferedMedia(player, at: position, rate: rate) {
+            player.playImmediately(atRate: rate)
+        } else {
+            player.play()
+        }
+    }
+
+    @MainActor private static func hasBufferedMedia(_ player: AVPlayer, at target: Double, rate: Float) -> Bool {
+        guard !player.isExternalPlaybackActive,
+              let item = player.currentItem, item.status == .readyToPlay,
+              let asset = item.asset as? AVURLAsset, VideoLoadingStatus.isOnline(asset.url) else { return false }
+        return canResume(target: target, duration: item.duration.seconds, rate: rate,
+                         buffered: item.loadedTimeRanges.map(\.timeRangeValue),
+                         cache: (HLSPlaybackBridge.transfer(for: asset) ?? ProgressiveVideoPlaybackBridge.transfer(for: asset))?.coverage ?? .init())
+    }
+
     func isPending(actual: Double, now: ContinuousClock.Instant = .now) -> Bool {
         abs(actual - target) > 1.5 && started.duration(to: now) < .seconds(20)
     }
@@ -167,29 +241,43 @@ struct VideoCacheCoverage {
     var isComplete = false
 }
 
+private extension CMTimeRange {
+    var validSeconds: Range<Double>? {
+        let lower = start.seconds, upper = end.seconds
+        guard lower.isFinite, upper.isFinite, lower < upper else { return nil }
+        return lower..<upper
+    }
+}
+
 struct VideoCacheProgress: Equatable {
     var timeFractions: [Range<Double>] = []
+    var cachedTimeFractions: [Range<Double>] = []
     var fileFraction: Double?
 
     init(duration: Double = 0, buffered: [CMTimeRange] = [], cache: VideoCacheCoverage = .init()) {
         fileFraction = cache.fileFraction
         guard duration.isFinite, duration > 0 else { return }
-        if cache.isComplete { timeFractions = [0..<1]; return }
+        if cache.isComplete { timeFractions = [0..<1]; cachedTimeFractions = timeFractions; return }
 
-        let times = buffered.compactMap { range -> Range<Double>? in
-            let start = range.start.seconds, end = range.end.seconds
-            guard start.isFinite, end.isFinite, start < end else { return nil }
-            return start..<end
-        } + cache.ranges
+        cachedTimeFractions = Self.fractions(cache.ranges, duration: duration)
+        let loaded = buffered.compactMap(\.validSeconds)
+        if loaded.isEmpty { timeFractions = cachedTimeFractions; return }
+        let temporary = Self.fractions(loaded, duration: duration)
+        timeFractions = cachedTimeFractions.isEmpty ? temporary : Self.fractions(cachedTimeFractions + temporary, duration: 1)
+    }
+
+    private static func fractions(_ times: [Range<Double>], duration: Double) -> [Range<Double>] {
+        var result: [Range<Double>] = []
         for range in times.sorted(by: { $0.lowerBound < $1.lowerBound }) {
             let start = max(0, range.lowerBound / duration), end = min(1, range.upperBound / duration)
             guard start < end else { continue }
-            if let last = timeFractions.last, start <= last.upperBound {
-                timeFractions[timeFractions.count - 1] = last.lowerBound..<max(last.upperBound, end)
+            if let last = result.last, start <= last.upperBound {
+                result[result.count - 1] = last.lowerBound..<max(last.upperBound, end)
             } else {
-                timeFractions.append(start..<end)
+                result.append(start..<end)
             }
         }
+        return result
     }
 }
 

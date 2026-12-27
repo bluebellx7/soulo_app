@@ -16,7 +16,7 @@ enum StorageUsageGroup: String, CaseIterable, Identifiable {
         switch self {
         case .websites: [.webData, .websiteStorage]
         case .files: [.downloads, .downloadTasks]
-        case .cache: [.tabSnapshots, .favicons, .wallpaperCache, .videoPlaybackCache, .otherCaches, .temporaryFiles, .ruleCache]
+        case .cache: [.tabPages, .tabSnapshots, .favicons, .wallpaperCache, .videoPlaybackCache, .otherCaches, .temporaryFiles, .ruleCache]
         case .saved: [.wallpapers, .readingData, .backups, .filterRules, .extensions, .personalData, .sharedData]
         case .other: [.otherData]
         }
@@ -133,8 +133,8 @@ struct StorageUsageView: View {
                 .id(cleanupGroup?.rawValue ?? "all")
         }
         .overlay { if loading || clearing != nil { ProgressView().allowsHitTesting(false) } }
-        .onAppear { Task { await refresh() } }
-        .refreshable { await refresh() }
+        .task { await refresh() }
+        .refreshable { await refresh(force: true) }
         .statusNotice($notice)
         .alert(ToolText.text("error"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(ToolText.text("done")) { error = nil }
@@ -145,7 +145,7 @@ struct StorageUsageView: View {
         let route: StorageManagementRoute = group == .websites ? .category(.websiteStorage) : group == .other ? .category(.otherData) : .group(group)
         return HStack(spacing: 8) {
             StorageManagementLink(route: route, onOpenInBrowser: onOpenInBrowser,
-                onReturn: { StorageUsageService.invalidateInventory(); Task { await refresh() } }) {
+                onReturn: { Task { await refresh() } }) {
                 HStack(spacing: 12) {
                     Image(systemName: group.symbol).foregroundStyle(Color.themePrimary).frame(width: 28)
                     Text(group.title)
@@ -198,7 +198,7 @@ struct StorageUsageView: View {
 
     private func managementLink(_ record: StorageUsageRecord) -> some View {
         StorageManagementLink(route: .category(record.category), onOpenInBrowser: onOpenInBrowser,
-            onReturn: { StorageUsageService.invalidateInventory(); Task { await refresh() } }) { usageLabel(record) }
+            onReturn: { Task { await refresh() } }) { usageLabel(record) }
     }
     private func usageLabel(_ record: StorageUsageRecord) -> some View {
         HStack {
@@ -223,12 +223,13 @@ struct StorageUsageView: View {
             clearing = nil
         }
     }
-    private func refresh() async {
+    private func refresh(force: Bool = false) async {
         let id = UUID(); refreshID = id
+        let returningFromFiles = inventory != nil && (group == .files || group == .saved)
         if inventory == nil, let cached = StorageUsageService.cachedInventory {
             inventory = cached; records = cached.records; loading = false
         }
-        let result = await StorageUsageService.inventory(forceRefresh: true)
+        let result = await StorageUsageService.inventory(forceRefresh: force || returningFromFiles)
         guard !Task.isCancelled, refreshID == id else { return }
         inventory = result; records = result.records; loading = false
     }
@@ -306,6 +307,7 @@ private struct StorageManagementDestination: View {
         case .readingData: ReadingStorageView(onOpenInBrowser: onOpenInBrowser)
         case .wallpaperCache, .otherCaches, .temporaryFiles, .ruleCache, .extensions, .personalData, .sharedData, .otherData, .downloadTasks:
             AdditionalStorageView(category: category, onOpenInBrowser: onOpenInBrowser)
+        case .tabPages: TabPageStorageView()
         case .tabSnapshots, .favicons, .videoPlaybackCache: EmptyView()
         }
     }
@@ -328,6 +330,7 @@ extension StorageUsageCategory {
         switch self {
         case .webData: FeatureText.text("Website cache")
         case .websiteStorage: FeatureText.text("Website data")
+        case .tabPages: ToolText.text("tab_page_cache")
         case .tabSnapshots: FeatureText.text("Tab previews")
         case .favicons: FeatureText.text("Website icons")
         case .wallpapers: LanguageManager.shared.localizedString("settings_wallpaper")
@@ -431,7 +434,7 @@ private struct AdditionalStorageView: View {
             }
         }
         .overlay { if loading || clearing { ProgressView().allowsHitTesting(false) } }
-        .onAppear { Task { await refresh() } }.refreshable { await refresh() }
+        .task { await refresh() }.refreshable { await refresh(force: true) }
         .statusNotice($notice)
         .alert(ToolText.text("error"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(ToolText.text("done")) { error = nil }
@@ -439,7 +442,7 @@ private struct AdditionalStorageView: View {
     }
     private func management(_ route: StorageManagementRoute, title: String) -> some View {
         StorageManagementLink(route: route, onOpenInBrowser: onOpenInBrowser,
-            onReturn: { StorageUsageService.invalidateInventory(); Task { await refresh() } }) { Text(title) }
+            onReturn: { Task { await refresh() } }) { Text(title) }
     }
     private func clear() {
         guard !clearing else { return }
@@ -468,8 +471,8 @@ private struct AdditionalStorageView: View {
             await refresh(); clearing = false
         }
     }
-    private func refresh() async {
-        let result = await StorageUsageService.inventory(forceRefresh: true)
+    private func refresh(force: Bool = false) async {
+        let result = await StorageUsageService.inventory(forceRefresh: force)
         guard !Task.isCancelled else { return }
         entries = result.entries.filter { $0.category == category }; loading = false
     }
@@ -531,7 +534,7 @@ private struct WebsiteStorageView: View {
             }
             ForEach(entries) { entry in
                 StorageManagementLink(route: .site(entry), onOpenInBrowser: onOpenInBrowser,
-                    onReturn: { StorageUsageService.invalidateInventory(); Task { await refresh() } }) {
+                    onReturn: { Task { await refresh() } }) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack { Text(siteTitle(entry)).lineLimit(1).truncationMode(.middle); Spacer(); Text(storageSize(entry.bytes?.total)).foregroundStyle(.secondary).monospacedDigit().fixedSize() }
 
@@ -558,17 +561,17 @@ private struct WebsiteStorageView: View {
         }
         .navigationTitle(FeatureText.text("Website data"))
         .overlay { if loading || clearingExtensions { ProgressView().allowsHitTesting(false) } }
-        .task { await refresh() }.refreshable { await refresh() }
+        .task { await refresh() }.refreshable { await refresh(force: true) }
         .statusNotice($notice)
         .alert(ToolText.text("error"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(ToolText.text("done")) { error = nil }
         } message: { Text(error ?? "") }
     }
-    private func refresh() async {
+    private func refresh(force: Bool = false) async {
         guard !clearingExtensions else { return }
         let id = UUID(); refreshID = id
         do {
-            let updated = try await WebsiteStorageService.snapshot { list in
+            let updated = try await WebsiteStorageService.snapshot(forceRefresh: force) { list in
                 guard refreshID == id, !list.isEmpty else { return }
                 entries = list; loading = false
             }
@@ -870,5 +873,96 @@ private struct StorageCacheClearButton: View {
             }
             .accessibilityIdentifier("storage.confirm.delete")
         } message: { Text(confirmationMessage ?? title) }
+    }
+}
+
+private struct TabPageStorageView: View {
+    @State private var pages: [TabPageRecord] = []
+    @State private var bySize = false
+    @State private var selected = Set<UUID>()
+    @State private var pending: Set<UUID> = []
+    @State private var busy = false
+    @State private var loading = true
+    @State private var notice: String?
+    @State private var revision = UUID()
+
+    var body: some View {
+        List {
+            Section {
+                if !pages.isEmpty {
+                    Picker(FeatureText.text("Sort"), selection: $bySize) {
+                        Text(ToolText.text("tab_page_recent")).tag(false)
+                        Text(ToolText.text("file_size")).tag(true)
+                    }.pickerStyle(.segmented)
+                    LabeledContent("\(pages.count) " + LanguageManager.shared.localizedString("tab_tabs"),
+                                   value: storageSize(pages.reduce(Int64(0)) { $0 + $1.bytes }))
+                } else if loading {
+                    ProgressView()
+                } else {
+                    Text(storageSize(0)).foregroundStyle(.secondary)
+                }
+            } footer: { Text(ToolText.text("tab_page_cache_desc")) }
+
+            Section {
+                ForEach(pages) { page in
+                    Button {
+                        if !selected.insert(page.id).inserted { selected.remove(page.id) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: selected.contains(page.id) ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selected.contains(page.id) ? Color.accentColor : .secondary)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(page.title.isEmpty ? page.host : page.title).lineLimit(1)
+                                Text(page.host).lineLimit(1).truncationMode(.middle).font(.caption).foregroundStyle(.secondary)
+                                Text(page.accessed.formatted(date: .numeric, time: .shortened)).font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            Text(storageSize(page.bytes)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected.contains(page.id) ? .isSelected : [])
+                    .swipeActions { Button(role: .destructive) { pending = [page.id] } label: { Image(systemName: "trash") } }
+                }
+            }
+        }
+        .navigationTitle(ToolText.text("tab_page_cache"))
+        .toolbar {
+            if !pages.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(selected.isEmpty ? LanguageManager.shared.localizedString("clear_all") :
+                            ToolText.text("delete_files") + " (\(selected.count))", role: .destructive) {
+                        pending = selected.isEmpty ? Set(pages.map(\.id)) : selected
+                    }
+                    .accessibilityIdentifier("storage.tabPages.delete")
+                }
+            }
+        }
+        .disabled(busy)
+        .overlay { if busy { ProgressView() } }
+        .task(id: bySize) { await refresh() }
+        .refreshable { await refresh() }
+        .statusNotice($notice)
+        .confirmationDialog(ToolText.text("delete_items_confirm"), isPresented: Binding(
+            get: { !pending.isEmpty }, set: { if !$0 { pending = [] } }), titleVisibility: .visible, presenting: pending) { ids in
+            Button(ToolText.text("delete_files"), role: .destructive) {
+                busy = true
+                Task {
+                    notice = await TabPageSession.clear(ids: ids).notice
+                    await refresh()
+                    busy = false
+                }
+            }
+        }
+    }
+
+    private func refresh() async {
+        let request = UUID()
+        revision = request
+        let result = await TabPageStore.shared.list(bySize: bySize)
+        guard !Task.isCancelled, revision == request else { return }
+        pages = result
+        selected.formIntersection(result.map(\.id))
+        loading = false
     }
 }

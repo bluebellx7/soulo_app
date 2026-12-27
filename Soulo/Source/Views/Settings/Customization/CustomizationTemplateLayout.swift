@@ -58,6 +58,8 @@ struct CustomizationTemplateLayout: Encodable {
     var actionLabels: [String: String] = [:]
     var legacyTabs: String?
     var liveHome = false
+    var homeDefaults = false
+    var hasSavedLayout = false
     var shortcuts: [Shortcut]?
     var shortcutBar: String?
     var shortcutAnchor: String?
@@ -119,6 +121,7 @@ struct CustomizationTemplateLayout: Encodable {
             configuration.labels["option_" + key] = CustomizationText.text("layout_option_" + key)
         }
         configuration.actionLabels = Dictionary(uniqueKeysWithValues: CustomizationHTML.actions(for: module).map { ($0.rawValue, $0.title) })
+        configuration.homeDefaults = module == .home
         configuration.liveHome = module == .home && restoresState
         if module == .home {
             configuration.legacyTabs = legacyTabsPosition(in: source)
@@ -126,6 +129,7 @@ struct CustomizationTemplateLayout: Encodable {
         if configuration.catalogTemplate || source.contains("data-soulo-shortcuts") {
             configuration.shortcuts = CustomizationHTML.actions(for: module).map {
                 let compactLabel: String? = switch $0 {
+                case .extensions: AppLocalization.string("extensions")
                 case .browserToolbar: CustomizationText.text("layout_short_browser_toolbar")
                 case .homeToolbar: CustomizationText.text("layout_short_home_toolbar")
                 case .webAppearance: CustomizationText.text("layout_short_web_appearance")
@@ -143,6 +147,7 @@ struct CustomizationTemplateLayout: Encodable {
            let data = CustomizationLibrary.shared.templateLayoutData(for: module, id: configuration.id),
            let state = configuration.validatedState(String(decoding: data, as: UTF8.self)) {
             configuration.state = state
+            configuration.hasSavedLayout = true
         }
         return configuration
     }
@@ -241,7 +246,7 @@ struct CustomizationTemplateLayout: Encodable {
                 .init("tools", "main > footer", required: true)
             ]
         case "panorama":
-            theme = .init("#222c2d", "#f6f4e9", "#c0ded9", "glass")
+            theme = .init("#222638", "#fff9ef", "#ffbf96", "glass")
             sections = [.init("heading", ".ambient-head"), .init("search", ".panel > form"),
                         .init("tools", ".panel > nav", required: true)]
         case "pocket-tools":
@@ -251,7 +256,7 @@ struct CustomizationTemplateLayout: Encodable {
                 .init("library", ".bay:not(.sage)"), .init("browserTools", ".bay.sage", required: true)
             ]
         case "quiet-grid":
-            theme = .init("#edf0e4", "#263930", "#2b664e")
+            theme = .init("#ecf1ff", "#222e54", "#425fbc")
             sections = [
                 .init("heading", ".top-bar"), .init("search", "main > .search"), .init("calendar", ".month"),
                 .init("tasks", ".tasks"), .init("tools", ".dock", required: true)

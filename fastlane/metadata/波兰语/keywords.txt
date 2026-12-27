@@ -1,1 +1,1 @@
-prywatność,karty,wideo,blokada reklam,skrypty,rozszerzenia,tłumaczenie,iCloud,torrent,magnet,MKV,MP3
+oszczędzanie danych,prywatność,karty,wideo,blokada reklam,skrypty,rozszerzenia,tłumaczenie,iCloud

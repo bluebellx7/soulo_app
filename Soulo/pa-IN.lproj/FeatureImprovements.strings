@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo ਐਕਸਟੈਂਸ਼ਨ";
 
+"Manage Quick Links" = "ਤੁਰੰਤ ਲਿੰਕਾਂ ਦਾ ਪ੍ਰਬੰਧ ਕਰੋ";
+"Bookmarked" = "ਸੁਰੱਖਿਅਤ";
+"Wrap links on Home" = "ਹੋਮ ਉੱਤੇ ਲਿੰਕ ਕਈ ਕਤਾਰਾਂ ਵਿੱਚ ਦਿਖਾਓ";
+"Added to Home" = "ਹੋਮ ਵਿੱਚ ਜੋੜਿਆ ਗਿਆ";
+"Add to Home" = "ਹੋਮ ਵਿੱਚ ਜੋੜੋ";
+"Bookmark Only" = "ਸਿਰਫ਼ ਬੁੱਕਮਾਰਕ ਕਰੋ";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "ਕ੍ਰਮ ਬਦਲਣ ਲਈ ਖਿੱਚੋ। ਲਿੰਕ ਹਟਾਉਣ ਲਈ ਦਬਾ ਕੇ ਰੱਖੋ। ਬੁੱਕਮਾਰਕ ਬਣੇ ਰਹਿਣਗੇ।";
 "Add to Quick Links" = "ਤੇਜ਼ ਲਿੰਕਾਂ ਵਿੱਚ ਜੋੜੋ";
 "Remove from Quick Links" = "ਤੇਜ਼ ਲਿੰਕਾਂ ਤੋਂ ਹਟਾਓ";
 "Mark bookmarks with a heart to show them here." = "ਇੱਥੇ ਦਿਖਾਉਣ ਲਈ ਬੁੱਕਮਾਰਕ ਦਬਾ ਕੇ ਰੱਖੋ ਅਤੇ ਦਿਲ ਦਾ ਨਿਸ਼ਾਨ ਲਗਾਓ।";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "ਸਾਰੇ ਪਲੇਟਫਾਰਮ ਬਦਲਣੇ ਹਨ?";
 "A settings backup is saved before replacement." = "ਬਦਲਣ ਤੋਂ ਪਹਿਲਾਂ ਸੈਟਿੰਗਾਂ ਦਾ ਬੈਕਅੱਪ ਸੰਭਾਲਿਆ ਜਾਵੇਗਾ।";
 
-"Take over web players" = "ਵੈੱਬ ਪਲੇਅਰ ਸੰਭਾਲੋ";
-"Only takes over website fullscreen. Extension players stay independent." = "ਸਿਰਫ਼ ਵੈੱਬਸਾਈਟ ਦਾ ਪੂਰੀ ਸਕ੍ਰੀਨ ਪਲੇਅਰ ਬਦਲਦਾ ਹੈ। ਐਕਸਟੈਂਸ਼ਨ ਦੇ ਪਲੇਅਰ ਸੁਤੰਤਰ ਰਹਿੰਦੇ ਹਨ।";
+"Take over web players" = "ਵੈੱਬ ਪਲੇਅਰ ਪੂਰੀ ਸਕ੍ਰੀਨ";
+"Only takes over website fullscreen. Extension players stay independent." = "ਵੈੱਬ ਪਲੇਅਰ ਵਿੱਚ ਪੂਰੀ ਸਕ੍ਰੀਨ ’ਤੇ ਟੈਪ ਕਰਨ ਨਾਲ ਸਿਸਟਮ ਪਲੇਅਰ ਨਹੀਂ ਖੁੱਲ੍ਹਦਾ।";
 
 "App size is the installed program and resources, not the App Store download size." = "ਐਪ ਦਾ ਆਕਾਰ ਇੰਸਟਾਲ ਕੀਤੇ ਪ੍ਰੋਗਰਾਮ ਅਤੇ ਸਰੋਤਾਂ ਦਾ ਹੈ, App Store ਡਾਊਨਲੋਡ ਦਾ ਨਹੀਂ।";
 "App data is the total of the categories below." = "ਐਪ ਡਾਟਾ ਹੇਠਾਂ ਦਿੱਤੀਆਂ ਸ਼੍ਰੇਣੀਆਂ ਦਾ ਕੁੱਲ ਜੋੜ ਹੈ।";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "ਟੂਲਬਾਰ ਦਾ ਆਕਾਰ";
 "reset_app_scope_description" = "ਦਿੱਖ, ਹੋਮ, ਬ੍ਰਾਊਜ਼ਿੰਗ, ਪਰਦੇਦਾਰੀ, ਟੂਲਬਾਰ ਅਤੇ ਐਪ ਆਈਕਨ।";
 "reset_platform_scope_description" = "ਮੂਲ ਪਲੇਟਫਾਰਮ ਵਾਪਸ ਲਿਆਵੇਗਾ ਅਤੇ ਤੁਹਾਡੇ ਜੋੜੇ ਪਲੇਟਫਾਰਮ ਤੇ ਗਰੁੱਪ ਹਟਾਵੇਗਾ।";
+"Retry Download" = "ਡਾਊਨਲੋਡ ਦੀ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ";

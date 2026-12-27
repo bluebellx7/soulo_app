@@ -1,9 +1,2 @@
-Web în imagine în imagine
-Alege întregul videoclip pentru o transmisie în direct. Selectează o zonă pentru a include subtitrările sau scorul. Trage pentru a selecta și ajustează colțurile. Pagina se poate opri în fundal.
-
-iCloud
-• Poți sincroniza separat căutările, istoricul de navigare din ultimele trei zile, poziția de redare a videoclipurilor de pe web și fundalurile personale. Continuă vizionarea pe alt dispozitiv de unde ai rămas.
-• Extensiile și scripturile lipsă se instalează automat cu setările și permisiunile lor. În caz de conflict se păstrează copia locală. Filele normale sunt adăugate automat în lista curentă. Paginile se încarcă la selectare.
-• Adaugă marcaje manual, trage-le pentru a le reordona sau sortează-le după nume ori dată. Poți șterge mai multe dosare și marcaje simultan.
-
-Aplicația pornește mai repede și sincronizează mai rapid istoricul extins. Am remediat o problemă care putea închide aplicația la editarea barei de instrumente de pe pagina de pornire.
+• Am remediat o problemă care uneori împiedica deschiderea meniului Mai multe după ieșirea din modul video pe tot ecranul.
+• Pe paginile de pornire personalizate, bara de căutare se deplasează acum mai lin deasupra tastaturii.

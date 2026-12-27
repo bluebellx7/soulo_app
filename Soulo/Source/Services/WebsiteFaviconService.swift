@@ -26,6 +26,7 @@ import WebKit
     private var pending: [URL: Task<UIImage?, Never>] = [:]
     private var failures: [URL: Date] = [:]
     private var generation = 0
+    private var clearing: Task<Void, Never>?
     private let session: URLSession
     private let cache: URLCache
     private let now: () -> Date
@@ -67,6 +68,11 @@ import WebKit
 
     func image(for value: String) async -> UIImage? {
         guard let key = Self.iconURL(for: value) else { return nil }
+        if let clearing {
+            let start = generation
+            await clearing.value
+            guard !Task.isCancelled, start == generation else { return nil }
+        }
         if let entry = images.object(forKey: key as NSURL), entry.expires > now() { return entry.image }
         if let until = failures[key], until > now() { return nil }
         if let task = pending[key] { return await task.value }
@@ -107,6 +113,12 @@ import WebKit
                 let source = sources.removeFirst()
                 guard visited.insert(source).inserted else { continue }
                 guard !Task.isCancelled, generation == epoch else { return nil }
+                // Reuse cached icons, but never start a lookup or a fallback
+                // while blocking images. A skipped lookup is not a failure.
+                guard !BrowserImagePolicy.isEnabled else {
+                    pending[key] = nil
+                    return nil
+                }
                 if case let .manifest(url) = source {
                     if let (data, response) = try? await Self.download(url, session: session, maximumBytes: 128 * 1024) {
                         let manifestURL = response.url ?? url
@@ -274,11 +286,19 @@ import WebKit
         return result
     }
 
-    func clear() {
+    func clear() async {
+        if let clearing { await clearing.value; return }
         generation += 1
         for task in pending.values { task.cancel() }
         pending.removeAll(); failures.removeAll(); images.removeAllObjects()
-        cache.removeAllCachedResponses()
+        // URLCache may synchronously visit files. Gate new lookups until
+        // removal completes so they cannot repopulate memory from old data.
+        let removal = Task.detached(priority: .utility) { [cache] in
+            cache.removeAllCachedResponses()
+        }
+        clearing = removal
+        await removal.value
+        clearing = nil
     }
 
     nonisolated private static func decode(_ data: Data) async -> UIImage? {

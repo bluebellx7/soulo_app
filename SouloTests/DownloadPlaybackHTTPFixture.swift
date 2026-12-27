@@ -195,7 +195,10 @@ final class DownloadPlaybackHTTPFixture: @unchecked Sendable {
         let mime = headers.first { $0.key.lowercased() == "content-type" }?.value ?? defaultMIME
         let declaredRange = headers.first { $0.key.lowercased() == "content-range" }?.value
         let partial = range != nil || declaredRange != nil
-        var header = "HTTP/1.1 \(partial ? "206 Partial Content" : "200 OK")\r\nContent-Type: \(mime)\r\nContent-Length: \(body.count)\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n"
+        let advertised = headers.removeValue(forKey: "Accept-Ranges") ?? "bytes"
+        let cacheControl = headers.removeValue(forKey: "Cache-Control") ?? "no-store"
+        var header = "HTTP/1.1 \(partial ? "206 Partial Content" : "200 OK")\r\nContent-Type: \(mime)\r\nContent-Length: \(body.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n"
+        if !advertised.isEmpty { header += "Accept-Ranges: \(advertised)\r\n" }
         if partial { header += "Content-Range: \(declaredRange ?? "bytes \(start)-\(end)/\(file.count)")\r\n" }
         for (name, value) in headers where !["content-type", "content-range"].contains(name.lowercased()) {
             header += "\(name): \(value)\r\n"

@@ -173,7 +173,7 @@ struct CustomizationLanding: Codable, Equatable {
     static let allowedActions: [HomeToolbarAction] = [
         .settings, .wallpaper, .appearance, .language, .platforms, .extensions, .storage,
         .browserToolbar, .homeToolbar, .browsingDisplay, .webAppearance, .websiteZoom, .videoSettings,
-        .gestures, .shake, .feedbackPreferences, .privacy, .adBlock, .backups,
+        .gestures, .shake, .feedbackPreferences, .privacy, .adBlock, .backups, .backupList, .translationPreferences, .quickLinks,
         .quickActions, .urlSchemes, .feedback, .version, .playbackHistory, .playLast
     ]
 
@@ -625,6 +625,26 @@ final class CustomizationLibrary: ObservableObject {
         let filtered = Dictionary(uniqueKeysWithValues: values.prefix(Self.maximumHTMLStorageKeys).map { ($0.key, $0.value) })
         guard let data = try? JSONEncoder().encode(filtered), data.count <= Self.maximumHTMLStorageBytes else { return }
         try? write(data, to: storageURL(module))
+    }
+
+    // Scope private template state to the installed document, never to a
+    // template-provided name. The older home editor used the same JSON file.
+    private func stateURL(for html: CustomizationHTML, module: CustomizationModule) -> URL {
+        let key = SHA256.hash(data: Data(html.source.utf8)).map { String(format: "%02x", $0) }.joined()
+        return templateLayoutURL(module, id: "links-" + key)
+    }
+
+    func templateState(for html: CustomizationHTML, module: CustomizationModule) -> String? {
+        guard let data = try? CustomizationInput.read(stateURL(for: html, module: module),
+                                                      limit: Self.maximumHTMLStorageBytes) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func saveTemplateState(_ json: String, for html: CustomizationHTML, module: CustomizationModule) throws {
+        let data = Data(json.utf8)
+        guard data.count <= Self.maximumHTMLStorageBytes else { throw CustomizationInputError.tooLarge }
+        _ = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        try write(data, to: stateURL(for: html, module: module))
     }
 
     func templateLayoutData(for module: CustomizationModule, id: String) -> Data? {

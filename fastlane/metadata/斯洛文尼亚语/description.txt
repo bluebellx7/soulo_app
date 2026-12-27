@@ -1,4 +1,6 @@
-Soulo je brskalnik za iPhone in iPad za iskanje na več platformah. Vnesite poizvedbo enkrat in preklapljajte med iskalniki, družbenimi omrežji, videi, nakupi, znanjem in umetno inteligenco.
+Soulo je brskalnik za iPhone in iPad. Vnesite poizvedbo enkrat in preklapljajte med spletnimi mesti. Pri hitrem iskanju tapnite platformo nad tipkovnico za prikaz rezultatov.
+
+Z blokiranjem slik prihranite mobilne podatke.
 
 Splet v sliki
 Za prenos v živo izberite celoten videoposnetek. Označite območje, da vključite še podnapise ali rezultat. Povlecite za izbor in prilagodite vogale. Stran se lahko v ozadju ustavi.

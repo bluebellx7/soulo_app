@@ -116,10 +116,14 @@ private struct BookmarkBrowser: View {
     @State private var moving: BookmarkMoveTarget?
     @Binding var search: String
     @Binding var showOnlyFavorites: Bool
+    @State private var sharingBookmark: BookmarkListEntry?
     @State private var editingBookmark: BookmarkRecord?
     @Binding var sorting: BookmarkSort
     @Binding var editingOrder: Bool
     @State private var addingBookmark = false
+    @State private var managingQuickLinks = false
+    @State private var createdBookmark: BookmarkListEntry?
+    @State private var quickLinkCandidate: BookmarkListEntry?
     @State private var selectedFolderIDs = Set<UUID>()
     @State private var selecting = false
     @State private var selectedIDs = Set<UUID>()
@@ -128,7 +132,8 @@ private struct BookmarkBrowser: View {
     @EnvironmentObject private var tabManager: TabManager
 
     private var selectedCount: Int { selectedIDs.count + selectedFolderIDs.count }
-    private var canMove: Bool { !selecting && sorting == .manual && search.isEmpty }
+    // Reserve the long press for the context menu until manual sorting starts.
+    private var canMove: Bool { editingOrder && !selecting && sorting == .manual && search.isEmpty }
     private var parentID: UUID? { path.last }
     private var visibleFolders: [FolderRow] {
         guard !showOnlyFavorites else { return [] }
@@ -192,9 +197,19 @@ private struct BookmarkBrowser: View {
             Text(CloudDeletionNotice.message(removal.hasContents ? ToolText.text("favorites_remove_note") : "",
                                              show: CloudDeletionNotice.bookmarks))
         }
-        .sheet(isPresented: $addingBookmark) {
-            BookmarkEditor(folderID: parentID, favorite: showOnlyFavorites) { search = "" }
+        .sheet(isPresented: $managingQuickLinks) { QuickLinksManager() }
+        .quickLinkToast($quickLinkCandidate)
+        .sheet(isPresented: $addingBookmark, onDismiss: {
+            quickLinkCandidate = createdBookmark
+            createdBookmark = nil
+        }) {
+            BookmarkEditor(folderID: parentID, favorite: showOnlyFavorites) { saved in
+                search = ""
+                if saved.isFavorite { QuickLinkActions.showOnHome() }
+                else if BookmarkService.isQuickLinkURL(saved.urlString) { createdBookmark = BookmarkListEntry(saved) }
+            }
         }
+        .sheet(item: $sharingBookmark) { LibraryShareSheet(items: [$0.urlString]) }
         .sheet(item: $editingBookmark) { item in
             BookmarkEditor(bookmark: item)
         }
@@ -406,8 +421,13 @@ private struct BookmarkBrowser: View {
             } else if libraryPageIsActive && !selecting {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button { managingQuickLinks = true } label: {
+                            Label(FeatureText.text("Manage Quick Links"), systemImage: "square.grid.2x2")
+                        }
+                        .accessibilityIdentifier("favorites.quick-links")
+                        Divider()
                         Button { addingBookmark = true } label: {
-                            Label(ToolText.text("bookmark"), systemImage: "bookmark.fill")
+                            Label(ToolText.text("bookmark"), systemImage: "plus")
                         }
                         .accessibilityIdentifier("favorites.add")
                         Button { editingFolder = nil; folderName = ""; folderPrompt = true } label: {
@@ -518,20 +538,18 @@ private struct BookmarkBrowser: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selectedFolderIDs.contains(folder.id) ? .isSelected : [])
-        .contextMenu {
-            if !selecting && !editingOrder {
-                Button { openFolder(folder.id) } label: {
-                    Label(ToolText.text("favorites_open_all"), systemImage: "square.on.square")
-                }
-                .disabled(count.links == 0)
-                .accessibilityIdentifier("favorites.open-all")
-                Button(action: rename) {
-                    Label(ToolText.text("favorites_rename"), systemImage: "pencil")
-                }
-                Button { if let record = folder.record(in: modelContext) { moving = .folder(record) } } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
-                Button(role: .destructive) { removingFolder = removal } label: {
-                    Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
-                }
+        .appContextMenu(isEnabled: !selecting && !editingOrder) {
+            Button { openFolder(folder.id) } label: {
+                Label(ToolText.text("favorites_open_all"), systemImage: "square.on.square")
+            }
+            .disabled(count.links == 0)
+            .accessibilityIdentifier("favorites.open-all")
+            Button(action: rename) {
+                Label(ToolText.text("favorites_rename"), systemImage: "pencil")
+            }
+            Button { if let record = folder.record(in: modelContext) { moving = .folder(record) } } label: { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+            Button(role: .destructive) { removingFolder = removal } label: {
+                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -597,24 +615,25 @@ private struct BookmarkBrowser: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selectedIDs.contains(item.id) ? .isSelected : [])
         .accessibilityIdentifier("favorites.bookmark.\(item.id)")
-        .contextMenu {
-            if !selecting && !editingOrder {
-                BookmarkOpeningMenu(
-                    onOpenNew: { openBookmark(item.urlString, target: .newTab) },
-                    onOpenPrivate: { openBookmark(item.urlString, target: .privateTab) }
-                )
-                Divider()
-                Button { if let record = item.record(in: modelContext) { toggleFavorite(record) } } label: {
-                    Label(FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), systemImage: item.isFavorite ? "heart.slash" : "heart")
+        .appContextMenu(isEnabled: !selecting && !editingOrder) {
+            BookmarkOpeningMenu(
+                onOpenNew: { openBookmark(item.urlString, target: .newTab) },
+                onOpenPrivate: { openBookmark(item.urlString, target: .privateTab) }
+            )
+            Divider()
+            if item.isFavorite || BookmarkService.isQuickLinkURL(item.urlString) {
+                Button { toggleFavorite(item) } label: {
+                    Label(FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"),
+                          systemImage: item.isFavorite ? "heart.slash" : "heart")
                 }
-                Button(action: move) { Label(ToolText.text("favorites_move"), systemImage: "folder") }
-                Button { editingBookmark = item.record(in: modelContext) } label: {
-                    Label(AppLocalization.string("edit"), systemImage: "pencil")
-                }
-                ShareLink(item: item.urlString) { Label(ToolText.text("share"), systemImage: "square.and.arrow.up") }
-                Button(role: .destructive, action: remove) {
-                    Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
-                }
+            }
+            Button(action: move) { Label(ToolText.text("favorites_move"), systemImage: "folder") }
+            Button { editingBookmark = item.record(in: modelContext) } label: {
+                Label(AppLocalization.string("edit"), systemImage: "pencil")
+            }
+            Button { sharingBookmark = item } label: { Label(AppLocalization.string("share"), systemImage: "square.and.arrow.up") }
+            Button(role: .destructive, action: remove) {
+                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
             }
         }
         .swipeActions(edge: .trailing) {
@@ -648,10 +667,9 @@ private struct BookmarkBrowser: View {
         }
     }
 
-    private func toggleFavorite(_ item: BookmarkRecord) {
-        item.isFavorite.toggle()
-        do { try modelContext.save(); HapticsManager.selection() }
-        catch { modelContext.rollback(); notice = error.localizedDescription }
+    private func toggleFavorite(_ item: BookmarkListEntry) {
+        do { try QuickLinkActions.set(item, enabled: !item.isFavorite, in: modelContext) }
+        catch { notice = error.localizedDescription }
     }
 
     private func saveFolder() {
@@ -709,14 +727,14 @@ struct BookmarkEditor: View {
     private let bookmark: BookmarkRecord?
     private let folderID: UUID?
     private let favorite: Bool
-    private let onCreated: () -> Void
+    private let onCreated: (BookmarkRecord) -> Void
     private let originalTitle: String
     private let originalAddress: String
     @State private var title: String
     @State private var address: String
     @State private var saveError: String?
 
-    init(bookmark: BookmarkRecord? = nil, folderID: UUID? = nil, favorite: Bool = false, onCreated: @escaping () -> Void = {}) {
+    init(bookmark: BookmarkRecord? = nil, folderID: UUID? = nil, favorite: Bool = false, onCreated: @escaping (BookmarkRecord) -> Void = { _ in }) {
         self.bookmark = bookmark
         self.folderID = folderID
         self.favorite = favorite
@@ -728,7 +746,11 @@ struct BookmarkEditor: View {
     }
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var validAddress: String? { BookmarkService.editedURLString(address, original: originalAddress) }
+    private var validAddress: String? {
+        guard let url = BookmarkService.editedURLString(address, original: originalAddress) else { return nil }
+        if favorite || bookmark?.isFavorite == true, !BookmarkService.isQuickLinkURL(url) { return nil }
+        return url
+    }
     private var canSave: Bool { validAddress != nil && (bookmark == nil || !trimmedTitle.isEmpty || title == originalTitle) }
 
     var body: some View {
@@ -745,7 +767,7 @@ struct BookmarkEditor: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                        .lineLimit(3...6)
+                        .lineLimit(5...7)
                         .accessibilityIdentifier("favorites.editor.address")
                 } header: {
                     Text(AppLocalization.string("intent_webpage_url"))
@@ -784,8 +806,8 @@ struct BookmarkEditor: View {
                 try BookmarkService.update(bookmark, title: title == originalTitle ? nil : trimmedTitle,
                                            urlString: validAddress == originalAddress ? nil : validAddress, context: context)
             } else {
-                try BookmarkService.create(title: trimmedTitle, address: validAddress, folderID: folderID, favorite: favorite, context: context)
-                onCreated()
+                let saved = try BookmarkService.create(title: trimmedTitle, address: validAddress, folderID: folderID, favorite: favorite, context: context)
+                onCreated(saved)
             }
             dismiss()
         } catch { saveError = error.localizedDescription }
@@ -827,7 +849,8 @@ private struct BookmarkFolderPicker: View {
     private func destination(_ id: UUID?, title: String, depth: Int) -> some View {
         Button { onSelect(id) } label: {
             HStack {
-                Label(title, systemImage: id == nil ? "bookmark" : "folder").foregroundStyle(.primary).lineLimit(2)
+                Label(title, systemImage: id == nil ? HomeToolbarAction.bookmarks.symbol : "folder")
+                    .foregroundStyle(.primary).lineLimit(2)
                 Spacer()
                 if target.parentID == id { Image(systemName: "checkmark").foregroundStyle(Color.themePrimary) }
             }.padding(.leading, CGFloat(min(depth, 6)) * 12)

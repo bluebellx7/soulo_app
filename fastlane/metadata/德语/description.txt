@@ -1,4 +1,6 @@
-Soulo ist ein Browser für die Suche auf mehreren Plattformen auf iPhone und iPad. Einmal eingeben und zwischen Suche, sozialen Netzwerken, Videos, Shopping, Wissen und KI wechseln – ohne die Suchbegriffe erneut zu tippen.
+Soulo für iPhone und iPad sucht mit einer Eingabe auf mehreren Websites. Tippe bei der Schnellsuche auf eine Plattform über der Tastatur.
+
+Blockiere Bilder und spare mobile Daten.
 
 Web-Bild-in-Bild
 Wähle für einen Livestream das ganze Video. Markiere einen Seitenbereich, um auch Untertitel oder Spielstände zu sehen. Bereich aufziehen und an den Ecken anpassen. Im Hintergrund kann die Seite pausieren.

@@ -1,4 +1,6 @@
-Soulo, iPhone ve iPad için çok platformlu bir arama tarayıcısıdır. Bir kez yazın; arama, sosyal medya, video, alışveriş, bilgi ve yapay zekâ platformları arasında sorgunuzu yeniden yazmadan geçiş yapın.
+Soulo, iPhone ve iPad için bir tarayıcıdır. Bir kez yazın ve aramanızı tekrarlamadan siteler arasında geçiş yapın. Hızlı aramada sonuçlar için klavyenin üstündeki bir platforma dokunun.
+
+Görselleri engelleyerek mobil veriden tasarruf edin.
 
 Web için Resim İçinde Resim
 Canlı yayın için videonun tamamını seçin. Altyazıları veya skoru da görmek için sayfada bir alan seçin. Seçmek için sürükleyin, köşelerden boyutlandırın. Sayfa arka planda durabilir.

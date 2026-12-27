@@ -490,6 +490,7 @@
 
 "image_resources" = "網頁資源";
 
+"toolbar_keep_awake" = "螢幕常亮";
 "screen_keep_awake" = "螢幕常亮";
 "screen_keep_awake_desc" = "開啟後，App 在前景使用時不會自動鎖定螢幕。";
 
@@ -528,6 +529,15 @@
 "video_settings" = "影片設定";
 "video_show_tools" = "顯示影片工具";
 "video_show_tools_desc" = "在網頁影片上顯示工具按鈕，可調整倍速、下載或進入全螢幕。";
+"browser_pull_down" = "網頁下拉";
+"browser_pull_refresh" = "重新整理";
+"browser_pull_force_refresh" = "強制重新整理";
+"browser_pull_force_hint" = "重新檢查網頁資源，可能需要更長時間。";
+"browser_pull_hint" = "在頁首往下拉，圓環填滿後放開。";
+"browser_image_free" = "無圖模式";
+"browser_image_free_desc" = "阻止網頁自動請求圖片，節省流量。請重新整理已開啟的網頁。";
+"video_preload" = "影片預先載入";
+"video_preload_desc" = "僅使用 Wi-Fi 或有線網路，私密瀏覽時停用。可快取完整影片。全螢幕播放時，前方已緩衝 30 秒或已緩衝到結尾，就會嘗試預先載入下一集。不限總大小，可能耗用大量網路流量及暫存空間。離開網頁即停止，切換到其他 App 時暫停，返回後可繼續。";
 "video_default_player" = "預設播放器";
 "video_default_player_desc" = "用於下載、檔案和網頁資源中的影片。播放時可暫時切換播放器。";
 "video_hold_speed" = "長按倍速";
@@ -615,9 +625,10 @@
 
 "wallpaper_image_blur" = "毛玻璃";
 "wallpaper_blur_amount" = "模糊強度";
+"wallpaper_grain" = "顆粒效果";
 "wallpaper_grain_amount" = "顆粒強度";
 
-"home_quick_search_guide" = "在首頁輸入關鍵字，選擇一個平台，再點一下鍵盤上的「搜尋」。";
+"home_quick_search_guide" = "在首頁輸入關鍵字，點一下平台圖示即可搜尋。在平台列表向上滑動可收合建議，向下滑動可再次顯示。";
 "auto_hide_platform_bar_hint" = "開啟不在「不隱藏的網站」名單內的網站時隱藏平台列，回到名單內的網站時重新顯示。";
 "platform_bar_never_hide_on" = "不隱藏的網站";
 "platform_bar_search_engines" = "搜尋引擎";
@@ -763,3 +774,7 @@
 "playlist_notice" = "連結可能過期、受限或包含暫時存取憑證，請勿公開分享。";
 "playlist_resolve" = "將逐集載入網頁以尋找影片網址。";
 "playlist_skipped" = "有 %d 項找不到可獨立播放的網址，已略過。";
+"tab_page_cache" = "分頁離線快取";
+"tab_page_cache_desc" = "閒置時在裝置上儲存一般分頁，離線時可閱讀。關閉分頁或此選項會清除副本，不影響手動儲存的網頁。";
+"tab_page_offline" = "離線副本";
+"tab_page_recent" = "最近瀏覽";

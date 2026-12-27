@@ -94,8 +94,6 @@ struct SettingsView: View {
                             settingsLink(.browsingDisplay, title: ToolText.text("browsing_display_settings"), icon: "rectangle.topthird.inset.filled", id: "browsingDisplay",
                                 description: LanguageManager.shared.localizedString("browser_link_opening") + " · "
                                     + LanguageManager.shared.localizedString(linkOpeningMode.titleKey))
-                            settingsLink(.translation, title: LanguageManager.shared.localizedString("web_translate_preferences"),
-                                         icon: "character.book.closed", id: "translation")
                             settingsLink(.video, title: ToolText.text("video_settings"), icon: "play.rectangle", id: "video")
                             settingsLink(.interaction, title: ToolText.text("gestures_shortcuts_settings"), icon: "hand.draw", id: "interaction")
                             settingsLink(.adBlock, title: ToolText.text("settings_ads_and_privacy"), icon: "shield.lefthalf.filled", id: "protection")
@@ -249,7 +247,7 @@ struct SettingsView: View {
             case .toolbar: aliases = ["toolbar_customize", "toolbar_more_panel", "home_toolbar_browser_tools"]
             case .feedbackPreferences: aliases = ["gesture_haptics", "gesture_sound"]
             case .homeDisplay: aliases = ["home_screen", "home_display_settings", "edit_title", "edit_subtitle", "show_bookmarks_home", "show_recent_searches_home", "live_activity"]
-            case .browsingDisplay: aliases = ["browsing_display_settings_legacy", "screen_keep_awake", "browsing_startup_tabs", "browser_link_opening", "context_show_previews", "popup_open_current_tab", "tab_open_new", "browsing_interface", "browsing_web_display", "restore_last_page_on_launch", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll"]
+            case .browsingDisplay: aliases = ["browsing_display_settings_legacy", "browser_pull_down", "browser_pull_refresh", "browser_pull_force_refresh", "tab_page_cache", "browser_image_free", "screen_keep_awake", "browsing_startup_tabs", "browser_link_opening", "context_show_previews", "popup_open_current_tab", "tab_open_new", "browsing_interface", "browsing_web_display", "restore_last_page_on_launch", "extend_page_background", "page_background_gradient", "freeze_page_background_on_scroll"]
             case .backups: aliases = ["settings_backups", "icloud_settings_sync", "icloud_bookmark_sync", "manual_settings_backups", "recovery_settings_backups"]
             case .quickActions: aliases = ["quick_actions_title", "quick_actions_explanation"]
             case .telegram: aliases = ["feedback_telegram", "feedback_qq_group"]
@@ -731,7 +729,11 @@ struct AppAppearanceSettingsView: View {
 
 struct BrowsingDisplaySettingsView: View {
     @Environment(\.openURL) private var openURL
+    @AppStorage(BrowserPullAction.preferenceKey) private var pullAction = BrowserPullAction.reload
     @AppStorage(VideoScreenAwakeService.preferenceKey) private var keepScreenAwake = false
+    @AppStorage(BrowserImagePolicy.preferenceKey) private var blocksImages = false
+    @AppStorage(TabPageSession.preferenceKey) private var savesTabPages = true
+    @AppStorage(BrowsingHistoryExitPolicy.preferenceKey) private var clearsVisitsOnExit = false
     @AppStorage(AppConstants.StorageKeys.extendPageBackground) private var extendPageBackground = BrowserInitialPreferences.extendPageBackground
     @AppStorage(AppConstants.StorageKeys.pageBackgroundGradient) private var pageBackgroundGradient = false
     @AppStorage(AppConstants.StorageKeys.freezePageBackgroundOnScroll) private var freezePageBackgroundOnScroll = false
@@ -759,6 +761,26 @@ struct BrowsingDisplaySettingsView: View {
                 }
                 .accessibilityIdentifier("settings.browsingDisplay.restoreLastPage")
 
+                Toggle(isOn: $blocksImages) {
+                    SettingsDescriptionLabel(icon: "photo",
+                        color: blocksImages ? Color.themePrimary : Color(uiColor: .systemGray3),
+                        title: ToolText.text("browser_image_free"), description: ToolText.text("browser_image_free_desc"))
+                }
+                .accessibilityIdentifier("settings.browsingDisplay.blockImages")
+
+                Toggle(isOn: Binding(get: { savesTabPages && !clearsVisitsOnExit }, set: { savesTabPages = $0 })) {
+                    SettingsDescriptionLabel(icon: "doc.text",
+                        color: savesTabPages && !clearsVisitsOnExit ? Color.themePrimary : Color(uiColor: .systemGray3),
+                        title: ToolText.text("tab_page_cache"), description: clearsVisitsOnExit
+                            ? LanguageManager.shared.localizedString("privacy_clear_browsing_on_exit")
+                            : ToolText.text("tab_page_cache_desc"))
+                }
+                .disabled(clearsVisitsOnExit)
+                .accessibilityIdentifier("settings.browsingDisplay.tabPages")
+                .onCompatibleChange(of: savesTabPages) { _, enabled in
+                    if !enabled { Task { _ = await TabPageSession.clear() } }
+                }
+
                 Picker(selection: $linkOpeningMode) {
                     ForEach(BrowserLinkOpeningMode.allCases, id: \.self) { mode in
                         Text(LanguageManager.shared.localizedString(mode.titleKey)).tag(mode)
@@ -777,6 +799,20 @@ struct BrowsingDisplaySettingsView: View {
                         description: AppLocalization.string("context_show_previews_desc"))
                 }
                 .accessibilityIdentifier("settings.browsingDisplay.longPressPreviews")
+
+                Picker(selection: $pullAction) {
+                    ForEach(BrowserPullAction.allCases) { action in
+                        Label(action.title, systemImage: action.symbol).tag(action)
+                    }
+                } label: {
+                    SettingsRowLabel(icon: "arrow.down.to.line", color: neutralIconColor,
+                        title: ToolText.text("browser_pull_down"),
+                        description: pullAction == .none ? nil : ToolText.text(
+                            pullAction == .forceReload ? "browser_pull_force_hint" : "browser_pull_hint"))
+                }
+                .pickerStyle(.menu)
+                .accessibilityValue(Text(pullAction.title))
+                .accessibilityIdentifier("settings.browsingDisplay.pullDown")
 
                 Picker(selection: $fullscreenHandleEdge) {
                     ForEach(FullscreenHandleEdge.allCases, id: \.self) { edge in
@@ -832,6 +868,12 @@ struct BrowsingDisplaySettingsView: View {
                 } label: {
                     SettingsNavigationLabel(icon: "circle.lefthalf.filled", color: neutralIconColor, title: LanguageManager.shared.localizedString("web_appearance"))
                 }.accessibilityIdentifier("settings.webAppearance")
+                SettingsSubpageLink {
+                    TranslationPreferencesView()
+                } label: {
+                    SettingsNavigationLabel(icon: "character.book.closed", color: neutralIconColor,
+                        title: LanguageManager.shared.localizedString("web_translate_preferences"))
+                }.accessibilityIdentifier("settings.translation")
             } header: { Text(ToolText.text("browsing_web_display")) }
         }
         .listStyle(.insetGrouped).tint(.themePrimary)

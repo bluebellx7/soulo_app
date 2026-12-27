@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Insira um nome e uma URL HTTP ou HTTPS válida; modelos de busca podem usar %@.";
 "batch_import_new_group" = "Grupo importado";
 "image_resources" = "Recursos";
+"toolbar_keep_awake" = "Tela ativa";
 "screen_keep_awake" = "Mantenha a tela ligada";
 "screen_keep_awake_desc" = "Evite o bloqueio automático enquanto o aplicativo estiver em primeiro plano.";
 "delete_items_confirm" = "Excluir itens selecionados?";
@@ -461,6 +462,15 @@
 "video_settings" = "Configurações de vídeo";
 "video_show_tools" = "Mostrar ferramentas de vídeo";
 "video_show_tools_desc" = "Mostre ferramentas em vídeos da web para velocidade de reprodução, downloads e tela cheia.";
+"browser_pull_down" = "Puxar para baixo";
+"browser_pull_refresh" = "Atualizar";
+"browser_pull_force_refresh" = "Forçar atualização";
+"browser_pull_force_hint" = "Verifica novamente os recursos da página. Pode demorar mais.";
+"browser_pull_hint" = "No topo da página, puxe para baixo e solte quando o círculo se completar.";
+"browser_image_free" = "Bloquear imagens";
+"browser_image_free_desc" = "Impede que páginas solicitem imagens automaticamente para economizar dados. Recarregue as páginas abertas.";
+"video_preload" = "Pré-carregar vídeos";
+"video_preload_desc" = "Apenas via Wi-Fi ou Ethernet e fora da navegação privada. Pode armazenar o vídeo inteiro em cache. Em tela cheia, o próximo episódio pode ser carregado quando houver 30 s ou o restante do vídeo no buffer. Sem limite de tamanho total. Pode usar muitos dados e espaço temporário. Para ao sair da página e pausa ao trocar de app.";
 "video_default_player" = "Jogador padrão";
 "video_default_player_desc" = "Usado para vídeos em downloads, arquivos e recursos da web. Você pode trocar de jogador durante a reprodução.";
 "video_hold_speed" = "Mantenha a velocidade";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Vidro fosco";
 "wallpaper_blur_amount" = "Intensidade do desfoque";
+"wallpaper_grain" = "Granulação";
 "wallpaper_grain_amount" = "Intensidade da granulação";
 
-"home_quick_search_guide" = "Digite uma palavra-chave na tela inicial, escolha uma plataforma e toque em Buscar no teclado.";
+"home_quick_search_guide" = "Digite na página inicial e toque em uma plataforma para buscar. Deslize a lista para cima para ocultar as sugestões ou para baixo para exibi-las de novo.";
 "auto_hide_platform_bar_hint" = "Oculta a barra em sites que não estão em “Nunca ocultar em” e a mostra de novo nos sites da lista.";
 "platform_bar_never_hide_on" = "Nunca ocultar em";
 "platform_bar_search_engines" = "Mecanismos de busca";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Os links podem expirar, ter restrições ou conter tokens de acesso. Não os compartilhe publicamente.";
 "playlist_resolve" = "As páginas dos episódios serão carregadas uma a uma para localizar os links dos vídeos.";
 "playlist_skipped" = "%d itens ignorados por falta de link de reprodução independente.";
+"tab_page_cache" = "Cache offline de abas";
+"tab_page_cache_desc" = "Na inatividade, salva abas normais no dispositivo para leitura offline. Fechar a aba ou desativar a opção apaga as cópias. Páginas salvas manualmente são mantidas.";
+"tab_page_offline" = "Cópia offline";
+"tab_page_recent" = "Última visita";

@@ -4,7 +4,7 @@ import SwiftUI
 import WebKit
 
 enum WebResourceInspectorDefaults {
-    static let minimumImageWidth = 200.0
+    static let minimumImageWidth = 20.0
 }
 
 @MainActor
@@ -137,6 +137,7 @@ private final class WebResourceInspectorViewModel: ObservableObject {
 }
 
 struct WebResourceInspectorView: View {
+    @AppStorage(BrowserImagePolicy.preferenceKey) private var blocksImages = false
     @AppStorage(VideoPlaybackPreferences.showsWebDownloadControlsKey) private var showsVideoDownloadControls = true
     private enum ResourceSection: String, CaseIterable, Identifiable {
         var id: String { rawValue }
@@ -175,7 +176,6 @@ struct WebResourceInspectorView: View {
 
     init(webViewModel: WebViewModel, preferImages: Bool = false) {
         self.preferImages = preferImages
-        if preferImages { _minimumImageWidth = State(initialValue: 0) }
         _viewModel = StateObject(
             wrappedValue: WebResourceInspectorViewModel(webViewModel: webViewModel)
         )
@@ -430,7 +430,7 @@ struct WebResourceInspectorView: View {
                     .font(.system(size: 12, design: .rounded).weight(.semibold))
                     .foregroundStyle(.tint)
             }
-            Slider(value: $minimumImageWidth, in: 0...maximumImageWidth, step: 20)
+            AppSlider(value: $minimumImageWidth, in: 0...maximumImageWidth, step: 20)
                 .disabled(imageBatchSaver.isSaving)
                 .accessibilityLabel(LanguageManager.shared.localizedString("resource_minimum_image_width"))
         }
@@ -482,7 +482,11 @@ struct WebResourceInspectorView: View {
                     Color(uiColor: .tertiarySystemFill)
                         .aspectRatio(1, contentMode: .fit)
                         .overlay {
-                            WebResourceImagePreview(resource: image) { unavailableImageIDs.insert(image.id) }
+                            if blocksImages {
+                                Image(systemName: "photo").foregroundStyle(.secondary)
+                            } else {
+                                WebResourceImagePreview(resource: image) { unavailableImageIDs.insert(image.id) }
+                            }
                         }
                         .clipped()
                         .overlay(alignment: .topTrailing) {
@@ -501,8 +505,8 @@ struct WebResourceInspectorView: View {
                 .accessibilityAddTraits(selectedImageIDs.contains(image.id) ? .isSelected : [])
                 .accessibilityIdentifier("resources.image." + image.id)
                 .accessibilityLabel(imageAccessibilityLabel(image))
-                .contextMenu {
-                    if !isSelectingImages { imageContextActions(for: image) }
+                .appContextMenu(isEnabled: !isSelectingImages) {
+                    imageContextActions(for: image)
                 }
                 .id(image.id)
             }
@@ -1095,6 +1099,7 @@ private struct WebResourceImagePreview: View {
 }
 
 private struct WebResourceVideoPreview: View {
+    @AppStorage(BrowserImagePolicy.preferenceKey) private var blocksImages = false
     let resource: WebMediaResource
     let pageURL: URL?
     let assetProvider: @MainActor () async -> AVURLAsset
@@ -1111,7 +1116,7 @@ private struct WebResourceVideoPreview: View {
             } else {
                 fallback
             }
-            if let posterURL = resource.posterURL {
+            if !blocksImages, let posterURL = resource.posterURL {
                 AsyncImage(url: posterURL) { phase in
                     switch phase {
                     case .success(let image):
@@ -1130,8 +1135,8 @@ private struct WebResourceVideoPreview: View {
                 }
             }
         }
-        .task(id: resource.id) {
-            await loadFirstFrame()
+        .task(id: blocksImages ? nil : resource.id) {
+            if !blocksImages { await loadFirstFrame() }
         }
     }
 
@@ -1212,6 +1217,7 @@ private struct WebResourceVideoPreview: View {
 }
 
 private struct WebResourceImageViewer: View {
+    @AppStorage(BrowserImagePolicy.preferenceKey) private var blocksImages = false
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var downloadManager = DownloadManagerService.shared
     let images: [WebImageResource]
@@ -1243,8 +1249,14 @@ private struct WebResourceImageViewer: View {
 
             TabView(selection: $selectedImageID) {
                 ForEach(images) { image in
-                    WebResourceFullSizeImage(resource: image, onDismiss: { dismiss() })
-                        .tag(image.id)
+                    Group {
+                        if !blocksImages || selectedImageID == image.id {
+                            WebResourceFullSizeImage(resource: image, onDismiss: { dismiss() })
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .tag(image.id)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -1454,6 +1466,8 @@ private struct WebResourceFullSizeImage: View {
 }
 
 struct WebResourceMediaPlayerView: View {
+    @AppStorage(VideoPlaybackPreferences.preloadKey) private var preloadsVideo = false
+    @AppStorage(VideoPlaybackPreferences.showsToolsKey) private var showsWebTools = true
     @AppStorage(VideoPlaybackPreferences.showsWebDownloadControlsKey) private var showsVideoDownloadControls = true
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var downloadManager = DownloadManagerService.shared
@@ -1472,9 +1486,11 @@ struct WebResourceMediaPlayerView: View {
     private let restoringPlayback: Bool
     private let embedded: Bool
     private let historyRecovery: WebVideoHistoryRecovery?
+    private let refreshSource: (@MainActor () async -> WebMediaResource?)?
+    @State private var sourceRefreshTask: Task<Void, Never>?
     private let historyClose: (() -> Void)?
     @State private var playbackContext: WebMediaPlaybackContext
-    @State private var isDownloading = false
+    @State private var pendingDownloads: Set<URL> = []
     @State private var isPreparing = true
     @State private var hasPreparedPlayer = false
     @State private var playingAsAudio = false
@@ -1535,6 +1551,7 @@ struct WebResourceMediaPlayerView: View {
         initialRate: Float? = nil,
         initialFullscreenLandscape: Bool? = nil,
         preparedAsset: AVURLAsset? = nil,
+        refreshSource: (@MainActor () async -> WebMediaResource?)? = nil,
         episodeList: WebEpisodeList? = nil,
         showsEpisodes: Bool = false,
         restoredContext: WebMediaPlaybackContext? = nil,
@@ -1553,6 +1570,7 @@ struct WebResourceMediaPlayerView: View {
         self.initialRate = initialRate
         self.initialFullscreenLandscape = initialFullscreenLandscape
         _pendingInitialAsset = State(initialValue: preparedAsset)
+        self.refreshSource = refreshSource
         self.episodeList = episodeList
         self.showsEpisodes = showsEpisodes
         self.restoringPlayback = restoredContext != nil
@@ -1579,6 +1597,7 @@ struct WebResourceMediaPlayerView: View {
     private func closeVideo() {
         episodeTask?.cancel()
         historyRefreshTask?.cancel()
+        sourceRefreshTask?.cancel()
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -1625,9 +1644,10 @@ struct WebResourceMediaPlayerView: View {
                                              initialTitle: currentResource.title, audioOnly: currentResource.kind == .audio,
                                              ownsExplicitSource: !startsInAdFilteringPlayer, externalPlaylist: videoPlaylist,
                                              onFullscreenClose: { closeVideo() },
-                                             downloadAction: { downloadCurrentMedia() },
+                                             downloadAction: resolvingEpisodeID == nil ? { downloadCurrentMedia() } : nil,
                                              downloadIsVideo: currentResource.kind == .video,
-                                             historyRecovery: fullscreenHistoryRecovery)
+                                             historyRecovery: fullscreenHistoryRecovery,
+                                             retryWebPlayback: canRefreshSource ? retryPlayback : nil)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(currentResource.kind == .video ? Color.clear : Color.black)
                     } else { Color.black }
@@ -1743,6 +1763,14 @@ struct WebResourceMediaPlayerView: View {
                 else { await prepareAndPlay() }
             }
             .task(id: fullscreenLandscapeHint) { await orientVideoWhileLoading() }
+            .background {
+                if preloadsVideo, showsWebTools, !embedded, let sourceWebView, let next = nextDirectVideo {
+                    Color.clear.allowsHitTesting(false)
+                        .task(id: next.url) {
+                            await WebVideoPreloader.shared.follow(next, context: playbackContext, view: sourceWebView)
+                        }
+                }
+            }
             .onCompatibleChange(of: hasPreparedPlayer) { _, prepared in
                 if prepared { loadingOrientation.stopTracking() }
             }
@@ -1750,6 +1778,7 @@ struct WebResourceMediaPlayerView: View {
                 loadingOrientation.end()
                 storePlaybackContext(); playbackRequestID = UUID(); episodeRequestID = UUID()
                 episodeTask?.cancel(); historyRefreshTask?.cancel()
+                sourceRefreshTask?.cancel()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
                 historyRefreshTask?.cancel()
@@ -1864,7 +1893,7 @@ struct WebResourceMediaPlayerView: View {
         return source
     }
 
-    private var videoPlaylist: FileVideoPlaylist? {
+    private var activeEpisodeSource: (list: WebEpisodeList, source: WebEpisodeSource, currentID: String)? {
         guard let list = episodeList.flatMap({ playbackContext.accepts($0) ? $0 : nil }) ?? playbackContext.episodeList,
               let source = list.sources.first(where: { $0.id == selectedSourceID })
                 ?? list.sources.first(where: { group in group.episodes.contains { episode in
@@ -1880,6 +1909,17 @@ struct WebResourceMediaPlayerView: View {
                     || (currentResource.sourcePageURL.map { episode.matchesCurrentPage($0) } ?? false)
             }?.id ?? (selectedSourceID == nil ? source.episodes.first { $0.matchesCurrentPage(list.pageURL) }?.id : nil) ?? ""
         }
+        return (list, source, currentID)
+    }
+
+    private var nextDirectVideo: WebMediaResource? {
+        guard !useYouTubeWebPlayback, episodeFailure == nil, playbackError.isEmpty,
+              let (_, source, currentID) = activeEpisodeSource else { return nil }
+        return WebVideoPreloader.nextResource(after: currentID, in: source, playing: currentResource)
+    }
+
+    private var videoPlaylist: FileVideoPlaylist? {
+        guard let (list, source, currentID) = activeEpisodeSource else { return nil }
         return FileVideoPlaylist(episodes: source.episodes.map { FileVideoEpisode(id: $0.id, title: $0.title) },
             selectedID: currentID, sources: list.sources.enumerated().map { index, source in
                 .init(id: source.id, title: source.title.isEmpty ? "\(ToolText.text("episodes_source")) \(index + 1)" : source.title)
@@ -1905,6 +1945,7 @@ struct WebResourceMediaPlayerView: View {
 
     private func selectEpisode(_ episode: WebEpisode, currentID: String? = nil) {
         guard resolvingEpisodeID != episode.id else { return }
+        sourceRefreshTask?.cancel()
         historyRefreshTask?.cancel()
         pendingRecoveredURL = nil
         isRetryingPlayback = false
@@ -2048,9 +2089,32 @@ struct WebResourceMediaPlayerView: View {
         isPreparing = false
     }
 
+    private var canRefreshSource: Bool {
+        refreshSource != nil && selectedEpisodeID == nil && resolvingEpisodeID == nil
+            && downloadedPlaybackURL == nil && finishedDownload == nil && !useYouTubeWebPlayback
+    }
+
     private func retryPlayback() {
-        guard !isRetryingPlayback, !refreshingHistory else { return }
+        guard !isRetryingPlayback, !refreshingHistory, sourceRefreshTask == nil else { return }
         allowsAutomaticHistoryRefresh = false
+        if canRefreshSource, let refreshSource {
+            let session = MediaSession.shared
+            let reservation = session.reservePreparation()
+            let requestID = playbackRequestID
+            isRetryingPlayback = true
+            sourceRefreshTask = Task { @MainActor in
+                defer { sourceRefreshTask = nil; isRetryingPlayback = false }
+                let updated = await refreshSource()
+                guard !Task.isCancelled, playbackRequestID == requestID, canRefreshSource,
+                      session.ownsPreparation(reservation) else { return }
+                if session.webMediaContext === playbackContext, session.elapsed.isFinite, session.elapsed > 0 {
+                    refreshedPlayback = (session.elapsed, session.rate)
+                }
+                if let updated { selectedResource = updated }
+                await prepareAndPlay()
+            }
+            return
+        }
         isRetryingPlayback = historyRecovery != nil
         useYouTubeWebPlayback = false
         Task { await prepareAndPlay() }
@@ -2100,17 +2164,26 @@ struct WebResourceMediaPlayerView: View {
             ?? pageURL.flatMap { WebResourceMediaService.youtubeEmbedURL(for: $0) }
     }
 
+    private var isDownloading: Bool { pendingDownloads.contains(downloadIdentityURL) }
+
     private func downloadCurrentMedia(activateDownloaded: Bool = false) {
-        guard !isDownloading, activeDownload == nil else { return }
-        isDownloading = true
+        // A download can outlive several episode changes. Capture the tapped
+        // source before suspension and deduplicate only that transfer.
+        let identity = downloadIdentityURL
+        guard resolvingEpisodeID == nil, activeDownload == nil,
+              pendingDownloads.insert(identity).inserted else { return }
+        let selection = selectedResource
         let resourceID = currentResource.id
         Task { @MainActor in
-            defer { isDownloading = false }
-            let localURL = selectedResource != nil
-                ? try? await WebResourceDownloadService.shared.download(currentResource,
-                    pageURL: currentResource.sourcePageURL ?? pageURL, webView: sourceWebView)
-                : await downloadAction()
-            guard currentResource.id == resourceID else { return }
+            defer { pendingDownloads.remove(identity) }
+            let localURL: URL?
+            if let selection {
+                localURL = try? await WebResourceDownloadService.shared.download(selection,
+                    pageURL: selection.sourcePageURL ?? pageURL, webView: sourceWebView)
+            } else {
+                localURL = await downloadAction()
+            }
+            guard resolvingEpisodeID == nil, currentResource.id == resourceID, downloadIdentityURL == identity else { return }
             if activateDownloaded, let localURL {
                 historyRefreshTask?.cancel()
                 pendingRecoveredURL = nil
@@ -2133,7 +2206,7 @@ struct WebResourceMediaPlayerView: View {
     private var downloadIdentityURL: URL {
         WebResourceMediaService.downloadIdentityURL(
             for: currentResource,
-            pageURL: pageURL
+            pageURL: selectedResource?.sourcePageURL ?? pageURL
         )
     }
 
@@ -2162,6 +2235,7 @@ private struct YouTubeWebPlaybackView: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.customUserAgent = sourceWebView?.customUserAgent ?? AppConstants.mobileWebViewUserAgent
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        WebMediaSession.setFullscreenPlayback(true, owner: webView)
         load(url, in: webView, coordinator: context.coordinator)
         return webView
     }
@@ -2172,6 +2246,7 @@ private struct YouTubeWebPlaybackView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        WebMediaSession.setFullscreenPlayback(false, owner: webView)
         webView.stopLoading()
         webView.navigationDelegate = nil
     }
@@ -2191,6 +2266,11 @@ private struct YouTubeWebPlaybackView: UIViewRepresentable {
         init(isLoading: Binding<Bool>, errorMessage: Binding<String>) {
             _isLoading = isLoading
             _errorMessage = errorMessage
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            BrowserImagePolicy.allowNavigation(in: webView, decisionHandler: decisionHandler)
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {

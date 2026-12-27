@@ -488,14 +488,18 @@ final class ExtensionAuditTests: XCTestCase {
                        #"["publisher.html","panel.html","publisher.html","panel.html","options.html"]"#)
     }
 
-    func testNativeI18nBindingsSupportDetachedProxyAndCallbackCallsWithoutChangingResults() async throws {
-        // Run the bridge in WebKit's content process as it runs in the app.
-        // In-process JSContext can crash resolving a rope string after extension unload.
+    // Use the same WebKit process boundary as the app. In-process JSContext
+    // can crash in JSC string resolution after unloading an extension.
+    private func runBindingFixture(_ source: String) async throws -> Any? {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let page = WKWebView(frame: .zero, configuration: configuration)
+        return try await page.callAsyncJavaScript(source, arguments: [:], in: nil, contentWorld: .defaultClient)
+    }
+
+    func testNativeI18nBindingsSupportDetachedProxyAndCallbackCallsWithoutChangingResults() async throws {
         let bindings = WebExtensionPackagePreparer.nativeBindingsSourceForTesting
-        let result = try await page.callAsyncJavaScript("""
+        let result = try await runBindingFixture("""
         var api={getMessage:function(key,subs){if(this!==api)return undefined;return key==='hello'?'Hello '+subs[0]:'';},
           getUILanguage:function(){return this===api?'en-US':undefined;},
           getAcceptLanguages:function(callback){if(this===api)callback(['en-US']);}};
@@ -507,8 +511,38 @@ final class ExtensionAuditTests: XCTestCase {
         const missing=api.getMessage('absent',[]);
         \(bindings)
         return [detached,proxy,languages[0],missing,String(api.getMessage===first)];
-        """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        """)
         XCTAssertEqual(result as? [String], ["Hello world", "Hello proxy", "en-US", "", "true"])
+    }
+
+    func testPermissionQueryForExplicitPortKeepsNativeDecisionAndNeverChangesGrants() async throws {
+        let result = try await runBindingFixture("""
+        const calls = [];
+        const permissions = {
+          contains(query, cb) {
+            if (this !== permissions) throw new Error('wrong receiver');
+            calls.push(query.origins.join(','));
+            const allowed = query.origins[0] === 'http://127.0.0.1/*' && query.permissions?.[0] === 'tabs';
+            if (cb) { cb(allowed); return; }
+            return Promise.resolve(allowed);
+          },
+          request(query) { calls.push(query.origins[0]); },
+          remove(query) { calls.push(query.origins[0]); }
+        };
+        globalThis.chrome = globalThis.browser = {permissions};
+        \(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
+        const query = Object.freeze({origins:Object.freeze(['http://127.0.0.1:45678/*']),permissions:['tabs']});
+        const allowed = await chrome.permissions.contains(query);
+        const denied = await new Promise(cb => browser.permissions.contains(
+          {origins:['https://example.test:443/*','https://*.test/*']}, cb));
+        await permissions.contains({origins:['https://example.test:65536/*','https://a.test/path:80/*']});
+        permissions.request(query);
+        permissions.remove(query);
+        return [String(allowed),String(denied),...calls];
+        """)
+        XCTAssertEqual(result as? [String], ["true", "false", "http://127.0.0.1/*",
+            "https://example.test/*,https://*.test/*", "https://example.test:65536/*,https://a.test/path:80/*",
+            "http://127.0.0.1:45678/*", "http://127.0.0.1:45678/*"])
     }
 
     func testManagedStorageReadsDefaultsAndPreservesNativePolicy() async throws {
@@ -550,9 +584,11 @@ final class ExtensionAuditTests: XCTestCase {
     }
 
     func testManagementGetSelfReportsOnlyTheCallingExtension() async throws {
-        let context = try XCTUnwrap(JSContext())
-        context.evaluateScript("""
-        var location={protocol:'webkit-extension:'};
+        let bindings = WebExtensionPackagePreparer.nativeBindingsSourceForTesting
+        let result = try await runBindingFixture("""
+        function install(globalThis) {
+          \(bindings)
+        }
         const runtime={
           id:'fixture-extension',
           getManifest(){return {name:'__MSG_title__',description:'Description',version:'1.2',version_name:'Preview',
@@ -565,22 +601,15 @@ final class ExtensionAuditTests: XCTestCase {
         const nativeGetSelf=()=>Promise.resolve({name:'Native'});
         var chrome={runtime,i18n,permissions};
         var browser={runtime,management:{getSelf:nativeGetSelf}};
-        """)
-        let source = WebExtensionPackagePreparer.nativeBindingsSourceForTesting
-        context.evaluateScript(source)
-        XCTAssertNil(context.exception)
-        context.evaluateScript("""
-        var getSelf=chrome.management.getSelf, result, callbackResult, failure;
-        (async()=>{
-          result=await getSelf();
-          callbackResult=await new Promise(resolve=>chrome.management.getSelf(resolve));
-        })().catch(error=>failure=String(error));
-        """)
-        context.evaluateScript(source)
-        try await Task.sleep(for: .milliseconds(20))
-        XCTAssertNil(context.exception)
-        XCTAssertTrue(context.evaluateScript("failure")!.isUndefined)
-        XCTAssertTrue(context.evaluateScript("""
+        const extension={location:{protocol:'webkit-extension:'},chrome,browser};
+        install(extension);
+        const getSelf=chrome.management.getSelf;
+        const result=await getSelf();
+        const callbackResult=await new Promise(resolve=>chrome.management.getSelf(resolve));
+        install(extension);
+        const webpage={location:{protocol:'https:'},chrome:{runtime:{getManifest:()=>({}),getURL:path=>path}}};
+        install(webpage);
+        return webpage.chrome.management===undefined &&
         result.name==='Local Name' && result.shortName===result.name && result.id===runtime.id &&
         result.version==='1.2' && result.versionName==='Preview' && result.installType==='other' &&
         result.optionsUrl==='webkit-extension://fixture-extension/options.html' &&
@@ -588,17 +617,9 @@ final class ExtensionAuditTests: XCTestCase {
         result.permissions.join(',')==='tabs' && result.hostPermissions.join(',')==='https://allowed.test/*' &&
         JSON.stringify(result)===JSON.stringify(callbackResult) &&
         chrome.management.getSelf===getSelf && browser.management.getSelf===nativeGetSelf &&
-        typeof chrome.management.getAll==='undefined'
-        """)!.toBool())
-
-        let webpage = try XCTUnwrap(JSContext())
-        webpage.evaluateScript("""
-        var location={protocol:'https:'};
-        var chrome={runtime:{getManifest:()=>({}),getURL:path=>path}};
+        typeof chrome.management.getAll==='undefined';
         """)
-        webpage.evaluateScript(source)
-        XCTAssertNil(webpage.exception)
-        XCTAssertTrue(webpage.evaluateScript("typeof chrome.management==='undefined'")!.toBool())
+        XCTAssertEqual(result as? Bool, true)
     }
 
     func testLegacyExtensionURLUsesNativeRuntimeAndKeepsExistingImplementations() throws {
@@ -775,8 +796,7 @@ final class ExtensionAuditTests: XCTestCase {
     }
 
     func testGetAllFramesLeavesMissingFrameTreesEmptyAndPreservesPermissionErrors() async throws {
-        let context = try XCTUnwrap(JSContext())
-        context.evaluateScript("""
+        let result = try await runBindingFixture("""
         const runtime={};
         const queueMicrotask=fn=>Promise.resolve().then(fn);
         const webNavigation={getAllFrames({tabId},callback){
@@ -789,25 +809,19 @@ final class ExtensionAuditTests: XCTestCase {
           }
           return frames?Promise.resolve(frames):Promise.reject(Error(message));
         }};
-        var chrome={runtime,webNavigation};
-        """)
-        context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
-        context.evaluateScript("""
-        var observed;
+        globalThis.chrome={runtime,webNavigation};
+        \(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
         const callbackResult=tabId=>new Promise(resolve=>webNavigation.getAllFrames({tabId},frames=>
           resolve({frames,error:runtime.lastError?.message})));
-        (async()=>{
-          const unloaded=await webNavigation.getAllFrames({tabId:4});
-          const loaded=await webNavigation.getAllFrames({tabId:5});
-          const denied=await webNavigation.getAllFrames({tabId:6}).catch(error=>error.message);
-          const missing=await webNavigation.getAllFrames({tabId:7});
-          observed={unloaded,loaded:loaded[0].frameId,denied,missing,callbackEmpty:await callbackResult(4),
+        const unloaded=await webNavigation.getAllFrames({tabId:4});
+        const loaded=await webNavigation.getAllFrames({tabId:5});
+        const denied=await webNavigation.getAllFrames({tabId:6}).catch(error=>error.message);
+        const missing=await webNavigation.getAllFrames({tabId:7});
+        const observed={unloaded,loaded:loaded[0].frameId,denied,missing,callbackEmpty:await callbackResult(4),
             callbackMissing:await callbackResult(7),callbackDenied:await callbackResult(6)};
-        })();
+        return JSON.stringify(observed);
         """)
-        try await Task.sleep(for: .milliseconds(20))
-        XCTAssertNil(context.exception)
-        XCTAssertEqual(context.evaluateScript("JSON.stringify(observed)")?.toString(),
+        XCTAssertEqual(result as? String,
                        #"{"unloaded":null,"loaded":0,"denied":"Invalid call. Permission denied.","missing":null,"callbackEmpty":{"frames":null},"callbackMissing":{"frames":null},"callbackDenied":{"error":"Invalid call. Permission denied."}}"#)
     }
 
@@ -902,38 +916,67 @@ final class ExtensionAuditTests: XCTestCase {
         XCTAssertEqual(controller.userScripts.count, originalCount)
     }
 
-    func testNavigationBindingReportsSameDocumentChangesAndRetainsFilters() async throws {
-        let context = try XCTUnwrap(JSContext())
-        let parseURL: @convention(block) (String) -> NSDictionary = { raw in
-            let url = URL(string: raw)!
-            return ["protocol": (url.scheme ?? "") + ":", "hostname": url.host ?? "", "origin": "\(url.scheme ?? "")://\(url.host ?? "")", "pathname": url.path, "search": url.query.map { "?" + $0 } ?? "", "port": url.port.map(String.init) ?? ""]
-        }
-        context.setObject(parseURL, forKeyedSubscript: "__parseURL" as NSString)
-        context.evaluateScript("""
-        var globalThis=this,changed,committed,removed;
-        function URL(value){Object.assign(this,__parseURL(value));}
-        var frame={url:'https://example.test/start',documentId:'document-one'};
-        var chrome={tabs:{query:()=>Promise.resolve([{id:1}]),onUpdated:{addListener:fn=>changed=fn},onRemoved:{addListener:fn=>removed=fn}},
-          webNavigation:{getFrame:()=>Promise.resolve({...frame}),onCommitted:{addListener:fn=>committed=fn}},webRequest:{}};
+    func testNavigationIgnoresRemovedTabsAndOutOfOrderFrameResults() async throws {
+        let result = try await runBindingFixture("""
+        let changed,committed,removed,queried,fallbacks=0;
+        const lookups=[],events=[];
+        globalThis.chrome={
+          tabs:{query:()=>new Promise(resolve=>queried=resolve),onUpdated:{addListener:fn=>changed=fn},onRemoved:{addListener:fn=>removed=fn}},
+          webNavigation:{getFrame:()=>new Promise(resolve=>lookups.push(resolve)),onCommitted:{addListener:fn=>committed=fn}},
+          scripting:{executeScript:async()=>{fallbacks++;return [];}}
+        };
+        \(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
+        const history=chrome.webNavigation.onHistoryStateUpdated, listener=d=>events.push(d.url);
+        history.addListener(listener);
+        removed(1);
+        queried([{id:1}]);
+        await new Promise(resolve=>setTimeout(resolve,0));
+        changed(0,{url:'https://example.test/'});
+        if(lookups.length)return ['unexpected lookup'];
+        const frame=path=>({documentId:'one',url:'https://example.test/'+path});
+        const seed=committed({tabId:2,frameId:0});
+        lookups.shift()(frame('start'));
+        await seed;
+        const old=changed(2,{url:frame('old').url}),latest=changed(2,{url:frame('latest').url});
+        lookups.pop()(frame('latest'));
+        await latest;
+        lookups.shift()(frame('old'));
+        await old;
+        const stale=changed(2,{url:frame('closed').url});
+        removed(2);
+        lookups.shift()(null);
+        await stale;
+        const after=changed(2,{url:frame('reused').url});
+        lookups.shift()(frame('reused'));
+        await after;
+        const last=changed(2,{url:frame('last').url});
+        history.removeListener(listener);
+        lookups.shift()(null);
+        await last;
+        return [...events,String(fallbacks)];
         """)
-        context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
-        XCTAssertNil(context.exception)
-        context.evaluateScript("var events=[];var listener=d=>events.push(d);chrome.webNavigation.onHistoryStateUpdated.addListener(listener,{url:[{hostEquals:'example.test',pathPrefix:'/next'}]});")
-        try await Task.sleep(for: .milliseconds(20))
-        context.evaluateScript("frame.url='https://example.test/next/1';changed(1,{url:frame.url});")
-        try await Task.sleep(for: .milliseconds(20))
-        XCTAssertNil(context.exception)
-        XCTAssertEqual(context.evaluateScript("events.length")?.toInt32(), 1)
-        XCTAssertEqual(context.evaluateScript("events[0].documentId")?.toString(), "document-one")
-        context.evaluateScript("frame.url='https://example.test/ignored';changed(1,{url:frame.url});")
-        try await Task.sleep(for: .milliseconds(20))
-        context.evaluateScript("frame={url:'https://example.test/next/2',documentId:'document-two'};changed(1,{url:frame.url});")
-        try await Task.sleep(for: .milliseconds(20))
-        XCTAssertEqual(context.evaluateScript("events.length")?.toInt32(), 1, "Filters and full document navigations must not produce false history events")
-        context.evaluateScript("chrome.webNavigation.onHistoryStateUpdated.removeListener(listener);removed(1);")
-        XCTAssertFalse(context.evaluateScript("chrome.webNavigation.onHistoryStateUpdated.hasListeners()")!.toBool())
-        XCTAssertTrue(context.evaluateScript("chrome.webRequest.OnBeforeSendHeadersOptions.EXTRA_HEADERS===undefined")!.toBool())
-        XCTAssertEqual(context.evaluateScript("chrome.webRequest.OnBeforeSendHeadersOptions.REQUEST_HEADERS")?.toString(), "requestHeaders")
+        XCTAssertEqual(result as? [String], ["https://example.test/latest", "0"])
+    }
+
+    func testNavigationBindingReportsSameDocumentChangesAndRetainsFilters() async throws {
+        let result = try await runBindingFixture("""
+        let changed,committed,removed;
+        let frame={url:'https://example.test/start',documentId:'document-one'};
+        globalThis.chrome={tabs:{query:()=>Promise.resolve([{id:1}]),onUpdated:{addListener:fn=>changed=fn},onRemoved:{addListener:fn=>removed=fn}},
+          webNavigation:{getFrame:()=>Promise.resolve({...frame}),onCommitted:{addListener:fn=>committed=fn}},webRequest:{}};
+        \(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
+        const events=[],listener=d=>events.push(d.documentId);
+        const history=chrome.webNavigation.onHistoryStateUpdated;
+        history.addListener(listener,{url:[{hostEquals:'example.test',pathPrefix:'/next'}]});
+        await new Promise(resolve=>setTimeout(resolve,0));
+        frame.url='https://example.test/next/1';await changed(1,{url:frame.url});
+        frame.url='https://example.test/ignored';await changed(1,{url:frame.url});
+        frame={url:'https://example.test/next/2',documentId:'document-two'};await changed(1,{url:frame.url});
+        history.removeListener(listener);removed(1);
+        const options=chrome.webRequest.OnBeforeSendHeadersOptions;
+        return [...events,String(history.hasListeners()),String(options.EXTRA_HEADERS),options.REQUEST_HEADERS];
+        """)
+        XCTAssertEqual(result as? [String], ["document-one", "false", "undefined", "requestHeaders"])
     }
 
     func testReservedZeroTabIDUsesErrorCallbackWithoutChangingValidCallsOrValidation() async throws {
@@ -964,20 +1007,20 @@ final class ExtensionAuditTests: XCTestCase {
         XCTAssertTrue(context.evaluateScript("chrome.tabs.get===first")!.toBool())
     }
 
-    func testRequestOriginRequiresMatchingDocumentAndGrantedSite() throws {
-        let context = try XCTUnwrap(JSContext())
-        context.evaluateScript("""
-        var globalThis=this, permitted=true, documentID='same', rows=[];
-        function URL(){this.protocol='https:';this.hostname='example.test';this.origin='https://example.test:8443';}
+    func testRequestOriginRequiresMatchingDocumentAndGrantedSite() async throws {
+        let result = try await runBindingFixture("""
+        let permitted=true,documentID='same',lookups=0;
+        const rows=[];
+        const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
         const event={
           callback:null,
           addListener(callback,filter,extra){this.callback=callback;this.extra=extra;},
           removeListener(callback){if(this.callback===callback)this.callback=null;},
           hasListener(callback){return this.callback===callback;}
         };
-        var chrome={
+        globalThis.chrome={
           webRequest:{onResponseStarted:event},
-          webNavigation:{getFrame:async()=>({documentId:documentID,url:'https://example.test:8443/one'})},
+          webNavigation:{getFrame:async()=>{lookups++;return {documentId:documentID,url:'https://example.test:8443/one'};}},
           permissions:{contains:async({origins})=>permitted&&origins[0]==='https://example.test/*'}
         };
         const listener=details=>rows.push(details);
@@ -985,33 +1028,24 @@ final class ExtensionAuditTests: XCTestCase {
           {name:'Sec-Fetch-Site',value:'same-origin'},{name:'Connection',value:'Keep-Alive'},
           {name:'X-Playback-Session-Id',value:'internal'},{name:'Range',value:'bytes=0-1'}
         ]};
-        """)
-        context.evaluateScript(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
-        context.evaluateScript("""
+        \(WebExtensionPackagePreparer.nativeBindingsSourceForTesting)
         event.addListener(listener,{urls:['<all_urls>']},['responseHeaders','extraHeaders']);
         const registered=event.hasListener(listener);
-        event.callback(request);
-        """)
-        XCTAssertNil(context.exception)
-        XCTAssertTrue(context.evaluateScript("registered")!.toBool())
-        XCTAssertEqual(context.evaluateScript("event.extra.join(',')")?.toString(), "responseHeaders")
-        XCTAssertEqual(context.evaluateScript("rows[0].initiator")?.toString(), "https://example.test:8443")
-        XCTAssertEqual(context.evaluateScript("rows[0].requestHeaders.map(header=>header.name).join(',')")?.toString(), "Range")
-        XCTAssertEqual(context.evaluateScript("request.requestHeaders.length")?.toInt32(), 4)
-        context.evaluateScript("permitted=false;event.callback(request);")
-        XCTAssertTrue(context.evaluateScript("!('initiator' in rows[1])")!.toBool())
-        context.evaluateScript("permitted=true;documentID='stale';event.callback(request);")
-        XCTAssertTrue(context.evaluateScript("!('initiator' in rows[2])")!.toBool())
-        context.evaluateScript("""
-        documentID='same';
+        event.callback(request);await tick();
+        permitted=false;event.callback(request);await tick();
+        permitted=true;documentID='stale';event.callback(request);await tick();
+        documentID='same';event.callback({...request,tabId:0});await tick();
+        const calls=lookups;
         event.callback({...request,initiator:'null'});
         event.callback(request);
         event.removeListener(listener);
+        await tick();
+        return [String(registered),event.extra.join(','),rows[0].initiator,rows[0].requestHeaders.map(h=>h.name).join(','),
+          String(request.requestHeaders.length),String(calls),String(rows.slice(1,4).every(row=>!('initiator' in row))),
+          rows[4].initiator,String(rows.length),String(event.hasListener(listener))];
         """)
-        XCTAssertNil(context.exception)
-        XCTAssertEqual(context.evaluateScript("rows[3].initiator")?.toString(), "null")
-        XCTAssertEqual(context.evaluateScript("rows.length")?.toInt32(), 4)
-        XCTAssertFalse(context.evaluateScript("event.hasListener(listener)")!.toBool())
+        XCTAssertEqual(result as? [String], ["true", "responseHeaders", "https://example.test:8443", "Range",
+                                              "4", "3", "true", "null", "5", "false"])
     }
 
     func testWebRequestRetainsNativeFiltersWhenAWebSocketSchemeIsRejected() throws {
@@ -1652,6 +1686,117 @@ final class ExtensionAuditTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: outside, encoding: .utf8), original)
     }
 
+    func testCookieEditorUsesTheActiveTabsStoreAndIgnoresLateLookups() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("""
+        const pending = [];
+        const cookies = {getAllCookieStores: () => new Promise(resolve => pending.push(resolve))};
+        class Handler {
+          browserDetector = {getApi: () => ({cookies})};
+          emit() {}
+          \(WebExtensionPackagePreparer.cookieEditorTabSelection)
+        }
+        const handler = new Handler();
+        const normal = {id:1, url:'https://fixture.invalid/', incognito:false};
+        const hidden = {...normal, id:2, incognito:true};
+        const stores = [{id:'normal', incognito:false, tabIds:[1]},
+                        {id:'private', incognito:true, tabIds:[2]}];
+        handler.updateCurrentTab([normal]);
+        handler.updateCurrentTab([hidden]);
+        pending[1](stores);
+        """)
+        XCTAssertNil(context.exception)
+        XCTAssertEqual(context.evaluateScript("handler.currentTab.cookieStoreId")?.toString(), "private")
+        context.evaluateScript("pending[0](stores)")
+        XCTAssertEqual(context.evaluateScript("handler.currentTab.cookieStoreId")?.toString(), "private")
+        context.evaluateScript("handler.updateCurrentTab([hidden]); pending[2]([{...stores[0],tabIds:[2]}, {...stores[1],tabIds:[3]}])")
+        XCTAssertEqual(context.evaluateScript("handler.currentTab.url")?.toString(), "")
+        context.evaluateScript("handler.updateCurrentTab([normal]); pending[3](stores)")
+        XCTAssertEqual(context.evaluateScript("handler.currentTab.cookieStoreId")?.toString(), "normal")
+        context.evaluateScript("handler.updateCurrentTab([])")
+        XCTAssertEqual(context.evaluateScript("handler.currentTab.url")?.toString(), "")
+        XCTAssertNil(context.exception)
+    }
+
+    func testExtensionTabIsBoundBeforeNavigationAndRetiresWithItsWebView() async throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
+        final class NavigationProbe: WKWebView {
+            var onLoad: (() -> Void)?
+            override func load(_ request: URLRequest) -> WKNavigation? {
+                onLoad?()
+                return nil
+            }
+        }
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: "is_incognito")
+        defaults.set(false, forKey: "is_incognito")
+        let key = "extension-lifetime-\(UUID())"
+        defaults.set(Data(#"{"tabs":[],"activeIndex":0}"#.utf8), forKey: key)
+        let manager = TabManager(storageKey: key)
+        defer {
+            defaults.set(previous, forKey: "is_incognito")
+            manager.synchronizePrivacyMode()
+            manager.saveToDisk()
+            defaults.removeObject(forKey: key)
+        }
+        let runtime = NativeWebExtensionRuntime.shared
+        runtime.attach(tabManager: manager)
+        let resource = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: resource, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: resource) }
+        try Data(#"{"manifest_version":3,"name":"Tab audit","version":"1.0"}"#.utf8).write(to: resource.appendingPathComponent("manifest.json"))
+        let object = try await WKWebExtension(resourceBaseURL: resource)
+        let context = WKWebExtensionContext(for: object)
+        let window = try XCTUnwrap(runtime.webExtensionController(runtime.controller, openWindowsFor: context).first)
+        let original = try XCTUnwrap(window.activeTab?(for: context))
+        let count = window.tabs?(for: context).count
+        let model = try XCTUnwrap(manager.activeWebViewModel)
+        let config = WKWebViewConfiguration()
+        runtime.apply(to: config)
+        let page = NavigationProbe(frame: .zero, configuration: config)
+        var loads = 0
+        page.onLoad = { [weak page] in
+            loads += 1
+            XCTAssertTrue(original.webView?(for: context) === page)
+        }
+        model.loadURL(try XCTUnwrap(URL(string: "https://example.test/")))
+        model.webView = page
+        XCTAssertEqual(loads, 1)
+        runtime.register(page)
+        XCTAssertEqual(window.tabs?(for: context).count, count)
+        model.rebuildWebViewRuntime()
+        XCTAssertNil(original.webView?(for: context))
+        XCTAssertTrue(window.activeTab?(for: context) === original)
+
+        let replacement = NavigationProbe(frame: .zero, configuration: config)
+        model.webView = replacement
+        XCTAssertTrue(original.webView?(for: context) === replacement)
+        let standalone = WKWebView(frame: .zero, configuration: config)
+        runtime.register(standalone)
+        XCTAssertTrue(window.activeTab?(for: context)?.webView?(for: context) === standalone)
+        runtime.unregister(standalone)
+        XCTAssertEqual(window.tabs?(for: context).count, count)
+        XCTAssertTrue(window.activeTab?(for: context) === original)
+
+        // A delayed SwiftUI mount of the previous tab must not make it the
+        // recipient of the new tab's toolbar actions and content messages.
+        let second = manager.createTab()
+        let foreground = NavigationProbe(frame: .zero, configuration: config)
+        second.webViewModel.webView = foreground
+        XCTAssertTrue(window.activeTab?(for: context)?.webView?(for: context) === foreground)
+        runtime.register(replacement)
+        XCTAssertTrue(window.activeTab?(for: context)?.webView?(for: context) === foreground)
+        runtime.activate(replacement)
+        XCTAssertTrue(window.activeTab?(for: context)?.webView?(for: context) === foreground)
+        manager.switchToTab(at: 0)
+        runtime.activate(foreground)
+        runtime.activate(replacement)
+        XCTAssertTrue(window.activeTab?(for: context) === original)
+        second.webViewModel.releaseWebViewRuntime()
+        model.releaseWebViewRuntime()
+        XCTAssertNil(original.webView?(for: context))
+    }
+
     func testPrivateTabsAreNotExposedThroughTheNativeExtensionWindow() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
         let defaults = UserDefaults.standard
@@ -2008,6 +2153,7 @@ extension ExtensionAuditTests {
         let script = """
         // ==UserScript==
         // @name Soulo Tampermonkey lifecycle
+        // @description 读写测试 ✓
         // @namespace soulo.local.qa
         // @version 1.0
         // @match http://127.0.0.1/\(pathPrefix)/*
@@ -2040,6 +2186,12 @@ extension ExtensionAuditTests {
         XCTAssertNil(result["error"] as? String)
         XCTAssertEqual((result["reply"] as? [String: Any])?["installed"] as? Bool, true)
         guard (result["reply"] as? [String: Any])?["installed"] as? Bool == true else { return }
+        let savedID = try XCTUnwrap((result["reply"] as? [String: Any])?["uuid"] as? String)
+        let preserved = try await page.callAsyncJavaScript("""
+        const key='!extdb.@source#'+id;
+        return (await chrome.storage.local.get(key))[key]?.value===expected;
+        """, arguments: ["id": savedID, "expected": script], in: nil, contentWorld: .page)
+        XCTAssertEqual(preserved as? Bool, true, "The saved source must survive a cross-document transfer without downloads access")
         let pageData = Data("<html><body>Local Tampermonkey fixture</body></html>".utf8)
         let fixture = try DownloadPlaybackHTTPFixture(files: ["/\(pathPrefix)/page.html": pageData, "/\(pathPrefix)/denied.html": pageData, "/\(pathPrefix)/restored.html": pageData, "/\(pathPrefix)/disabled.html": pageData, "/\(pathPrefix)/enabled.html": pageData,
             "/data.json": Data(#"{"answer":"network-ok"}"#.utf8)])
@@ -2141,7 +2293,6 @@ extension ExtensionAuditTests {
         let restored = try await load("restored.html", expected: "3")
         // The manager batches its backing-store writes after acknowledging the
         // script's local value. Check the actual backing store before unload.
-        let storageID = try XCTUnwrap((result["reply"] as? [String: Any])?["uuid"] as? String)
         var committed = false
         for _ in 0..<60 {
             let state = try await page.callAsyncJavaScript("""
@@ -2154,7 +2305,7 @@ extension ExtensionAuditTests {
               return Object.values(value).some(containsVisit);
             }
             return {committed:containsVisit(value),value};
-            """, arguments: ["id": storageID], in: nil, contentWorld: .page) as? [String: Any]
+            """, arguments: ["id": savedID], in: nil, contentWorld: .page) as? [String: Any]
             committed = state?["committed"] as? Bool == true
             if committed { break }
             if !committed { print("TAMPERMONKEY PERSIST " + String(describing: state)) }
@@ -2984,6 +3135,201 @@ extension ExtensionAuditTests {
                        "The first main document request after disabling the rule must use the original header")
     }
 
+    func testOptInSimpleGestureDoubleTapCancelsThePendingHint() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SOULO_STORE_MATRIX_FIXTURES"] else {
+            throw XCTSkip("Requires the local Simple Gesture 8.0 fixture")
+        }
+        let archive = URL(fileURLWithPath: path).appendingPathComponent("gesture.zip")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let prepared = try await WebExtensionPackagePreparer.prepare(sourceURL: archive, in: root)
+        let content = prepared.appendingPathComponent("content.js")
+        let script = try String(contentsOf: content, encoding: .utf8)
+        try await WebExtensionPackagePreparer.installCompatibilityLayer(in: prepared)
+        XCTAssertEqual(try String(contentsOf: content, encoding: .utf8), script)
+        let web = WKWebView()
+        let result = try await web.callAsyncJavaScript("""
+            const events = {}, timers = new Map();
+            const scope = { innerWidth: 390, innerHeight: 844, ontouchstart: null,
+                addEventListener: (name, fn) => { events[name] = fn } };
+            let registrations = 0;
+            const api = {storage: {local: { get: async () => ({}) }},
+                runtime: {onMessage: {addListener() { registrations++ }}, sendMessage() {} }};
+            const run = new Function('window','browser','setTimeout','clearTimeout', script);
+            run(scope, api, (fn, ms) => { timers.set(fn, ms); return fn }, fn => timers.delete(fn));
+            await new Promise(resolve => setTimeout(resolve, 0));
+            const start = () => events.touchstart({touches:[{clientX:130,clientY:240}]});
+            const delayed = () => Array.from(timers.values()).filter(ms => ms === 200).length;
+            const counts = [registrations];
+            for (const finish of ['touchcancel','touchend']) {
+                start(); events.touchend({}); start();
+                counts.push(delayed());
+                events[finish]({});
+                counts.push(delayed());
+            }
+            return counts;
+            """, arguments: ["script": script], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [Int], [1, 1, 0, 1, 0])
+    }
+
+    /// Run on an isolated simulator with SOULO_NEXTPAGE_CRX pointing to the
+    /// original NextPage 3.0.5 store package. Only loopback pages are opened.
+    func testNextPageStorePackageFollowsRelativeLinksOnce() async throws {
+        guard #available(iOS 18.4, *), let path = ProcessInfo.processInfo.environment["SOULO_NEXTPAGE_CRX"] else {
+            throw XCTSkip("Requires the NextPage store package and native extensions")
+        }
+        let package = URL(fileURLWithPath: path)
+        let id = "iokagnmembcjfocpbfmdojdghbfjpmkb"
+        // Existing Soulo installs keep their already adapted handler across upgrades.
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let resources = try await WebExtensionPackagePreparer.prepare(sourceURL: package, in: temp)
+        let handler = resources.appendingPathComponent("src/handlers/handleFindUrlRules.js")
+        let current = try String(contentsOf: handler, encoding: .utf8)
+        let previousHandler = current.replacingOccurrences(of: "(\(WebExtensionPackagePreparer.nextPageBaiduSearch))(page)",
+            with: "page.hostname === 'm.baidu.com' && page.pathname === '/s'")
+        XCTAssertNotEqual(previousHandler, current)
+        try previousHandler.write(to: handler, atomically: true, encoding: .utf8)
+        try await WebExtensionPackagePreparer.installCompatibilityLayer(in: resources)
+        XCTAssertEqual(try String(contentsOf: handler, encoding: .utf8), current)
+
+        func page(_ number: Int, next: String) -> Data {
+            Data("""
+                <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+                <main><article style="height:200vh" data-page="\(number)">
+                <a rel="next" href="\(next)">Next</a></article></main>
+                """.utf8)
+        }
+        let files = ["/first.html": page(1, next: "sub/second.html"),
+                     "/sub/second.html": page(2, next: "last.html"),
+                     "/sub/last.html": page(3, next: "second.html#loop")]
+        let server = try DownloadPlaybackHTTPFixture(files: files, responseHeaders: files.mapValues { _ in ["Content-Type":"text/html"] })
+        let base = try await server.start()
+        defer { server.stop() }
+        server.releaseDownloads()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; previous?.makeKeyAndVisible() }
+        let setup = #"""
+        const rules = "url ^http://127[.]0[.]0[.]1:\\d+/\npageElement //main/article\nnextLink //a[@rel='next']";
+        document.querySelector('#rules').value = rules;
+        document.querySelector('#save').click();
+        for (let i = 0; i < 30; i++) {
+          if ((await chrome.storage.sync.get('rules')).rules === rules) return true;
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        return false;
+        """#
+        let assertion = """
+        const pages = () => Array.from(document.querySelectorAll('main article'), e => e.dataset.page).join(',');
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        if (pages() !== '1') return false;
+        for (const expected of ['1,2', '1,2,3']) {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          for (let i = 0; i < 60 && pages() !== expected; i++) await wait(100);
+          if (pages() !== expected) return false;
+        }
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        await wait(900);
+        return pages() === '1,2,3' && document.querySelector('[data-page="2"] a').pathname === '/sub/last.html';
+        """
+        let fields: [String: Any] = [
+            "id": id, "filename": package.lastPathComponent, "expected": "NextPage",
+            "storeURL": "https://chromewebstore.google.com/detail/nextpage-seamless-auto-pa/" + id,
+            "extensionSetup": setup, "assertion": assertion, "assertionTimeout": 18, "assertInBrowser": true,
+            // A matching custom rule must not initiate the publisher's remote lookup.
+            "interaction": "return !(await chrome.storage.sync.get('userToken')).userToken && !!document.querySelector('#rules').value;"
+        ]
+        let entry = try JSONDecoder().decode(StorePackageAuditEntry.self, from: JSONSerialization.data(withJSONObject: fields))
+        let report = await auditStorePackage(entry, fixtureDirectory: package.deletingLastPathComponent(),
+                                             pageURL: base.appendingPathComponent("first.html"), window: window)
+        XCTAssertNil(report["error"])
+        XCTAssertEqual(report["extensionSetup"] as? Bool, true)
+        XCTAssertEqual(report["pageErrors"] as? [String], [])
+        XCTAssertEqual(report["runtimeErrors"] as? [String], [])
+        XCTAssertEqual(report["interactionHandled"] as? Bool, true)
+        XCTAssertEqual(report["featurePassed"] as? Bool, true)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path.hasSuffix(".html") }.map(\.path),
+                       ["/first.html", "/sub/second.html", "/sub/last.html"])
+    }
+
+    func testNextPageBaiduMobileSearchRoutes() throws {
+        let context = try XCTUnwrap(JSContext())
+        let match = try XCTUnwrap(context.evaluateScript("(\(WebExtensionPackagePreparer.nextPageBaiduSearch))"))
+        for (host, path, expected) in [
+            ("m.baidu.com", "/s", true), ("mc.baidu.com", "/s", true),
+            ("mc.baidu.com", "/from=1020712e/ssid=0/s", true),
+            ("m.baidu.com", "/from=channel%2Fname/ssid=0/s/", true),
+            ("mc.baidu.com", "/from=1/other/s", false), ("m.baidu.com", "/s/article", false),
+            ("mc.baidu.com.invalid", "/s", false), ("example.com", "/from=1/s", false)
+        ] {
+            XCTAssertEqual(match.call(withArguments: [["hostname": host, "pathname": path]])?.toBool(), expected, host + path)
+        }
+        XCTAssertNil(context.exception)
+    }
+
+    func testNextPageOnLiveBaiduMobileSearch() async throws {
+        try await checkNextPageBaidu("https://m.baidu.com/s?word=SwiftUI")
+    }
+
+    func testNextPageOnLiveBaiduChannelSearch() async throws {
+        let address = ProcessInfo.processInfo.environment["SOULO_NEXT_PAGE_CHANNEL_URL"]
+            ?? "https://mc.baidu.com/from=1020712e/ssid=0/s?word=dentist"
+        try await checkNextPageBaidu(address)
+    }
+
+    private func checkNextPageBaidu(_ address: String) async throws {
+        guard #available(iOS 18.4, *), ProcessInfo.processInfo.environment["SOULO_NEXT_PAGE_BAIDU"] == "1",
+              let path = ProcessInfo.processInfo.environment["SOULO_NEXTPAGE_CRX"] else {
+            throw XCTSkip("Opt in on an isolated simulator with the official store package")
+        }
+        let package = URL(fileURLWithPath: path)
+        let id = "iokagnmembcjfocpbfmdojdghbfjpmkb"
+        let url = try XCTUnwrap(URL(string: address))
+        guard url.scheme == "https", ["m.baidu.com", "mc.baidu.com"].contains(url.host),
+              url.user == nil, url.password == nil else { return XCTFail("Expected Baidu mobile search") }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; previous?.makeKeyAndVisible() }
+        let check = #"""
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const results = () => Array.from(document.querySelectorAll('#results .c-result'));
+        const count = () => Array.from(document.querySelectorAll('#results div')).filter(n => /^── page \d+ ──$/.test(n.firstChild?.nodeValue || '')).length;
+        const hasNext = !!document.querySelector('#page-controller a[class*="nextpage"]');
+        const pages = [results().length];
+        const titles = () => new Set(results().map(e=>e.querySelector('h3')?.innerText).filter(Boolean));
+        const before = titles();
+        for(let page=1; page<=2; page++) {
+          window.scrollTo(0,document.documentElement.scrollHeight);
+          for(let i=0; i<60 && count()<page; i++){
+            if(i%10===9) window.scrollTo(0,document.documentElement.scrollHeight);
+            await wait(200);
+          }
+          pages.push(results().length);
+          if(count()<page) break;
+        }
+        return {passed:pages[0]>0 && pages[1]>pages[0] && pages[2]>pages[1] && titles().size>before.size &&
+          count()===2 && ['m.baidu.com','mc.baidu.com'].includes(location.hostname),
+          host:location.hostname,pages,hasNext,markers:count(),titles:titles().size,
+          challenge:document.title.includes('百度安全验证')};
+        """#
+        let fields: [String: Any] = [
+            "id": id, "filename": package.lastPathComponent, "expected": "NextPage",
+            "storeURL": "https://chromewebstore.google.com/detail/nextpage-seamless-auto-pa/" + id,
+            "mainDocumentOnly": true, "surface": "browser", "assertion": check, "assertionTimeout": 32, "assertInBrowser": true
+        ]
+        let entry = try JSONDecoder().decode(StorePackageAuditEntry.self, from: JSONSerialization.data(withJSONObject: fields))
+        let report = await auditStorePackage(entry, fixtureDirectory: package.deletingLastPathComponent(),
+                                             pageURL: url, window: window)
+        print("NextPage Baidu:", report["assertionResult"] ?? "no result", report["stage"] ?? "", report["error"] ?? "")
+        XCTAssertEqual(report["featurePassed"] as? Bool, true)
+    }
+
     func testOptInStorePackageCompatibilityMatrix() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -3081,6 +3427,12 @@ extension ExtensionAuditTests {
     @available(iOS 18.4, *)
     private func auditStorePackage(_ entry: StorePackageAuditEntry, fixtureDirectory: URL,
                                    pageURL: URL, window: UIWindow) async -> [String: Any] {
+        // Construct the tab manager in the requested session, just as on launch.
+        let previousPrivacy = UserDefaults.standard.object(forKey: "is_incognito")
+        if entry.privateBrowsing == true { UserDefaults.standard.set(true, forKey: "is_incognito") }
+        defer {
+            if entry.privateBrowsing == true { UserDefaults.standard.set(previousPrivacy, forKey: "is_incognito") }
+        }
         let playbackPreference = VideoPlaybackPreferences.takesOverWebPlayersKey
         let previousPlaybackPreference = UserDefaults.standard.object(forKey: playbackPreference)
         if entry.playsMediaInPage == true {
@@ -3093,6 +3445,9 @@ extension ExtensionAuditTests {
         }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("extension-audit-" + UUID().uuidString)
         let managerKey = root.lastPathComponent
+        // A missing key triggers legacy-session migration. A package audit
+        // must never consume a browser session or navigate restored tabs.
+        UserDefaults.standard.set(Data(#"{"tabs":[],"activeIndex":0}"#.utf8), forKey: managerKey)
         let manager = TabManager(storageKey: managerKey)
         let runtime = NativeWebExtensionRuntime.shared
         runtime.attach(tabManager: manager)
@@ -3343,6 +3698,13 @@ extension ExtensionAuditTests {
                     report["assertionResult"] = result
                     report["featurePassed"] = (result as? [String: Any])?["passed"] as? Bool == true || result as? Bool == true
                 }
+            }
+            if let verification = entry.browserVerification {
+                stage = "browserVerification"
+                let page = try XCTUnwrap(browser)
+                let verified = try await runAuditJavaScript(verification, on: page) as? Bool == true
+                report["browserVerified"] = verified
+                report["featurePassed"] = verified && report["featurePassed"] as? Bool == true
             }
             if entry.verifyEnableCycle == true, report["featurePassed"] as? Bool == true,
                entry.assertInBrowser == true, let assertion = entry.assertion {
@@ -3595,6 +3957,8 @@ private struct StorePackageAuditEntry: Decodable {
     let simulatedHTML: String?
     let browserSetup: String?
     let browserSetupTimeout: Double?
+    let privateBrowsing: Bool?
+    let browserVerification: String?
     let extensionSetup: String?
     let surface: String?
     let path: String?

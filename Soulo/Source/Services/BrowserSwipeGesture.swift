@@ -80,6 +80,11 @@ enum BrowserSwipePreferences {
         HapticsManager.selection()
     }
 
+    static func menuOpened() {
+        HapticsManager.selection()
+        if AppFeedbackPreferences.soundEnabled() { AppFeedbackPlayer.shared.playSound(sound) }
+    }
+
     static func executed() {
         HapticsManager.success()
         AppFeedbackPlayer.shared.playSound(sound)

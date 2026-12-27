@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Gib einen Namen und eine gültige HTTP- oder HTTPS-URL ein. Suchvorlagen können %@ verwenden.";
 "batch_import_new_group" = "Importierte Gruppe";
 "image_resources" = "Ressourcen";
+"toolbar_keep_awake" = "Wach halten";
 "screen_keep_awake" = "Lassen Sie den Bildschirm eingeschaltet";
 "screen_keep_awake_desc" = "Verhindern Sie das automatische Sperren, während die App im Vordergrund läuft.";
 "delete_items_confirm" = "Ausgewählte Elemente löschen?";
@@ -461,6 +462,15 @@
 "video_settings" = "Videoeinstellungen";
 "video_show_tools" = "Video-Tools anzeigen";
 "video_show_tools_desc" = "Zeigen Sie Tools für Webvideos für Wiedergabegeschwindigkeit, Downloads und Vollbild an.";
+"browser_pull_down" = "Seite herunterziehen";
+"browser_pull_refresh" = "Aktualisieren";
+"browser_pull_force_refresh" = "Neu laden erzwingen";
+"browser_pull_force_hint" = "Prüft die Seitenressourcen erneut. Das kann länger dauern.";
+"browser_pull_hint" = "Am Seitenanfang nach unten ziehen und loslassen, sobald der Kreis voll ist.";
+"browser_image_free" = "Bilder blockieren";
+"browser_image_free_desc" = "Verhindert automatische Bildanfragen von Webseiten und spart Datenvolumen. Lade offene Seiten neu.";
+"video_preload" = "Videos vorladen";
+"video_preload_desc" = "Nur über WLAN oder Ethernet, nicht beim privaten Surfen. Das ganze Video kann zwischengespeichert werden. Im Vollbild kann die nächste Folge geladen werden, sobald 30 Sekunden oder der Rest gepuffert sind. Keine feste Gesamtgröße. Hoher Daten- und Speicherbedarf möglich. Beim Verlassen der Seite endet das Vorladen, beim App-Wechsel pausiert es.";
 "video_default_player" = "Standardspieler";
 "video_default_player_desc" = "Wird für Videos in Downloads, Dateien und Webressourcen verwendet. Sie können während der Wiedergabe den Player wechseln.";
 "video_hold_speed" = "Geschwindigkeit halten";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Milchglas";
 "wallpaper_blur_amount" = "Unschärfestärke";
+"wallpaper_grain" = "Filmkörnung";
 "wallpaper_grain_amount" = "Körnungsstärke";
 
-"home_quick_search_guide" = "Gib auf der Startseite einen Suchbegriff ein, wähle eine Plattform und tippe auf der Tastatur auf Suchen.";
+"home_quick_search_guide" = "Gib auf der Startseite einen Suchbegriff ein und tippe auf eine Plattform. Wische in der Liste nach oben, um Vorschläge auszublenden, und nach unten, um sie wieder einzublenden.";
 "auto_hide_platform_bar_hint" = "Blendet die Leiste auf Websites aus, die nicht unter „Nie ausblenden auf“ stehen, und zeigt sie auf Websites der Liste wieder an.";
 "platform_bar_never_hide_on" = "Nie ausblenden auf";
 "platform_bar_search_engines" = "Suchmaschinen";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Links können ablaufen, eingeschränkt sein oder Zugriffstoken enthalten. Bitte nicht öffentlich teilen.";
 "playlist_resolve" = "Die Seiten der Folgen werden nacheinander geladen, um Videolinks zu finden.";
 "playlist_skipped" = "%d Einträge ohne eigenständigen Wiedergabelink übersprungen.";
+"tab_page_cache" = "Offline-Cache für Tabs";
+"tab_page_cache_desc" = "Speichert normale Tabs in Ruhephasen zum Offline-Lesen auf dem Gerät. Beim Schließen des Tabs oder Deaktivieren werden die Kopien gelöscht. Manuell gesicherte Seiten bleiben erhalten.";
+"tab_page_offline" = "Offline-Kopie";
+"tab_page_recent" = "Letzter Besuch";

@@ -1,6 +1,7 @@
 import ImageIO
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import WebKit
 
 @MainActor
@@ -98,7 +99,16 @@ final class WebContextLinkPreview: UIViewController, WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
-        decisionHandler(.allow)
+        // A text link to a picture is a document navigation for WebKit.
+        if BrowserImagePolicy.isEnabled, UTType(filenameExtension: destination.pathExtension)?.conforms(to: .image) == true {
+            if navigationAction.targetFrame?.isMainFrame == true { showUnavailable() }
+            decisionHandler(.cancel)
+            return
+        }
+        BrowserImagePolicy.allowNavigation(in: webView) { [weak self] result in
+            if result == .cancel { self?.showUnavailable() }
+            decisionHandler(result)
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,

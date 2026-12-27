@@ -75,7 +75,14 @@ final class StorageAutomaticMaintenance {
             self?.cancel()
         }
         guard backgroundTime != nil else { return }
-        let worker = Task.detached(priority: .utility) { StorageAutomaticMaintenanceScan.run(in: root, options: options) }
+        let openIDs = Set(managers.compactMap(\.value).flatMap { $0.normalTabs.map(\.id) })
+        let worker = Task.detached(priority: .utility) {
+            if !Task.isCancelled {
+                let retained = openIDs.union(TabManager.savedPageIDs())
+                TabPageStore.shared.maintain(live: retained, before: now.addingTimeInterval(-86_400))
+            }
+            return StorageAutomaticMaintenanceScan.run(in: root, options: options)
+        }
         work = Task { [weak self] in
             let result = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
             guard let self else { return }

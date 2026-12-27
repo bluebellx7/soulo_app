@@ -221,6 +221,55 @@ final class BrowsingRefinementTests: XCTestCase {
         XCTAssertEqual(MiniPlayerDocking.verticalPosition(offset: nil, height: 850), 710)
     }
 
+    func testMiniVideoResizeAndMoveUseSeparateAnchors() {
+        let size = CGSize(width: 400, height: 800)
+        let initial = MiniVideoLayout(size: size, originY: 0, safeTop: 0, landscape: true, placement: nil, offset: nil)
+        XCTAssertEqual(initial.start, CGRect(x: 0, y: 0, width: 400, height: 225))
+        let smaller = initial.resized(by: CGSize(width: -80, height: -45))
+        XCTAssertEqual(smaller, CGRect(x: 0, y: 0, width: 320, height: 180))
+        let small = MiniVideoLayout(size: size, originY: 0, safeTop: 0, landscape: true,
+                                    placement: initial.placement(for: smaller), offset: nil)
+        XCTAssertEqual(small.start, smaller)
+        let moved = small.moved(by: CGSize(width: 50, height: 220))
+        XCTAssertEqual(moved, CGRect(x: 50, y: 220, width: 320, height: 180))
+        let atEdge = small.moved(by: CGSize(width: 1000, height: 1000))
+        XCTAssertEqual(atEdge, CGRect(x: 80, y: 520, width: 320, height: 180))
+        let edge = MiniVideoLayout(size: size, originY: 0, safeTop: 0, landscape: true,
+                                   placement: small.placement(for: atEdge), offset: nil)
+        XCTAssertEqual(edge.resized(by: CGSize(width: 0, height: 500)),
+                       CGRect(x: 80, y: 20, width: 320, height: 680))
+    }
+
+    func testMiniVideoResizeKeepsControlsReachableAcrossInsetsAndRotation() {
+        let phone = MiniVideoLayout(size: CGSize(width: 390, height: 780), originY: 59, safeTop: 0,
+                                    landscape: true, placement: nil, offset: nil)
+        XCTAssertEqual(phone.start.minY, -59)
+        let smallest = phone.resized(by: CGSize(width: -2000, height: -2000))
+        XCTAssertEqual(smallest, CGRect(x: 0, y: 0, width: 164, height: 96))
+        XCTAssertEqual(phone.resized(by: CGSize(width: -120, height: 0)).height, phone.start.height)
+        XCTAssertEqual(phone.resized(by: CGSize(width: 0, height: 70)).width, phone.start.width)
+        let tall = phone.resized(by: CGSize(width: -120, height: 120))
+        XCTAssertEqual(tall.size, CGSize(width: 270, height: phone.start.height + 120))
+        let restored = MiniVideoLayout(size: CGSize(width: 390, height: 780), originY: 59, safeTop: 0,
+                                       landscape: false, placement: phone.placement(for: tall), offset: nil)
+        XCTAssertEqual(restored.start, tall)
+        let placement = phone.placement(for: smallest)
+        for size in [CGSize(width: 780, height: 390), CGSize(width: 320, height: 500),
+                     CGSize(width: 1024, height: 1100), .zero] {
+            for landscape in [true, false] {
+                let layout = MiniVideoLayout(size: size, originY: 0, safeTop: 0,
+                                             landscape: landscape, placement: placement, offset: nil)
+                for frame in [layout.start, layout.moved(by: CGSize(width: -5000, height: 5000)),
+                              layout.resized(by: CGSize(width: 5000, height: 5000))] {
+                    XCTAssertGreaterThanOrEqual(frame.minX, 0)
+                    XCTAssertGreaterThanOrEqual(frame.minY, 0)
+                    XCTAssertLessThanOrEqual(frame.maxX, size.width)
+                    XCTAssertLessThanOrEqual(frame.maxY, max(0, size.height - 100))
+                }
+            }
+        }
+    }
+
     func testDockingBoundariesAndVerticalClamping() {
         XCTAssertTrue(MiniPlayerDocking.shouldDock(center: 20, width: 390))
         XCTAssertTrue(MiniPlayerDocking.shouldDock(center: 370, width: 390))

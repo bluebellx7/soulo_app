@@ -265,31 +265,40 @@ struct AdBlockService {
 
     // MARK: - Content Rule List (blocks network requests to ad domains)
 
-    // Each network batch carries the full exception set: an exception in one
-    // WKContentRuleList cannot undo a block in another list.
-    private static func contentRuleBatches(allowlistedHosts: [String], batchSize: Int) -> [[[String: Any]]] {
+    private typealias NativeRule = [String: Any]
+
+    /// Keep the subscription snapshot typed. Expanding every trigger and CSS
+    /// selector before the first WebKit call retains all batches across awaits.
+    private struct ContentRules {
+        let blocks: AnySequence<NativeRule>
+        let cosmetic: AnySequence<NativeRule>
+        let exceptions: [NativeRule]
+    }
+
+    private static func contentRuleBatches(allowlistedHosts: [String], batchSize: Int) -> AnyIterator<[NativeRule]> {
         let rules = contentRules(allowlistedHosts: allowlistedHosts)
-        func action(_ rule: [String: Any]) -> String { (rule["action"] as? [String: Any])?["type"] as? String ?? "" }
-        let exceptions = rules.filter { action($0) == "ignore-previous-rules" }
-        let blocks = rules.filter { action($0) == "block" }
-        let cosmetic = rules.filter { action($0) == "css-display-none" }
-        var batches: [[[String: Any]]] = []
-        for group in [blocks, cosmetic] {
-            for start in stride(from: 0, to: group.count, by: max(1, batchSize)) {
-                var batch = Array(group[start..<min(start + max(1, batchSize), group.count)])
-                if action(batch[0]) == "block" {
-                    batch += exceptions.filter { ($0["trigger"] as? [String: Any])?["resource-type"] as? [String] != ["document"] }
-                } else {
-                    batch += exceptions.filter {
-                        let trigger = $0["trigger"] as? [String: Any]
-                        return trigger?["if-top-url"] != nil
-                            || WebCompatibilityService.verificationResourceURLFilters.contains(trigger?["url-filter"] as? String ?? "")
-                    }
-                }
-                batches.append(batch)
-            }
+        let blocks = rules.blocks.makeIterator()
+        let cosmetic = rules.cosmetic.makeIterator()
+        // Exceptions can undo earlier rules only within the same WebKit list.
+        let networkExceptions = rules.exceptions.filter {
+            ($0["trigger"] as? NativeRule)?["resource-type"] as? [String] != ["document"]
         }
-        return batches
+        let cosmeticExceptions = rules.exceptions.filter {
+            let trigger = $0["trigger"] as? NativeRule
+            return trigger?["if-top-url"] != nil
+                || WebCompatibilityService.verificationResourceURLFilters.contains(trigger?["url-filter"] as? String ?? "")
+        }
+        let limit = max(1, batchSize)
+        func nextBatch(_ source: AnyIterator<NativeRule>, exceptions: [NativeRule]) -> [NativeRule]? {
+            var batch: [NativeRule] = []
+            while batch.count < limit, let rule = source.next() { batch.append(rule) }
+            guard !batch.isEmpty else { return nil }
+            batch += exceptions
+            return batch
+        }
+        return AnyIterator {
+            nextBatch(blocks, exceptions: networkExceptions) ?? nextBatch(cosmetic, exceptions: cosmeticExceptions)
+        }
     }
 
     static func encodedContentRuleLists(allowlistedHosts: [String] = [], batchSize: Int = 20_000) -> [String] {
@@ -325,22 +334,20 @@ struct AdBlockService {
             }
         }
         var compiled: [WKContentRuleList] = []
-        // Encode only the current batch; do not retain every large JSON string.
-        for batch in contentRuleBatches(allowlistedHosts: allowlistedHosts, batchSize: 20_000) {
-            guard let json = encodeRules(batch) else { return nil }
+        let batches = contentRuleBatches(allowlistedHosts: allowlistedHosts, batchSize: 20_000)
+        for batch in batches {
+            guard let json = autoreleasepool(invoking: { encodeRules(batch) }) else { return nil }
             let identifier = "SouloAdBlockV6-\(stableIdentifierHash(json))"
             await MainActor.run { _ = compilationIdentifiers[job]?.insert(identifier) }
             guard let list = await compileContentRules(identifier: identifier, json: json) else { return nil }
             compiled.append(list)
         }
-        if let cacheKey {
-            let identifiers = await MainActor.run { [compiled] in compiled.map { $0.identifier } }
-            if cacheKey == startupCacheKey(allowlistedHosts: allowlistedHosts) {
-                AdBlockStartupCache.shared.write(identifiers, slot: .contentRuleIdentifiers, key: cacheKey)
-            }
+        let identifiers = await MainActor.run { [compiled] in compiled.compactMap(\.identifier) }
+        if identifiers.count == compiled.count, let cacheKey,
+           cacheKey == startupCacheKey(allowlistedHosts: allowlistedHosts) {
+            AdBlockStartupCache.shared.write(identifiers, slot: .contentRuleIdentifiers, key: cacheKey)
         }
-        let identifiers = await MainActor.run { Set(compiled.compactMap(\.identifier)) }
-        await pruneObsoleteCompiledRules(keeping: identifiers)
+        await pruneObsoleteCompiledRules(keeping: Set(identifiers))
         return compiled
     }
 
@@ -384,10 +391,14 @@ struct AdBlockService {
     }
 
     static func encodedContentRuleList(allowlistedHosts: [String] = []) -> String? {
-        encodeRules(contentRules(allowlistedHosts: allowlistedHosts))
+        let rules = contentRules(allowlistedHosts: allowlistedHosts)
+        var all = Array(rules.blocks)
+        all.append(contentsOf: rules.cosmetic)
+        all.append(contentsOf: rules.exceptions)
+        return encodeRules(all)
     }
 
-    private static func contentRules(allowlistedHosts: [String]) -> [[String: Any]] {
+    private static func contentRules(allowlistedHosts: [String]) -> ContentRules {
         let excludedDomains = normalizedAllowlist(allowlistedHosts)
             .flatMap { ["*\($0)", $0] }
         let defaultBlockedResourceTypes = ["script", "image", "style-sheet", "font", "media", "raw", "popup"]
@@ -459,13 +470,10 @@ struct AdBlockService {
         }
 
         let builtInRules = BuiltInAdRuleStore.effectiveRules().filter(\.isEnabled)
-        var rulesArray: [[String: Any]] = []
-        for rule in builtInRules where rule.kind == .network {
-            if let value = trigger(for: rule.networkRule) {
-                rulesArray.append(["trigger": value, "action": ["type": "block"]])
-            }
+        let builtInBlocks: [NativeRule] = builtInRules.compactMap { rule in
+            guard rule.kind == .network, let value = trigger(for: rule.networkRule) else { return nil }
+            return ["trigger": value, "action": ["type": "block"]]
         }
-
         let cachedRules = AdBlockSubscriptionService.cachedRules()
         let structuredNetworkRules = cachedRules.networkRules.isEmpty
             ? cachedRules.networkURLFilters.map {
@@ -473,16 +481,14 @@ struct AdBlockService {
             }
             : cachedRules.networkRules
 
-        for networkRule in structuredNetworkRules {
-            guard let networkTrigger = trigger(for: networkRule) else { continue }
-            rulesArray.append([
-                "trigger": networkTrigger,
-                "action": ["type": networkRule.isException ? "ignore-previous-rules" : "block"]
-            ])
+        let networkBlocks = structuredNetworkRules.lazy.compactMap { rule -> NativeRule? in
+            guard !rule.isException, let value = trigger(for: rule) else { return nil }
+            return ["trigger": value, "action": ["type": "block"]]
         }
-        // Exceptions must follow every block, including blocks from later subscriptions.
-        let exceptions = rulesArray.filter { ($0["action"] as? [String: String])?["type"] == "ignore-previous-rules" }
-        rulesArray.removeAll { ($0["action"] as? [String: String])?["type"] == "ignore-previous-rules" }
+        var exceptions: [NativeRule] = structuredNetworkRules.compactMap { rule in
+            guard rule.isException, let value = trigger(for: rule) else { return nil }
+            return ["trigger": value, "action": ["type": "ignore-previous-rules"]]
+        }
 
         // Selectors with exceptions are resolved by the DOM layer per frame.
         // A blanket native hide would defeat that exception before JS can act.
@@ -490,30 +496,23 @@ struct AdBlockService {
         let hasGenericExceptions = cachedRules.networkRules.contains { $0.exceptionScope == "generichide" }
         let cosmeticRules = (cachedRules.cosmeticRules + builtInRules.filter { $0.kind == .cosmetic }.map(\.cosmeticRule))
             .filter { !exceptionSelectors.contains($0.selector) && !(hasGenericExceptions && $0.ifDomains.isEmpty) }
-        var hideSelectors: [String] = []
-
-        hideSelectors.append(
-            contentsOf: cosmeticRules
-                .filter { $0.ifDomains.isEmpty && $0.unlessDomains.isEmpty }
-                .compactMap { sanitizedContentBlockerSelector($0.selector) }
-        )
-        hideSelectors = hideSelectors.compactMap { sanitizedContentBlockerSelector($0) }
-        for selectorGroup in chunkedSelectors(hideSelectors) {
-            rulesArray.append([
-                "trigger": trigger(".*"),
-                "action": ["type": "css-display-none", "selector": switchableNativeSelector(selectorGroup.joined(separator: ","))]
-            ])
+        let hideSelectors = cosmeticRules
+            .filter { $0.ifDomains.isEmpty && $0.unlessDomains.isEmpty }
+            .compactMap { sanitizedContentBlockerSelector($0.selector) }
+        let generic: [NativeRule] = chunkedSelectors(hideSelectors).map { group in
+            ["trigger": trigger(".*"),
+             "action": ["type": "css-display-none", "selector": switchableNativeSelector(group.joined(separator: ","))]]
         }
-
-        for cosmeticRule in cosmeticRules where !cosmeticRule.ifDomains.isEmpty || !cosmeticRule.unlessDomains.isEmpty {
-            guard let selector = sanitizedContentBlockerSelector(cosmeticRule.selector) else { continue }
+        let scoped = cosmeticRules.lazy.compactMap { cosmeticRule -> NativeRule? in
+            guard !cosmeticRule.ifDomains.isEmpty || !cosmeticRule.unlessDomains.isEmpty,
+                  let selector = sanitizedContentBlockerSelector(cosmeticRule.selector) else { return nil }
             // As above, leave mixed positive/negative domain rules to the JS
             // cosmetic engine so one unsupported trigger cannot disable all rules.
-            guard cosmeticRule.ifDomains.isEmpty || cosmeticRule.unlessDomains.isEmpty else { continue }
+            guard cosmeticRule.ifDomains.isEmpty || cosmeticRule.unlessDomains.isEmpty else { return nil }
             var cosmeticTrigger: [String: Any] = ["url-filter": ".*"]
             if !cosmeticRule.ifDomains.isEmpty {
                 let filteredDomains = cosmeticRule.ifDomains.filter { !overlapsGlobalExclusion($0) }
-                guard !filteredDomains.isEmpty else { continue }
+                guard !filteredDomains.isEmpty else { return nil }
                 cosmeticTrigger["if-domain"] = filteredDomains
             } else {
                 let domains = Set(excludedDomains).union(cosmeticRule.unlessDomains)
@@ -521,15 +520,14 @@ struct AdBlockService {
                     cosmeticTrigger["unless-domain"] = Array(domains).sorted()
                 }
             }
-            rulesArray.append([
+            return [
                 "trigger": cosmeticTrigger,
                 "action": ["type": "css-display-none", "selector": switchableNativeSelector(selector)]
-            ])
+            ]
         }
 
-        rulesArray += exceptions
         for filter in WebCompatibilityService.verificationResourceURLFilters {
-            rulesArray.append([
+            exceptions.append([
                 "trigger": ["url-filter": filter],
                 "action": ["type": "ignore-previous-rules"]
             ])
@@ -537,13 +535,17 @@ struct AdBlockService {
         // The mobile player stalls at its storage check if this bootstrap
         // script and its logging fallback are both blocked on a fresh visit.
         for filter in [#"^https://log\.mmstat\.com/eg\.js$"#, #"^https://log\.mmstat\.com/eg\.js[?]"#] {
-            rulesArray.append([
+            exceptions.append([
                 "trigger": ["url-filter": filter, "resource-type": ["script"],
                             "if-top-url": [#"^https?://m\.youku\.com/alipay_video/"#]],
                 "action": ["type": "ignore-previous-rules"]
             ])
         }
-        return rulesArray
+        return ContentRules(
+            blocks: AnySequence([AnySequence(builtInBlocks), AnySequence(networkBlocks)].joined()),
+            cosmetic: AnySequence([AnySequence(generic), AnySequence(scoped)].joined()),
+            exceptions: exceptions
+        )
     }
 
     private static func normalizedAllowlist(_ hosts: [String]) -> [String] {
@@ -661,7 +663,7 @@ struct AdBlockService {
             .appendingPathComponent("AdBlock/merged-rules.json")
         let attributes = archive.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) }
         let fields = [
-            cosmetic == nil ? "startup-cache-v12" : "startup-cache-v13",
+            cosmetic == nil ? "startup-cache-v12" : "startup-cache-v20",
             startupBuildIdentity, String(nativeCosmeticFiltering),
             normalizedAllowlist(allowlistedHosts).joined(separator: ","),
             cosmetic.map(String.init) ?? "native", AdBlockSubscriptionService.rulesSignature(),
@@ -691,6 +693,106 @@ struct AdBlockService {
         }
     }
 
+    // Only group unconditional, valid CSS identifiers. Keep the same exclusions
+    // as isUnsafeSelector; a rule with any site exception must stay independent.
+    private static let simpleGenericSelector = try! NSRegularExpression(
+        pattern: #"\A(?!#(?:app|root|__next|__nuxt))[.#][a-zA-Z_][a-zA-Z_0-9-]{0,238}\z"#,
+        options: .caseInsensitive
+    )
+
+    // Mirror isUnsafeSelector for unscoped rules when building the cache.
+    // Complex selectors still need WebKit's CSS syntax check at runtime.
+    private static let unsafeScriptSelector = try! NSRegularExpression(
+        pattern: #"^(html|body|main|article|#app|#root|#__next|#__nuxt|\[role=["']?main)|:-abp-|:contains|:matches-css|:xpath|:upward|:remove|\+js\("#,
+        options: .caseInsensitive
+    )
+
+    // Keep unrelated domains as serialized data. Parsing the whole subscription
+    // can otherwise create tens of thousands of short-lived arrays per frame.
+    private struct CosmeticIndex {
+        var generic = [Any]()
+        var scoped = [Any]()
+        var byInitial = [String: [String: [Int]]]()
+
+        mutating func add(_ rule: Any, for domains: [String]) {
+            guard !domains.isEmpty else { generic.append(rule); return }
+            for domain in domains {
+                let host = (domain.hasPrefix("*") ? domain.dropFirst() : domain[...]).lowercased()
+                guard let initial = host.utf16.first else { continue }
+                byInitial[String(initial), default: [:]][host, default: []].append(scoped.count)
+            }
+            scoped.append(rule)
+        }
+
+        func payload() throws -> [String: Any] {
+            func json(_ value: Any) throws -> String {
+                let data = try JSONSerialization.data(withJSONObject: value, options: .withoutEscapingSlashes)
+                return String(decoding: data, as: UTF8.self)
+            }
+            // A rule may cover hundreds of domains. Keep one copy and read
+            // its page only when the current hostname references it.
+            let size = 256
+            let pages = try stride(from: 0, to: scoped.count, by: size).map { start in
+                try json(Array(scoped[start..<min(start + size, scoped.count)]))
+            }
+            return ["generic": try json(generic), "index": try byInitial.mapValues(json),
+                    "pages": pages, "size": size]
+        }
+    }
+
+    private static func cosmeticScriptPayload(
+        _ rules: [AdBlockCosmeticRule], exceptions: [AdBlockCosmeticRule]
+    ) throws -> [String: Any] {
+        let independent = Set(exceptions.map(\.selector))
+        var result = CosmeticIndex(), exceptionRules = CosmeticIndex()
+        var group = [String]()
+        for rule in rules {
+            let selector = rule.selector
+            guard rule.ifDomains.isEmpty, rule.unlessDomains.isEmpty else {
+                result.add([selector, rule.ifDomains, rule.unlessDomains], for: rule.ifDomains)
+                continue
+            }
+            guard !independent.contains(selector),
+                  simpleGenericSelector.firstMatch(in: selector, range: NSRange(selector.startIndex..., in: selector)) != nil else {
+                let trimmed = selector.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, trimmed.utf16.count <= 240,
+                      unsafeScriptSelector.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) == nil else { continue }
+                // A null scope marks a single checked selector. Keep it
+                // separate so site exceptions can still remove it by name.
+                result.add([selector, NSNull()], for: [])
+                continue
+            }
+            group.append(selector)
+            if group.count == 80 {
+                // A single field denotes a prevalidated list, never a scoped rule.
+                result.add([group.joined(separator: ",")], for: [])
+                group.removeAll(keepingCapacity: true)
+            }
+        }
+        for selector in group {
+            result.add([selector, NSNull()], for: [])
+        }
+        for rule in exceptions {
+            let entry: [String: Any] = ["selector": rule.selector, "ifDomains": rule.ifDomains, "unlessDomains": rule.unlessDomains]
+            exceptionRules.add(entry, for: rule.ifDomains)
+        }
+        return ["rules": try result.payload(), "exceptions": try exceptionRules.payload()]
+    }
+
+    // Only index the exact host-only form emitted for ||domain^ by the parser.
+    // Keep the original regex for the final check, including port boundaries.
+    // Paths, wildcards and custom patterns still run on every matching URL.
+    private static func pageExceptionDomain(_ filter: String) -> String {
+        let prefix = #"^https?://([a-z0-9-]+\.)*"#
+        let suffix = #"[^a-zA-Z0-9_.%\-]"#
+        guard filter.hasPrefix(prefix), filter.hasSuffix(suffix) else { return "" }
+        let labels = filter.dropFirst(prefix.count).dropLast(suffix.count).components(separatedBy: #"\."#)
+        guard labels.allSatisfy({ label in
+            !label.isEmpty && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        }) else { return "" }
+        return labels.joined(separator: ".").lowercased()
+    }
+
     static func adHidingScript(cosmetic: Bool = true, allowlistedHosts: [String] = [], nativeCosmeticFiltering: Bool = false) -> String {
         let persistentKey = startupCacheKey(allowlistedHosts: allowlistedHosts, cosmetic: cosmetic, nativeCosmeticFiltering: nativeCosmeticFiltering)
         let cacheSlot: AdBlockStartupCache.Slot = nativeCosmeticFiltering ? .nativeCosmeticScript : .cosmeticScript
@@ -717,28 +819,19 @@ struct AdBlockService {
             nativeFiltering: nativeCosmeticFiltering
         )
         BrowserStartupTrace.mark("ad_script_selection_ready")
-        // Compact triples avoid repeating field names for tens of thousands of
-        // subscription entries. JSON.parse also avoids compiling a huge nested
-        // JavaScript object literal before the document can render.
-        let cosmeticPayload = cosmeticRules.map { rule in
-            [rule.selector, rule.ifDomains, rule.unlessDomains] as [Any]
-        }
-        let subscriptionCosmeticRulesJSON = (try? JSONSerialization.data(withJSONObject: cosmeticPayload))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        let subscriptionCosmeticRulesLiteral = (try? JSONSerialization.data(
+            withJSONObject: cosmeticScriptPayload(cosmeticRules, exceptions: cachedRules.cosmeticExceptions),
+            options: .withoutEscapingSlashes
+        )).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         BrowserStartupTrace.mark("ad_script_payload_ready")
-        let literalEncoder = JSONEncoder()
-        literalEncoder.outputFormatting = .withoutEscapingSlashes
-        let subscriptionCosmeticRulesLiteral = (try? literalEncoder.encode(subscriptionCosmeticRulesJSON))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "\"[]\""
         let pageExceptionScopes: Set<String> = ["document", "elemhide", "generichide"]
-        var pageExceptionPatterns: [String: [String]] = [:]
+        var pageExceptionPatterns: [String: [String: [String]]] = [:]
         for rule in cachedRules.networkRules where rule.isException && pageExceptionScopes.contains(rule.exceptionScope) {
-            pageExceptionPatterns[rule.exceptionScope, default: []].append(rule.urlFilter)
+            let domain = pageExceptionDomain(rule.urlFilter)
+            pageExceptionPatterns[domain, default: [:]][rule.exceptionScope, default: []].append(rule.urlFilter)
         }
         let pageExceptionsJSON = (try? JSONEncoder().encode(pageExceptionPatterns))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        let cosmeticExceptionsJSON = (try? JSONEncoder().encode(cachedRules.cosmeticExceptions))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         let allowlistJSON = (try? JSONSerialization.data(withJSONObject: normalizedAllowlist(allowlistedHosts)))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         let script = hidingScriptPrefix + "\n" + ManualAdBlockRuntime.tiledBannerDetection + "\n" + """
@@ -752,8 +845,8 @@ struct AdBlockService {
                 tiledBanners: \(builtInRules.contains { $0.kind == .tiledBanner } ? "true" : "false"),
                 allowlistedHosts: souloAllowlistedHosts,
                 subscriptionCosmeticRules: souloSubscriptionCosmeticRules,
-                cosmeticExceptions: \(cosmeticExceptionsJSON),
-                pageExceptions: \(pageExceptionsJSON)
+                cosmeticExceptions: [],
+                pageExceptions: sitePageExceptions(\(pageExceptionsJSON))
             };
 
             function normalizedHost(value) {
@@ -763,8 +856,7 @@ struct AdBlockService {
             function domainMatches(pattern, host) {
                 pattern = normalizedHost(String(pattern || '').replace(/^\\*/, ''));
                 host = normalizedHost(host);
-                if (!pattern) return false;
-                return host === pattern || host.endsWith('.' + pattern);
+                return souloHostMatches(host, pattern);
             }
 
             function adBlockConfig() {
@@ -828,8 +920,52 @@ struct AdBlockService {
                 if (typeof window.__souloAdBlockRemoveAds === 'function') window.__souloAdBlockRemoveAds();
                 return;
             }
-            souloSubscriptionCosmeticRules = JSON.parse(\(subscriptionCosmeticRulesLiteral));
-            window.__souloAdBlockConfig.subscriptionCosmeticRules = souloSubscriptionCosmeticRules;
+            function forEachSiteDomain(visit) {
+                var domain = normalizedHost(location.hostname);
+                while (domain) {
+                    visit(domain);
+                    var dot = domain.indexOf('.');
+                    if (dot < 0) break;
+                    domain = domain.slice(dot + 1);
+                }
+            }
+            function sitePageExceptions(byHost) {
+                var selected = Object.create(null);
+                function add(domain) {
+                    if (!Object.prototype.hasOwnProperty.call(byHost, domain)) return;
+                    var bucket = byHost[domain];
+                    Object.keys(bucket).forEach(function(scope) {
+                        selected[scope] = (selected[scope] || []).concat(bucket[scope]);
+                    });
+                }
+                add('');
+                forEachSiteDomain(add);
+                return selected;
+            }
+            function siteRules(payload) {
+                if (!payload) return [];
+                var selected = JSON.parse(payload.generic);
+                var indices = Object.create(null), pages = Object.create(null), seen = new Set();
+                forEachSiteDomain(function(domain) {
+                    var key = domain.charCodeAt(0);
+                    if (!payload.index[key]) return;
+                    var index = indices[key] || (indices[key] = JSON.parse(payload.index[key]));
+                    if (!Object.prototype.hasOwnProperty.call(index, domain)) return;
+                    index[domain].forEach(function(i) {
+                        if (seen.has(i)) return;
+                        seen.add(i);
+                        var n = Math.floor(i / payload.size);
+                        var page = pages[n] || (pages[n] = JSON.parse(payload.pages[n]));
+                        selected.push(page[i % payload.size]);
+                    });
+                });
+                return selected;
+            }
+            (function(payload) {
+                souloSubscriptionCosmeticRules = siteRules(payload.rules);
+                window.__souloAdBlockConfig.subscriptionCosmeticRules = souloSubscriptionCosmeticRules;
+                window.__souloAdBlockConfig.cosmeticExceptions = siteRules(payload.exceptions);
+            })(\(subscriptionCosmeticRulesLiteral));
 
             if (window.__souloAdBlockInstalled) {
                 if (typeof window.__souloAdBlockRemoveAds === 'function') {
@@ -845,7 +981,7 @@ struct AdBlockService {
                 var host = normalizedHost(location.hostname);
                 var config = adBlockConfig();
                 if (config === matchedConfig && host === matchedHost && matchedURL === location.href) return matchedSelectors;
-                var selectors = [];
+                var selectors = [], prevalidated = [];
                 var hideDisabled = pageExceptionMatches('document') || pageExceptionMatches('elemhide');
                 var genericDisabled = pageExceptionMatches('generichide');
                 var excepted = new Set((adBlockConfig().cosmeticExceptions || []).filter(function(rule) {
@@ -856,12 +992,13 @@ struct AdBlockService {
                     var selector = rule[0] || '';
                     if (!selector || hideDisabled || excepted.has(selector)) return;
                     if (genericDisabled && !(rule[1] || []).length) return;
-                    if (isUnsafeSelector(selector)) return;
+                    if (rule.length === 1) { prevalidated.push(selector); return; }
+                    if (rule.length === 2 && rule[1] === null) { selectors.push(selector); return; }
                     var ifDomains = rule[1] || [];
                     var unlessDomains = rule[2] || [];
-                    var included = ifDomains.length === 0 || ifDomains.some(function(domain) { return domainMatches(domain, host); });
-                    var excluded = unlessDomains.some(function(domain) { return domainMatches(domain, host); });
-                    if (included && !excluded) selectors.push(selector);
+                    if (ifDomains.length && !ifDomains.some(function(domain) { return domainMatches(domain, host); })) return;
+                    if (unlessDomains.some(function(domain) { return domainMatches(domain, host); })) return;
+                    if (!isUnsafeSelector(selector)) selectors.push(selector);
                 });
                 matchedConfig = config;
                 matchedHost = host;
@@ -877,21 +1014,40 @@ struct AdBlockService {
                     if (cssGroup.length) cssRules.push(':is('+cssGroup.join(',')+')'+protection);
                     cssGroup = [];
                 }
-                matchedSelectors.forEach(function(selector) {
-                    // Keep selectors that cannot participate in a selector()
-                    // test standalone, preserving the existing fallback.
-                    if (window.CSS && CSS.supports('selector('+selector+')')) {
-                        cssGroup.push(selector);
-                        if (cssGroup.length === 80) flushCSSGroup();
-                    } else {
-                        flushCSSGroup(); cssRules.push(':is('+selector+')'+protection);
+                for (var offset = 0; offset < matchedSelectors.length; offset += 80) {
+                    var batch = matchedSelectors.slice(offset, offset + 80);
+                    var list = batch.join(',');
+                    // :not() requires every selector to be valid. Check a whole
+                    // group in one WebKit call, isolating unsupported selectors
+                    // individually only when the group fails validation.
+                    if (window.CSS && CSS.supports('selector(:not('+list+'))')) {
+                        flushCSSGroup();
+                        cssRules.push(':is('+list+')'+protection);
+                        continue;
                     }
-                });
+                    batch.forEach(function(selector) {
+                        if (window.CSS && CSS.supports('selector('+selector+')')) {
+                            cssGroup.push(selector);
+                            if (cssGroup.length === 80) flushCSSGroup();
+                        } else {
+                            flushCSSGroup(); cssRules.push(':is('+selector+')'+protection);
+                        }
+                    });
+                }
                 flushCSSGroup();
-                matchedCSS = cssRules.join('\\n');
                 selectorGroups = [];
                 var inlineSelectors = matchedSelectors.filter(function(sel) { return sel !== '\(ManualAdBlockRuntime.imageBannerSelector)'; });
-                for (var i = 0; i < inlineSelectors.length; i += 80) selectorGroups.push(inlineSelectors.slice(i, i + 80));
+                prevalidated.forEach(function(query) {
+                    var combined = ':is('+query+')';
+                    cssRules.push(combined+protection);
+                    matchedSelectors.push(combined);
+                    selectorGroups.push({ query: query, selectors: [combined] });
+                });
+                matchedCSS = cssRules.join('\\n');
+                for (var i = 0; i < inlineSelectors.length; i += 80) {
+                    var group = inlineSelectors.slice(i, i + 80);
+                    selectorGroups.push({ query: group.join(','), selectors: group });
+                }
                 return matchedSelectors;
             }
 
@@ -902,7 +1058,7 @@ struct AdBlockService {
                     return;
                 }
                 if (!document.documentElement) return;
-                var souloSubscriptionSelectors = matchingSubscriptionSelectors();
+                matchingSubscriptionSelectors();
                 var style = existingStyle;
                 if (!style) {
                     style = document.createElement('style');
@@ -911,8 +1067,6 @@ struct AdBlockService {
                 }
                 if (style.textContent !== matchedCSS) style.textContent = matchedCSS;
             }
-            applyStaticStyles();
-
             function normalizedTrackerHost(value) {
                 return String(value || '').toLowerCase().replace(/^www\\./, '');
             }
@@ -1104,6 +1258,9 @@ struct AdBlockService {
                 if (!document.documentElement) return;
                 document.documentElement.toggleAttribute('data-soulo-native-ads-disabled', !adBlockConfig().cosmeticEnabled || shouldDisableAdBlock());
                 applyStaticStyles();
+                // At document start CSS can protect the first paint, but there
+                // are no body nodes to scan yet. The observer handles insertion.
+                if (!document.body && document.readyState === 'loading') return;
                 restoreUnmatchedAds();
                 updateMTYYBottomAdSpacing();
                 refreshMosaics();
@@ -1125,8 +1282,8 @@ struct AdBlockService {
                     }
                     for (var i = 0; i < selectorGroups.length; i++) {
                         var group = selectorGroups[i];
-                        try { hideMatches(group.join(',')); }
-                        catch (_) { group.forEach(function(sel) { try { hideMatches(sel); } catch (_) {} }); }
+                        try { hideMatches(group.query); }
+                        catch (_) { group.selectors.forEach(function(sel) { try { hideMatches(sel); } catch (_) {} }); }
                     }
                     cleanupAdOverlays();
                 }
@@ -1148,17 +1305,19 @@ struct AdBlockService {
             function installAdBlockObserver() {
                 if (window.__souloAdBlockObserver) return;
                 window.__souloAdBlockObserver = new MutationObserver(function(mutations) {
-                    var needsClean = false;
-                    mutations.forEach(function(m) {
+                    // A single insertion schedules the same cleanup as a full
+                    // batch. Stop inspecting records as soon as one qualifies.
+                    var needsClean = mutations.some(function(m) {
                         var target = m.target.nodeType === 1 ? m.target : m.target.parentElement;
                         var toolSelector = '[data-soulo-video-rotate],#soulo-episode-dock,[data-soulo-hold-speed]';
-                        if (target && target.closest(toolSelector)) return;
-                        var changed = Array.from(m.addedNodes).concat(Array.from(m.removedNodes));
-                        if (changed.length && changed.every(function(node) { return node.nodeType === 1 && node.matches(toolSelector); })) return;
+                        if (target && target.closest(toolSelector)) return false;
                         // Clocks, subtitles and counters only replace text. They
                         // cannot insert an ad element and need no full DOM scan.
-                        if (Array.from(m.addedNodes).some(function(n) { return n.nodeType === 1; }) ||
-                            (m.target.nodeName === 'STYLE' && m.target.id !== 'soulo-ad-hiding-style')) needsClean = true;
+                        if (m.target.nodeName === 'STYLE' && m.target.id !== 'soulo-ad-hiding-style') return true;
+                        for (var node of m.addedNodes) {
+                            if (node.nodeType === 1 && !node.matches(toolSelector)) return true;
+                        }
+                        return false;
                     });
                     if (needsClean) {
                         // Mutation callbacks run before paint. Mask new tiles

@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Skriv inn et navn og en gyldig HTTP- eller HTTPS-adresse. Søkemaler kan bruke %@.";
 "batch_import_new_group" = "Importert gruppe";
 "image_resources" = "Ressurser";
+"toolbar_keep_awake" = "Hold våken";
 "screen_keep_awake" = "Hold skjermen på";
 "screen_keep_awake_desc" = "Forhindre automatisk låsing mens appen er i forgrunnen.";
 "delete_items_confirm" = "Vil du slette valgte elementer?";
@@ -461,6 +462,15 @@
 "video_settings" = "Videoinnstillinger";
 "video_show_tools" = "Vis videoverktøy";
 "video_show_tools_desc" = "Vis verktøy på nettvideoer for avspillingshastighet, nedlastinger og fullskjerm.";
+"browser_pull_down" = "Dra ned på siden";
+"browser_pull_refresh" = "Oppdater";
+"browser_pull_force_refresh" = "Tving oppdatering";
+"browser_pull_force_hint" = "Sjekker sideressursene på nytt. Det kan ta lengre tid.";
+"browser_pull_hint" = "Dra ned øverst på siden og slipp når ringen er full.";
+"browser_image_free" = "Blokker bilder";
+"browser_image_free_desc" = "Spar data ved å hindre nettsider i å be om bilder automatisk. Last inn åpne sider på nytt.";
+"video_preload" = "Forhåndslast videoer";
+"video_preload_desc" = "Bare via Wi-Fi eller Ethernet, ikke ved privat surfing. Hele videoen kan mellomlagres. I fullskjerm kan neste episode lastes inn når 30 sekunder eller resten er bufret. Ingen grense for total størrelse. Kan bruke mye data og midlertidig lagringsplass. Stopper når du forlater siden og settes på pause når du bytter app.";
 "video_default_player" = "Standard spiller";
 "video_default_player_desc" = "Brukes til videoer i nedlastinger, filer og nettressurser. Du kan bytte spillere under avspilling.";
 "video_hold_speed" = "Hold farten";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Frostet glass";
 "wallpaper_blur_amount" = "Uskarphetsstyrke";
+"wallpaper_grain" = "Filmkorn";
 "wallpaper_grain_amount" = "Kornstyrke";
 
-"home_quick_search_guide" = "Skriv et søkeord på startsiden, velg en plattform og trykk på Søk på tastaturet.";
+"home_quick_search_guide" = "Skriv på startsiden og trykk på en plattform for å søke. Sveip opp i listen for å skjule forslag eller ned for å vise dem igjen.";
 "auto_hide_platform_bar_hint" = "Skjuler linjen på nettsteder som ikke står i «Skjul aldri på», og viser den igjen på nettsteder i listen.";
 "platform_bar_never_hide_on" = "Skjul aldri på";
 "platform_bar_search_engines" = "Søkemotorer";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Lenker kan utløpe, ha begrensninger eller inneholde tilgangskoder. Ikke del dem offentlig.";
 "playlist_resolve" = "Episodesidene lastes inn én etter én for å finne videolenker.";
 "playlist_skipped" = "Hoppet over %d elementer uten egen avspillingslenke.";
+"tab_page_cache" = "Faner uten nett";
+"tab_page_cache_desc" = "Lagre vanlige faner på enheten når den er inaktiv, for lesing uten nett. Kopiene slettes når du lukker fanen eller slår av valget. Manuelt lagrede sider beholdes.";
+"tab_page_offline" = "Lokal kopi";
+"tab_page_recent" = "Sist besøkt";

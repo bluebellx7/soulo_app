@@ -151,8 +151,11 @@ final class WebViewScriptsTests: XCTestCase {
 
     private final class MediaFrameCapture: NSObject, WKScriptMessageHandler {
         var frames: [WKFrameInfo] = []
+        let firstFrame = XCTestExpectation(description: "The player frame registered with WebKit")
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            if !message.frameInfo.isMainFrame { frames.append(message.frameInfo) }
+            guard !message.frameInfo.isMainFrame else { return }
+            frames.append(message.frameInfo)
+            if frames.count == 1 { firstFrame.fulfill() }
         }
     }
 
@@ -333,10 +336,7 @@ final class WebViewScriptsTests: XCTestCase {
             """,
             baseURL: URL(string: "https://example.com/watch")
         )
-        for _ in 0..<100 {
-            if !capture.frames.isEmpty { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        await fulfillment(of: [capture.firstFrame], timeout: 10)
         XCTAssertFalse(capture.frames.isEmpty)
         let snapshot = try await WebResourceInspectionService.inspect(
             webView: webView, frames: capture.frames
@@ -357,7 +357,7 @@ final class WebViewScriptsTests: XCTestCase {
         web.loadHTMLString("""
         <iframe srcdoc="&lt;video data-soulo-media-id='main'&gt;&lt;source src='https://cdn.example.com/show/playlist.m3u8' type='application/vnd.apple.mpegurl'&gt;&lt;/video&gt;&lt;video src='https://ads.example.com/ad.mp4'&gt;&lt;/video&gt;&lt;script&gt;Object.defineProperty(document.querySelector('video'),'currentSrc',{get(){return 'blob:https://example.com/stream';}});window.__souloObservedMediaResponses=[{url:'https://ads.example.com/ad.mp4',mime:'video/mp4'}];&lt;/script&gt;"></iframe>
         """, baseURL: URL(string: "https://example.com/watch"))
-        for _ in 0..<100 { if !capture.frames.isEmpty { break }; try await Task.sleep(for: .milliseconds(25)) }
+        await fulfillment(of: [capture.firstFrame], timeout: 10)
         let frame = try XCTUnwrap(capture.frames.first)
         let resource = await WebResourceInspectionService.currentVideoResource(webView: web, frame: frame, token: "main")
         XCTAssertEqual(resource?.url.absoluteString, "https://cdn.example.com/show/playlist.m3u8")
@@ -365,6 +365,10 @@ final class WebViewScriptsTests: XCTestCase {
         _ = try await web.evaluateCompatibleJavaScript("document.querySelector('video source').remove();window.hls={media:document.querySelector('video'),currentLevel:0,url:'https://cdn.example.com/show/playlist.m3u8',levels:[{details:{url:'https://cdn.example.com/show/480/video.m3u8'}}]};true;", in: frame, contentWorld: .page)
         let selected = await WebResourceInspectionService.currentVideoResource(webView: web, frame: frame, token: "main")
         XCTAssertEqual(selected?.url.absoluteString, "https://cdn.example.com/show/480/video.m3u8")
+        let play = await WebResourceInspectionService.playbackTarget(webView: web, frame: frame, token: "main")
+        let download = await WebResourceInspectionService.videoActionTarget(webView: web, frame: frame, token: "main", download: true)
+        XCTAssertEqual(play?.url, selected?.url)
+        XCTAssertEqual(download?.url, selected?.url)
     }
 
     @MainActor
@@ -387,10 +391,7 @@ final class WebViewScriptsTests: XCTestCase {
             """,
             baseURL: URL(string: "https://example.com/watch")
         )
-        for _ in 0..<100 {
-            if !capture.frames.isEmpty { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        await fulfillment(of: [capture.firstFrame], timeout: 10)
         let frame = try XCTUnwrap(capture.frames.first)
         let resource = await WebResourceInspectionService.currentVideoResource(webView: webView, frame: frame, token: "player-1")
         XCTAssertEqual(resource?.url.absoluteString, "https://cdn.example.com/movie/index.m3u8")
@@ -417,10 +418,7 @@ final class WebViewScriptsTests: XCTestCase {
             """,
             baseURL: URL(string: "https://example.com/watch")
         )
-        for _ in 0..<100 {
-            if !capture.frames.isEmpty { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        await fulfillment(of: [capture.firstFrame], timeout: 10)
         let frame = try XCTUnwrap(capture.frames.first)
         let selected = await WebResourceInspectionService.currentVideoResource(
             webView: webView, frame: frame, token: "second"
@@ -452,10 +450,7 @@ final class WebViewScriptsTests: XCTestCase {
             """,
             baseURL: URL(string: "https://example.com/watch")
         )
-        for _ in 0..<100 {
-            if !capture.frames.isEmpty { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        await fulfillment(of: [capture.firstFrame], timeout: 10)
         let frame = try XCTUnwrap(capture.frames.first)
         let resource = await WebResourceInspectionService.currentVideoResource(
             webView: webView, frame: frame, token: "player"
@@ -489,10 +484,7 @@ final class WebViewScriptsTests: XCTestCase {
             """,
             baseURL: URL(string: "https://example.com/watch")
         )
-        for _ in 0..<100 {
-            if !capture.frames.isEmpty { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        await fulfillment(of: [capture.firstFrame], timeout: 10)
         let frame = try XCTUnwrap(capture.frames.first)
         let resource = await WebResourceInspectionService.currentVideoResource(
             webView: webView, frame: frame, token: "player"
@@ -1918,7 +1910,7 @@ final class WebViewScriptsTests: XCTestCase {
     }
 
     func testResourceInspectorDefaultsAndExtractionKeepOnlyLoadedImages() {
-        XCTAssertEqual(WebResourceInspectorDefaults.minimumImageWidth, 200)
+        XCTAssertEqual(WebResourceInspectorDefaults.minimumImageWidth, 20)
         XCTAssertTrue(WebResourceInspectionService.extractionScript.contains("image.complete"))
         XCTAssertTrue(WebResourceInspectionService.extractionScript.contains("image.naturalWidth <= 0"))
         XCTAssertTrue(WebResourceInspectionService.extractionScript.contains("performance.getEntriesByType('resource')"))

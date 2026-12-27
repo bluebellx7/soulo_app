@@ -72,6 +72,7 @@ final class WebImageGalleryUITests: XCTestCase {
         app.buttons["browser.imagePreview.resources"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Web Resources"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["resources.images.select"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["≥ 20 px"].waitForExistence(timeout: 5))
         let grid = app.scrollViews["resources.images.grid"].firstMatch
         let thumbnail = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "resources.image.")).firstMatch
         XCTAssertTrue(thumbnail.waitForExistence(timeout: 8), app.debugDescription)

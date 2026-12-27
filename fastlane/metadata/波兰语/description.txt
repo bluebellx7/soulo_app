@@ -1,4 +1,6 @@
-Soulo to przeglądarka na iPhone’a i iPada z wyszukiwaniem na wielu platformach. Wpisz zapytanie raz i przełączaj się między wyszukiwarkami, mediami społecznościowymi, filmami, zakupami, wiedzą i AI.
+Soulo to przeglądarka na iPhone’a i iPada. Wpisz zapytanie raz i przełączaj się między stronami. W szybkim wyszukiwaniu stuknij platformę nad klawiaturą, by zobaczyć wyniki.
+
+Blokuj obrazy, aby ograniczyć zużycie danych komórkowych.
 
 Strona w obrazie
 Wybierz cały film, aby oglądać transmisję na żywo. Zaznacz obszar, aby widzieć też napisy lub wynik meczu. Przeciągnij, aby zaznaczyć. Dopasuj rogi. Strona może się zatrzymać w tle.

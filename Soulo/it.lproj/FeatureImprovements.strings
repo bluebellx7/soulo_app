@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Estensioni Soulo";
 
+"Manage Quick Links" = "Gestisci link rapidi";
+"Bookmarked" = "Salvato";
+"Wrap links on Home" = "Link su più righe nella pagina iniziale";
+"Added to Home" = "Aggiunto alla pagina iniziale";
+"Add to Home" = "Aggiungi alla pagina iniziale";
+"Bookmark Only" = "Salva solo il segnalibro";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Trascina per riordinare. Tieni premuto un link per rimuoverlo. I segnalibri vengono conservati.";
 "Add to Quick Links" = "Aggiungi ai link rapidi";
 "Remove from Quick Links" = "Rimuovi dai link rapidi";
 "Mark bookmarks with a heart to show them here." = "Tieni premuto un segnalibro e contrassegnalo con un cuore per mostrarlo qui.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Sostituire tutte le piattaforme?";
 "A settings backup is saved before replacement." = "Prima della sostituzione viene salvato un backup delle impostazioni.";
 
-"Take over web players" = "Sostituisci i lettori web";
-"Only takes over website fullscreen. Extension players stay independent." = "Sostituisce solo la riproduzione web a schermo intero. I lettori delle estensioni restano indipendenti.";
+"Take over web players" = "Schermo intero sul web";
+"Only takes over website fullscreen. Extension players stay independent." = "Toccando il pulsante schermo intero del lettore web non si usa il lettore di sistema.";
 
 "App size is the installed program and resources, not the App Store download size." = "La dimensione dell’app include programma e risorse installati, non il download da App Store.";
 "App data is the total of the categories below." = "I dati dell’app sono la somma delle categorie sotto.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Dimensione barra";
 "reset_app_scope_description" = "Aspetto, home, navigazione, privacy, barre degli strumenti e icona dell’app.";
 "reset_platform_scope_description" = "Ripristina le piattaforme predefinite e rimuove le piattaforme e i gruppi aggiunti.";
+"Retry Download" = "Riprova il download";

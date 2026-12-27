@@ -66,7 +66,7 @@ final class WebExtensionBookmarkTree {
             nodes[id] = Node(id: id, parent: folder.parentID?.uuidString ?? library,
                              title: folder.title, date: folder.dateAdded, order: folder.sortOrder)
         }
-        for item in try context.fetch(BookmarkRecord.request()) {
+        for item in try context.fetch(BookmarkService.savedRequest()) {
             let id = item.id.uuidString
             records.links[id] = item
             nodes[id] = Node(id: id, parent: item.folderID?.uuidString ?? library,

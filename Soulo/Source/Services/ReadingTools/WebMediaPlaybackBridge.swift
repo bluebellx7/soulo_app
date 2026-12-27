@@ -49,7 +49,7 @@ enum WebVideoOrientationRuntime {
       function nativePlaying(video) { return !video.paused && !video.ended && video.readyState >= 3; }
       function nativePlaybackChanged(event) {
         const video=event.currentTarget;
-        if(event.type==='playing') { send('sourceReady',video.getAttribute('data-soulo-media-id')||''); schedule(); }
+        if(event.type==='playing') { send('sourceReady',video.getAttribute('data-soulo-media-id')||'', {playing:toolsEnabled}); schedule(); }
         if(isFullscreen(video)) send('nativePlayback',video.getAttribute('data-soulo-media-id'),
           {playing:event.type!=='waiting' && nativePlaying(video),muted:video.muted,landscape:videoLandscape(video)});
       }
@@ -367,7 +367,13 @@ enum WebVideoOrientationRuntime {
           intersection.unobserve(video); visibleVideos.delete(video); floatingVideos.delete(video); videos.delete(video);
         }
         for (const [video, button] of controls) {
-          if (!video.isConnected) { if (expandedGroup === button) collapse(); if (active?.video === video) finish(); send('inlineVideoUnavailable',video.getAttribute('data-soulo-media-id')||''); button.remove(); resize.unobserve(video); controls.delete(video); }
+          if (!video.isConnected) {
+            if (expandedGroup === button) collapse();
+            if (active?.video === video) finish();
+            send('inlineVideoUnavailable',video.getAttribute('data-soulo-media-id')||'');
+            button.__souloSourceWatch?.();
+            button.remove(); resize.unobserve(video); controls.delete(video);
+          }
         }
         let removedRoot = false;
         for (const root of roots) if (root.host && !root.host.isConnected) { roots.delete(root); removedRoot = true; }
@@ -408,7 +414,7 @@ enum WebVideoOrientationRuntime {
             inlineControlsSeen = true;
             if (fallback) { fallback.group?.remove(); fallback = null; }
             button.__souloAvailabilityReported = true;
-            send('inlineVideoAvailable', video.getAttribute('data-soulo-media-id') || '');
+            send('inlineVideoAvailable', video.getAttribute('data-soulo-media-id') || '', {playing:nativePlaying(video)});
           }
           const width = (button === expandedGroup ? expandedWidth() : controlSize) * viewport.unit;
           updates.push({button, visible, width,
@@ -507,7 +513,13 @@ enum WebVideoOrientationRuntime {
       },{capture:true,passive:false});
       for(const name of ['pointerup','pointercancel'])window.addEventListener(name,finishControlDrag,{capture:true,passive:false});
       window.addEventListener('blur',()=>finishControlDrag());
-      document.addEventListener('visibilitychange',()=>{if(document.hidden)finishControlDrag();});
+      document.addEventListener('visibilitychange',()=>{
+        if (document.hidden) finishControlDrag();
+        else for (const [v,button] of controls) {
+          if (button.__souloSourceWatch && !preloadMark && visibleVideos.has(v))
+            send('sourceReady',v.getAttribute('data-soulo-media-id')||'');
+        }
+      });
       function schedule() { if(toolsEnabled && !frame)frame=requestAnimationFrame(layout); }
       function collapse() {
         if (!expandedGroup) return;
@@ -555,7 +567,7 @@ enum WebVideoOrientationRuntime {
       }
       reducedMotion.addEventListener('change', () => controls.forEach(configureMotion));
       const svg = content => '<svg width="20" height="20" style="width:20px!important;height:20px!important;min-width:20px!important;flex:0 0 20px!important;display:block!important" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + content + '</svg>';
-      const toolsIcon = svg('<path d="M10 19H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6"/><path d="m8 7 5 3-5 3Z" fill="currentColor" stroke="none"/><path d="M14 16h2m3 0h3m-8 5h5"/><circle cx="17.5" cy="16" r="1.5"/><circle cx="20.5" cy="21" r="1.5"/>');
+      const toolsIcon = svg('<path d="M10 19H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6"/><path data-video-toggle-play="" d="m8 7 5 3-5 3Z" fill="currentColor" stroke="none"/><path d="M14 16h2m3 0h3m-8 5h5"/><circle cx="17.5" cy="16" r="1.5"/><circle cx="20.5" cy="21" r="1.5"/>');
       const resize = new ResizeObserver(schedule);
       const intersection = new IntersectionObserver(entries => {
         for (const entry of entries) {
@@ -631,6 +643,7 @@ enum WebVideoOrientationRuntime {
           play.type='button';play.style.cssText=group.__souloControlStyle;
           play.setAttribute('data-video-fallback-play','');setControlLabel(play,fallback.label);
           play.innerHTML=svg('<path d="M9 5.5 19 12 9 18.5Z" fill="currentColor" stroke-linejoin="round"/>');
+          if (fallback.preloaded) play.querySelector('svg').style.setProperty('color','#30d158','important');
           play.__souloVideoAction=event=>{
             event.preventDefault();event.stopImmediatePropagation();
             if(event.isTrusted && fallback && !inlineControlsSeen)send('fallbackPlayer',fallback.token,{placementID:fallback.placementID});
@@ -673,16 +686,16 @@ enum WebVideoOrientationRuntime {
         }, {passive:true});
         control.addEventListener('touchcancel', cancel, {passive:true});
         control.addEventListener('touchend', event => {
+          if (!event.isTrusted || !event.cancelable) return;
           const point = event.changedTouches[0];
-          const tap = event.isTrusted && event.cancelable && !event.touches.length &&
-            !moved(point) && event.timeStamp - contact.time < 500;
+          const tap = !event.touches.length && !moved(point) && event.timeStamp - contact.time < 500;
           cancel();
           // A hold or slide must not fall through to a synthesized click.
-          if (event.isTrusted && event.cancelable) event.preventDefault();
+          event.preventDefault();
           if (!tap || !control.isConnected || control.getAttribute('aria-hidden') !== 'false') return;
-          const rect = control.getBoundingClientRect();
-          if (point.clientX < rect.left || point.clientX > rect.right ||
-              point.clientY < rect.top || point.clientY > rect.bottom) return;
+          // WebKit targets touchend at the original touchstart element. With
+          // WKWebView.pageZoom, Touch.clientX/Y can be scaled differently from
+          // DOMRect. Compare the two touch samples only, never a second hit test.
           control.__souloVideoAction(event);
         }, {passive:false});
       }
@@ -693,6 +706,7 @@ enum WebVideoOrientationRuntime {
         const controlStyle = button.__souloControlStyle;
 
         const fullscreen = document.createElement('button'); fullscreen.type = 'button'; fullscreen.style.cssText = controlStyle;
+        fullscreen.setAttribute('data-video-fullscreen','');
         fullscreen.setAttribute('aria-label', labels[0]); fullscreen.title = labels[0];
         fullscreen.innerHTML = svg('<path d="M9 5.5 19 12 9 18.5Z" fill="currentColor" stroke-linejoin="round"/>');
         fullscreen.__souloVideoAction = event => {
@@ -720,7 +734,7 @@ enum WebVideoOrientationRuntime {
         download.__souloVideoAction = event => {
           event.preventDefault(); event.stopImmediatePropagation(); if (!event.isTrusted) return;
           collapse();
-          try { window.webkit.messageHandlers.souloVideoOrientation.postMessage({action:'download',token:button.dataset.souloMediaID,url:video.currentSrc || video.src || ''}); } catch (_) {}
+          if (video.isConnected) send('download',button.dataset.souloMediaID);
         };
         const speed = document.createElement('button'); speed.type = 'button'; speed.style.cssText = controlStyle;
         speed.setAttribute('aria-label', labels[1]); speed.title = labels[1];
@@ -816,11 +830,166 @@ enum WebVideoOrientationRuntime {
           schedule();
         }, 150);
       });
-      window.__souloVideoOrientation = {setFallbackTarget(token,label,placementID) {
+      // With preload="none" or a custom page player, currentSrc and
+      // duration may stay empty until the first tap. Never call load()/play().
+      function preloadSource(video) {
+        if (video.srcObject) return '';
+        const declared = video.getAttribute('src')?.trim() ? video.src : '';
+        if (video.currentSrc && video.currentSrc !== document.URL) {
+          return !declared || video.currentSrc === declared ? video.currentSrc : '';
+        }
+        if (declared) return declared;
+        const sources = [...video.querySelectorAll('source[src]')].filter(item=>item.getAttribute('src').trim());
+        return sources.length === 1 ? sources[0].src : '';
+      }
+      function hasHeadroom(video,seconds) {
+        if (video.readyState<3) return false;
+        const t=video.currentTime;
+        const end=Math.min(Number.isFinite(video.duration) ? video.duration-0.25 : Infinity,
+                           t+seconds*Math.max(1,video.playbackRate));
+        for(let i=0;i<video.buffered.length;++i) {
+          if(video.buffered.start(i)<=t && video.buffered.end(i)>=end) return true;
+        }
+        return false;
+      }
+      function preloadTarget(token,explicit) {
+        const v = [...videos].find(video => video.isConnected && video.getAttribute('data-soulo-media-id') === token);
+        const button = controls.get(v);
+        if (!button?.isConnected || !toolsEnabled || !button.__souloAvailabilityReported ||
+            document.hidden || button.style.display==='none' || youtubeFrame || isFullscreen(v)) return null;
+        const r = v.getBoundingClientRect();
+        if (Math.min(innerWidth,r.right)-Math.max(0,r.left)<150 ||
+            Math.min(innerHeight,r.bottom)-Math.max(0,r.top)<86) return null;
+        const src = preloadSource(v);
+        // Only an opted-in, visible player gets a source observer. A lazy
+        // player may assign src without ever firing loadedmetadata.
+        if (!button.__souloSourceWatch) {
+          let last = src;
+          const changed = () => {
+            const next = preloadSource(v);
+            if (last === next) return;
+            last = next;
+            button.__souloWaitingForBuffer?.();
+            if (preloadMark?.video===v) {
+              if (preloadMark.src===next) return;
+              preloadMark.reset();
+            }
+            send('inlineSourceChanged',token);
+          };
+          const observer = new MutationObserver(changed);
+          observer.observe(v,{subtree:true,childList:true,attributes:true,attributeFilter:['src']});
+          v.addEventListener('loadstart',changed);
+          v.addEventListener('emptied',changed);
+          button.__souloSourceWatch = () => {
+            button.__souloWaitingForBuffer?.();
+            observer.disconnect();
+            v.removeEventListener('loadstart',changed);
+            v.removeEventListener('emptied',changed);
+            if (preloadMark?.video===v) preloadMark.reset();
+          };
+        }
+        if (!src || v.ended || v.seeking || v.mediaKeys || needsPagePlayer(v) || v.duration===Infinity ||
+            (Number.isFinite(v.duration) && v.duration<12) || (!explicit && !v.paused && v.muted)) return null;
+        if (!explicit && v.paused && [...visibleVideos].some(other => other!==v &&
+            controls.get(other)?.__souloAvailabilityReported && controls.get(other).style.display!=='none')) return null;
+        if (!v.paused && !hasHeadroom(v,5)) {
+          if (!button.__souloWaitingForBuffer) {
+            const retry = () => {
+              if (!v.paused && !hasHeadroom(v,5)) return;
+              button.__souloWaitingForBuffer?.();
+              if (v.isConnected && preloadSource(v)===src) send('sourceReady',token);
+            };
+            button.__souloWaitingForBuffer = () => {
+              v.removeEventListener('progress',retry);
+              v.removeEventListener('pause',retry);
+              button.__souloWaitingForBuffer=null;
+            };
+            v.addEventListener('progress',retry);
+            v.addEventListener('pause',retry);
+          }
+          return null;
+        }
+        button.__souloWaitingForBuffer?.();
+        return {src,position:v.currentTime};
+      }
+      let preloadMark = null;
+      function setPreloaded(token,src,id,on,coverage=[]) {
+        if (!on) {
+          if (preloadMark?.id !== id) return false;
+          const {icon,toggle,watch} = preloadMark;
+          watch.abort();
+          icon.style.removeProperty('color');
+          toggle?.style.removeProperty('color');
+          preloadMark = null;
+          return true;
+        }
+        const video = [...videos].find(v => v.isConnected && v.getAttribute('data-soulo-media-id')===token);
+        const icon = controls.get(video)?.querySelector('[data-video-fullscreen] svg');
+        if (!icon || !toolsEnabled || !src || preloadSource(video)!==src || video.ended || video.mediaKeys || needsPagePlayer(video)) return false;
+        if (preloadMark) setPreloaded(null,null,preloadMark.id,false);
+        const watch = new AbortController(), options = {signal:watch.signal};
+        const allowed = () => {
+          if (video.ended || video.seeking || preloadSource(video)!==src || video.mediaKeys ||
+              document.hidden || !video.isConnected || !visibleVideos.has(video)) return false;
+          return video.paused || hasHeadroom(video,12);
+        };
+        const toggle=controls.get(video)?.querySelector('[data-video-toggle-play]');
+        let green = null;
+        const paint = () => {
+          const t = video.currentTime;
+          const ready = coverage.length!==3 || (!video.seeking && t>=coverage[0] && t<coverage[1] &&
+            (coverage[1]>=coverage[2] || t+1.5*Math.max(1,video.playbackRate)<=coverage[1]));
+          if (green===ready) return;
+          green=ready;
+          for(const node of [toggle,icon]) {
+            if (ready) node?.style.setProperty('color','#30d158','important');
+            else node?.style.removeProperty('color');
+          }
+        };
+        paint();
+        const reset = () => {
+          if (setPreloaded(token,src,id,false)) send('preloadInvalidated',token,{id});
+        };
+        preloadMark = {id,watch,icon,toggle,allowed,video,src,reset,extend(end) {
+          if (coverage.length===3 && end>coverage[1]) { coverage[1]=end; paint(); }
+        }};
+        for (const name of ['emptied','loadstart']) video.addEventListener(name,() => {
+          if (preloadSource(video)!==src) reset();
+        },options);
+        for (const name of ['ended','encrypted']) video.addEventListener(name,reset,options);
+        window.addEventListener('pagehide',reset,options);
+        let running = true;
+        const update = on => {
+          if (on === running) return;
+          running = on;
+          send(on ? 'preloadResume' : 'preloadInterrupted',token,{id});
+        };
+        const check = () => { paint(); update(allowed()); };
+        for (const name of ['play','waiting','seeking']) video.addEventListener(name,() => { paint(); update(false); },options);
+        for (const name of ['pause','playing','progress','timeupdate','seeked','ratechange']) video.addEventListener(name,check,options);
+        document.addEventListener('visibilitychange',check,options);
+        const visibility = new IntersectionObserver(entries => update(entries[0]?.isIntersecting && allowed()));
+        visibility.observe(video);
+        watch.signal.addEventListener('abort',()=>visibility.disconnect(),{once:true});
+        return true;
+      }
+      window.__souloVideoOrientation = {preloadTarget,setPreloaded, extendPreload(id,end) {
+        if(preloadMark?.id===id)preloadMark.extend(end);
+      }, canContinuePreload(id) { return preloadMark?.id===id && preloadMark.allowed(); },setFallbackTarget(token,label,placementID) {
         if(!token || inlineControlsSeen) { fallback?.group?.remove();fallback=null;return false; }
         if(fallback?.token!==token) { fallback?.group?.remove();fallback={token,label:label||labels[0],anchored:null,group:null}; }
+        if (fallback.placementID!==placementID) {
+          fallback.preloaded=false;
+          fallback.group?.querySelector('[data-video-fallback-play] svg')?.style.removeProperty('color');
+        }
         fallback.placementID=placementID||'';
         schedule();return !!fallbackAnchor(token);
+      },setFallbackPreloaded(placementID,on) {
+        if (!fallback || fallback.placementID!==placementID) return;
+        fallback.preloaded=on;
+        const icon=fallback.group?.querySelector('[data-video-fallback-play] svg');
+        if (on) icon?.style.setProperty('color','#30d158','important');
+        else icon?.style.removeProperty('color');
       },playInPage(token, mini, fallback) {
         const video = [...videos].find(v => v.isConnected && v.getAttribute('data-soulo-media-id') === token);
         if (!video || youtubeFrame || (!fallback && !needsPagePlayer(video))) return false;
@@ -844,7 +1013,7 @@ enum WebVideoOrientationRuntime {
         if (!toolsEnabled) {
           finishControlDrag();
           if(fallback?.group)setStyleIfChanged(fallback.group,'display','none');
-          collapse(); controls.forEach(button=>{resize.unobserve(button);button.remove()});controls.clear();floatingVideos.clear();
+          collapse(); controls.forEach(button=>{button.__souloSourceWatch?.();resize.unobserve(button);button.remove()});controls.clear();floatingVideos.clear();
           if(frame)cancelAnimationFrame(frame);frame=0;reportBottomControls(false);
         } else { scan();visibleVideos.forEach(createControl);schedule(); }
       },setDownloadControlsVisible(value) {
@@ -1164,9 +1333,27 @@ struct WebMediaPlaybackHandoff {
 @MainActor final class WebMediaSession: NSObject, WKScriptMessageHandler {
     static let handler = "souloMediaSession"
     static let world = WebKitNativeContentWorld.media(name: "SouloMediaSession")
+    // Only browser tabs register here. Dedicated web players that render the
+    // fullscreen video must keep playing, including their own embedded frames.
+    private static let attachedTabs = NSHashTable<WebMediaSession>.weakObjects()
+    private static var fullscreenOwners = Set<ObjectIdentifier>()
+
+    static func setFullscreenPlayback(_ active: Bool, owner: AnyObject) {
+        let wasEmpty = fullscreenOwners.isEmpty
+        let id = ObjectIdentifier(owner)
+        if active { fullscreenOwners.insert(id) } else { fullscreenOwners.remove(id) }
+        guard wasEmpty != fullscreenOwners.isEmpty else { return }
+        for tab in attachedTabs.allObjects { tab.updatePlaybackSuspension() }
+    }
+
     weak var webView: WKWebView? {
         didSet {
             guard oldValue !== webView else { return }
+            if let oldValue {
+                WebVideoPreloader.discard(on: oldValue)
+            }
+            if webView != nil { Self.attachedTabs.add(self) } else { Self.attachedTabs.remove(self) }
+            fullscreenFrame = nil
             navigationPending = false
             navigationWasCancelled = false
             suspensionApplied = false
@@ -1180,6 +1367,7 @@ struct WebMediaPlaybackHandoff {
     private var frames: [String: WKFrameInfo] = [:]
     private var liveMediaFrames = Set<String>()
     private var playingFrames = Set<String>()
+    private var fullscreenFrame: String?
     private var hasEditedForm = false
     var protectsPageFromClosure: Bool { hasEditedForm || !playingFrames.isEmpty || hasLiveExtensionMedia }
     private weak var installedController: WKUserContentController?
@@ -1222,6 +1410,7 @@ struct WebMediaPlaybackHandoff {
     func reset() {
         generation += 1
         hasEditedForm = false
+        fullscreenFrame = nil
         playingFrames.removeAll()
         checkpoints.removeAll(); pendingRestoration.removeAll(); frames.removeAll(); liveMediaFrames.removeAll()
         mainDocumentKey = nil
@@ -1242,11 +1431,19 @@ struct WebMediaPlaybackHandoff {
     func setActive(_ active: Bool) {
         guard active != isActive else { return }
         isActive = active
+        if !active {
+            WebVideoPreloader.discard(on: webView)
+        } else if VideoPlaybackPreferences.preloadsVideo(), let webView {
+            for frame in [nil] + frames.values.map(Optional.init) {
+                webView.evaluateCompatibleJavaScript("window.__souloVideoOrientation?.refreshInlineAvailability?.();",
+                    in: frame, in: WebVideoOrientationRuntime.world, completionHandler: nil)
+            }
+        }
         updatePlaybackSuspension()
     }
 
     /// User navigation leaves media and page-cache lifecycle to WebKit.
-    /// Only inactive tabs use web-view-wide playback suspension.
+    /// Tab visibility and fullscreen playback own web-view-wide suspension.
     func allowUserNavigation() { navigationWasCancelled = false }
 
     func beginNavigation(to destination: URL, navigationType: WKNavigationType = .other, startsNewRequest: Bool = false) {
@@ -1270,9 +1467,12 @@ struct WebMediaPlaybackHandoff {
     }
 
     private func updatePlaybackSuspension() {
-        let suspended = !isActive || navigationPending
+        let fullscreen = !Self.fullscreenOwners.isEmpty
+        let suspended = !isActive || navigationPending || fullscreen
         guard let webView, suspensionApplied != suspended else { return }
-        // Suspend only inactive tabs. WebKit owns foreground page navigation.
+        // Pause before suspending so WebKit won't resume the original players
+        // on dismissal. Suspension also covers cross-origin and future frames.
+        if fullscreen { webView.pauseAllMediaPlayback(completionHandler: {}) }
         suspensionApplied = suspended
         BrowserStartupTrace.mark("media_suspension", detail: "suspended=\(suspended) active=\(isActive) navigation=\(navigationPending)")
         // Older WebKit builds can invoke the optional block unconditionally.
@@ -1295,10 +1495,22 @@ struct WebMediaPlaybackHandoff {
     func capture() async {
         guard let webView, !Task.isCancelled else { return }
         let capturedGeneration = generation
+        // A suspended WebContent process may never reply. Share one deadline
+        // across frames and keep the last reported position if it expires.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
         for key in liveMediaFrames {
             guard let frame = frames[key] else { continue }
-            let items = try? await webView.callAsyncJavaScript("return window.__souloMediaCheckpoint?.();",
-                arguments: [:], in: frame, contentWorld: Self.world) as? [[String: Any]]
+            let remaining = ContinuousClock.now.duration(to: deadline)
+            guard !Task.isCancelled, remaining > .zero else { return }
+            let items: [[String: Any]]? = await withCheckedContinuation { continuation in
+                let reply = WebKitReply<[[String: Any]]>(timeout: remaining) {
+                    continuation.resume(returning: $0)
+                }
+                webView.callAsyncJavaScript("return window.__souloMediaCheckpoint?.();",
+                    arguments: [:], in: frame, in: Self.world) { result in
+                    reply.finish((try? result.get()) as? [[String: Any]])
+                }
+            }
             guard !Task.isCancelled, generation == capturedGeneration, self.webView === webView else { return }
             if let items { save(items, for: key) }
         }
@@ -1324,6 +1536,7 @@ struct WebMediaPlaybackHandoff {
         guard let key = body["url"] as? String,
               let items = body["items"] as? [[String: Any]] else { return }
         if body["retired"] as? Bool == true {
+            if fullscreenFrame == key { fullscreenFrame = nil }
             updateVideoHistory(items, in: message.frameInfo, frameKey: key)
             historyProgress = historyProgress.filter { !$0.key.hasPrefix(key + "|") }
             playingFrames.remove(key)
@@ -1334,6 +1547,7 @@ struct WebMediaPlaybackHandoff {
         if message.frameInfo.isMainFrame {
             if let mainDocumentKey, mainDocumentKey != key {
                 generation += 1
+                fullscreenFrame = nil
                 hasEditedForm = false
                 playingFrames.removeAll()
                 frames.removeAll(); liveMediaFrames.removeAll(); checkpoints.removeAll(); pendingRestoration.removeAll()
@@ -1345,6 +1559,7 @@ struct WebMediaPlaybackHandoff {
         if frames[key] != nil, items.contains(where: { $0["playing"] as? Bool == true }) {
             playingFrames.insert(key)
         } else { playingFrames.remove(key) }
+        updatePageFullscreen(key: key, items: items)
         if frames[key] != nil, items.contains(where: { !($0["src"] as? String ?? "").isEmpty }) {
             liveMediaFrames.insert(key)
         } else { liveMediaFrames.remove(key) }
@@ -1418,6 +1633,26 @@ struct WebMediaPlaybackHandoff {
                     progress.update(elapsed: elapsed, duration: duration, playing: true, presentation: presentation)
                 }
             }
+        }
+    }
+
+    // In WebKit's own fullscreen mode the page is the decoder. Suspend only
+    // other elements, including a player that starts later in a sibling frame.
+    private func updatePageFullscreen(key: String, items: [[String: Any]]) {
+        guard let webView, frames[key] != nil else { return }
+        let previous = fullscreenFrame
+        if items.contains(where: { $0["fullscreen"] as? Bool == true }) {
+            fullscreenFrame = key
+        } else if fullscreenFrame == key {
+            fullscreenFrame = nil
+        }
+        guard fullscreenFrame != nil, !suspensionApplied else { return }
+        let entered = previous != fullscreenFrame
+        guard entered || items.contains(where: { $0["playing"] as? Bool == true && $0["fullscreen"] as? Bool != true }) else { return }
+        for frameKey in entered ? playingFrames : [key] {
+            guard let frame = frames[frameKey] else { continue }
+            webView.callAsyncJavaScript("window.__souloPauseInlineMedia?.();", arguments: [:],
+                in: frame, in: Self.world, completionHandler: nil)
         }
     }
 
@@ -1597,6 +1832,13 @@ struct WebMediaPlaybackHandoff {
         }
         const pause = HTMLMediaElement.prototype.pause;
         const play = HTMLMediaElement.prototype.play;
+        window.__souloPauseInlineMedia = () => {
+            for (const media of tracked) {
+                if (media.isConnected && !media.paused && !isFullscreen(media)) {
+                    try { pause.call(media); } catch (_) {}
+                }
+            }
+        };
         function prune() {
             const count = tracked.size;
             for (const media of tracked) if (!media.isConnected) {

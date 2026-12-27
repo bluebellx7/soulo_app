@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Ingresa un nombre y una URL HTTP o HTTPS válida; las plantillas de búsqueda pueden usar %@.";
 "batch_import_new_group" = "Grupo importado";
 "image_resources" = "Recursos";
+"toolbar_keep_awake" = "Pantalla activa";
 "screen_keep_awake" = "Mantener la pantalla encendida";
 "screen_keep_awake_desc" = "Evite el bloqueo automático mientras la aplicación está en primer plano.";
 "delete_items_confirm" = "¿Eliminar elementos seleccionados?";
@@ -461,6 +462,15 @@
 "video_settings" = "Ajustes de vídeo";
 "video_show_tools" = "Mostrar herramientas de vídeo";
 "video_show_tools_desc" = "Muestre herramientas en videos web para velocidad de reproducción, descargas y pantalla completa.";
+"browser_pull_down" = "Deslizar hacia abajo";
+"browser_pull_refresh" = "Actualizar";
+"browser_pull_force_refresh" = "Forzar actualización";
+"browser_pull_force_hint" = "Vuelve a comprobar los recursos de la página. Puede tardar más.";
+"browser_pull_hint" = "Arrastra hacia abajo al inicio de la página y suelta al completarse el círculo.";
+"browser_image_free" = "Bloquear imágenes";
+"browser_image_free_desc" = "Evita que las páginas soliciten imágenes automáticamente para ahorrar datos. Vuelve a cargar las páginas abiertas.";
+"video_preload" = "Precargar vídeos";
+"video_preload_desc" = "Solo con Wi-Fi o Ethernet y fuera de la navegación privada. Se puede guardar todo el vídeo en caché. En pantalla completa, el siguiente episodio puede precargarse al almacenar 30 s por adelantado o el resto del vídeo. Sin límite de tamaño total. Puede consumir muchos datos y espacio temporal. Se detiene al salir de la página y se pausa al cambiar de app.";
 "video_default_player" = "Jugador predeterminado";
 "video_default_player_desc" = "Se utiliza para vídeos en descargas, archivos y recursos web. Puede cambiar de reproductor durante la reproducción.";
 "video_hold_speed" = "Mantenga la velocidad";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Cristal esmerilado";
 "wallpaper_blur_amount" = "Intensidad del desenfoque";
+"wallpaper_grain" = "Grano de película";
 "wallpaper_grain_amount" = "Intensidad del grano";
 
-"home_quick_search_guide" = "Escribe una palabra clave en la pantalla de inicio, elige una plataforma y toca Buscar en el teclado.";
+"home_quick_search_guide" = "Escribe en la página de inicio y toca una plataforma para buscar. Desliza la lista hacia arriba para ocultar las sugerencias o hacia abajo para volver a verlas.";
 "auto_hide_platform_bar_hint" = "Oculta la barra en los sitios que no están en «No ocultar en» y vuelve a mostrarla en los de la lista.";
 "platform_bar_never_hide_on" = "No ocultar en";
 "platform_bar_search_engines" = "Buscadores";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Los enlaces pueden caducar, tener restricciones o incluir claves de acceso. No los compartas en público.";
 "playlist_resolve" = "Se cargará la página de cada episodio para buscar el enlace al vídeo.";
 "playlist_skipped" = "Se omitieron %d elementos sin enlace de reproducción independiente.";
+"tab_page_cache" = "Caché de pestañas sin conexión";
+"tab_page_cache_desc" = "Durante la inactividad se guardan pestañas normales en el dispositivo para leer sin conexión. Al cerrar la pestaña o desactivar la opción se borran las copias. Se conservan las páginas guardadas a mano.";
+"tab_page_offline" = "Copia sin conexión";
+"tab_page_recent" = "Última visita";

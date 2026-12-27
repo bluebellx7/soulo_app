@@ -61,6 +61,127 @@ final class BrowserWebViewPoolTests: XCTestCase {
         throw CancellationError()
     }
 
+    func testBlockImagesStopsRequestsBeforeFirstLoadAndRestoresOnReload() async throws {
+        let defaults = UserDefaults.standard
+        let key = BrowserImagePolicy.preferenceKey
+        let saved = defaults.object(forKey: key)
+        let oldAds = defaults.object(forKey: "ad_block_enabled")
+        defaults.set(true, forKey: key)
+        defaults.set(false, forKey: "ad_block_enabled")
+        defer {
+            defaults.set(saved, forKey: key)
+            defaults.set(oldAds, forKey: "ad_block_enabled")
+        }
+
+        let html = """
+        <!doctype html><html><head>
+        <link rel="preload" as="image" href="/img/preload">
+        <link rel="stylesheet" href="/style.css">
+        </head><body>
+        <img src="/img/opaque"><img loading="lazy" src="/img/lazy" width="24" height="24">
+        <picture><source srcset="/img/srcset"><img src="/img/fallback"></picture>
+        <video poster="/img/poster" preload="none"></video>
+        <iframe src="/child"></iframe><iframe src="/img/frame.png"></iframe>
+        <svg width="32" height="32"><use href="/img/icons.svg#mark"></use></svg>
+        <script>
+          const image = new Image(); image.src = '/img/script'; document.body.appendChild(image);
+          fetch('/img/test.JPEG?scale=2').catch(() => {});
+          fetch('/data?file=cover.png');
+        </script>
+        </body></html>
+        """
+        let imagePaths = ["/img/preload", "/img/opaque", "/img/lazy", "/img/srcset", "/img/poster",
+                          "/img/child", "/img/background", "/img/script", "/img/test.JPEG", "/img/frame.png", "/img/icons.svg"]
+        var files = Dictionary(uniqueKeysWithValues: imagePaths.map { ($0, Data([1])) })
+        files["/index"] = Data(html.utf8)
+        files["/style.css"] = Data("body { background-image: url('/img/background') }".utf8)
+        files["/child"] = Data("<img src='/img/child'>".utf8)
+        files["/data"] = Data("ok".utf8)
+        files["/img/icons.svg"] = Data(#"<svg xmlns="http://www.w3.org/2000/svg"><circle id="mark" r="3"/></svg>"#.utf8)
+        let server = try DownloadPlaybackHTTPFixture(files: files, responseHeaders: [
+            "/style.css": ["Content-Type": "text/css"], "/img/icons.svg": ["Content-Type": "image/svg+xml"],
+            "/img/frame.png": ["Content-Type": "image/png"]
+        ])
+        let url = try await server.start().appendingPathComponent("index")
+        defer { server.stop() }
+        let model = WebViewModel()
+        let (view, coordinator) = WebViewRepresentable(viewModel: model).makeCompatibilityAuditWebView()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        view.frame = host.view.bounds
+        host.view.addSubview(view)
+        defer {
+            view.stopLoading()
+            model.webView = nil
+            window.isHidden = true
+            withExtendedLifetime(coordinator) {}
+        }
+        func requests() -> Set<String> { Set(server.receivedRequests.map(\.path)) }
+        view.load(URLRequest(url: url))
+        try await waitUntil { !view.isLoading && requests().isSuperset(of: ["/index", "/child", "/style.css", "/data"]) }
+        _ = try await view.evaluateJavaScript("const late = new Image(); late.src='/img/late'; document.body.appendChild(late); void 0")
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(requests().filter { $0.hasPrefix("/img/") }, [])
+
+        defaults.set(false, forKey: key)
+        view.reload()
+        try await waitUntil { !view.isLoading && server.receivedRequests.filter { $0.path == "/index" }.count == 2 }
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(Set(imagePaths).subtracting(requests()), [], "All image sources must really load in the control run")
+
+        // A live tab should also pick up a change without reloading a form.
+        defaults.set(true, forKey: key)
+        try await Task.sleep(for: .milliseconds(100))
+        _ = try await view.evaluateJavaScript("document.querySelector('img').src='/img/after-toggle'; void 0")
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(requests().contains("/img/after-toggle"))
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/index" }.count, 2)
+    }
+
+    func testBlockImagesAlsoFiltersLinkPreviewsAndKeepsIndependentRules() async throws {
+        let defaults = UserDefaults.standard
+        let key = BrowserImagePolicy.preferenceKey
+        let saved = defaults.object(forKey: key)
+        defer { defaults.set(saved, forKey: key) }
+        defaults.set(true, forKey: key)
+        let html = "<body><img src='/picture'><script src='/vendor.js'></script><p>Preview</p></body>"
+        let server = try DownloadPlaybackHTTPFixture(files: ["/preview": Data(html.utf8), "/picture": Data([1]),
+                                                              "/vendor.js": Data("void 0".utf8)])
+        let url = try await server.start().appendingPathComponent("preview")
+        defer { server.stop() }
+        let source = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        let preview = WebContextLinkPreview(url: url, source: source)
+        let page = try XCTUnwrap(preview.view.subviews.compactMap { $0 as? WKWebView }.first)
+        defer { page.stopLoading(); withExtendedLifetime(preview) {} }
+        try await waitUntil { page.url == url && !page.isLoading }
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/picture" }.count, 0)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/vendor.js" }.count, 1)
+
+        let other = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "Test.BlockVendor",
+            encodedContentRuleList: #"[{"trigger":{"url-filter":"vendor","resource-type":["script"]},"action":{"type":"block"}}]"#)
+        let independent = try XCTUnwrap(other)
+        page.configuration.userContentController.add(independent)
+        defer { WKContentRuleListStore.default().removeContentRuleList(forIdentifier: independent.identifier) { _ in } }
+        defaults.set(false, forKey: key)
+        page.reload()
+        try await waitUntil { !page.isLoading && server.receivedRequests.contains { $0.path == "/picture" } }
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/vendor.js" }.count, 1)
+    }
+
+    func testBlockImagesDefaultsOffAndSyncsWithBrowsingSettings() throws {
+        let suite = "BlockImages." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = BrowserImagePolicy.preferenceKey
+        XCTAssertFalse(defaults.bool(forKey: key))
+        XCTAssertTrue(CloudSyncService.syncedKeys.contains(key))
+        defaults.set(true, forKey: key)
+        XCTAssertEqual(CloudSettingsSyncEngine.snapshot(defaults)[key] as? Bool, true)
+    }
+
     func testBrowserRestoresInputOnlyAfterWebContentRecoveryCommits() async throws {
         let page = "/recovery.html"
         let fixture = try DownloadPlaybackHTTPFixture(
@@ -129,6 +250,23 @@ final class BrowserWebViewPoolTests: XCTestCase {
         if #available(iOS 18.4, *) {
             XCTAssertTrue(first.configuration.webExtensionController === NativeWebExtensionRuntime.shared.controller)
         }
+    }
+
+    func testRefillWaitsForQuietPeriodAcrossRapidPageChanges() async throws {
+        let pool = BrowserWebViewPool(warmupDelay: .zero, refillDelay: .milliseconds(600))
+        defer { pool.suspend() }
+        pool.activate(isIncognito: true)
+        try await waitUntil { pool.isPreparedWebViewReady }
+        let active = pool.makeWebView(isIncognito: true, for: nil)
+        for index in 1...5 {
+            _ = active.loadHTMLString("<title>Page \(index)</title>", baseURL: nil)
+            try await waitUntil { active.title == "Page \(index)" && !active.isLoading }
+            try await Task.sleep(for: .milliseconds(175))
+            XCTAssertNil(pool.preparedWebView, "A brief gap between pages should not start another WebContent process")
+        }
+        try await waitUntil { pool.isPreparedWebViewReady }
+        XCTAssertEqual(active.title, "Page 5")
+        XCTAssertFalse(pool.preparedWebView === active)
     }
 
     func testPrivacyChangeDiscardsSpareAndPrivateTabsKeepSeparateStores() async throws {

@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Introdueix un nom i un URL HTTP o HTTPS vàlid. Les plantilles de cerca poden fer servir %@.";
 "batch_import_new_group" = "Grup importat";
 "image_resources" = "Recursos";
+"toolbar_keep_awake" = "Pantalla activa";
 "screen_keep_awake" = "Mantén la pantalla encesa";
 "screen_keep_awake_desc" = "Eviteu el bloqueig automàtic mentre l'aplicació està en primer pla.";
 "delete_items_confirm" = "Vols suprimir els elements seleccionats?";
@@ -461,6 +462,15 @@
 "video_settings" = "Configuració de vídeo";
 "video_show_tools" = "Mostra les eines de vídeo";
 "video_show_tools_desc" = "Mostra les eines als vídeos web per a velocitat de reproducció, baixades i pantalla completa.";
+"browser_pull_down" = "Estirar la pàgina";
+"browser_pull_refresh" = "Actualitza";
+"browser_pull_force_refresh" = "Força l’actualització";
+"browser_pull_force_hint" = "Torna a comprovar els recursos de la pàgina. Pot trigar més.";
+"browser_pull_hint" = "Estira des de dalt de la pàgina i deixa anar quan es tanqui el cercle.";
+"browser_image_free" = "Bloqueja les imatges";
+"browser_image_free_desc" = "Evita que les pàgines demanin imatges automàticament per estalviar dades. Torna a carregar les pàgines obertes.";
+"video_preload" = "Precàrrega de vídeo";
+"video_preload_desc" = "Només amb Wi-Fi o Ethernet i fora de la navegació privada. Es pot desar tot el vídeo. A pantalla completa, es pot precarregar el següent episodi quan hi ha 30 s o la resta del vídeo a la memòria intermèdia. Sense límit de mida total. Pot consumir moltes dades i espai temporal. S’atura en sortir de la pàgina i es posa en pausa en canviar d’app.";
 "video_default_player" = "Jugador per defecte";
 "video_default_player_desc" = "S'utilitza per a vídeos en baixades, fitxers i recursos web. Podeu canviar de jugador durant la reproducció.";
 "video_hold_speed" = "Mantingueu la velocitat";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Vidre esmerilat";
 "wallpaper_blur_amount" = "Intensitat del desenfocament";
+"wallpaper_grain" = "Gra de pel·lícula";
 "wallpaper_grain_amount" = "Intensitat del gra";
 
-"home_quick_search_guide" = "Escriu una paraula clau a la pantalla d’inici, tria una plataforma i toca Cerca al teclat.";
+"home_quick_search_guide" = "Escriu a la pàgina d’inici i toca una plataforma per cercar. Llisca cap amunt per amagar els suggeriments o cap avall per tornar-los a veure.";
 "auto_hide_platform_bar_hint" = "Amaga la barra als llocs que no són a «No amagar als llocs» i la torna a mostrar als llocs de la llista.";
 "platform_bar_never_hide_on" = "No amagar als llocs";
 "platform_bar_search_engines" = "Cercadors";
@@ -697,3 +708,7 @@
 "playlist_notice" = "Els enllaços poden caducar, tenir restriccions o incloure claus d’accés. No els comparteixis públicament.";
 "playlist_resolve" = "Es carregarà la pàgina de cada episodi per cercar els enllaços dels vídeos.";
 "playlist_skipped" = "S’han omès %d elements sense enllaç de reproducció independent.";
+"tab_page_cache" = "Memòria cau de pestanyes";
+"tab_page_cache_desc" = "En repòs, desa les pestanyes normals al dispositiu per llegir-les sense connexió. Si tanques la pestanya o desactives l’opció, se n’esborren les còpies. Les pàgines desades a mà es conserven.";
+"tab_page_offline" = "Còpia local";
+"tab_page_recent" = "Última visita";

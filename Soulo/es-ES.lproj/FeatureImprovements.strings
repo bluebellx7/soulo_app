@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Extensiones de Soulo";
 
+"Manage Quick Links" = "Gestionar enlaces rápidos";
+"Bookmarked" = "Guardado";
+"Wrap links on Home" = "Enlaces en varias filas en Inicio";
+"Added to Home" = "Añadido a Inicio";
+"Add to Home" = "Añadir al inicio";
+"Bookmark Only" = "Solo guardar el marcador";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Arrastra para reordenar. Mantén pulsado un enlace para quitarlo. Los marcadores se conservan.";
 "Add to Quick Links" = "Añadir a enlaces rápidos";
 "Remove from Quick Links" = "Quitar de enlaces rápidos";
 "Mark bookmarks with a heart to show them here." = "Mantén pulsado un marcador y márcalo con un corazón para mostrarlo aquí.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "¿Reemplazar todas las plataformas?";
 "A settings backup is saved before replacement." = "Se guarda una copia de los ajustes antes del reemplazo.";
 
-"Take over web players" = "Usar Soulo en vídeos web";
-"Only takes over website fullscreen. Extension players stay independent." = "Solo sustituye la reproducción web a pantalla completa. Los reproductores de extensiones son independientes.";
+"Take over web players" = "Pantalla completa en la web";
+"Only takes over website fullscreen. Extension players stay independent." = "Al tocar pantalla completa en el reproductor web, no se usa el del sistema.";
 
 "App size is the installed program and resources, not the App Store download size." = "El tamaño de la app incluye el programa y los recursos instalados, no la descarga de App Store.";
 "App data is the total of the categories below." = "Los datos de la app suman las categorías de abajo.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Tamaño de la barra";
 "reset_app_scope_description" = "Aspecto, inicio, navegación, privacidad, barras de herramientas e icono de la app.";
 "reset_platform_scope_description" = "Restaura las plataformas predeterminadas y elimina las plataformas y los grupos que añadiste.";
+"Retry Download" = "Reintentar descarga";

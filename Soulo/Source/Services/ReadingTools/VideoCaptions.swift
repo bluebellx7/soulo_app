@@ -36,8 +36,14 @@ struct VideoCaptionLine: Equatable, Sendable {
         }
     }
 
-    // A live player cannot supply future audio. Keep the most recent phrase
-    // readable when recognition or translation finishes after its end time.
+    // HLS may supply several seconds of audio ahead of playback. Keep the
+    // current sentence as well as later ones from the same recognition result.
+    static func livePhrases(_ batch: [Self], at time: Double) -> [Self] {
+        let remaining = batch.filter { $0.end > time }
+        return remaining.isEmpty ? Array(batch.suffix(1)) : remaining
+    }
+
+    // Keep a late result readable even when translation finishes after its end.
     static func live(_ batch: [Self], at time: Double) -> [Self] {
         guard let last = batch.last, last.start <= time, last.end < time + 1.5 else { return batch }
         var line = last
@@ -64,6 +70,54 @@ struct VideoCaptionLine: Equatable, Sendable {
             tokens.append(Self(start: range.start.seconds, end: range.end.seconds, text: String(text.characters)))
         }
         return joined(tokens)
+    }
+}
+
+/// A translation failure belongs to a phrase, not the remaining video.
+/// Back off on repeated failures without interrupting speech recognition.
+@MainActor
+final class VideoCaptionTranslation {
+    private var failures = 0
+    private var retryAt: TimeInterval = 0
+    private let request: ([String]) async throws -> [Int: String]
+    private var pending: [VideoCaptionLine] = []
+
+    init(request: @escaping ([String]) async throws -> [Int: String]) {
+        self.request = request
+    }
+
+    func remember(_ batch: [VideoCaptionLine], at time: Double) {
+        guard let first = batch.first else { return }
+        pending = Array((pending.filter { $0.end > time && $0.start < first.start } + batch).suffix(16))
+    }
+
+    func takePending(at time: Double) -> [VideoCaptionLine] {
+        defer { pending.removeAll() }
+        return pending.filter { $0.end > time }
+    }
+
+    func translate(_ batch: [VideoCaptionLine], now: TimeInterval = ProcessInfo.processInfo.systemUptime) async throws
+        -> [VideoCaptionLine]? {
+        try Task.checkCancellation()
+        guard !batch.isEmpty, now >= retryAt else { return nil }
+        let responses = try? await request(batch.map(\.text))
+        try Task.checkCancellation()
+        var translated = batch
+        var received = false
+        for (index, text) in responses ?? [:] where batch.indices.contains(index) {
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { continue }
+            translated[index].text = value
+            received = true
+        }
+        guard received else {
+            failures += 1
+            if failures >= 3 { retryAt = now + 15 }
+            return nil
+        }
+        failures = 0
+        retryAt = 0
+        return translated
     }
 }
 
@@ -252,17 +306,38 @@ final class VideoCaptions: ObservableObject {
         lines.first { $0.start > playhead }?.start
     }
 
-    @available(iOS 26, *)
-    private func prepareTranslation(_ session: TranslationSession?, token: UUID) async {
-        guard let session, runID == token, !Task.isCancelled else { return }
-        defer {
-            if runID == token { preparingLiveTranslation = false }
+    func replacePending(_ original: [VideoCaptionLine], with translated: [VideoCaptionLine], for id: UUID) {
+        guard selection?.id == id, phase != .failed else { return }
+        var updated = lines
+        for (before, after) in zip(original, translated) where before.end > playhead {
+            if let index = updated.lastIndex(of: before) { updated[index].text = after.text }
         }
+        if updated != lines { lines = updated }
+    }
+
+    @available(iOS 26, *)
+    private func prepareTranslation(_ session: TranslationSession?, translator: VideoCaptionTranslation?,
+                                    token: UUID) async -> Bool {
+        guard let session, let translator, runID == token, !Task.isCancelled else { return false }
         do { try await session.prepareTranslation() }
         catch {
-            guard runID == token, !Task.isCancelled else { return }
+            guard runID == token, !Task.isCancelled else { return false }
+            preparingLiveTranslation = false
             notice = ToolText.text("media_caption_translation_failed")
+            return false
         }
+        guard runID == token, !Task.isCancelled, let choice = selection else { return false }
+        // New results await this same task. Finish the visible interim text
+        // even if the recognizer never sends another revision of the phrase.
+        preparingLiveTranslation = false
+        let pending = translator.takePending(at: playhead)
+        if !pending.isEmpty {
+            let translated = try? await translator.translate(pending)
+            guard runID == token, !Task.isCancelled else { return false }
+            if let translated { replacePending(pending, with: translated, for: choice.id) }
+            else { notice = ToolText.text("media_caption_translation_failed") }
+        }
+        return true
     }
 
     @available(iOS 26.0, *)
@@ -319,10 +394,29 @@ final class VideoCaptions: ObservableObject {
             // Keep transcribing it while translation prepares. Files read ahead
             // and can wait so the first batch is translated as well.
             preparingLiveTranslation = online && translation != nil
-            async let preparation: Void = prepareTranslation(translation, token: token)
+            let translator = translation.map { session in
+                VideoCaptionTranslation { texts in
+                    if texts.count == 1 {
+                        return [0: try await session.translate(texts[0]).targetText]
+                    }
+                    let requests = texts.indices.map {
+                        TranslationSession.Request(sourceText: texts[$0], clientIdentifier: String($0))
+                    }
+                    var result: [Int: String] = [:]
+                    for response in try await session.translations(from: requests) {
+                        if let tag = response.clientIdentifier, let index = Int(tag) {
+                            result[index] = response.targetText
+                        }
+                    }
+                    return result
+                }
+            }
+            let fileReady: Bool
             if !online, translation != nil {
                 phase = .preparingTranslation
-                await preparation
+                fileReady = await prepareTranslation(translation, translator: translator, token: token)
+            } else {
+                fileReady = false
             }
             guard runID == token, !Task.isCancelled else { return }
             phase = .preparing
@@ -346,12 +440,14 @@ final class VideoCaptions: ObservableObject {
             phase = .recognizing
             let results = transcriber.results
             try await withTaskCancellationHandler {
+                async let preparation = online
+                    ? prepareTranslation(translation, translator: translator, token: token) : fileReady
                 async let feed: Void = input.analyze(with: analyzer, clock: { [weak self] in
                     guard let self, self.runID == token else { throw CancellationError() }
                     return self.playhead
                 })
                 var lastUpdate: TimeInterval = 0
-                var lastPhrase: VideoCaptionLine?
+                var lastPhrases: [VideoCaptionLine] = []
                 for try await result in results {
                     try Task.checkCancellation()
                     guard runID == token else { throw CancellationError() }
@@ -360,30 +456,28 @@ final class VideoCaptions: ObservableObject {
                     // interim phrases without translating every partial word.
                     if online, !result.isFinal, now - lastUpdate < 0.75 { continue }
                     var batch = VideoCaptionLine.split(result.text, range: result.range)
-                    if online, let phrase = batch.last {
-                        if lastPhrase?.start == phrase.start, lastPhrase?.text == phrase.text { continue }
-                        lastPhrase = phrase
+                    guard !batch.isEmpty else { continue }
+                    if online {
+                        batch = VideoCaptionLine.livePhrases(batch, at: playhead)
+                        if batch.elementsEqual(lastPhrases, by: { $0.start == $1.start && $0.text == $1.text }),
+                           !result.isFinal || notice == nil { continue }
+                        lastPhrases = batch
                         lastUpdate = now
-                        batch = [phrase]
                     }
-                    if let session = translation, !preparingLiveTranslation, notice == nil, !batch.isEmpty {
-                        let requests = batch.indices.map {
-                            TranslationSession.Request(sourceText: batch[$0].text, clientIdentifier: String($0))
-                        }
-                        do {
-                            for response in try await session.translations(from: requests) {
-                                if let tag = response.clientIdentifier, let index = Int(tag), batch.indices.contains(index),
-                                   !response.targetText.isEmpty {
-                                    batch[index].text = response.targetText
-                                }
-                            }
-                        } catch {
-                            guard !Task.isCancelled, runID == token else { throw CancellationError() }
+                    if let translator, !preparingLiveTranslation, await preparation {
+                        guard runID == token else { throw CancellationError() }
+                        let translated = try await translator.translate(batch)
+                        guard runID == token else { throw CancellationError() }
+                        if let translated {
+                            batch = translated
+                            if notice != nil { notice = nil }
+                        } else if notice == nil {
                             notice = ToolText.text("media_caption_translation_failed")
                         }
                     }
                     guard runID == token, !Task.isCancelled else { throw CancellationError() }
                     if online { batch = VideoCaptionLine.live(batch, at: playhead) }
+                    if preparingLiveTranslation { translator?.remember(batch, at: playhead) }
                     append(batch, for: choice.id)
                 }
                 try await feed
@@ -503,15 +597,25 @@ enum VideoCaptionInput {
         return try await asset.loadTracks(withMediaType: .audio).first
     }
 
+    private static func canUsePlaybackAudio(asset: AVAsset, item: AVPlayerItem?) async throws -> Bool {
+        if try await !asset.load(.hasProtectedContent) { return true }
+        // AVFoundation also sets hasProtectedContent on ordinary identity AES-128 HLS.
+        // Only ask the playing item for PCM via its supported output. Never open a
+        // reader or tap on protected content, or use an unverified signed URL.
+        guard #available(iOS 27, *), let asset = asset as? AVURLAsset, let item,
+              item.asset === asset, item.status != .failed, isPlaylist(item) else { return false }
+        return await HLSPlaybackBridge.usesIdentityEncryption(asset)
+    }
+
     static func hasAudio(asset: AVAsset, track: AVAssetTrack?, online: Bool, item: AVPlayerItem? = nil) async throws -> Bool {
-        guard try await !asset.load(.hasProtectedContent) else { return false }
+        guard try await canUsePlaybackAudio(asset: asset, item: online ? item : nil) else { return false }
         if !online, try await !asset.load(.isReadable) { return false }
         return try await audioTrack(asset: asset, item: item, track: track) != nil
     }
 
     init(asset: AVAsset, item: AVPlayerItem?, track: AVAssetTrack?, format: AVAudioFormat, isHLS: Bool = false) async throws {
         if let item, Self.usesPlayer(asset: asset, item: item) {
-            guard try await !asset.load(.hasProtectedContent),
+            guard try await Self.canUsePlaybackAudio(asset: asset, item: item),
                   let selected = try await Self.audioTrack(asset: asset, item: item, track: track) else {
                 throw CocoaError(.featureUnsupported)
             }

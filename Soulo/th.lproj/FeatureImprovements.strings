@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "ส่วนขยาย Soulo";
 
+"Manage Quick Links" = "จัดการลิงก์ด่วน";
+"Bookmarked" = "บันทึกแล้ว";
+"Wrap links on Home" = "แสดงลิงก์หลายแถวในหน้าแรก";
+"Added to Home" = "เพิ่มในหน้าแรกแล้ว";
+"Add to Home" = "เพิ่มไปยังหน้าแรก";
+"Bookmark Only" = "บันทึกบุ๊กมาร์กเท่านั้น";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "ลากเพื่อจัดลำดับใหม่ แตะลิงก์ค้างไว้เพื่อนำออก บุ๊กมาร์กจะยังคงอยู่";
 "Add to Quick Links" = "เพิ่มในลิงก์ด่วน";
 "Remove from Quick Links" = "นำออกจากลิงก์ด่วน";
 "Mark bookmarks with a heart to show them here." = "กดบุ๊กมาร์กค้างไว้แล้วทำเครื่องหมายหัวใจเพื่อแสดงที่นี่";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "แทนที่ทุกแพลตฟอร์มหรือไม่";
 "A settings backup is saved before replacement." = "ระบบจะบันทึกข้อมูลสำรองการตั้งค่าก่อนแทนที่";
 
-"Take over web players" = "ใช้ Soulo แทนตัวเล่นเว็บ";
-"Only takes over website fullscreen. Extension players stay independent." = "ใช้แทนเฉพาะการเล่นเต็มหน้าจอของเว็บไซต์ ตัวเล่นของส่วนขยายยังทำงานแยกกัน";
+"Take over web players" = "เต็มจอในโปรแกรมเล่นเว็บ";
+"Only takes over website fullscreen. Extension players stay independent." = "แตะปุ่มเต็มจอบนหน้าเว็บแล้วจะไม่ใช้โปรแกรมเล่นของระบบ";
 
 "App size is the installed program and resources, not the App Store download size." = "ขนาดแอปคือโปรแกรมและทรัพยากรที่ติดตั้ง ไม่ใช่ขนาดดาวน์โหลดจาก App Store";
 "App data is the total of the categories below." = "ข้อมูลแอปคือผลรวมของหมวดหมู่ด้านล่าง";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "ขนาดแถบเครื่องมือ";
 "reset_app_scope_description" = "รูปลักษณ์ หน้าแรก การท่องเว็บ ความเป็นส่วนตัว แถบเครื่องมือ และไอคอนแอป";
 "reset_platform_scope_description" = "คืนค่าแพลตฟอร์มเริ่มต้นและนำแพลตฟอร์มกับกลุ่มที่คุณเพิ่มไว้ออก";
+"Retry Download" = "ลองดาวน์โหลดอีกครั้ง";

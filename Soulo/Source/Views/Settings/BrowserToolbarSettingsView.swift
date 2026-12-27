@@ -312,7 +312,7 @@ struct BrowserToolbarSettingsView: View {
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)
             .accessibilityHidden(true)
-            Slider(value: $draftSize, in: BrowserToolbarConfigurationService.sizeRange, step: 0.05) {
+            AppSlider(value: $draftSize, in: BrowserToolbarConfigurationService.sizeRange, step: 0.05) {
                 Text(title)
             }
             .tint(.themePrimary)
@@ -650,6 +650,9 @@ private extension BrowserToolbarAction {
         switch self {
         case .webPiP: AppLocalization.string("toolbar_help_pip") + "\n\n" + AppLocalization.string("web_pip_hint")
         case .tabs: FeatureText.text("tab_swipe_illustrated_hint")
+        case .blockImages: ToolText.text("browser_image_free_desc")
+        case .keepScreenAwake: ToolText.text("screen_keep_awake_desc")
+        case .videoTools: ToolText.text("video_show_tools_desc")
         case .wifiTransfer: ToolText.text("start_transfer") + "\n" + ToolText.text("wifi_hint")
         case .privateBrowsing: AppLocalization.string("privacy_incognito_desc")
         case .screenshot:
@@ -736,10 +739,12 @@ struct BrowserMoreShortcutLabel: View {
             }
             .foregroundStyle(tint).frame(height: 23)
             Text(title).font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.primary).lineLimit(1).allowsTightening(true)
+                .foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.center).allowsTightening(true)
                 .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, minHeight: 57)
+        // Keep the icon row aligned when a translated caption needs a second line.
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, minHeight: 57, alignment: .top)
         .contentShape(Rectangle())
     }
 }

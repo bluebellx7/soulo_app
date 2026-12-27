@@ -322,6 +322,27 @@ import Vision
         XCTAssertEqual(recovered.0, changed.0)
     }
 
+    func testRetiringCardCannotEvictItsReplacementOrAnActiveHandoff() {
+        let model = WebViewModel()
+        let first = UUID(), replacement = UUID()
+        let image = UIImage()
+        model.snapshot = image
+        model.showOverviewCard(first)
+        model.showOverviewCard(replacement)
+        model.hideOverviewCard(first, isActive: false)
+        XCTAssertTrue(model.snapshot === image)
+        model.hideOverviewCard(replacement, isActive: false)
+        XCTAssertNil(model.snapshot)
+
+        model.showOverviewCard(first)
+        model.snapshot = image
+        model.showSnapshotWhileRestoring = true
+        model.hideOverviewCard(first, isActive: false)
+        XCTAssertTrue(model.snapshot === image)
+        model.releaseSnapshotMemory()
+        XCTAssertNil(model.snapshot, "Explicit eviction must still override a handoff")
+    }
+
     func testSnapshotLoadsOnDemandAndCanBeEvictedWithoutLosingDiskPreview() async throws {
         let wasPrivate = UserDefaults.standard.object(forKey: "is_incognito")
         UserDefaults.standard.set(false, forKey: "is_incognito")
@@ -341,8 +362,14 @@ import Vision
         let model = WebViewModel()
         model.configureSnapshotPersistence(id: id)
         XCTAssertNil(model.snapshot, "Restoring tab metadata must not read every preview")
+        await model.loadSnapshotIfNeeded(maximumPixelSize: 512)
+        let compact = try XCTUnwrap(model.snapshot)
+        XCTAssertLessThanOrEqual(max(compact.size.width, compact.size.height), 512)
         await model.loadSnapshotIfNeeded()
-        XCTAssertNotNil(model.snapshot)
+        let focused = try XCTUnwrap(model.snapshot)
+        XCTAssertGreaterThan(focused.size.width, compact.size.width)
+        await model.loadSnapshotIfNeeded(maximumPixelSize: 512)
+        XCTAssertTrue(model.snapshot === focused)
         model.releaseSnapshotMemory()
         XCTAssertNil(model.snapshot)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
@@ -409,8 +436,9 @@ import Vision
         restored.configureSnapshotPersistence(id: id)
         await restored.loadSnapshotIfNeeded()
         XCTAssertNotNil(restored.snapshot, "A suspended or restarted tab must recover its screenshot without loading the website")
-        XCTAssertLessThanOrEqual(restored.snapshot?.size.width ?? 10_000,
-            UIDevice.current.userInterfaceIdiom == .pad ? 1440 : 640)
+        let expected = TabSnapshotQuality.pixelSize(CGSize(width: web.bounds.width * window.screen.scale,
+            height: web.bounds.height * window.screen.scale), isPad: UIDevice.current.userInterfaceIdiom == .pad)
+        XCTAssertEqual(try XCTUnwrap(restored.snapshot?.size.width), expected.width, accuracy: 2)
         let cg = try XCTUnwrap(restored.snapshot?.cgImage)
         var pixels = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
         let context = try XCTUnwrap(CGContext(data: &pixels, width: cg.width, height: cg.height,
@@ -620,6 +648,55 @@ import Vision
         late(latest, nil)
         try await Task.sleep(for: .milliseconds(250))
         XCTAssertTrue(model.snapshot === latest, "A late callback must not replace the current preview")
+    }
+
+    func testClearingPreviewsCoversOtherWindowsAndHiddenGroupsWithoutChangingThePage() async throws {
+        let defaults = UserDefaults.standard
+        let old = defaults.object(forKey: "is_incognito")
+        let keys = ["preview-source-\(UUID())", "preview-other-\(UUID())"]
+        defaults.set(false, forKey: "is_incognito")
+        for key in keys { defaults.set(Data(#"{"tabs":[],"activeIndex":0}"#.utf8), forKey: key) }
+        defer {
+            defaults.set(old, forKey: "is_incognito")
+            keys.forEach { defaults.removeObject(forKey: $0) }
+        }
+        let manager = TabManager(storageKey: keys[0])
+        let other = TabManager(storageKey: keys[1])
+        let regular = try XCTUnwrap(manager.activeWebViewModel)
+        let secondWindow = try XCTUnwrap(other.activeWebViewModel)
+        regular.snapshot = UIImage()
+        secondWindow.snapshot = UIImage()
+        defaults.set(true, forKey: "is_incognito")
+        XCTAssertTrue(manager.synchronizePrivacyMode())
+        let hidden = try XCTUnwrap(manager.activeWebViewModel)
+        hidden.snapshot = UIImage()
+        let document = hidden.snapshotDocumentGeneration
+        _ = try await StorageUsageService.clear(.tabSnapshots, tabManager: manager)
+        XCTAssertNil(regular.snapshot)
+        XCTAssertNil(secondWindow.snapshot)
+        XCTAssertNil(hidden.snapshot)
+        XCTAssertEqual(hidden.snapshotDocumentGeneration, document, "A preview purge is not a navigation")
+    }
+
+    func testClearingPreviewsRejectsLateWebKitReplyButAllowsNewCapture() async throws {
+        let fixture = try await snapshotFixture(id: UUID(), privateMode: true)
+        let model = fixture.0
+        defer { closeSnapshotFixture(fixture); model.deletePersistedSnapshot() }
+        let web = try XCTUnwrap(fixture.1 as? TabSnapshotFixtureWebView)
+        await model.captureSnapshot()
+        let saved = try XCTUnwrap(model.snapshot)
+        web.holdNextSnapshot = true
+        model.takeSnapshot()
+        let late = try XCTUnwrap(web.heldSnapshot)
+        let document = model.snapshotDocumentGeneration
+        model.clearSnapshotCache()
+        late(saved, nil)
+        await model.waitForSnapshotCapture()
+        await model.loadSnapshotIfNeeded()
+        XCTAssertNil(model.snapshot)
+        XCTAssertEqual(model.snapshotDocumentGeneration, document)
+        await model.captureSnapshot()
+        XCTAssertNotNil(model.snapshot)
     }
 
     func testEvictionDuringCaptureStillSavesCoverWithoutRetainingDecodedImage() async throws {
@@ -905,7 +982,10 @@ extension TabOverviewLifecycleTests {
         let bounded = TabSnapshotQuality.pixelSize(CGSize(width: 3000, height: 4000), isPad: true)
         XCTAssertLessThanOrEqual(bounded.width, 1440); XCTAssertLessThanOrEqual(bounded.height, 2048)
         XCTAssertLessThanOrEqual(bounded.width * bounded.height, 1440 * 2048)
-        XCTAssertEqual(TabSnapshotQuality.pixelSize(CGSize(width: 3000, height: 4000), isPad: false).width, 640)
+        XCTAssertEqual(TabSnapshotQuality.pixelSize(CGSize(width: 3000, height: 4000), isPad: false).width, 1320)
+        for size in [CGSize(width: 1179, height: 2400), CGSize(width: 2360, height: 990)] {
+            XCTAssertEqual(TabSnapshotQuality.pixelSize(size, isPad: false), size)
+        }
     }
 }
 
@@ -994,5 +1074,357 @@ extension TabOverviewLifecycleTests {
             shot.name = portrait ? "portrait-page-in-landscape-card" : "landscape-page-in-portrait-card"
             shot.lifetime = .keepAlways; add(shot)
         }
+    }
+}
+
+@MainActor final class TabPageCacheTests: XCTestCase {
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let page = URL(string: "https://news.example.org/issue?page=2")!
+
+    func testRevisionAndAddressIsolationAcrossRelaunchAndPartialClear() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = TabPageStore(root: root, budget: 1024)
+        let id = UUID(), second = UUID(), different = URL(string: "https://notexample.org/news")!
+        let ok = await store.save(Data(repeating: 1, count: 20), id: id, url: page, title: "A")
+        XCTAssertTrue(ok)
+        let wrong = await store.lookup(id: id, url: different)
+        XCTAssertNil(wrong)
+        let before = await store.lookup(id: id, url: page)
+        let old = try XCTUnwrap(before)
+        _ = await store.save(Data(repeating: 1, count: 20), id: id, url: page, title: "A")
+        let unchanged = await store.lookup(id: id, url: page)
+        XCTAssertEqual(unchanged?.revision, old.revision)
+        _ = await store.save(Data(repeating: 2, count: 22), id: id, url: page, title: "B")
+        _ = await store.save(Data(repeating: 3, count: 10), id: second, url: different, title: "C")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(old.filename).path))
+        let relaunched = TabPageStore(root: root, budget: 1024)
+        let next = await relaunched.lookup(id: id, url: page)
+        XCTAssertEqual(next?.title, "B")
+        let sorted = await relaunched.list(bySize: true)
+        XCTAssertEqual(sorted.map(\.bytes), [22, 10])
+        relaunched.remove(domain: "example.org")
+        let remaining = await relaunched.list()
+        XCTAssertEqual(remaining.map(\.id), [second])
+        relaunched.remove()
+        let empty = await relaunched.list()
+        XCTAssertTrue(empty.isEmpty)
+    }
+
+    func testRecentVisitSurvivesStorageRescanAndProtectsPageFromEviction() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = TabPageStore(root: root, budget: 20)
+        let a = UUID(), b = UUID(), c = UUID()
+        let data = Data(repeating: 1, count: 10)
+        for id in [a, b] { _ = await store.save(data, id: id, url: page, title: "Sample") }
+        let reopened = TabPageStore(root: root, budget: 20)
+        let visited = await reopened.lookup(id: a, url: page)
+        let listing = await reopened.list()
+        XCTAssertEqual(listing.first?.id, a)
+        XCTAssertEqual(listing.first?.accessed, visited?.accessed)
+        _ = await reopened.save(data, id: c, url: page, title: "New")
+        let remaining = await reopened.list()
+        XCTAssertEqual(Set(remaining.map(\.id)), [a, c])
+    }
+
+    func testInspectingAThumbnailDoesNotKeepAnOldPageAlive() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = TabPageStore(root: root, budget: 20)
+        let a = UUID(), b = UUID(), c = UUID()
+        for id in [a, b] {
+            _ = await store.save(Data(repeating: 1, count: 10), id: id, url: page, title: "A")
+        }
+        let before = await store.list()
+        let peek = await store.lookup(id: a, url: page, recordVisit: false)
+        XCTAssertEqual(peek?.accessed, before.first(where: { $0.id == a })?.accessed)
+        _ = await store.save(Data(repeating: 2, count: 10), id: c, url: page, title: "C")
+        let remaining = await store.list()
+        XCTAssertEqual(Set(remaining.map(\.id)), [b, c])
+    }
+
+    func testMissingOfflineCopyFallsBackOnlyWhileWaitingForLiveContent() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [TabPageSession.preferenceKey, BrowsingHistoryExitPolicy.preferenceKey]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defaults.set(true, forKey: keys[0])
+        defaults.set(false, forKey: keys[1])
+        let tab = BrowserTab(isPrivate: false)
+        let model = tab.webViewModel
+        defer {
+            model.tabPage.close()
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        let cover = UIImage()
+        model.snapshot = cover
+        model.loadCachedURL(page)
+        XCTAssertTrue(model.restorationCover === cover)
+        await model.tabPage.waitForLookup()
+        XCTAssertTrue(model.restorationCover === cover)
+        model.loadURL(page.appendingPathComponent("next"))
+        XCTAssertNil(model.restorationCover)
+    }
+
+    func testCoverAppearsImmediatelyAndHandsOffToReaderEvenWhenLiveLoadFails() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [TabPageSession.preferenceKey, BrowsingHistoryExitPolicy.preferenceKey]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defaults.set(true, forKey: keys[0])
+        defaults.set(false, forKey: keys[1])
+        let tab = BrowserTab(isPrivate: false)
+        let model = tab.webViewModel
+        defer {
+            model.tabPage.close()
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        let stored = await TabPageStore.shared.save(Data([1]), id: tab.id, url: page, title: "Offline")
+        XCTAssertTrue(stored)
+        let cover = UIImage()
+        model.snapshot = cover
+        model.loadCachedURL(page)
+        XCTAssertTrue(model.tabPage.restoring)
+        XCTAssertTrue(model.restorationCover === cover)
+        model.setError("Offline", failingURL: page, allowsOfflineCopy: true)
+        for _ in 0..<100 where model.offlinePage == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let record = try XCTUnwrap(model.offlinePage)
+        XCTAssertTrue(model.snapshot === cover, "The overview still owns its bitmap")
+        XCTAssertFalse(model.showSnapshotWhileRestoring)
+        XCTAssertNil(model.restorationCover)
+        model.tabPage.previewFailed(record)
+        XCTAssertNil(model.restorationCover)
+        XCTAssertEqual(model.errorMessage, "Offline")
+    }
+
+    func testCancelledArchiveNavigationRetriesOnlyTheCurrentReaderThenReleasesItsCover() async throws {
+        let tab = BrowserTab(isPrivate: false)
+        let owner = LocalHTMLPreview.Coordinator()
+        owner.session = tab.webViewModel.tabPage
+        defer { tab.webViewModel.tabPage.close() }
+        let web = owner.makeView(archive: true, size: CGSize(width: 390, height: 780))
+        defer { LocalHTMLPreview.dismantleUIView(web, coordinator: owner) }
+        owner.loadedURL = root.appendingPathExtension("webarchive")
+        let older = try XCTUnwrap(web.loadHTMLString("old", baseURL: nil))
+        let current = try XCTUnwrap(web.loadHTMLString("current", baseURL: nil))
+        owner.dataNavigation = current
+        var failures = 0
+        owner.onFailure = { _ in failures += 1 }
+        let cancelled = URLError(.cancelled)
+        owner.webView(web, didFailProvisionalNavigation: older, withError: cancelled)
+        XCTAssertTrue(owner.dataNavigation === current)
+        XCTAssertEqual(failures, 0)
+        owner.webView(web, didFail: current, withError: cancelled)
+        XCTAssertNil(owner.dataNavigation)
+        // The fallback file is missing. The live page or its error view
+        // must become accessible instead of leaving a transparent cover.
+        for _ in 0..<100 where failures == 0 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(failures, 1)
+    }
+
+    func testIPadPreparesOnlyTheAdjacentSuspendedPublicPageWhenCurrentCardHasFocus() {
+        let live = BrowserTab(isPrivate: false)
+        var second = BrowserTab(isPrivate: false), third = BrowserTab(isPrivate: false)
+        second.isAlive = false
+        third.isAlive = false
+        second.suspendedURL = page
+        third.suspendedURL = page
+        func target(_ tabs: [BrowserTab], focus: UUID? = nil, pad: Bool = true) -> UUID? {
+            TabDeckLayout.readerCandidate(in: tabs, focusedID: focus ?? live.id, activeID: live.id, pad: pad)?.id
+        }
+        XCTAssertNil(target([live]))
+        XCTAssertEqual(target([live, second, third]), second.id)
+        XCTAssertNil(target([live, second, third], pad: false))
+        XCTAssertEqual(target([live, second, third], focus: third.id), third.id)
+        XCTAssertEqual(target([live, second, third], focus: second.id, pad: false), second.id)
+        second.isAlive = true
+        XCTAssertNil(target([live, second, third]))
+        var hidden = BrowserTab(isPrivate: true)
+        hidden.isAlive = false
+        hidden.suspendedURL = page
+        XCTAssertNil(target([live, hidden, third]))
+        XCTAssertNil(target([third, live]))
+    }
+
+    func testPreparedReaderBelongsOnlyToTheExactTabAndRevision() async throws {
+        let defaults = UserDefaults.standard
+        let keys = [TabPageSession.preferenceKey, BrowsingHistoryExitPolicy.preferenceKey]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defaults.set(true, forKey: keys[0])
+        defaults.set(false, forKey: keys[1])
+        let tab = BrowserTab(isPrivate: false)
+        let session = tab.webViewModel.tabPage
+        let other = BrowserTab(isPrivate: false)
+        defer {
+            session.close()
+            other.webViewModel.tabPage.close()
+            LocalHTMLPreview.discardPrepared()
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        tab.webViewModel.restoreSuspendedPage(page, interactionState: nil)
+        let record = TabPageRecord(id: tab.id, revision: UUID(), host: "news.example.org", title: "",
+            address: TabPageRecord.key(page), bytes: 20, saved: Date(), accessed: Date())
+        let file = TabPageStore.shared.root.appendingPathComponent(record.filename)
+        let viewport = CGSize(width: 390, height: 740)
+        func claim(_ owner: TabPageSession, _ url: URL) -> WKWebView? {
+            LocalHTMLPreview(url: url, session: owner, onFailure: { _ in }).makeCoordinator().preparedView
+        }
+        LocalHTMLPreview.prepare(record, session: session, viewport: viewport)
+        XCTAssertNil(claim(other.webViewModel.tabPage, file))
+        XCTAssertNil(claim(session, file.appendingPathExtension("new")))
+        let view = try XCTUnwrap(claim(session, file))
+        XCTAssertFalse(view.configuration.websiteDataStore.isPersistent)
+        XCTAssertFalse(view.configuration.defaultWebpagePreferences.allowsContentJavaScript)
+        XCTAssertNil(claim(session, file), "A prepared browser must be consumed at most once")
+        XCTAssertNil(tab.webViewModel.webView)
+        LocalHTMLPreview.prepare(record, session: session, viewport: viewport)
+        LocalHTMLPreview.releaseUnselected(tab.id)
+        XCTAssertNil(claim(session, file))
+        LocalHTMLPreview.prepare(record, session: session, viewport: viewport)
+        tab.webViewModel.updateCurrentURL(URL(string: "https://example.org/another"))
+        XCTAssertNil(claim(session, file))
+        tab.webViewModel.updateCurrentURL(page)
+        LocalHTMLPreview.prepare(record, session: session, viewport: viewport)
+        _ = await TabPageSession.clear(ids: [tab.id])
+        XCTAssertNil(claim(session, file))
+    }
+
+    func testCachePressureAndOrphanCleanup() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertEqual(TabPageStore.capacity(available: 100), 0)
+        XCTAssertEqual(TabPageStore.capacity(available: 100 << 30), 512 << 20)
+        let store = TabPageStore(root: root, budget: 200)
+        let a = UUID(), b = UUID(), c = UUID()
+        let bytes = Data(repeating: 0, count: 90)
+        for id in [a,b] { _ = await store.save(bytes, id: id, url: page, title: "One") }
+        _ = await store.lookup(id: a, url: page)
+        _ = await store.save(bytes, id: c, url: page, title: "Two")
+        let current = await store.list()
+        XCTAssertEqual(Set(current.map(\.id)), [a,c])
+        let overBudget = await store.save(Data(repeating: 1, count: 201), id: c, url: page, title: "Invalid")
+        XCTAssertFalse(overBudget)
+        try Data([0]).write(to: root.appendingPathComponent("partial.webarchive"))
+        store.maintain(live: [c], before: Date.distantFuture)
+        let survived = await store.list()
+        XCTAssertEqual(survived.map(\.id), [c])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 2)
+        store.remove(ids: [c])
+        let missing = await store.lookup(id: c, url: page)
+        XCTAssertNil(missing)
+    }
+
+    func testAutomaticCopiesExcludePrivateTabsSubmissionsAndNoStoreResponses() throws {
+        let model = BrowserTab(isPrivate: true).webViewModel
+        XCTAssertNil(model.tabPage.id)
+        let noStore = try XCTUnwrap(HTTPURLResponse(url: page, statusCode: 200, httpVersion: nil,
+            headerFields: ["Cache-Control":"private, NO-store"]))
+        let ok = try XCTUnwrap(HTTPURLResponse(url: page, statusCode: 200, httpVersion: nil, headerFields: [:]))
+        XCTAssertFalse(TabPageSession.permits(noStore, isGET: true))
+        XCTAssertFalse(TabPageSession.permits(ok, isGET: false))
+        XCTAssertTrue(TabPageSession.permits(ok, isGET: true))
+        for status in [204,206,302,401,403,404,503] {
+            let response = try XCTUnwrap(HTTPURLResponse(url: page, statusCode: status, httpVersion: nil, headerFields: nil))
+            XCTAssertFalse(TabPageSession.permits(response, isGET: true))
+        }
+    }
+
+    func testSuspensionUsesLastCommittedAddressEvenIfPageChangesDuringCapture() async throws {
+        let key = "suspension-\(UUID())", defaults = UserDefaults.standard
+        let old = defaults.object(forKey: "is_incognito")
+        defaults.set(false, forKey: "is_incognito")
+        defaults.set(Data(#"{"tabs":[],"activeIndex":0}"#.utf8), forKey: key)
+        defer { defaults.removeObject(forKey: key); defaults.set(old, forKey: "is_incognito") }
+        let manager = TabManager(storageKey: key)
+        let tab = manager.createTab(url: page)
+        for _ in 0..<TabManager.maxAliveTabs { manager.createTab(url: page) }
+        func suspendedTab() throws -> BrowserTab {
+            try XCTUnwrap(manager.tabs.first { $0.id == tab.id })
+        }
+        XCTAssertFalse(try suspendedTab().isAlive)
+        let next = page.appendingPathComponent("next")
+        tab.webViewModel.updateCurrentURL(next)
+        for _ in 0..<100 {
+            if try suspendedTab().suspendedURL == next { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(try suspendedTab().suspendedURL, next)
+        manager.switchToTab(id: tab.id)
+        XCTAssertEqual(manager.activeWebViewModel?.currentURL, next)
+    }
+
+    func testPaletteRestoresBeforeWebKitButDoesNotLeakToNextAddress() throws {
+        let key = "palette-\(UUID())", defaults = UserDefaults.standard
+        let old = defaults.object(forKey: "is_incognito")
+        defaults.set(false, forKey: "is_incognito")
+        defaults.set(Data(#"{"tabs":[],"activeIndex":0}"#.utf8), forKey: key)
+        defer { defaults.removeObject(forKey: key); defaults.set(old, forKey: "is_incognito") }
+        let manager = TabManager(storageKey: key)
+        let tab = manager.createTab(url: page)
+        let colors = WebPageEdgePalette(top: [.init(red: 0, green: 0.1, blue: 0.2)],
+            bottom: [.init(red: 1, green: 1, blue: 1)], hasPinnedHeader: true)
+        tab.webViewModel.pageEdgePalette = colors
+        tab.webViewModel.tabPage.retainedOffset = 345
+        manager.saveToDisk()
+        let restored = TabManager(storageKey: key)
+        let model = try XCTUnwrap(restored.activeWebViewModel)
+        XCTAssertNil(model.webView)
+        XCTAssertEqual(model.pageEdgePalette, colors)
+        XCTAssertEqual(model.tabPage.offset, 345)
+        model.beginPageNavigation()
+        XCTAssertEqual(model.pageEdgePalette?.topScheme, .dark)
+        model.updateCurrentURL(URL(string: "https://example.org/another"))
+        XCTAssertNil(model.pageEdgePalette)
+        XCTAssertEqual(model.tabPage.offset, 0)
+    }
+
+    func testClosingAndMovingOnlyRemovePagesOwnedByClosedTabs() async throws {
+        let defaults = UserDefaults.standard, old = UserDefaults.standard.object(forKey: "is_incognito")
+        let keys = ["source-\(UUID())","destination-\(UUID())"]
+        defaults.set(false, forKey: "is_incognito")
+        keys.forEach { defaults.set(Data(#"{"tabs":[],"activeIndex":0}"#.utf8), forKey: $0) }
+        defer { keys.forEach { defaults.removeObject(forKey: $0) }; defaults.set(old, forKey: "is_incognito") }
+        let source = TabManager(storageKey: keys[0]), destination = TabManager(storageKey: keys[1])
+        let a = source.createTab(url: page), b = source.createTab(url: page), c = source.createTab(url: page)
+        for id in [a.id,b.id,c.id] {
+            let wrote = await TabPageStore.shared.save(Data([1,2,3]), id: id, url: page, title: "")
+            XCTAssertTrue(wrote)
+        }
+        XCTAssertTrue(source.moveTab(a.id, to: destination))
+        source.closeTabs(ids: [b.id, c.id])
+        for id in [b.id,c.id] {
+            let record = await TabPageStore.shared.lookup(id: id, url: page)
+            XCTAssertNil(record)
+        }
+        let retained = await TabPageStore.shared.lookup(id: a.id, url: page)
+        XCTAssertNotNil(retained)
+        destination.closeTab(id:a.id)
+        let deleted = await TabPageStore.shared.lookup(id: a.id, url: page)
+        XCTAssertNil(deleted)
+    }
+
+    func testDeckRecyclesOnlyCardsOutsideTheMovingStack() {
+        XCTAssertTrue(TabDeckLayout.visibleIndices(position: 0, count: 0).isEmpty)
+        for step in -5...205 {
+            let position = CGFloat(step) / 10
+            let visible = TabDeckLayout.visibleIndices(position: position, count: 21)
+            XCTAssertLessThanOrEqual(visible.count, 5)
+            for index in 0..<21 {
+                let geometry = TabDeckLayout(distance: CGFloat(index) - position, width: 390, card: 273, single: false)
+                let x = 195 + geometry.offset - 273 * geometry.scale / 2
+                if x < 390 && x + geometry.visibleWidth > 1 {
+                    XCTAssertTrue(visible.contains(index), "Removed a visible card at \(position)")
+                }
+            }
+        }
+    }
+
+    func testSwitcherStackIsContinuousAndOlderCardsCompress() {
+        func layout(_ distance: CGFloat) -> TabDeckLayout {
+            TabDeckLayout(distance: distance, width: 390, card: 273, single: false)
+        }
+        for n in [-1,0,1,2] {
+            let d = CGFloat(n)
+            XCTAssertEqual(layout(d - 0.0001).offset, layout(d + 0.0001).offset, accuracy: 0.1)
+            XCTAssertGreaterThan(layout(d).offset, layout(d + 1).offset)
+            XCTAssertGreaterThan(layout(d).scale, layout(d + 1).scale)
+        }
+        XCTAssertGreaterThan(layout(0).visibleWidth, layout(1).visibleWidth)
+        XCTAssertGreaterThan(layout(1).visibleWidth, layout(2).visibleWidth)
     }
 }

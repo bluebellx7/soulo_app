@@ -401,6 +401,6 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
             navigationError = WebEpisodeDownloadError.unavailable
             decisionHandler(.cancel); return
         }
-        decisionHandler(.allow)
+        BrowserImagePolicy.allowNavigation(in: webView, decisionHandler: decisionHandler)
     }
 }

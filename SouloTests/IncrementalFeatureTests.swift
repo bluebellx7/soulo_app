@@ -625,14 +625,17 @@ final class IncrementalFeatureTests: XCTestCase {
         XCTAssertFalse(control.isEnabled); XCTAssertEqual(control.value, 0)
         let track = try XCTUnwrap(control.superview?.layer.sublayers?.first { $0.name == "video.timeline.track" })
         let buffered = try XCTUnwrap(track.sublayers?.first { $0.name == "video.timeline.buffered" } as? CAShapeLayer)
+        let cached = try XCTUnwrap(track.sublayers?.first { $0.name == "video.timeline.cached" } as? CAShapeLayer)
         XCTAssertNil(buffered.path)
+        XCTAssertNil(cached.path)
         root.rootView = VideoPlaybackTimeline(elapsed: 4, duration: 20, identifier: "timeline.unknown",
             cacheProgress: .init(duration: 20, cache: completedCache), seek: { _ in })
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(control.isEnabled); XCTAssertEqual(control.value, 4, accuracy: 0.01)
-        let cacheBounds = try XCTUnwrap(buffered.path).boundingBoxOfPath
+        let cacheBounds = try XCTUnwrap(cached.path).boundingBoxOfPath
         XCTAssertEqual(cacheBounds.intersection(track.bounds), track.bounds)
-        XCTAssertEqual(buffered.fillColor, UIColor.systemGreen.resolvedColor(with: control.traitCollection).cgColor)
+        XCTAssertEqual(cached.fillColor, UIColor.systemGreen.resolvedColor(with: control.traitCollection).cgColor)
+        XCTAssertNotEqual(buffered.fillColor, cached.fillColor)
         XCTAssertTrue(track.masksToBounds)
         XCTAssertEqual(control.bounds.height, 44, accuracy: 0.5)
         XCTAssertEqual(track.position.y, control.bounds.midY + 6, accuracy: 0.5)
@@ -645,7 +648,18 @@ final class IncrementalFeatureTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(track.position.y, control.bounds.midY + 10, accuracy: 0.5)
         XCTAssertEqual(control.bounds.height, 44, accuracy: 0.5)
-        XCTAssertEqual(buffered.fillColor, UIColor.systemGreen.resolvedColor(with: control.traitCollection).cgColor)
+        XCTAssertEqual(cached.fillColor, UIColor.systemGreen.resolvedColor(with: control.traitCollection).cgColor)
+        let temporary = CMTimeRange(start: .zero, duration: CMTime(value: 10, timescale: 1))
+        root.rootView = VideoPlaybackTimeline(elapsed: 4, duration: 20, identifier: "timeline.unknown",
+            cacheProgress: .init(duration: 20, buffered: [temporary], cache: .init(fileFraction: 0.8)), seek: { _ in })
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(cached.path)
+        XCTAssertEqual(try XCTUnwrap(buffered.path).boundingBoxOfPath.width, track.bounds.width / 2, accuracy: 0.5)
+        root.rootView = VideoPlaybackTimeline(elapsed: 4, duration: 20, identifier: "timeline.unknown",
+            cacheProgress: .init(duration: 20, cache: .init(fileFraction: 0.8)), seek: { _ in })
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(cached.path)
+        XCTAssertNil(buffered.path)
     }
 
     @MainActor func testTimelineResumesProgressAfterCancelledScrubbing() async throws {
@@ -902,8 +916,16 @@ final class IncrementalFeatureTests: XCTestCase {
         VideoOrientation.restore(.portrait, in: scene, sourceWindow: window, sourceController: source) {
             uncoveredAt = scene.interfaceOrientation
         }
-        VideoOrientation.restore(.portrait, in: scene, sourceWindow: window, sourceController: browser)
+        XCTAssertEqual(VideoOrientation.restoringOrientationMask(in: window), .portrait,
+                       "The browser must accept portrait as soon as the player closes")
+        var browserReady = 0
+        VideoOrientation.restore(.portrait, in: scene, sourceWindow: window, sourceController: browser) {
+            XCTAssertLessThan(window.bounds.width, window.bounds.height)
+            browserReady += 1
+        }
         await VideoOrientation.waitForRestoration(in: scene)
+        XCTAssertEqual(browserReady, 1)
+        XCTAssertNil(VideoOrientation.restoringOrientationMask(in: window))
         XCTAssertEqual(uncoveredAt, .portrait, "The replacement restoration must keep the exit cover until portrait")
     }
 
@@ -1202,6 +1224,33 @@ private final class OrientationTestController: UIViewController {
 }
 
 extension IncrementalFeatureTests {
+    @MainActor func testVideoFeedbackStaysCompactAndClearsTheTopInset() throws {
+        // Measure rendered capsules, not the full-size transparent gesture overlay.
+        func rows(_ kind: VideoGestureFeedback.Kind, height: Int, top: CGFloat) throws -> ClosedRange<Int> {
+            let view = VideoGestureFeedbackView(feedback: .init(kind: kind, value: kind == .rate ? 2.5 : 0.6),
+                                               identifier: "test.feedback")
+                .environment(\.videoFullscreenInsets, EdgeInsets(top: top, leading: 0, bottom: 0, trailing: 0))
+                .environment(\.dynamicTypeSize, .large)
+                .frame(width: 320, height: CGFloat(height))
+            let image = try XCTUnwrap(ImageRenderer(content: view).cgImage)
+            let context = try XCTUnwrap(CGContext(data: nil, width: 320, height: height, bitsPerComponent: 8,
+                bytesPerRow: 1280, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 320, height: CGFloat(height)))
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            let visible = (0..<height).filter { pixels[($0 * 320 + 160) * 4 + 3] > 0 }
+            return try XCTUnwrap(visible.first)...XCTUnwrap(visible.last)
+        }
+        for (height, top) in [(360, 0), (800, 56)] {
+            let rate = try rows(.rate, height: height, top: CGFloat(top))
+            XCTAssertGreaterThanOrEqual(rate.lowerBound, top)
+            XCTAssertLessThan(rate.lowerBound, top + 12)
+            XCTAssertLessThan(rate.count, 34)
+            let volume = try rows(.volume, height: height, top: CGFloat(top))
+            XCTAssertEqual(try rows(.brightness, height: height, top: CGFloat(top)), volume)
+            XCTAssertEqual(Double(volume.lowerBound + volume.upperBound) / 2, Double(height) * 0.19, accuracy: 2)
+        }
+    }
+
     func testPlaybackRejectsOversizedClocksAndKeepsFractionalPositions() {
         for invalid in [Double.nan, .infinity, -.infinity, -1, Double(Int.max), .greatestFiniteMagnitude] {
             XCTAssertFalse(VideoPlaybackTime.isValid(invalid))
@@ -1334,17 +1383,79 @@ extension IncrementalFeatureTests {
         let cache = VideoCacheCoverage(ranges: [0..<2, 12..<16])
         let progress = VideoCacheProgress(duration: 20, buffered: [buffered], cache: cache)
         XCTAssertEqual(progress.timeFractions, [0..<0.1, 0.6..<1])
+        XCTAssertEqual(progress.cachedTimeFractions, [0..<0.1, 0.6..<0.8])
         XCTAssertNil(progress.fileFraction)
         let fileWithPlaybackBuffer = VideoCacheProgress(duration: 20, buffered: [buffered], cache: .init(fileFraction: 0.8))
         XCTAssertEqual(fileWithPlaybackBuffer.timeFractions, [0.75..<1])
+        XCTAssertTrue(fileWithPlaybackBuffer.cachedTimeFractions.isEmpty)
         XCTAssertEqual(fileWithPlaybackBuffer.fileFraction, 0.8)
         let byteOnly = VideoCacheProgress(duration: 20, cache: .init(fileFraction: 0.4))
         XCTAssertTrue(byteOnly.timeFractions.isEmpty)
+        XCTAssertTrue(byteOnly.cachedTimeFractions.isEmpty)
         XCTAssertEqual(byteOnly.fileFraction, 0.4)
         XCTAssertTrue(VideoCacheProgress(duration: .infinity, cache: .init(isComplete: true)).timeFractions.isEmpty)
         let complete = VideoCacheProgress(duration: 20, cache: .init(isComplete: true))
         XCTAssertEqual(complete.timeFractions, [0..<1])
+        XCTAssertEqual(complete.cachedTimeFractions, [0..<1])
         XCTAssertNil(complete.fileFraction)
+    }
+
+    func testOnlyRewindsInsideBufferedTimeRangesDeferSpinner() {
+        let progress = VideoCacheProgress(duration: 60, buffered: [.init(start: .zero, duration: CMTime(value: 7, timescale: 1))],
+                                         cache: .init(ranges: [12..<19]))
+        func rewind(_ target: Double) -> Bool {
+            VideoPlaybackSeek(target: target).isBufferedRewind(from: 16, duration: 60, progress: progress)
+        }
+        XCTAssertTrue(rewind(4))
+        XCTAssertTrue(rewind(13))
+        XCTAssertFalse(rewind(7))
+        XCTAssertFalse(rewind(10))
+        XCTAssertFalse(rewind(17))
+        XCTAssertFalse(rewind(.nan))
+    }
+
+    func testNowPlayingClockCoalescesTicksButPublishesPauseSeekAndRateChanges() {
+        var clock = VideoNowPlayingClock()
+        func update(_ time: Double, _ elapsed: Double, _ rate: Float) -> Bool {
+            clock.needsUpdate(now: time, elapsed: elapsed, duration: 120, rate: rate, title: "Clip")
+        }
+        let ticks = (0..<100).filter { update(Double($0) / 10, Double($0) / 10, 1) }
+        XCTAssertEqual(ticks, [0, 50])
+        XCTAssertTrue(update(10, 10, 0))
+        XCTAssertFalse(update(20, 10, 0))
+        XCTAssertTrue(update(20.1, 40, 0))
+        XCTAssertTrue(update(20.2, 40, 1))
+        XCTAssertTrue(update(20.3, 40.1, 2))
+        XCTAssertFalse(update(20.4, 40.3, 2))
+        XCTAssertTrue(update(20.5, 8, 2))
+    }
+
+    func testBufferedPlayDoesNotReadTheLocalSegmentIndex() {
+        let loaded = CMTimeRange(start: .zero, end: CMTime(value: 11, timescale: 1))
+        func readIndex() -> VideoCacheCoverage {
+            XCTFail("A ready system buffer should short-circuit the cache lookup")
+            return .init()
+        }
+        XCTAssertTrue(VideoPlaybackSeek.canResume(target: 9, duration: 20, rate: 2, buffered: [loaded], cache: readIndex()))
+    }
+
+    func testCachedSeekRequiresContiguousMediaAtTheRequestedRate() {
+        let loaded = CMTimeRange(start: CMTime(value: 8, timescale: 1), end: CMTime(value: 11, timescale: 1))
+        func canResume(_ target: Double, rate: Float = 1, buffered: [CMTimeRange] = [],
+                       cache: VideoCacheCoverage = .init(), duration: Double = 20) -> Bool {
+            VideoPlaybackSeek.canResume(target: target, duration: duration, rate: rate, buffered: buffered, cache: cache)
+        }
+        XCTAssertTrue(canResume(10, buffered: [loaded]))
+        XCTAssertFalse(canResume(10, rate: 2, buffered: [loaded]))
+        XCTAssertTrue(canResume(10, rate: 2, buffered: [loaded], cache: .init(ranges: [11..<13])))
+        XCTAssertFalse(canResume(10, rate: 2, buffered: [loaded], cache: .init(ranges: [11.1..<13])))
+        XCTAssertTrue(canResume(10, rate: 2, cache: .init(ranges: [11..<12, 9..<11])))
+        XCTAssertFalse(canResume(10, cache: .init(fileFraction: 0.95)))
+        XCTAssertTrue(canResume(19.8, cache: .init(ranges: [19..<20])))
+        XCTAssertFalse(canResume(20, cache: .init(isComplete: true)))
+        XCTAssertFalse(canResume(10, rate: 0, cache: .init(isComplete: true)))
+        XCTAssertFalse(canResume(.nan, cache: .init(isComplete: true)))
+        XCTAssertFalse(canResume(10, buffered: [loaded], duration: .infinity))
     }
 
     @MainActor func testSelectingSupportedVideoRateClearsRateErrorWithoutClearingPlaybackError() {
@@ -1515,6 +1626,11 @@ extension IncrementalFeatureTests {
             session.toggle()
             XCTAssertFalse(session.isPlaybackRequested, "A stopped decoder clock during buffering does not mean the user's intent was paused")
             XCTAssertFalse(session.playing)
+            XCTAssertFalse(session.showsPlaybackWait)
+            session.toggle()
+            XCTAssertTrue(session.showsPlaybackWait, "A pending Play tap must give immediate feedback")
+            session.toggle()
+            XCTAssertFalse(session.showsPlaybackWait, "A second tap should cancel the pending Play immediately")
             server.releaseDownloads()
             try await Task.sleep(for: .milliseconds(900))
             let clock = extended ? (playback.player?.currentTime ?? 0) : session.player.currentTime().seconds

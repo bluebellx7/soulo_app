@@ -1,1 +1,1 @@
-súkromie,karty,sťahovanie videa,blokovanie reklám,používateľské skripty,iCloud,torrent,MKV,GIF,MP3
+úspora dát,súkromie,karty,sťahovanie videa,blokovanie reklám,používateľské skripty,iCloud,torrent

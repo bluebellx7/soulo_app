@@ -57,6 +57,9 @@ final class WebExtensionStoreSessionDelegate: NSObject, URLSessionDownloadDelega
     private let store: WebExtensionRemotePackage.Store
     private let lock = NSLock()
     private var sizeLimitExceeded = false
+    private var receivedBytes = false
+
+    var hasReceivedBytes: Bool { lock.withLock { receivedBytes } }
 
     var exceededSizeLimit: Bool { lock.withLock { sizeLimitExceeded } }
 
@@ -71,6 +74,7 @@ final class WebExtensionStoreSessionDelegate: NSObject, URLSessionDownloadDelega
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         if totalBytesWritten == bytesWritten {
+            lock.withLock { receivedBytes = true }
             BrowserStartupTrace.mark("extension_store_first_bytes", detail: "expected=\(totalBytesExpectedToWrite)")
         }
         if totalBytesWritten > WebExtensionStoreInstallService.maximumPackageSize
@@ -435,10 +439,11 @@ final class WebExtensionStoreInstallService: ObservableObject {
         return try EdgeExtensionUpdateManifest.read(metadata, identifier: identifier)
     }
 
-    private func makeSession(for store: WebExtensionRemotePackage.Store, automatic: Bool = false) -> URLSession {
+    private func makeSession(for store: WebExtensionRemotePackage.Store, requestTimeout: TimeInterval = 60,
+                             resourceTimeout: TimeInterval = 180) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = automatic ? 12 : 60
-        configuration.timeoutIntervalForResource = automatic ? 35 : 180
+        configuration.timeoutIntervalForRequest = requestTimeout
+        configuration.timeoutIntervalForResource = resourceTimeout
         return URLSession(
             configuration: configuration,
             delegate: WebExtensionStoreSessionDelegate(store: store),
@@ -496,34 +501,56 @@ final class WebExtensionStoreInstallService: ObservableObject {
     /// All caller-supplied links pass the HTTPS resolver above. This separated
     /// transport also covers the store's approved CDN redirects.
     func downloadPackage(_ package: WebExtensionRemotePackage, automatic: Bool = false) async throws -> URL {
-        do {
-            BrowserStartupTrace.mark("extension_store_download_start")
-            var request = URLRequest(url: package.downloadURL)
-            request.setValue(AppConstants.desktopWebViewUserAgent, forHTTPHeaderField: "User-Agent")
-            let session = makeSession(for: package.store, automatic: automatic)
-            defer { session.finishTasksAndInvalidate() }
+        try await downloadPackage(package, requestTimeout: automatic ? 12 : 60, resourceTimeout: automatic ? 35 : 180)
+    }
 
-            var temporaryDownload: URL
-            var response: URLResponse
+    // Share one deadline across the store lookup, Chrome compatibility fallback and
+    // a single reconnect. Never replay a direct link or re-download a partial package.
+    private func transfer(_ package: WebExtensionRemotePackage, requestTimeout: TimeInterval,
+                          resourceTimeout: TimeInterval) async throws -> (URL, URLResponse) {
+        var request = URLRequest(url: package.downloadURL)
+        request.setValue(AppConstants.desktopWebViewUserAgent, forHTTPHeaderField: "User-Agent")
+        let deadline = ProcessInfo.processInfo.systemUptime + resourceTimeout
+        var compatibilityURL = package.chromeCompatibilityRetryURL
+        var mayReconnect = package.store != .direct
+        while true {
+            try Task.checkCancellation()
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0 else { throw URLError(.timedOut) }
+            let session = makeSession(for: package.store, requestTimeout: min(requestTimeout, remaining),
+                                      resourceTimeout: remaining)
+            defer { session.finishTasksAndInvalidate() }
             do {
-                (temporaryDownload, response) = try await session.download(for: request)
-                if (response as? HTTPURLResponse)?.statusCode == 204,
-                   let retryURL = package.chromeCompatibilityRetryURL {
-                    try? FileManager.default.removeItem(at: temporaryDownload)
-                    try Task.checkCancellation()
-                    request.url = retryURL
-                    (temporaryDownload, response) = try await session.download(for: request)
-                }
+                let result = try await session.download(for: request)
+                guard (result.1 as? HTTPURLResponse)?.statusCode == 204,
+                      let retryURL = compatibilityURL else { return result }
+                try? FileManager.default.removeItem(at: result.0)
+                compatibilityURL = nil
+                request.url = retryURL
             } catch {
-                BrowserStartupTrace.mark("extension_store_download_error", detail: "\((error as NSError).domain):\((error as NSError).code)")
-                if (session.delegate as? WebExtensionStoreSessionDelegate)?.exceededSizeLimit == true {
-                    throw WebExtensionStoreInstallError.packageTooLarge
-                }
-                if (error as? URLError)?.code == .appTransportSecurityRequiresSecureConnection {
+                try Task.checkCancellation()
+                let delegate = session.delegate as? WebExtensionStoreSessionDelegate
+                if delegate?.exceededSizeLimit == true { throw WebExtensionStoreInstallError.packageTooLarge }
+                let code = (error as? URLError)?.code
+                if code == .appTransportSecurityRequiresSecureConnection {
                     throw WebExtensionStoreInstallError.insecureRedirect
                 }
-                throw error
+                guard mayReconnect, code == .timedOut || code == .networkConnectionLost,
+                      delegate?.hasReceivedBytes == false,
+                      deadline - ProcessInfo.processInfo.systemUptime > 1 else { throw error }
+                mayReconnect = false
+                BrowserStartupTrace.mark("extension_store_reconnect")
+                try await Task.sleep(for: .milliseconds(300))
             }
+        }
+    }
+
+    func downloadPackage(_ package: WebExtensionRemotePackage, requestTimeout: TimeInterval,
+                         resourceTimeout: TimeInterval) async throws -> URL {
+        do {
+            BrowserStartupTrace.mark("extension_store_download_start")
+            let (temporaryDownload, response) = try await transfer(package, requestTimeout: requestTimeout,
+                                                                  resourceTimeout: resourceTimeout)
             defer { try? FileManager.default.removeItem(at: temporaryDownload) }
             if let status = (response as? HTTPURLResponse)?.statusCode, [404, 410].contains(status) {
                 throw WebExtensionStoreInstallError.unavailable
@@ -549,6 +576,7 @@ final class WebExtensionStoreInstallService: ObservableObject {
             try FileManager.default.moveItem(at: temporaryDownload, to: localURL)
             return localURL
         } catch {
+            BrowserStartupTrace.mark("extension_store_download_error", detail: "\((error as NSError).domain):\((error as NSError).code)")
             AppDiagnostics.report(error, kind: .install, stage: "download", store: package.identifier)
             throw error
         }

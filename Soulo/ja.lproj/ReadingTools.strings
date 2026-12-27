@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "名前と有効な HTTP または HTTPS のURLを入力してください。検索テンプレートには %@ を使用できます。";
 "batch_import_new_group" = "インポートされたグループ";
 "image_resources" = "リソース";
+"toolbar_keep_awake" = "画面を常時点灯";
 "screen_keep_awake" = "画面をオンのままにする";
 "screen_keep_awake_desc" = "アプリがフォアグラウンドにあるときの自動ロックを防ぎます。";
 "delete_items_confirm" = "選択した項目を削除しますか?";
@@ -461,6 +462,15 @@
 "video_settings" = "動画設定";
 "video_show_tools" = "ビデオツールを表示する";
 "video_show_tools_desc" = "Web ビデオ上に再生速度、ダウンロード、全画面表示のためのツールを表示します。";
+"browser_pull_down" = "ページを下に引く";
+"browser_pull_refresh" = "再読み込み";
+"browser_pull_force_refresh" = "強制再読み込み";
+"browser_pull_force_hint" = "ページのリソースを再確認するため、通常より時間がかかることがあります。";
+"browser_pull_hint" = "ページの先頭で下に引き、円が完成したら指を離します。";
+"browser_image_free" = "画像をブロック";
+"browser_image_free_desc" = "ウェブページからの自動的な画像リクエストをブロックし、通信量を節約します。開いているページは再読み込みしてください。";
+"video_preload" = "動画の先読み";
+"video_preload_desc" = "Wi-Fi または有線 LAN 接続時のみ有効。プライベートブラウズでは無効です。動画全体を一時保存できます。全画面では 30 秒先または最後まで読み込むと次のエピソードを先読みします。合計サイズの制限はなく、通信量や一時保存領域が大きくなることがあります。ページを離れると停止し、ほかのアプリに切り替えると一時停止します。";
 "video_default_player" = "デフォルトのプレーヤー";
 "video_default_player_desc" = "ダウンロード内のビデオ、ファイル、Web リソースに使用されます。再生中にプレーヤーを切り替えることができます。";
 "video_hold_speed" = "ホールド速度";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "すりガラス";
 "wallpaper_blur_amount" = "ぼかしの強さ";
+"wallpaper_grain" = "フィルム粒子";
 "wallpaper_grain_amount" = "粒子の強さ";
 
-"home_quick_search_guide" = "ホーム画面でキーワードを入力し、プラットフォームを選んでから、キーボードの「検索」をタップします。";
+"home_quick_search_guide" = "ホームでキーワードを入力し、検索先をタップします。一覧を上にスワイプすると候補が隠れ、下にスワイプすると再表示されます。";
 "auto_hide_platform_bar_hint" = "「非表示にしないサイト」に含まれないサイトではバーを非表示にし、リスト内のサイトでは再表示します。";
 "platform_bar_never_hide_on" = "非表示にしないサイト";
 "platform_bar_search_engines" = "検索エンジン";
@@ -696,3 +707,7 @@
 "playlist_notice" = "リンクには有効期限、利用制限、認証情報が含まれる場合があります。公開しないでください。";
 "playlist_resolve" = "動画リンクを探すため、各話のページを順に読み込みます。";
 "playlist_skipped" = "単独で再生できるリンクがないため、%d 件をスキップしました。";
+"tab_page_cache" = "タブのオフラインキャッシュ";
+"tab_page_cache_desc" = "操作していないときに通常のタブを端末に保存し、オフラインで読めるようにします。タブを閉じるか設定をオフにするとコピーは削除されます。手動で保存したページは残ります。";
+"tab_page_offline" = "オフライン版";
+"tab_page_recent" = "最終アクセス";

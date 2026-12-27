@@ -21,7 +21,7 @@ for file in index.html home.css home.js site.css site-ui.js navigation.css direc
     .well-known/apple-app-site-association market-qrcode.js market-qrcode.LICENSE.txt \
     images/soulo-home-zh.webp images/soulo-home-en.webp \
     images/soulo-home-light-zh.webp images/soulo-home-light-en.webp images/app-store-qr.svg \
-    images/web/app-icon-108.webp images/web/search-home.webp \
+    images/web/app-icon-108.webp images/web/search-home.webp images/web/market-shelf.webp \
     images/web/soulo-home-light-zh-804.webp images/web/soulo-home-light-en-804.webp \
     images/web/illustration-about.webp images/web/illustration-reading.webp images/web/illustration-bookmarks.webp; do
     if [[ ! -f "$LOCAL_DIR/$file" ]]; then
@@ -121,6 +121,7 @@ extensions.html text/html
 extensions.json application/json
 custom-market.html text/html
 custom-market.css text/css
+images/web/market-shelf.webp image/webp
 custom-market.js text/javascript|application/javascript
 market-qrcode.js text/javascript|application/javascript
 market-admin.html text/html

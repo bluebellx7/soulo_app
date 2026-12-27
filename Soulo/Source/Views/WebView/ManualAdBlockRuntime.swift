@@ -322,7 +322,7 @@ enum ManualAdBlockRuntime {
       function allowed() {
         const host = normalize(location.hostname);
         return config.enabled && /^https?:$/.test(location.protocol)
-          && !(config.allowlist || []).some(h => host === normalize(h) || host.endsWith('.' + normalize(h)))
+          && !(config.allowlist || []).some(h => souloHostMatches(host, normalize(h)))
           && !isSensitiveChallengePage();
       }
       function safe(el) {

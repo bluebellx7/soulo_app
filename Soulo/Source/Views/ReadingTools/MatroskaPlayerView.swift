@@ -69,6 +69,10 @@ import UniformTypeIdentifiers
     private var lastSavedSecond = -1
     private var pendingStart: (seconds: Double, autoplay: Bool, explicit: Bool)?
     private var pendingSeek: VideoPlaybackSeek?
+    private var bufferedRewindUntil: ContinuousClock.Instant?
+    @Published private(set) var defersSeekSpinner = false
+    var showsPlaying: Bool { playing || (buffering && defersSeekSpinner) }
+    var showsBuffering: Bool { wantsPlayback && error == nil && !defersSeekSpinner && (buffering || !playing || playbackStalled) }
     private var videoFrames = VideoFrameProgressWatch()
 
     func attach(_ view: UIView, primary: Bool = true) {
@@ -95,12 +99,18 @@ import UniformTypeIdentifiers
     }
     private func layoutVideo() {
         guard let surface else { return }
+        let size = player?.videoSize ?? .zero
+        let frame = size.width > 0 && size.height > 0
+            ? AVMakeRect(aspectRatio: size, insideRect: surface.bounds) : surface.bounds
+        let layer = player?.layer
+        if drawable.frame == frame {
+            guard let layer, layer.bounds != drawable.bounds ||
+                layer.position != CGPoint(x: drawable.bounds.midX, y: drawable.bounds.midY) else { return }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let size = player?.videoSize ?? .zero
-        drawable.frame = size.width > 0 && size.height > 0
-            ? AVMakeRect(aspectRatio: size, insideRect: surface.bounds) : surface.bounds
-        if let layer = player?.layer {
+        drawable.frame = frame
+        if let layer {
             layer.bounds = drawable.bounds
             layer.position = CGPoint(x: drawable.bounds.midX, y: drawable.bounds.midY)
         }
@@ -168,7 +178,7 @@ import UniformTypeIdentifiers
         if let initialRate, MediaSession.validRate(initialRate) { rate = min(4, initialRate) }
         reportedEnd = false
         systemDecoderFailed = false
-        error = nil; elapsed = 0; duration = 0; buffering = true
+        error = nil; elapsed = 0; duration = 0; buffering = autoplay
         let prepared = resourceLease as? SouloMediaPlaybackSource
         let nativeSource = prepared?.native
         let resource = nativeSource?.webMediaContext?.resource
@@ -286,6 +296,10 @@ import UniformTypeIdentifiers
                 let buffering = self.wantsPlayback && self.error == nil
                     && (self.waitingForSurface || (player.state == .opening && !frameReady) || player.state == .buffering
                         || (self.hasVideo && !frameReady && !startup.completed && player.state != .ended))
+                if let deadline = self.bufferedRewindUntil, .now >= deadline || failed {
+                    self.bufferedRewindUntil = nil
+                    self.defersSeekSpinner = false
+                }
                 if self.buffering != buffering { self.buffering = buffering }
                 if online, self.hasVideo, ContinuousClock.now >= nextSample {
                     nextSample = .now.advanced(by: .seconds(1))
@@ -321,7 +335,7 @@ import UniformTypeIdentifiers
                     self.lastSavedSecond = second
                     self.savePosition()
                 }
-                if failed { self.error = ToolText.text("media_unavailable"); self.buffering = false }
+                if failed && self.error == nil { self.error = ToolText.text("media_unavailable"); self.buffering = false }
                 MediaSession.shared.updateSouloState(self)
                 if player.state == .ended {
                     self.didEnd()
@@ -357,6 +371,8 @@ import UniformTypeIdentifiers
                  systemAvailabilityPending: MediaSession.shared.souloSystemAvailabilityPending)
             return
         }
+        if !playing && error == nil { buffering = true }
+        MediaSession.shared.updateSouloState(self)
         if waitingForSurface { startWhenVisible() } else { player?.play() }
     }
     func pause() {
@@ -365,6 +381,7 @@ import UniformTypeIdentifiers
         if MediaSession.shared.soulo === self { MediaSession.shared.recordVideoPauseInput() }
         #endif
         wantsPlayback = false; resumeAfterInterruption = false
+        bufferedRewindUntil = nil; defersSeekSpinner = false
         playing = false; buffering = false
         if let pending = pendingStart { pendingStart = (pending.seconds, false, pending.explicit) }
         player?.pause()
@@ -453,7 +470,11 @@ import UniformTypeIdentifiers
     func seek(_ seconds: Double) {
         guard seconds.isFinite, duration > 0 else { return }
         let target = min(max(0, seconds), duration)
-        pendingSeek = VideoPlaybackSeek(target: target)
+        let request = VideoPlaybackSeek(target: target)
+        pendingSeek = request
+        defersSeekSpinner = wantsPlayback && playing && request.isBufferedRewind(
+            from: elapsed, duration: duration, progress: videoCacheProgress)
+        bufferedRewindUntil = defersSeekSpinner ? request.started.advanced(by: VideoPlaybackSeek.spinnerDelay) : nil
         videoFrames.resetContinuity()
         elapsed = target
         guard player?.isSeekable == true else {
@@ -463,6 +484,7 @@ import UniformTypeIdentifiers
         player?.seek(to: target)
     }
     func stop(deactivateAudioSession: Bool = true) {
+        bufferedRewindUntil = nil; defersSeekSpinner = false
         if videoLandscape != nil { videoLandscape = nil }
         startupWarning = nil; playbackStalled = false; videoLoading = nil
         videoCacheProgress = .init()
@@ -636,6 +658,7 @@ struct FileVideoOptions: Equatable {
     var handoffLoadingOrientation: (() -> Void)?
     var shareURL: URL?
     var historyRecovery: WebVideoHistoryRecovery?
+    var retryWebPlayback: (() -> Void)?
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.usesSystem == rhs.usesSystem && lhs.systemAvailable == rhs.systemAvailable
             && lhs.systemAvailabilityPending == rhs.systemAvailabilityPending
@@ -657,6 +680,7 @@ struct FileVideoOptions: Equatable {
             && lhs.initialFullscreenLandscape == rhs.initialFullscreenLandscape
             && (lhs.handoffLoadingOrientation != nil) == (rhs.handoffLoadingOrientation != nil)
             && lhs.shareURL == rhs.shareURL
+            && (lhs.retryWebPlayback != nil) == (rhs.retryWebPlayback != nil)
             && lhs.historyRecovery?.entry.id == rhs.historyRecovery?.entry.id
             && (lhs.historyRecovery?.onDismissAction != nil) == (rhs.historyRecovery?.onDismissAction != nil)
             && lhs.historyRecovery?.isRefreshing == rhs.historyRecovery?.isRefreshing
@@ -891,7 +915,7 @@ struct MatroskaPlayerView: View {
             if expanded || options?.fullscreenOnly == true { Color.clear }
             else {
                 MatroskaVideoContent(playback: playback, url: url, resourceLease: resourceLease, onTap: controls.toggle)
-                    .modifier(VideoTransportOverlay(visibility: controls, playing: playback.playing, buffering: playback.buffering,
+                    .modifier(VideoTransportOverlay(visibility: controls, playing: playback.showsPlaying, buffering: playback.showsBuffering,
                         identifier: "media.mkv.play", duration: playback.duration, gestureTime: playback.seekPreview, toggle: playback.togglePlayback,
                         seek: { playback.seek(playback.elapsed + $0) }))
             }
@@ -1072,7 +1096,7 @@ private struct MatroskaFullscreenContent: View {
         MatroskaVideoContent(playback: playback, url: url, resourceLease: resourceLease, fullscreen: true)
             .modifier(VideoFullscreenChrome(visibility: controls, title: title ?? url.lastPathComponent,
                 elapsed: playback.elapsed, duration: playback.duration, gestureTime: playback.seekPreview, rate: playback.rate,
-                playing: playback.playing, buffering: playback.buffering || playback.playbackStalled,
+                playing: playback.showsPlaying, buffering: playback.showsBuffering,
                 error: playback.error ?? playback.startupWarning ?? (playback.playbackStalled ? ToolText.text("media_playback_stalled") : nil),
                 identifier: "media.mkv", closeIdentifier: "media.mkv.fullscreen.close", options: options, videoLoading: playback.videoLoading,
                 cacheProgress: playback.videoCacheProgress, retry: playback.retry,

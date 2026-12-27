@@ -95,6 +95,44 @@ final class AdBlockServiceTests: XCTestCase {
         XCTAssertFalse(AdBlockService.isMTYYBottomAdRedirect(redirect, from: URL(string: "https://other.example/voddetail/155698.html")))
     }
 
+    func testStreamingBatchesPreserveOrderAndScopeOfLateExceptions() throws {
+        let blocks = (0..<13).map { AdBlockNetworkRule(urlFilter: "qa-block-\($0)") }
+        let scoped = (0..<9).map { AdBlockCosmeticRule(selector: ".qa-slot-\($0)", ifDomains: ["*news.example"]) }
+        let parsed = ParsedAdBlockRules(networkRules: blocks + [
+            AdBlockNetworkRule(urlFilter: "qa-network", isException: true),
+            AdBlockNetworkRule(urlFilter: "qa-document", isException: true, exceptionScope: "elemhide")
+        ], cosmeticRules: scoped, cosmeticExceptions: [
+            AdBlockCosmeticRule(selector: ".qa-slot-3", ifDomains: ["*news.example"])
+        ])
+        UserDefaults.standard.set(try JSONEncoder().encode(parsed), forKey: "soulo_ad_block_subscription_rules")
+        typealias Rule = [String: Any]
+        func decode(_ json: String) throws -> [Rule] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [Rule])
+        }
+        func action(_ rule: Rule) -> String? { (rule["action"] as? Rule)?["type"] as? String }
+        let hosts = ["allowed.example"]
+        let all = try decode(XCTUnwrap(AdBlockService.encodedContentRuleList(allowlistedHosts: hosts)))
+        let expected = all.filter { action($0) != "ignore-previous-rules" }
+        var actual: [Rule] = []
+        var kinds = Set<String>()
+        for json in AdBlockService.encodedContentRuleLists(allowlistedHosts: hosts, batchSize: 4) {
+            let batch = try decode(json)
+            let rules = batch.prefix { action($0) != "ignore-previous-rules" }
+            let kind = try XCTUnwrap(rules.first.flatMap(action))
+            kinds.insert(kind)
+            XCTAssertLessThanOrEqual(rules.count, 4)
+            XCTAssertTrue(rules.allSatisfy { action($0) == kind })
+            let exceptions = batch.dropFirst(rules.count)
+            XCTAssertTrue(exceptions.allSatisfy { action($0) == "ignore-previous-rules" })
+            let triggers = exceptions.compactMap { $0["trigger"] as? Rule }
+            XCTAssertEqual(triggers.contains { $0["url-filter"] as? String == "qa-network" }, kind == "block")
+            XCTAssertEqual(triggers.contains { $0["if-top-url"] as? [String] == ["qa-document"] }, kind == "css-display-none")
+            actual.append(contentsOf: rules)
+        }
+        XCTAssertEqual(kinds, ["block", "css-display-none"])
+        XCTAssertTrue((actual as NSArray).isEqual(to: expected))
+    }
+
     func testEveryNativeBatchKeepsCloudflareVerificationExceptions() throws {
         for json in AdBlockService.encodedContentRuleLists(batchSize: 2) {
             let data = try XCTUnwrap(json.data(using: .utf8))
@@ -320,6 +358,88 @@ final class AdBlockServiceTests: XCTestCase {
         let rules = (safe + protected + dynamic).map { AdBlockCosmeticRule(selector: $0) }
         XCTAssertEqual(AdBlockService.javaScriptCosmeticRules(rules, exceptions: [],
             hasGenericExceptions: false, nativeFiltering: true).map(\.selector), protected + dynamic)
+    }
+
+    @MainActor func testHostExceptionsOnlyCompileRelevantPatternsAndRetainURLRules() async throws {
+        let rules = AdBlockRuleParser.parse("""
+        ##.qa-advert
+        news.here.test##.qa-local
+        @@||here.test^$generichide
+        @@||ere.test^$elemhide
+        @@||elsewhere.test^$document
+        @@/reader|$elemhide
+        """)
+        UserDefaults.standard.set(try JSONEncoder().encode(rules), forKey: "soulo_ad_block_subscription_rules")
+        let script = AdBlockService.adHidingScript()
+        for (url, expected) in [
+            ("https://news.here.test:8000/watch", [true, false]),
+            ("https://news.here.test:8000/reader", [true, true])
+        ] {
+            let web = WKWebView()
+            web.loadHTMLString("<div class='qa-advert'>Ad</div><div class='qa-local'>Local</div>", baseURL: URL(string: url))
+            for _ in 0..<150 {
+                if (try? await web.evaluateJavaScript("!!document.querySelector('.qa-local')")) as? Bool == true { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let checks = try await web.evaluateJavaScript(script + """
+
+            ;(() => {
+                const scoped = window.__souloAdBlockConfig.pageExceptions;
+                const visible = s => getComputedStyle(document.querySelector(s)).display !== 'none';
+                return [scoped.generichide?.length === 1, scoped.elemhide?.length === 1,
+                    !scoped.document, visible('.qa-advert'), visible('.qa-local')];
+            })()
+            """)
+            XCTAssertEqual(checks as? [Bool], [true, true, true] + expected, url)
+        }
+    }
+
+    @MainActor func testPrecompiledSimpleGroupsRespectScopeLoginAndLiveDisable() async throws {
+        let scoped = (0..<520).map { AdBlockCosmeticRule(selector: ".unrelated-\($0)", ifDomains: ["h\($0).test"]) }
+        let rules = ParsedAdBlockRules(
+            cosmeticRules: scoped + (0..<192).map { AdBlockCosmeticRule(selector: ".qa-group-\($0)") } + [
+                AdBlockCosmeticRule(selector: "#root"),
+                AdBlockCosmeticRule(selector: ".matched-here", ifDomains: ["*HERE.test", "news.here.test", "elsewhere.test"]),
+                AdBlockCosmeticRule(selector: ".wrong-boundary", ifDomains: ["*ere.test"]),
+                AdBlockCosmeticRule(selector: ".other-site", ifDomains: ["other.test"]),
+                AdBlockCosmeticRule(selector: ".not-here", unlessDomains: ["here.test"])
+            ], cosmeticExceptions: [AdBlockCosmeticRule(selector: ".qa-group-2", ifDomains: ["*here.test"])])
+        UserDefaults.standard.set(try JSONEncoder().encode(rules), forKey: "soulo_ad_block_subscription_rules")
+        let web = WKWebView()
+        web.loadHTMLString("""
+            <main id="root"><div class="qa-group-1">Ad</div><div class="qa-group-2">Keep</div>
+            <div class="qa-group-3"><input type="password"></div>
+            <div class="matched-here">Ad</div><div class="wrong-boundary">Keep</div>
+            <div class="other-site">Elsewhere</div><div class="not-here">Local</div></main>
+            """, baseURL: URL(string: "https://news.here.test/"))
+        for _ in 0..<150 {
+            if (try? await web.evaluateJavaScript("!!document.getElementById('root')")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let result = try await web.evaluateJavaScript(AdBlockService.adHidingScript() + """
+
+        ;(() => {
+            const visible = s => getComputedStyle(document.querySelector(s)).display !== 'none';
+            const config = window.__souloAdBlockConfig;
+            const checks = [config.subscriptionCosmeticRules.filter(r => r.length === 1).length >= 2,
+                !config.subscriptionCosmeticRules.some(r => r[0] === '.other-site' || r[0] === '.wrong-boundary' || r[0].startsWith('.unrelated-')),
+                config.subscriptionCosmeticRules.filter(r => r[0] === '.matched-here').length === 1,
+                !visible('.matched-here'), visible('.wrong-boundary'),
+                !visible('.qa-group-1'), visible('.qa-group-2'), visible('.qa-group-3'),
+                visible('#root'), visible('.other-site'), visible('.not-here')];
+            window.__souloAdBlockConfig = {...config, pageExceptions:{generichide:['here[.]test']}};
+            window.__souloAdBlockRemoveAds();
+            checks.push(visible('.qa-group-1') && !visible('.matched-here'));
+            window.__souloAdBlockConfig = config;
+            window.__souloAdBlockRemoveAds();
+            checks.push(!visible('.qa-group-1'));
+            config.cosmeticEnabled = false;
+            window.__souloAdBlockRemoveAds();
+            checks.push(visible('.qa-group-1'));
+            return checks;
+        })()
+        """)
+        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 14))
     }
 
     func testNativeCosmeticFilteringReducesLargeSubscriptionPayload() throws {

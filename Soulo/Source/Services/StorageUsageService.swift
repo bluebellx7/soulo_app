@@ -92,10 +92,10 @@ import CoreData
 }
 
 enum StorageUsageCategory: String, CaseIterable, Identifiable, Sendable {
-    case webData, websiteStorage, tabSnapshots, favicons, wallpaperCache, videoPlaybackCache, otherCaches, temporaryFiles, ruleCache
+    case webData, websiteStorage, tabPages, tabSnapshots, favicons, wallpaperCache, videoPlaybackCache, otherCaches, temporaryFiles, ruleCache
     case wallpapers, downloads, downloadTasks, readingData, backups, filterRules, extensions, personalData, sharedData, otherData
     var id: Self { self }
-    var canClear: Bool { [.webData, .tabSnapshots, .favicons, .wallpaperCache, .videoPlaybackCache, .otherCaches, .temporaryFiles, .ruleCache, .downloadTasks].contains(self) }
+    var canClear: Bool { [.webData, .tabPages, .tabSnapshots, .favicons, .wallpaperCache, .videoPlaybackCache, .otherCaches, .temporaryFiles, .ruleCache, .downloadTasks].contains(self) }
 }
 
 struct StorageUsageRecord: Identifiable, Sendable {
@@ -156,6 +156,7 @@ enum StorageUsageService {
     }
     @MainActor static var cachedInventory: StorageUsageInventory? { inventoryCache.value }
     @MainActor static func invalidateInventory() { inventoryCache.invalidate() }
+    @MainActor static func tabPagesChanged() { inventoryCache.tabPagesChanged() }
     @MainActor static func inventory(forceRefresh: Bool = false) async -> StorageUsageInventory {
         await inventoryCache.inventory(forceRefresh: forceRefresh)
     }
@@ -165,6 +166,7 @@ enum StorageUsageService {
     @discardableResult @MainActor
     static func clear(_ category: StorageUsageCategory, tabManager: TabManager? = nil) async throws -> StorageCleanupReport {
         guard category.canClear else { throw CocoaError(.fileWriteNoPermission) }
+        if category == .tabPages { return await TabPageSession.clear() }
         invalidateInventory()
         defer { invalidateInventory() }
         var report = StorageCleanupReport()
@@ -172,10 +174,9 @@ enum StorageUsageService {
         case .webData:
             report = await WebsiteStorageService.clearBrowserCaches()
         case .tabSnapshots:
-            tabManager?.tabs.forEach { $0.webViewModel.clearSnapshotCache() }
             await WebViewModel.deleteAllPersistedSnapshotsAndWait()
         case .favicons:
-            WebsiteFaviconService.shared.clear()
+            await WebsiteFaviconService.shared.clear()
         case .videoPlaybackCache:
             report = try await Task.detached(priority: .utility) { try VideoPlaybackCacheDirectory.clearUnused() }.value
         case .ruleCache:
@@ -202,7 +203,7 @@ enum StorageUsageService {
                 if category == .otherCaches { URLCache.shared.removeAllCachedResponses() }
                 return try clearAdditionalCache(category, locations: locations, olderThan: cutoff, protectedPaths: leasedPaths)
             }.value)
-        case .websiteStorage, .wallpapers, .downloads, .readingData, .backups, .filterRules,
+        case .tabPages, .websiteStorage, .wallpapers, .downloads, .readingData, .backups, .filterRules,
              .extensions, .personalData, .sharedData, .otherData:
             throw CocoaError(.fileWriteNoPermission)
         }
@@ -233,6 +234,7 @@ enum StorageUsageService {
     /// Pure disk portion, also used with isolated temporary locations in tests.
     static func measureDiskUsage(locations: StorageUsageLocations) -> [StorageUsageRecord] {
         let paths: [(StorageUsageCategory, [URL])] = [
+            (.tabPages, [locations.caches.appendingPathComponent(TabPageStore.folder)]),
             (.tabSnapshots, [locations.applicationSupport.appendingPathComponent("SouloTabSnapshots"), locations.caches.appendingPathComponent("SouloTabSnapshots")]),
             (.wallpapers, [locations.applicationSupport.appendingPathComponent("WallpaperFavorites"), locations.caches.appendingPathComponent("wallpaper_hd")]),
             (.downloads, [locations.downloads]),
@@ -258,6 +260,8 @@ enum StorageUsageService {
     static func clearDiskCache(_ category: StorageUsageCategory, locations: StorageUsageLocations) throws {
         let targets: [(URL, URL)]
         switch category {
+        case .tabPages:
+            targets = [(locations.caches.appendingPathComponent(TabPageStore.folder), locations.caches)]
         case .tabSnapshots:
             targets = [(locations.applicationSupport.appendingPathComponent("SouloTabSnapshots"), locations.applicationSupport),
                        (locations.caches.appendingPathComponent("SouloTabSnapshots"), locations.caches)]
@@ -548,10 +552,10 @@ enum WebsiteStorageService {
         WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeServiceWorkerRegistrations
     ])
 
-    @MainActor static func snapshot(onList: (([WebsiteStorageEntry]) -> Void)? = nil) async throws -> WebsiteStorageSnapshot {
+    @MainActor static func snapshot(forceRefresh: Bool = false, onList: (([WebsiteStorageEntry]) -> Void)? = nil) async throws -> WebsiteStorageSnapshot {
         let sites = try await entries(onList: onList)
         guard !Task.isCancelled else { return .init(entries: [], totalBytes: 0) }
-        let inventory = await StorageUsageService.inventory(forceRefresh: true)
+        let inventory = await StorageUsageService.inventory(forceRefresh: forceRefresh)
         let total = inventory.records.filter { $0.category == .webData || $0.category == .websiteStorage }
             .reduce(Int64(0)) { StorageUsageService.adding($0, $1.bytes) }
         return .init(entries: sites, totalBytes: total)
@@ -636,10 +640,15 @@ enum WebsiteStorageService {
                 let host = PrivacyProtectionService.normalizedHost(record.displayName)
                 return host == domain || host.hasSuffix(".\(domain)") || domain.hasSuffix(".\(host)")
             }
+            var pageReport = StorageCleanupReport()
+            if store.isPersistent, !types.isDisjoint(with: cacheTypes) || types.contains(WKWebsiteDataTypeCookies) {
+                let sites = Set(matching.map(\.displayName)).union([domain])
+                for site in sites { pageReport.merge(await TabPageSession.clear(domain: site)) }
+            }
             BrowserStartupTrace.mark("website_cleanup_site_records_fetched", detail: "\(matching.count)")
             await clearOrdinaryRecords(matching, types: types, in: store)
             BrowserStartupTrace.mark("website_cleanup_site_finished")
-            return .init()
+            return pageReport
         }
         if let message = report.failures.first { throw CleanupError(message: message) }
     }
@@ -665,6 +674,7 @@ enum WebsiteStorageService {
     @MainActor static func clearAll() async -> StorageCleanupReport {
         await cleanup.clearAll {
             defer { StorageUsageService.invalidateInventory() }
+            let pages = await TabPageSession.clear()
             BrowserStartupTrace.mark("website_cleanup_start")
             await clearFoundationCache(cookies: true)
             BrowserStartupTrace.mark("website_cleanup_foundation_finished")
@@ -673,7 +683,8 @@ enum WebsiteStorageService {
             do { listed = try await records(ofTypes: types) }
             catch { return .init(retainedCategories: [.websiteStorage], failures: [error.localizedDescription]) }
             BrowserStartupTrace.mark("website_cleanup_records_fetched", detail: "\(listed.count)")
-            let report = retainedExtensionReport(listed)
+            var report = retainedExtensionReport(listed)
+            report.merge(pages)
             let sites = listed.filter { UUID(uuidString: $0.displayName) == nil }
             await clearOrdinaryRecords(sites, types: types)
             BrowserStartupTrace.mark("website_cleanup_sites_finished", detail: "\(sites.count)")
@@ -843,6 +854,14 @@ enum WebsiteStorageService {
     private let scan: @Sendable (Int64?) -> StorageUsageInventory
     private var inFlight: (UUID, Task<StorageUsageInventory, Never>)?
     private var measuredAt = Date.distantPast
+    private var isPartialScan = false
+    private var dirtyTabPages = false
+
+    func tabPagesChanged() {
+        // A tab copy can change while Settings is open. Re-measure only its
+        // directory on the next visit without discarding a whole-app scan.
+        dirtyTabPages = true
+    }
     private var appBytes: Int64?
     private(set) var value: StorageUsageInventory?
 
@@ -854,21 +873,47 @@ enum WebsiteStorageService {
     }
 
     func inventory(forceRefresh: Bool = false) async -> StorageUsageInventory {
-        if !forceRefresh, let value, Date().timeIntervalSince(measuredAt) < 15 { return value }
+        let recent = Date().timeIntervalSince(measuredAt) < 15
+        if !forceRefresh, !dirtyTabPages, let value, recent, inFlight == nil { return value }
         var retriesRemaining = 2
         while true {
             let work: (UUID, Task<StorageUsageInventory, Never>)
             if let inFlight { work = inFlight }
             else {
                 let scan = scan, appBytes = appBytes
-                work = (UUID(), Task.detached(priority: .utility) { scan(appBytes) })
+                let partial = !forceRefresh && dirtyTabPages && recent ? value : nil
+                isPartialScan = partial != nil
+                dirtyTabPages = false
+                work = (UUID(), Task.detached(priority: .utility) {
+                    guard var cached = partial,
+                          let index = cached.records.firstIndex(where: { $0.category == .tabPages }) else {
+                        return scan(appBytes)
+                    }
+                    let root = TabPageStore.shared.root
+                    var visited = Set<String>()
+                    let size = StorageUsageService.allocatedBytes(at: root, includeHLSReferences: false, visited: &visited)
+                    cached.records[index] = .init(category: .tabPages, bytes: size, isEstimated: false)
+                    cached.entries.removeAll { $0.category == .tabPages }
+                    if size > 0 {
+                        let (url, label) = StoragePathClassifier(locations: .current).bucket(root.path)
+                        cached.entries.append(.init(url: url, displayPath: label, category: .tabPages, bytes: size))
+                        cached.entries.sort { $0.bytes == $1.bytes ? $0.displayPath < $1.displayPath : $0.bytes > $1.bytes }
+                    }
+                    return cached
+                })
                 inFlight = work
             }
             let result = await work.1.value
             if inFlight?.0 == work.0 {
                 inFlight = nil
                 if !work.1.isCancelled {
-                    value = result; appBytes = result.appBytes; measuredAt = Date()
+                    value = result
+                    appBytes = result.appBytes
+                    if !isPartialScan { measuredAt = Date() }
+                    if dirtyTabPages, retriesRemaining > 0, !Task.isCancelled {
+                        retriesRemaining -= 1
+                        continue
+                    }
                 }
             } else if work.1.isCancelled, !Task.isCancelled {
                 // Coalesce a superseded scan without retaining a recursive
@@ -955,6 +1000,7 @@ struct StoragePathClassifier {
         if let parts = parts(path, under: caches), let first = parts.first {
             switch first {
             case "SouloTabSnapshots": return .tabSnapshots
+            case TabPageStore.folder: return .tabPages
             case "wallpaper_hd": return .wallpapers
             case "CurrentWallpaper", "WallpaperSourcePreviews": return .wallpaperCache
             case "SouloAdBlockStartup": return .ruleCache

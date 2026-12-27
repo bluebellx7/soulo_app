@@ -40,6 +40,7 @@ struct WebVideoPlaybackRequest: Identifiable {
     var orientation: WebVideoFullscreenOrientation?
     var initialFullscreenLandscape: Bool?
     var preparedAsset: AVURLAsset?
+    var refreshSource: (@MainActor () async -> WebMediaResource?)?
     var playing = true
     var rate: Float?
     var showsEpisodes = false
@@ -75,7 +76,10 @@ struct BrowserIdentity: Codable, Equatable {
 final class WebViewModel: ObservableObject {
 
     // MARK: - Published State
+    let tabPage = TabPageSession()
+    @Published var offlinePage: TabPageRecord?
     @Published var pageEdgePalette: WebPageEdgePalette?
+    private var restoringPageEdges = false
     @Published var pinnedFooter: WebPagePinnedFooter?
     @Published private(set) var pageFitsViewport = false
     let topGlass = WebPageTopGlass()
@@ -87,7 +91,16 @@ final class WebViewModel: ObservableObject {
     // The address bar can show a provisional request before WebKit commits a page.
     // Platform visibility follows the document underneath the toolbar.
     @Published private(set) var committedPageURL: URL?
-    @Published var currentURL: URL?
+    @Published var currentURL: URL? {
+        didSet {
+            guard oldValue != currentURL else { return }
+            if oldValue != nil {
+                restoringPageEdges = false
+                if pageEdgePalette != nil { pageEdgePalette = nil }
+            }
+            tabPage.changedAddress(from: oldValue, to: currentURL)
+        }
+    }
     @Published private(set) var browserIdentity = BrowserIdentity.automatic
     @Published var pageTitle: String = ""
     var lastURLString: String = ""
@@ -107,6 +120,7 @@ final class WebViewModel: ObservableObject {
             && !showSnapshotWhileRestoring && !isRestoringHistory && errorMessage == nil
     }
     var currentDocumentHasUserInteraction = false
+    private var committedWebDocuments = 0
     @Published var estimatedProgress: Double = 0.0
     @Published var canGoBack: Bool = false
     /// A standalone extension application can return to its source browser tab
@@ -127,6 +141,7 @@ final class WebViewModel: ObservableObject {
     private var videoHoldSpeedToken: String?
     private var videoHoldSpeedDismissal: Task<Void, Never>?
     @Published var configuredVideo: WebMediaResource?
+    @Published var configuredVideoPreloaded = false
     @Published var configuredVideoUsesInlineControl = false
     @Published var searchPlatformDraft: SearchPlatformDraft?
     @Published var episodeList: WebEpisodeList? {
@@ -138,9 +153,17 @@ final class WebViewModel: ObservableObject {
     private var domainNavigationDecision: ((Bool) -> Void)?
 
     @Published var snapshot: UIImage? {
-        didSet { snapshotPosition = nil }
+        didSet { snapshotPosition = nil; snapshotDecodeLimit = nil }
     }
     @Published var showSnapshotWhileRestoring: Bool = false
+
+    // Keep the selected card on screen while WebKit and the archive race
+    // to paint. A mounted reader owns its own cover until it is ready.
+    var restorationCover: UIImage? {
+        guard currentURL != nil, showSnapshotWhileRestoring, offlinePage == nil else { return nil }
+        return snapshot
+    }
+
     @Published private(set) var tabSwitchID: UUID?
     @Published private(set) var historyPreview: WebHistoryPreview?
     @Published private(set) var pageZoom: CGFloat = 1
@@ -176,7 +199,6 @@ final class WebViewModel: ObservableObject {
     @Published var videoOrientationError: String?
     @Published var imagePreview: WebImagePreviewRequest?
     @Published var showContextImages = false
-    @Published var showMediaDownloads = false
     @Published var webVideoPlayback: WebVideoPlaybackRequest?
     @Published var showVideoSettings = false
     @Published var swipeActionRequest: BrowserSwipeRequest?
@@ -223,6 +245,10 @@ final class WebViewModel: ObservableObject {
         }
     }
     private(set) var mediaFrameInfos: [WKFrameInfo] = []
+    // The disk cache is shared by every scene and both tab groups. Purge
+    // their in-memory copies and pending work in the same operation.
+    private static let snapshotOwners = NSHashTable<WebViewModel>.weakObjects()
+    private var snapshotCacheRevision: UInt64 = 0
     private var snapshotPersistenceID: String?
     var isBrowserTab: Bool { snapshotPersistenceID != nil }
     private(set) var isPrivateBrowserTab: Bool?
@@ -230,7 +256,11 @@ final class WebViewModel: ObservableObject {
     private var snapshotGeneration = UUID()
     @Published private(set) var snapshotRevision = 0
     private var isLoadingSnapshot = false
+    private var snapshotDecodeLimit: Int?
+    private var requestedSnapshotSize = 0
     private var snapshotReadRequest: TabSnapshotReadRequest?
+    private var restoringSnapshotURL: URL?
+    private var overviewCards: Set<UUID> = []
     private var isCapturingSnapshot = false
     private var snapshotNeedsRefresh = false
     private var snapshotWaitsForScreenUpdates = false
@@ -290,6 +320,7 @@ final class WebViewModel: ObservableObject {
     var webView: WKWebView? {
         didSet {
             guard oldValue !== webView else { return }
+            committedWebDocuments = 0
             finishTabSwitch()
             (oldValue as? AccessibleWebView)?.onPageDownloadsFinished = nil
             if let source = webView as? AccessibleWebView {
@@ -310,6 +341,9 @@ final class WebViewModel: ObservableObject {
             // runtime after the model drops it. stopLoading() does not stop
             // media, and a one-off pause lets page scripts start it again.
             if let oldValue {
+                if #available(iOS 18.4, *) {
+                    NativeWebExtensionRuntime.existingShared?.unregister(oldValue)
+                }
                 WebViewRepresentable.detachBrowserScrollHandling(from: oldValue)
                 oldValue.isUserInteractionEnabled = false
                 oldValue.setAllMediaPlaybackSuspended(true, completionHandler: {})
@@ -328,6 +362,14 @@ final class WebViewModel: ObservableObject {
                 isStreamingDownloadHandlerInstalled = false
             }
             guard let webView else { mediaSession.detach(); return }
+            // Bind the tab after the model owns the view, before restoring
+            // WebKit state or starting document-start scripts. A pending
+            // window.open must stay private until its navigation is approved.
+            if #available(iOS 18.4, *), let runtime = NativeWebExtensionRuntime.existingShared,
+               !isScriptOpenedWindow || isPrivateBrowserTab != nil,
+               webView.configuration.webExtensionController === runtime.controller {
+                runtime.register(webView)
+            }
             if isPrivateBrowserTab == true, !webView.configuration.websiteDataStore.isPersistent {
                 privateWebsiteDataStore = webView.configuration.websiteDataStore
             }
@@ -386,7 +428,8 @@ final class WebViewModel: ObservableObject {
         loadURL(url, mediaHandoff: mediaHandoff)
     }
 
-    func loadRequest(_ request: URLRequest, keepSnapshotUntilLoaded: Bool = false, mediaHandoff: WebMediaPlaybackHandoff? = nil) {
+    func loadRequest(_ request: URLRequest, keepSnapshotUntilLoaded: Bool = false,
+                     restoreOfflineCopy: Bool = false, mediaHandoff: WebMediaPlaybackHandoff? = nil) {
         guard let url = request.url else { return }
         retainedInteractionState = nil
         retainedInteractionURL = nil
@@ -403,6 +446,9 @@ final class WebViewModel: ObservableObject {
         if let mediaHandoff, mediaHandoff.matches(url) { mediaSession.preparePlaybackHandoff(mediaHandoff) }
         finishTabSwitch()
         currentURL = url
+        // The address change invalidates the old reader. Start the new lookup
+        // before publishing a cover or starting the live navigation.
+        if restoreOfflineCopy { tabPage.restore(url) }
         lastURLString = url.absoluteString
         isLoading = true
         hasVisibleContent = false
@@ -534,7 +580,9 @@ final class WebViewModel: ObservableObject {
     /// right edge on mobile pages, so compensate the root width inversely.
     func applyPageZoom(to webView: WKWebView) {
         let requestID = UUID(); pageZoomRequestID = requestID
-        let zoom = pageZoom
+        // WKWebView can lay fixed elements out beyond the visible area at
+        // native page zoom. Use a 1:1 viewport only while selecting an ad.
+        let zoom: CGFloat = manualAdSelection == nil ? pageZoom : 1
         if pageZoom != 1 { hasAppliedCustomPageZoom = true }
         // Keep the compatibility reset after a user has zoomed, including
         // restored history documents. Ordinary 100% pages need no DOM writes.
@@ -566,7 +614,9 @@ final class WebViewModel: ObservableObject {
 
     func loadCachedURL(_ url: URL, interactionState: Data? = nil) {
         let state = interactionState ?? (retainedInteractionURL == url ? retainedInteractionState : nil)
-        loadURL(url, cachePolicy: .returnCacheDataElseLoad, keepSnapshotUntilLoaded: true)
+        restoringPageEdges = currentURL == url && pageEdgePalette != nil
+        let request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 30)
+        loadRequest(request, keepSnapshotUntilLoaded: true, restoreOfflineCopy: true)
         retainedInteractionState = state
         retainedInteractionURL = state == nil ? nil : url
         if committedPageURL != url { committedPageURL = url }
@@ -658,6 +708,9 @@ final class WebViewModel: ObservableObject {
     }
 
     func historyDocumentDidCommit(to url: URL?) {
+        if let scheme = url?.scheme?.lowercased(), scheme == "https" || scheme == "http" {
+            committedWebDocuments = min(2, committedWebDocuments + 1)
+        }
         guard let url, let preview = historyPreview, preview.url != url else { return }
         historyPreview = WebHistoryPreview(url: url, image: nil)
     }
@@ -710,16 +763,25 @@ final class WebViewModel: ObservableObject {
             // when WebKit has no loading-state transition left to deliver.
             updateLoading(false)
         } else {
-            mediaSession.allowUserNavigation()
-            if refreshWithPendingExtensionChanges() { return }
-            // Stopping the first provisional response leaves WebKit without
-            // a document to reload. Retry the address still shown by the tab.
-            if webView?.url == nil {
-                retryCurrentPage()
-            } else {
-                webView?.reload()
-            }
+            reloadPage()
         }
+    }
+
+    /// Pulling always starts a new load, even when the toolbar currently shows Stop.
+    /// Return false if no navigation will finish on the current refresh control.
+    @discardableResult
+    func reloadPage(fromOrigin: Bool = false) -> Bool {
+        mediaSession.allowUserNavigation()
+        guard !refreshWithPendingExtensionChanges() else { return false }
+        if let webView, webView.url != nil {
+            if webView.isLoading { webView.stopLoading() }
+            let navigation = fromOrigin ? webView.reloadFromOrigin() : webView.reload()
+            return navigation != nil
+        }
+        // Stopping the first provisional response can leave WebKit without a document.
+        guard let destination = currentURL else { return false }
+        loadURL(destination, cachePolicy: fromOrigin ? .reloadIgnoringLocalCacheData : .reloadRevalidatingCacheData)
+        return true
     }
 
     func retryCurrentPage() {
@@ -731,6 +793,7 @@ final class WebViewModel: ObservableObject {
     /// Releases the expensive WebKit runtime while preserving the tab URL and snapshot.
     /// The view is recreated lazily the next time the tab becomes active.
     func releaseWebViewRuntime() {
+        tabPage.suspend()
         cancelImageTranslation()
         if let pageTranslationWorkID { endPageTranslationWork(pageTranslationWorkID) }
         extensionManagementRefreshTask?.cancel()
@@ -837,7 +900,10 @@ final class WebViewModel: ObservableObject {
             if pendingExtensionRuntimeRefresh == .deferred { return false }
             // A slow background extension can finish starting after a gesture.
             // Replacing the document then would dismiss menus and lose edits.
-            if pendingExtensionRuntimeRefresh == .restoredAtLaunch, currentDocumentHasUserInteraction { return false }
+            // Redirects and location.replace can advance the session without
+            // adding history items. Replacing the view would lose its sessionStorage.
+            if pendingExtensionRuntimeRefresh == .restoredAtLaunch,
+               currentDocumentHasUserInteraction || committedWebDocuments > 1 { return false }
         }
         rebuildWebViewRuntime()
         return true
@@ -1015,7 +1081,8 @@ final class WebViewModel: ObservableObject {
             webView?.isUserInteractionEnabled = false
             initialPresentation = .waiting
         }
-        pageEdgePalette = nil
+        tabPage.beginNavigation()
+        if !restoringPageEdges { pageEdgePalette = nil }
         if pinnedFooter != nil { pinnedFooter = nil }
         if pageFitsViewport { pageFitsViewport = false }
         resetPageStart()
@@ -1071,6 +1138,10 @@ final class WebViewModel: ObservableObject {
     }
 
     func markPageContentVisible() {
+        if webView?.url == currentURL, errorMessage == nil {
+            restoringPageEdges = false
+            tabPage.livePageReady()
+        }
         if let webView { historyTransition.restorePositionIfNeeded(in: webView) }
         finishHistoryPreview()
         if showSnapshotWhileRestoring { showSnapshotWhileRestoring = false }
@@ -1079,6 +1150,7 @@ final class WebViewModel: ObservableObject {
         if initialPresentation != .visible { initialPresentation = .visible }
         BrowserStartupTrace.mark("content_visible")
         hasVisibleContent = true
+        tabPage.schedule()
         // A visible page can keep loading ads/images indefinitely. Save its
         // first painted content without waiting for WebKit's load event.
         scheduleSnapshotCapture()
@@ -1131,6 +1203,7 @@ final class WebViewModel: ObservableObject {
 
     func pageDidFinishLoading(allowAutomaticTranslation: Bool = false) {
         pageRevision += 1
+        tabPage.schedule()
         shouldCheckTranslationRules = allowAutomaticTranslation && restoringGoogleOriginal != currentURL
         restoringGoogleOriginal = nil
     }
@@ -1396,7 +1469,7 @@ final class WebViewModel: ObservableObject {
         }
     }
 
-    func setError(_ message: String, failingURL: URL? = nil) {
+    func setError(_ message: String, failingURL: URL? = nil, allowsOfflineCopy: Bool = false) {
         finishHistoryPreview()
         failedNavigationURL = failingURL ?? requestedNavigationURL ?? currentURL
         if let failedNavigationURL {
@@ -1406,7 +1479,9 @@ final class WebViewModel: ObservableObject {
         errorMessage = message
         isLoading = false
         showSnapshotWhileRestoring = false
-        takeSnapshot()
+        if allowsOfflineCopy, let url = failedNavigationURL { tabPage.restore(url) }
+        else { tabPage.finishReading() }
+        if !tabPage.restoring { takeSnapshot() }
     }
 
     // MARK: - Snapshot
@@ -1427,56 +1502,88 @@ final class WebViewModel: ObservableObject {
         guard tabSwitchID == id else { return }
         defer { if tabSwitchID == id { finishTabSwitch() } }
         guard let web = webView, let url = currentURL else { return }
-        let deadline = CACurrentMediaTime() + 0.8
-        // Probe only the incoming tab at thumbnail resolution. WebKit can
-        // deliver a blank image while it reattaches its remote surface.
-        for delay in [48, 82, 130, 180, 220] {
-            let remaining = Int((deadline - CACurrentMediaTime()) * 1000)
-            guard remaining > 0 else { return }
-            do { try await Task.sleep(for: .milliseconds(min(remaining, delay))) } catch { return }
-            guard tabSwitchID == id, web === webView, web.url == url, currentURL == url,
-                  hasVisibleContent, errorMessage == nil, CACurrentMediaTime() < deadline else { return }
+        var lastAttempt = CACurrentMediaTime()
+        let deadline = lastAttempt + 0.8
+        BrowserStartupTrace.mark("tab_paint_start")
+        // A mounted WebView can already have a committed frame. Probe
+        // immediately, keeping the cover while its surface is still blank.
+        var firstProbe = true
+        // A slow WebKit reply already consumes part or all of the retry
+        // interval. Measure from the request and never overlap two probes.
+        for interval in [0.0, 0.016, 0.048, 0.096, 0.150, 0.200, 0.240] {
+            let delay = min(deadline, lastAttempt + interval) - CACurrentMediaTime()
+            if delay > 0 {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            }
+            lastAttempt = CACurrentMediaTime()
+            guard !Task.isCancelled, tabSwitchID == id, web === webView, web.url == url, currentURL == url,
+                  hasVisibleContent, errorMessage == nil, lastAttempt < deadline else { return }
             guard web.window != nil, web.bounds.width > 1, web.bounds.height > 1 else { continue }
             let configuration = WKSnapshotConfiguration()
-            configuration.rect = Self.overviewContentRect(in: web)
+            var rect = Self.overviewContentRect(in: web)
+            // Probe a shallow strip first to avoid capturing the whole
+            // surface. Always retry with the full viewport for empty headers.
+            if firstProbe { rect.size.height = min(rect.height, 128) }
+            configuration.rect = rect
             configuration.snapshotWidth = 40
             configuration.afterScreenUpdates = true
-            let timeout = min(0.14, deadline - CACurrentMediaTime())
-            guard timeout > 0 else { return }
+            // Give the reattaching surface a little more time to answer
+            // before discarding its frame. Keep the same overall deadline.
+            let timeout = min(firstProbe ? 0.22 : 0.14, deadline - lastAttempt)
+            firstProbe = false
             let painted: Bool = await withCheckedContinuation { continuation in
                 let reply = WebKitReply<UIImage>(timeout: .seconds(timeout)) { image in
                     continuation.resume(returning: image.map(WebPageCaptureService.containsTabContent) == true)
                 }
                 web.takeSnapshot(with: configuration) { image, _ in reply.finish(image) }
             }
+            BrowserStartupTrace.mark("tab_frame", detail: "painted=\(painted)")
             if painted || Task.isCancelled || tabSwitchID != id { return }
         }
     }
 
     func configureSnapshotPersistence(id: UUID, isPrivate: Bool = UserDefaults.standard.bool(forKey: "is_incognito")) {
+        tabPage.bind(to: self, id: id, isPrivate: isPrivate)
+        Self.snapshotOwners.add(self)
         snapshotPersistenceID = id.uuidString
         isPrivateBrowserTab = isPrivate
         mediaSession.recordsWebVideoHistory = !isPrivate
     }
 
-    /// Decode only the visible cards. Private tabs use compressed memory data;
-    /// normal tabs keep durable previews independently of WebKit and its cache.
-    func loadSnapshotIfNeeded(forRestoration: Bool = false, maximumPixelSize: Int = 2048) async {
-        guard !Task.isCancelled, snapshot == nil, !isLoadingSnapshot, let id = snapshotPersistenceID else { return }
+    /// Normal tabs use disk and private tabs use compressed memory. Keep the
+    /// smaller preview in place when the focused card requests more detail.
+    func loadSnapshotIfNeeded(forRestoration: Bool = false, maximumPixelSize: Int = TabSnapshotQuality.fullSize) async {
+        if forRestoration, !tabPage.restoring && (!isLoading || hasVisibleContent || errorMessage != nil) { return }
+        guard !Task.isCancelled, let id = snapshotPersistenceID,
+              snapshot == nil || (snapshotDecodeLimit ?? Int.max) < maximumPixelSize else { return }
+        let previous = snapshot
+        // A restoration may join a pending carousel read. Let that read
+        // supply the cover even when the originating card has disappeared.
+        if forRestoration { restoringSnapshotURL = currentURL }
+        if isLoadingSnapshot {
+            requestedSnapshotSize = max(requestedSnapshotSize, maximumPixelSize)
+            return
+        }
+        requestedSnapshotSize = maximumPixelSize
         isLoadingSnapshot = true
         let request = TabSnapshotReadRequest()
         snapshotReadRequest = request
         defer {
-            if snapshotReadRequest === request { snapshotReadRequest = nil; isLoadingSnapshot = false }
+            if snapshotReadRequest === request {
+                snapshotReadRequest = nil
+                isLoadingSnapshot = false
+                restoringSnapshotURL = nil
+            }
         }
         let generation = snapshotGeneration
         let url = currentURL
         while true {
+            let maximumPixelSize = requestedSnapshotSize
             let revision = snapshotRevision
             let memoryData = memorySnapshotData
             let canReadDisk = allowsSnapshotPersistence
             let image: UIImage? = await withCheckedContinuation { continuation in
-                Self.snapshotWriteQueue.async {
+                Self.snapshotWriteQueue.async(qos: forRestoration ? .userInitiated : .utility) {
                     guard !request.isCancelled else { continuation.resume(returning: nil); return }
                     let image = memoryData.flatMap { Self.decodedSnapshot(data: $0, maximumPixelSize: maximumPixelSize) }
                         ?? (canReadDisk ? Self.loadSnapshot(id: id, maximumPixelSize: maximumPixelSize) : nil)
@@ -1488,22 +1595,46 @@ final class WebViewModel: ObservableObject {
             // durable write is queued before the revision changes; re-read
             // instead of publishing an earlier cache miss or stale preview.
             if snapshotRevision != revision { continue }
+            if requestedSnapshotSize > maximumPixelSize, let image,
+               max(image.size.width, image.size.height) >= CGFloat(maximumPixelSize) {
+                // A tap during a compact read upgrades that same request.
+                continue
+            }
             isLoadingSnapshot = false
             // A different preview can join this read while its initiating SwiftUI
             // task disappears during a layout switch. The generation owns eviction;
             // cancellation of one view must not discard the shared image read.
-            guard snapshot == nil, snapshotPersistenceID == id else { return }
+            guard snapshot === previous, snapshotPersistenceID == id, currentURL == url,
+                  let image else { return }
             snapshot = image
-            if forRestoration, currentURL == url, isLoading, !hasVisibleContent, mediaSession.isActive {
-                showSnapshotWhileRestoring = image != nil
+            snapshotDecodeLimit = requestedSnapshotSize
+            if let url, restoringSnapshotURL == url, isLoading, !hasVisibleContent, mediaSession.isActive,
+               offlinePage == nil {
+                showSnapshotWhileRestoring = true
             }
             return
         }
     }
 
+    // SwiftUI may mount a replacement card before removing the old one,
+    // e.g. during rotation or a change in layout direction. Only the final
+    // departing card can cancel their shared read or evict the preview.
+    func showOverviewCard(_ id: UUID) {
+        overviewCards.insert(id)
+    }
+
+    func hideOverviewCard(_ id: UUID, isActive: Bool) {
+        guard overviewCards.remove(id) != nil, overviewCards.isEmpty,
+              tabSwitchID == nil, !showSnapshotWhileRestoring else { return }
+        if isActive, webView?.window != nil { return }
+        if mediaSession.isActive, restoringSnapshotURL != nil || tabPage.restoring { return }
+        releaseSnapshotMemory()
+    }
+
     func releaseSnapshotMemory() {
         guard snapshot != nil || isLoadingSnapshot || isCapturingSnapshot else { return }
         snapshotReadRequest?.cancel(); snapshotReadRequest = nil
+        restoringSnapshotURL = nil
         snapshotGeneration = UUID()
         snapshotRevision &+= 1
         isLoadingSnapshot = false
@@ -1572,7 +1703,7 @@ final class WebViewModel: ObservableObject {
         return Self.overviewContentRect(in: webView)
     }
 
-    private static func overviewContentRect(in webView: WKWebView) -> CGRect {
+    static func overviewContentRect(in webView: WKWebView) -> CGRect {
         let coordinator = webView.navigationDelegate as? WebViewRepresentable.Coordinator
         return TabSnapshotQuality.contentRect(bounds: webView.bounds,
             topInset: coordinator?.snapshotTopInset ?? 0, offsetY: webView.scrollView.contentOffset.y,
@@ -1636,6 +1767,10 @@ final class WebViewModel: ObservableObject {
             snapshotWaitsForScreenUpdates = snapshotWaitsForScreenUpdates || afterScreenUpdates
             return
         }
+        if tabPage.restoring && (offlinePage != nil || errorMessage != nil) {
+            finishSnapshotCapture()
+            return
+        }
         if let errorMessage, !errorMessage.isEmpty, currentURL != nil {
             let size = webView.flatMap { $0.bounds.width > 1 && $0.bounds.height > 1 ? $0.bounds.size : nil }
                 ?? overviewSnapshotViewport ?? CGSize(width: 390, height: 700)
@@ -1670,6 +1805,7 @@ final class WebViewModel: ObservableObject {
         let config = WKSnapshotConfiguration()
         let generation = snapshotGeneration
         let documentGeneration = snapshotDocumentGeneration
+        let cacheRevision = snapshotCacheRevision
         let pageURL = currentURL
         let persistenceID = snapshotPersistenceID
         let viewport = webView.bounds.size
@@ -1682,7 +1818,7 @@ final class WebViewModel: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 guard let webView, self.webView === webView,
-                      self.snapshotDocumentGeneration == documentGeneration,
+                      self.snapshotDocumentGeneration == documentGeneration, self.snapshotCacheRevision == cacheRevision,
                       self.currentURL == pageURL, self.snapshotPersistenceID == persistenceID,
                       self.errorMessage == nil else {
                     self.finishSnapshotCapture(); return
@@ -1706,6 +1842,7 @@ final class WebViewModel: ObservableObject {
                                       error: String?, viewport: CGSize,
                                       scrollPosition: SnapshotScrollPosition? = nil, allowsViewFallback: Bool = true) {
         let document = snapshotDocumentGeneration
+        let cacheRevision = snapshotCacheRevision
         let url = currentURL
         let id = snapshotPersistenceID
         let canPersist = allowsSnapshotPersistence && (webView?.configuration.websiteDataStore.isPersistent ?? true)
@@ -1718,7 +1855,8 @@ final class WebViewModel: ObservableObject {
             }
             guard let self else { return }
             guard self.webView === webView, self.snapshotDocumentGeneration == document,
-                  self.currentURL == url, self.snapshotPersistenceID == id, self.errorMessage == error else {
+                  self.snapshotCacheRevision == cacheRevision, self.currentURL == url,
+                  self.snapshotPersistenceID == id, self.errorMessage == error else {
                 self.finishSnapshotCapture(); return
             }
             if let webView, !TabSnapshotQuality.matches(viewport, webView.bounds.size)
@@ -1768,8 +1906,10 @@ final class WebViewModel: ObservableObject {
     }
 
     func deletePersistedSnapshot() {
+        Self.snapshotOwners.remove(self)
         privateWebsiteDataStore = nil
         snapshotReadRequest?.cancel(); snapshotReadRequest = nil
+        restoringSnapshotURL = nil
         snapshotGeneration = UUID()
         memorySnapshotData = nil
         snapshot = nil
@@ -1786,30 +1926,31 @@ final class WebViewModel: ObservableObject {
     /// tab eligible to save a new preview after its next explicit capture.
     func clearSnapshotCache() {
         snapshotReadRequest?.cancel(); snapshotReadRequest = nil
+        restoringSnapshotURL = nil
         cancelScheduledSnapshot()
         snapshotGeneration = UUID()
-        snapshotDocumentGeneration = UUID()
+        // Clearing previews must not change the identity of the live page
+        // used by offline capture, PDF export and page screenshots.
+        snapshotCacheRevision &+= 1
         snapshotRevision &+= 1
         snapshotNeedsRefresh = false
         isLoadingSnapshot = false
         memorySnapshotData = nil
-        snapshot = nil
-        showSnapshotWhileRestoring = false
-        historyTransition.reset()
+        if snapshot != nil { snapshot = nil }
+        if showSnapshotWhileRestoring { showSnapshotWhileRestoring = false }
+        historyTransition.clearSnapshots()
         finishHistoryPreview()
     }
 
     static func deleteAllPersistedSnapshotsAndWait() async {
+        deleteAllPersistedSnapshots()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            snapshotWriteQueue.async {
-                try? FileManager.default.removeItem(at: snapshotDirectory)
-                try? FileManager.default.removeItem(at: legacySnapshotDirectory)
-                continuation.resume()
-            }
+            snapshotWriteQueue.async { continuation.resume() }
         }
     }
 
     static func deleteAllPersistedSnapshots() {
+        for model in snapshotOwners.allObjects { model.clearSnapshotCache() }
         snapshotWriteQueue.async {
             try? FileManager.default.removeItem(at: snapshotDirectory)
             try? FileManager.default.removeItem(at: legacySnapshotDirectory)
@@ -1852,7 +1993,7 @@ final class WebViewModel: ObservableObject {
                 UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
                 image.draw(in: CGRect(origin: .zero, size: size))
             }
-            guard let data = preview.jpegData(compressionQuality: isPad ? 0.9 : 0.82) else { return nil }
+            guard let data = preview.jpegData(compressionQuality: 0.92) else { return nil }
             return (preview, data)
         }
     }
@@ -1868,7 +2009,7 @@ final class WebViewModel: ObservableObject {
         // Decode on the snapshot queue, not on the render thread during a drag.
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(2048, max(128, maximumPixelSize))]
+            kCGImageSourceThumbnailMaxPixelSize: min(TabSnapshotQuality.fullSize, max(128, maximumPixelSize))]
         guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         let image = UIImage(cgImage: thumbnail)
         return WebPageCaptureService.containsPagePixels(image) ? image : nil
@@ -1919,6 +2060,7 @@ private final class TabSnapshotReadRequest: @unchecked Sendable {
 }
 
 enum TabSnapshotQuality {
+    static let fullSize = 2868
     static func contentRect(bounds: CGRect, topInset: CGFloat, offsetY: CGFloat, coveredTop: CGFloat = 0) -> CGRect {
         // A pinned header can still be pushed below browser controls even
         // after the leading scroll space is gone. Both start at the same edge.
@@ -1929,10 +2071,11 @@ enum TabSnapshotQuality {
     }
 
     static func captureWidth(viewport: CGSize, isPad: Bool) -> CGFloat {
-        isPad ? min(720, max(1, viewport.width)) : 430
+        min(isPad ? 720 : 956, max(1, viewport.width))
     }
     static func pixelSize(_ size: CGSize, isPad: Bool) -> CGSize {
-        let limit = isPad ? CGSize(width: 1440, height: 2048) : CGSize(width: 640, height: 1600)
+        let portrait = isPad ? CGSize(width: 1440, height: 2048) : CGSize(width: 1320, height: CGFloat(fullSize))
+        let limit = size.width > size.height ? CGSize(width: portrait.height, height: portrait.width) : portrait
         let ratio = min(1, limit.width / max(1, size.width), limit.height / max(1, size.height))
         return CGSize(width: floor(size.width * ratio), height: floor(size.height * ratio))
     }

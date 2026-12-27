@@ -85,7 +85,7 @@ enum CustomizationHTMLFetchService {
         for term in privateData.recentSearches where term.count >= 2 {
             if text.contains(term.lowercased()) { return true }
         }
-        for fav in privateData.bookmarks {
+        for fav in privateData.bookmarks + privateData.quickLinks {
             if let favHost = URL(string: fav.url)?.host?.lowercased(), favHost.count >= 4, text.contains(favHost) {
                 return true
             }

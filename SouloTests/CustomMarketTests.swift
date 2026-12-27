@@ -456,6 +456,35 @@ final class CustomMarketInstallerTests: XCTestCase {
         XCTAssertEqual(library.savedCopies.map(\.name), ["My home"])
     }
 
+    func testHomeUpdateCarriesTemplateLinksOnlyWithinTheActiveWork() throws {
+        let scope = SearchGroupScope.region(.international)
+        func install(_ version: Int, id: String = workID) throws -> CustomizationHTML {
+            let source = CustomizationExamples.source(for: .home) + "<!-- \(version) -->"
+            let package = MarketPackage(module: .home, minSouloVersion: "1.2.23", html: source)
+            let detail = MarketWorkDetail(id: id, module: .home, name: "Soulo", summary: "", authorName: "QA",
+                version: version, minSouloVersion: "1.2.23", host: "",
+                packageSha256: try package.canonicalSHA256(), package: package)
+            try installer.install(detail, into: scope)
+            return try XCTUnwrap(library.layouts[.home]?.html)
+        }
+        let original = try install(4)
+        let state = #"{"custom":[{"id":"1","title":"Saved","url":"https://example.org/"}],"order":["1"]}"#
+        try library.saveTemplateState(state, for: original, module: .home)
+        let updated = try install(5)
+        XCTAssertEqual(library.templateState(for: updated, module: .home), state)
+        XCTAssertEqual(library.templateState(for: original, module: .home), state)
+        let other = try install(6, id: UUID().uuidString.lowercased())
+        XCTAssertNil(library.templateState(for: other, module: .home))
+        try library.saveTemplateState("{}", for: other, module: .home)
+        let switched = try install(7)
+        XCTAssertNil(library.templateState(for: switched, module: .home))
+        try library.saveTemplateState("{}", for: switched, module: .home)
+        let target = try CustomizationHTML.parse(CustomizationExamples.source(for: .home) + "<!-- 8 -->")
+        try library.saveTemplateState(state, for: target, module: .home)
+        let restored = try install(8)
+        XCTAssertEqual(library.templateState(for: restored, module: .home), state)
+    }
+
     func testHomeUpdateKeepsDraftAndRevocationKeepsLaterLocalPage() async throws {
         func work(_ version: Int) throws -> MarketWorkDetail {
             let package = MarketPackage(module: .home, minSouloVersion: "1.2.23",

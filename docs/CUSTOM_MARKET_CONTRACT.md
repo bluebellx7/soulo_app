@@ -66,6 +66,8 @@
 - **网络权限**：自定义首页与新标签页**禁止一切后台网络请求**（`fetch`、`XMLHttpRequest`、`WebSocket`、远程图片/字体/样式/脚本均被 CSP 阻断）。仅允许用户主动点击/回车后通过 `Soulo.open(url)` 或 `Soulo.search(query)` 跳转至浏览器正常页面。
 - **允许的 JS 接口（`window.Soulo`，只读冻结）**：
   - `Soulo.getContext()`：读取接口版本、当前页面类型（`home` / `newTab`）、允许的原生动作、图标与内置图片名列表。
+  - `quickLinks` 按首页手动排序提供最多 10 个已固定的网页，字段包括 `title`、`url` 和可选的 `favicon`。`wrapQuickLinks` 表示首页是否使用多行排列。模板在 `soulo:contextchange` 后重新读取上下文。无痕模式和预览不提供个人链接，读取快速链接沿用收藏的数据保护规则。
+  - `Soulo.perform("quickLinks")` 打开快速链接管理页，`translationPreferences` 打开翻译偏好，`backups` 打开同步与备份，`backupList` 打开备份列表。调用前可通过 `Soulo.getContext().actions` 检查支持情况。模板只能请求打开原生页面，实际修改由用户在页面内完成。参见[兼容旧版本的模板示例](../examples/README.md#快速链接与设置)。
   - `Soulo.search(query)`：需可信用户手势（`event.isTrusted`，800 ms 内），触发 Soulo 搜索或打开网址。
   - `Soulo.searchOnPlatform(query, id)` 沿用搜索控件的当前可见平台列表，接受平台 UUID 或内置平台短名。空关键词弹出指定平台输入框。
   - `Soulo.perform("playLast")` 与 `Soulo.perform("playbackHistory")` 仅触发原生界面，需可信用户手势。不会向模板返回用户播放记录。

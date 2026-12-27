@@ -39,6 +39,8 @@ import WidgetKit
             .frame(width: 360, height: 360)
         let renderer = ImageRenderer(content: artwork)
         renderer.scale = 1
+        // WallpaperBackground always fills the canvas, including behind photos.
+        renderer.isOpaque = true
         guard let data = renderer.uiImage?.jpegData(compressionQuality: 0.8), data.count <= SouloWidgetWallpaper.maximumBytes else { return }
         if data != SouloWidgetWallpaper.load() {
             do { try data.write(to: url, options: .atomic) } catch { return }

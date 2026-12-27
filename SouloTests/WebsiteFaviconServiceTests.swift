@@ -121,6 +121,30 @@ final class WebsiteFaviconServiceTests: XCTestCase {
         XCTAssertEqual(requests, 1)
     }
 
+    func testBlockImagesSkipsNetworkWithoutPoisoningTheIconCache() async {
+        let key = BrowserImagePolicy.preferenceKey
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+        var requests = 0
+        let data = png!
+        FaviconTestProtocol.handler = { request in
+            Task { @MainActor in requests += 1; request.respond(data: data) }
+        }
+        let service = WebsiteFaviconService(session: session, cache: cache)
+        defaults.set(true, forKey: key)
+        let skipped = await service.image(for: "http://localhost/one")
+        XCTAssertNil(skipped)
+        XCTAssertEqual(requests, 0)
+        defaults.set(false, forKey: key)
+        let fetched = await service.image(for: "http://localhost/two")
+        XCTAssertNotNil(fetched)
+        defaults.set(true, forKey: key)
+        let cached = await WebsiteFaviconService(session: session, cache: cache).image(for: "http://localhost/three")
+        XCTAssertNotNil(cached)
+        XCTAssertEqual(requests, 1)
+    }
+
     func testStoredResponseIsReusedByNewServiceAndExpiresAfterSevenDays() async throws {
         var requests = 0
         var date = Date()
@@ -235,6 +259,18 @@ final class WebsiteFaviconServiceTests: XCTestCase {
         XCTAssertEqual(urls.count, 6)
     }
 
+    func testClearingDiskResponsesDoesNotBlockTheMainThread() async {
+        final class ObservedCache: URLCache, @unchecked Sendable {
+            override func removeAllCachedResponses() {
+                XCTAssertFalse(Thread.isMainThread)
+                super.removeAllCachedResponses()
+            }
+        }
+        let storage = ObservedCache(memoryCapacity: 1024, diskCapacity: 0)
+        let service = WebsiteFaviconService(session: session, cache: storage)
+        await service.clear()
+    }
+
     func testClearRemovesDecodedAndStoredImagesAndFailures() async {
         var requests = 0
         let data = png!
@@ -247,7 +283,7 @@ final class WebsiteFaviconServiceTests: XCTestCase {
         let service = WebsiteFaviconService(session: session, cache: cache)
         _ = await service.image(for: "http://localhost/one")
         _ = await service.image(for: "http://127.0.0.1/one")
-        service.clear()
+        await service.clear()
         XCTAssertNil(cache.cachedResponse(for: URLRequest(url: URL(string: "http://localhost/favicon.ico")!)))
         _ = await service.image(for: "http://localhost/two")
         _ = await service.image(for: "http://127.0.0.1/two")
@@ -260,7 +296,7 @@ final class WebsiteFaviconServiceTests: XCTestCase {
         let service = WebsiteFaviconService(session: session, cache: cache)
         let pending = Task { await service.image(for: "http://localhost/one") }
         await fulfillment(of: [started], timeout: 3)
-        service.clear()
+        await service.clear()
         let cancelled = await pending.value
         XCTAssertNil(cancelled)
         let data = png!

@@ -14,6 +14,7 @@ struct HomeDisplayDraft {
 struct HomeToolbarEditor: View {
     @Binding var draft: [HomeToolbarAction]
     @Binding var layout: HomeToolbarLayout
+    @State private var managingQuickLinks = false
     @Binding var sharedVisibility: [HomePageElement: Bool]
     @Binding var displayDraft: HomeDisplayDraft
     @EnvironmentObject private var tabManager: TabManager
@@ -23,6 +24,7 @@ struct HomeToolbarEditor: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var visibilityIconHeight: CGFloat = 17
     @ScaledMetric(relativeTo: .caption) private var visibilityLabelHeight: CGFloat = 31
+    @ScaledMetric(relativeTo: .caption2) private var badgeFontSize: CGFloat = 10
     @ObservedObject private var wallpaper = WallpaperManager.shared
     @AppStorage(HomeHeading.title.preferenceKey) private var storedTitle = HomeHeading.title.defaultText
     @AppStorage(HomeHeading.subtitle.preferenceKey) private var storedSubtitle = HomeHeading.subtitle.defaultText
@@ -86,7 +88,7 @@ struct HomeToolbarEditor: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let panelHeight = min(176, max(0, geometry.size.height - 60) * 0.4)
+            let panelHeight = min(176, max(0, geometry.size.height - 60) * 0.46)
             VStack(spacing: 8) {
                 preview
                     .frame(maxHeight: .infinity)
@@ -109,6 +111,9 @@ struct HomeToolbarEditor: View {
             if let slot = choiceSlot, draft.indices.contains(slot) {
                 actionPicker(for: slot)
             }
+        }
+        .sheet(isPresented: $managingQuickLinks) {
+            QuickLinksManager { sharedVisibility[.bookmarks] = true }
         }
         .sheet(item: $headingEditor) { field in
             headingEditorSheet(field)
@@ -399,6 +404,16 @@ struct HomeToolbarEditor: View {
                         .contentShape(border)
                 } else {
                     HomeToolbarButtonFace(action: action, appearance: appearance, tabCount: tabManager.tabCount)
+                        .overlay {
+                            if editable && section == .buttons {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(appearance.ink.opacity(0.42),
+                                                  style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 4]))
+                                    .padding(3)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                 }
             }
             .buttonStyle(HomeToolbarButtonStyle(appearance: appearance, showsBackground: layout.style == .tiles && action != .none))
@@ -587,7 +602,7 @@ struct HomeToolbarEditor: View {
     }
 
     private var visibilityControls: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 3) {
             visibilityGroup("home_toolbar_visibility_page", elements: [.tabs, .menu, .title, .subtitle],
                             hint: shows(.menu) ? nil : "home_toolbar_visibility_recovery")
             Divider().padding(.horizontal, 2)
@@ -595,7 +610,7 @@ struct HomeToolbarEditor: View {
                             hint: shows(.search) ? nil : "home_toolbar_visibility_search_hint", includesLiveActivity: true)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.vertical, 3)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
@@ -624,7 +639,7 @@ struct HomeToolbarEditor: View {
                                  includesLiveActivity: Bool = false) -> some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10),
                             count: dynamicTypeSize.isAccessibilitySize ? 2 : 4)
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 2) {
             Text(ToolText.text(heading))
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -632,13 +647,13 @@ struct HomeToolbarEditor: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(heading)
 
-            LazyVGrid(columns: columns, spacing: 6) {
+            LazyVGrid(columns: columns, spacing: dynamicTypeSize.isAccessibilitySize ? 18 : 6) {
                 ForEach(elements) { element in
                     visibilityTile(element)
                 }
                 if includesLiveActivity { liveActivityControl }
             }
-            .padding(.top, elements.contains(.title) ? 8 : 0)
+            .padding(.top, 4)
 
             if let hint {
                 Text(ToolText.text(hint))
@@ -648,6 +663,38 @@ struct HomeToolbarEditor: View {
                     .padding(.horizontal, 3)
             }
         }
+    }
+
+    private func visibilityBadge(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        let tint = colorScheme == .dark ? Color.themePrimary : Color(hex: "075AB5")
+        let arrow = Image(systemName: "chevron.forward")
+            .font(.system(size: badgeFontSize * 0.75, weight: .bold))
+            .accessibilityHidden(true)
+        return Button(action: action) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 2) {
+                    Image(systemName: symbol).imageScale(.small)
+                    Text(title)
+                    arrow
+                }.fixedSize()
+                HStack(spacing: 2) {
+                    Text(title)
+                    arrow
+                }.fixedSize()
+                Image(systemName: symbol)
+            }
+            .font(.system(size: badgeFontSize, weight: .semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+            .overlay { Capsule().strokeBorder(tint.opacity(0.65), lineWidth: 1) }
+            .frame(minWidth: 44, minHeight: 30, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 14)
+        .offset(x: direction == .rightToLeft ? 4 : -4, y: -15)
     }
 
     private func visibilityTile(_ element: HomePageElement) -> some View {
@@ -672,26 +719,20 @@ struct HomeToolbarEditor: View {
         .accessibilityIdentifier("home-toolbar.visibility." + element.rawValue)
         .overlay(alignment: .topLeading) {
             if let heading {
-                Button {
+                visibilityBadge(LText("edit"), symbol: "pencil") {
                     editingHeadingText = headingText(heading)
                     headingEditor = heading
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color.themePrimary)
-                        .frame(width: 22, height: 22)
-                        .background(Color.themeBackground, in: Circle())
-                        .overlay { Circle().strokeBorder(Color.themePrimary, lineWidth: 1.5) }
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .offset(x: -13, y: -13)
                 .accessibilityLabel(headingLabel(heading))
                 .accessibilityIdentifier("home-toolbar.heading.edit." + heading.rawValue)
+            } else if element == .bookmarks {
+                visibilityBadge(LText("extension_manage"), symbol: "square.grid.2x2") {
+                    managingQuickLinks = true
+                }
+                .accessibilityLabel(FeatureText.text("Manage Quick Links"))
+                .accessibilityIdentifier("home-toolbar.quick-links")
             }
         }
-        .zIndex(heading == nil ? 0 : 1)
     }
 
     private func visibilityTileLabel<Symbol: View>(_ label: String, shown: Bool,
@@ -787,7 +828,7 @@ private extension HomePageElement {
         case .title: "textformat.size.larger"
         case .subtitle: "text.alignleft"
         case .search: "magnifyingglass"
-        case .bookmarks: "bookmark"
+        case .bookmarks: HomeToolbarAction.bookmarks.symbol
         case .recentSearches: "clock.arrow.circlepath"
         }
     }

@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Adj meg egy nevet és egy érvényes HTTP- vagy HTTPS-URL-t. A keresési sablonokban használható a %@.";
 "batch_import_new_group" = "Importált csoport";
 "image_resources" = "Erőforrások";
+"toolbar_keep_awake" = "Ébren tartás";
 "screen_keep_awake" = "Tartsa bekapcsolva a képernyőt";
 "screen_keep_awake_desc" = "Akadályozza meg az automatikus zárolást, amikor az alkalmazás az előtérben van.";
 "delete_items_confirm" = "Törli a kiválasztott elemeket?";
@@ -461,6 +462,15 @@
 "video_settings" = "Videóbeállítások";
 "video_show_tools" = "Videóeszközök megjelenítése";
 "video_show_tools_desc" = "Eszközök megjelenítése a webvideókon a lejátszási sebességhez, a letöltésekhez és a teljes képernyőhöz.";
+"browser_pull_down" = "Oldal lehúzása";
+"browser_pull_refresh" = "Frissítés";
+"browser_pull_force_refresh" = "Kényszerített frissítés";
+"browser_pull_force_hint" = "Újra ellenőrzi az oldal erőforrásait. Ez tovább tarthat.";
+"browser_pull_hint" = "Az oldal tetején húzza lefelé, majd engedje el, amikor a kör megtelik.";
+"browser_image_free" = "Képek letiltása";
+"browser_image_free_desc" = "Adatforgalmat takarít meg a weboldalak automatikus képkéréseinek letiltásával. Töltse újra a megnyitott oldalakat.";
+"video_preload" = "Videók előtöltése";
+"video_preload_desc" = "Csak Wi-Fi vagy Ethernet használatával, privát böngészésen kívül. A teljes videó gyorsítótárba kerülhet. Teljes képernyőn a következő rész betölthető, ha 30 mp vagy a hátralévő rész már betöltődött. Az összméret korlátlan, sok adatot és ideiglenes tárhelyet használhat. Az oldal elhagyásakor leáll, alkalmazásváltáskor szünetel.";
 "video_default_player" = "Alapértelmezett játékos";
 "video_default_player_desc" = "Letöltésekben, fájlokban és webes forrásokban lévő videókhoz használatos. Lejátszás közben válthat lejátszót.";
 "video_hold_speed" = "Tartsa a sebességet";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Matt üveg";
 "wallpaper_blur_amount" = "Elmosás erőssége";
+"wallpaper_grain" = "Filmszemcsézettség";
 "wallpaper_grain_amount" = "Szemcsézettség erőssége";
 
-"home_quick_search_guide" = "Írj be egy kulcsszót a kezdőképernyőn, válassz platformot, majd koppints a billentyűzet Keresés gombjára.";
+"home_quick_search_guide" = "Írd be a keresést a kezdőlapon, majd koppints egy platformra. A javaslatokat felfelé legyintve elrejtheted, lefelé legyintve újra láthatod.";
 "auto_hide_platform_bar_hint" = "A sáv elrejtőzik azokon a webhelyeken, amelyek nem szerepelnek a(z) „Ne rejtse el itt” listán, és újra megjelenik a listán szereplőkön.";
 "platform_bar_never_hide_on" = "Ne rejtse el itt";
 "platform_bar_search_engines" = "Keresőmotorok";
@@ -696,3 +707,7 @@
 "playlist_notice" = "A hivatkozások lejárhatnak, korlátozottak lehetnek vagy hozzáférési kódokat tartalmazhatnak. Ne ossza meg őket nyilvánosan.";
 "playlist_resolve" = "Az epizódok oldalai egyenként töltődnek be a videóhivatkozások kereséséhez.";
 "playlist_skipped" = "%d elem kimaradt, mert nem volt önálló lejátszási hivatkozása.";
+"tab_page_cache" = "Lapok offline gyorsítótára";
+"tab_page_cache_desc" = "Üresjáratban a normál lapokat az eszközre menti offline olvasáshoz. A lap bezárásával vagy a funkció kikapcsolásával a másolatok törlődnek. A kézzel mentett oldalak megmaradnak.";
+"tab_page_offline" = "Offline másolat";
+"tab_page_recent" = "Utolsó látogatás";

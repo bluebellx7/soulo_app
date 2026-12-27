@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Anna nimi ja kelvollinen HTTP- tai HTTPS-osoite. Hakumalleissa voi käyttää merkintää %@.";
 "batch_import_new_group" = "Tuotu ryhmä";
 "image_resources" = "Resurssit";
+"toolbar_keep_awake" = "Näyttö päällä";
 "screen_keep_awake" = "Pidä näyttö päällä";
 "screen_keep_awake_desc" = "Estä automaattinen lukitus, kun sovellus on etualalla.";
 "delete_items_confirm" = "Poistetaanko valitut kohteet?";
@@ -461,6 +462,15 @@
 "video_settings" = "Videoasetukset";
 "video_show_tools" = "Näytä videotyökalut";
 "video_show_tools_desc" = "Näytä työkaluja verkkovideoissa toiston nopeuden, latauksen ja koko näytön nopeutta varten.";
+"browser_pull_down" = "Vedä sivua alas";
+"browser_pull_refresh" = "Päivitä";
+"browser_pull_force_refresh" = "Pakota päivitys";
+"browser_pull_force_hint" = "Tarkistaa sivun resurssit uudelleen. Tämä voi kestää kauemmin.";
+"browser_pull_hint" = "Vedä sivun yläreunasta alas ja vapauta, kun rengas täyttyy.";
+"browser_image_free" = "Estä kuvat";
+"browser_image_free_desc" = "Estä verkkosivujen automaattiset kuvapyynnöt ja säästä tiedonsiirtoa. Lataa avoimet sivut uudelleen.";
+"video_preload" = "Esilataa videoita";
+"video_preload_desc" = "Vain Wi-Fi- tai Ethernet-yhteydellä, ei yksityisessä selauksessa. Koko video voidaan tallentaa välimuistiin. Koko näytöllä seuraava jakso voidaan ladata, kun 30 s tai loppuosa on puskuroitu. Ei kokonaiskokorajaa. Voi kuluttaa paljon dataa ja tilapäistä tallennustilaa. Lataus päättyy sivulta poistuttaessa ja keskeytyy sovellusta vaihdettaessa.";
 "video_default_player" = "Oletussoitin";
 "video_default_player_desc" = "Käytetään videoiden lataamiseen, tiedostoihin ja verkkoresursseihin. Voit vaihtaa pelaajaa toiston aikana.";
 "video_hold_speed" = "Pidä nopeus";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Huurrelasi";
 "wallpaper_blur_amount" = "Sumennuksen voimakkuus";
+"wallpaper_grain" = "Filmirakeisuus";
 "wallpaper_grain_amount" = "Rakeisuuden voimakkuus";
 
-"home_quick_search_guide" = "Kirjoita aloitussivulla hakusana, valitse alusta ja napauta näppäimistön Hae-painiketta.";
+"home_quick_search_guide" = "Kirjoita hakusana aloitussivulla ja napauta palvelua. Piilota ehdotukset pyyhkäisemällä luetteloa ylös tai tuo ne takaisin pyyhkäisemällä alas.";
 "auto_hide_platform_bar_hint" = "Palkki piilotetaan sivustoilla, jotka eivät ole luettelossa ”Älä piilota sivustoilla”, ja se näkyy taas luettelon sivustoilla.";
 "platform_bar_never_hide_on" = "Älä piilota sivustoilla";
 "platform_bar_search_engines" = "Hakukoneet";
@@ -697,3 +708,7 @@
 "playlist_notice" = "Linkit voivat vanhentua, sisältää käyttörajoituksia tai käyttöoikeustunnuksia. Älä jaa niitä julkisesti.";
 "playlist_resolve" = "Jaksojen sivut ladataan yksi kerrallaan videolinkkien löytämiseksi.";
 "playlist_skipped" = "Ohitettiin %d kohdetta, joilla ei ole erillistä toistolinkkiä.";
+"tab_page_cache" = "Välilehtien offline-välimuisti";
+"tab_page_cache_desc" = "Tallentaa tavallisia välilehtiä laitteelle joutoaikana offline-lukua varten. Välilehden sulkeminen tai toiminnon poisto tyhjentää kopiot. Käsin tallennetut sivut säilyvät.";
+"tab_page_offline" = "Offline-kopio";
+"tab_page_recent" = "Viimeksi avattu";

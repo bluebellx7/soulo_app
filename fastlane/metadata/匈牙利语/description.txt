@@ -1,4 +1,6 @@
-A Soulo többplatformos keresést kínáló böngésző iPhone-ra és iPadre. Írja be egyszer a keresést, majd váltson keresők, közösségi oldalak, videók, vásárlás, tudás és AI-platformok között újragépelés nélkül.
+A Soulo böngésző iPhone-ra és iPadre készült. Írd be egyszer a keresést, majd válts a webhelyek között. Gyorskereséskor koppints a billentyűzet feletti platformra a találatokhoz.
+
+A képek letiltásával mobiladatot takaríthatsz meg.
 
 Weboldal kép a képben
 Élő adáshoz válassza a teljes videót. Jelöljön ki egy területet a feliratok vagy az állás megjelenítéséhez is. Húzással jelöljön ki, a sarkokkal méretezzen. Az oldal a háttérben leállhat.

@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Sambungan Soulo";
 
+"Manage Quick Links" = "Urus Pautan Pantas";
+"Bookmarked" = "Disimpan";
+"Wrap links on Home" = "Pautan berbilang baris di laman utama";
+"Added to Home" = "Ditambahkan ke Laman Utama";
+"Add to Home" = "Tambah ke Halaman Utama";
+"Bookmark Only" = "Simpan Penanda Buku Sahaja";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Seret untuk menyusun semula. Sentuh dan tahan untuk mengalih keluar pautan. Penanda buku dikekalkan.";
 "Add to Quick Links" = "Tambah ke pautan pantas";
 "Remove from Quick Links" = "Alih keluar daripada pautan pantas";
 "Mark bookmarks with a heart to show them here." = "Tekan lama penanda buku dan tandakan dengan hati untuk memaparkannya di sini.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Ganti semua platform?";
 "A settings backup is saved before replacement." = "Sandaran tetapan disimpan sebelum penggantian.";
 
-"Take over web players" = "Ambil alih pemain web";
-"Only takes over website fullscreen. Extension players stay independent." = "Hanya mengambil alih skrin penuh laman. Pemain sambungan kekal bebas.";
+"Take over web players" = "Skrin penuh pemain web";
+"Only takes over website fullscreen. Extension players stay independent." = "Mengetik skrin penuh pada pemain web tidak membuka pemain sistem.";
 
 "App size is the installed program and resources, not the App Store download size." = "Saiz app merangkumi program dan sumber yang dipasang, bukan muat turun App Store.";
 "App data is the total of the categories below." = "Data app ialah jumlah kategori di bawah.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Saiz Bar Alat";
 "reset_app_scope_description" = "Penampilan, laman utama, pelayaran, privasi, bar alat dan ikon aplikasi.";
 "reset_platform_scope_description" = "Memulihkan platform lalai dan membuang platform serta kumpulan yang anda tambah.";
+"Retry Download" = "Cuba muat turun lagi";

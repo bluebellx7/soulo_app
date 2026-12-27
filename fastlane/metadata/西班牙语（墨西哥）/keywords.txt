@@ -1,1 +1,1 @@
-privacidad,pestañas,descargar video,bloqueador anuncios,scripts,extensiones,iCloud,torrent,MKV,GIF
+ahorro de datos,privacidad,pestañas,descargar video,bloqueador anuncios,scripts,extensiones,iCloud

@@ -50,6 +50,9 @@ enum WebResourceInspectionService {
     struct VideoFallbackInspection {
         let target: (resource: WebMediaResource, token: String)?
         let hasInlineVideo: Bool
+        var pendingFrame: String?
+        var canInspectFrame = false
+        var awaitingMetadata = false
     }
 
     @MainActor private final class CCTVLookup {
@@ -78,17 +81,88 @@ enum WebResourceInspectionService {
         return .direct
     }
 
-    /// Resolve the video whose own control was tapped. The media element can
-    /// expose a blob URL even though its player configuration or recent network
-    /// requests still contain the downloadable stream URL.
-    /// For explicit playback only. Do not treat page-bound streams as downloadable URLs.
     @MainActor
     static func playbackTarget(webView: WKWebView, frame: WKFrameInfo?, token: String) async -> WebMediaResource? {
-        let page = frame?.isMainFrame == false ? frame?.requestURL : webView.url
-        guard let page, YouTubePlayerSource.supportsPlayback(from: page) else {
-            return await currentVideoResource(webView: webView, frame: frame, token: token)
+        await videoActionTarget(webView: webView, frame: frame, token: token, download: false)
+    }
+
+    /// Explicit tools and long presses use the same element and frame. Never
+    /// search sibling frames for an unrelated video when the player is loading.
+    @MainActor
+    static func videoActionTarget(webView: WKWebView, frame: WKFrameInfo?, token: String, download: Bool) async -> WebMediaResource? {
+        guard !token.isEmpty else { return nil }
+        let document = webView.url
+        let page = frame?.isMainFrame == false ? frame?.requestURL : document
+        if !download, let page, YouTubePlayerSource.supportsPlayback(from: page) {
+            return await inspectVideoTarget(webView: webView, frame: frame, token: token, playback: true).target?.resource
         }
-        return await inspectVideoTarget(webView: webView, frame: frame, token: token, playback: true).target?.resource
+        var pendingFrame: String?
+        // The element can arrive before the first playlist or its HLS controller.
+        // The common case needs only the original element lookup, with no delay.
+        let delays = [0, 100, 220, 380]
+        // An early download tap has no subsequent native playback event to
+        // trigger another lookup. Allow a short grace period while loading.
+        let attempts = download ? delays + [450, 650] : delays
+        for (index, delay) in attempts.enumerated() {
+            if delay > 0 {
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return nil }
+            }
+            guard !Task.isCancelled, webView.url == document else { return nil }
+            let inspection = await inspectVideoTarget(webView: webView, frame: frame, token: token,
+                                                      interactive: true, expectedFrame: pendingFrame)
+            guard !Task.isCancelled, webView.url == document else { return nil }
+            if let resource = inspection.target?.resource { return resource }
+            guard let frameURL = inspection.pendingFrame else { return nil }
+            pendingFrame = frameURL
+            if inspection.canInspectFrame, index == 0 || index >= delays.count - 1,
+               let resource = await inspectedVideo(webView: webView, frame: frame, token: token,
+                                                    frameURL: frameURL, download: download) { return resource }
+            if index >= delays.count - 1, !inspection.awaitingMetadata { break }
+        }
+        return nil
+    }
+
+    @MainActor
+    private static func inspectedVideo(webView: WKWebView, frame: WKFrameInfo?, token: String,
+                                       frameURL: String, download: Bool) async -> WebMediaResource? {
+        let document = webView.url
+        guard let values = try? await webView.callAsyncJavaScript(videoInspectionScript,
+            arguments: ["token": token, "frameURL": frameURL], in: frame, contentWorld: .page
+        ) as? [String: Any], !Task.isCancelled, webView.url == document else { return nil }
+        let snapshot = WebResourceSnapshot(dictionary: values)
+        let manifests = values["hlsManifests"] as? [String: String] ?? [:]
+        var candidates = snapshot.configuredVideos.isEmpty ? snapshot.videos : snapshot.configuredVideos
+        // The frame can retain several episodes and advertising playlists. Only
+        // match a complete VOD timeline, never a live window or the last request.
+        if snapshot.configuredVideos.isEmpty, let duration = values["duration"] as? Double,
+           duration.isFinite, duration > 0 {
+            let matches = candidates.filter { video in
+                guard video.delivery == .hls, let text = manifests[video.url.absoluteString],
+                      text.utf8.count <= WebMediaManifestCache.maximumBytes, text.contains("#EXT-X-ENDLIST"),
+                      let seconds = HLSDownloadTimeline.duration(of: text) else { return false }
+                return abs(seconds - duration) <= 1
+            }
+            if matches.count > 1, let hits = values["playingSegments"] as? [String] {
+                let active = matches.filter { hits.contains($0.url.absoluteString) }
+                if active.count == 1 { candidates = active }
+                else if active.count > 1, let next = values["bufferedSegments"] as? [String] {
+                    candidates = active.filter { next.contains($0.url.absoluteString) }
+                } else { return nil }
+            } else if candidates.count > 1 || values["multiplePlayers"] as? Bool == true { candidates = matches }
+            else if let video = candidates.first, let text = manifests[video.url.absoluteString],
+                    text.contains("#EXT-X-ENDLIST"), matches.isEmpty { return nil }
+        }
+        guard candidates.count == 1, let video = candidates.first, video.delivery != .dash,
+              download || video.delivery == .direct || video.delivery == .hls else { return nil }
+        let page = snapshot.pageURL.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil } ?? document
+        WebMediaManifestCache.remember(manifests, webView: webView)
+        WebMediaManifestCache.rememberPolicy(values["referrerPolicy"] as? String, urls: [video.url],
+                                            webView: webView, sourcePageURL: page)
+        let title = await WebVideoTitle.resolve(in: webView, page: document)
+        guard !Task.isCancelled, webView.url == document else { return nil }
+        return WebMediaResource(kind: .video, url: video.url, title: title ?? webView.title ?? video.title,
+                                posterURL: video.posterURL, delivery: video.delivery, companionAudioURL: video.companionAudioURL,
+                                sourcePageURL: page, titleIsVerified: title != nil)
     }
 
     @MainActor
@@ -171,11 +245,17 @@ enum WebResourceInspectionService {
     }
 
     @MainActor
-    private static func inspectVideoTarget(webView: WKWebView, frame: WKFrameInfo?, token: String, playback: Bool = false) async -> VideoFallbackInspection {
+    private static func inspectVideoTarget(webView: WKWebView, frame: WKFrameInfo?, token: String, playback: Bool = false,
+                                           interactive: Bool = false, expectedFrame: String? = nil) async -> VideoFallbackInspection {
         let document = webView.url
         guard let result = try? await webView.callAsyncJavaScript(
-            currentVideoScript, arguments: ["token": token, "playback": playback], in: frame, contentWorld: .page
+            currentVideoScript, arguments: ["token": token, "playback": playback, "interactive": interactive,
+                                            "expectedFrame": expectedFrame ?? ""], in: frame, contentWorld: .page
         ) as? [String: String], webView.url == document else { return .init(target: nil, hasInlineVideo: false) }
+        if let pending = result["pendingFrame"] {
+            return .init(target: nil, hasInlineVideo: false, pendingFrame: pending,
+                         canInspectFrame: result["inspect"] == "true", awaitingMetadata: result["loading"] == "true")
+        }
         if let data = result["manifests"]?.data(using: .utf8), let values = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             WebMediaManifestCache.remember(values, webView: webView)
         }
@@ -218,6 +298,23 @@ enum WebResourceInspectionService {
         }
     """#
 
+    private static let mediaSignatureScript = #"""
+        // A blob may still point at the same movie after the site renews its
+        // credentials. Never substitute traffic for another path, rendition or episode.
+        const signatureKey = /^(?:auth_key|auth|token|sign|signature|time|timestamp|expires|deadline|exp|hdnts|hdnea|wssecret|wstime|x-amz-signature|x-amz-date|x-amz-expires)$/i;
+        const signedIdentity = url => {
+            const parsed = new URL(url);
+            const entries = Array.from(parsed.searchParams);
+            // Only treat the short t/e pair as credentials on a playlist
+            // when e is a Unix expiry. Other sites use e for episode numbers.
+            const timed = /\/(?:index|master|playlist)\.txt$/i.test(parsed.pathname)
+                && parsed.searchParams.get('t') && /^\d{10}$/.test(parsed.searchParams.get('e'));
+            const stable = entries.filter(([key]) => !signatureKey.test(key) && !(timed && (key === 't' || key === 'e')));
+            if (stable.length === entries.length) return null;
+            return JSON.stringify([parsed.origin, parsed.pathname, stable, parsed.hash]);
+        };
+    """#
+
     private static let currentVideoScript = #"""
     return (() => {
         \#(mediaDOMQuery)
@@ -228,6 +325,7 @@ enum WebResourceInspectionService {
                 return /^https?:$/.test(url.protocol) ? url.href : '';
             } catch (_) { return ''; }
         };
+        if (expectedFrame && expectedFrame !== location.href) return null;
         let resolvedToken = token;
         const result = (value, mime) => {
             const url = webURL(value);
@@ -237,7 +335,8 @@ enum WebResourceInspectionService {
             const nested = ['url','src','file'].map(key => {
                 try { return new URL(parsed.searchParams.get(key) || '', parsed).pathname; } catch (_) { return ''; }
             }).join(' ');
-            const delivery = /\.m3u8(?:$|\s)/i.test(parsed.pathname + ' ' + nested) || /(?:m3u8|hls|mpegurl)/i.test(format + ' ' + String(mime || ''))
+            const delivery = !!window.__souloObservedHLSManifests?.[url]
+                || /\.m3u8(?:$|\s)/i.test(parsed.pathname + ' ' + nested) || /(?:m3u8|hls|mpegurl)/i.test(format + ' ' + String(mime || ''))
                 ? 'hls' : /\.mpd$/i.test(parsed.pathname) || /(?:mpd|dash)/i.test(format + ' ' + String(mime || ''))
                 ? 'dash' : 'direct';
             return { url, delivery, token: resolvedToken, referrerPolicy: document.referrerPolicy || document.querySelector('meta[name=referrer]')?.content || '', manifests: JSON.stringify(window.__souloObservedHLSManifests || {}) };
@@ -273,12 +372,37 @@ enum WebResourceInspectionService {
             }
             return '';
         };
+        \#(mediaSignatureScript)
+        const renewed = (selected, controllerURL) => {
+            if (!selected) return null;
+            const identity = signedIdentity(selected.url);
+            if (!identity) return selected;
+            const matches = url => url && signedIdentity(url) === identity;
+            const active = webURL(controllerURL);
+            const observations = window.__souloObservedMediaResponses;
+            const responses = Array.isArray(observations) ? observations : [];
+            const start = responses.findIndex(item => item?.url === selected.url);
+            if (active !== selected.url && matches(active)) {
+                // A controller can change before its previous level is discarded.
+                // Conversely, a redirect can leave the controller on the old URL.
+                const index = responses.findIndex(item => item?.url === active);
+                if (index < 0) return {...selected, url:active};
+            }
+            // Only advance from a response seen for this exact URL. An older
+            // observation must never override a new URL supplied by the player.
+            if (start < 0) return selected;
+            for (let i = responses.length - 1; i > start; --i) {
+                const url = webURL(responses[i]?.url);
+                if (matches(url)) return {...selected, url};
+            }
+            return selected;
+        };
         const configuredVideo = () => {
             for (const config of [window.player_aaaa, window.player_bbbb,
                                   window.player_config, window.__PLAYER_CONFIG__, window.videoInfo]) {
                 if (!config || typeof config !== 'object') continue;
                 const url = mediaURL(config.url || config.playUrl || config.play_url || config.src, config.encrypt);
-                if (url) return result(url);
+                if (url) return renewed(result(url));
             }
             return null;
         };
@@ -335,10 +459,11 @@ enum WebResourceInspectionService {
         }
         const video = allVideos
             .find(element => element.getAttribute('data-soulo-media-id') === resolvedToken);
-        if (!video || !video.isConnected) return null;
+        if (!video || !video.isConnected || video.mediaKeys) return null;
+        if (interactive && (video.srcObject || /^data:/i.test(video.currentSrc || video.src))) return null;
         if (playback) {
             const page = new URL(location.href);
-            if (video.mediaKeys || video.closest('.ad-showing,.ad-interrupting')) return null;
+            if (video.closest('.ad-showing,.ad-interrupting')) return null;
             if (page.pathname === '/results' || page.pathname === '/') {
                 // A mobile preview can be inside the result, or in a single player
                 // layered over the current card. Never use a cached response from
@@ -419,7 +544,7 @@ enum WebResourceInspectionService {
         try {
             const descriptor = window.__souloNativeMediaSource?.(video);
             const selected = descriptor && result(descriptor.url, descriptor.mime);
-            if (selected) {
+            if (selected && (!currentURL || currentURL === selected.url)) {
                 const referrer = webURL(descriptor.referrer);
                 return referrer ? {...selected, referrer} : selected;
             }
@@ -437,16 +562,27 @@ enum WebResourceInspectionService {
         if (hls) {
             const level = hls.levels?.[hls.currentLevel];
             const selected = result(level?.details?.url || hls.url, 'application/vnd.apple.mpegurl');
-            if (selected) return selected;
+            if (selected) return allVideos.length === 1 ? renewed(selected, hls.url) : selected;
         }
         for (const source of video.querySelectorAll('source[src]')) {
             if (!source.getAttribute('src')?.trim()) continue;
             const selected = result(source.src, source.type);
-            if (selected) return selected;
+            if (selected) return allVideos.length === 1 ? renewed(selected) : selected;
         }
+        // Lazy players can expose the selected source on the element before
+        // assigning src. An adjacent card's attributes are never a match.
+        for (const name of ['data-play-url', 'data-src', 'data-url']) {
+            const selected = result(mediaURL(video.getAttribute(name)));
+            if (selected) return renewed(selected);
+        }
+        if (allVideos.length === 1) {
+            const configured = configuredVideo();
+            if (configured) return configured;
+        }
+        if (interactive) return {pendingFrame:location.href,
+            loading:String(!video.error && video.readyState === 0 && video.networkState === HTMLMediaElement.NETWORK_LOADING),
+            inspect:String(allVideos.length === 1 || /^blob:/i.test(video.currentSrc || video.src))};
         if (allVideos.length > 1) return null;
-        const configured = configuredVideo();
-        if (configured) return configured;
         const responses = Array.from(window.__souloObservedMediaResponses || []).reverse();
         for (const response of responses) {
             const mime = String(response?.mime || '').toLowerCase();
@@ -516,9 +652,7 @@ enum WebResourceInspectionService {
         return snapshot
     }
 
-    static let extractionScript = #"""
-    (function() {
-        \#(mediaDOMQuery)
+    private static let resourceHelpers = #"""
         function absoluteWebURL(value) {
             if (!value) return '';
             try {
@@ -582,40 +716,9 @@ enum WebResourceInspectionService {
                 return '';
             }
         }
+    """#
 
-        var imageMap = new Map();
-        function addImage(value, width, height, title) {
-            var url = absoluteWebURL(value);
-            if (!url || imageMap.has(url) || imageMap.size >= 400) return;
-            imageMap.set(url, {
-                url: url,
-                width: Math.max(0, Math.round(Number(width) || 0)),
-                height: Math.max(0, Math.round(Number(height) || 0)),
-                title: cleanText(title || filenameForURL(url)).slice(0, 240)
-            });
-        }
-
-        Array.from(document.images || []).forEach(function(image) {
-            if (!image.complete || image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
-            addImage(
-                image.currentSrc || image.src,
-                image.naturalWidth,
-                image.naturalHeight,
-                titleFor(image, '')
-            );
-        });
-
-        Array.from(document.querySelectorAll('body *')).slice(0, 1800).forEach(function(element) {
-            try {
-                var background = getComputedStyle(element).backgroundImage || '';
-                var matches = background.matchAll(/url\(["']?([^"')]+)["']?\)/g);
-                for (var match of matches) {
-                    var rect = element.getBoundingClientRect();
-                    addImage(match[1], rect.width, rect.height, titleFor(element, ''));
-                }
-            } catch (_) {}
-        });
-
+    private static let collectMediaScript = #"""
         var videoMap = new Map();
         var configuredVideoURLs = new Set();
         var audioMap = new Map();
@@ -741,7 +844,7 @@ enum WebResourceInspectionService {
             return '';
         }
 
-        function collectRuntimeMedia() {
+        function collectRuntimeMedia(target) {
             var youtubeVideoID = currentYouTubeVideoID();
             try {
                 Array.from(performance.getEntriesByType('resource') || []).forEach(function(entry) {
@@ -768,14 +871,17 @@ enum WebResourceInspectionService {
                 });
             } catch (_) {}
 
-            Array.from(document.querySelectorAll('[data-src],[data-url],[data-play-url]')).slice(0, 1200)
-                .forEach(function(element) {
-                    ['data-src', 'data-url', 'data-play-url'].forEach(function(attribute) {
-                        var value = element.getAttribute(attribute);
-                        var kind = mediaKindForURL(value);
-                        if (kind) addMedia(kind, value, titleFor(element, ''), element.getAttribute('poster'));
-                    });
+            const attributeSelector = '[data-src],[data-url],[data-play-url]';
+            const elements = target ? [target.closest(attributeSelector)].filter(Boolean)
+                : Array.from(document.querySelectorAll(attributeSelector)).slice(0, 1200);
+            elements.forEach(function(element) {
+                ['data-src', 'data-url', 'data-play-url'].forEach(function(attribute) {
+                    var value = element.getAttribute(attribute);
+                    var kind = mediaKindForURL(value);
+                    if (kind) addMedia(kind, value, titleFor(element, ''), element.getAttribute('poster'));
                 });
+            });
+            if (target) return;
             Array.from(document.querySelectorAll('iframe[src]')).slice(0, 40)
                 .forEach(function(frame) {
                     var mediaURL = embeddedMediaURL(frame.getAttribute('src'), 0);
@@ -1168,12 +1274,155 @@ enum WebResourceInspectionService {
             });
         }
 
-        collectMedia('video');
-        collectMedia('audio');
-        collectRuntimeMedia();
-        collectKnownPlayerData();
-        collectYouTubePageFallback();
+        function collectPageMedia(target) {
+            collectMedia('video');
+            if (!target) collectMedia('audio');
+            collectRuntimeMedia(target);
+            collectKnownPlayerData();
+            collectYouTubePageFallback();
+        }
+    """#
 
+    private static let videoInspectionScript = #"""
+    return (() => {
+        \#(mediaDOMQuery)
+        const players = mediaElements('video');
+        const selected = players.filter(player => player.getAttribute('data-soulo-media-id') === token);
+        const video = selected[0];
+        if (location.href !== frameURL || selected.length !== 1 || !video.isConnected || video.mediaKeys
+            || video.srcObject || /^data:/i.test(video.currentSrc || video.src)) return null;
+        \#(resourceHelpers)
+        \#(collectMediaScript)
+        \#(mediaSignatureScript)
+        const duration = Number.isFinite(video.duration) ? video.duration : 0;
+        const manifests = window.__souloObservedHLSManifests || {};
+        const multiplePlayers = players.length > 1;
+        if (multiplePlayers) {
+            // A hidden preroll often stays in the DOM. In a shared frame use
+            // only a complete VOD matching this blob's timeline, never a page
+            // config or a source owned by another player.
+            if (!/^blob:/i.test(video.currentSrc || video.src) || duration <= 0) return null;
+            const otherURLs = new Set();
+            for (const other of players) {
+                if (other === video) continue;
+                if (/^blob:/i.test(other.currentSrc || other.src)
+                    && (!Number.isFinite(other.duration) || Math.abs(other.duration - duration) <= 1)) return null;
+                for (const value of [other.currentSrc, other.src, other.dataset.src, other.dataset.url, other.dataset.playUrl,
+                                     ...Array.from(other.querySelectorAll('source[src]'), source => source.src)])
+                    otherURLs.add(absoluteWebURL(value));
+            }
+            for (const url of Object.keys(manifests)) {
+                if (!otherURLs.has(url)) addMedia('video', url, '', '', 'hls');
+            }
+        } else {
+            collectPageMedia(video);
+        }
+        // Collapse successful renewals only for identical playlist bodies
+        // and the same stable URL. Request order alone cannot pick a movie.
+        const latest = new Map();
+        for (const item of window.__souloObservedMediaResponses || []) {
+            const url = absoluteWebURL(item?.url);
+            if (!url || !manifests[url] || !videoMap.has(url)) continue;
+            const identity = signedIdentity(url);
+            if (!identity) continue;
+            const old = latest.get(identity);
+            if (old && old !== url && manifests[old] === manifests[url] && !configuredVideoURLs.has(old))
+                videoMap.delete(old);
+            latest.set(identity, url);
+        }
+        // Adaptive MSE players can leave several equal-length VOD playlists
+        // behind. Match exact segment URLs at the playhead, not request order.
+        const playingSegments = [], bufferedSegments = [];
+        if (!multiplePlayers && !configuredVideoURLs.size && /^blob:/i.test(video.currentSrc || video.src)
+            && duration > 0 && Object.keys(manifests).length > 1 && Number.isFinite(video.currentTime)) {
+            const position = video.currentTime;
+            let bufferedEnd = position;
+            for (let i = 0; i < video.buffered.length; i++) {
+                if (video.buffered.start(i) <= position && video.buffered.end(i) > position)
+                    bufferedEnd = video.buffered.end(i);
+            }
+            const requested = new Set(window.__souloObservedResourceURLs || []);
+            for (const entry of performance.getEntriesByType('resource')) {
+                if (entry.responseStatus && (entry.responseStatus < 200 || entry.responseStatus >= 300))
+                    requested.delete(entry.name);
+                else requested.add(entry.name);
+            }
+            for (const url of videoMap.keys()) {
+                const text = manifests[url];
+                if (!text || !text.includes('#EXT-X-ENDLIST') || text.includes('#EXT-X-BYTERANGE')) continue;
+                let start = 0, seconds = 0, current = false;
+                for (const raw of text.split(/\r?\n/)) {
+                    const line = raw.trim();
+                    if (line.startsWith('#EXTINF:')) {
+                        seconds = Number(line.slice(8).split(',')[0]);
+                        continue;
+                    }
+                    if (!line || line.startsWith('#')) continue;
+                    if (!(seconds > 0 && Number.isFinite(seconds))) break;
+                    const end = start + seconds;
+                    seconds = 0;
+                    if (end <= position) { start = end; continue; }
+                    try {
+                        if (!requested.has(new URL(line, url).href)) break;
+                    } catch (_) { break; }
+                    if (current) { bufferedSegments.push(url); break; }
+                    playingSegments.push(url);
+                    if (end >= bufferedEnd) break;
+                    current = true;
+                    start = end;
+                }
+            }
+        }
+        return {
+            duration, multiplePlayers, playingSegments, bufferedSegments,
+            pageURL: location.href,
+            videos: Array.from(videoMap.values()),
+            configuredVideoURLs: Array.from(configuredVideoURLs),
+            hlsManifests: manifests,
+            referrerPolicy: document.referrerPolicy || document.querySelector('meta[name=referrer]')?.content || ''
+        };
+    })();
+    """#
+
+    static let extractionScript = #"""
+    (function() {
+        \#(mediaDOMQuery)
+        \#(resourceHelpers)
+        var imageMap = new Map();
+        function addImage(value, width, height, title) {
+            var url = absoluteWebURL(value);
+            if (!url || imageMap.has(url) || imageMap.size >= 400) return;
+            imageMap.set(url, {
+                url: url,
+                width: Math.max(0, Math.round(Number(width) || 0)),
+                height: Math.max(0, Math.round(Number(height) || 0)),
+                title: cleanText(title || filenameForURL(url)).slice(0, 240)
+            });
+        }
+
+        Array.from(document.images || []).forEach(function(image) {
+            if (!image.complete || image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
+            addImage(
+                image.currentSrc || image.src,
+                image.naturalWidth,
+                image.naturalHeight,
+                titleFor(image, '')
+            );
+        });
+
+        Array.from(document.querySelectorAll('body *')).slice(0, 1800).forEach(function(element) {
+            try {
+                var background = getComputedStyle(element).backgroundImage || '';
+                var matches = background.matchAll(/url\(["']?([^"')]+)["']?\)/g);
+                for (var match of matches) {
+                    var rect = element.getBoundingClientRect();
+                    addImage(match[1], rect.width, rect.height, titleFor(element, ''));
+                }
+            } catch (_) {}
+        });
+
+        \#(collectMediaScript)
+        collectPageMedia();
         var linkMap = new Map();
         var documentMap = new Map();
         var documentPattern = /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|tar|gz|csv|epub)(?:$|[?#])/i;
@@ -1283,9 +1532,20 @@ enum WebResourceMediaService {
         if usePlaybackCache, resource.delivery == .direct {
             let context = await VideoPlaybackRequestContext.load(url: resource.url,
                 pageURL: resource.sourcePageURL ?? webView?.url, webView: webView)
-            if let asset = await ProgressiveVideoPlaybackBridge.asset(for: resource, context: context) { return asset }
+            let opening = VideoPlaybackPreferences.preloadsVideo() ? WebVideoPreloader.shared.take(for: context, in: webView) : nil
+            if let asset = await ProgressiveVideoPlaybackBridge.asset(for: resource, context: context, opening: opening?.opening, files: opening?.files) { return asset }
         }
-        let options = await networkAssetOptions(for: resource, webView: webView)
+        var options = await networkAssetOptions(for: resource, webView: webView)
+        // Private tabs do not create a playback cache. Verify an image-like
+        // URL in memory before correcting the type given to AVFoundation.
+        if #available(iOS 17.0, *), !usePlaybackCache, resource.kind == .video,
+           resource.delivery == .direct, DirectMP4Probe.isImagePath(resource.url) {
+            let context = await VideoPlaybackRequestContext.load(url: resource.url,
+                pageURL: resource.sourcePageURL ?? webView?.url, webView: webView)
+            if await DirectMP4Probe.verify(context) {
+                options[AVURLAssetOverrideMIMETypeKey] = "video/mp4"
+            }
+        }
         return AVURLAsset(url: resource.url, options: options)
     }
 

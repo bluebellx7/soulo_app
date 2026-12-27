@@ -1,0 +1,1324 @@
+<!doctype html>
+<html lang="zh-Hans"><head><title>Soulo</title><meta charset="utf-8">
+  <meta name="soulo-layout" content="wallpaper-and-search-v2">
+  <meta name="soulo-wallpaper" content="current">
+  <meta name="soulo-zoom" content="disabled">
+  <style>
+    html {
+      --ink: #fff; --subtle-ink: rgba(255,255,255,0.82); --fav-ink: rgba(255,255,255,0.62);
+      --tint: rgba(255,255,255,0.22); --chip-bg: rgba(0,0,0,0.42); --chip-edge: rgba(255,255,255,0.14);
+      --fav-bg: rgba(255,255,255,0.09); --edge: rgba(255,255,255,0.17);
+      --sheet: rgba(24,26,34,0.94); --card: rgba(255,255,255,0.08); --accent: #6e8efb;
+      --label-shadow: 0 0 2px rgba(0,0,0,0.55);
+    }
+    @media (prefers-color-scheme: light) {
+      html {
+        --ink: #2e2a47; --subtle-ink: rgba(46,42,71,0.8); --fav-ink: rgba(46,42,71,0.7);
+        --tint: rgba(255,255,255,0.68); --chip-bg: rgba(255,255,255,0.66); --chip-edge: rgba(46,42,71,0.12);
+        --fav-bg: rgba(46,42,71,0.06); --edge: rgba(46,42,71,0.14);
+        --sheet: rgba(247,247,251,0.96); --card: rgba(46,42,71,0.05); --accent: #4f63e7;
+        --label-shadow: 0 0 2px rgba(255,255,255,0.55);
+      }
+    }
+    body { min-height: 100dvh; display: grid; grid-template-columns: minmax(0,1fr); place-items: center; text-align: center;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      color: var(--ink);
+      padding: calc(env(safe-area-inset-top) + 44px) clamp(16px, 5vw, 24px) calc(env(safe-area-inset-bottom) + 88px); }
+    body.no-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + 28px); }
+    .hidden { display: none !important; }
+    .start { width: min(100%, 420px); min-width: 0; }
+    h1 { font-size: clamp(30px, 8vw, 36px); line-height: 1.08; letter-spacing: -0.045em; margin: 0; font-weight: 700; }
+    p { margin: 6px 0 15px; line-height: 1.4; color: var(--subtle-ink); letter-spacing: 0.03em; font-size: 13px; }
+    #search { margin:0; text-align:start; }
+    @media (prefers-color-scheme:dark) {
+      #search { --field-ink:#fff; --field-bg:#ffffff24; --field-filter:brightness(0) invert(1); --field-edge:#ffffff3d; --field-ring:#fff }
+    }
+    input { flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; padding: 12px 6px;
+      color: var(--ink); background: none; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+    input::placeholder { color: var(--subtle-ink); }
+    button { color: var(--ink); font: inherit; }
+    .link-editor { -webkit-user-select:text; user-select:text }
+    svg { width: 21px; height: 21px; display: block; margin: auto; fill: none; stroke: currentColor;
+      stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .details { margin-top: 10px; display: grid; grid-template-columns: minmax(0,1fr); gap: 11px; text-align: left; }
+    .details > section { min-width: 0; }
+    .fav-scroll { display: flex; align-items: flex-start; gap: 10px; max-width: 100%; overflow-x: auto;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 2px 4px; }
+    .fav-scroll::-webkit-scrollbar { display: none; }
+    .fav-tile { flex: 0 0 auto; width: 44px; min-height: 44px; display: flex; flex-direction: column; align-items: center;
+      gap: 4px; text-decoration: none; color: inherit; cursor: pointer; }
+    .fav-tile:active { opacity: 0.72; }
+    .fav-icon-box { width: 28px; height: 28px; border-radius: 8px; background: var(--fav-bg);
+      display: grid; place-items: center; overflow: hidden; }
+    .fav-icon-box img.favicon { width: 22px; height: 22px; object-fit: contain; border-radius: 4px; }
+    .fav-icon-box img.fallback { width: 12px; height: 12px; object-fit: contain; opacity: 0.72; }
+    .fav-label { width: 100%; font-size: 10px; line-height: 1.2; color: var(--fav-ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+    .fav-empty { width: auto; flex-direction: row; align-items: center; gap: 6px; }
+    .fav-empty .fav-label { width: auto; font-size: 11px; }
+
+    .recent-block { padding: 0 4px; }
+    .recent-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .recent-title { font-size: 13px; font-weight: 500; color: var(--subtle-ink); text-shadow: var(--label-shadow); }
+    .recent-toggle { border: 0; background: none; padding: 2px 4px; font-size: 12px; font-weight: 500;
+      color: var(--subtle-ink); text-shadow: var(--label-shadow); cursor: pointer; }
+    .recent-flow { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px; }
+    .recent-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+      padding: 6px 12px; border-radius: 999px; background: var(--chip-bg);
+      border: 0.5px solid var(--chip-edge); color: var(--ink);
+      font-size: 12px; font-weight: 500; line-height: 1.25; cursor: pointer; }
+    .recent-chip:active { opacity: 0.78; }
+    .recent-chip img { width: 10px; height: 10px; flex: 0 0 auto; opacity: 0.85; }
+    .recent-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+    .recent-empty { font-size: 12px; color: var(--fav-ink); padding: 2px 0; }
+
+    html.soulo-hide-toolbar .details { visibility: hidden; }
+
+    nav { position: fixed; inset: auto 18px calc(env(safe-area-inset-bottom) + var(--soulo-dock-inset, 16px)); margin: 0 auto;
+      max-width: 400px; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px;
+      padding: 4px; z-index: 10; }
+    nav button { display: grid; gap: 3px; justify-items: center; align-content: center; min-height: 44px;
+      min-width: 0; padding: 3px; background: none; border: 0; border-radius: 14px;
+      font-size: 10px; line-height: 1.15; cursor: pointer; }
+    nav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tool-icon { width: 20px; height: 20px; object-fit: contain; filter: invert(1); }
+    @media (prefers-color-scheme: light) { .tool-icon { filter: none; } }
+    nav button:active, button:focus-visible { background: #ffffff24; outline: 1px solid #ffffff84; }
+
+    .cfg-backdrop { position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.48);
+      display: flex; align-items: center; justify-content: center;
+      padding: calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px); }
+    .cfg-sheet { width: 100%; max-width: 460px; max-height: 82dvh; display: flex; flex-direction: column;
+      background: var(--sheet); color: var(--ink); border-radius: 26px;
+      border: 1px solid var(--edge); text-align: left; overflow: hidden;
+      box-shadow: 0 22px 54px rgba(0,0,0,0.46);
+      backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
+    .cfg-head { display: flex; align-items: center; justify-content: space-between;
+      padding: 15px 18px 12px; border-bottom: 1px solid var(--edge); flex: 0 0 auto; }
+    .cfg-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+    .cfg-done { border: 0; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+      padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+    .cfg-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px 18px; display: grid; gap: 16px; }
+    .cfg-group { display: grid; gap: 8px; }
+    .cfg-group-head { display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; font-weight: 600; color: var(--subtle-ink); padding: 0 2px; }
+    .cfg-add { border: 1px solid var(--edge); background: var(--card); color: var(--ink);
+      font-size: 11px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+    .cfg-add:disabled { opacity: 0.4; }
+    .cfg-card { background: var(--card); border: 1px solid var(--edge); border-radius: 16px; overflow: hidden; }
+    .cfg-toggle-row { display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 14px; font-size: 14px; border-bottom: 1px solid var(--edge); cursor: pointer; }
+    .cfg-toggle-row:last-child { border-bottom: 0; }
+    .cfg-toggle-row input[type="checkbox"] { width: 42px; height: 24px; appearance: none; -webkit-appearance: none;
+      background: rgba(142,142,147,0.42); border-radius: 999px; position: relative; transition: background 0.18s; cursor: pointer; flex: 0 0 auto; }
+    .cfg-toggle-row input[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px;
+      width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
+    .cfg-toggle-row input[type="checkbox"]:checked { background: var(--accent); }
+    .cfg-toggle-row input[type="checkbox"]:checked::after { transform: translateX(18px); }
+
+    .cfg-slot-wrap { border-bottom: 1px solid var(--edge); }
+    .cfg-slot-wrap:last-child { border-bottom: 0; }
+    .cfg-slot-row { display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+    .cfg-slot-idx { font-size: 11px; color: var(--subtle-ink); width: 18px; text-align: center; flex: 0 0 auto; }
+    .cfg-slot-pick { flex: 1; min-width: 0; height: 36px; border-radius: 11px; border: 1px solid var(--edge);
+      background: var(--tint); color: var(--ink); font-size: 13px; font-weight: 500;
+      display: flex; align-items: center; gap: 8px; padding: 0 10px; cursor: pointer; }
+    .cfg-slot-pick.open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .cfg-slot-pick img { width: 16px; height: 16px; flex: 0 0 auto; }
+    .cfg-slot-pick .name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cfg-slot-pick .chev { font-size: 11px; color: var(--subtle-ink); }
+    .cfg-mini { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--edge);
+      background: var(--tint); color: var(--ink); font-size: 12px; display: grid; place-items: center; cursor: pointer; flex: 0 0 auto; }
+    .cfg-mini:disabled { opacity: 0.32; }
+    .cfg-mini.danger { color: #ff6b6b; }
+
+    .icon-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px;
+      padding: 4px 10px 12px; }
+    .icon-grid-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+      padding: 9px 4px; border-radius: 12px; border: 1px solid var(--edge);
+      background: var(--tint); color: var(--ink); font-size: 10.5px; line-height: 1.2; cursor: pointer; }
+    .icon-grid-item img { width: 19px; height: 19px; object-fit: contain; }
+    .icon-grid-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+    .icon-grid-item.selected { border-color: var(--accent); background: rgba(110,142,251,0.22); font-weight: 600; }
+    .icon-grid-item:active { transform: scale(0.95); }
+
+    .cfg-reset { width: 100%; padding: 11px; border-radius: 14px; border: 1px solid var(--edge);
+      background: transparent; color: var(--subtle-ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+  </style>
+<style id="soulo-search-style">
+/* Standalone copies are updated by scripts/sync_template_search.py. */
+form[data-soulo-search-controls] {
+  --field-ink: #242739;
+  --field-bg: rgb(255 255 255 / .83);
+  --field-filter: brightness(0);
+  --field-edge: rgb(26 26 43 / .11);
+  --field-ring: var(--accent, #597bcb);
+  color: var(--field-ink);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 50px;
+  min-height: 50px;
+  padding: 2px 4px;
+  border: 1px solid var(--field-edge);
+  border-radius: 999px;
+  background: var(--field-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+  box-shadow: 0 4px 16px #12152a0a;
+  transition: box-shadow .18s ease, border-color .18s ease;
+}
+form[data-soulo-search-controls].on-dark, [data-color="ink"] form[data-soulo-search-controls] {
+  --field-ink: #fff;
+  --field-bg: rgb(255 255 255 / .14);
+  --field-edge: rgb(255 255 255 / .24);
+  --field-filter: brightness(0) invert(1);
+  --field-ring: #fff;
+}
+form[data-soulo-search-controls]:focus-within {
+  border-color: color-mix(in srgb, var(--field-ring) 62%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--field-ring) 13%, transparent);
+}
+[data-soulo-search-controls] #query {
+  flex: 1; width: 0; min-width: 0; height: 44px; padding: 0 4px;
+  color: inherit; font: 400 16px/1.3 system-ui, sans-serif;
+  background: transparent; border: 0; outline: 0; appearance: none;
+}
+[data-soulo-search-controls] #query::placeholder { color: inherit; opacity: .73; }
+form[data-soulo-search-controls] > button:not([hidden]) {
+  display: grid; place-items: center; flex: none; position: relative;
+  width: 44px; height: 44px; padding: 0; margin: 0;
+  border: 0; border-radius: 50%; background: none; color: inherit; box-shadow: none;
+}
+form[data-soulo-search-controls] > button img {
+  width: 19px; height: 19px; object-fit: contain; filter: var(--field-filter); opacity: .8;
+}
+form[data-soulo-search-controls] > button:active { opacity: .6; }
+[data-soulo-search-controls] #voice::before {
+  content: ""; position: absolute; inset-inline-start: 0; height: 19px;
+  width: 1px; background: currentColor; opacity: .22;
+}
+form[data-soulo-search-controls]:has(#query:placeholder-shown) > button[type="submit"] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  form[data-soulo-search-controls] { transition: none; }
+}
+</style>
+</head><body>
+  <main class="start">
+    <h1 data-soulo-surface="title">Soulo</h1>
+    <p data-soulo-surface="subtitle">Search anytime, anywhere.</p>
+    <form id="search" role="search" data-soulo-search-controls data-soulo-surface="inline">
+      <button data-soulo-search-menu aria-label="搜索平台" type="button"><img src="soulo-asset://symbol/magnifyingglass" alt=""></button>
+      <input id="query" type="search" aria-label="搜索或输入网址" placeholder="搜索或输入网址" enterkeyhint="search" autocomplete="off" autocapitalize="off">
+      <button id="voice" type="button" aria-label="语音搜索"><img src="soulo-asset://symbol/mic" alt=""></button>
+      <button type="submit" aria-label="搜索"><img src="soulo-asset://symbol/arrow.right" alt=""></button>
+    </form>
+    <div id="details" class="details">
+      <section id="favorites-panel" aria-label="我的收藏">
+        <div id="bookmarks-list" class="fav-scroll"></div>
+      </section>
+      <section id="recent-panel" class="recent-block" aria-label="最近搜索">
+        <div class="recent-head">
+          <span class="recent-title">最近搜索</span>
+          <button id="recent-more" type="button" class="recent-toggle hidden"></button>
+        </div>
+        <div id="recent-list" class="recent-flow"></div>
+      </section>
+    </div>
+  </main>
+  <nav id="bottom-menu" aria-label="工具栏" data-soulo-surface="toolbar">
+    <button data-soulo-action="wallpaper" aria-label="壁纸"><img class="tool-icon" src="soulo-asset://symbol/photo" alt=""><span>壁纸</span></button>
+    <button data-soulo-action="downloads" aria-label="下载"><img class="tool-icon" src="soulo-asset://symbol/arrow.down.circle" alt=""><span>下载</span></button>
+    <button data-soulo-action="files" aria-label="文件"><img class="tool-icon" src="soulo-asset://symbol/folder" alt=""><span>文件</span></button>
+    <button data-soulo-action="tabs" aria-label="标签页"><img class="tool-icon" src="soulo-asset://symbol/square.on.square" alt=""><span>标签页</span></button>
+    <button data-soulo-action="settings" aria-label="设置"><img class="tool-icon" src="soulo-asset://symbol/gearshape" alt=""><span>设置</span></button>
+  </nav>
+  <div id="cfg-modal" class="cfg-backdrop hidden" role="dialog" aria-modal="true" aria-label="自定义首页布局">
+    <div class="cfg-sheet">
+      <div class="cfg-head">
+        <h2>自定义首页布局</h2>
+        <button id="close-cfg" type="button" class="cfg-done">完成</button>
+      </div>
+      <div class="cfg-body">
+        <div class="cfg-group">
+          <div class="cfg-group-head"><span>显示模块</span></div>
+          <div class="cfg-card">
+            <label class="cfg-toggle-row"><span>左上角标签页</span><input id="opt-top-tabs" type="checkbox"></label>
+            <label class="cfg-toggle-row"><span>右上角更多</span><input id="opt-top-more" type="checkbox"></label>
+            <label class="cfg-toggle-row"><span>我的收藏</span><input id="opt-fav" type="checkbox"></label>
+            <label class="cfg-toggle-row"><span>最近搜索</span><input id="opt-recent" type="checkbox"></label>
+            <label class="cfg-toggle-row"><span>底部菜单</span><input id="opt-bottom" type="checkbox"></label>
+          </div>
+        </div>
+        <div class="cfg-group">
+          <div class="cfg-group-head">
+            <span>底部菜单</span>
+            <button id="add-bottom" type="button" class="cfg-add">+ 添加按钮</button>
+          </div>
+          <div id="bottom-slots" class="cfg-card"></div>
+        </div>
+        <button id="reset-cfg" type="button" class="cfg-reset">恢复默认</button>
+      </div>
+    </div>
+  </div>
+  <script>
+  (() => {
+    const search = document.querySelector('#search');
+    const query = document.querySelector('#query');
+    const bottomMenu = document.querySelector('#bottom-menu');
+    const detailsBox = document.querySelector('#details');
+    const favPanel = document.querySelector('#favorites-panel');
+    const recentPanel = document.querySelector('#recent-panel');
+    const bookmarksBox = document.querySelector('#bookmarks-list');
+    const recentBox = document.querySelector('#recent-list');
+    const recentMoreBtn = document.querySelector('#recent-more');
+    const modal = document.querySelector('#cfg-modal');
+    const emptyRecent = "搜索后将显示在这里";
+    const showMoreText = "更多";
+    const showLessText = "收起";
+    const DEFAULT_CFG = {
+      showTopTabs: true,
+      showTopMenu: true,
+      showFavorites: true,
+      showRecent: false,
+      showBottomMenu: true,
+      bottomMenu: ['wallpaper', 'downloads', 'files', 'tabs', 'settings']
+    };
+
+    let showAllRecent = false;
+    let expandedSlot = -1;
+    let modalOpen = false;
+
+    function actionLabel(ctx, act) {
+      return (ctx.actionLabels && ctx.actionLabels[act]) || act;
+    }
+    function actionIcon(ctx, act) {
+      return Soulo.icon((ctx.icons && ctx.icons[act]) || 'sparkles');
+    }
+    function sanitizeActions(list, fallback, ctx) {
+      const allowed = new Set(ctx.actions || []);
+      const cleaned = Array.isArray(list) ? [...new Set(list.filter(a => allowed.has(a)))].slice(0, 6) : [];
+      return cleaned.length ? cleaned : fallback.filter(a => allowed.has(a));
+    }
+    const configKey = 'com.dkluge.soulo.classic.layout.v1';
+    const linksKey = 'com.dkluge.soulo.classic.links.v1';
+    const isolated = typeof Soulo.getTemplateState === 'function' &&
+                     typeof Soulo.setTemplateState === 'function';
+    if (!isolated) bookmarksBox.id = 'legacy-links';
+    search.querySelector('[data-soulo-search-menu]').onclick = () => Soulo.perform('platforms');
+    document.getElementById('voice').onclick = () => Soulo.voiceSearch();
+    function readValue(key) {
+      try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+    }
+    function storeValue(key, value) {
+      try {
+        const json = JSON.stringify(value);
+        // The old storage bridge checks the entire serialized dictionary.
+        const store = Object.create(null);
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          store[k] = localStorage.getItem(k);
+        }
+        store[key] = json;
+        const encoded = JSON.stringify(store).replaceAll('/', '\\/');
+        if (Object.keys(store).length > 256 || new TextEncoder().encode(encoded).length > 131072) return false;
+        localStorage.setItem(key, json);
+        return localStorage.getItem(key) === json;
+      } catch { return false; }
+    }
+    function readLinks() {
+      const previous = readValue(linksKey);
+      if (!isolated) return previous;
+      const own = Soulo.getTemplateState();
+      // Retain the old copy until a fresh launch confirms the native save.
+      if (own) {
+        if (own.importedLegacyLinks && previous) {
+          try { localStorage.removeItem(linksKey); } catch {}
+        }
+        return own;
+      }
+      return previous;
+    }
+    function storeLinks(data) {
+      if (!isolated) return storeValue(linksKey, data);
+      return Soulo.setTemplateState({...data, importedLegacyLinks:true});
+    }
+    function bookmarkKey(value) {
+      let hash = 0;
+      for (const c of value) hash = (Math.imul(hash,31) + c.codePointAt(0)) >>> 0;
+      return 'bookmark-' + hash;
+    }
+
+    function loadCfg() {
+      const ctx = Soulo.getContext();
+      const old = typeof Soulo.getState === 'function' ? Soulo.getState() : null;
+      const priorLayout = Array.isArray(old?.bottomMenu) && typeof old?.showFavorites === 'boolean' &&
+        typeof old?.showTopTabs === 'boolean' && typeof old?.showTopMenu === 'boolean';
+      const saved = readValue(configKey) || (priorLayout ? old : {});
+      return {
+        showTopTabs: typeof saved.showTopTabs === 'boolean' ? saved.showTopTabs : DEFAULT_CFG.showTopTabs,
+        showTopMenu: typeof saved.showTopMenu === 'boolean' ? saved.showTopMenu : DEFAULT_CFG.showTopMenu,
+        showFavorites: typeof saved.showFavorites === 'boolean' ? saved.showFavorites : DEFAULT_CFG.showFavorites,
+        showRecent: typeof saved.showRecent === 'boolean' ? saved.showRecent : DEFAULT_CFG.showRecent,
+        showBottomMenu: typeof saved.showBottomMenu === 'boolean' ? saved.showBottomMenu : DEFAULT_CFG.showBottomMenu,
+        bottomMenu: sanitizeActions(saved.bottomMenu, DEFAULT_CFG.bottomMenu, ctx)
+      };
+    }
+    let cfg = loadCfg();
+
+    function syncChrome() {
+      if (typeof Soulo.setChrome === 'function') {
+        Soulo.setChrome({
+          showTopTabs: cfg.showTopTabs,
+          showTopMenu: cfg.showTopMenu,
+          modalOpen
+        });
+      }
+    }
+    function persistCfg() {
+      if (!storeValue(configKey, cfg)) {
+        const notice = document.createElement('div');
+        notice.className = 'link-toast';
+        notice.setAttribute('role','alert');
+        notice.textContent = '存储空间不足，无法保存布局';
+        document.body.append(notice);
+        setTimeout(() => notice.remove(), 2600);
+      }
+      syncChrome();
+    }
+
+    function renderMenus() {
+      const ctx = Soulo.getContext();
+      bottomMenu.replaceChildren();
+      const showBottom = cfg.showBottomMenu && cfg.bottomMenu.length > 0;
+      bottomMenu.classList.toggle('hidden', !showBottom);
+      document.body.classList.toggle('no-bottom', !showBottom);
+      if (showBottom) {
+        bottomMenu.style.gridTemplateColumns = 'repeat(' + cfg.bottomMenu.length + ', minmax(0, 1fr))';
+        cfg.bottomMenu.forEach(act => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.souloAction = act;
+          const label = actionLabel(ctx, act);
+          btn.setAttribute('aria-label', label);
+          const img = document.createElement('img');
+          img.className = 'tool-icon';
+          img.src = actionIcon(ctx, act);
+          img.alt = '';
+          const span = document.createElement('span');
+          span.textContent = label;
+          btn.append(img, span);
+          bottomMenu.append(btn);
+        });
+      }
+    }
+
+    function makeFallbackIcon(symbolName) {
+      const img = document.createElement('img');
+      img.className = 'tool-icon fallback';
+      img.src = Soulo.icon(symbolName || 'globe');
+      img.alt = '';
+      return img;
+    }
+
+    function createShortcutGrid(t) {
+      const saved = readLinks();
+      let custom = [];
+      if (Array.isArray(saved?.custom)) for (const row of saved.custom) {
+        const parsed = address(row?.url);
+        if (parsed && typeof row.title === 'string' && typeof row.id === 'string' && /^[0-9-]{1,48}$/.test(row.id))
+          custom.push({id:row.id, title:row.title.slice(0,64) || parsed.hostname, url:parsed.href, local:true});
+      }
+      let order = Array.isArray(saved?.order) ? saved.order.filter(id => typeof id === "string") : [];
+      let items = [], gesture, tools, editor, dismissPicker;
+      const element = (tag, kind, label) => {
+        const node = document.createElement(tag);
+        if (kind) node.className = kind;
+        if (label) node.textContent = label;
+        return node;
+      };
+      const button = (name, kind, action) => {
+        const el = element('button', kind, name);
+        el.type = 'button';
+        el.addEventListener('click', action);
+        return el;
+      };
+      const css = element('style');
+      css.textContent = `
+        .legacy-privacy { line-height:1.5; color:var(--subtle-ink); font-size:12px; text-align:start }
+        .legacy-shade { position:fixed; inset:0; z-index:998; background:rgba(0,0,0,.12) }
+        .fav-tile { -webkit-user-drag:none; -webkit-touch-callout:none; }
+        .fav-tile > * { pointer-events:none }
+        button.fav-tile, [data-soulo-link-manager] { padding:0; background:none; border:0; }
+        .fav-tile .link-letter { font-size:15px; font-weight:600; background:var(--tint); }
+        .fav-tile.link-add .fav-icon-box { font-size:22px; font-weight:400; line-height:1; }
+        html.soulo-wrap-quick-links :is(#bookmarks-list,#legacy-links).fav-scroll, body.managing-links :is(#bookmarks-list,#legacy-links).fav-scroll {
+          max-height:34dvh; overflow:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(44px,1fr));
+          align-items:start; gap:16px 10px; justify-items:center;
+        }
+        body.managing-links #details { display:grid !important }
+        body.managing-links #favorites-panel { display:block !important }
+        body.managing-links :is(#bookmarks-list,#legacy-links) { padding-block:9px 2px }
+        .link-tools, .link-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px }
+        .link-tools { margin-bottom:6px; padding-inline:4px }
+        :is(.link-tools,.link-head) h2 { flex:1; min-width:0; margin:0; font-size:15px; line-height:1.3; font-weight:600 }
+        :is(.link-tools,.link-head) .cfg-done { min-height:34px; max-width:44%; overflow-wrap:anywhere }
+        .managing-links .fav-tile[data-key]:not(.link-float) { position:relative }
+        .link-badge { position:absolute; top:-6px; right:1px; width:16px; height:16px; padding:3px;
+          border-radius:50%; background:var(--sheet); box-shadow:0 0 0 1px var(--edge) }
+        .link-badge img.tool-icon { width:100%; height:100%; display:block }
+        .managing-links .fav-label { color:var(--subtle-ink) }
+        .fav-tile.link-slot { opacity:.22 }
+        .fav-tile.link-float { position:fixed; z-index:1100; top:0; left:0; pointer-events:none;
+          filter:drop-shadow(0 4px 7px #0005); opacity:1; will-change:transform }
+        .link-float .fav-icon-box { background:var(--sheet); box-shadow:0 0 0 1px var(--edge) }
+        #cfg-modal [data-soulo-link-manager] { padding:12px 14px; width:100%; color:var(--ink); }
+        [data-soulo-link-manager]::after { content:'›'; color:var(--subtle-ink); font-size:18px; }
+        body.editing-link { min-height:calc(var(--link-viewport,100dvh) + var(--link-top,0px));
+          padding-block:calc(env(safe-area-inset-top) + 12px + var(--link-top,0px)) 16px }
+        .editing-link main.start > [data-soulo-surface], .editing-link #bottom-menu,
+        .editing-link #recent-panel, .editing-link .link-tools { display:none !important }
+        /* Older hosts hide this entire row when any keyboard appears, including ours. */
+        .editing-link #details { margin-top:0; visibility:visible !important }
+        body.editing-link :is(#bookmarks-list,#legacy-links).fav-scroll { max-height:clamp(64px, calc(var(--link-viewport,100dvh) - 330px), 25dvh) }
+        .editing-link .fav-tile:not(.link-selected) { opacity:.5 }
+        .fav-tile.link-selected .fav-icon-box { box-shadow:0 0 0 2px var(--accent) }
+        .link-options { box-sizing:border-box; position:fixed; inset:auto; outline:none; margin:0; width:min(244px,calc(100% - 24px));
+          max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain; padding:4px 0;
+          border:1px solid var(--edge); border-radius:16px; background:var(--sheet); color:var(--ink);
+          box-shadow:0 8px 30px #0004; }
+        dialog.link-picker::backdrop { background:rgba(0,0,0,.12) }
+        .link-options button { display:flex; align-items:center; justify-content:space-between; gap:12px;
+          padding:10px 16px; width:100%; min-height:48px; border:0; background:none; text-align:start; font-size:15px }
+        .link-options button + button { border-top:1px solid var(--edge) }
+        .link-options button:active { background:var(--card) }
+        .link-options button:focus-visible { text-decoration:none; background:var(--card) }
+        .link-options .tool-icon { flex:none; width:18px; height:18px }
+        .link-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin-top:15px }
+        .link-editor .cfg-card { background:var(--sheet) }
+        dialog.link-editor { position:fixed; inset:auto 0; margin:0 auto; padding:12px 16px 18px;
+          top:calc(var(--link-top,0px) + var(--link-viewport,100dvh) / 2);
+          transform:translateY(-50%); width:min(380px,calc(100% - 32px));
+          max-height:calc(var(--link-viewport,100dvh) - 24px); overflow:auto; overscroll-behavior:contain;
+          color:var(--ink); background:var(--sheet); border:1px solid var(--edge);
+          border-radius:22px; box-shadow:0 18px 55px #0004; text-align:start }
+        dialog.link-editor:not([open]) { display:none }
+        dialog.link-editor::backdrop { background:rgba(0,0,0,.42) }
+        dialog.link-editor .cfg-card { background:var(--card) }
+        dialog.link-editor .link-head { display:grid; grid-template-columns:1fr auto 1fr }
+        dialog.link-editor .link-cancel { justify-self:start; min-width:48px; max-width:100% }
+        dialog.link-editor .cfg-done { justify-self:end; min-height:44px; max-width:100% }
+        dialog.link-editor .link-head h2 { font-size:16px; overflow-wrap:anywhere }
+        dialog.link-editor .link-alert { overflow-wrap:anywhere }
+        .link-editor input { display:block; width:100%; font-size:16px; padding:13px; border-radius:0; }
+        .link-editor input + input { border-top:1px solid var(--edge); }
+        .link-editor .cfg-card:focus-within { border-color:var(--accent) }
+        .link-editor .link-actions { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+        .link-actions button, .link-head .link-cancel { border:0; background:none; min-height:44px; font-size:14px; padding:0; }
+        .link-head .link-cancel { max-width:33%; overflow-wrap:anywhere }
+        .link-head:has(.link-cancel) h2 { text-align:center }
+        .link-actions button { min-width:44px; border-radius:11px; background:var(--card); }
+        .link-actions button:disabled { opacity:.32 }
+        .link-actions .link-remove { margin-inline-start:auto; background:none; padding:0 6px; }
+        .link-alert, .link-remove { font-size:14px; color:#ff807b; }
+        @media (prefers-color-scheme:light) { .link-alert, .link-remove { color:#bc2828 } }
+        .link-alert:empty { display:none }
+        .link-toast { position:fixed; z-index:1200; left:50%; bottom:18%; transform:translateX(-50%);
+          padding:10px 18px; background:var(--sheet); border-radius:16px; }
+      `;
+      document.head.append(css);
+
+      function address(value) {
+        const raw = String(value || '').trim();
+        if (!raw || raw.length > 4096 || /[\u0000-\u001f\\]/.test(raw)) return;
+        try {
+          const url = new URL(/^[a-z][\w+.-]*:/i.test(raw) ? raw : 'https://' + raw);
+          if (/^https?:$/.test(url.protocol) && url.hostname && !url.username && !url.password &&
+              url.href.length <= 4096) return url;
+        } catch {}
+      }
+      function merged(ctx) {
+        // Retain only bookmark IDs in the ordering. A removed favorite must disappear.
+        const rows = new Map(), seen = new Set();
+        const favorites = (ctx.bookmarks || []).filter(b => b.isFavorite);
+        const pinned = favorites.length ? favorites : (ctx.quickLinks ?? ctx.bookmarks ?? []);
+        for (const [list, local] of [[custom, true], [pinned, false]]) {
+          for (const link of list) {
+            const url = address(link?.url);
+            if (!url || seen.has(url.href)) continue;
+            const id = link.id || bookmarkKey(url.href);
+            if (rows.has(id)) continue;
+            seen.add(url.href);
+            rows.set(id, {...link, id, local});
+          }
+        }
+        const result = [];
+        for (const id of order) {
+          if (rows.has(id)) { result.push(rows.get(id)); rows.delete(id); }
+        }
+        return result.concat([...rows.values()]);
+      }
+      function failure() {
+        const alert = editor?.querySelector('.link-alert');
+        if (alert) { alert.textContent = t.failed; return; }
+        const toast = element('div', 'link-toast', t.failed);
+        toast.setAttribute('role', 'alert');
+        document.body.append(toast);
+        setTimeout(() => toast.remove(), 2800);
+      }
+      function persist(links, ids) {
+        if (!storeLinks({custom:links, order:ids})) { failure(); return false; }
+        custom = links;
+        order = ids;
+        render(Soulo.getContext());
+        return true;
+      }
+      function tile(link) {
+        const el = element(tools ? 'button' : 'a', 'fav-tile');
+        el.dataset.key = link.id;
+        el.draggable = false;
+        if (link.local) { el.dataset.local = '1'; el.dataset.editLabel = t.edit; }
+        if (tools) {
+          const badge = element('span','link-badge');
+          const image = element('img','tool-icon');
+          image.src = Soulo.icon(link.local ? 'pencil' : 'bookmark.fill');
+          image.alt = '';
+          badge.append(image);
+          el.append(badge);
+          el.type = 'button';
+          el.onclick = () => edit(link);
+        } else el.href = link.url;
+        const icon = element('span', 'fav-icon-box');
+        const fallback = () => {
+          icon.classList.add('link-letter');
+          icon.textContent = Array.from(link.title || address(link.url).hostname)[0].toUpperCase();
+        };
+        if (link.favicon) {
+          const image = element('img', 'favicon');
+          image.alt = '';
+          image.loading = 'lazy';
+          image.decoding = 'async';
+          image.draggable = false;
+          image.onerror = fallback;
+          image.src = link.favicon;
+          icon.append(image);
+        } else fallback();
+        el.append(icon, element('span', 'fav-label', link.title));
+        el.setAttribute('aria-label', link.title);
+        return el;
+      }
+      function menuOptions(menu, dismiss) {
+        return (label, kind, symbol, action) => {
+          const choice = button(label, kind, () => {
+            if (gesture || !menu.isConnected) return;
+            dismiss();
+            action();
+          });
+          const icon = element('img','tool-icon');
+          icon.src = Soulo.icon(symbol);
+          icon.alt = '';
+          choice.append(icon);
+          menu.append(choice);
+        };
+      }
+      function chooseDestination(event) {
+        if (editor || dismissPicker) return;
+        const ctx = Soulo.getContext();
+        if (!ctx.actions?.includes('quickLinks') || typeof Soulo.perform !== 'function') {
+          edit(null);
+          return;
+        }
+        const anchor = event.currentTarget.getBoundingClientRect();
+        const menu = element('dialog', 'link-options link-picker');
+        menu.autofocus = true;
+        menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-label', t.add);
+        function dismiss() {
+          menu.close();
+          menu.remove();
+          dismissPicker = null;
+        }
+        const option = menuOptions(menu, dismiss);
+        option('管理快速链接', 'link-native', 'square.grid.2x2', () => Soulo.perform('quickLinks'));
+        option(t.templateOnly, 'link-local', 'pencil', () => edit(null));
+        menu.addEventListener('click', e => { if (e.target === menu) dismiss(); });
+        menu.addEventListener('cancel', e => { e.preventDefault(); dismiss(); });
+        document.body.append(menu);
+        dismissPicker = dismiss;
+        menu.showModal();
+        const width = menu.offsetWidth, height = menu.offsetHeight;
+        const below = anchor.bottom + 6;
+        menu.style.left = Math.max(12, Math.min(anchor.left + (anchor.width - width) / 2, innerWidth - width - 12)) + 'px';
+        menu.style.top = Math.max(12, below + height <= innerHeight - 12 ? below : anchor.top - height - 6) + 'px';
+      }
+
+      function render(ctx) {
+        if (gesture) { gesture.refresh = true; return; }
+        items = merged(ctx);
+        const content = document.createDocumentFragment();
+        for (const item of items) content.append(tile(item));
+        {
+          const add = button('', 'fav-tile link-add', chooseDestination);
+          add.setAttribute('aria-label', t.add);
+          add.append(element('span', 'fav-icon-box', '+'), element('span', 'fav-label', t.plus));
+          content.append(add);
+        }
+        bookmarksBox.replaceChildren(content);
+        if (editor) scheduleFit();
+      }
+
+      function manage() {
+        if (tools || editor) return;
+        cancel();
+        if (!modal.classList.contains('hidden')) closeModal();
+        tools = element('div', 'link-tools');
+        tools.append(element('h2', '', t.manage), button(t.done, 'cfg-done', finishManaging));
+        favPanel.prepend(tools);
+        document.body.classList.add('managing-links');
+        render(Soulo.getContext());
+        tools.scrollIntoView({block:'nearest'});
+      }
+      function finishManaging() {
+        cancel();
+        tools.remove();
+        tools = null;
+        document.body.classList.remove('managing-links');
+        renderLists();
+      }
+      let fitFrame = 0;
+      function scheduleFit() {
+        if (editor && !fitFrame) fitFrame = requestAnimationFrame(fit);
+      }
+      function fit() {
+        fitFrame = 0;
+        if (!editor || !window.visualViewport) return;
+        if (editor.open) {
+          editor.style.setProperty('--link-top', visualViewport.offsetTop + 'px');
+          editor.style.setProperty('--link-viewport', visualViewport.height + 'px');
+          return;
+        }
+        // WebKit can pan the visual viewport as well as shrink it on focus.
+        const top = Math.max(0, Math.min(visualViewport.pageTop, innerHeight - visualViewport.height));
+        document.body.style.setProperty('--link-top', top + 'px');
+        document.body.style.setProperty('--link-viewport', visualViewport.height + 'px');
+        selectTile();
+      }
+      function selectTile() {
+        const selected = Array.from(bookmarksBox.children).find(el => (el.dataset.key || '') === editor.dataset.key);
+        if (!selected) return;
+        selected.classList.add('link-selected');
+        if (bookmarksBox.scrollHeight <= bookmarksBox.clientHeight && bookmarksBox.scrollWidth <= bookmarksBox.clientWidth) return;
+        const box = bookmarksBox.getBoundingClientRect(), rect = selected.getBoundingClientRect();
+        const dy = Math.min(0, rect.top - box.top) + Math.max(0, rect.bottom - box.bottom);
+        const dx = Math.min(0, rect.left - box.left) + Math.max(0, rect.right - box.right);
+        if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) bookmarksBox.scrollBy(dx, dy);
+      }
+      let closing = false;
+      function back() {
+        if (!editor || closing) return;
+        const active = document.activeElement;
+        if (editor.contains(active)) active.blur();
+        if (visualViewport && visualViewport.height < innerHeight - 80) {
+          closing = true;
+          editor.inert = true;
+          const limit = performance.now() + 550;
+          const settled = () => {
+            if (visualViewport.height < innerHeight - 80 && performance.now() < limit)
+              requestAnimationFrame(settled);
+            else finishEdit();
+          };
+          requestAnimationFrame(settled);
+        } else finishEdit();
+      }
+      function finishEdit() {
+        closing = false;
+        cancelAnimationFrame(fitFrame);
+        fitFrame = 0;
+        if (editor.open) editor.close();
+        editor.remove();
+        editor = null;
+        bookmarksBox.inert = false;
+        bookmarksBox.querySelector('.link-selected')?.classList.remove('link-selected');
+        document.body.classList.remove('editing-link');
+        document.body.style.removeProperty('--link-viewport');
+        document.body.style.removeProperty('--link-top');
+        modalOpen = false;
+        syncChrome();
+      }
+      function edit(link) {
+        if (editor) return;
+        cancel();
+        const pinned = link && !link.local;
+        const label = pinned ? t.pinned : link ? t.edit : t.add;
+        const body = editor = element(link && (isolated || pinned) ? 'section' : 'dialog', 'link-editor');
+        body.dataset.key = link?.id || '';
+        body.setAttribute('role', 'dialog');
+        body.setAttribute('aria-label', label);
+        const head = element('div', 'link-head');
+        head.append(element('h2', '', label), button(pinned ? t.done : t.save, 'cfg-done', pinned ? back : save));
+        body.append(head);
+        if (body.tagName !== 'DIALOG') {
+          favPanel.append(body);
+          bookmarksBox.inert = true;
+          document.body.classList.add('editing-link');
+        } else {
+          document.body.append(body);
+          body.addEventListener('cancel', e => { e.preventDefault(); back(); });
+        }
+        modalOpen = true;
+        syncChrome();
+        const fields = element('div', 'cfg-card');
+        const input = (label, value) => {
+          const node = element('input');
+          node.placeholder = label;
+          node.setAttribute('aria-label', label);
+          node.autocomplete = 'off';
+          node.setAttribute('autocorrect', 'off');
+          node.value = value || '';
+          node.readOnly = !!pinned;
+          fields.append(node);
+          return node;
+        };
+        const title = input(t.title, link?.title);
+        const url = input(t.url, link?.url);
+        title.maxLength = 64;
+        url.inputMode = 'url';
+        url.autocapitalize = 'none';
+        url.spellcheck = false;
+        const error = element('div', 'link-alert');
+        error.setAttribute('role','alert');
+        body.append(fields, error);
+        if (!isolated && !pinned) body.append(element('small','legacy-privacy',
+          '此版本的首页模板共用本机存储，请勿保存含密码或登录凭证的网址。'));
+        if (!pinned) {
+          head.prepend(button(t.cancel, 'link-cancel', back));
+          title.enterKeyHint = 'next';
+          url.enterKeyHint = 'done';
+          title.onkeydown = e => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            url.focus();
+          };
+          url.onkeydown = e => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            save();
+          };
+          url.oninput = () => { error.textContent = ''; };
+        }
+        const ids = () => items.map(i => i.id);
+        function save() {
+          if (closing) return;
+          const parsed = address(url.value);
+          if (!parsed) { error.textContent = t.invalid; url.focus(); return; }
+          const match = items.find(i => i.id !== link?.id && address(i.url)?.href === parsed.href);
+          if (match) { error.textContent = '已添加 · ' + match.title; url.focus(); return; }
+          const id = link?.id || crypto.getRandomValues(new Uint32Array(4)).join('-');
+          const next = {id, title:title.value.trim() || parsed.hostname, url:parsed.href, local:true};
+          const links = link ? custom.map(i => i.id === id ? next : i) : custom.concat(next);
+          if (persist(links, link ? ids() : ids().concat(id))) {
+            back();
+            if (!link) bookmarksBox.querySelector('.link-add')?.scrollIntoView({block:'nearest', inline:'nearest'});
+          }
+        }
+        scheduleFit();
+        if (body.tagName === 'DIALOG') {
+          title.autofocus = true;
+          body.showModal();
+          title.focus({preventScroll:true});
+          if (!link) return;
+        }
+        const actions = element('div', 'link-actions');
+        const move = (delta, label) => {
+          const control = button(delta < 0 ? '←' : '→', '', () => {
+            const sorted = ids(), from = sorted.indexOf(link.id);
+            if (from < 0 || !sorted[from + delta]) return;
+            sorted.splice(from,1);
+            sorted.splice(from + delta,0,link.id);
+            if (persist(custom, sorted)) back();
+          });
+          control.setAttribute('aria-label',label);
+          control.disabled = !items[ids().indexOf(link.id) + delta];
+          actions.append(control);
+        };
+        move(-1,t.up);
+        move(1,t.down);
+        if (!pinned) {
+          let confirming = false;
+          const remove = button(t.delete, 'link-remove', () => {
+            if (!confirming) { confirming = true; remove.textContent = t.confirm; return; }
+            if (persist(custom.filter(i => i.id !== link.id), ids().filter(id => id !== link.id))) back();
+          });
+          actions.append(remove);
+        }
+        body.append(actions);
+      }
+
+      function release(g) {
+        gesture = null;
+        clearTimeout(g.timer);
+        cancelAnimationFrame(g.frame);
+        g.copy?.remove();
+        g.tile.classList.remove('link-slot');
+      }
+      function cancel() {
+        closeMenu();
+        const g = gesture;
+        if (!g) return;
+        release(g);
+        if (g.moved || g.refresh) render(Soulo.getContext());
+      }
+      function place(g) {
+        g.frame = 0;
+        const grid = g.grid, bounds = grid.getBoundingClientRect();
+        const x = g.x - g.dx, y = g.y - g.dy;
+        g.copy.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(1.13)';
+        if (!g.moved) return;
+        const scroll = (n, min, max) => n < min+22 ? -7 : n > max-22 ? 7 : 0;
+        const left = grid.scrollLeft, top = grid.scrollTop;
+        if (grid.scrollWidth > grid.clientWidth) grid.scrollLeft += scroll(g.x, bounds.left, bounds.right);
+        if (grid.scrollHeight > grid.clientHeight) grid.scrollTop += scroll(g.y, bounds.top, bounds.bottom);
+        if (grid.scrollLeft !== left || grid.scrollTop !== top) g.frame = requestAnimationFrame(() => place(g));
+        const tiles = [...grid.querySelectorAll('[data-key]')];
+        const rects = tiles.map(el => el.getBoundingClientRect());
+        let best = Infinity, at = -1;
+        rects.forEach((rect,i) => {
+          const distance = Math.hypot(x + g.width/2 - rect.left - rect.width/2, y + g.height/2 - rect.top - rect.height/2);
+          if (distance < best) { at = i; best = distance; }
+        });
+        const from = tiles.indexOf(g.tile);
+        if (from === at || from < 0 || at < 0) return;
+        const anchor = tiles[at];
+        grid.insertBefore(g.tile, from < at ? anchor.nextSibling : anchor);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          for (let i=Math.min(from,at); i<=Math.max(from,at); i++) {
+            const el = tiles[i];
+            if (el === g.tile) continue;
+            const to = el.getBoundingClientRect();
+            el.animate([{transform:'translate('+(rects[i].left-to.left)+'px,'+(rects[i].top-to.top)+'px)'}, {transform:'none'}],
+                       {duration:145, easing:'ease-out'});
+          }
+        }
+      }
+      // 1.2.37 treats every .fav-tile in #bookmarks-list as a saved bookmark.
+      let popup;
+      function closeMenu() {
+        popup?.remove();
+        popup = null;
+      }
+      function openMenu(g) {
+        const item = items.find(i => i.id === g.tile.dataset.key);
+        if (!item) return;
+        closeMenu();
+        g.tile.dataset.souloHeldItem = '';
+        const shade = popup = element('div','legacy-shade');
+        const menu = element('div','link-options legacy-menu');
+        menu.setAttribute('role','dialog');
+        menu.setAttribute('aria-label',item.title);
+        const option = menuOptions(menu, closeMenu);
+        if (item.local) option(t.edit,'','pencil',() => edit(item));
+        else option(t.pinned,'','bookmark',() => Soulo.perform('bookmarks'));
+        option(t.manage,'','square.grid.2x2',manage);
+        shade.append(menu);
+        document.body.append(shade);
+        const r = g.tile.getBoundingClientRect();
+        menu.style.left = Math.max(12,Math.min(r.left,innerWidth-menu.offsetWidth-12))+'px';
+        menu.style.top = Math.max(12,r.bottom+menu.offsetHeight+18 <= innerHeight
+            ? r.bottom+6 : r.top-menu.offsetHeight-6)+'px';
+        shade.addEventListener('pointerdown', e => {
+          if (e.target === shade) { e.preventDefault(); closeMenu(); }
+        });
+      }
+      bookmarksBox.addEventListener('click', e => {
+        if (e.target.closest('[data-soulo-held-item]')) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      }, true);
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+      document.addEventListener('soulo:home-layout',closeMenu);
+
+      function begin(grid, target, point) {
+        cancel();
+        if (editor) return;
+        const tile = target.closest(tools ? '[data-key]' : '[data-key], .link-add');
+        if (!tile) return;
+        const g = gesture = {grid, tile, startX:point.clientX, startY:point.clientY, x:point.clientX, y:point.clientY};
+        g.timer = setTimeout(() => {
+          if (g !== gesture || !tile.isConnected) return;
+          if (tile.classList.contains('link-add')) { g.manage = true; return; }
+          g.held = true;
+          if (!isolated && !tools) openMenu(g);
+        }, tools ? 180 : 350);
+      }
+      function startDrag(g) {
+        closeMenu();
+        document.dispatchEvent(new Event('soulo:link-drag'));
+        const rect = g.tile.getBoundingClientRect();
+        g.width = rect.width;
+        g.height = rect.height;
+        g.dx = g.startX - rect.left;
+        g.dy = g.startY - rect.top;
+        g.copy = g.tile.cloneNode(true);
+        g.copy.setAttribute('aria-hidden', 'true');
+        g.copy.removeAttribute('href');
+        g.copy.classList.add('link-float');
+        document.body.append(g.copy);
+        g.tile.classList.add('link-slot');
+        g.tile.dataset.souloHeldItem = '';
+        g.moved = true;
+      }
+      function move(e, p) {
+        const g = gesture;
+        if (!g) return;
+        const distance = Math.hypot(p.clientX-g.startX,p.clientY-g.startY);
+        if (!g.held) { if (distance > 10) cancel(); return; }
+        if (e.cancelable) e.preventDefault();
+        if (!g.copy && distance <= 10) return;
+        if (!g.copy) startDrag(g);
+        g.x = p.clientX; g.y = p.clientY;
+        if (!g.frame) g.frame = requestAnimationFrame(() => place(g));
+      }
+      function finish(e) {
+        const g = gesture;
+        if (!g) return;
+        if (g.manage) {
+          if (e.cancelable) e.preventDefault();
+          release(g);
+          manage();
+          return;
+        }
+        if (!g.held) { cancel(); return; }
+        if (e.cancelable) e.preventDefault();
+        if (g.frame) { cancelAnimationFrame(g.frame); place(g); }
+        release(g);
+        if (g.moved) {
+          const ids = Array.from(g.grid.querySelectorAll('[data-key]'), el => el.dataset.key);
+          if (!persist(custom, ids)) render(Soulo.getContext());
+        } else {
+          const link = items.find(i => i.id === g.tile.dataset.key);
+          if (link && (tools || (link.local && !g.tile.hasAttribute('data-soulo-held-item')))) edit(link);
+          if (g.refresh && !popup) render(Soulo.getContext());
+        }
+      }
+      function gestures(grid) {
+        grid.addEventListener('touchstart', e => {
+          if (e.touches.length === 1) begin(grid, e.target, e.touches[0]); else cancel();
+        }, {passive:true});
+        grid.addEventListener('touchmove', e => {
+          if (e.touches.length !== 1) cancel(); else move(e, e.touches[0]);
+        }, {passive:false});
+        grid.addEventListener('touchend', finish, {passive:false});
+        grid.addEventListener('touchcancel', cancel);
+        grid.addEventListener('pointerdown', e => {
+          const tile = e.target.closest('[data-key], .link-add');
+          if (tile) delete tile.dataset.souloHeldItem;
+          if (tile && e.pointerType !== 'touch' && e.button === 0) {
+            tile.setPointerCapture(e.pointerId);
+            begin(grid, e.target, e);
+          }
+        });
+        grid.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') move(e,e); });
+        grid.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') finish(e); });
+        grid.addEventListener('pointercancel', e => { if (e.pointerType !== 'touch') cancel(); });
+        grid.addEventListener('contextmenu', e => {
+          const tile = e.target.closest('[data-local]');
+          if (tile) {
+            e.preventDefault();
+            if (!gesture && tools) edit(items.find(i => i.id === tile.dataset.key));
+          }
+        });
+        grid.addEventListener('scroll', () => { if (!gesture?.held) cancel(); }, {passive:true});
+      }
+      {
+        gestures(bookmarksBox);
+        const link = button(t.manage,'cfg-toggle-row',manage);
+        link.setAttribute('aria-label', t.manage);
+        link.dataset.souloLinkManager = '';
+        modal.querySelector('.cfg-card')?.append(link);
+        document.addEventListener('soulo:manage-links',manage);
+        document.addEventListener('soulo:edit-link', e => {
+          const link = items.find(i => i.local && i.id === e.detail);
+          if (link) edit(link);
+        });
+        document.addEventListener('soulo:template-save-failed',failure);
+        const interrupt = () => { cancel(); dismissPicker?.(); };
+        document.addEventListener('visibilitychange',interrupt);
+        window.addEventListener('blur',cancel);
+        window.addEventListener('resize',interrupt);
+        window.visualViewport?.addEventListener('resize',scheduleFit);
+        window.visualViewport?.addEventListener('scroll',scheduleFit);
+        document.addEventListener('soulo:contextchange', () => {
+          if (tools && !cfg.showFavorites) render(Soulo.getContext());
+        });
+        document.addEventListener('soulo:home-layout', e => {
+          if (editor || tools || dismissPicker) e.stopImmediatePropagation();
+        }, true);
+        window.addEventListener('keydown', e => {
+          if (e.key !== 'Escape' || dismissPicker) return;
+          if (editor) back();
+          else if (tools) finishManaging();
+        });
+      }
+      return render;
+    }
+
+    const renderShortcuts = createShortcutGrid({"manage": "管理快捷链接", "templateOnly": "仅添加到此模板", "add": "添加快捷链接", "plus": "添加", "title": "标题", "url": "网址", "invalid": "请输入有效的网址", "failed": "无法保存", "edit": "编辑", "delete": "删除", "cancel": "取消", "confirm": "确认删除", "save": "保存", "done": "完成", "up": "前移", "down": "后移", "pinned": "我的收藏"});
+    function renderLists() {
+      const ctx = Soulo.getContext();
+      favPanel.classList.toggle('hidden', !cfg.showFavorites);
+      recentPanel.classList.toggle('hidden', !cfg.showRecent);
+      detailsBox.classList.toggle('hidden', !cfg.showFavorites && !cfg.showRecent);
+
+      if (cfg.showFavorites) renderShortcuts(ctx);
+
+      if (cfg.showRecent) {
+        recentBox.replaceChildren();
+        const allRecents = ctx.recentSearches || [];
+        const hasMore = allRecents.length > 6;
+        recentMoreBtn.classList.toggle('hidden', !hasMore);
+        if (hasMore) recentMoreBtn.textContent = showAllRecent ? showLessText : showMoreText;
+        const visible = showAllRecent ? allRecents : allRecents.slice(0, 6);
+        if (visible.length) {
+          visible.forEach(term => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'recent-chip';
+            const icon = document.createElement('img');
+            icon.className = 'tool-icon';
+            icon.src = Soulo.icon('clock');
+            icon.alt = '';
+            const label = document.createElement('span');
+            label.textContent = term;
+            btn.append(icon, label);
+            btn.addEventListener('click', () => Soulo.search(term));
+            recentBox.append(btn);
+          });
+        } else {
+          const span = document.createElement('span');
+          span.className = 'recent-empty';
+          span.textContent = emptyRecent;
+          recentBox.append(span);
+        }
+      }
+    }
+
+    function renderBottomSlots() {
+      const ctx = Soulo.getContext();
+      const allActions = ctx.actions || [];
+      const container = document.querySelector('#bottom-slots');
+      const list = cfg.bottomMenu;
+      container.replaceChildren();
+      list.forEach((act, idx) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'cfg-slot-wrap';
+
+        const row = document.createElement('div');
+        row.className = 'cfg-slot-row';
+        const num = document.createElement('span');
+        num.className = 'cfg-slot-idx';
+        num.textContent = String(idx + 1);
+
+        const pick = document.createElement('button');
+        pick.type = 'button';
+        pick.className = 'cfg-slot-pick' + (expandedSlot === idx ? ' open' : '');
+        const icon = document.createElement('img');
+        icon.className = 'tool-icon';
+        icon.src = actionIcon(ctx, act);
+        icon.alt = '';
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = actionLabel(ctx, act);
+        const chev = document.createElement('span');
+        chev.className = 'chev';
+        chev.textContent = expandedSlot === idx ? '▴' : '▾';
+        pick.append(icon, name, chev);
+        pick.addEventListener('click', () => {
+          expandedSlot = expandedSlot === idx ? -1 : idx;
+          renderBottomSlots();
+          if (Soulo.haptic) Soulo.haptic('light');
+        });
+
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.className = 'cfg-mini';
+        up.textContent = '↑';
+        up.disabled = idx === 0;
+        up.addEventListener('click', () => {
+          if (idx === 0) return;
+          [cfg.bottomMenu[idx - 1], cfg.bottomMenu[idx]] = [cfg.bottomMenu[idx], cfg.bottomMenu[idx - 1]];
+          if (expandedSlot === idx) expandedSlot = idx - 1;
+          else if (expandedSlot === idx - 1) expandedSlot = idx;
+          persistCfg();
+          renderMenus();
+          renderBottomSlots();
+        });
+
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.className = 'cfg-mini';
+        down.textContent = '↓';
+        down.disabled = idx === list.length - 1;
+        down.addEventListener('click', () => {
+          if (idx >= list.length - 1) return;
+          [cfg.bottomMenu[idx + 1], cfg.bottomMenu[idx]] = [cfg.bottomMenu[idx], cfg.bottomMenu[idx + 1]];
+          if (expandedSlot === idx) expandedSlot = idx + 1;
+          else if (expandedSlot === idx + 1) expandedSlot = idx;
+          persistCfg();
+          renderMenus();
+          renderBottomSlots();
+        });
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'cfg-mini danger';
+        del.textContent = '×';
+        del.disabled = list.length <= 1;
+        del.addEventListener('click', () => {
+          if (list.length <= 1) return;
+          cfg.bottomMenu.splice(idx, 1);
+          if (expandedSlot === idx) expandedSlot = -1;
+          else if (expandedSlot > idx) expandedSlot -= 1;
+          persistCfg();
+          renderMenus();
+          renderModal();
+        });
+
+        row.append(num, pick, up, down, del);
+        wrap.append(row);
+
+        if (expandedSlot === idx) {
+          const grid = document.createElement('div');
+          grid.className = 'icon-grid';
+          allActions.forEach(optAct => {
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'icon-grid-item' + (optAct === act ? ' selected' : '');
+            const tIcon = document.createElement('img');
+            tIcon.className = 'tool-icon';
+            tIcon.src = actionIcon(ctx, optAct);
+            tIcon.alt = '';
+            const tLbl = document.createElement('span');
+            tLbl.textContent = actionLabel(ctx, optAct);
+            tile.append(tIcon, tLbl);
+            tile.addEventListener('click', () => {
+              const previousIndex = cfg.bottomMenu.indexOf(optAct);
+              if (previousIndex >= 0 && previousIndex !== idx) cfg.bottomMenu[previousIndex] = act;
+              cfg.bottomMenu[idx] = optAct;
+              expandedSlot = -1;
+              persistCfg();
+              renderMenus();
+              renderBottomSlots();
+              if (Soulo.haptic) Soulo.haptic('selection');
+            });
+            grid.append(tile);
+          });
+          wrap.append(grid);
+        }
+        container.append(wrap);
+      });
+    }
+
+    function renderModal() {
+      document.querySelector('#opt-top-tabs').checked = cfg.showTopTabs;
+      document.querySelector('#opt-top-more').checked = cfg.showTopMenu;
+      document.querySelector('#opt-fav').checked = cfg.showFavorites;
+      document.querySelector('#opt-recent').checked = cfg.showRecent;
+      document.querySelector('#opt-bottom').checked = cfg.showBottomMenu;
+      document.querySelector('#add-bottom').disabled = cfg.bottomMenu.length >= 6;
+      renderBottomSlots();
+    }
+
+    function openModal() {
+      modalOpen = true;
+      expandedSlot = -1;
+      renderModal();
+      modal.classList.remove('hidden');
+      syncChrome();
+      if (Soulo.haptic) Soulo.haptic('light');
+    }
+    function closeModal() {
+      modalOpen = false;
+      expandedSlot = -1;
+      modal.classList.add('hidden');
+      syncChrome();
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    }
+
+    function renderAll() {
+      renderMenus();
+      renderLists();
+      syncChrome();
+    }
+
+    renderAll();
+    document.addEventListener('soulo:contextchange', renderLists);
+
+    recentMoreBtn.addEventListener('click', () => {
+      showAllRecent = !showAllRecent;
+      renderLists();
+    });
+
+    document.addEventListener('soulo:home-layout', openModal);
+    document.querySelector('#close-cfg').addEventListener('click', closeModal);
+    modal.addEventListener('click', ev => { if (ev.target === modal) closeModal(); });
+
+    [
+      ['#opt-top-tabs', 'showTopTabs'],
+      ['#opt-top-more', 'showTopMenu'],
+      ['#opt-fav', 'showFavorites'],
+      ['#opt-recent', 'showRecent'],
+      ['#opt-bottom', 'showBottomMenu']
+    ].forEach(([sel, key]) => {
+      document.querySelector(sel).addEventListener('change', ev => {
+        cfg[key] = !!ev.target.checked;
+        persistCfg();
+        renderAll();
+        if (Soulo.haptic) Soulo.haptic('selection');
+      });
+    });
+
+    document.querySelector('#add-bottom').addEventListener('click', () => {
+      if (cfg.bottomMenu.length >= 6) return;
+      const ctx = Soulo.getContext();
+      const next = (ctx.actions || []).find(a => !cfg.bottomMenu.includes(a)) || 'settings';
+      cfg.bottomMenu.push(next);
+      expandedSlot = cfg.bottomMenu.length - 1;
+      persistCfg();
+      renderMenus();
+      renderModal();
+      if (Soulo.haptic) Soulo.haptic('light');
+    });
+
+    document.querySelector('#reset-cfg').addEventListener('click', () => {
+      cfg = {
+        showTopTabs: DEFAULT_CFG.showTopTabs,
+        showTopMenu: DEFAULT_CFG.showTopMenu,
+        showFavorites: DEFAULT_CFG.showFavorites,
+        showRecent: DEFAULT_CFG.showRecent,
+        showBottomMenu: DEFAULT_CFG.showBottomMenu,
+        bottomMenu: [...DEFAULT_CFG.bottomMenu]
+      };
+      expandedSlot = -1;
+      persistCfg();
+      renderAll();
+      renderModal();
+      if (Soulo.haptic) Soulo.haptic('success');
+    });
+
+    search.addEventListener('submit', event => {
+      event.preventDefault();
+      Soulo.search(query.value);
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!modalOpen && document.activeElement === query && !search.contains(event.target) &&
+          !event.target.closest('#soulo-inline-search')) query.blur();
+    }, {passive:true});
+    bottomMenu.addEventListener('click', event => {
+      const button = event.target.closest('button[data-soulo-action]');
+      if (button) Soulo.perform(button.dataset.souloAction);
+    });
+  })();
+  </script>
+</body></html>

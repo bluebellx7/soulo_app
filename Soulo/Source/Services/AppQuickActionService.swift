@@ -59,7 +59,7 @@ enum AppQuickAction: String {
         case .newPrivateTab: "eye.slash"
         case .search: "magnifyingglass"
         case .files: "folder"
-        case .bookmarks: "bookmark"
+        case .bookmarks: HomeToolbarAction.bookmarks.symbol
         case .downloads: "arrow.down.circle"
         case .history: "clock.arrow.circlepath"
         case .shareApp: "square.and.arrow.up"
@@ -192,7 +192,7 @@ final class SouloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             return
         }
         if identifier == StreamingMediaDownloadService.hlsSessionIdentifier
-            || identifier == StreamingMediaDownloadService.discretionaryHLSSessionIdentifier {
+            || identifier == StreamingMediaDownloadService.urlSessionHLSIdentifier {
             StreamingMediaDownloadService.shared.handleHLSBackgroundEvents(identifier: identifier, completion: finish)
             return
         }

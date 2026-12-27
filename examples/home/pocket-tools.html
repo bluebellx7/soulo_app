@@ -55,64 +55,19 @@ h1, h2, p, ul { margin: 0; }
   gap: 10px;
 }
 h1 {
-  font-size: clamp(1.85rem, 7.6vw, 2.85rem);
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font: 600 17px/1.35 system-ui, sans-serif;
+  letter-spacing: .025em;
 }
 .kit-tag {
-  font: 600 0.7rem/1 ui-monospace, "SF Mono", Menlo, monospace;
-  letter-spacing: 0.08em;
-  padding: 5px 9px;
-  border-radius: 999px;
-  background: #ffffff;
-  border: 1px solid #ddd9d2;
-  color: var(--muted);
+  width: 8px; height: 8px; border-radius: 50%; background: #d98a9c;
+  box-shadow: -14px 0 #dfb375, -28px 0 #6ba89b; margin-right: 3px;
 }
 
 .search-slot {
   margin: 14px 0 18px;
   border-radius: 999px;
 }
-@media (prefers-color-scheme: dark) {
-  .search-slot { background: #292331; box-shadow: 0 4px 16px rgba(36, 31, 42, 0.22); }
-}
-.search {
-  display: flex;
-  align-items: center;
-  min-height: 48px;
-  gap: 2px;
-  padding: 0 5px;
-  border: 1px solid #d5ced6;
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 6px 20px rgba(36, 31, 42, 0.06);
-  transition: border-color 0.18s ease;
-}
-.search:focus-within { border-color: var(--rose-accent); }
-.search input {
-  appearance: none;
-  flex: 1;
-  width: 100%;
-  border: 0;
-  padding: 10px 4px;
-  background: none;
-  outline: none;
-  font-size: 16px;
-}
-.search input::placeholder { color: #8c8492; }
-.search button {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--rose-accent);
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-}
-.search button img { width: 17px; height: 17px; opacity: 0.65; }
+
 
 .bays { display: grid; gap: 12px; }
 .bay {
@@ -184,13 +139,85 @@ h1 {
   *, *::before, *::after { transition: none !important; }
   button:active { transform: none !important; }
 }
+
+body { position: relative; isolation: isolate; }
+.scenery {
+  position: absolute; inset: auto 0 0; margin-inline: auto; z-index: -1;
+  width: min(100%, 680px); max-height: 25svh; pointer-events: none;
+}
+.bay { box-shadow: 0 5px 16px #5d414908; }
+.head { align-items: center; }
+</style>
+<style id="soulo-search-style">
+/* Standalone copies are updated by scripts/sync_template_search.py. */
+form[data-soulo-search-controls] {
+  --field-ink: #242739;
+  --field-bg: rgb(255 255 255 / .83);
+  --field-filter: brightness(0);
+  --field-edge: rgb(26 26 43 / .11);
+  --field-ring: var(--accent, #597bcb);
+  color: var(--field-ink);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 50px;
+  min-height: 50px;
+  padding: 2px 4px;
+  border: 1px solid var(--field-edge);
+  border-radius: 999px;
+  background: var(--field-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+  box-shadow: 0 4px 16px #12152a0a;
+  transition: box-shadow .18s ease, border-color .18s ease;
+}
+form[data-soulo-search-controls].on-dark, [data-color="ink"] form[data-soulo-search-controls] {
+  --field-ink: #fff;
+  --field-bg: rgb(255 255 255 / .14);
+  --field-edge: rgb(255 255 255 / .24);
+  --field-filter: brightness(0) invert(1);
+  --field-ring: #fff;
+}
+form[data-soulo-search-controls]:focus-within {
+  border-color: color-mix(in srgb, var(--field-ring) 62%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--field-ring) 13%, transparent);
+}
+[data-soulo-search-controls] #query {
+  flex: 1; width: 0; min-width: 0; height: 44px; padding: 0 4px;
+  color: inherit; font: 400 16px/1.3 system-ui, sans-serif;
+  background: transparent; border: 0; outline: 0; appearance: none;
+}
+[data-soulo-search-controls] #query::placeholder { color: inherit; opacity: .73; }
+form[data-soulo-search-controls] > button:not([hidden]) {
+  display: grid; place-items: center; flex: none; position: relative;
+  width: 44px; height: 44px; padding: 0; margin: 0;
+  border: 0; border-radius: 50%; background: none; color: inherit; box-shadow: none;
+}
+form[data-soulo-search-controls] > button img {
+  width: 19px; height: 19px; object-fit: contain; filter: var(--field-filter); opacity: .8;
+}
+form[data-soulo-search-controls] > button:active { opacity: .6; }
+[data-soulo-search-controls] #voice::before {
+  content: ""; position: absolute; inset-inline-start: 0; height: 19px;
+  width: 1px; background: currentColor; opacity: .22;
+}
+form[data-soulo-search-controls]:has(#query:placeholder-shown) > button[type="submit"] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  form[data-soulo-search-controls] { transition: none; }
+}
 </style>
 </head>
 <body>
+<svg class="scenery" viewBox="0 0 402 180" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+  <path d="M25 142Q150 49 185 102T383 52" stroke="#c595ac" stroke-width="2" stroke-dasharray="3 8" fill="none"/>
+  <g transform="rotate(12 290 95)"><rect x="260" y="49" width="60" height="35" rx="13" fill="none" stroke="#794b62" stroke-width="8"/>
+  <rect x="230" y="67" width="120" height="68" rx="12" fill="#bf6880"/><rect x="230" y="67" width="120" height="32" rx="10" fill="#e99797"/><rect x="282" y="91" width="16" height="17" rx="3" fill="#f9ddac"/></g>
+  <circle cx="63" cy="107" r="9" stroke="#689c8d" stroke-width="7" fill="none"/><path d="m82 87 18-17m-18 0 18 17" stroke="#dfac48" stroke-width="5" stroke-linecap="round"/>
+</svg>
 <main>
   <header class="head">
     <h1 id="title">口袋工具箱</h1>
-    <span class="kit-tag">UTILITY KIT</span>
+    <span class="kit-tag" aria-hidden="true"></span>
   </header>
 
   <div class="search-slot">
@@ -199,7 +226,7 @@ h1 {
       <label class="sr" for="query">搜索或输入网址</label>
       <input id="query" type="search" placeholder="搜索或输入网址" autocomplete="off" enterkeyhint="search" required>
       <button id="voice" type="button" aria-label="语音搜索" hidden><img src="soulo-asset://symbol/mic" alt=""></button>
-      <button id="go" type="submit" aria-label="搜索">→</button>
+      <button id="go" type="submit" aria-label="搜索"><img src="soulo-asset://symbol/arrow.right" alt=""></button>
     </form>
   </div>
 

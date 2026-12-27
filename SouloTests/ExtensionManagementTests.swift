@@ -213,12 +213,54 @@ final class ExtensionManagementTests: XCTestCase {
         try XCTUnwrap(NativeWebExtensionRuntime.shared.controller.extensionContexts.first { $0.uniqueIdentifier == id.uuidString })
     }
 
+    func testStoreDownloadReconnectsOnceBeforeFirstByte() async throws {
+        let contents = Data("fixture".utf8)
+        let server = try DownloadPlaybackHTTPFixture(files: ["/test.crx": contents], heldPaths: ["/test.crx"])
+        let address = try await server.start()
+        defer { server.releaseDownloads(); server.stop() }
+        let package = WebExtensionRemotePackage(store: .chrome, downloadURL: address.appendingPathComponent("test.crx"),
+                                                fileExtension: "crx")
+        let watcher = Task {
+            while !Task.isCancelled && server.receivedRequests.count < 2 {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            server.releaseDownloads()
+        }
+        defer { watcher.cancel() }
+        let file = try await WebExtensionStoreInstallService.shared.downloadPackage(package, requestTimeout: 1, resourceTimeout: 6)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(try Data(contentsOf: file), contents)
+        XCTAssertEqual(server.receivedRequests.map(\.path), ["/test.crx", "/test.crx"])
+    }
+
+    func testStoreReconnectIsBoundedAndDirectDownloadsAreNeverReplayed() async throws {
+        let paths = ["/store", "/direct", "/deadline"]
+        let server = try DownloadPlaybackHTTPFixture(files: Dictionary(uniqueKeysWithValues: paths.map { ($0, Data([1])) }),
+                                                     heldPaths: Set(paths))
+        let address = try await server.start()
+        defer { server.releaseDownloads(); server.stop() }
+        for path in paths {
+            let package = WebExtensionRemotePackage(store: path == "/direct" ? .direct : .chrome,
+                                                    downloadURL: address.appendingPathComponent(String(path.dropFirst())),
+                                                    fileExtension: "crx")
+            do {
+                let file = try await WebExtensionStoreInstallService.shared.downloadPackage(
+                    package, requestTimeout: 1, resourceTimeout: path == "/deadline" ? 1 : 6)
+                try? FileManager.default.removeItem(at: file)
+                XCTFail("A stalled transfer must fail")
+            } catch let error as URLError {
+                XCTAssertEqual(error.code, .timedOut)
+            }
+            XCTAssertEqual(server.receivedRequests.filter { $0.path == path }.count, path == "/store" ? 2 : 1)
+        }
+    }
+
     func testMissingStoreDownloadIsDistinctFromOtherServerErrors() async throws {
         let server = try DownloadPlaybackHTTPFixture(files: [:], errorResponse: { Int($0.path.dropFirst()) })
         let address = try await server.start()
         defer { server.stop() }
         for status in [404, 410, 500] {
-            let package = WebExtensionRemotePackage(store: .direct, downloadURL: address.appendingPathComponent(String(status)),
+            let package = WebExtensionRemotePackage(store: .chrome, downloadURL: address.appendingPathComponent(String(status)),
                                                     fileExtension: "crx")
             do {
                 let file = try await WebExtensionStoreInstallService.shared.downloadPackage(package, automatic: true)
@@ -229,13 +271,14 @@ final class ExtensionManagementTests: XCTestCase {
             } catch WebExtensionStoreInstallError.invalidResponse {
                 XCTAssertEqual(status, 500)
             }
+            XCTAssertEqual(server.receivedRequests.filter { $0.path == "/\(status)" }.count, 1)
         }
     }
 
     func testCancellingStoreDownloadInterruptsRealPendingNetworkBeforeAnyInstall() async throws {
         let server = try DownloadPlaybackHTTPFixture(files: ["/pending.crx": Data("fixture".utf8)], heldPaths: ["/pending.crx"])
         let address = try await server.start(); defer { server.releaseDownloads(); server.stop() }
-        let package = WebExtensionRemotePackage(store: .direct, downloadURL: address.appendingPathComponent("pending.crx"), fileExtension: "crx")
+        let package = WebExtensionRemotePackage(store: .chrome, downloadURL: address.appendingPathComponent("pending.crx"), fileExtension: "crx")
         let request = Task { try await WebExtensionStoreInstallService.shared.downloadPackage(package) }
         defer { request.cancel() }
         for _ in 0..<200 {
@@ -247,6 +290,7 @@ final class ExtensionManagementTests: XCTestCase {
         request.cancel()
         do { let file = try await request.value; try? FileManager.default.removeItem(at: file); XCTFail("Canceled transport must not stage a package") }
         catch { XCTAssertTrue(error is CancellationError || (error as? URLError)?.code == .cancelled, String(describing: error)) }
+        XCTAssertEqual(server.receivedRequests.count, 1)
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime-started, 2.5, "Cancel must interrupt the request rather than waiting for its network timeout")
     }
 
@@ -856,6 +900,45 @@ final class ExtensionManagementTests: XCTestCase {
         XCTAssertFalse(access.blocks(URL(string: "https://otherexample.com/")!))
     }
 
+    func testProgressWritesLeaveUnrelatedScriptCachesEncoded() throws {
+        let js = try XCTUnwrap(JSContext())
+        let cache = String(repeating: "chapter-text", count: 10_000)
+        let stored = ["progress": #"{"value":{"chapter":1}}"#, "catalog": #"{"value":"\#(cache)"}"#]
+        let script = UserScriptRecord(name: "Reading progress", source: "",
+            grants: ["GM_getValue", "GM_getValues", "GM_setValue", "GM_addValueChangeListener"], storedValues: stored)
+        js.evaluateScript("""
+        var window=globalThis, console={error:function(){}}, events=[], cacheReads=0;
+        var parse=JSON.parse;
+        JSON.parse=function(text) {
+          if (String(text).includes('chapter-text')) cacheReads++;
+          return parse(text);
+        };
+        var webkit={messageHandlers:{souloUserScriptAPI:{postMessage:function(p) {
+          if (p.action==='getStorageSnapshot') return new Promise(function(){});
+          return Promise.resolve(true);
+        }}}};
+        """)
+        js.evaluateScript(UserScriptRuntime.compatibilityBootstrap(bridgeToken: "reader", script: script))
+        js.evaluateScript("""
+        GM_addValueChangeListener('progress',function(k,a,b,remote){events.push([a.chapter,b.chapter,remote]);});
+        var chapter=GM_getValue('progress');
+        chapter.chapter=2;
+        GM_setValue('progress',chapter);
+        """)
+        XCTAssertNil(js.exception)
+        var remote = stored
+        remote["progress"] = #"{"value":{"chapter":3}}"#
+        js.evaluateScript(try XCTUnwrap(UserScriptRuntime.storageUpdateScript([
+            "scriptID": script.id.uuidString, "values": remote, "revision": 2, "origin": "other"
+        ], bridgeToken: "reader")))
+        XCTAssertNil(js.exception)
+        XCTAssertEqual(js.evaluateScript("JSON.stringify(events)")?.toString(), "[[1,2,false],[2,3,true]]")
+        XCTAssertEqual(js.evaluateScript("GM_getValues(['progress']).progress.chapter")?.toInt32(), 3)
+        XCTAssertEqual(js.evaluateScript("cacheReads")?.toInt32(), 0)
+        XCTAssertEqual(js.evaluateScript("GM_getValue('catalog').length")?.toInt32(), Int32(cache.count))
+        XCTAssertEqual(js.evaluateScript("cacheReads")?.toInt32(), 1)
+    }
+
     func testStorageSnapshotsPreservePendingWritesAndIgnoreOutdatedReplies() throws {
         let js = try XCTUnwrap(JSContext())
         let id = UUID()
@@ -921,6 +1004,12 @@ final class ExtensionManagementTests: XCTestCase {
         // @grant GM_addValueChangeListener
         // ==/UserScript==
         window.storageEvents=[];
+        window.storageBroadcasts=0;
+        const receiveUpdate=window.__souloReceiveUserScriptStorage;
+        window.__souloReceiveUserScriptStorage=function(update) {
+            window.storageBroadcasts++;
+            return receiveUpdate(update);
+        };
         window.initialFixture=GM_getValue('key','missing');
         window.fixtureRuns=(window.fixtureRuns||0)+1;
         GM_addValueChangeListener('key',function(k,a,b,r){window.storageEvents.push([b===undefined?'deleted':b,r]);});
@@ -962,6 +1051,10 @@ final class ExtensionManagementTests: XCTestCase {
         try await eventually("remote write") { (try? await webs[1].evaluateJavaScript("readFixture()===42")) as? Bool == true }
         let localEvents = try await webs[0].evaluateJavaScript("JSON.stringify(storageEvents)") as? String
         let remoteEvents = try await webs[1].evaluateJavaScript("JSON.stringify(storageEvents)") as? String
+        let writerBroadcasts = try await webs[0].evaluateJavaScript("storageBroadcasts") as? Int
+        let readerBroadcasts = try await webs[1].evaluateJavaScript("storageBroadcasts") as? Int
+        XCTAssertEqual(writerBroadcasts, 0, "The writer already received the bridge reply")
+        XCTAssertEqual(readerBroadcasts, 1)
         XCTAssertEqual(localEvents, "[[42,false]]")
         XCTAssertEqual(remoteEvents, "[[42,true]]")
         _ = try await webs[1].callAsyncJavaScript("return await window.deleteFixture();", in: nil, contentWorld: .page)

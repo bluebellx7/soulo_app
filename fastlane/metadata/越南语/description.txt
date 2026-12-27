@@ -1,4 +1,6 @@
-Soulo là trình duyệt tìm kiếm đa nền tảng dành cho iPhone và iPad. Nhập một lần rồi chuyển giữa tìm kiếm, mạng xã hội, video, mua sắm, kiến thức và AI mà không cần nhập lại.
+Soulo là trình duyệt cho iPhone và iPad. Nhập một lần rồi chuyển giữa các trang web mà không cần gõ lại. Khi dùng tìm kiếm nhanh, hãy chạm vào một nền tảng phía trên bàn phím để xem kết quả.
+
+Chặn tải ảnh tự động để tiết kiệm dữ liệu di động.
 
 Web trong hình
 Chọn toàn bộ video để xem trực tiếp. Chọn một vùng trên trang nếu bạn muốn xem cả phụ đề hoặc tỷ số. Kéo để chọn và chỉnh kích thước ở các góc. Trang có thể tạm dừng khi chạy nền.

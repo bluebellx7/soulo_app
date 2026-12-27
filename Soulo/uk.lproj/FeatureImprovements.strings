@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Розширення Soulo";
 
+"Manage Quick Links" = "Керування швидкими посиланнями";
+"Bookmarked" = "У закладках";
+"Wrap links on Home" = "Переносити посилання на головній";
+"Added to Home" = "Додано на головну";
+"Add to Home" = "Додати на головну";
+"Bookmark Only" = "Лише в закладки";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Перетягніть, щоб змінити порядок. Натисніть і утримуйте посилання, щоб вилучити його. Закладки залишаться.";
 "Add to Quick Links" = "До швидких посилань";
 "Remove from Quick Links" = "Прибрати зі швидких посилань";
 "Mark bookmarks with a heart to show them here." = "Утримуйте закладку та позначте її серцем, щоб показати тут.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Замінити всі платформи?";
 "A settings backup is saved before replacement." = "Перед заміною зберігається резервна копія налаштувань.";
 
-"Take over web players" = "Перехоплювати вебплеєри";
-"Only takes over website fullscreen. Extension players stay independent." = "Перехоплює лише повноекранне відтворення сайтів. Плеєри розширень працюють незалежно.";
+"Take over web players" = "Вебплеєр на весь екран";
+"Only takes over website fullscreen. Extension players stay independent." = "Кнопка повноекранного режиму у вебплеєрі не відкриває системний плеєр.";
 
 "App size is the installed program and resources, not the App Store download size." = "Розмір застосунку охоплює встановлену програму та ресурси, а не завантаження з App Store.";
 "App data is the total of the categories below." = "Дані застосунку — сума категорій нижче.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Розмір панелі";
 "reset_app_scope_description" = "Вигляд, домашня сторінка, перегляд, приватність, панелі інструментів і піктограма програми.";
 "reset_platform_scope_description" = "Відновлює типові платформи та видаляє додані платформи й групи.";
+"Retry Download" = "Повторити завантаження";

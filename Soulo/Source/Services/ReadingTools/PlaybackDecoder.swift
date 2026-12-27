@@ -79,6 +79,7 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
     var layer: CALayer { videoLayer }
 
     private var usesStartupBuffer: Bool
+    private var latestSeekID: UUID?
 
     init(asset: AVURLAsset, online: Bool, progressiveVideo: Bool = false) {
         item = AVPlayerItem(asset: asset)
@@ -146,11 +147,12 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
     }
 
     func play() {
+        let resume = !wantsPlayback && latestSeekID == nil && UIApplication.shared.applicationState == .active
         wantsPlayback = true
-        player.defaultRate = rate
-        player.play()
+        VideoPlaybackSeek.play(player, rate: rate, resumingAt: resume ? currentTime : nil)
     }
     func pause() {
+        latestSeekID = nil
         wantsPlayback = false
         player.pause()
     }
@@ -160,7 +162,18 @@ struct PlaybackDecoderTrack: Identifiable, Equatable, Sendable {
     }
     func seek(to seconds: Double) {
         finished = false
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        let request = VideoPlaybackSeek(target: seconds)
+        latestSeekID = request.id
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            Task { @MainActor in
+                if finished, let player = self?.player { await VideoPlaybackSeek.settleSeekStatus(player) }
+                guard let self, self.latestSeekID == request.id else { return }
+                self.latestSeekID = nil
+                guard finished, self.wantsPlayback, !self.failed, !self.finished,
+                      UIApplication.shared.applicationState == .active else { return }
+                request.resumeIfBuffered(self.player, rate: self.rate)
+            }
+        }
     }
     func selectTrack(_ id: String?, kind: PlaybackDecoderTrack.Kind) {
         guard let group = trackGroups[kind] else { return }

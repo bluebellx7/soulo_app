@@ -756,3 +756,189 @@ final class SearchVideoNavigationTests: XCTestCase {
     })();
     """#
 }
+
+extension SearchVideoNavigationTests {
+    func testWebFullscreenRetryAndReopenFollowTheSameElementOnlyWhileOnItsPage() async throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac",
+            withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let video = try Data(contentsOf: fixture)
+        let html = "<html><body><video id='movie' muted playsinline controls preload='metadata' src='/one.mp4'></video></body></html>"
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/watch.html": Data(html.utf8), "/next.html": Data("<h1>Next</h1>".utf8),
+            "/one.mp4": video, "/two.mp4": video
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let model = WebViewModel(), (window, previous) = try host(model)
+        defer {
+            model.webVideoPlayback?.orientation?.end()
+            model.webVideoPlayback = nil
+            window.isHidden = true
+            window.rootViewController = nil
+            model.releaseWebViewRuntime()
+            previous?.makeKeyAndVisible()
+        }
+        model.loadURL(root.appendingPathComponent("watch.html"))
+        for _ in 0..<100 where model.webView == nil { try await Task.sleep(for: .milliseconds(30)) }
+        let web = try XCTUnwrap(model.webView)
+        try await wait(web, for: "document.querySelector('#movie')?.currentSrc.endsWith('/one.mp4') === true")
+        func requestFullscreen() async throws -> WebVideoPlaybackRequest {
+            _ = try await web.callAsyncJavaScript("""
+                const video = document.getElementById('movie');
+                if (!video.getAttribute('data-soulo-media-id')) video.setAttribute('data-soulo-media-id','movie');
+                window.webkit.messageHandlers.souloVideoOrientation.postMessage({
+                    action:'fullscreenPlayer', token:video.getAttribute('data-soulo-media-id'), play:true
+                });
+                return true;
+                """, arguments: [:], in: nil, contentWorld: WebVideoOrientationRuntime.world)
+            for _ in 0..<160 where model.webVideoPlayback == nil { try await Task.sleep(for: .milliseconds(50)) }
+            return try XCTUnwrap(model.webVideoPlayback)
+        }
+        let first = try await requestFullscreen()
+        XCTAssertEqual(first.resource.url.path, "/one.mp4")
+        let refresh = try XCTUnwrap(first.refreshSource)
+        _ = try await web.evaluateJavaScript("movie.src='/two.mp4'; movie.load(); true")
+        try await wait(web, for: "movie.currentSrc.endsWith('/two.mp4')")
+        let fresh = await refresh()
+        XCTAssertEqual(fresh?.url.path, "/two.mp4")
+        first.orientation?.end()
+        model.webVideoPlayback = nil
+        let second = try await requestFullscreen()
+        XCTAssertEqual(second.resource.url.path, "/two.mp4")
+        XCTAssertNotEqual(first.id, second.id)
+        XCTAssertFalse(first.preparedAsset === second.preparedAsset)
+        model.loadURL(root.appendingPathComponent("next.html"))
+        try await wait(web, for: "document.querySelector('h1')?.textContent === 'Next'")
+        let afterNavigation = await refresh()
+        XCTAssertNil(afterNavigation)
+    }
+}
+
+extension SearchVideoNavigationTests {
+    func testAutomaticFullscreenRetriesWhenPlaylistArrivesAfterInitialLookup() async throws {
+        let defaults = UserDefaults.standard
+        let key = VideoPlaybackPreferences.takesOverWebPlayersKey
+        let preference = defaults.object(forKey: key)
+        defaults.set(true, forKey: key)
+        defer { defaults.set(preference, forKey: key) }
+        let html = """
+            <video id="movie" playsinline preload="none" src="blob:https://media.test/opaque"></video>
+            <video hidden preload="none" src="/preroll.mp4"></video>
+            <script>Object.defineProperty(movie, 'duration', {value:4.044});</script>
+            """
+        var files = ["/watch.html": Data(html.utf8)]
+        var manifest = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n"
+        for index in 0..<2 {
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment\(index)", withExtension: "ts",
+                subdirectory: "ReadingFixtures/HLSFragments"))
+            files["/segment\(index).ts"] = try Data(contentsOf: url)
+            manifest += "#EXTINF:2.022,\nsegment\(index).ts\n"
+        }
+        files["/index.txt"] = Data((manifest + "#EXT-X-ENDLIST\n").utf8)
+        let server = try DownloadPlaybackHTTPFixture(files: files, responseHeaders: ["/index.txt": ["Content-Type": "text/plain"]])
+        let root = try await server.start()
+        defer { server.stop() }
+        let model = WebViewModel(), (window, previous) = try host(model)
+        defer {
+            model.webVideoPlayback?.orientation?.end()
+            model.webVideoPlayback = nil
+            window.isHidden = true
+            window.rootViewController = nil
+            model.releaseWebViewRuntime()
+            previous?.makeKeyAndVisible()
+        }
+        model.loadURL(root.appendingPathComponent("watch.html"))
+        for _ in 0..<100 where model.webView == nil { try await Task.sleep(for: .milliseconds(30)) }
+        let web = try XCTUnwrap(model.webView)
+        try await wait(web, for: "!!document.querySelector('#movie')?.getAttribute('data-soulo-media-id')")
+        // Exercise the isolated-world bridge without presenting a real AVKit window.
+        func signal(_ action: String, playing: Bool) async throws {
+            _ = try await web.callAsyncJavaScript("""
+                const token = document.getElementById('movie').getAttribute('data-soulo-media-id');
+                window.webkit.messageHandlers.souloVideoOrientation.postMessage({action, token, playing, landscape:false});
+                return true;
+                """, arguments: ["action": action, "playing": playing], in: nil, contentWorld: WebVideoOrientationRuntime.world)
+        }
+        try await signal("nativeFullscreen", playing: false)
+        try await Task.sleep(for: .milliseconds(1100))
+        XCTAssertNil(model.webVideoPlayback)
+        _ = try await web.callAsyncJavaScript("return (await fetch('/index.txt?t=token&e=1798100000')).text();",
+            arguments: [:], in: nil, contentWorld: .page)
+        try await wait(web, for: "Object.keys(window.__souloObservedHLSManifests || {}).length === 1")
+        try await signal("nativePlayback", playing: true)
+        for _ in 0..<160 where model.webVideoPlayback == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let request = try XCTUnwrap(model.webVideoPlayback)
+        XCTAssertEqual(request.resource.url.path, "/index.txt")
+        XCTAssertEqual(request.resource.delivery, .hls)
+        XCTAssertNotNil(request.preparedAsset)
+    }
+}
+
+extension SearchVideoNavigationTests {
+    func testWebsiteFullscreenTransfersLongTextPlaylistAfterPreroll() async throws {
+        let defaults = UserDefaults.standard, key = VideoPlaybackPreferences.takesOverWebPlayersKey
+        let original = defaults.object(forKey: key)
+        defaults.set(true, forKey: key)
+        defer { defaults.set(original, forKey: key) }
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac",
+            withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let segment = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment0",
+            withExtension: "ts", subdirectory: "ReadingFixtures/HLSFragments"))
+        // Real WebKit/AVKit presentation with an opaque MSE player's page-visible
+        // properties. The last playlist seen is a different, equal-length rendition.
+        let longPath = String(repeating: "x", count: 252)
+        let html = """
+            <video id="v" playsinline muted loop autoplay controls style="width:320px" src="/clip.mp4"></video>
+            <script>
+            Object.defineProperties(v, {
+                currentSrc:{get:()=> 'blob:https://media.test/playing'}, src:{get:()=> 'blob:https://media.test/playing'},
+                duration:{get:()=>8166}
+            });
+            (async () => {
+                await (await fetch('/index.txt?t=session&e=1798101000')).text();
+                await (await fetch('/segment.ts?part=3&signature=\(longPath)')).arrayBuffer();
+                await (await fetch('/other/index.txt')).text();
+                window.playlistRead = true;
+            })();
+            </script>
+            """
+        var manifest = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+        let other = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n" + (0..<1361).map {
+            "#EXTINF:6,\nother-\($0).ts\n"
+        }.joined() + "#EXT-X-ENDLIST\n"
+        for index in 0..<4083 { manifest += "#EXTINF:2,\nsegment.ts?part=\(index)&signature=\(longPath)\n" }
+        manifest += "#EXT-X-ENDLIST\n"
+        XCTAssertGreaterThan(manifest.utf8.count, 1024 * 1024)
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/watch.html": Data(html.utf8), "/clip.mp4": try Data(contentsOf: file),
+            "/index.txt": Data(manifest.utf8), "/other/index.txt": Data(other.utf8),
+            "/segment.ts": try Data(contentsOf: segment)
+        ], responseHeaders: ["/index.txt": ["Content-Type":"text/plain"]], slowChunkSize: 65536)
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let model = WebViewModel(), (window, previous) = try host(model)
+        defer {
+            model.webVideoPlayback?.orientation?.end()
+            model.webVideoPlayback = nil
+            window.isHidden = true
+            window.rootViewController = nil
+            model.releaseWebViewRuntime()
+            previous?.makeKeyAndVisible()
+        }
+        model.loadURL(root.appendingPathComponent("watch.html"))
+        for _ in 0..<100 where model.webView == nil { try await Task.sleep(for: .milliseconds(30)) }
+        let web = try XCTUnwrap(model.webView)
+        try await wait(web, for: "window.playlistRead && v.currentTime > 0.1 && !!v.getAttribute('data-soulo-media-id') && Object.keys(window.__souloObservedHLSManifests || {}).length === 2")
+        _ = try await web.evaluateJavaScript("Object.defineProperty(v, 'currentTime', {value:7}); v.webkitEnterFullscreen(); true")
+        try await wait(web, for: "v.webkitDisplayingFullscreen || v.webkitPresentationMode === 'fullscreen'")
+        for _ in 0..<200 where model.webVideoPlayback == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let request = try XCTUnwrap(model.webVideoPlayback)
+        XCTAssertEqual(request.resource.url.path, "/index.txt")
+        XCTAssertEqual(request.resource.delivery, .hls)
+        XCTAssertNotNil(request.preparedAsset)
+        let exited = try await web.evaluateJavaScript("v.paused && !v.webkitDisplayingFullscreen && v.webkitPresentationMode !== 'fullscreen'")
+        XCTAssertEqual(exited as? Bool, true)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/index.txt" }.count, 1)
+    }
+}

@@ -22,7 +22,7 @@ enum BookmarkLibraryService {
     static func importArchive(_ archive: BookmarkArchive, into parentID: UUID?, context: NSManagedObjectContext) throws -> ImportResult {
         try context.save()
         let existingFolders = try context.fetch(BookmarkFolderRecord.request())
-        let existingLinks = try context.fetch(BookmarkRecord.request())
+        let existingLinks = try context.fetch(BookmarkService.savedRequest())
         var foldersByLocation: [Location: UUID] = [:]
         for folder in existingFolders { foldersByLocation[.init(parent: folder.parentID, value: folder.title)] = folder.id }
         var links = Set(existingLinks.map { Location(parent: $0.folderID, value: $0.urlString) })
@@ -67,7 +67,7 @@ enum BookmarkLibraryService {
 
     static func archive(context: NSManagedObjectContext) throws -> BookmarkArchive {
         let folders = try context.fetch(BookmarkFolderRecord.request(sortBy: [NSSortDescriptor(key: "dateAdded", ascending: true)]))
-        let items = try context.fetch(BookmarkRecord.request(sortBy: BookmarkService.sortDescriptors))
+        let items = try context.fetch(BookmarkService.savedRequest(sortBy: BookmarkService.sortDescriptors))
         return BookmarkArchive(folders: folders.map { .init(id: $0.id, parentID: $0.parentID, title: $0.title, dateAdded: $0.dateAdded) },
             links: items.map { .init(folderID: $0.folderID, title: $0.title, url: $0.urlString, dateAdded: $0.dateAdded, isFavorite: $0.isFavorite) })
     }
@@ -82,7 +82,7 @@ enum BookmarkLibraryService {
         try context.save()
         do {
             let id = folder.id as NSUUID
-            let bookmarks = BookmarkRecord.request(predicate: NSPredicate(format: "folderID == %@", id))
+            let bookmarks = BookmarkService.savedRequest(predicate: NSPredicate(format: "folderID == %@", id))
             let children = BookmarkFolderRecord.request(predicate: NSPredicate(format: "parentID == %@", id))
             for item in try context.fetch(bookmarks) { item.folderID = folder.parentID }
             for child in try context.fetch(children) { child.parentID = folder.parentID }
@@ -108,7 +108,7 @@ enum BookmarkLibraryService {
                     context.delete(current)
                 }
             }
-            let request = BookmarkRecord.request()
+            let request = BookmarkService.savedRequest()
             request.fetchBatchSize = 100
             for item in try context.fetch(request) {
                 if bookmarks.contains(item.id) || item.folderID.map(deleted.contains) == true { context.delete(item) }

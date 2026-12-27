@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import Soulo
 
 @MainActor
@@ -228,6 +229,26 @@ final class BrowserPlatformToolbarTests: XCTestCase {
         XCTAssertTrue(d.bool(forKey: "auto_hide_platform_bar"))
         d.set(true, forKey: PlatformBarPreferences.visibilityKey)
         XCTAssertTrue(PlatformBarPreferences.autoHides(in: d))
+    }
+
+    func testBrowsingSwitchesRoundTripInAllToolbarPositions() throws {
+        let d = try defaults(), service = BrowserToolbarConfigurationService(defaults: d)
+        let switches: [BrowserToolbarAction] = [.blockImages, .keepScreenAwake, .videoTools]
+        XCTAssertEqual(service.actions, BrowserToolbarConfigurationService.defaultActions)
+        XCTAssertEqual(service.moreActions, BrowserToolbarConfigurationService.defaultMoreActions)
+        for action in switches {
+            XCTAssertFalse(action.requiresPage)
+            XCTAssertNotEqual(action.localizedTitle, action.titleKey)
+            XCTAssertNotNil(UIImage(systemName: action.systemImage))
+            XCTAssertNotNil(UIImage(systemName: action.systemImage + ".fill"))
+            service.save(actions: [action, .back, .tabs, .more], addressAction: action,
+                         moreActions: switches, leadingAction: action)
+            let restored = BrowserToolbarConfigurationService(defaults: d)
+            XCTAssertEqual(restored.actions[0], action)
+            XCTAssertEqual(restored.addressAction, action)
+            XCTAssertEqual(restored.leadingAction, action)
+            XCTAssertEqual(Array(restored.moreActions.prefix(3)), switches)
+        }
     }
 
     func testMoreAndToolbarEditsAndResetsAreIndependent() throws {

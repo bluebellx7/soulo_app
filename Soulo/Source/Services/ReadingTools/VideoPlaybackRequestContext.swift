@@ -10,6 +10,8 @@ import WebKit
     let cookies: [HTTPCookie]
     var manifests: [URL: String] = [:]
     var omitsReferrer = false
+    // Only the HLS playback bridge opts in. Downloads retain their own snapshot.
+    weak var playbackPage: WKWebView?
 
     static func load(url: URL, pageURL: URL?, webView: WKWebView?) async -> Self {
         let cookies: [HTTPCookie]
@@ -45,15 +47,33 @@ import WebKit
         return try await session.data(for: resourceRequest(for: target, referrer: referrer), delegate: delegate)
     }
 
-    func download(for target: URL, referrer: URL, range: String?, session: URLSession) async throws -> (URL, URLResponse) {
+    func download(for target: URL, referrer: URL, range: String?, session: URLSession,
+                  onTask: (@MainActor @Sendable (URLSessionTask) -> Void)? = nil) async throws -> (URL, URLResponse) {
         var request = resourceRequest(for: target, referrer: referrer)
         request.setValue(range, forHTTPHeaderField: "Range")
-        let delegate = VideoResourceRedirectDelegate(context: self, referrer: referrer, range: range)
+        let delegate = VideoResourceRedirectDelegate(context: self, referrer: referrer, range: range, onTask: onTask)
         return try await session.download(for: request, delegate: delegate)
     }
 
     func boundedData(for target: URL, referrer: URL, maximumBytes: Int, session: URLSession) async throws -> (Data, URLResponse) {
         if let text = manifests[target] {
+            // Reopening the same URL after suspension can require fresh segment
+            // signatures. A one-use manifest endpoint may already be gone, so
+            // keep the authorized page copy if revalidation fails.
+            if let playbackPage, WebMediaManifestCache.wasUsedForPlayback(target, text: text, webView: playbackPage) {
+                var request = resourceRequest(for: target, referrer: referrer)
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+                request.timeoutInterval = 3
+                let delegate = VideoResourceRedirectDelegate(context: self, referrer: referrer)
+                let result = try? await BoundedMediaHTTP.read(request, session: session, delegate: delegate, limit: maximumBytes)
+                try Task.checkCancellation()
+                if let (bytes, response) = result, let http = response as? HTTPURLResponse,
+                   http.statusCode == 200, http.value(forHTTPHeaderField: "Content-Range") == nil,
+                   let playlist = String(data: bytes, encoding: .utf8),
+                   playlist.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") {
+                    return (bytes, response)
+                }
+            }
             let data = Data(text.utf8)
             guard data.count <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
             return (data, HTTPURLResponse(url: target, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/vnd.apple.mpegurl"])!)
@@ -65,7 +85,7 @@ import WebKit
 
 }
 
-private enum BoundedMediaHTTP {
+enum BoundedMediaHTTP {
     static func read(_ request: URLRequest, session: URLSession, delegate: any URLSessionTaskDelegate, limit: Int) async throws -> (Data, URLResponse) {
         let (bytes, response) = try await session.bytes(for: request, delegate: delegate)
         defer { bytes.task.cancel() }
@@ -155,11 +175,22 @@ private final class VideoResourceRedirectDelegate: NSObject, URLSessionTaskDeleg
     let context: VideoPlaybackRequestContext
     let referrer: URL
     let range: String?
+    let onTask: (@MainActor @Sendable (URLSessionTask) -> Void)?
 
-    init(context: VideoPlaybackRequestContext, referrer: URL, range: String? = nil) {
+    init(context: VideoPlaybackRequestContext, referrer: URL, range: String? = nil,
+         onTask: (@MainActor @Sendable (URLSessionTask) -> Void)? = nil) {
         self.context = context
         self.referrer = referrer
         self.range = range
+        self.onTask = onTask
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        guard let onTask else { return }
+        Task { @MainActor in
+            // Creation can precede URLSession's automatic resume.
+            if task.state == .running || task.state == .suspended { onTask(task) }
+        }
     }
 
     #if SOULO_ACCEPTANCE
@@ -380,7 +411,23 @@ extension DownloadPlaybackSource {
 /// Playlists contain temporary credentials, so they remain in memory and
 /// follow the originating web view. They never enter backups or download history.
 @MainActor enum WebMediaManifestCache {
-    private final class Entries: NSObject { var values: [URL: String] = [:]; var order: [URL] = []; var noReferrer: Set<URL> = [] }
+    // Keep the page capture, VOD matcher and native playlist reader in sync.
+    // Long VODs with thousands of signed segment paths can exceed one MiB.
+    nonisolated static let maximumBytes = 2 * 1024 * 1024
+
+    private final class Entries: NSObject {
+        var values: [URL: String] = [:]
+        var order: [URL] = []
+        var noReferrer: Set<URL> = []
+        var played: Set<URL> = []
+    }
+    static func hasPlayed(_ url: URL, in webView: WKWebView) -> Bool {
+        pages.object(forKey: webView)?.played.contains(url) == true
+    }
+    static func wasUsedForPlayback(_ url: URL, text: String, webView: WKWebView) -> Bool {
+        guard let entry = pages.object(forKey: webView), entry.values[url] == text else { return false }
+        return !entry.played.insert(url).inserted
+    }
     private static let pages = NSMapTable<WKWebView, Entries>.weakToStrongObjects()
     static func snapshot(webView: WKWebView) -> [URL: String] { pages.object(forKey: webView)?.values ?? [:] }
     static func omitsReferrer(for url: URL, webView: WKWebView) -> Bool {
@@ -408,11 +455,15 @@ extension DownloadPlaybackSource {
         let entry = pages.object(forKey: webView) ?? Entries()
         for (raw, text) in values.prefix(8) {
             guard let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                  text.utf8.count <= 1024 * 1024, text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") else { continue }
+                  text.utf8.count <= maximumBytes, text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") else { continue }
+            if entry.values[url] != text { entry.played.remove(url) }
             entry.values[url] = text; entry.order.removeAll { $0 == url }; entry.order.append(url)
         }
-        while entry.order.count > 8 || entry.values.values.reduce(0, { $0 + $1.utf8.count }) > 1024 * 1024 {
-            guard !entry.order.isEmpty else { break }; entry.values.removeValue(forKey: entry.order.removeFirst())
+        while entry.order.count > 8 || entry.values.values.reduce(0, { $0 + $1.utf8.count }) > maximumBytes {
+            guard !entry.order.isEmpty else { break }
+            let removed = entry.order.removeFirst()
+            entry.values.removeValue(forKey: removed)
+            entry.played.remove(removed)
         }
         pages.setObject(entry, forKey: webView)
     }
@@ -510,11 +561,15 @@ private actor DecoratedHLSResources {
     private var prefetchRevision = 0
     private var cacheablePlaylists = Set<String>()
     private var mediaSegments = Set<String>()
+    private(set) var preservesEncryptedSegments = false
     private var renditions: [String: Rendition] = [:]
     private var segmentRenditions: [String: String] = [:]
     private var activeRendition: String?
     private var lastRequestedSegment: Int?
     private var cacheSuspended = false
+    private var preloadedSegments: [URL: URL]
+    private let preloadedIdentityVOD: Bool
+    private var pendingOpening: WebVideoOpening.PendingSegment?
     private var fullPlaylist: [String] = []
     private var missingFullSegments: Set<String> = []
     private var segmentRanges: [String: [Range<Double>]] = [:]
@@ -523,7 +578,10 @@ private actor DecoratedHLSResources {
     var stopped = false
     var canCacheEntireVideo: Bool { !renditions.isEmpty }
     init(context: VideoPlaybackRequestContext, cacheForPlayback: Bool = false, downloadPackage: URL? = nil,
-         detectsAdRanges: Bool = false) {
+         detectsAdRanges: Bool = false, opening: WebVideoOpening? = nil, prepared: WebVideoPreloadFiles.Snapshot? = nil,
+         pendingOpening: WebVideoOpening.PendingSegment? = nil) {
+        let first: WebVideoOpening.Segment?
+        if case .hls(_, let segment, _) = opening { first = segment } else { first = nil }
         self.context = context
         self.detectsAdRanges = detectsAdRanges
         self.downloadPackage = downloadPackage
@@ -532,7 +590,14 @@ private actor DecoratedHLSResources {
         config.urlCache = nil
         config.timeoutIntervalForResource = 15
         session = URLSession(configuration: config)
-        diskLease = cacheForPlayback ? try? VideoPlaybackCacheDirectory(reserving: 0) : nil
+        self.pendingOpening = pendingOpening
+        diskLease = prepared?.directory ?? first?.directory ?? pendingOpening?.directory ?? (cacheForPlayback ? try? VideoPlaybackCacheDirectory(reserving: 0) : nil)
+        preloadedIdentityVOD = cacheForPlayback && (first?.encrypted == true || pendingOpening?.encrypted == true)
+        preloadedSegments = prepared?.segments ?? [:]
+        if let first {
+            preloadedSegments[first.url] = first.file
+            if let neighbor = first.neighbor, let next = first.next { preloadedSegments[next.url] = neighbor }
+        }
         directory = diskLease?.url ?? FileManager.default.temporaryDirectory.appendingPathComponent("SouloHLSPlayback/" + UUID().uuidString)
     }
     func prepare(url: URL, forDownload: Bool = false) async throws -> Bool {
@@ -556,7 +621,7 @@ private actor DecoratedHLSResources {
         var adPlaylist = url
         var highestDownloadVariant: URL?
         for _ in 0..<4 {
-            let (data, response) = try await context.boundedData(for: probe, referrer: context.referrer ?? url, maximumBytes: 2 * 1024 * 1024, session: manifestSession)
+            let (data, response) = try await context.boundedData(for: probe, referrer: context.referrer ?? url, maximumBytes: WebMediaManifestCache.maximumBytes, session: manifestSession)
             #if SOULO_ACCEPTANCE
             NSLog("[SouloHLSBridge] manifest status:%d length:%d prefix:%@", (response as? HTTPURLResponse)?.statusCode ?? -1,
                 data.count, data.prefix(12).map { String(format: "%02x", $0) }.joined())
@@ -598,11 +663,29 @@ private actor DecoratedHLSResources {
                 // Read only. Caching and playback still consume the original timeline.
                 adInspection = HLSAdInspection(lines: lines, source: probe, response: base, context: context)
             }
-            // Inspect timing above so AVPlayer can use the original encrypted playlist and keys.
-            // Only normalize clear TS through the local bridge.
-            guard !lines.contains(where: { $0.hasPrefix("#EXT-X-KEY:") && !$0.contains("METHOD=NONE") }),
-                  let line = lines.first(where: { !$0.isEmpty && !$0.hasPrefix("#") }),
+            guard let line = lines.first(where: { !$0.isEmpty && !$0.hasPrefix("#") }),
                   let segment = resolve(line, base: base) else { return false }
+            let keys = lines.filter { $0.hasPrefix("#EXT-X-KEY:") }
+            if keys.contains(where: { AuthenticatedHLSDownloadService.attributes($0)["METHOD"] != "NONE" }) {
+                // Reuse either a captured one-use text playlist or the verified VOD
+                // opening. No change to download eligibility or key handling.
+                guard probe == url, downloadPackage == nil, context.manifests[probe] == text,
+                      probe.pathExtension.lowercased() == "txt" || (!forDownload && preloadedIdentityVOD),
+                      !lines.contains(where: { $0.hasPrefix("#EXT-X-MAP:") || $0.hasPrefix("#EXT-X-SESSION-KEY:") }),
+                      keys.allSatisfy({ line in
+                          let attributes = AuthenticatedHLSDownloadService.attributes(line)
+                          if attributes["METHOD"] == "NONE" { return true }
+                          guard attributes["METHOD"] == "AES-128", (attributes["KEYFORMAT"] ?? "identity") == "identity",
+                                let uri = attributes["URI"], !uri.isEmpty, resolve(uri, base: base) != nil else { return false }
+                          return true
+                      }) else { return false }
+                if forDownload { return true }
+                preservesEncryptedSegments = true
+                let file = directory.appendingPathComponent("index.m3u8")
+                try rewrite(text, base: base).write(to: file, options: .atomic)
+                ready["index.m3u8"] = file
+                return true
+            }
             if forDownload, lines.contains("#EXT-X-DISCONTINUITY") {
                 // Preserve every section in a finite stream when its timestamps or codec change.
                 return true
@@ -648,7 +731,9 @@ private actor DecoratedHLSResources {
             let signed = URLComponents(url: probe, resolvingAgainstBaseURL: false)?.queryItems?.contains {
                 ["time", "timestamp", "expires", "deadline", "token", "sign", "signature", "auth_key", "auth"].contains($0.name.lowercased())
             } == true
-            if context.manifests[probe] != nil, signed {
+            // A verified text playlist may be a one-use URL. Reuse it for
+            // both AVPlayer and segment downloads, even if Range is rejected.
+            if context.manifests[probe] != nil, signed || probe.pathExtension.lowercased() == "txt" {
                 try rewrite(text, base: base).write(to: directory.appendingPathComponent(playlistName), options: .atomic)
                 ready[playlistName] = directory.appendingPathComponent(playlistName)
                 return true
@@ -683,7 +768,7 @@ private actor DecoratedHLSResources {
         let probeSession = URLSession(configuration: config)
         defer { probeSession.invalidateAndCancel() }
         guard let (data, response) = try? await context.boundedData(for: url,
-                referrer: context.referrer ?? context.url, maximumBytes: 2 * 1024 * 1024, session: probeSession),
+                referrer: context.referrer ?? context.url, maximumBytes: WebMediaManifestCache.maximumBytes, session: probeSession),
               let http = response as? HTTPURLResponse, Self.containsWholeResource(http, size: data.count),
               let text = String(data: data, encoding: .utf8), text.hasPrefix("#EXTM3U"),
               text.split(whereSeparator: \.isNewline).contains("#EXT-X-ENDLIST") else { return nil }
@@ -809,6 +894,7 @@ private actor DecoratedHLSResources {
                 if expectsSegment, !expectsPlaylist {
                     segments.append(name)
                     mediaSegments.insert(name)
+                    if let local = preloadedSegments.removeValue(forKey: target) { register(local, name: name) }
                     if storeFullPlaylist { durations.append(segmentDuration) }
                 }
                 expectsPlaylist = false; expectsSegment = false; segmentDuration = nil
@@ -839,6 +925,24 @@ private actor DecoratedHLSResources {
         }
         return Data(output.joined(separator: "\n").utf8)
     }
+
+    private func register(_ file: URL, name: String) {
+        guard ready[name] == nil else { return }
+        ready[name] = file
+        order.append(name)
+        cachedBytes += (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+    }
+
+    // The user can enter fullscreen while the speculative writer is still
+    // running. Seal once, then publish only complete files for this playlist.
+    func adopt(_ snapshot: WebVideoPreloadFiles.Snapshot) {
+        guard !stopped, snapshot.directory === diskLease else { return }
+        for (url, file) in snapshot.segments {
+            guard let name = names[url], mediaSegments.contains(name) else { continue }
+            register(file, name: name)
+        }
+    }
+
     func file(_ name: String) async throws -> URL? {
         selectRendition(for: name)
         trimFullCacheIfNeeded(keeping: name)
@@ -846,7 +950,9 @@ private actor DecoratedHLSResources {
         if let index = segment {
             if let previous = lastRequestedSegment, abs(index - previous) > 2 {
                 cancelPrefetch()
-                if ready[name] == nil {
+                // A cached target can be immediately followed by a slow request.
+                // Warm its neighbours in parallel even on a cache hit.
+                if !missingFullSegments.isEmpty {
                     startFullPrefetch(at: index, afterSeek: true)
                 }
             }
@@ -996,9 +1102,20 @@ private actor DecoratedHLSResources {
     }
 
     private func materialize(_ resource: Resource, name: String) async throws -> URL {
+        if !resource.key, !resource.playlist, let opening = pendingOpening, opening.url == resource.url {
+            let segment = try? await opening.task.value
+            pendingOpening = nil
+            try Task.checkCancellation()
+            guard !stopped else { throw CancellationError() }
+            if let segment, segment.validUntil > .now {
+                register(segment.file, name: name)
+                if missingFullSegments.remove(name) != nil { publishRenditionCoverage() }
+                return segment.file
+            }
+        }
         let target = directory.appendingPathComponent(name)
         if resource.playlist {
-            let (data, response) = try await context.boundedData(for: resource.url, referrer: context.referrer ?? context.url, maximumBytes: 2 * 1024 * 1024, session: session)
+            let (data, response) = try await context.boundedData(for: resource.url, referrer: context.referrer ?? context.url, maximumBytes: WebMediaManifestCache.maximumBytes, session: session)
             guard let http = response as? HTTPURLResponse, Self.containsWholeResource(http, size: data.count),
                   let text = String(data: data, encoding: .utf8), text.hasPrefix("#EXTM3U") else { throw URLError(.cannotParseResponse) }
             let cacheRendition = cacheablePlaylists.contains(name) ? name : nil
@@ -1015,7 +1132,7 @@ private actor DecoratedHLSResources {
             guard size > 0, diskLease != nil || size <= 32 * 1024 * 1024,
                   !resource.key || size == 16 else { throw URLError(.dataLengthExceedsMaximum) }
             if !resource.key {
-                _ = try HLSTransportPrefix.normalizeFile(temporary)
+                if !preservesEncryptedSegments { _ = try HLSTransportPrefix.normalizeFile(temporary) }
                 if (http.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased() == "identity" {
                     transfer.record(bytes: Int64(size), started: started, finished: finished)
                 }
@@ -1052,6 +1169,8 @@ private actor DecoratedHLSResources {
     func stop() async {
         guard !stopped else { return }
         stopped = true
+        pendingOpening?.task.cancel()
+        pendingOpening = nil
         cancelPrefetch()
         let downloads = Array(pending.values)
         for download in downloads { download.cancel() }
@@ -1079,6 +1198,11 @@ private final class DecoratedHLSLease: @unchecked Sendable {
     private static var directAdInspectionKey: UInt8 = 0
     static func usesLocalBridge(_ asset: AVURLAsset) -> Bool {
         objc_getAssociatedObject(asset, &leaseKey) != nil
+    }
+    /// Only the validated standalone identity AES-128 playlist uses this path.
+    static func usesIdentityEncryption(_ asset: AVURLAsset) async -> Bool {
+        guard let lease = objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease else { return false }
+        return await lease.resources.preservesEncryptedSegments
     }
     static func canCacheEntireVideo(_ asset: AVURLAsset) -> Bool {
         (objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease)?.canCacheEntireVideo == true
@@ -1155,8 +1279,39 @@ private final class DecoratedHLSLease: @unchecked Sendable {
         NSLog("[SouloHLSBridge] asset delivery:%@", resource.delivery.rawValue)
         #endif
         guard resource.delivery == .hls, ["http","https"].contains(resource.url.scheme?.lowercased() ?? "") else { return nil }
-        let context = await VideoPlaybackRequestContext.load(url: resource.url, pageURL: resource.sourcePageURL, webView: webView)
-        let resources = DecoratedHLSResources(context: context, cacheForPlayback: cacheForPlayback, detectsAdRanges: detectsAdRanges)
+        var context = await VideoPlaybackRequestContext.load(url: resource.url, pageURL: resource.sourcePageURL, webView: webView)
+        context.playbackPage = webView
+        let opening = cacheForPlayback && VideoPlaybackPreferences.preloadsVideo()
+            ? WebVideoPreloader.shared.take(for: context, in: webView) : nil
+        if let opening, let asset = opening.hlsAsset {
+            guard opening.detectsAdRanges == detectsAdRanges else {
+                return await playbackAsset(for: resource, context: context, cacheForPlayback: cacheForPlayback,
+                                           detectsAdRanges: detectsAdRanges, opening: nil)
+            }
+            if let webView, let text = context.manifests[context.url] {
+                _ = WebMediaManifestCache.wasUsedForPlayback(context.url, text: text, webView: webView)
+            }
+            if let files = opening.files { await adopt(files, into: asset) }
+            return asset
+        }
+        return await playbackAsset(for: resource, context: context, cacheForPlayback: cacheForPlayback,
+                                   detectsAdRanges: detectsAdRanges, opening: opening?.opening, files: opening?.files,
+                                   pending: opening?.pending)
+    }
+
+    static func adopt(_ files: WebVideoPreloadFiles, into asset: AVURLAsset) async {
+        guard let lease = objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease,
+              let snapshot = await files.seal() else { return }
+        await lease.resources.adopt(snapshot)
+    }
+
+    static func playbackAsset(for resource: WebMediaResource, context: VideoPlaybackRequestContext,
+                              cacheForPlayback: Bool, detectsAdRanges: Bool, opening: WebVideoOpening?,
+                              files: WebVideoPreloadFiles? = nil, pending: WebVideoOpening.PendingSegment? = nil) async -> AVURLAsset? {
+        var context = context
+        if case .hls(let text, _, _) = opening { context.manifests[context.url] = text }
+        let resources = DecoratedHLSResources(context: context, cacheForPlayback: cacheForPlayback,
+            detectsAdRanges: detectsAdRanges, opening: opening, prepared: await files?.seal(), pendingOpening: pending)
         if let bridged = await makeAsset(resources: resources, url: resource.url) { return bridged }
         // Private browsing and regular unwrapped TS can use AVPlayer directly.
         // Keep the ranges from the list already read by the bridge's probe.

@@ -1,4 +1,6 @@
-Soulo on iPhonen ja iPadin selain, jolla haet useilta alustoilta. Kirjoita hakusi kerran ja vaihda hakukoneiden, somen, videoiden, ostosten, tiedon ja tekoälyn välillä kirjoittamatta uudelleen.
+Soulo on iPhonen ja iPadin selain. Kirjoita hakusana kerran ja vaihda sivustoa kirjoittamatta sitä uudelleen. Pikahaussa näet tulokset napauttamalla näppäimistön yläpuolella olevaa palvelua.
+
+Säästä mobiilidataa estämällä kuvien lataus.
 
 Verkkosivu kuva kuvassa
 Valitse koko video suoraa lähetystä varten. Rajaa alue, jos haluat nähdä myös tekstityksen tai pistetilanteen. Valitse vetämällä ja säädä kokoa kulmista. Sivu voi pysähtyä taustalla.

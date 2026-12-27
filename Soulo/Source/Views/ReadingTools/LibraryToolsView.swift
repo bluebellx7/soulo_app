@@ -52,6 +52,7 @@ struct LibraryFilesView: View {
     @State private var scriptPackage: BrowserExtensionInstallCandidate?
     @State private var extensionInstallNotice: String?
     @State private var photoSaveNotice: String?
+    @State private var sharingFile: LocalFile?
     @State private var openedDirectory: LocalFile?
     @State private var showTransfer = false
     @State private var showMedia = false
@@ -301,6 +302,7 @@ struct LibraryFilesView: View {
         .compatiblePreviewDestination(item: $preview, isMedia: { [.video, .audio].contains($0.info.kind) }) { file in
             LocalDocumentContent(url: file.url)
         }
+        .sheet(item: $sharingFile) { LibraryShareSheet(items: [$0.url]) }
         .sheet(item: $webArchivePreview) { file in
             NavigationStack {
                 LocalDocumentContent(url: file.url)
@@ -453,9 +455,7 @@ struct LibraryFilesView: View {
                     .listRowBackground(selected.contains(file.id) ? Color.themePrimary.opacity(0.07) : Color(uiColor: .secondarySystemGroupedBackground))
                     .listRowSeparatorTint(Color.primary.opacity(0.08))
                     .alignmentGuide(.listRowSeparatorLeading) { _ in 56 }
-                    .modifier(LibraryFileDragModifier(url: file.url, enabled: !file.directory && !isSelecting && !busy
-                        && !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased())))
-                    .contextMenu {
+                    .appContextMenu {
                         if file.isUserScript { installScriptAction(file) }
                         extractAudioAction(file)
                         if OfflineVideoConversionService.supports(file.url) {
@@ -470,7 +470,7 @@ struct LibraryFilesView: View {
                             }
                             if file.url.pathExtension.lowercased() != "movpkg" { renameAction(file) }
                             if !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased()) {
-                                ShareLink(item: file.url) { Label(ToolText.text("share"), systemImage: "square.and.arrow.up") }
+                                fileShareAction(file)
                             }
                             if file.url.pathExtension.lowercased() == OfflineHLSReference.fileExtension {
                                 Button {
@@ -553,9 +553,7 @@ struct LibraryFilesView: View {
                                     .accessibilityAddTraits(selected.contains(file.id) ? .isSelected : [])
                                 }
                             }
-                            .modifier(LibraryFileDragModifier(url: file.url, enabled: !file.directory && !isSelecting && !busy
-                                && !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased())))
-                            .contextMenu {
+                            .appContextMenu {
                                 if file.isUserScript { installScriptAction(file) }
                                 extractAudioAction(file)
                                 if OfflineVideoConversionService.supports(file.url) {
@@ -570,7 +568,7 @@ struct LibraryFilesView: View {
                                     }
                                     if file.url.pathExtension.lowercased() != "movpkg" { renameAction(file) }
                                     if !["movpkg", OfflineHLSReference.fileExtension].contains(file.url.pathExtension.lowercased()) {
-                                        ShareLink(item: file.url) { Label(ToolText.text("share"), systemImage: "square.and.arrow.up") }
+                                        fileShareAction(file)
                                     }
                                     if file.url.pathExtension.lowercased() == OfflineHLSReference.fileExtension {
                                         Button {
@@ -596,6 +594,14 @@ struct LibraryFilesView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .accessibilityIdentifier("files.grid")
         }
+    }
+
+    private func fileShareAction(_ file: LocalFile) -> some View {
+        // Keep the drag source on Share so a system lift cannot preempt the row menu.
+        Button { sharingFile = file } label: {
+            Label(AppLocalization.string("share"), systemImage: "square.and.arrow.up")
+        }
+        .modifier(LibraryFileDragModifier(url: file.url, enabled: !isSelecting && !busy))
     }
 
     private func gridLabel(_ file: LocalFile) -> some View {

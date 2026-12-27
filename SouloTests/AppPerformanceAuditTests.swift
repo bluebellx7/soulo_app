@@ -429,30 +429,48 @@ extension AppPerformanceAuditTests {
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
         let host = UIHostingController(rootView: AnyView(Color.black))
         window.rootViewController = host; window.makeKeyAndVisible()
-        let manager = WallpaperManager.shared, oldSource = manager.source, oldImage = manager.customImage
-        // The audit runs with a local gradient default; no wallpaper provider is queried.
-        guard oldSource == .gradient else { throw XCTSkip("Visual fixture requires the local gradient wallpaper") }
-        defer { manager.source = oldSource; manager.customImage = oldImage; window.isHidden = true; previous?.makeKeyAndVisible() }
+        let defaults = UserDefaults.standard
+        let keys = ["wallpaper_source", "wallpaper_image_overlay", "wallpaper_image_overlay_amount",
+                    "wallpaper_image_blur", "wallpaper_grain_amount"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+        }
+        defaults.set("gradient", forKey: "wallpaper_source")
+        for key in keys.dropFirst() { defaults.removeObject(forKey: key) }
+        let manager = WallpaperManager()
         let renderFormat = UIGraphicsImageRendererFormat()
         renderFormat.preferredRange = .standard
         manager.customImage = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16), format: renderFormat).image { context in
             UIColor.white.setFill(); context.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
         }
         manager.source = .photo
-        var centerSamples: [Int] = []
         for scheme in [ColorScheme.light, .dark] {
-            host.rootView = AnyView(WallpaperBackground(isAnimating: false).environment(\.colorScheme, scheme))
+            host.rootView = AnyView(WallpaperBackground(isAnimating: false, wallpaperManager: manager)
+                .environment(\.colorScheme, scheme))
             host.view.setNeedsLayout(); host.view.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(250))
             let image = UIGraphicsImageRenderer(bounds: host.view.bounds, format: renderFormat).image { _ in host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true) }
             let attachment = XCTAttachment(image: image); attachment.name = "photo-wallpaper-" + (scheme == .light ? "light" : "dark"); attachment.lifetime = .keepAlways; add(attachment)
-            if let cg = image.cgImage, let data = cg.dataProvider?.data {
-                let bytes = CFDataGetBytePtr(data)!, offset = (cg.height / 2) * cg.bytesPerRow + (cg.width / 2) * (cg.bitsPerPixel / 8)
-                centerSamples.append(Int(bytes[offset]))
+            // The fixed mask is common to both appearances. Compare the extra
+            // center scrim with the same renderer instead of assuming sRGB blending.
+            host.rootView = AnyView(Color.white.overlay(Color.black.opacity(0.30))
+                .overlay(Color.black.opacity(scheme == .dark ? 0.25 : 0)))
+            host.view.layoutIfNeeded()
+            let reference = UIGraphicsImageRenderer(bounds: host.view.bounds, format: renderFormat).image { _ in
+                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
             }
+            func center(_ sample: UIImage) throws -> Int {
+                let cg = try XCTUnwrap(sample.cgImage)
+                let data = try XCTUnwrap(cg.dataProvider?.data)
+                let bytes = try XCTUnwrap(CFDataGetBytePtr(data))
+                return Int(bytes[(cg.height / 2) * cg.bytesPerRow + (cg.width / 2) * (cg.bitsPerPixel / 8)])
+            }
+            XCTAssertEqual(try center(image), try center(reference), accuracy: 3, "\(scheme) wallpaper mask")
         }
-        XCTAssertEqual(centerSamples.count, 2)
-        XCTAssertGreaterThan(centerSamples[0] - centerSamples[1], 50, "Light appearance must remove the fixed dark photo scrim")
         host.rootView = AnyView(ZStack { Color.black; VideoTransportButtons(playing: false, buffering: true, identifier: "qa.loading", toggle: {}, seek: { _ in }) })
         try await Task.sleep(for: .milliseconds(200))
         var image = UIGraphicsImageRenderer(bounds: host.view.bounds, format: renderFormat).image { _ in host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true) }
@@ -461,5 +479,189 @@ extension AppPerformanceAuditTests {
         try await Task.sleep(for: .milliseconds(200))
         image = UIGraphicsImageRenderer(bounds: host.view.bounds, format: renderFormat).image { _ in host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true) }
         attachment = XCTAttachment(image: image); attachment.name = "torrent-progress-with-percentage"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}
+
+extension AppPerformanceAuditTests {
+    /// Opt in on a dedicated QA simulator. Only aggregate timings, counts and
+    /// host names are logged. The reader phase mounts the local archive alone.
+    func testPublicSiteTabCacheAndSwitching() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SOULO_LIVE_TAB_AUDIT"] == "1",
+                          "Opt-in public website and archive audit")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
+        let defaults = UserDefaults.standard, key = "tab-audit-" + UUID().uuidString
+        let keys = ["is_incognito", TabPageSession.preferenceKey, BrowsingHistoryExitPolicy.preferenceKey, "tab_overview_grouped"]
+        let library = try LibraryStore(inMemory: true)
+        let enabled = ProcessInfo.processInfo.environment["SOULO_TAB_AUDIT_BASELINE"] != "1"
+        let saved = keys.map { defaults.object(forKey: $0) }
+        keys.forEach { defaults.set(false, forKey: $0) }
+        defaults.set(Data(#"{"tabs":[],"activeIndex":0}"#.utf8), forKey: key)
+        // Keep the preference fixed across redirects and tab switches. A
+        // disabled-cache pass uses a separate test process and separate IDs.
+        defaults.set(enabled, forKey: TabPageSession.preferenceKey)
+        let manager = TabManager(storageKey: key)
+        let search = SearchViewModel(), bookmarks = BookmarkViewModel()
+        let secondSite = ProcessInfo.processInfo.environment["SOULO_TAB_AUDIT_ALTERNATE"] == "1"
+            ? "https://www.runoob.com/html/html-tutorial.html" : "https://www.ithome.com/"
+        let sites = ["https://www.w3.org/", secondSite, "https://www.apple.com.cn/iphone/",
+                     "https://developer.mozilla.org/zh-CN/docs/Web/HTML"]
+        let prepared = (0..<(100 - sites.count)).map { (title: "Suspended \($0)", url: URL(string: "https://idle.invalid/\($0)")!) }
+        manager.appendBackgroundBookmarks(prepared[...], searchID: UUID())
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+            for tab in manager.tabs {
+                tab.webViewModel.tabPage.close()
+                tab.webViewModel.webView?.stopLoading()
+                tab.webViewModel.deletePersistedSnapshot()
+                tab.webViewModel.releaseWebViewRuntime()
+            }
+            manager.saveToDisk()
+            defaults.removeObject(forKey: key)
+            for (k, v) in zip(keys, saved) { defaults.set(v, forKey: k) }
+        }
+        func mount(_ model: WebViewModel) {
+            window.rootViewController = UIHostingController(rootView:
+                WebViewContainer(webViewModel: model, bookmarkViewModel: bookmarks,
+                                 isFullscreen: .constant(false), tabManager: manager)
+                    .environmentObject(search).environmentObject(manager)
+                    .environmentObject(LanguageManager.shared).environmentObject(ThemeManager.shared)
+                    .environment(\.managedObjectContext, library.mainContext))
+            window.makeKeyAndVisible()
+            window.rootViewController?.view.layoutIfNeeded()
+        }
+        func ms(_ start: CFTimeInterval) -> Int { Int((CACurrentMediaTime() - start) * 1000) }
+        func log(_ value: String) { print("TAB_AUDIT|\(value)"); fflush(stdout) }
+        var active: [BrowserTab] = []
+        for (i, address) in sites.enumerated() {
+            let url = try XCTUnwrap(URL(string: address))
+            let tab = i == 0 ? try XCTUnwrap(manager.activeTab) : manager.createTab()
+            let model = tab.webViewModel
+            mount(model)
+            let start = CACurrentMediaTime()
+            model.loadURL(url, cachePolicy: .reloadIgnoringLocalCacheData)
+            while !model.hasVisibleContent, model.errorMessage == nil, ms(start) < 15000 {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            guard model.hasVisibleContent, let web = model.webView, model.errorMessage == nil else {
+                log("unavailable \(url.host ?? "") enabled=\(enabled) elapsed=\(ms(start))")
+                continue
+            }
+            let visible = ms(start), probe = MainQueueProbe()
+            probe.start()
+            let observation = CACurrentMediaTime()
+            var found: TabPageRecord?
+            repeat {
+                try await Task.sleep(for: .milliseconds(120))
+                if let page = model.currentURL {
+                    found = await TabPageStore.shared.lookup(id: tab.id, url: page)
+                }
+            } while ms(observation) < 3500 || (enabled && found == nil && ms(observation) < 9000)
+            probe.stop()
+            let chars = (try? await web.evaluateJavaScript("document.body?.innerText?.length||0")) as? Int ?? 0
+            let delays = probe.delays.sorted()
+            let p95 = delays.isEmpty ? 0 : delays[delays.count * 95 / 100]
+            log("page \(url.host ?? "") enabled=\(enabled) visible_ms=\(visible) chars=\(chars) bytes=\(found?.bytes ?? 0) main_p95_ms=\(String(format: "%.2f", p95)) main_max_ms=\(Int(delays.last ?? 0)) blocked_50ms=\(delays.filter { $0 > 50 }.count)")
+            if !enabled { XCTAssertNil(found) }
+            if model.hasVisibleContent, model.errorMessage == nil { active.append(tab) }
+        }
+        XCTAssertEqual(manager.tabs.count, 100)
+        XCTAssertGreaterThanOrEqual(active.count, 2)
+        for tab in active + active where manager.activeTab?.id != tab.id {
+            let start = CACurrentMediaTime(), model = tab.webViewModel
+            let web = model.webView
+            manager.switchToTab(id: tab.id)
+            let selected = ms(start)
+            XCTAssertNotNil(web)
+            XCTAssertTrue(web === model.webView)
+            mount(model)
+            while (model.webView?.window == nil || model.tabSwitchID != nil), ms(start) < 1500 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            XCTAssertNotNil(model.webView?.window)
+            XCTAssertNil(model.tabSwitchID)
+            log("switch \(model.currentURL?.host ?? "") select_ms=\(selected) handoff_ms=\(ms(start)) reused=\(web != nil && web === model.webView) attached=\(model.webView?.window != nil)")
+            try await Task.sleep(for: .milliseconds(350))
+        }
+        window.rootViewController = nil
+        guard enabled else { return }
+        // The direct run has no opportunity to prepare. In a separate run,
+        // render the actual carousel for a specified dwell before selection.
+        let dwell = max(0, min(5000, Int(ProcessInfo.processInfo.environment["SOULO_TAB_FOCUS_MS"] ?? "") ?? 0))
+        var rendered = 0
+        for tab in active {
+            let model = tab.webViewModel
+            guard let url = model.currentURL else { continue }
+            model.releaseWebViewRuntime()
+            let index = try XCTUnwrap(manager.tabs.firstIndex { $0.id == tab.id })
+            manager.tabs[index].isAlive = false
+            manager.tabs[index].suspendedURL = url
+            manager.tabs[index].lastAccessedAt = Date()
+            // Keep one of the 96 inert placeholders as the current card.
+            manager.activeTabIndex = try XCTUnwrap(manager.tabs.firstIndex { $0.webViewModel.currentURL?.host == "idle.invalid" })
+            let focusStart = CACurrentMediaTime()
+            if dwell > 0 {
+                let carousel = TabSwitcherOverlay(tabManager: manager, onSelectTab: { _ in },
+                                                  onGoHome: {}, onDismiss: {})
+                window.rootViewController = UIHostingController(rootView: carousel
+                    .environmentObject(LanguageManager.shared).environmentObject(ThemeManager.shared))
+                window.rootViewController?.view.layoutIfNeeded()
+                try await Task.sleep(for: .milliseconds(max(0, dwell - ms(focusStart))))
+                XCTAssertNil(model.webView, "The overview must not navigate the selected live tab")
+            }
+            let focusMS = ms(focusStart)
+            let start = CACurrentMediaTime()
+            manager.switchToTab(id: tab.id)
+            while model.tabPage.restoring, model.offlinePage == nil, ms(start) < 2000 {
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            guard let record = model.offlinePage else {
+                XCTFail("No saved copy for \(url.host ?? "")")
+                continue
+            }
+            let lookup = ms(start)
+            var coverMS: Int? = model.showSnapshotWhileRestoring && model.snapshot != nil ? lookup : nil
+            var ready = false, failed = false
+            let host = UIHostingController(rootView: LocalHTMLPreview(
+                url: TabPageStore.shared.root.appendingPathComponent(record.filename),
+                session: model.tabPage, onReady: { ready = true }, onFailure: { _ in failed = true }))
+            window.rootViewController = host
+            host.view.layoutIfNeeded()
+            while !ready && !failed && ms(start) < 8000 {
+                if coverMS == nil, model.showSnapshotWhileRestoring, model.snapshot != nil { coverMS = ms(start) }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let elapsed = ms(start)
+            func reader(_ view: UIView) -> WKWebView? {
+                if let web = view as? WKWebView { return web }
+                for child in view.subviews { if let match = reader(child) { return match } }
+                return nil
+            }
+            let web = reader(host.view)
+            var paintMS = -1
+            if let web {
+                let probe = WKSnapshotConfiguration()
+                probe.snapshotWidth = 80
+                probe.afterScreenUpdates = true
+                for _ in 0..<6 {
+                    if let image = try? await web.takeSnapshot(configuration: probe),
+                       WebPageCaptureService.containsTabContent(image) {
+                        paintMS = ms(start)
+                        break
+                    }
+                    try await Task.sleep(for: .milliseconds(16))
+                }
+            }
+            let chars = (try? await web?.evaluateJavaScript("document.body?.innerText?.length||0")) as? Int ?? 0
+            let local = web?.url?.isFileURL == true
+            log("archive \(url.host ?? "") dwell_ms=\(focusMS) select_and_lookup_ms=\(lookup) cover_ms=\(coverMS ?? -1) ready_ms=\(elapsed) paint_ms=\(paintMS) local=\(local) readable=\(ready) chars=\(chars)")
+            XCTAssertTrue(ready && local && chars > 50, "Archive did not render readable text")
+            XCTAssertGreaterThan(paintMS, 0, "Archive never displayed a nonblank frame")
+            if ready, local, chars > 50 { rendered += 1 }
+            window.rootViewController = nil
+        }
+        XCTAssertEqual(rendered, active.count)
     }
 }

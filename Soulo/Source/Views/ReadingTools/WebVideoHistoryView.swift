@@ -5,6 +5,7 @@ struct LibraryHistoryContentView: View {
     let searchVM: SearchViewModel
     let onOpen: (String) -> Void
     let onOpenVideoSource: (WebVideoHistoryEntry) -> Void
+    let onClose: () -> Void
     var embeddedInLibrary = false
     @AppStorage(WebVideoHistoryPresentation.recordsInlineKey) private var recordsInline = false
     @Binding var showsPlayback: Bool
@@ -25,7 +26,7 @@ struct LibraryHistoryContentView: View {
                 WebVideoHistoryList(recordsInline: $recordsInline, embeddedInLibrary: embeddedInLibrary,
                                     onOpen: onOpenVideoSource)
             } else {
-                SearchHistoryContentView(searchVM: searchVM, onOpen: onOpen, embeddedInLibrary: embeddedInLibrary)
+                SearchHistoryContentView(searchVM: searchVM, onOpen: onOpen, onClose: onClose, embeddedInLibrary: embeddedInLibrary)
             }
         }
     }
@@ -79,7 +80,7 @@ private struct LoadedVideoHistoryList: View {
 
     var body: some View {
         Group {
-            if recordsInline != nil { historyList.libraryListLayout(embedded: embeddedInLibrary, topMargin: 8) }
+            if recordsInline != nil { historyList.libraryListLayout(embedded: embeddedInLibrary) }
             else { historyList.listStyle(.plain) }
         }
         .modifier(WebVideoHistoryPlayer(selected: $selected, onOpen: onOpen))
@@ -237,7 +238,7 @@ private struct LoadedVideoHistoryList: View {
             .accessibilityIdentifier("media.history.open-original")
         }
         .padding(.vertical, 6)
-        .contextMenu {
+        .appContextMenu {
             if let url = WebVideoPlaylist.Item.playableURL(entry.resource) {
                 Button {
                     UIPasteboard.general.string = url.absoluteString

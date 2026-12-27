@@ -22,6 +22,7 @@ class SettingsViewModel: ObservableObject {
         if let context {
             SearchHistoryService.clearBrowsingHistory(context: context, userInitiated: false)
         }
+        Task { _ = await TabPageSession.clear() }
         let dataStore = WKWebsiteDataStore.default()
         let dataTypes = WKWebsiteDataStore.allWebsiteDataTypes()
         let since = Date.distantPast

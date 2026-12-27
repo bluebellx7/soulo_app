@@ -2,12 +2,13 @@ import XCTest
 
 @MainActor
 final class ExtensionImportUITests: XCTestCase {
-    private func openInstallPage() -> XCUIApplication {
+    private func openInstallPage(extensionSyncEnabled: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-appearance", "light", "-wallpaper_source", "gradient",
             "-keep_screen_awake", "YES", "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-is_incognito", "NO",
             "-restore_last_page_on_launch", "NO", "-home_toolbar_actions", "(settings)"]
+        if extensionSyncEnabled { app.launchArguments += ["-icloud.data.extensions", "YES"] }
         app.launchEnvironment["SOULO_BROWSER_TRACE"] = "1"
         app.launch()
         let settings = app.buttons["home.toolbar.0"]
@@ -20,6 +21,25 @@ final class ExtensionImportUITests: XCTestCase {
         let add = app.segmentedControls.buttons["Add"]
         XCTAssertTrue(add.waitForExistence(timeout: 5)); add.tap()
         return app
+    }
+
+    func testExtensionTabsShowContentWithoutCompatibilityOrSyncRows() {
+        let app = openInstallPage(extensionSyncEnabled: true)
+        defer { app.terminate() }
+        func checkTop(_ name: String) {
+            let notice = NSPredicate(format: "label CONTAINS[c] %@", "compatibility")
+            XCTAssertFalse(app.staticTexts.matching(notice).firstMatch.exists)
+            XCTAssertFalse(app.buttons["settings.icloud-extension-progress"].exists)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        XCTAssertTrue(app.buttons["extensions.install-store-link"].waitForExistence(timeout: 5))
+        checkTop("Add extensions")
+        app.segmentedControls.buttons["Installed"].tap()
+        XCTAssertTrue(app.buttons["userscripts.updates"].waitForExistence(timeout: 5))
+        checkTop("Installed extensions")
     }
 
     private func checkPicker(_ app: XCUIApplication, label: String) {

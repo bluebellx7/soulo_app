@@ -28,29 +28,42 @@ struct SearchHistoryContentView: View {
     }
 
     private typealias Filter = SearchHistoryService.Filter
+    private typealias Entry = SearchHistoryService.DisplayEntry
 
     @Environment(\.libraryPageIsActive) private var libraryPageIsActive
     @Environment(\.managedObjectContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @FetchRequest(fetchRequest: Self.historyRequest) private var allHistory: FetchedResults<SearchHistoryRecord>
 
+    @EnvironmentObject private var tabManager: TabManager
     @ObservedObject var searchVM: SearchViewModel
     var onOpen: ((String) -> Void)? = nil
+    var onClose: (() -> Void)? = nil
     var embeddedInLibrary = false
     @ObservedObject private var platformStore = PlatformDataStore.shared
     @State private var filterText = ""
+    @State private var sharedPage: SharedPage?
+    @State private var quickLinkCandidate: BookmarkListEntry?
+    @State private var notice: String?
+    @State private var failure: String?
+
+    private struct SharedPage: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
+
     @State private var showClearAlert = false
     @State private var kind: Filter = .all
     @State private var entryLimit = LibraryListPagination.initialLimit
 
-    private func grouped(_ history: [SearchHistoryRecord], referenceDate: Date) -> [(title: String, items: [SearchHistoryRecord])] {
+    private func grouped(_ history: [Entry], referenceDate: Date) -> [(title: String, items: [Entry])] {
         let calendar = Calendar.current
         let todayStart = calendar.startOfDay(for: referenceDate)
         let yesterdayStart = calendar.date(byAdding: .day, value: -1, to: todayStart) ?? todayStart
 
-        var today: [SearchHistoryRecord] = []
-        var yesterday: [SearchHistoryRecord] = []
-        var earlier: [SearchHistoryRecord] = []
+        var today: [Entry] = []
+        var yesterday: [Entry] = []
+        var earlier: [Entry] = []
 
         for item in history {
             let date = item.timestamp
@@ -59,7 +72,7 @@ struct SearchHistoryContentView: View {
             else { earlier.append(item) }
         }
 
-        var result: [(String, [SearchHistoryRecord])] = []
+        var result: [(String, [Entry])] = []
         if !today.isEmpty { result.append((LanguageManager.shared.localizedString("today"), today)) }
         if !yesterday.isEmpty { result.append((LanguageManager.shared.localizedString("yesterday"), yesterday)) }
         if !earlier.isEmpty { result.append((LanguageManager.shared.localizedString("earlier"), earlier)) }
@@ -131,6 +144,14 @@ struct SearchHistoryContentView: View {
                 }
             }
         }
+        .sheet(item: $sharedPage) { LibraryShareSheet(items: [$0.url]) }
+        .quickLinkToast($quickLinkCandidate)
+        .statusNotice($notice, identifier: "history.notice")
+        .alert(AppLocalization.string("website_history_title"), isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } }
+        )) {
+            Button(ToolText.text("done"), role: .cancel) { failure = nil }
+        } message: { Text(failure ?? "") }
         .alert(LanguageManager.shared.localizedString("confirm_clear_history"), isPresented: $showClearAlert) {
             Button(LanguageManager.shared.localizedString("delete"), role: .destructive) {
                 SearchHistoryService.clearAll(context: modelContext)
@@ -149,10 +170,13 @@ struct SearchHistoryContentView: View {
         }
     }
 
-    private func historyRow(_ item: SearchHistoryRecord) -> some View {
+    private func historyRow(_ item: Entry) -> some View {
+        let identity = item.identity
+        let keyword = item.keyword
+        let address = item.visitedURLString
         let time = formatTime(item.timestamp)
-        return Button {
-            let value = item.visitedURLString ?? item.keyword
+        func open() {
+            let value = address ?? keyword
             if let onOpen {
                 onOpen(value)
                 return
@@ -162,9 +186,11 @@ struct SearchHistoryContentView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 searchVM.performSearch(context: modelContext)
             }
-        } label: {
+        }
+        func remove() { deleteHistory(identity) }
+        return Button(action: open) {
             HStack(spacing: 10) {
-                if let url = item.visitedURLString {
+                if let url = address {
                     BookmarkFaviconView(urlString: url, size: 20)
                         .frame(width: 26, height: 26)
                 } else if let platformID = item.platformID,
@@ -179,12 +205,12 @@ struct SearchHistoryContentView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.keyword)
+                    Text(keyword)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
-                    if let host = item.visitedURLString
+                    if let host = address
                         .flatMap({ URL(string: $0)?.host }) {
                         Text(host)
                             .font(.system(size: 11))
@@ -199,7 +225,7 @@ struct SearchHistoryContentView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.quaternary)
 
-                Image(systemName: item.isWebVisit ? "arrow.up.right" : "arrow.up.left")
+                Image(systemName: address != nil ? "arrow.up.right" : "arrow.up.left")
                     .font(.system(size: 10))
                     .foregroundStyle(.quaternary)
             }
@@ -207,34 +233,84 @@ struct SearchHistoryContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.keyword)
+        .accessibilityLabel(keyword)
         .accessibilityValue(time)
         .accessibilityHint(
             LanguageManager.shared.localizedString(
-                item.isWebVisit ? "current_page_link" : "accessibility_search_history_hint"
+                address != nil ? "current_page_link" : "accessibility_search_history_hint"
             )
         )
-        .accessibilityAction(named: Text(LanguageManager.shared.localizedString("delete"))) {
-            for history in matchingHistoryEntries(for: item) {
-                SearchHistoryService.deleteEntry(history, context: modelContext)
+        .appContextMenu {
+            if case .page(let value) = identity, let url = BrowserNavigationResolver.webURL(for: value),
+               url.user == nil, url.password == nil {
+                BookmarkOpeningMenu(
+                    onOpenNew: { openPage(url, target: .newTab) },
+                    onOpenPrivate: { openPage(url, target: .privateTab) }
+                )
+                Divider()
+                Button { saveBookmark(url, title: keyword) } label: {
+                    Label(ToolText.text("bookmark"), systemImage: "bookmark")
+                }
+                Button { copy(url.absoluteString, isLink: true) } label: {
+                    Label(AppLocalization.string("copy_link"), systemImage: "doc.on.doc")
+                }
+                Button { sharedPage = SharedPage(url: url) } label: {
+                    Label(AppLocalization.string("share"), systemImage: "square.and.arrow.up")
+                }
+            } else if case .search = identity {
+                Button(action: open) { Label(ToolText.text("search"), systemImage: "magnifyingglass") }
+                Button { copy(keyword, isLink: false) } label: {
+                    Label(ToolText.text("copy"), systemImage: "doc.on.doc")
+                }
+            }
+            Divider()
+            Button(role: .destructive, action: remove) {
+                Label(AppLocalization.string("delete"), systemImage: "trash")
             }
         }
         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                for history in matchingHistoryEntries(for: item) {
-                    SearchHistoryService.deleteEntry(history, context: modelContext)
-                }
-            } label: {
-                Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
+            Button(role: .destructive, action: remove) {
+                Label(AppLocalization.string("delete"), systemImage: "trash")
             }.tint(.red)
         }
         .background(LibrarySwipeActionsRegion())
     }
 
-    private func matchingHistoryEntries(for item: SearchHistoryRecord) -> [SearchHistoryRecord] {
-        let identity = SearchHistoryService.identity(of: item)
-        return allHistory.filter { SearchHistoryService.identity(of: $0) == identity }
+    private func openPage(_ url: URL, target: BookmarkOpenTarget) {
+        if let onClose { onClose() } else { dismiss() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [searchVM, tabManager] in
+            searchVM.openBookmark(url.absoluteString, tabManager: tabManager, target: target)
+        }
+    }
+
+    private func copy(_ value: String, isLink: Bool) {
+        UIPasteboard.general.string = value
+        notice = isLink ? AppLocalization.string("link_copied") : ToolText.text("copied")
+    }
+
+    private func saveBookmark(_ url: URL, title: String) {
+        // Only query bookmarks on a deliberate save, never for each scrolling row.
+        if BookmarkService.isBookmarked(url: url.absoluteString, context: modelContext) {
+            notice = FeatureText.text("Bookmarked")
+            return
+        }
+        do {
+            let saved = try BookmarkService.create(title: title, address: url.absoluteString, folderID: nil,
+                                                   favorite: false, context: modelContext)
+            if UserDefaults.standard.bool(forKey: HomePageElement.bookmarksKey), BookmarkService.isQuickLinkURL(saved.urlString) {
+                quickLinkCandidate = BookmarkListEntry(saved)
+            } else {
+                notice = AppLocalization.string("bookmark_added")
+            }
+        } catch { failure = error.localizedDescription }
+    }
+
+    private func deleteHistory(_ identity: SearchHistoryService.EntryIdentity) {
+        do {
+            try SearchHistoryService.deleteDisplayedEntry(identity, in: allHistory, context: modelContext)
+            if case .search = identity { searchVM.loadRecentSearches(context: modelContext) }
+        } catch { failure = error.localizedDescription }
     }
 
     private func formatTime(_ date: Date) -> String {

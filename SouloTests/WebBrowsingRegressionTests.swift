@@ -5,6 +5,19 @@ import Network
 import Combine
 @testable import Soulo
 
+extension XCTestCase {
+    /// Local HTTP fixtures share a host with UI tests that save site zoom.
+    /// Use an explicit scale when comparing CSS pixels to UIKit points.
+    @MainActor func makeWebLayoutModel(for url: URL, zoom: Double = 1) throws -> WebViewModel {
+        let suite = "WebLayoutZoom-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let zooms = WebsiteZoomStore(defaults: defaults)
+        zooms.set(zoom, for: url)
+        return WebViewModel(zoomStore: zooms)
+    }
+}
+
 /// Real HTTP navigation through the production representable and its delegates.
 @MainActor final class WebBrowsingRegressionTests: XCTestCase {
     private final class ContentProcessProbe: NSObject, WKNavigationDelegate {
@@ -1032,13 +1045,15 @@ import Combine
             URL(string: "https://raw.githubusercontent.com/xthexder/wide-github/master/build/wide-github.user.js")!,
             relay
         ]
+        let library = try LibraryStore(inMemory: true)
         for source in sources {
             let model = WebViewModel()
             let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
             let previous = scene.windows.first(where: \.isKeyWindow), window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(rootView:
                 WebViewContainer(webViewModel: model, bookmarkViewModel: BookmarkViewModel(), isFullscreen: .constant(false))
-                    .environmentObject(SearchViewModel()))
+                    .environmentObject(SearchViewModel())
+                    .environment(\.managedObjectContext, library.mainContext))
             let downloadIDs = Set(DownloadManagerService.shared.downloads.map(\.id))
             let installedCount = BrowserExtensionService.shared.userScripts.count
             var detected: BrowserExtensionInstallCandidate?
@@ -1118,7 +1133,7 @@ import Combine
         """
         let server = try DownloadPlaybackHTTPFixture(files: ["/single": Data(html.utf8)])
         let root = try await server.start(); defer { server.stop() }
-        let model = WebViewModel(), library = try LibraryStore(inMemory: true)
+        let model = try makeWebLayoutModel(for: root), library = try LibraryStore(inMemory: true)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
         let chrome = ZoomChromeState()
@@ -1198,7 +1213,7 @@ import Combine
         let saved = defaults.object(forKey: key)
         defaults.set(true, forKey: key)
         defer { defaults.set(saved, forKey: key) }
-        let model = WebViewModel(), library = try LibraryStore(inMemory: true)
+        let model = try makeWebLayoutModel(for: root), library = try LibraryStore(inMemory: true)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: ZoomPage(chrome: ZoomChromeState(), model: model, topClearance: 60)
@@ -1283,7 +1298,8 @@ import Combine
 
     private func checkPinnedNavigation(url: URL, live: Bool, topInset: CGFloat = 100) async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Overlay browser toolbar") }
-        let model = WebViewModel(), library = try LibraryStore(inMemory: true)
+        let library = try LibraryStore(inMemory: true)
+        let model = live ? WebViewModel() : try makeWebLayoutModel(for: url)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
         let defaults = UserDefaults.standard, key = AppConstants.StorageKeys.extendPageBackground
@@ -1459,6 +1475,14 @@ import Combine
     }
 
     func testFittedVideoFillsToolbarBackgroundWithoutCoveringControls() async throws {
+        try await verifyFittedVideo(zoom: 1)
+    }
+
+    func testSavedZoomKeepsFittedVideoControlsTappable() async throws {
+        try await verifyFittedVideo(zoom: 1.05)
+    }
+
+    private func verifyFittedVideo(zoom: Double) async throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Fitted video viewport") }
         let html = """
         <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1471,7 +1495,7 @@ import Combine
         defer { server.stop() }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
-        let model = WebViewModel(), library = try LibraryStore(inMemory: true)
+        let model = try makeWebLayoutModel(for: root, zoom: zoom), library = try LibraryStore(inMemory: true)
         window.overrideUserInterfaceStyle = .light
         window.backgroundColor = .white
         window.rootViewController = UIHostingController(rootView:
@@ -1488,7 +1512,8 @@ import Combine
                web.convert(web.bounds, to: window).maxY < window.bounds.maxY - 40 { break }
             try await Task.sleep(for: .milliseconds(50))
         }
-        XCTAssertTrue(model.pageFitsViewport)
+        XCTAssertEqual(model.pageZoom, CGFloat(zoom), accuracy: 0.001)
+        XCTAssertTrue(model.pageFitsViewport, "Viewport \(web.bounds), content \(web.scrollView.contentSize)")
         XCTAssertEqual(web.scrollView.adjustedContentInset.bottom, 0)
         XCTAssertLessThan(web.convert(web.bounds, to: window).maxY, window.bounds.maxY - 40)
         // WebKit applies the new CSS viewport in its web process after UIKit
@@ -1871,7 +1896,7 @@ import Combine
     private let keys = ["privacy_gpc_enabled", "privacy_gpc_header_enabled_sites", "privacy_cookie_banner_enabled", "soulo_privacy_disabled_hosts",
                         "privacy_https_upgrade_enabled", "privacy_strip_tracking_parameters", "is_incognito", "ad_block_enabled",
                         "soulo_ad_block_subscription_rules", "soulo_ad_block_allowlisted_hosts", BrowserDomainNavigationPolicy.preferenceKey,
-                        BuiltInAdRuleStore.storageKey, BuiltInAdRuleStore.versionKey]
+                        BuiltInAdRuleStore.storageKey, BuiltInAdRuleStore.versionKey, BrowserPullAction.preferenceKey]
     private var savedTemporaryHosts: [String] = []
 
     override func setUp() {
@@ -1889,6 +1914,7 @@ import Combine
         defaults.set(true, forKey: "ad_block_enabled")
         defaults.set([], forKey: "soulo_ad_block_allowlisted_hosts")
         defaults.set(false, forKey: BrowserDomainNavigationPolicy.preferenceKey)
+        defaults.removeObject(forKey: BrowserPullAction.preferenceKey)
         savedTemporaryHosts = AdBlockSettingsService.shared.temporaryAllowlistedHosts
         AdBlockSettingsService.shared.clearTemporaryExceptions()
         AdBlockSettingsService.shared.reloadFromDefaults()
@@ -2335,7 +2361,7 @@ import Combine
         let server = try BrowsingHTTPFixture()
         let root = try await server.start()
         defer { server.stop() }
-        let model = WebViewModel()
+        let model = WebViewModel(), library = try LibraryStore(inMemory: true)
         let format = UIGraphicsImageRendererFormat(); format.scale = 1
         model.snapshot = UIGraphicsImageRenderer(size: CGSize(width: 430, height: 1800), format: format).image { context in
             UIColor.systemGray5.setFill(); context.fill(CGRect(x: 0, y: 0, width: 430, height: 1800))
@@ -2352,6 +2378,7 @@ import Combine
                     isFullscreen: .constant(false), toolbarManuallyHiddenBinding: .constant(false))
             }
             .environmentObject(SearchViewModel())
+            .environment(\.managedObjectContext, library.mainContext)
         )
         window.makeKeyAndVisible()
         try await wait(model, for: "document.body && document.body.getBoundingClientRect().height > 0")
@@ -4194,13 +4221,22 @@ import Combine
             let control = BrowserRefreshControl()
             var requests = 0
             control.addAction(UIAction { _ in requests += 1 }, for: .valueChanged)
-            let downward = CGPoint(x: 0, y: 110)
-            func drag(from start: CGFloat = 0, to distance: CGFloat = 50) {
+            let downward = CGPoint(x: 0, y: 195)
+            func drag(from start: CGFloat = 0, to distance: CGFloat = 90) {
                 scroll.contentOffset.y = start - inset
                 control.beginPull(in: scroll)
                 scroll.contentOffset.y = -inset - distance
                 control.updatePull(distance: distance)
             }
+            drag(to: 55)
+            control.endPull(in: scroll, translation: downward)
+            drag()
+            control.endPull(in: scroll, translation: CGPoint(x: 0, y: 115))
+            drag()
+            control.endPull(in: scroll, translation: CGPoint(x: 165, y: 175))
+            drag()
+            control.updatePull(distance: -25)
+            control.endPull(in: scroll, translation: downward)
             drag(from: 90)
             control.endPull(in: scroll, translation: downward)
             drag()
@@ -4224,6 +4260,96 @@ import Combine
             control.endPull(in: scroll, translation: downward)
             XCTAssertEqual(requests, 2)
         }
+    }
+
+    func testPagePullWaitsForReleaseAndConsumesOnlyOneNativeEvent() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for action in BrowserPullAction.allCases {
+            // UIKit only starts its native refresh lifecycle on a mounted scroll view.
+            let scroll = UIScrollView(frame: window.bounds)
+            scroll.contentInsetAdjustmentBehavior = .never
+            window.addSubview(scroll)
+            defer { scroll.removeFromSuperview() }
+            let control = BrowserRefreshControl()
+            control.action = action
+            scroll.refreshControl = control
+            var actions: [BrowserPullAction] = []
+            control.addAction(UIAction { [weak control] _ in
+                if let action = control?.takeAction() { actions.append(action) }
+            }, for: .valueChanged)
+            scroll.contentOffset = .zero
+            control.beginPull(in: scroll)
+            scroll.contentOffset.y = -124
+            control.beginRefreshing()
+            XCTAssertTrue(control.isRefreshing)
+            control.sendActions(for: .valueChanged)
+            XCTAssertTrue(actions.isEmpty)
+            control.endPull(in: scroll, translation: CGPoint(x: 2, y: 240))
+            control.sendActions(for: .valueChanged)
+            XCTAssertEqual(actions, action == .none ? [] : [action])
+            control.endRefreshing()
+        }
+    }
+
+    func testPagePullPreferenceChangesReachAnOpenTabWithoutReloading() async throws {
+        let server = try BrowsingHTTPFixture()
+        let root = try await server.start()
+        defer { server.stop() }
+        let model = WebViewModel()
+        let (window, previous) = try host(model)
+        defer { close(model, window, previous) }
+        model.loadURL(root.appendingPathComponent("destination"))
+        try await wait(model, for: "!!document.getElementById('destination') && document.readyState === 'complete'")
+        let web = try XCTUnwrap(model.webView)
+        let scroll = web.scrollView
+        let initial = try XCTUnwrap(scroll.refreshControl as? BrowserRefreshControl)
+        XCTAssertEqual(initial.action, .reload)
+        _ = try await web.evaluateJavaScript("document.body.style.height = '5000px'; window.scrollTo(0, 450)")
+        try await wait(model, for: "scrollY > 400")
+        // WebKit sends the corresponding native scroll offset asynchronously.
+        for _ in 0..<100 where scroll.contentOffset.y < 400 { try await Task.sleep(for: .milliseconds(20)) }
+        let position = scroll.contentOffset.y
+        XCTAssertGreaterThan(position, 400)
+        for action in [BrowserPullAction.search, .none, .tabs, .forceReload, .reload] {
+            UserDefaults.standard.set(action.rawValue, forKey: BrowserPullAction.preferenceKey)
+            func matches() -> Bool {
+                if action == .none { return scroll.refreshControl == nil }
+                return (scroll.refreshControl as? BrowserRefreshControl)?.action == action
+            }
+            for _ in 0..<100 where !matches() { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertTrue(matches(), "Expected \(action) in the open tab")
+            XCTAssertTrue(web === model.webView)
+            XCTAssertEqual(scroll.contentOffset.y, position, accuracy: 1)
+            if action == .none {
+                XCTAssertFalse(initial.allTargets.contains { $0 is WebViewRepresentable.Coordinator })
+                XCTAssertFalse(initial.isRefreshing)
+            }
+        }
+        XCTAssertEqual(server.requests.filter { $0.path == "/destination" }.count, 1)
+    }
+
+    func testPagePullPreferenceRoundTripKeepsOlderJournalReadersCompatible() throws {
+        let key = BrowserPullAction.preferenceKey
+        let original = try CloudSettingsSyncEngine.seed([key: "reload"], writerID: "test", date: Date())
+        XCTAssertNil(original.records["setting." + key])
+        var local = original
+        XCTAssertTrue(try CloudSettingsSyncEngine.recordEdits(from: [key: "reload"], to: [key: "none"],
+                                                              in: &local, date: Date()))
+        let data = try CloudSettingsSyncEngine.encodeJournal(local)
+        let legacy = try JSONDecoder().decode(CloudSettingsJournal.self, from: data)
+        XCTAssertNil(legacy.records["setting." + key])
+        let decoded = try CloudSettingsSyncEngine.decodeJournal(data, expectedWriter: "test")
+        let merged = try CloudSettingsSyncEngine.merged([decoded], onto: [:])
+        XCTAssertEqual(merged[key] as? String, "none")
+        XCTAssertTrue(try CloudSettingsSyncEngine.recordEdits(from: merged, to: [key: "forceReload"],
+                                                              in: &local, date: Date()))
+        let forced = try CloudSettingsSyncEngine.decodeJournal(CloudSettingsSyncEngine.encodeJournal(local),
+                                                               expectedWriter: "test")
+        XCTAssertEqual(try CloudSettingsSyncEngine.merged([forced], onto: [:])[key] as? String, "forceReload")
     }
 
     private final class RetirementWebView: WKWebView {
@@ -4373,6 +4499,7 @@ import Combine
     }
 
     func testPullToRefreshRevalidatesCachedPageAndResources() async throws {
+        UserDefaults.standard.set(BrowserPullAction.forceReload.rawValue, forKey: BrowserPullAction.preferenceKey)
         let server = try BrowsingHTTPFixture()
         let root = try await server.start()
         defer { server.stop() }
@@ -4396,6 +4523,7 @@ import Combine
         XCTAssertEqual(server.requests.filter { $0.path == "/cache-resource.js" }.count, 1)
         let historyCount = web.backForwardList.backList.count
         let control = try XCTUnwrap(web.scrollView.refreshControl as? BrowserRefreshControl)
+        XCTAssertEqual(control.action, .forceReload)
         control.beginRefreshing()
         control.updateTopClearance(96, in: web.scrollView)
         let indicator = try XCTUnwrap(control.subviews.first { $0.accessibilityIdentifier == "browser.refresh-indicator" })
@@ -4435,6 +4563,8 @@ import Combine
         let (window, previous) = try host(model)
         defer { close(model, window, previous) }
         model.loadURL(root.appendingPathComponent("destination"))
+        // Measure the desktop breakpoint at 100% in this private test tab.
+        if model.isPrivateBrowserTab == true, model.pageZoom != 1 { model.resetPageZoom() }
         try await wait(model, for: "!!document.getElementById('destination')")
         let web = try XCTUnwrap(model.webView)
         let initialViewport = try await web.evaluateJavaScript("innerWidth")

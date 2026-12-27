@@ -8,6 +8,7 @@ struct SearchBarView: View {
     var respondsToHomeFocus: Bool = true
     var searchActionsArrowEdge: Edge = .top
     var usesWallpaperGlass: Bool = false
+    var expandedOnPhone = false
     var onSubmit: () -> Void
     var onMicTap: (() -> Void)? = nil
     var onClear: (() -> Void)?
@@ -68,13 +69,13 @@ struct SearchBarView: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: expandedOnPhone ? 6 : 10) {
             if onIncognitoTap != nil || onRegionSelect != nil || onGroupSelect != nil {
                 Button {
                     showSearchActions = true
                 } label: {
                     Image(systemName: isIncognito ? "eye.slash.fill" : "magnifyingglass")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: expandedOnPhone ? 16 : 14, weight: .medium))
                         .foregroundStyle(isFocused ? iconActiveColor : iconColor)
                         .frame(width: 26, height: 26)
                         .contentShape(Rectangle())
@@ -98,7 +99,7 @@ struct SearchBarView: View {
                 }
             } else {
                 Image(systemName: isIncognito ? "eye.slash.fill" : "magnifyingglass")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: expandedOnPhone ? 16 : 14, weight: .medium))
                     .foregroundStyle(isFocused ? iconActiveColor : iconColor)
                     .frame(width: 26, height: 26)
                     .accessibilityHidden(true)
@@ -106,8 +107,8 @@ struct SearchBarView: View {
 
             SearchInputField(
                 input: input,
-                placeholder: LanguageManager.shared.localizedString("search_placeholder"),
-                fontSize: 15,
+                placeholder: LanguageManager.shared.localizedString(expandedOnPhone ? "search" : "search_placeholder"),
+                fontSize: expandedOnPhone ? 17 : 15,
                 textColor: UIColor(textColor),
                 placeholderColor: UIColor(placeholderColor),
                 focusRequest: focusRequest,
@@ -145,7 +146,7 @@ struct SearchBarView: View {
 
             if let onMicTap {
                 Rectangle()
-                    .fill(dividerColor)
+                    .fill(expandedOnPhone ? Color.clear : dividerColor)
                     .frame(width: 1, height: 16)
                     .accessibilityHidden(true)
 
@@ -159,7 +160,7 @@ struct SearchBarView: View {
                                 .opacity(animateGlow ? 0 : 0.8)
                         }
                         Image(systemName: isRecording ? "mic.fill" : "mic")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: expandedOnPhone ? 16 : 14, weight: .medium))
                             .foregroundStyle(isRecording ? .red : iconColor)
                     }
                     .frame(width: 26, height: 26)
@@ -186,14 +187,21 @@ struct SearchBarView: View {
 
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, expandedOnPhone ? 11 : 10)
         .background {
-            Capsule()
-                .fill(.white.opacity(isLight ? 0.68 : 0.22))
-                .overlay {
-                    Capsule().strokeBorder(
-                        isLight ? Color(hex: "2E2A47").opacity(0.14) : .white.opacity(0.16), lineWidth: 0.5)
-                }
+            if #available(iOS 26.0, *), expandedOnPhone {
+                Color.clear.glassEffect(.regular, in: Capsule())
+                    .environment(\.colorScheme, isLight ? .light : .dark)
+                    .transition(.identity)
+            } else {
+                Capsule()
+                    .fill(.white.opacity(isLight ? 0.68 : 0.22))
+                    .overlay {
+                        Capsule().strokeBorder(
+                            isLight ? Color(hex: "2E2A47").opacity(0.14) : .white.opacity(0.16), lineWidth: 0.5)
+                    }
+                    .transition(.identity)
+            }
         }
         .modifier(SearchBarGeometryModifier())
         .compatibleFocusFeedback(trigger: focusFeedback, enabled: !reduceMotion)

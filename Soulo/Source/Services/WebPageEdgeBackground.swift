@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-struct WebPageEdgeColor: Equatable, Sendable {
+struct WebPageEdgeColor: Codable, Equatable, Sendable {
     let red: Double
     let green: Double
     let blue: Double
@@ -24,10 +24,14 @@ struct WebPagePinnedFooter: Equatable {
     }
 }
 
-struct WebPageEdgePalette: Equatable, Sendable {
+struct WebPageEdgePalette: Codable, Equatable, Sendable {
     let top: [WebPageEdgeColor]
     let bottom: [WebPageEdgeColor]
     var hasPinnedHeader = false
+    var isValid: Bool {
+        (1...3).contains(top.count) && (1...3).contains(bottom.count) &&
+            (top + bottom).allSatisfy { (0...1).contains($0.red) && (0...1).contains($0.green) && (0...1).contains($0.blue) }
+    }
     var topScheme: ColorScheme { top.map(\.luminance).reduce(0, +) / Double(max(1, top.count)) < 0.5 ? .dark : .light }
     var bottomScheme: ColorScheme { bottom.map(\.luminance).reduce(0, +) / Double(max(1, bottom.count)) < 0.5 ? .dark : .light }
 

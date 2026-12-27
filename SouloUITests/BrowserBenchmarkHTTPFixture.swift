@@ -47,6 +47,7 @@ final class BrowserBenchmarkHTTPFixture: @unchecked Sendable {
                 let kind = ["article", "media", "feed"].contains(requested) ? requested : "article"
                 if url.path == "/sample" {
                     let metrics = parameters.compactMapValues { Double($0) }
+                    print("BENCH_PAGE|\(kind)|round=\(metrics["round"] ?? 0)|native=\(metrics["nativeAds"] == 1)|rules=\(metrics["ruleGroups"] ?? 0)|ready=\(metrics["ready"] ?? 0)")
                     marks.append(Mark(browser: browser, phase: kind, elapsed: metrics["ready"] ?? 0,
                                       persisted: false, at: Date().timeIntervalSince1970,
                                       adFiltering: parameters["ads"] == "true", scrollOffset: nil, navigation: metrics))
@@ -92,7 +93,9 @@ final class BrowserBenchmarkHTTPFixture: @unchecked Sendable {
             const ready=performance.now(), nav=performance.getEntriesByType('navigation')[0];
             const metrics={browser,kind,round,ready,ttfb:nav.responseStart,dom:nav.domContentLoadedEventEnd,
               load:nav.loadEventEnd,bytes:nav.transferSize,rows:document.querySelectorAll('article').length,
-              ads:window.__souloAdBlockConfig?.cosmeticEnabled===true};
+              ads:window.__souloAdBlockConfig?.cosmeticEnabled===true,
+              nativeAds:Number(window.__souloAdBlockConfig?.nativeCosmeticFiltering===true),
+              ruleGroups:window.__souloAdBlockConfig?.subscriptionCosmeticRules?.length||0};
             if(sessionStorage.departed)metrics.full=Date.now()-Number(sessionStorage.departed);
             const fcp=performance.getEntriesByName('first-contentful-paint')[0];
             if(fcp)metrics.fcp=fcp.startTime;

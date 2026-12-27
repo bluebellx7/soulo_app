@@ -21,7 +21,6 @@ struct SearchResultsView: View {
     @Environment(\.managedObjectContext) private var modelContext
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
-    @State private var showBookmarkToast = false
     @State private var isFullscreen: Bool = false
     @State private var showVoiceInput = false
     @State private var showPlatformManagement = false
@@ -36,7 +35,7 @@ struct SearchResultsView: View {
     @State private var platformBarMatchingEntries: [PlatformBarDomainPolicy.Entry] = []
     @State private var highlightedPlatformID: UUID?
     @State private var recordedVisit: RecordedVisit?
-    @State private var pageEdgePalette: WebPageEdgePalette?
+    @State private var pageEdgeSample: (owner: ObjectIdentifier, palette: WebPageEdgePalette?)?
     @State private var topBrowserBarsHeight: CGFloat = 0
     @State private var pipSearchBarVisible: Bool?
     @State private var topBarsCollapsed = false
@@ -46,7 +45,11 @@ struct SearchResultsView: View {
     @State private var toolbarTabBoundaryDismissal: Task<Void, Never>?
     @AppStorage(AppConstants.StorageKeys.extendPageBackground) private var extendPageBackground = BrowserInitialPreferences.extendPageBackground
     @AppStorage(AppConstants.StorageKeys.pageBackgroundGradient) private var pageBackgroundGradient = false
-    private var displayedPageEdgePalette: WebPageEdgePalette? { pageEdgePalette?.forDisplay(gradients: pageBackgroundGradient) }
+    private var displayedPageEdgePalette: WebPageEdgePalette? {
+        guard let model = tabManager.activeWebViewModel else { return nil }
+        let palette = pageEdgeSample?.owner == ObjectIdentifier(model) ? pageEdgeSample?.palette : model.pageEdgePalette
+        return palette?.forDisplay(gradients: pageBackgroundGradient)
+    }
     private var pageEdgePublisher: AnyPublisher<WebPageEdgePalette?, Never> {
         tabManager.activeWebViewModel?.$pageEdgePalette.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher()
     }
@@ -151,7 +154,12 @@ struct SearchResultsView: View {
 
     private var platformObservedSurface: some View {
         browserSurface
-        .onReceive(pageEdgePublisher) { pageEdgePalette = $0 }
+        .onReceive(pageEdgePublisher) { palette in
+            if let model = tabManager.activeWebViewModel {
+                let owner = ObjectIdentifier(model)
+                if pageEdgeSample?.owner != owner || pageEdgeSample?.palette != palette { pageEdgeSample = (owner, palette) }
+            }
+        }
         .onReceive(topBarsCollapsedPublisher) { topBarsCollapsed = $0 }
         .onReceive(platformBarURLPublisher) { updatePlatformBarPage($0) }
         .onCompatibleChange(of: searchVM.selectedPlatform?.id) { _, _ in
@@ -530,31 +538,6 @@ struct SearchResultsView: View {
                         aiLoadingOverlay
                     }
 
-                    // Bookmark toast
-                    if showBookmarkToast {
-                        VStack {
-                            Spacer()
-                            HStack(spacing: 8) {
-                                Image(systemName: "bookmark.fill")
-                                    .foregroundStyle(Color(hex: "7C3AED"))
-                                Text(languageManager.localizedString("bookmark_added"))
-                                    .font(.system(size: 14, weight: .medium))
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 12)
-                            .glassCard(cornerRadius: 12)
-                            .padding(.bottom, 80)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .allowsHitTesting(false)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .accessibilityHidden(true)
-                        .onAppear {
-                            AppAccessibility.announce(
-                                languageManager.localizedString("bookmark_added")
-                            )
-                        }
-                    }
                 }
                 // A preview already covers the handoff. A second opacity
                 // transition here would reveal the background between tabs.
@@ -1222,30 +1205,5 @@ struct SearchResultsView: View {
         guard let source = notification.object as? WebViewModel, source.isScriptOpenedWindow,
               let tab = tabManager.tabs.first(where: { $0.webViewModel === source }) else { return }
         tabManager.closeTab(id: tab.id, userInitiated: false)
-    }
-
-    private func toggleBookmark() {
-        guard let webVM = tabManager.activeWebViewModel else { return }
-        guard let url = webVM.currentURL?.absoluteString else { return }
-        let title = webVM.pageTitle.isEmpty ? url : webVM.pageTitle
-        let platformName = searchVM.selectedPlatform.map { languageManager.localizedString($0.name) }
-
-        let isAdded = BookmarkService.toggleBookmark(
-            title: title,
-            url: url,
-            platformName: platformName,
-            context: modelContext
-        )
-
-        if isAdded {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                showBookmarkToast = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                withAnimation { showBookmarkToast = false }
-            }
-        }
-
-        HapticsManager.medium()
     }
 }

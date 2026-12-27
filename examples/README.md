@@ -1,6 +1,6 @@
-# Soulo 官方模板
+# Soulo 模板
 
-[自定义市场](https://soulo.dkluge.com/custom-market.html) 提供 10 个首页、8 个新标签页和 8 个小组件。`catalog.json` 记录源文件、模块、名称、正式作品 ID 和已上架版本。更新已上架模板时使用原作品 ID，以便设备上的安装记录能识别新版本。
+[自定义市场](https://soulo.dkluge.com/custom-market.html) 中的模板在此维护，包括 11 个首页（含 yv9zpmkbvn 投稿的 Soulo）、8 个新标签页和 8 个小组件。`catalog.json` 记录源文件、模块、名称、正式作品 ID 和已上架版本。更新已上架模板时使用原作品 ID，以便设备上的安装记录能识别新版本。
 
 - 首页和新标签页为可编辑的单文件 HTML。搜索与快捷入口调用 Soulo，便笺、计时和待办使用本机存储。
 - 小组件为 WidgetKit 使用的 JSON。配置沿用现有市场协议，图标、主入口和中号快捷入口由 Soulo 渲染。
@@ -40,8 +40,54 @@
 }
 ```
 
-## 市场预览的壁纸
+## 市场预览与搜索框
 
-- 「壁纸首页」「留白桌面」预览用 [云雾山谷](https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05)。
-- 「晨昏时钟」「应用桌面」预览用 [林间晨光](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8)。
-- 照片依据 [Unsplash License](https://unsplash.com/license) 用于市场预览。实际模板沿用 Soulo 当前壁纸。
+- 「壁纸首页」「留白桌面」「晨昏时钟」「应用桌面」和「Soulo」使用当前壁纸。市场截图由 WebKit 加载 `preview/` 中的原创插画和立体场景，安装时不会替换用户的壁纸。
+- 「今日清单」和「磁贴桌面」内嵌压缩的场景图，可以离线显示。切换自定义配色时降低场景图的不透明度。
+- 「指令页」截图开启最近搜索，展示六个示例关键词。新安装时默认隐藏这一区域。
+- 统一搜索框样式维护在 `shared/search.css`，执行 `python3 scripts/sync_template_search.py` 更新独立文件，再用 `--check` 验证。Soulo 保留原生搜索与旧版网页搜索的兼容路径。
+
+## 快速链接与设置
+
+首页和新标签页可以读取 `Soulo.getContext().quickLinks`。最多返回 10 个已固定的网页，包括从收藏夹选取和在管理页手动添加的链接，顺序与管理页一致。手动添加的链接不进入收藏夹，也不会写入书签导出文件。每项包含 `title`、`url` 和可选的 `favicon`。普通收藏仍可通过 `bookmarks` 读取。无痕浏览和模板预览不提供个人链接。
+
+首页用 `wrapQuickLinks` 判断是否换行。开启时可使用等宽网格，关闭时保留横向滚动。监听 `soulo:contextchange` 以响应排序和显示偏好变化。
+
+**模板内的快捷方式**由模板负责绘制、编辑和拖拽。Soulo 首页示例把这些交互直接写入导出的 HTML。点「＋」在弹窗中输入标题和网址，长按「＋」可直接管理首页图标。长按图标后拖动可以调整顺序。收藏区域已隐藏时，从布局设置进入管理会临时显示图标，点「完成」后恢复原状。模板用 `Soulo.getTemplateState()` 读取独立数据，用 `Soulo.setTemplateState(value)` 保存不超过 128 KiB 的 JSON。两者按模块和模板源码隔离，修改源码会切换到独立的数据文件。预览、无痕模式和不支持此接口的旧版不会提供这两个方法，调用前要检查它们是否存在。不要把自定义网址写入模块共享的 `localStorage`。
+
+「应用桌面」「指令页」「每日索引」「阅览台」「潮汐桌面」「磁贴桌面」在 1.2.37 中首次打开时默认收起最近搜索。模板只调整当前页面的初始布局，已有的显示选择由 App 读取。新版由 App 统一处理默认值。
+
+[Soulo](https://soulo.dkluge.com/custom-market/work/4b97c7e0-3112-4902-bcbf-038d1b915c16) 沿用原作品 ID 和署名，升级时保留原有的布局选择，默认仅在搜索时展示最近搜索。1.2.37 只有首页共用的本机存储，模板分别用 `com.dkluge.soulo.classic.layout.v1` 和 `com.dkluge.soulo.classic.links.v1` 保存布局与快捷链接，保留已有的布局设置和其他模板的数据。旧版中的存储键无法隔离其他首页模板，请勿保存含登录凭证的网址。支持独立存储的新版会读取旧链接，在首次修改时写入模板独立存储，重新打开确认保存成功后再移除旧链接副本。
+
+示例只保存自定义链接和混排顺序。首页收藏通过 ID 引用，用户取消收藏后会从模板中消失。下面的 `Soulo.perform("quickLinks")` 打开全局快速链接管理页，适合希望直接管理首页收藏的模板。
+
+```js
+function renderLinks() {
+  const context = Soulo.getContext()
+  const list = document.querySelector('#links')
+  list.classList.toggle('wrap', context.wrapQuickLinks === true)
+  list.replaceChildren(...(context.quickLinks ?? context.bookmarks ?? []).map(item => {
+    const link = document.createElement('a')
+    link.textContent = item.title
+    link.href = item.url
+    return link
+  }))
+}
+document.addEventListener('soulo:contextchange', renderLinks)
+renderLinks()
+document.querySelector('#manage').addEventListener('click', () => {
+  const actions = Soulo.getContext().actions
+  Soulo.perform(actions.includes('quickLinks') ? 'quickLinks' : 'bookmarks')
+})
+```
+
+| 原生入口 | 动作 | 旧版回退 |
+| --- | --- | --- |
+| 管理快速链接 | `quickLinks` | `bookmarks` |
+| 翻译偏好 | `translationPreferences` | `settings` |
+| iCloud 同步与备份 | `backups` | `settings` |
+| 备份列表 | `backupList` | `backups` |
+| 扩展与脚本 | `extensions` | `settings` |
+| 浏览工具栏与网页画中画配置 | `browserToolbar` | `settings` |
+
+以上动作由用户点击触发。网页画中画需要在实际网页上选择区域。模板无法直接采集页面、读取备份、安装扩展或修改同步配置。

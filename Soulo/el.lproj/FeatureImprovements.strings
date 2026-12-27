@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Επεκτάσεις Soulo";
 
+"Manage Quick Links" = "Διαχείριση γρήγορων συνδέσμων";
+"Bookmarked" = "Αποθηκεύτηκε";
+"Wrap links on Home" = "Αναδίπλωση συνδέσμων στην αρχική";
+"Added to Home" = "Προστέθηκε στην αρχική σελίδα";
+"Add to Home" = "Προσθήκη στην αρχική";
+"Bookmark Only" = "Μόνο σελιδοδείκτης";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Σύρετε για αλλαγή σειράς. Πατήστε παρατεταμένα για να αφαιρέσετε έναν σύνδεσμο. Οι σελιδοδείκτες διατηρούνται.";
 "Add to Quick Links" = "Προσθήκη στους γρήγορους συνδέσμους";
 "Remove from Quick Links" = "Αφαίρεση από τους γρήγορους συνδέσμους";
 "Mark bookmarks with a heart to show them here." = "Πατήστε παρατεταμένα έναν σελιδοδείκτη και σημειώστε τον με καρδιά για να εμφανιστεί εδώ.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Αντικατάσταση όλων των πλατφορμών;";
 "A settings backup is saved before replacement." = "Πριν την αντικατάσταση αποθηκεύεται αντίγραφο των ρυθμίσεων.";
 
-"Take over web players" = "Ανάληψη αναπαραγωγής ιστού";
-"Only takes over website fullscreen. Extension players stay independent." = "Αναλαμβάνει μόνο την πλήρη οθόνη ιστοτόπων. Οι επεκτάσεις παραμένουν ανεξάρτητες.";
+"Take over web players" = "Πλήρης οθόνη στο διαδίκτυο";
+"Only takes over website fullscreen. Extension players stay independent." = "Το κουμπί πλήρους οθόνης του ιστότοπου δεν ανοίγει το πρόγραμμα αναπαραγωγής του συστήματος.";
 
 "App size is the installed program and resources, not the App Store download size." = "Το μέγεθος εφαρμογής αφορά το εγκατεστημένο πρόγραμμα και τους πόρους, όχι τη λήψη από το App Store.";
 "App data is the total of the categories below." = "Τα δεδομένα εφαρμογής είναι το σύνολο των παρακάτω κατηγοριών.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Μέγεθος γραμμής εργαλείων";
 "reset_app_scope_description" = "Εμφάνιση, αρχική σελίδα, περιήγηση, απόρρητο, γραμμή εργαλείων και εικονίδιο.";
 "reset_platform_scope_description" = "Επαναφέρει τις προεπιλεγμένες πλατφόρμες και αφαιρεί τις πλατφόρμες και τις ομάδες που προσθέσατε.";
+"Retry Download" = "Επανάληψη λήψης";

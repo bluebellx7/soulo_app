@@ -9,6 +9,7 @@ struct CloudSettingsJournal: Codable {
     // Old v3 readers reject unknown record keys. Keep optional collections
     // outside records on the wire, and merge them back before reconciliation.
     var translationRecords: [String: CloudSettingsRecord]?
+    var pagePullRecord: CloudSettingsRecord?
     // References carry identity only, never stock preferences. Groups can then
     // refer to built-ins without publishing a fresh device's default settings.
     var platformAliases: [String: String] = [:]
@@ -149,6 +150,7 @@ enum CloudSettingsSyncEngine {
 
     static func encodeJournal(_ journal: CloudSettingsJournal) throws -> Data {
         var wire = journal
+        wire.pagePullRecord = wire.records.removeValue(forKey: "setting." + BrowserPullAction.preferenceKey)
         let translations = wire.records.filter { $0.key.hasPrefix(translationPrefix) }
         if !translations.isEmpty {
             wire.translationRecords = translations
@@ -186,6 +188,12 @@ enum CloudSettingsSyncEngine {
             journal.records[key] = record
         }
         journal.translationRecords = nil
+        if let record = journal.pagePullRecord {
+            let key = "setting." + BrowserPullAction.preferenceKey
+            guard journal.records[key] == nil else { throw CocoaError(.coderReadCorrupt) }
+            journal.records[key] = record
+            journal.pagePullRecord = nil
+        }
         journal.records = journal.records.filter { !retiredRecordKeys.contains($0.key) }
         for (id, key) in journal.platformAliases {
             guard UUID(uuidString: id) != nil, key.hasPrefix("platform.") else { throw CocoaError(.coderReadCorrupt) }
@@ -417,7 +425,7 @@ enum CloudSettingsSyncEngine {
     private static var scalarDefaults: Values {
         ["appearance": "dark", "theme_color": "#007AFF", "app_language": AppConstants.preferredLanguageCode(),
          "dynamic_theme": "midnight", "home_title": "Soulo", "home_subtitle": AppConstants.defaultHomeSubtitle,
-         "show_bookmarks_on_home": false, "show_group_picker_on_home": false,
+         "show_bookmarks_on_home": false, HomePageElement.wrapQuickLinksKey: false, "show_group_picker_on_home": false,
          HomePageElement.recentSearchesKey: HomePageElement.recentSearches.defaultVisibility,
          "auto_hide_platform_bar": false, "show_top_tab_bar": BrowserInitialPreferences.showsTopTabBarByDefault,
          PlatformBarPreferences.homeQuickSearchKey: false,
@@ -431,6 +439,7 @@ enum CloudSettingsSyncEngine {
          BrowserSwipePreferences.enabledKey: BrowserSwipePreferences.enabledByDefault, BrowserSwipePreferences.rightKey: "closeTab",
          BrowserSwipePreferences.executionKey: BrowserSwipeExecution.release.rawValue,
          BrowserSwipePreferences.addressUpKey: BrowserSwipePreferences.defaultAddressUp.rawValue,
+         BrowserPullAction.preferenceKey: BrowserPullAction.reload.rawValue,
          AppFeedbackPreferences.hapticsKey: true, AppFeedbackPreferences.soundKey: false,
          BrowserSwipePreferences.leftKey: "tabs", BrowserSwipePreferences.menuKey: BrowserSwipePreferences.defaultMenuValue,
          BrowserSwipePreferences.noHistoryKey: BrowserSwipeAction.closeTab.rawValue,
@@ -441,6 +450,8 @@ enum CloudSettingsSyncEngine {
          "ad_block_enabled": true, LiveActivityService.enabledKey: LiveActivityService.defaultEnabled,
          VideoScreenAwakeService.preferenceKey: false,
          VideoPlaybackPreferences.showsToolsKey: true,
+         BrowserImagePolicy.preferenceKey: false,
+         VideoPlaybackPreferences.preloadKey: false,
          VideoPlaybackPreferences.holdSpeedKey: 2.0,
          VideoPlaybackPreferences.showsEpisodeDockKey: true,
          VideoPlaybackPreferences.takesOverWebPlayersKey: false,

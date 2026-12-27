@@ -113,6 +113,27 @@ final class TabManagerTests: XCTestCase {
     }
 
     @MainActor
+    func testLateExtensionRestorePreservesScriptNavigationsUntilExplicitReload() throws {
+        let model = WebViewModel()
+        let first = try XCTUnwrap(URL(string: "https://example.test/start"))
+        let next = try XCTUnwrap(URL(string: "https://example.test/next"))
+        let web = WKWebView()
+        model.webView = web
+        model.loadCachedURL(first)
+        model.historyDocumentDidCommit(to: first)
+        model.historyDocumentDidCommit(to: next)
+        model.invalidateExtensionRuntime(.restoredAtLaunch)
+        XCTAssertFalse(model.refreshExtensionRuntimeIfNeeded())
+        XCTAssertTrue(model.webView === web)
+        XCTAssertTrue(model.refreshWithPendingExtensionChanges())
+        XCTAssertNil(model.webView)
+        model.webView = WKWebView()
+        model.historyDocumentDidCommit(to: next)
+        model.invalidateExtensionRuntime(.restoredAtLaunch)
+        XCTAssertTrue(model.refreshExtensionRuntimeIfNeeded())
+    }
+
+    @MainActor
     func testExtensionRestoreRefreshesUntouchedPagesAndDoesNotOverrideSettings() throws {
         let url = try XCTUnwrap(URL(string: "https://example.test/"))
         for interacted in [false, true] {
@@ -465,7 +486,13 @@ final class TabManagerTests: XCTestCase {
         let url = try XCTUnwrap(URL(string: "https://example.com/article"))
         manager.activeWebViewModel?.loadURL(url)
         manager.activeWebViewModel?.updateTitle("Saved article")
-        try await Task.sleep(for: .milliseconds(400))
+        // The coalescing delay starts only once the main run loop delivers
+        // the title change. Wait for the actual automatic write under load.
+        let deadline = ContinuousClock.now + .seconds(4)
+        while UserDefaults.standard.data(forKey: key) == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertNotNil(UserDefaults.standard.data(forKey: key))
         let restored = TabManager(storageKey: key)
         XCTAssertEqual(restored.activeWebViewModel?.pageTitle, "Saved article")
         XCTAssertEqual(restored.activeWebViewModel?.currentURL, url)

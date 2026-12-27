@@ -5,6 +5,7 @@ import Foundation
 /// app exit, while a minimized or fullscreen decoder keeps its files leased.
 final class VideoPlaybackCacheDirectory: @unchecked Sendable {
     static let name = "SouloVideoPlayback"
+    static let preloadReserve: Int64 = 1024 * 1024 * 1024
     private static let freeSpaceReserve: Int64 = 128 * 1024 * 1024
     private static let storage = Storage()
     private final class Storage: @unchecked Sendable {
@@ -19,12 +20,12 @@ final class VideoPlaybackCacheDirectory: @unchecked Sendable {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(name, isDirectory: true)
     }
 
-    init(reserving bytes: Int64) throws {
+    init(reserving bytes: Int64, extraHeadroom: Int64 = 0) throws {
         let root = Self.root
         url = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try Self.storage.lock.withLock {
             let fm = FileManager.default
-            guard bytes >= 0, bytes <= Self.availableForNewCacheBytes() else {
+            guard bytes >= 0, extraHeadroom >= 0, bytes <= Self.availableForNewCacheBytes() - extraHeadroom else {
                 throw CocoaError(.fileWriteOutOfSpace)
             }
             try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -43,6 +44,8 @@ final class VideoPlaybackCacheDirectory: @unchecked Sendable {
     }
 
     var hasHeadroom: Bool { Self.storage.lock.withLock { Self.availableForNewCacheBytes() >= 0 } }
+
+    var hasPreloadHeadroom: Bool { Self.storage.lock.withLock { Self.availableForNewCacheBytes() >= Self.preloadReserve } }
 
     func didWriteReservedBytes(_ bytes: Int64) {
         Self.storage.lock.withLock {
@@ -93,6 +96,7 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
         let mimeType: String?
         let version: String?
         let usesModificationDate: Bool
+        var validUntil: ContinuousClock.Instant?
     }
     typealias BodyConsumer = @Sendable (Data, Info) throws -> Void
 
@@ -100,6 +104,7 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
         let range: Range<Int64>
         let result: CheckedContinuation<(Data, Info), Error>
         let consume: BodyConsumer?
+        let whole: Bool
         var bytes = Data()
         var received = 0
         var info: Info?
@@ -109,14 +114,25 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
     private let lock = NSLock()
     private let context: VideoPlaybackRequestContext
     private var requests: [Int: Request] = [:]
+    private let speculative: Bool
+    private let visibleOpening: Bool
     private var session: URLSession?
 
-    init(context: VideoPlaybackRequestContext, resourceTimeout: TimeInterval = 20) {
+    init(context: VideoPlaybackRequestContext, resourceTimeout: TimeInterval = 20, speculative: Bool = false, visibleOpening: Bool = false) {
+        self.speculative = speculative
+        self.visibleOpening = visibleOpening
         self.context = context
         super.init()
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil; config.httpShouldSetCookies = false; config.urlCache = nil
         config.timeoutIntervalForResource = resourceTimeout
+        if speculative {
+            WebVideoOpening.configure(config)
+            // Background QoS can starve the first segment behind WebKit's own
+            // HLS stream. Only this opening gets normal scheduling. The rest
+            // of the file and the next episode remain low priority.
+            if visibleOpening { config.networkServiceType = .default }
+        }
         session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }
 
@@ -137,20 +153,41 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
         _ = try await load(range, probing: false, consume: consume)
     }
 
-    private func load(_ range: Range<Int64>, probing: Bool, consume: BodyConsumer?) async throws -> (Data, Info) {
-        var ranged = await context.resourceRequest(for: context.url, referrer: context.referrer ?? context.url)
-        ranged.timeoutInterval = probing ? 4 : 15
+    /// Keep the same bounded, low-priority and redirect-free transport for whole HLS files.
+    func readWhole(_ target: URL, limit: Int) async throws -> (Data, Info) {
+        guard speculative, limit > 0 else { throw URLError(.badURL) }
+        return try await load(0..<Int64(limit), probing: false, consume: nil, whole: target)
+    }
+
+    /// A TS can be larger than the in-memory range window. Stream directly to
+    /// its lease and recheck available space while receiving unknown lengths.
+    func streamWhole(_ target: URL, into file: FileHandle, directory: VideoPlaybackCacheDirectory) async throws -> Info {
+        guard speculative else { throw URLError(.badURL) }
+        let (_, info) = try await load(0..<Int64.max, probing: false, consume: { data, _ in
+            let offset = try file.offset()
+            if offset / 1_048_576 != (offset + UInt64(data.count)) / 1_048_576, !directory.hasPreloadHeadroom {
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            try file.write(contentsOf: data)
+        }, whole: target)
+        return info
+    }
+
+    private func load(_ range: Range<Int64>, probing: Bool, consume: BodyConsumer?, whole: URL? = nil) async throws -> (Data, Info) {
+        var ranged = await context.resourceRequest(for: whole ?? context.url, referrer: context.referrer ?? context.url)
+        ranged.timeoutInterval = speculative ? (visibleOpening ? 6 : 3) : (probing ? 4 : 15)
         ranged.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        ranged.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
+        if whole == nil { ranged.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range") }
         try Task.checkCancellation()
         // Foundation raises an Objective-C exception if task creation races
         // with session invalidation. Retire the session under the same lock.
         guard let task = lock.withLock({ session?.dataTask(with: ranged) }) else { throw CancellationError() }
+        if speculative && !visibleOpening { task.priority = URLSessionTask.lowPriority }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let started = lock.withLock {
                     guard session != nil, !Task.isCancelled else { return false }
-                    requests[task.taskIdentifier] = Request(range: range, result: continuation, consume: consume)
+                    requests[task.taskIdentifier] = Request(range: range, result: continuation, consume: consume, whole: whole != nil)
                     task.resume()
                     return true
                 }
@@ -163,8 +200,20 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         let allowed = lock.withLock {
             guard let request = requests[dataTask.taskIdentifier], let http = response as? HTTPURLResponse,
-                  http.statusCode == 206, (http.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased() == "identity",
-                  let header = http.value(forHTTPHeaderField: "Content-Range") else { return false }
+                  (http.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased() == "identity" else { return false }
+            let expiry = speculative ? WebVideoOpening.freshUntil(http) : nil
+            if speculative, expiry == nil { return false }
+            if request.whole {
+                let length = http.expectedContentLength
+                guard http.statusCode == 200, http.value(forHTTPHeaderField: "Content-Range") == nil,
+                      length != 0, length <= request.range.upperBound,
+                      !["text/html", "application/json"].contains(http.mimeType ?? "") else { return false }
+                requests[dataTask.taskIdentifier]?.info = Info(length: length,
+                    byteCount: Int(length < 0 ? request.range.upperBound : length), mimeType: http.mimeType,
+                    version: nil, usesModificationDate: false, validUntil: expiry)
+                return true
+            }
+            guard http.statusCode == 206, let header = http.value(forHTTPHeaderField: "Content-Range") else { return false }
             let prefix = "bytes \(request.range.lowerBound)-"
             guard header.hasPrefix(prefix) else { return false }
             let bounds = header.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
@@ -174,7 +223,7 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
             let entityTag = http.value(forHTTPHeaderField: "ETag")
             let modified = http.value(forHTTPHeaderField: "Last-Modified")
             requests[dataTask.taskIdentifier]?.info = Info(length: total, byteCount: count, mimeType: http.mimeType?.lowercased(),
-                version: entityTag ?? modified, usesModificationDate: entityTag == nil && modified != nil)
+                version: entityTag ?? modified, usesModificationDate: entityTag == nil && modified != nil, validUntil: expiry)
             return true
         }
         completionHandler(allowed ? .allow : .cancel)
@@ -199,13 +248,13 @@ final class VideoRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Senda
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let request = lock.withLock({ requests.removeValue(forKey: task.taskIdentifier) }) else { return }
         if let error = request.consumerError ?? error { request.result.resume(throwing: error) }
-        else if let info = request.info, request.received == info.byteCount { request.result.resume(returning: (request.bytes, info)) }
+        else if let info = request.info, request.received == info.byteCount || (request.whole && info.length < 0 && request.received > 0) { request.result.resume(returning: (request.bytes, info)) }
         else { request.result.resume(throwing: URLError(.networkConnectionLost)) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let target = newRequest.url, VideoLoadingStatus.isOnline(target), let original = task.originalRequest else {
+        guard !speculative, let target = newRequest.url, VideoLoadingStatus.isOnline(target), let original = task.originalRequest else {
             completionHandler(nil); return
         }
         Task { @MainActor in
@@ -287,16 +336,36 @@ private actor ProgressiveVideoCache {
     private var nextBodyIndex: Int64 = 0
     private var bodySampleAt: ContinuousClock.Instant = .now
     private var triedBodyStream = false
+    private var openingBytes: Data?
+    private var openingTail: Data?
 
-    init(total: Int64, version: String?, network: VideoRangeLoader, context: VideoPlaybackRequestContext, mp4Prefix: Data) throws {
+    init(total: Int64, version: String?, network: VideoRangeLoader, context: VideoPlaybackRequestContext, mp4Prefix: Data, openingBytes: Data? = nil, openingTail: Data? = nil, prepared: WebVideoPreloadFiles.Snapshot? = nil) throws {
+        self.openingBytes = openingBytes
+        self.openingTail = openingTail
         self.total = total; self.version = version; self.network = network
         self.context = context
         let openingLimit = Self.openingLimit(in: mp4Prefix, total: total)
         self.openingLimit = openingLimit
         openingChunkCount = openingLimit == 0 ? 0 : (openingLimit - 1) / Self.openingChunkSize + 1
-        directory = try VideoPlaybackCacheDirectory(reserving: total)
+        directory = try prepared?.directory ?? VideoPlaybackCacheDirectory(reserving: total)
         let url = directory.url.appendingPathComponent("media")
-        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        if let prepared {
+            // The speculative writer has relinquished this lease. Publish only
+            // complete blocks, including a possible short last block.
+            var index: Int64 = 0
+            while cachedByteCount < prepared.byteCount {
+                let end = index < openingChunkCount ? min(openingLimit, (index + 1) * Self.openingChunkSize)
+                    : min(total, openingLimit + (index - openingChunkCount + 1) * Self.chunkSize)
+                guard end > cachedByteCount, end <= prepared.byteCount else { break }
+                cached.insert(index)
+                cachedByteCount = end
+                index += 1
+            }
+            transfer.setCachedBytes(cachedByteCount, total: total)
+            self.openingBytes = nil
+        } else {
+            guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        }
         file = try FileHandle(forUpdating: url)
     }
 
@@ -469,7 +538,16 @@ private actor ProgressiveVideoCache {
         let end = offset + Int64(count)
         var deadline = ContinuousClock.now.advanced(by: .seconds(20))
         var requestSize = Int64(count)
+        // A large MP4 index may span several blocks. Continue the first
+        // read after the validated prefix instead of requesting it again.
         var bytes = Data()
+        if let openingBytes, offset < openingBytes.count {
+            let upper = min(Int(end), openingBytes.count)
+            bytes = openingBytes.subdata(in: Int(offset)..<upper)
+        } else if let openingTail, total - offset <= openingTail.count {
+            let lower = openingTail.count - Int(total - offset)
+            bytes = openingTail.subdata(in: lower..<(lower + count))
+        }
         bytes.reserveCapacity(count)
         while bytes.count < count {
             try Task.checkCancellation()
@@ -501,6 +579,13 @@ private actor ProgressiveVideoCache {
             try file.seek(toOffset: UInt64(offset))
             try file.write(contentsOf: bytes)
             if cached.insert(index).inserted {
+                if let openingBytes, offset < openingBytes.count, (0...chunkIndex(at: Int64(openingBytes.count - 1))).allSatisfy(cached.contains) {
+                    self.openingBytes = nil
+                }
+                if let openingTail, total - offset <= openingTail.count,
+                   (chunkIndex(at: total - Int64(openingTail.count))..<chunkCount).allSatisfy(cached.contains) {
+                    self.openingTail = nil
+                }
                 cachedByteCount += Int64(bytes.count)
                 directory.didWriteReservedBytes(Int64(bytes.count))
                 transfer.setCachedBytes(cachedByteCount, total: total)
@@ -524,7 +609,38 @@ private actor ProgressiveVideoCache {
     }
 }
 
+/// Some CDNs return JPEG metadata even for a playable MP4. Never infer a
+/// movie just from an image URL or from "ftyp" (HEIF/AVIF use it too).
+enum DirectMP4Probe {
+    static func hasVideoHeader(_ prefix: Data) -> Bool {
+        guard prefix.count >= 24 else { return false }
+        let size = prefix.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+        guard size >= 16, size.isMultiple(of: 4), size <= prefix.count - 8,
+              prefix.dropFirst(4).starts(with: "ftyp".utf8) else { return false }
+        func tag(_ offset: Int) -> String {
+            String(decoding: prefix.dropFirst(offset).prefix(4), as: UTF8.self)
+        }
+        let nextSize = prefix.dropFirst(size).prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+        guard nextSize >= 8, ["isom", "iso2", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V "].contains(tag(8)),
+              ["free", "skip", "moov", "mdat", "wide"].contains(tag(size + 4)) else { return false }
+        return true
+    }
+
+    static func isImagePath(_ url: URL) -> Bool {
+        ["image", "jpg", "jpeg", "png", "webp"].contains(url.pathExtension.lowercased())
+    }
+
+    @MainActor static func verify(_ context: VideoPlaybackRequestContext) async -> Bool {
+        let loader = VideoRangeLoader(context: context, resourceTimeout: 4)
+        defer { loader.stop() }
+        guard let (prefix, info) = try? await loader.read(0..<4096, probing: true),
+              info.mimeType?.hasPrefix("image/") == true else { return false }
+        return hasVideoHeader(prefix)
+    }
+}
+
 @MainActor enum ProgressiveVideoPlaybackBridge {
+    nonisolated static let cacheBlockSize = ProgressiveVideoCache.chunkSize
     private static var key: UInt8 = 0
     private static var downloadKey: UInt8 = 0
     private final class Lease: Sendable {
@@ -543,20 +659,33 @@ private actor ProgressiveVideoCache {
         objc_setAssociatedObject(asset, &downloadKey, transfer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
-    static func asset(for resource: WebMediaResource, context: VideoPlaybackRequestContext) async -> AVURLAsset? {
+    private static func probe(_ network: VideoRangeLoader) async throws -> (Data, VideoRangeLoader.Info) {
+        do {
+            return try await network.read(0..<4_096, probing: true)
+        } catch let error as URLError where error.code == .timedOut {
+            throw error
+        } catch {
+            // Some servers only accept a one-byte probe.
+            try Task.checkCancellation()
+            return try await network.read(0..<1, probing: true)
+        }
+    }
+
+    static func asset(for resource: WebMediaResource, context: VideoPlaybackRequestContext,
+                      opening: WebVideoOpening? = nil, files: WebVideoPreloadFiles? = nil) async -> AVURLAsset? {
         guard resource.kind == .video, resource.delivery == .direct, VideoLoadingStatus.isOnline(resource.url) else { return nil }
         let network = VideoRangeLoader(context: context)
         do {
             let (prefix, info): (Data, VideoRangeLoader.Info)
-            do {
-                (prefix, info) = try await network.read(0..<4_096, probing: true)
-            } catch let error as URLError where error.code == .timedOut {
-                // A smaller range can help a server that rejected the first one.
-                // On a silent connection, let normal streaming start after one timeout.
-                throw error
-            } catch {
-                try Task.checkCancellation()
-                (prefix, info) = try await network.read(0..<1, probing: true)
+            var openingBytes: Data?
+            var openingTail: Data?
+            if case .progressive(let bytes, let metadata, let tail) = opening {
+                if !tail.isEmpty { openingTail = tail }
+                prefix = Data(bytes.prefix(4096))
+                info = metadata
+                openingBytes = bytes
+            } else {
+                (prefix, info) = try await probe(network)
             }
             let fileExtension: String
             switch info.mimeType {
@@ -567,8 +696,19 @@ private actor ProgressiveVideoCache {
             case "video/x-msvideo": fileExtension = "avi"
             case "video/x-flv": fileExtension = "flv"
             case "video/x-ms-wmv": fileExtension = "wmv"
+            case let mime? where mime.hasPrefix("image/") && DirectMP4Probe.hasVideoHeader(prefix):
+                // A CDN may timestamp individual ranges differently. Without a
+                // strong ETag, stream directly instead of merging those ranges.
+                if #available(iOS 17, *), openingBytes == nil, info.version?.hasPrefix("\"") != true {
+                    network.stop()
+                    var options: [String: Any] = [AVURLAssetHTTPUserAgentKey: context.userAgent,
+                                                  AVURLAssetOverrideMIMETypeKey: "video/mp4"]
+                    if !context.cookies.isEmpty { options[AVURLAssetHTTPCookiesKey] = context.cookies }
+                    return AVURLAsset(url: resource.url, options: options)
+                }
+                fileExtension = "mp4"
             case "application/octet-stream", nil:
-                fileExtension = resource.url.pathExtension.lowercased()
+                fileExtension = openingBytes == nil ? resource.url.pathExtension.lowercased() : "mp4"
                 guard TorrentMediaFile.extensions.contains(fileExtension),
                       FilePresentation.kind(forFileExtension: fileExtension) == .video else {
                     throw URLError(.unsupportedURL)
@@ -579,7 +719,8 @@ private actor ProgressiveVideoCache {
             // Some CDNs timestamp each stored range independently. If those dates
             // differ, a sparse cache would reject the rest of the file after the
             // first block. Let AVPlayer open the original URL before playback starts.
-            if info.usesModificationDate, info.length > ProgressiveVideoCache.chunkSize {
+            let prepared = await files?.seal()
+            if info.usesModificationDate, openingBytes == nil, info.length > ProgressiveVideoCache.chunkSize {
                 let (_, tail) = try await network.read((info.length - 1)..<info.length, probing: true)
                 guard tail.length == info.length, tail.usesModificationDate, tail.version == info.version else {
                     throw URLError(.badServerResponse)
@@ -587,7 +728,8 @@ private actor ProgressiveVideoCache {
                 try Task.checkCancellation()
             }
             let cache = try ProgressiveVideoCache(total: info.length, version: info.version, network: network, context: context,
-                                                  mp4Prefix: fileExtension == "mp4" ? prefix : Data())
+                                                  mp4Prefix: fileExtension == "mp4" ? prefix : Data(), openingBytes: openingBytes,
+                                                  openingTail: openingTail, prepared: prepared)
             let server = try await TorrentStreamServer.start(size: info.length, name: "video." + fileExtension) { [weak cache] offset, count in
                 guard let cache else { throw CancellationError() }
                 return try await cache.read(offset: offset, count: count)

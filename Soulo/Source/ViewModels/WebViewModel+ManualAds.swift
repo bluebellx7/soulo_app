@@ -25,6 +25,7 @@ extension WebViewModel {
         cancelMarkingAdvertisement()
         let token = UUID().uuidString
         manualAdSelection = ManualAdSelection(token: token, url: url)
+        if pageZoom != 1 { applyPageZoom(to: webView) }
         manualAdBusy = true
         webView.endEditing(true)
         Task { @MainActor [weak self] in
@@ -119,7 +120,10 @@ extension WebViewModel {
     }
 
     func cancelMarkingAdvertisement() {
-        if manualAdSelection != nil { manualAdSelection = nil }
+        if let selection = manualAdSelection {
+            manualAdSelection = nil
+            if pageZoom != 1, let webView, webView.url == selection.url { applyPageZoom(to: webView) }
+        }
         if manualAdSavedRuleID != nil { manualAdSavedRuleID = nil }
         if manualAdBusy { manualAdBusy = false }
         webView?.evaluateCompatibleJavaScript(

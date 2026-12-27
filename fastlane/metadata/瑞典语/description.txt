@@ -1,4 +1,6 @@
-Soulo är en webbläsare för iPhone och iPad med sökning på flera plattformar. Skriv en gång och växla mellan sökmotorer, sociala medier, video, shopping, kunskap och AI utan att skriva igen.
+Soulo är en webbläsare för iPhone och iPad. Skriv en gång och växla mellan webbplatser utan att upprepa sökningen. Med snabbsökning trycker du på en plattform ovanför tangentbordet för att se resultaten.
+
+Blockera bilder för att spara mobildata.
 
 Webb i bild-i-bild
 Välj hela videon för en direktsändning. Markera ett område för att även visa undertexter eller ställningen. Dra för att välja och justera hörnen. Sidan kan pausas i bakgrunden.

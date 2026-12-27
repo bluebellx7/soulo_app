@@ -65,7 +65,15 @@ private final class RecentPlaybackCountingDefaults: UserDefaults {
         let second = WebEpisode(title: "Episode 2", url: series.appendingPathComponent("2"))
         let id = try XCTUnwrap(store.record(resource: resource("old.m3u8"), page: series, episode: first, elapsed: 67, duration: 120))
         let entry = try XCTUnwrap(store.records[id])
+        let defaults = UserDefaults.standard
+        let privacy = defaults.object(forKey: "is_incognito")
+        defer { defaults.set(privacy, forKey: "is_incognito") }
+        defaults.set(true, forKey: "is_incognito")
         store.requestRefresh(for: entry)
+        XCTAssertFalse(store.canRefreshFromOriginal(first.url))
+        defaults.set(false, forKey: "is_incognito")
+        store.requestRefresh(for: entry)
+        XCTAssertTrue(store.canRefreshFromOriginal(first.url))
         XCTAssertNil(store.refreshFromOriginal(resource: resource("episode2.m3u8"), page: series, episode: second, duration: 120))
         let fresh = resource("new-cdn-path.m3u8", page: first.url)
         XCTAssertEqual(store.refreshFromOriginal(resource: fresh, page: first.url, episode: nil, duration: 120)?.id, id)

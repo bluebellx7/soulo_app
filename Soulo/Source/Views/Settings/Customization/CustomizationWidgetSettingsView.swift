@@ -135,7 +135,7 @@ struct CustomizationWidgetSettingsView: View {
                         Menu {
                             shortcutOptions { shortcuts.append(.init(value: $0)) }
                             Button { showsBookmarkPicker = true } label: {
-                                Label(AppLocalization.string("bookmarks") + "…", systemImage: "bookmark")
+                                Label(AppLocalization.string("bookmarks") + "…", systemImage: Configuration.Destination.bookmarks.symbol)
                             }
                         } label: {
                             Label(text("widget_add_shortcut"), systemImage: "plus")

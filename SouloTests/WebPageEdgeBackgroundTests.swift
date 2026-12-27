@@ -70,7 +70,7 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
         )
         let root = try await server.start()
         defer { server.stop() }
-        let model = WebViewModel()
+        let model = try makeWebLayoutModel(for: root)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: AdBlockPreparedWebView(
@@ -447,7 +447,7 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
         let server = try DownloadPlaybackHTTPFixture(files: ["/auto": page("auto"), "/cover": page("cover", lead: lead)])
         let root = try await server.start()
         defer { server.stop() }
-        let model = WebViewModel()
+        let model = try makeWebLayoutModel(for: root)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: WebViewRepresentable(
@@ -592,7 +592,7 @@ final class WebPageEdgeBackgroundTests: XCTestCase {
         let server = try DownloadPlaybackHTTPFixture(files: ["/poster": Data(page.utf8)])
         let root = try await server.start()
         defer { server.stop() }
-        let model = WebViewModel()
+        let model = try makeWebLayoutModel(for: root)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: WebViewRepresentable(

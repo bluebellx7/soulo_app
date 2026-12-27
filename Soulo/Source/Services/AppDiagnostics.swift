@@ -41,6 +41,18 @@ struct SouloDiagnostic: Codable, Sendable {
         return "ScriptError"
     }
 
+    // Userscript bridges pass Error.message followed by an optional stack,
+    // often without the TypeError prefix. Keep the stack out of classification.
+    static func userScriptCode(_ message: String) -> String {
+        let line = message.prefix(256).prefix { !$0.isNewline }
+        if line == "Load failed" || line == "TypeError: Load failed" { return "NetworkError" }
+        let code = scriptCode(String(line))
+        guard code == "TypeError" else { return code }
+        if line.contains(" is not a function") { return ExtensionIssue.missingFunction }
+        if line.contains(" is not an object") { return ExtensionIssue.missingObject }
+        return code
+    }
+
     // Stable app codes in the API's existing extension.* namespace. Keep the
     // labels in ops/site/diagnostics.js in sync. Never send exception text,
     // request data, resource paths or page URLs.
@@ -56,20 +68,91 @@ struct SouloDiagnostic: Codable, Sendable {
         static let missingObject = "extension.7109"
         static let invalidAPICall = "extension.7110"
         static let storeUnavailable = "extension.7111"
+        static let missingMessageTab = "extension.7121"
+        static let missingFrameTab = "extension.7122"
 
-        // One broad "invalid call" group used to hide unrelated failures
-        // raised together by the same extension. Never forward a method name.
-        static func invalidCall(_ call: Substring) -> String {
+        // WebKit reports the same rejection as a thrown error, a rejected
+        // promise or runtime.lastError. Match only anchored API diagnostics.
+        static func invalidCall(in message: String) -> String? {
+            var call = message[...]
+            for prefix in ["Uncaught (in promise) ", "Promise rejected: ", "Exception thrown: "] where call.hasPrefix(prefix) {
+                call = call.dropFirst(prefix.count)
+                break
+            }
+            for prefix in ["Error: ", "TypeError: ", "Unchecked runtime.lastError: "] where call.hasPrefix(prefix) {
+                call = call.dropFirst(prefix.count)
+            }
+            let invalidCall = "Invalid call to "
+            guard call.hasPrefix(invalidCall) else { return nil }
+            call = call.dropFirst(invalidCall.count)
+            for namespace in ["chrome.", "browser."] where call.hasPrefix(namespace) {
+                call = call.dropFirst(namespace.count)
+                break
+            }
+            if call.hasPrefix("runtime.connect(). Tab not found.") || call.hasPrefix("runtime.sendMessage(). Tab not found.") {
+                return missingMessageTab
+            }
+            if call.hasPrefix("webNavigation.getFrame(). Tab not found.") || call.hasPrefix("webNavigation.getAllFrames(). Tab not found.") {
+                return missingFrameTab
+            }
+            if (call.hasPrefix("declarativeNetRequest.updateSessionRules().") ||
+                call.hasPrefix("declarativeNetRequest.updateDynamicRules().")),
+               call.prefix(512).contains("`regexFilter` is not a supported regular expression") {
+                return unsupportedRuleRegex
+            }
+            if call.hasPrefix("port.postMessage(). The port is disconnected.") { return disconnectedPort }
+            if call.hasPrefix("runtime.connectNative(). Extension permission required: userScripts.")
+                || call.hasPrefix("runtime.sendNativeMessage(). Extension permission required: userScripts.") {
+                return userScriptPortDenied
+            }
+            if call.hasPrefix("runtime.connectNative(). Soulo on iOS does not support persistent native messaging.") {
+                return persistentNativePort
+            }
+            // Never forward method names, arguments, resource paths or URLs.
+            call = call.prefix(64)
             guard let dot = call.firstIndex(of: ".") else { return invalidAPICall }
             switch call[..<dot] {
-            case "runtime", "port": return "extension.7112"
-            case "tabs", "windows": return "extension.7113"
+            case "runtime", "port":
+                if call.hasPrefix("runtime.sendMessage().") || call.hasPrefix("port.postMessage().") {
+                    return "extension.7132"
+                }
+                return "extension.7112"
+            case "tabs", "windows":
+                if call.hasPrefix("tabs.sendMessage(). Tab not found.") || call.hasPrefix("tabs.connect(). Tab not found.") {
+                    return "extension.7133"
+                }
+                return "extension.7113"
             case "declarativeNetRequest": return "extension.7114"
             case "scripting", "userScripts": return "extension.7115"
-            case "action", "browserAction", "pageAction", "menus", "contextMenus": return "extension.7116"
-            case "storage": return "extension.7117"
+            case "action", "browserAction", "pageAction":
+                if let end = call.firstIndex(of: "("), call[end...].hasPrefix("(). Tab not found.") {
+                    return "extension.7130"
+                }
+                return "extension.7116"
+            case "menus", "contextMenus":
+                let method = call[dot...]
+                if method.hasPrefix(".create().") { return "extension.7128" }
+                if method.hasPrefix(".update().") || method.hasPrefix(".remove().") || method.hasPrefix(".removeAll().") {
+                    return "extension.7129"
+                }
+                return "extension.7116"
+            case "storage":
+                for area in ["local", "sync", "session"] {
+                    let prefix = "storage.\(area)."
+                    guard call.hasPrefix(prefix) else { continue }
+                    let method = call.dropFirst(prefix.count)
+                    if method.hasPrefix("set().") || method.hasPrefix("remove().") || method.hasPrefix("clear().") {
+                        return "extension.7131"
+                    }
+                }
+                return "extension.7117"
             case "webRequest", "webNavigation": return "extension.7118"
             case "permissions": return "extension.7120"
+            case "cookies": return "extension.7123"
+            case "alarms": return "extension.7124"
+            case "downloads": return "extension.7125"
+            case "sidePanel", "sidebarAction", "offscreen": return "extension.7126"
+            case "i18n": return "extension.7127"
             default: return invalidAPICall
             }
         }
@@ -79,31 +162,15 @@ struct SouloDiagnostic: Codable, Sendable {
     static func contextScriptCode(_ error: NSError) -> String? {
         guard #available(iOS 18.4, *), error.domain == WKWebExtensionContext.Error.errorDomain,
               error.code == 7, let message = error.userInfo[NSLocalizedDescriptionKey] as? String else { return nil }
-        if message == "TypeError: Load failed" || message.hasPrefix("TypeError: Load failed (") { return "NetworkError" }
-        if (message.hasPrefix("Error: Invalid call to declarativeNetRequest.updateSessionRules().") ||
-            message.hasPrefix("Error: Invalid call to declarativeNetRequest.updateDynamicRules().")),
-           message.prefix(512).contains("`regexFilter` is not a supported regular expression") {
-            return ExtensionIssue.unsupportedRuleRegex
-        }
-        if message.hasPrefix("Error: Invalid call to port.postMessage(). The port is disconnected.") {
-            return ExtensionIssue.disconnectedPort
-        }
         if message.hasPrefix("Error fetching promotions:") { return ExtensionIssue.promotionFetch }
-        if message.hasPrefix("Error: Invalid call to runtime.connectNative(). Extension permission required: userScripts.")
-            || message.hasPrefix("Error: Invalid call to runtime.sendNativeMessage(). Extension permission required: userScripts.") {
-            return ExtensionIssue.userScriptPortDenied
+        if let code = ExtensionIssue.invalidCall(in: message) { return code }
+        var prefix = message.prefix(256)
+        for wrapper in ["Uncaught (in promise) ", "Promise rejected: ", "Exception thrown: "] where prefix.hasPrefix(wrapper) {
+            prefix = prefix.dropFirst(wrapper.count)
+            break
         }
-        if message.hasPrefix("Error: Invalid call to runtime.connectNative(). Soulo on iOS does not support persistent native messaging.") {
-            return ExtensionIssue.persistentNativePort
-        }
-        // Report a fixed category only. JS expressions and API arguments
-        // can contain page URLs or account data.
-        let invalidCall = "Error: Invalid call to "
-        if message.hasPrefix(invalidCall) {
-            return ExtensionIssue.invalidCall(message.dropFirst(invalidCall.count).prefix(64))
-        }
-        if message.hasPrefix("TypeError: ") {
-            let prefix = message.prefix(256)
+        if prefix.hasPrefix("TypeError: ") {
+            if prefix == "TypeError: Load failed" || prefix.hasPrefix("TypeError: Load failed (") { return "NetworkError" }
             if prefix.contains(" is not a function") { return ExtensionIssue.missingFunction }
             if prefix.contains(" is not an object") {
                 if prefix.contains(" is not an object (evaluating 'chrome.") ||
@@ -178,7 +245,14 @@ struct SouloDiagnostic: Codable, Sendable {
         guard signal == 9, exception == 10 || exception == 0,
               let reason = terminationReason else { return base }
         let text = reason.prefix(512).lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = #"^(?:(?:namespace\s+)?(?:frontboard|runningboard|springboard)[,\s]+)?(?:code\b[\s:=]*)?(0x[0-9a-f]{1,16}|[0-9]{1,10})(?=$|[\s,;])"#
+        // RunningBoard can wrap the code in a termination context. Only
+        // inspect the leading fields, never numbers from the explanation.
+        let pattern: String
+        if text.hasPrefix("<rbsterminatecontext|") {
+            pattern = #"^<rbsterminatecontext\|[ \t]*domain:[ \t]*10[ \t]+code:[ \t]*(0x[0-9a-f]{1,16}|[0-9]{1,10})(?=[ \t>])"#
+        } else {
+            pattern = #"^(?:termination reason:[ \t]*)?(?:(?:namespace\s+)?(?:frontboard|runningboard|springboard)[,\s]+)?(?:code\b[\s:=]*)?(0x[0-9a-f]{1,16}|[0-9]{1,10})(?=$|[\s,;])"#
+        }
         guard let match = try? NSRegularExpression(pattern: pattern).firstMatch(
             in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(match.range(at: 1), in: text) else { return base }
@@ -323,13 +397,65 @@ private final class NoDiagnosticRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
+/// Keep the existing disk format and limits. A burst of extension errors must
+/// not evict a pending crash or block it behind the ten-minute rate limit.
+struct DiagnosticBacklog {
+    private static let capacity = 32
+    private(set) var items: [SouloDiagnostic] = []
+    private var recent: [String: (date: Date, crash: Bool)] = [:]
+
+    init(restoring saved: [SouloDiagnostic] = []) {
+        let pending = saved.suffix(Self.capacity)
+        items = pending.filter { $0.kind == .crash } + pending.filter { $0.kind != .crash }
+    }
+
+    mutating func append(_ item: SouloDiagnostic, now: Date, sending: Bool) -> Bool {
+        let key = item.fingerprint
+        let crash = item.kind == .crash
+        recent = recent.filter { now.timeIntervalSince($0.value.date) < 600 }
+        guard recent[key] == nil, !items.contains(where: { $0.fingerprint == key }) else { return false }
+        var replaceKey: String?
+        if recent.count >= 64 {
+            guard crash, let oldest = recent.filter({ !$0.value.crash }).min(by: { $0.value.date < $1.value.date })
+            else { return false }
+            replaceKey = oldest.key
+        }
+
+        // flush() awaits the request. Its response still belongs to the head.
+        let start = sending && !items.isEmpty ? 1 : 0
+        let firstExtension = items.dropFirst(start).firstIndex { $0.kind != .crash }
+        if items.count == Self.capacity {
+            guard let victim = firstExtension ?? (crash ? start : nil) else { return false }
+            items.remove(at: victim)
+        }
+        if crash {
+            items.insert(item, at: firstExtension ?? items.endIndex)
+        } else {
+            items.append(item)
+        }
+        if let replaceKey { recent[replaceKey] = nil }
+        recent[key] = (now, crash)
+        return true
+    }
+
+    mutating func finishRequest(delivered: Bool) {
+        if delivered {
+            items.removeFirst()
+        } else if items.first?.kind != .crash, items.dropFirst().first?.kind == .crash {
+            // A crash arrived during a failed extension request. Let it go
+            // first on retry, keeping FIFO order within each category.
+            let failed = items.removeFirst()
+            items.insert(failed, at: items.firstIndex { $0.kind != .crash } ?? items.endIndex)
+        }
+    }
+}
+
 actor DiagnosticsQueue {
     static let shared = DiagnosticsQueue()
     private static let endpoint = URL(string: "https://api2.dkluge.com/api/soulo/diagnostics/v1/events")!
     private let storage = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
         .appendingPathComponent("soulo-diag-v1.json")
-    private var queue: [SouloDiagnostic] = []
-    private var last: [String: Date] = [:]
+    private var backlog = DiagnosticBacklog()
     private var sending = false
     private var retry: Task<Void, Never>?
     private var delay = 30
@@ -341,13 +467,13 @@ actor DiagnosticsQueue {
         restored = true
         guard let storage, let data = try? Data(contentsOf: storage),
               let items = try? JSONDecoder().decode([SouloDiagnostic].self, from: data) else { return }
-        queue = Array(items.suffix(32))
+        backlog = DiagnosticBacklog(restoring: items)
     }
 
     private func persist() {
         guard let storage else { return }
-        if queue.isEmpty { try? FileManager.default.removeItem(at: storage) }
-        else { try? JSONEncoder().encode(queue).write(to: storage, options: [.atomic, .completeFileProtection]) }
+        if backlog.items.isEmpty { try? FileManager.default.removeItem(at: storage) }
+        else { try? JSONEncoder().encode(backlog.items).write(to: storage, options: [.atomic, .completeFileProtection]) }
     }
 
     func clear() {
@@ -356,8 +482,7 @@ actor DiagnosticsQueue {
         retry = nil
         session?.invalidateAndCancel()
         session = nil
-        queue = []
-        last = [:]
+        backlog = DiagnosticBacklog()
         delay = 30
         persist()
     }
@@ -365,15 +490,7 @@ actor DiagnosticsQueue {
     func add(_ item: SouloDiagnostic) async {
         guard AppDiagnostics.allowed else { return }
         restore()
-        let now = Date()
-        last = last.filter { now.timeIntervalSince($0.value) < 600 }
-        guard last.count < 64, last[item.fingerprint] == nil,
-              !queue.contains(where: { $0.fingerprint == item.fingerprint }) else { return }
-        last[item.fingerprint] = now
-        // Keep the in-flight head until its status can apply backoff, even
-        // when many different extension failures arrive during an outage.
-        if queue.count == 32 { queue.remove(at: sending ? 1 : 0) }
-        queue.append(item)
+        guard backlog.append(item, now: Date(), sending: sending) else { return }
         persist()
         await flush()
     }
@@ -383,7 +500,7 @@ actor DiagnosticsQueue {
         restore()
         sending = true
         defer { sending = false }
-        while AppDiagnostics.allowed, let event = queue.first {
+        while AppDiagnostics.allowed, let event = backlog.items.first {
             if session == nil {
                 let config = URLSessionConfiguration.ephemeral
                 config.httpCookieStorage = nil
@@ -403,13 +520,14 @@ actor DiagnosticsQueue {
             // or wait for a slow response body from a proxy.
             let result = try? await session.bytes(for: request)
             result?.0.task.cancel()
-            guard AppDiagnostics.allowed, queue.first?.id == event.id else { continue }
+            guard AppDiagnostics.allowed, backlog.items.first?.id == event.id else { continue }
             let status = (result?.1 as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(status) || [400, 413, 422].contains(status) {
-                queue.removeFirst()
+                backlog.finishRequest(delivered: true)
                 delay = 30
                 persist()
             } else {
+                backlog.finishRequest(delivered: false)
                 let wait = delay
                 delay = min(3600, delay * 2)
                 retry = Task {

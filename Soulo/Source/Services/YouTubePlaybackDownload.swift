@@ -182,7 +182,7 @@ final class YouTubePlaybackDownload: NSObject, WKNavigationDelegate, WKScriptMes
             failCapture("navigation")
             return
         }
-        decisionHandler(.allow)
+        BrowserImagePolicy.allowNavigation(in: webView, decisionHandler: decisionHandler)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

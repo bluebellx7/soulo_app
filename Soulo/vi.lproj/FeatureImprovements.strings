@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Tiện ích Soulo";
 
+"Manage Quick Links" = "Quản lý liên kết nhanh";
+"Bookmarked" = "Đã lưu";
+"Wrap links on Home" = "Hiển thị liên kết thành nhiều hàng ở Trang chủ";
+"Added to Home" = "Đã thêm vào Trang chủ";
+"Add to Home" = "Thêm vào trang chủ";
+"Bookmark Only" = "Chỉ lưu dấu trang";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Kéo để sắp xếp lại. Chạm và giữ để gỡ liên kết. Dấu trang vẫn được giữ lại.";
 "Add to Quick Links" = "Thêm vào liên kết nhanh";
 "Remove from Quick Links" = "Xóa khỏi liên kết nhanh";
 "Mark bookmarks with a heart to show them here." = "Nhấn giữ dấu trang rồi đánh dấu trái tim để hiển thị tại đây.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Thay thế mọi nền tảng?";
 "A settings backup is saved before replacement." = "Bản sao lưu cài đặt sẽ được lưu trước khi thay thế.";
 
-"Take over web players" = "Thay trình phát web";
-"Only takes over website fullscreen. Extension players stay independent." = "Chỉ thay thế phát toàn màn hình của trang web. Trình phát tiện ích vẫn độc lập.";
+"Take over web players" = "Toàn màn hình trên web";
+"Only takes over website fullscreen. Extension players stay independent." = "Chạm vào nút toàn màn hình của trình phát trên web sẽ không mở trình phát hệ thống.";
 
 "App size is the installed program and resources, not the App Store download size." = "Dung lượng ứng dụng là chương trình và tài nguyên đã cài, không phải bản tải từ App Store.";
 "App data is the total of the categories below." = "Dữ liệu ứng dụng là tổng các mục bên dưới.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Cỡ thanh công cụ";
 "reset_app_scope_description" = "Giao diện, trang chủ, duyệt web, quyền riêng tư, thanh công cụ và biểu tượng ứng dụng.";
 "reset_platform_scope_description" = "Khôi phục nền tảng mặc định và xóa các nền tảng, nhóm bạn đã thêm.";
+"Retry Download" = "Thử tải lại";

@@ -241,7 +241,9 @@ struct ExtensionCenterView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .browserExtensionActionsChanged)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .browserExtensionActionsChanged)
+            .throttle(for: .milliseconds(150), scheduler: RunLoop.main, latest: true)) { _ in
+            guard selectedTab == .installed, !service.webExtensions.isEmpty else { return }
             extensionActionRevision &+= 1
         }
         .task(id: selectedTab, priority: .utility) {
@@ -264,11 +266,6 @@ struct ExtensionCenterView: View {
 
     private var installedContent: some View {
         List {
-            CloudExtensionStatusLink()
-            Section {
-                userScriptExperimentalNotice
-            }
-
             // Kept behind a feature flag for the next release's device testing.
             if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled,
                !service.webExtensions.isEmpty {
@@ -292,7 +289,7 @@ struct ExtensionCenterView: View {
 
             Section {
                 ForEach(SiteOptimizationRules.all) { rule in
-                    installedScriptRow(siteOptimizations.script(for: rule), isEnabled: Binding(
+                    installedScriptRow(siteOptimizations.script(for: rule, includeSource: false), isEnabled: Binding(
                         get: { siteOptimizations.isEnabled(rule) },
                         set: { siteOptimizations.setEnabled($0, for: rule) }
                     ), detailsID: "extensions.site-script.details." + rule.id,
@@ -324,7 +321,7 @@ struct ExtensionCenterView: View {
                             Label(LanguageManager.shared.localizedString("delete"), systemImage: "trash")
                         }.tint(.red)
                     }
-                    .contextMenu {
+                    .appContextMenu {
                         manageScriptButton(script)
                         Button { recommend(script) } label: {
                             Label(CustomizationText.text("market_recommend_script"), systemImage: "paperplane")
@@ -344,7 +341,7 @@ struct ExtensionCenterView: View {
                     }
                 }
             } header: {
-                userScriptSectionHeader
+                Text(LanguageManager.shared.localizedString("userscripts"))
             }
 
             Section {
@@ -357,7 +354,11 @@ struct ExtensionCenterView: View {
                 }
                 Button { showsRecommendations = true } label: {
                     Label(CustomizationText.text("market_my_submissions"), systemImage: "paperplane")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
                 Text(LanguageManager.shared.localizedString("userscripts_reload_note"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -386,7 +387,7 @@ struct ExtensionCenterView: View {
             }
             webExtensionRowControls(item, hasOptions: hasOptions)
         }
-        .contextMenu {
+        .appContextMenu {
             if hasOptions {
                 Button { service.openWebExtensionOptions(item.id, in: tabManager) } label: {
                     Label(LanguageManager.shared.localizedString("settings"), systemImage: "gearshape")
@@ -645,7 +646,7 @@ struct ExtensionCenterView: View {
                             .background(Color.themePrimary.opacity(0.11), in: Capsule())
                     }
                 }
-                let description = BuiltInUserScripts.displayDescription(for: script)
+                let description = (showBuiltInBadge ? BuiltInUserScripts.displayDescription(for: script) : script.scriptDescription)
                     .flatMap { $0.isEmpty ? nil : $0 }
                     ?? script.matchPatterns.prefix(2).joined(separator: ", ")
                 let version = script.version.flatMap { $0.isEmpty ? nil : "v" + $0 }
@@ -705,10 +706,6 @@ struct ExtensionCenterView: View {
 
     private var installContent: some View {
         List {
-            Section {
-                userScriptExperimentalNotice
-            }
-
             // Standard browser extension sources are intentionally hidden for
             // this release. The implementation stays compiled for later tests.
             if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled {
@@ -770,53 +767,12 @@ struct ExtensionCenterView: View {
                     )
                 }
             } header: {
-                userScriptSectionHeader
+                Text(LanguageManager.shared.localizedString("userscripts"))
             } footer: {
                 Text(LanguageManager.shared.localizedString("userscript_install_footer"))
             }
         }
         .listStyle(.insetGrouped)
-    }
-
-    private var userScriptSectionHeader: some View {
-        HStack(spacing: 7) {
-            Text(LanguageManager.shared.localizedString("userscripts"))
-            Text(LanguageManager.shared.localizedString("userscript_experimental_badge"))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.orange)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(.orange.opacity(0.12), in: Capsule())
-        }
-    }
-
-    private var userScriptExperimentalNotice: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "shield.lefthalf.filled")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.orange)
-                .frame(width: 32, height: 32)
-                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 7) {
-                    Text(LanguageManager.shared.localizedString("userscript_experimental_title"))
-                        .font(.subheadline.weight(.semibold))
-                    Text(LanguageManager.shared.localizedString("userscript_experimental_badge"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.orange.opacity(0.12), in: Capsule())
-                }
-                Text(LanguageManager.shared.localizedString("userscript_experimental_desc"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
     }
 
     private func installSourceRow(_ name: String, icon: String, tint: Color, url: String) -> some View {

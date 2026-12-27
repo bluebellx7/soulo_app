@@ -571,6 +571,7 @@ struct AdBlockPreparedWebView: View {
     var fixedControlBottomInset: CGFloat = 0
     var usesNativePageViewport = false
     var onFullscreenHandleSwipe: ((CGFloat, CGFloat, CGSize) -> Void)?
+    var onPullAction: ((BrowserPullAction) -> Void)?
     var onVideoToolsUsed: ((URL, String?) -> Void)?
     @AppStorage("ad_block_enabled") private var adBlockEnabled = true
     @AppStorage("soulo_ad_block_subscription_rules_version") private var rulesRevision = 0.0
@@ -613,7 +614,8 @@ struct AdBlockPreparedWebView: View {
                     tracksPageEnd: tracksPageEnd, fixedControlBottomInset: fixedControlBottomInset,
                     usesNativePageViewport: usesNativePageViewport,
                     preparedAdScript: preparedScript,
-                    onFullscreenHandleSwipe: onFullscreenHandleSwipe, onVideoToolsUsed: onVideoToolsUsed)
+                    onFullscreenHandleSwipe: onFullscreenHandleSwipe, onPullAction: onPullAction,
+                    onVideoToolsUsed: onVideoToolsUsed)
                     .padding(.top, top)
                     .padding(.bottom, bottom)
             }
@@ -636,6 +638,7 @@ struct WebViewRepresentable: UIViewRepresentable {
     @AppStorage(AppConstants.StorageKeys.extendPageBackground) private var extendPageBackground = BrowserInitialPreferences.extendPageBackground
     @AppStorage(AppConstants.StorageKeys.freezePageBackgroundOnScroll) private var freezePageBackgroundOnScroll = false
     @AppStorage(BrowserSwipePreferences.enabledKey) private var twoFingerSwipeEnabled = BrowserSwipePreferences.enabledByDefault
+    @AppStorage(BrowserPullAction.preferenceKey) private var pullAction = BrowserPullAction.reload
     @AppStorage(BrowserSwipePreferences.noHistoryKey) private var noHistorySwipeAction = BrowserSwipeAction.closeTab.rawValue
 
     @ObservedObject var viewModel: WebViewModel
@@ -651,10 +654,12 @@ struct WebViewRepresentable: UIViewRepresentable {
     var usesNativePageViewport = false
     var preparedAdScript: PreparedAdBlockScript?
     var onFullscreenHandleSwipe: ((CGFloat, CGFloat, CGSize) -> Void)?
+    var onPullAction: ((BrowserPullAction) -> Void)?
     var onVideoToolsUsed: ((URL, String?) -> Void)?
     @AppStorage("ad_block_enabled") private var adBlockEnabled: Bool = true
     @AppStorage("is_incognito") private var isIncognito: Bool = false
     @AppStorage(VideoPlaybackPreferences.showsToolsKey) private var showsVideoTools = true
+    @AppStorage(VideoPlaybackPreferences.preloadKey) private var preloadsVideo = false
     @AppStorage(VideoPlaybackPreferences.showsWebDownloadControlsKey) private var showsVideoDownloadControls = true
     @AppStorage(VideoPlaybackPreferences.holdSpeedKey) private var videoHoldSpeed = 2.0
     @AppStorage(VideoPlaybackPreferences.showsEpisodeDockKey) private var showsEpisodeDock = true
@@ -729,6 +734,7 @@ struct WebViewRepresentable: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> WKWebView {
+        context.coordinator.onPullAction = onPullAction
         context.coordinator.onVideoToolsUsed = onVideoToolsUsed
         if let existingWebView = viewModel.webView {
             let installInCurrentDocument = !viewModel.hasInstalledWebViewScripts && existingWebView.url != nil
@@ -759,13 +765,8 @@ struct WebViewRepresentable: UIViewRepresentable {
         let webView = makeRuntimeWebView(isIncognito: viewModel.isPrivateBrowserTab ?? isIncognito,
                                          coordinator: context.coordinator)
         configureWebView(webView, coordinator: context.coordinator)
-        // Register only after the model owns this view. Otherwise the native
-        // extension controller creates an unmanaged duplicate with no browser
-        // tab ID, breaking tabs.update and sender.tab for standalone pages.
+        // The model binds the native extension tab before the first load.
         viewModel.webView = webView
-        if BrowserExtensionFeatureAvailability.standardWebExtensionsEnabled, #available(iOS 18.4, *) {
-            NativeWebExtensionRuntime.shared.register(webView)
-        }
 
         BrowserStartupTrace.mark("view_attached")
 
@@ -1012,6 +1013,7 @@ struct WebViewRepresentable: UIViewRepresentable {
     }
 
     private func configureWebView(_ webView: WKWebView, coordinator: Coordinator) {
+        BrowserImagePolicy.register(webView.configuration.userContentController)
         // WebKit may recognize a single tap while its content process is
         // starting or recovering, before it has the touch transaction.
         if !viewModel.hasPresentedContent { webView.isUserInteractionEnabled = false }
@@ -1080,26 +1082,37 @@ struct WebViewRepresentable: UIViewRepresentable {
         // KVO observations
         coordinator.observe(webView: webView, viewModel: viewModel)
 
-        // Pull-to-refresh
-        let refreshControl = (webView.scrollView.refreshControl as? BrowserRefreshControl) ?? BrowserRefreshControl()
-        refreshControl.removeTarget(nil, action: #selector(Coordinator.handleRefresh(_:)), for: .valueChanged)
-        refreshControl.addTarget(coordinator, action: #selector(Coordinator.handleRefresh(_:)), for: .valueChanged)
-        if webView.scrollView.refreshControl !== refreshControl {
-            webView.scrollView.refreshControl = refreshControl
-        }
-        refreshControl.updateTopClearance(obscuredTopInset, in: webView.scrollView)
-
-        // Scroll direction detection
+        configurePullAction(on: webView.scrollView, coordinator: coordinator)
         webView.scrollView.delegate = coordinator
     }
 
+    private func configurePullAction(on scroll: UIScrollView, coordinator: Coordinator) {
+        let existing = scroll.refreshControl as? BrowserRefreshControl
+        guard pullAction != .none else {
+            existing?.endRefreshing()
+            existing?.removeTarget(nil, action: #selector(Coordinator.handleRefresh(_:)), for: .valueChanged)
+            if existing != nil { scroll.refreshControl = nil }
+            return
+        }
+        let control = existing ?? BrowserRefreshControl()
+        control.action = pullAction
+        control.removeTarget(nil, action: #selector(Coordinator.handleRefresh(_:)), for: .valueChanged)
+        control.addTarget(coordinator, action: #selector(Coordinator.handleRefresh(_:)), for: .valueChanged)
+        if existing == nil { scroll.refreshControl = control }
+        control.updateTopClearance(obscuredTopInset, in: scroll)
+    }
+
     func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.onPullAction = onPullAction
         context.coordinator.onVideoToolsUsed = onVideoToolsUsed
+        if ((uiView.scrollView.refreshControl as? BrowserRefreshControl)?.action ?? .none) != pullAction {
+            configurePullAction(on: uiView.scrollView, coordinator: context.coordinator)
+        }
         context.coordinator.updateFullscreenHandleSwipe(on: uiView, action: onFullscreenHandleSwipe)
         context.coordinator.synchronizeEpisodeDock(enabled: showsEpisodeDock, toolsEnabled: showsVideoTools, on: uiView)
         context.coordinator.synchronizeVideoTools(enabled: showsVideoTools, on: uiView,
             holdSpeed: videoHoldSpeed,
-            downloadControlsVisible: showsVideoDownloadControls)
+            downloadControlsVisible: showsVideoDownloadControls, preloadsVideo: preloadsVideo)
         context.coordinator.synchronizeSiteOptimizations(on: uiView)
         synchronizePageBackground(on: uiView, coordinator: context.coordinator)
         updateBrowserInsets(on: uiView, coordinator: context.coordinator)
@@ -1424,10 +1437,10 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     static func detachBrowserScrollHandling(from webView: WKWebView) {
         let scroll = webView.scrollView
-        guard let control = scroll.refreshControl as? BrowserRefreshControl else { return }
         // Clear WebKit's delegate forwarder while the coordinator is still alive.
         // Ending a refresh can synchronously trigger an adjusted-inset callback.
-        scroll.delegate = nil
+        if scroll.delegate is Coordinator || scroll.refreshControl is BrowserRefreshControl { scroll.delegate = nil }
+        guard let control = scroll.refreshControl as? BrowserRefreshControl else { return }
         control.removeTarget(nil, action: #selector(Coordinator.handleRefresh(_:)), for: .valueChanged)
         control.endRefreshing()
     }
@@ -1445,11 +1458,13 @@ struct WebViewRepresentable: UIViewRepresentable {
         coordinator.removeTwoFingerSwipe()
         coordinator.removeNoHistorySwipe()
         coordinator.updateFullscreenHandleSwipe(on: uiView, action: nil)
+        coordinator.onPullAction = nil
         coordinator.onVideoToolsUsed = nil
         coordinator.cancelBackwardTraversal()
         coordinator.cancelUserScriptRequests()
         coordinator.dismissNativeVideoSwitch()
         guard uiView.navigationDelegate === coordinator else { return }
+        WebVideoPreloader.discard(on: uiView)
         detachBrowserScrollHandling(from: uiView)
         coordinator.updateToolbarInsets(obscured: 0, fixed: 0, nativePage: false, on: uiView)
         bindRuntimeHandlers(on: uiView.configuration.userContentController, to: nil)
@@ -1499,6 +1514,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate, WKDownloadDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
         fileprivate var lastUnderPageBackgroundOverride: UIColor?
+        fileprivate var onPullAction: ((BrowserPullAction) -> Void)?
         fileprivate var onVideoToolsUsed: ((URL, String?) -> Void)?
         private var userScriptRequests: [String: Task<Void, Never>] = [:]
         private let userScriptDownloads = UserScriptDownloadRequests()
@@ -1509,6 +1525,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             requests.forEach { $0.cancel() }
         }
         private var pageContextPress: UILongPressGestureRecognizer?
+        private var pagePressTargetsVideoSpeed = false
         private weak var pageContextPopover: UIViewController?
         private var selectionCheck: Task<Void, Never>?
         private var selectionMenu: UIEditMenuInteraction?
@@ -1533,7 +1550,6 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
         private struct ContextVideo {
             let token: String
-            let url: URL?
             let frame: WKFrameInfo?
             var rate: Double = 1
         }
@@ -1552,6 +1568,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         private weak var manualAdTapRecognizer: UITapGestureRecognizer?
         private let videoFullscreenOrientation = WebVideoFullscreenOrientation()
         private var nativeVideoFullscreenToken: String?
+        private var pendingFullscreenPlaybackFrame: WKFrameInfo?
         private var directVideoDocumentURL: URL?
         private weak var pendingVideoWindow: PendingWebVideo?
         private var unifiedVideoRequestID: UUID?
@@ -1809,7 +1826,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                 object: BrowserExtensionService.shared, queue: .main) { [weak self] notification in
                 let snapshot = notification.userInfo as? [String: Any]
                 Task { @MainActor in
+                    // The writing tab already receives the committed snapshot in its
+                    // bridge reply. Only other tabs need a separate JavaScript update.
                     guard let self, let snapshot,
+                          (snapshot["origin"] as? String) != self.userScriptBridgeToken,
                           let rawID = snapshot["scriptID"] as? String, let id = UUID(uuidString: rawID),
                           let webView = self.viewModel.webView, (webView.navigationDelegate as? Coordinator) === self,
                           webView.configuration.websiteDataStore.isPersistent,
@@ -1911,6 +1931,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             if gestureRecognizer === pageContextPress {
                 selectionCheck?.cancel()
                 contextResource = nil
+                pagePressTargetsVideoSpeed = false
                 return viewModel.manualAdSelection == nil && viewModel.webView?.fullscreenState == .notInFullscreen
             }
             if let request = viewModel.swipeActionRequest, request.phase == .ready,
@@ -1930,7 +1951,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             if gestureRecognizer === pageContextPress {
-                guard contextResource?.isEditable != true else { return false }
+                guard !pagePressTargetsVideoSpeed, contextResource?.isEditable != true else { return false }
                 if contextResource?.hasResource != true, let web = gestureRecognizer.view as? WKWebView {
                     // Give WebKit the touch sequence, including the finger lift that
                     // commits the selection. Never put a popover over its handles.
@@ -2127,6 +2148,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             if let press = pageContextPress { press.view?.removeGestureRecognizer(press) }
             pageContextPress = nil
+            pagePressTargetsVideoSpeed = false
             pageContextPopover?.dismiss(animated: false)
             contextResource = nil
         }
@@ -2279,7 +2301,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 let token = body["videoToken"] as? String
                 let video = token.flatMap { token in
                     token.isEmpty || token.count > 80 ? nil : ContextVideo(
-                        token: token, url: (body["videoURL"] as? String).flatMap(URL.init(string:)),
+                        token: token,
                         frame: message.frameInfo, rate: body["videoRate"] as? Double ?? 1
                     )
                 }
@@ -2355,10 +2377,30 @@ struct WebViewRepresentable: UIViewRepresentable {
                       message.world.name == WebVideoOrientationRuntime.world.name,
                       let action = body["action"] as? String,
                       let token = body["token"] as? String, token.count <= 80 else { return }
+                let visibleSourceChanged = action == "inlineSourceChanged" && inlineVideoTokens.contains(token)
+                if visibleSourceChanged || action == "inlineVideoUnavailable", VideoPlaybackPreferences.preloadsVideo() {
+                    WebVideoPreloader.shared.interrupted(in: message.webView, token: token, id: nil, invalidate: true)
+                }
+                if (action == "toolsOpened" || action == "inlineVideoAvailable" || visibleSourceChanged
+                    || (action == "sourceReady" && inlineVideoTokens.contains(token))),
+                    !token.isEmpty, let webView = message.webView,
+                    VideoPlaybackPreferences.preloadsVideo(), viewModel.mediaSession.isActive,
+                    unifiedVideoPlayerTask == nil, viewModel.webVideoPlayback == nil {
+                    WebVideoPreloader.shared.inline(in: webView, frame: message.frameInfo, token: token,
+                        explicit: action == "toolsOpened")
+                }
                 switch action {
+                case "preloadResume":
+                    WebVideoPreloader.shared.resume(in: message.webView, id: body["id"] as? String)
+                case "preloadInterrupted", "preloadInvalidated":
+                    WebVideoPreloader.shared.interrupted(in: message.webView, token: token, id: body["id"] as? String,
+                                                        invalidate: action == "preloadInvalidated")
                 case "toolsOpened":
                     guard !token.isEmpty, let webView = message.webView else { return }
                     recordVideoToolsUse(on: webView)
+                case "holdSpeedCandidate":
+                    pagePressTargetsVideoSpeed = true
+                    selectionCheck?.cancel()
                 case "holdSpeed", "holdSpeedEnd":
                     guard let reported = body["pageURL"] as? String,
                           var source = URLComponents(string: reported),
@@ -2449,6 +2491,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                                               autoplay: body["play"] as? Bool)
                 case "nativeFullscreen":
                     guard !token.isEmpty else { return }
+                    let newSession = nativeVideoFullscreenToken != token
+                    if newSession { pendingFullscreenPlaybackFrame = nil }
                     nativeVideoFullscreenToken = token
                     #if SOULO_ACCEPTANCE
                     NSLog("[SouloVideoTakeover] native enabled:%d", VideoPlaybackPreferences.takesOverWebPlayers())
@@ -2460,6 +2504,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                           message.frameInfo.requestURL?.scheme != "webkit-extension",
                           message.frameInfo.securityOrigin.protocol != "webkit-extension" else { return }
                     if let directVideoDocumentURL, directVideoDocumentURL == webView.url { return }
+                    if newSession, body["playing"] as? Bool == false {
+                        pendingFullscreenPlaybackFrame = message.frameInfo
+                    }
                     let landscape = body["landscape"] as? Bool
                     if let scene = webView.window?.windowScene {
                         videoFullscreenOrientation.prepare(token: token, scene: scene,
@@ -2468,11 +2515,17 @@ struct WebViewRepresentable: UIViewRepresentable {
                     presentUnifiedVideoPlayer(on: webView, frame: message.frameInfo, token: token,
                                               initialLandscape: landscape, automatic: true)
                 case "nativePlayback":
-                    guard nativeVideoFullscreenToken == token, let playing = body["playing"] as? Bool else { return }
-                    _ = playing
+                    // AVKit can open before the first playlist is available.
+                    // Retry once on actual playback, only in the original frame.
+                    guard nativeVideoFullscreenToken == token, body["playing"] as? Bool == true,
+                          let frame = pendingFullscreenPlaybackFrame, let webView = message.webView else { return }
+                    pendingFullscreenPlaybackFrame = nil
+                    presentUnifiedVideoPlayer(on: webView, frame: frame, token: token,
+                                              initialLandscape: body["landscape"] as? Bool, automatic: true)
                 case "nativeFullscreenEnd":
                     guard nativeVideoFullscreenToken == token else { return }
                     nativeVideoFullscreenToken = nil
+                    pendingFullscreenPlaybackFrame = nil
                     videoFullscreenOrientation.nativeFullscreenEnded()
                 case "speed":
                     if let webView = message.webView {
@@ -2480,8 +2533,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                     }
                 case "download":
                     guard let webView = message.webView else { return }
-                    downloadVideo(on: webView, frame: message.frameInfo, token: token,
-                                  source: (body["url"] as? String).flatMap(URL.init(string:)))
+                    downloadVideo(on: webView, frame: message.frameInfo, token: token)
                 case "prepare":
                     if let scene = message.webView?.window?.windowScene {
                         videoFullscreenOrientation.prepare(
@@ -3229,9 +3281,15 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         private func needsFittedViewport(_ scroll: UIScrollView) -> Bool {
+            // A saved WKWebView.pageZoom above 100% can reduce the scroll
+            // view's minimum below 1 without a pinch. Keep actual pinch zoom
+            // independent and never enlarge the normal scale past 1 here.
+            let minimum = scroll.minimumZoomScale
+            let nativeZoom = max(1, viewModel.webView?.pageZoom ?? 1)
+            let fitScale = max(minimum, min(1, minimum * nativeZoom))
             guard let padding = viewportPadding, viewModel.hasVisibleContent, provisionalNavigation == nil,
                   scroll.bounds.height > 1, scroll.contentSize.height > 1,
-                  !scroll.isZooming, !scroll.isZoomBouncing, scroll.zoomScale <= scroll.minimumZoomScale + 0.01
+                  !scroll.isZooming, !scroll.isZoomBouncing, scroll.zoomScale <= fitScale + 0.01
             else { return viewModel.pageFitsViewport }
 
             // Compare against the same height before and after resizing. A page
@@ -3285,6 +3343,20 @@ struct WebViewRepresentable: UIViewRepresentable {
             pageEndBackdropEnabled = reachesPageEnd && viewModel.pinnedFooter == nil
             if scrollView.contentInset.bottom != bottom {
                 scrollView.contentInset.bottom = bottom
+            }
+            // When a fitted player shrinks to clear the bars, WebKit can
+            // preserve the bottom of a zoomed blank viewport instead of its
+            // origin. Correct only that synthetic range, never an article,
+            // keyboard transition, or a user gesture.
+            if viewModel.pageFitsViewport, viewModel.hasBottomVideoControls, web.pageZoom > 1,
+               viewportPadding != nil, systemBottomInset < 1, !scrollView.isTracking,
+               !scrollView.isDragging, !scrollView.isDecelerating, !scrollView.isZooming,
+               abs(scrollView.zoomScale - 1) < 0.01 {
+                let overflow = scrollView.contentSize.height - scrollView.bounds.height
+                let expected = scrollView.bounds.height * (web.pageZoom - 1)
+                if overflow > 1, abs(overflow - expected) <= 1, abs(scrollView.contentOffset.y - overflow) <= 1 {
+                    scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: 0), animated: false)
+                }
             }
             if pageEndBackdropEnabled { updatePageEndBackdrop(on: scrollView) }
             else { pageEndBackdrop.hide() }
@@ -3364,6 +3436,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                         let previousURL = self.viewModel.currentURL
                         self.viewModel.updateCurrentURL(wv.url, fromObservation: true)
                         if previousURL != wv.url, !wv.isLoading {
+                            WebVideoPreloader.discard(on: wv)
+                            if VideoPlaybackPreferences.preloadsVideo(), !self.inlineVideoTokens.isEmpty {
+                                self.refreshInlineTools(in: wv)
+                            }
                             wv.evaluateCompatibleJavaScript("window.__souloEpisodes?.refresh();", in: nil,
                                 in: WebEpisodeRuntime.world, completionHandler: nil)
                             if (self.viewModel.followLinkTranslation != nil ||
@@ -3549,6 +3625,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         private var allowsAutomaticTranslation = false
+        private var cacheableMainRequest = false
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             guard webView === viewModel.webView else { return }
@@ -3558,6 +3635,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
             cancelJavaScriptDialog()
             contextResource = nil
+            pagePressTargetsVideoSpeed = false
             selectionCheck?.cancel()
             selectionMenu?.dismissMenu()
             selectionFrame = nil
@@ -3566,8 +3644,10 @@ struct WebViewRepresentable: UIViewRepresentable {
             pendingHistoryNavigation = nil
             cancelPendingChildWindows()
             configuredVideoProbe?.cancel(); configuredVideoProbe = nil; configuredVideoFrame = nil; configuredVideoToken = "__soulo_configured"
+            WebVideoPreloader.discard(on: webView)
             inlineVideoTokens.removeAll(); hasShownInlineVideo = false; viewModel.configuredVideo = nil
             viewModel.configuredVideoUsesInlineControl = false
+            viewModel.configuredVideoPreloaded = false
             configuredVideoControlInstalled = false; configuredVideoControlFrame = nil; configuredVideoControlID = nil
             BrowserStartupTrace.mark("navigation_start")
             cloudflareChallengeResponse = false
@@ -3798,6 +3878,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
         }
 
+        private var lastVideoPreload: Bool?
         private var lastVideoToolsEnabled: Bool?
         private var lastVideoHoldSpeed: Double?
         private var lastVideoDownloadControlsVisible: Bool?
@@ -3807,33 +3888,26 @@ struct WebViewRepresentable: UIViewRepresentable {
             unifiedVideoRequestID = nil
             unifiedVideoPlayerTask?.cancel(); unifiedVideoPlayerTask = nil
             nativeVideoFullscreenToken = nil
+            pendingFullscreenPlaybackFrame = nil
         }
 
-        private func downloadVideo(on webView: WKWebView, frame: WKFrameInfo?, token: String, source: URL? = nil,
-                                   presentWhenFinished: Bool = true) {
-            guard VideoPlaybackPreferences.showsWebDownloadControls() else { return }
+        private var resolvingVideoDownloads = Set<String>()
+
+        private func downloadVideo(on webView: WKWebView, frame: WKFrameInfo?, token: String) {
+            guard VideoPlaybackPreferences.showsWebDownloadControls(), !token.isEmpty,
+                  resolvingVideoDownloads.insert(token).inserted else { return }
             let originatingPage = downloadSourcePage(in: webView)
+            let generation = navigationGeneration
+            let document = webView.url
             Task { @MainActor [self, webView] in
-                let resource: WebMediaResource?
-                if let current = await WebResourceInspectionService.currentVideoResource(
-                    webView: webView, frame: frame, token: token
-                ) {
-                    resource = current
-                } else if let source, ["http", "https"].contains(source.scheme?.lowercased() ?? "") {
-                    let delivery = WebResourceInspectionService.delivery(for: source)
-                    let frameURL = frame?.requestURL
-                    let sourcePageURL = ["http", "https"].contains(frameURL?.scheme?.lowercased() ?? "")
-                        ? frameURL : webView.url
-                    resource = WebMediaResource(kind: .video, url: source, title: viewModel.pageTitle,
-                        posterURL: nil, delivery: delivery, sourcePageURL: sourcePageURL)
-                } else {
-                    let snapshot = try? await WebResourceInspectionService.inspect(
-                        webView: webView, frames: viewModel.mediaFrameInfos
-                    )
-                    resource = snapshot?.videos.count == 1 ? snapshot?.videos.first : nil
-                }
+                let resource = await WebResourceInspectionService.videoActionTarget(
+                    webView: webView, frame: frame, token: token, download: true
+                )
+                resolvingVideoDownloads.remove(token)
+                guard navigationGeneration == generation, viewModel.webView === webView, webView.url == document else { return }
                 guard let resource else {
-                    viewModel.showMediaDownloads = true
+                    NotificationCenter.default.post(name: .browserDownloadFailed, object: viewModel,
+                        userInfo: ["message": AppLocalization.string("resource_download_invalid_response")])
                     return
                 }
                 let url = resource.url
@@ -3844,7 +3918,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                         pageURL: resource.sourcePageURL ?? frame?.requestURL ?? originatingPage, webView: webView,
                         originatingPageURL: originatingPage)
                     self.viewModel.finishMediaDownload(url: url)
-                    if presentWhenFinished { self.presentDownloadedFile(file, sourceURL: url) }
+                    self.presentDownloadedFile(file, sourceURL: url)
                 } catch {
                     self.viewModel.finishMediaDownload(url: url)
                     NotificationCenter.default.post(name: .browserDownloadFailed, object: self.viewModel)
@@ -3853,8 +3927,12 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         private func clearConfiguredVideo(on webView: WKWebView?) {
+            if let id = configuredVideoControlID, VideoPlaybackPreferences.preloadsVideo() {
+                WebVideoPreloader.shared.interrupted(in: webView, token: id, id: nil, invalidate: true)
+            }
             viewModel.configuredVideo = nil
             viewModel.configuredVideoUsesInlineControl = false
+            viewModel.configuredVideoPreloaded = false
             guard configuredVideoControlInstalled else { return }
             configuredVideoControlInstalled = false
             configuredVideoControlID = nil
@@ -3916,6 +3994,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                         && self.configuredVideoToken == selected.token
                         && self.viewModel.configuredVideo == selected.resource
                         ? (self.configuredVideoControlID ?? UUID().uuidString) : UUID().uuidString
+                    if let old = self.configuredVideoControlID, old != placementID, VideoPlaybackPreferences.preloadsVideo() {
+                        WebVideoPreloader.shared.interrupted(in: webView, token: old, id: nil, invalidate: true)
+                        self.viewModel.configuredVideoPreloaded = false
+                    }
                     self.configuredVideoControlFrame = selected.frame
                     self.configuredVideoControlInstalled = true
                     self.configuredVideoControlID = placementID
@@ -3929,6 +4011,16 @@ struct WebViewRepresentable: UIViewRepresentable {
                     self.configuredVideoToken = selected.token
                     if self.viewModel.configuredVideo != selected.resource { self.viewModel.configuredVideo = selected.resource }
                     self.viewModel.configuredVideoUsesInlineControl = anchored
+                    if VideoPlaybackPreferences.preloadsVideo(), self.viewModel.mediaSession.isActive,
+                       self.unifiedVideoPlayerTask == nil, self.viewModel.webVideoPlayback == nil {
+                        WebVideoPreloader.shared.configured(selected.resource, in: webView, placement: placementID) { [weak self, weak webView] ready in
+                            guard let self, self.configuredVideoControlID == placementID else { return }
+                            self.viewModel.configuredVideoPreloaded = ready
+                            webView?.callAsyncJavaScript("window.__souloVideoOrientation?.setFallbackPreloaded(placementID,on);",
+                                arguments: ["placementID": placementID, "on": ready], in: self.configuredVideoControlFrame,
+                                in: WebVideoOrientationRuntime.world, completionHandler: nil)
+                        }
+                    }
                 }
             }
         }
@@ -3962,6 +4054,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             // session. Observing it is not a request to replace that player.
             if automatic, let directVideoDocumentURL, directVideoDocumentURL == webView.url { return }
             guard unifiedVideoPlayerTask == nil else { return }
+            if VideoPlaybackPreferences.preloadsVideo() { WebVideoPreloader.shared.cancel(on: webView, keepReady: true) }
             let generation = navigationGeneration
             let miniReservation = miniPlayer ? MediaSession.shared.reservePreparation() : nil
             let requestPage = frame?.isMainFrame == false ? frame?.requestURL : webView.url
@@ -4018,7 +4111,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                     if await playInPage(fallback: false) { return }
                     guard self.navigationGeneration == generation, !Task.isCancelled else { return }
                 }
+                let document = webView.url
                 let resource = await WebResourceInspectionService.playbackTarget(webView: webView, frame: frame, token: token)
+                guard self.viewModel.webView === webView, webView.url == document else { return }
                 #if SOULO_ACCEPTANCE
                 NSLog("[SouloVideoTakeover] resolved:%d token:%d", resource != nil, self.nativeVideoFullscreenToken == token)
                 #endif
@@ -4138,8 +4233,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                         let stillFullscreen = try? await webView.callAsyncJavaScript(
                             "return window.__souloVideoOrientation?.nativeFullscreenState(token);",
                             arguments: ["token": token], in: frame, contentWorld: WebVideoOrientationRuntime.world) as? Bool
-                        if stillFullscreen == false { self.nativeVideoFullscreenToken = nil }
-                        else if attempt == 12 {
+                        if stillFullscreen == false {
+                            self.nativeVideoFullscreenToken = nil
+                            self.pendingFullscreenPlaybackFrame = nil
+                        } else if attempt == 12 {
                             // Some WebKit versions only service the page-world
                             // presentation API while their AVKit window is key.
                             _ = try? await webView.callAsyncJavaScript("""
@@ -4186,9 +4283,23 @@ struct WebViewRepresentable: UIViewRepresentable {
                 guard !Task.isCancelled, self.navigationGeneration == generation else { return }
                 let time = max(0, state?["time"] as? Double ?? 0)
                 let rate = (state?["rate"] as? Double).flatMap { time > 0 ? Float($0) : nil }
-                let playback = WebVideoPlaybackRequest(resource: resource, time: time,
+                var playback = WebVideoPlaybackRequest(resource: resource, time: time,
                     orientation: self.videoFullscreenOrientation, initialFullscreenLandscape: landscape, preparedAsset: asset,
                     playing: autoplay ?? wasPlaying, rate: rate)
+                if youtube == nil, token != "__soulo_configured" {
+                    let page = webView.url
+                    playback.refreshSource = { [weak self, weak webView] in
+                        guard let self, let webView, self.viewModel.webView === webView,
+                              webView.url == page, self.navigationGeneration == generation else { return nil }
+                        let updated = await WebResourceInspectionService.playbackTarget(webView: webView, frame: frame, token: token)
+                        guard !Task.isCancelled, self.viewModel.webView === webView, webView.url == page,
+                              self.navigationGeneration == generation else { return nil }
+                        return updated
+                    }
+                }
+                if VideoPlaybackPreferences.preloadsVideo(), youtube == nil, let frame, token != "__soulo_configured" {
+                    WebVideoPreloader.shared.willPresent(in: webView, frame: frame, token: token)
+                }
                 self.viewModel.presentWebVideo(playback)
             }
         }
@@ -4286,12 +4397,23 @@ struct WebViewRepresentable: UIViewRepresentable {
                 in: nil, in: WebEpisodeRuntime.world, completionHandler: nil)
         }
 
+        private func refreshInlineTools(in webView: WKWebView) {
+            for frame in [nil] + viewModel.mediaFrameInfos.map(Optional.init) {
+                webView.evaluateCompatibleJavaScript("window.__souloVideoOrientation?.refreshInlineAvailability?.();",
+                    in: frame, in: WebVideoOrientationRuntime.world, completionHandler: nil)
+            }
+        }
+
         func synchronizeVideoTools(enabled: Bool, on webView: WKWebView, in target: WKFrameInfo? = nil,
                                    holdSpeed: Double? = nil,
-                                   downloadControlsVisible: Bool? = nil) {
+                                   downloadControlsVisible: Bool? = nil, preloadsVideo: Bool? = nil) {
             guard webView === viewModel.webView else { return }
             let speed = VideoPlaybackPreferences.holdSpeeds.contains(holdSpeed ?? 0) ? holdSpeed! : VideoPlaybackPreferences.holdSpeed()
             let downloadControls = downloadControlsVisible ?? VideoPlaybackPreferences.showsWebDownloadControls()
+            if let preloadsVideo {
+                if preloadsVideo, lastVideoPreload == false, enabled { refreshInlineTools(in: webView) }
+                lastVideoPreload = preloadsVideo
+            }
             if target == nil, lastVideoToolsEnabled == enabled, lastVideoHoldSpeed == speed,
                lastVideoDownloadControlsVisible == downloadControls { return }
             if target == nil {
@@ -4413,6 +4535,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard webView === viewModel.webView else { return }
+            WebVideoPreloader.discard(on: webView)
             restoredFromPageCache = false
             viewModel.cancelHistoryPositionRestore()
             viewModel.beginPageNavigation(afterWebContentTermination: true)
@@ -4507,7 +4630,12 @@ struct WebViewRepresentable: UIViewRepresentable {
             default:
                 message = error.localizedDescription
             }
-            viewModel.setError(message, failingURL: failingURL(from: nsError))
+            let networkFailure = nsError.domain == NSURLErrorDomain && [
+                NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLErrorCannotFindHost,
+                NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed,
+                NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff
+            ].contains(nsError.code)
+            viewModel.setError(message, failingURL: failingURL(from: nsError), allowsOfflineCopy: networkFailure)
         }
 
         private func isRecoverableWebPageURL(_ url: URL, in webView: WKWebView) -> Bool {
@@ -4535,6 +4663,10 @@ struct WebViewRepresentable: UIViewRepresentable {
                 if policy == .allow, navigationAction.targetFrame?.isMainFrame == true {
                     // Never turn form submissions, history restores or a redirect from
                     // the Google proxy back to the original into translation requests.
+                    self?.cacheableMainRequest = navigationAction.request.httpMethod == "GET"
+                        && navigationAction.navigationType != .formSubmitted && navigationAction.navigationType != .formResubmitted
+                        && navigationAction.request.value(forHTTPHeaderField: "Authorization") == nil
+                    if self?.cacheableMainRequest == false { self?.viewModel.tabPage.rejectRequest() }
                     self?.allowsAutomaticTranslation = navigationAction.request.httpMethod == "GET"
                         && navigationAction.navigationType != .backForward
                         && navigationAction.navigationType != .formSubmitted
@@ -4545,6 +4677,14 @@ struct WebViewRepresentable: UIViewRepresentable {
                         self?.viewModel.rememberPositionBeforeNavigation(in: webView)
                     }
                     self?.synchronizeUserScriptStorage(on: webView)
+                    BrowserImagePolicy.allowNavigation(in: webView) { result in
+                        if result == .cancel, let self, webView === self.viewModel.webView {
+                            self.viewModel.setError(LanguageManager.shared.localizedString("load_error"),
+                                                    failingURL: navigationAction.request.url)
+                        }
+                        decisionHandler(result, preferences)
+                    }
+                    return
                 }
                 decisionHandler(policy, preferences)
             }
@@ -5167,6 +5307,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 // A fresh main-frame response means this traversal needed a load.
                 viewModel.finishHistoryRestoration()
                 cloudflareChallengeResponse = WebCompatibilityService.isCloudflareChallengeResponse(response)
+                viewModel.tabPage.received(response, isGET: cacheableMainRequest && !cloudflareChallengeResponse)
                 directVideoDocumentURL = BrowserDirectMediaPolicy.isVideoDocument(response) ? response.url : nil
             }
             let contentDisposition = (response as? HTTPURLResponse)?
@@ -5514,25 +5655,19 @@ struct WebViewRepresentable: UIViewRepresentable {
         @objc func handleRefresh(_ control: BrowserRefreshControl) {
             guard control.isRefreshing, let webView = viewModel.webView,
                   webView.navigationDelegate === self, webView.scrollView.refreshControl === control else { return }
-            // UIKit can send valueChanged before our short-pull release check.
-            // Apply the same direction check to that native path on an edge swipe.
-            let translation = webView.scrollView.panGestureRecognizer.translation(in: webView.window)
-            guard translation == .zero || translation.y > abs(translation.x),
-                  let url = webView.url ?? viewModel.currentURL else {
+            guard let action = control.takeAction() else { return }
+            guard webView.url != nil || viewModel.currentURL != nil else {
                 control.endRefreshing()
                 return
             }
-            if viewModel.refreshWithPendingExtensionChanges() {
+            if !action.isRefresh {
                 control.endRefreshing()
+                onPullAction?(action)
                 return
             }
-            webView.stopLoading()
-            // WKWebView can still use cached subresources when only the main
-            // URLRequest asks to ignore cache. Origin reload refreshes both.
-            if webView.url != nil {
-                webView.reloadFromOrigin()
-            } else {
-                viewModel.loadURL(url, cachePolicy: .reloadIgnoringLocalCacheData)
+            guard viewModel.reloadPage(fromOrigin: action == .forceReload) else {
+                control.endRefreshing()
+                return
             }
 
             // Completion normally ends the control in didFinish/didFail. Keep a
@@ -5935,6 +6070,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         private func contextMenuPreview(hit: PageContextHit?, webView: WKWebView) -> WebContextMenuPreview? {
             guard WebContextPreviewPreference.isEnabled, let hit else { return nil }
             if let image = hit.image {
+                guard !BrowserImagePolicy.isEnabled else { return nil }
                 let request = WebImagePreviewRequest(url: image.url, webView: webView, frame: hit.frame)
                 return WebContextMenuPreview(
                     controller: WebContextImagePreview(request: request, aspectRatio: image.imageAspectRatio, source: webView),
@@ -5967,7 +6103,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             if WebContextResource.Kind.video.allowsDirectDownload {
                 actions.append(.init(title: AppLocalization.string("download"), symbol: "arrow.down.circle",
                                      compactCaption: AppLocalization.string("save")) { [weak self, weak webView] in
-                    if let webView { self?.downloadVideo(on: webView, frame: video.frame, token: video.token, source: video.url) }
+                    if let webView { self?.downloadVideo(on: webView, frame: video.frame, token: video.token) }
                 })
             }
             actions.append(contentsOf: [
@@ -6231,7 +6367,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                 ),
                 sourceURL: response.url ?? download.originalRequest?.url ?? viewModel.currentURL,
                 originatingPageURL: originatingPage,
-                startedInPrivateBrowsing: startedInPrivate
+                startedInPrivateBrowsing: startedInPrivate,
+                requiresOriginalRequest: !WebResourceDownloadService.canDownloadInBackground(download.originalRequest)
             )
             downloadIDs[identifier] = item.id
             activeDownloads[identifier] = download

@@ -3,6 +3,18 @@ import JavaScriptCore
 @testable import Soulo
 
 final class DiagnosticsAndScreenTextTests: XCTestCase {
+    func testInjectedHostMatchingRespectsDomainBoundaries() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(WebCompatibilityService.verificationContextDetectionScript)
+        let matches = try XCTUnwrap(context.objectForKeyedSubscript("souloHostMatches"))
+        for host in ["hcaptcha.com", "a.b.hcaptcha.com", "nothcaptcha.com", "hcaptcha.com.invalid", "hcaptcha-com", "com", ""] {
+            let result = try XCTUnwrap(matches.call(withArguments: [host, "hcaptcha.com"]))
+            XCTAssertEqual(result.toBool(), host == "hcaptcha.com" || host.hasSuffix(".hcaptcha.com"), host)
+        }
+        XCTAssertFalse(try XCTUnwrap(matches.call(withArguments: ["", ""])).toBool())
+        XCTAssertNil(context.exception)
+    }
+
     @MainActor func testOptionalUserScriptsBridgeFollowsGrantAndRevocation() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -52,17 +64,83 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: worker), source)
     }
 
+    @MainActor func testLinerStartupVerifiesLoaderAndPreservesCustomNativeHandlers() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let scripts = root.appendingPathComponent("backgrounds")
+        try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = #"{"manifest_version":3,"name":"__MSG_appName__","short_name":"Liner","version":"7.18.71","permissions":["storage"],"background":{"service_worker":"backgrounds.js"}}"#
+        try Data(manifest.utf8).write(to: root.appendingPathComponent("manifest.json"))
+        let names = ["constant", "migration", "utils", "adRelayBudget", "nanoAvailabilityProbe", "endpoints",
+                     "quickAnswer", "youtubeSummary", "chatApis", "amplitude", "messageHandlerSync", "handler",
+                     "helper", "delivery.bundle"]
+        var loader = #"try{importScripts("/backgrounds/secrets.js")}catch(e){}"#
+        for name in names {
+            loader += "importScripts(\"/backgrounds/\(name).js\");"
+            try Data("void 0;".utf8).write(to: scripts.appendingPathComponent(name + ".js"))
+        }
+        try Data(loader.utf8).write(to: root.appendingPathComponent("backgrounds.js"))
+        let handler = scripts.appendingPathComponent("handler.js")
+        let custom = Data(#"function connectNativePort(){browser.runtime.connectNative("other.host")}connectNativePort();"#.utf8)
+        try custom.write(to: handler)
+        for _ in 0..<2 {
+            try await WebExtensionPackagePreparer.installCompatibilityLayer(in: root)
+            let html = try String(contentsOf: root.appendingPathComponent("__soulo_utf8_background.html"), encoding: .utf8)
+            XCTAssertFalse(html.contains("secrets.js"))
+            let helper = try XCTUnwrap(html.range(of: "/backgrounds/helper.js"))
+            let listener = try XCTUnwrap(html.range(of: "/backgrounds/handler.js"))
+            XCTAssertLessThan(helper.lowerBound, listener.lowerBound)
+            XCTAssertEqual(try Data(contentsOf: handler), custom)
+        }
+    }
+
     @MainActor func testCatCatchPopupFixLeavesOtherDistributionsUntouched() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("js"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let manifest = #"{"manifest_version":3,"name":"__MSG_catCatch__","version":"2.7.4","permissions":["tabs"]}"#
         let popup = root.appendingPathComponent("js/popup.js")
+        let content = root.appendingPathComponent("js/content-script.js")
         let source = Data(#"const html = `<img src="${data.favIconUrl}"/>`;"#.utf8)
+        let custom = Data("var Port; Port.onDisconnect.addListener(connect);    connect();".utf8)
         try Data(manifest.utf8).write(to: root.appendingPathComponent("manifest.json"))
         try source.write(to: popup)
+        try custom.write(to: content)
         try await WebExtensionPackagePreparer.installCompatibilityLayer(in: root)
         XCTAssertEqual(try Data(contentsOf: popup), source)
+        XCTAssertEqual(try Data(contentsOf: content), custom)
+    }
+
+    @MainActor func testCatCatchHeartbeatStopsOnPageHideAndResumesOnce() throws {
+        let js = try XCTUnwrap(JSContext())
+        js.evaluateScript(#"""
+        const events={}, ports=[], timers=new Map(), delays=[];
+        function addEventListener(name,fn){events[name]=fn;}
+        function setTimeout(fn,ms){delays.push(ms);timers.set(fn,ms);return fn;}
+        function clearTimeout(fn){timers.delete(fn);}
+        function tick(){for(const fn of [...timers.keys()]){timers.delete(fn);fn();}}
+        function hide(){events.pagehide({isTrusted:true});}
+        function show(){events.pageshow({isTrusted:true});}
+        const chrome={runtime:{connect(){
+          const port={onMessage:{addListener(fn){port.receive=fn;}},
+            onDisconnect:{addListener(fn){port.lost=fn;}},
+            postMessage(value){port.sent=value;},
+            disconnect(){port.closed=true;port.lost();}};
+          ports.push(port);
+          return port;
+        }}};
+        \#(WebExtensionPackagePreparer.catCatchHeartbeat)
+        """#)
+        XCTAssertNil(js.exception)
+        XCTAssertEqual(js.evaluateScript("show();ports[0].sent")?.toString(), "HeartBeat")
+        XCTAssertEqual(js.evaluateScript("ports[0].lost();ports[0].lost();timers.size")?.toInt32(), 1)
+        XCTAssertEqual(js.evaluateScript("tick();ports[1].lost();delays.join(',')")?.toString(), "250,500")
+        XCTAssertEqual(js.evaluateScript("hide();tick();ports.length")?.toInt32(), 2)
+        XCTAssertEqual(js.evaluateScript("show();show();ports.length")?.toInt32(), 3)
+        XCTAssertEqual(js.evaluateScript("hide();ports[2].closed")?.toBool(), true)
+        XCTAssertEqual(js.evaluateScript("show();ports[2].lost();timers.size")?.toInt32(), 0)
+        XCTAssertEqual(js.evaluateScript("ports[3].lost();tick();ports[4].receive();ports[4].lost();delays.pop()")?.toInt32(), 250)
+        XCTAssertNil(js.exception)
     }
 
     @MainActor func testScriptCatRedirectsAreSubmittedTogetherOnlyWhenSupported() throws {
@@ -124,6 +202,39 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         """#)
         XCTAssertNil(js.exception)
         XCTAssertEqual(js.evaluateScript("events.join(',')")?.toString(), "chunk,end,closed,cancelled,cancelled,other")
+    }
+
+    @MainActor func testAdGuardWebRTCProbeDeniesMissingAPIWithoutQueryingInvalidPermissions() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let script = """
+        const chrome = {permissions: {contains: async () => { calls++; return true; }}};
+        const StealthService = {REQUIRED_PERMISSIONS: ['privacy']};
+        let calls = 0, values = [];
+        async function probe() {
+                const permissions = StealthService.REQUIRED_PERMISSIONS;
+                const isPermissionGranted = await chrome.permissions.contains({ permissions });
+                values.push(isPermissionGranted);
+        }
+        async function other(permissions) { return await chrome.permissions.contains({ permissions }); }
+        async function run() {
+            await probe();
+            chrome.privacy = {};
+            await probe();
+            delete chrome.privacy;
+            await other(['tabs']);
+        }
+        run();
+        """
+        try Data(script.utf8).write(to: file)
+        try WebExtensionAdGuardAdapter.prepareOptionalAPIs(in: file)
+        let once = try Data(contentsOf: file)
+        try WebExtensionAdGuardAdapter.prepareOptionalAPIs(in: file)
+        XCTAssertEqual(try Data(contentsOf: file), once)
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(String(decoding: once, as: UTF8.self))
+        XCTAssertNil(context.exception)
+        XCTAssertEqual(context.evaluateScript("JSON.stringify([values,calls])")?.toString(), "[[false,true],2]")
     }
 
     @MainActor func testAdGuardRulesStayNarrowAndUpdatesStayOrdered() throws {
@@ -286,20 +397,63 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
     @MainActor func testContextAPIFamiliesRemainDistinctWithoutSendingArguments() throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires WebExtension support") }
         let tracker = ExtensionDiagnosticTracker(manifestIssues: [])
-        let cases = [("runtime.sendMessage", 7112), ("tabs.query", 7113),
+        let cases = [("runtime.sendMessage", 7132), ("port.postMessage", 7132), ("runtime.connect", 7112), ("tabs.query", 7113),
                      ("declarativeNetRequest.updateDynamicRules", 7114), ("userScripts.register", 7115),
-                     ("contextMenus.update", 7116), ("storage.local.set", 7117),
+                     ("action.setIcon", 7116), ("storage.local.get", 7117), ("storage.local.set", 7131),
+                     ("storage.session.clear", 7131), ("chrome.storage.sync.remove", 7131),
                      ("webRequest.onCompleted.addListener", 7118), ("permissions.contains", 7120),
+                     ("chrome.cookies.get", 7123), ("browser.alarms.create", 7124), ("downloads.download", 7125),
+                     ("offscreen.createDocument", 7126), ("i18n.getMessage", 7127),
+                     ("chrome.contextMenus.create", 7128), ("browser.menus.create", 7128),
+                     ("contextMenus.update", 7129), ("menus.remove", 7129), ("contextMenus.removeAll", 7129),
                      ("unknown.tabs.query", 7110)]
         func issue(_ text: String) -> NSError {
             NSError(domain: "WKWebExtensionContextErrorDomain", code: 7, userInfo: [NSLocalizedDescriptionKey: text])
         }
         let issues = cases.map { issue("Error: Invalid call to \($0.0)(). secret (https://example.invalid/private)") }
-        XCTAssertEqual(tracker.addedIssues(in: issues + issues).count, cases.count)
+        // Browser aliases and menu methods with the same category are one report.
+        let added = tracker.addedIssues(in: issues + issues)
+        let expected = Set(cases.map { "extension.\($0.1)" })
+        XCTAssertEqual(added.count, expected.count)
+        XCTAssertEqual(Set(added.compactMap { SouloDiagnostic.contextScriptCode($0) }), expected)
         XCTAssertTrue(tracker.addedIssues(in: issues).isEmpty)
         for (error, item) in zip(issues, cases) {
             XCTAssertEqual(SouloDiagnostic.failure(error, stage: "context")?.1, "extension.\(item.1)")
         }
+        for prefix in ["", "Error: ", "Error: Unchecked runtime.lastError: ", "Unchecked runtime.lastError: ",
+                       "Uncaught (in promise) Error: ", "Promise rejected: ", "Exception thrown: "] {
+            for method in ["connect", "sendMessage"] {
+                let error = issue("\(prefix)Invalid call to runtime.\(method)(). Tab not found. (private.js:1:2)")
+                XCTAssertEqual(SouloDiagnostic.failure(error, stage: "context")?.1, "extension.7121")
+            }
+            for method in ["sendMessage", "connect"] {
+                let error = issue("\(prefix)Invalid call to tabs.\(method)(). Tab not found. (private.js:1:2)")
+                XCTAssertEqual(SouloDiagnostic.failure(error, stage: "context")?.1, "extension.7133")
+            }
+            for namespace in ["action", "browserAction", "pageAction"] {
+                let error = issue("\(prefix)Invalid call to \(namespace).setTitle(). Tab not found. (private.js:1:2)")
+                XCTAssertEqual(SouloDiagnostic.failure(error, stage: "context")?.1, "extension.7130")
+            }
+            for method in ["getFrame", "getAllFrames"] {
+                let error = issue("\(prefix)Invalid call to webNavigation.\(method)(). Tab not found. (private.js:1:2)")
+                XCTAssertEqual(SouloDiagnostic.failure(error, stage: "context")?.1, "extension.7122")
+            }
+            for (method, code) in cases {
+                let error = issue("\(prefix)Invalid call to \(method)(). privateURL")
+                XCTAssertEqual(SouloDiagnostic.contextScriptCode(error), "extension.\(code)")
+            }
+        }
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("TypeError: Invalid call to browser.storage.local.set(). private")), "extension.7131")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Error: Invalid call to storage.local.get(). storage.local.set().")), "extension.7117")
+        XCTAssertNil(SouloDiagnostic.contextScriptCode(issue("Log: Invalid call to webNavigation.getFrame(). Tab not found.")))
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Promise rejected: TypeError: Load failed")), "NetworkError")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Exception thrown: TypeError: undefined is not an object (evaluating 'private.value')")), "extension.7109")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Uncaught (in promise) TypeError: privateValue is not a function")), "extension.7108")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Invalid call to chrome.runtime.sendMessage(). Tab not found.")), "extension.7121")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Invalid call to webNavigation.getFrame(). Other error.")), "extension.7118")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Error: Unchecked runtime.lastError: Invalid call to port.postMessage(). The port is disconnected.")), "extension.7102")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Error: Invalid call to tabs.query(). Tab not found.")), "extension.7113")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Error: Invalid call to runtime.connect(). Other error.")), "extension.7112")
         for name in ["chrome", "browser", "custom"] {
             let error = issue("TypeError: undefined is not an object (evaluating '\(name).private.token')")
             XCTAssertEqual(SouloDiagnostic.contextScriptCode(error), name == "custom" ? "extension.7109" : "extension.7119")
@@ -352,6 +506,17 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         XCTAssertTrue(AppDiagnostics.enabled(in: defaults))
     }
 
+    func testUserScriptFailureKeepsOnlyTheFirstLineCategory() {
+        for (message, expected) in [("TypeError: Load failed", "NetworkError"),
+                                    ("Load failed", "NetworkError"),
+                                    ("fn is not a function", "extension.7108"),
+                                    ("TypeError: undefined is not an object (evaluating 'private')", "extension.7109"),
+                                    ("TypeError: message\nfoo is not a function", "TypeError"),
+                                    ("message\nTypeError: private URL", "ScriptError")] {
+            XCTAssertEqual(SouloDiagnostic.userScriptCode(message), expected)
+        }
+    }
+
     func testFailureMetadataDoesNotSerializeUntrustedText() throws {
         let privateText = "TypeError: private-token https://example.test?secret=1"
         let failure = WebExtensionInstallationFailure(stage: .background(privateText),
@@ -372,16 +537,73 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         XCTAssertFalse(AppDiagnostics.allowed)
     }
 
+    private func diagnostic(_ index: Int, crash: Bool = false) -> SouloDiagnostic {
+        SouloDiagnostic(id: UUID(), kind: crash ? .crash : .runtime,
+                        stage: crash ? "metrickit" : "context", code: crash ? "signal.5.6" : "webkit.7",
+                        appVersion: "1.0", build: "1", os: "27.2", package: nil,
+                        version: crash ? nil : String(index), image: nil, offsets: crash ? [index] : [])
+    }
+
+    func testExtensionFloodCannotDisplaceCrashesOrTheActiveRequest() throws {
+        var backlog = DiagnosticBacklog()
+        let now = Date(), first = diagnostic(0)
+        XCTAssertTrue(backlog.append(first, now: now, sending: false))
+        for n in 1..<64 {
+            XCTAssertTrue(backlog.append(diagnostic(n), now: now, sending: true))
+        }
+        XCTAssertFalse(backlog.append(diagnostic(64), now: now, sending: true))
+        let crash = diagnostic(1, crash: true)
+        XCTAssertTrue(backlog.append(crash, now: now, sending: true))
+        XCTAssertEqual(backlog.items.count, 32)
+        XCTAssertEqual(backlog.items.prefix(2).map(\.id), [first.id, crash.id])
+        let data = try JSONEncoder().encode(backlog.items)
+        let saved = try JSONDecoder().decode([SouloDiagnostic].self, from: data)
+        var restored = DiagnosticBacklog(restoring: saved)
+        XCTAssertEqual(restored.items.prefix(2).map(\.id), [crash.id, first.id])
+        XCTAssertFalse(restored.append(diagnostic(1, crash: true), now: now, sending: false))
+        backlog.finishRequest(delivered: false)
+        XCTAssertEqual(backlog.items.map(\.id), restored.items.map(\.id))
+        backlog.finishRequest(delivered: true)
+        XCTAssertEqual(backlog.items.first?.id, first.id)
+        XCTAssertFalse(backlog.append(diagnostic(1, crash: true), now: now, sending: false))
+        XCTAssertTrue(backlog.append(diagnostic(1, crash: true), now: now.addingTimeInterval(601), sending: false))
+    }
+
+    func testFullCrashQueueKeepsItsHeadAndRejectsExtensionErrors() {
+        let now = Date(), crashes = (0..<32).map { diagnostic($0, crash: true) }
+        var backlog = DiagnosticBacklog(restoring: crashes)
+        XCTAssertFalse(backlog.append(diagnostic(1), now: now, sending: false))
+        XCTAssertTrue(backlog.append(diagnostic(32, crash: true), now: now, sending: true))
+        XCTAssertEqual(backlog.items.count, 32)
+        XCTAssertEqual(backlog.items.first?.id, crashes.first?.id)
+        XCTAssertEqual(backlog.items.last?.offsets, [32])
+        backlog.finishRequest(delivered: true)
+        XCTAssertTrue(backlog.append(diagnostic(1), now: now, sending: false))
+        XCTAssertEqual(backlog.items.last?.kind, .runtime)
+    }
+
     func testSIGKILLKeepsOnlyKnownTerminationCodesAndNeverReasonText() {
         for code: UInt32 in [0x8badf00d, 0xdead10cc, 0x2182bad2, 0x2182bad3, 0x2182bad4, 0xc00010ff, 0xbaddd15c] {
             let hex = String(code, radix: 16)
             for reason in ["Namespace FRONTBOARD, Code 0x\(hex.uppercased())\nprivate detail",
+                           "Termination Reason: Namespace RUNNINGBOARD, Code 0x\(hex)",
+                           "Termination Reason:  Namespace SPRINGBOARD, Code \(code)",
                            "RUNNINGBOARD 0x00000000\(hex)", "Code: \(code)", "\(code)"] {
                 XCTAssertEqual(SouloDiagnostic.crashCode(signal: 9, exception: 10, terminationReason: reason),
                                "signal.9.10." + hex)
             }
         }
+        for reason in ["<RBSTerminateContext| domain:10 code:0x8BADF00D explanation:private detail 0xdead10cc>",
+                       "<RBSTerminateContext| domain: 10 code: 2343432205>"] {
+            XCTAssertEqual(SouloDiagnostic.crashCode(signal: 9, exception: 10, terminationReason: reason),
+                           "signal.9.10.8badf00d")
+        }
         let unknown: [String?] = [nil, "", "Code 0xDEADBEEF", "FRONTBOARD 0x8badf00d1",
+                                  "<RBSTerminateContext| domain:20 code:0x8badf00d>",
+                                  "<RBSTerminateContext| domain:10 code:0 explanation:code:0x8badf00d>",
+                                  "<RBSTerminateContext| domain:10 code:0x8badf00d-private>",
+                                  "Termination Reason: Namespace UNKNOWN, Code 0x8badf00d",
+                                  "private detail\nTermination Reason: Namespace RUNNINGBOARD, Code 0xdead10cc",
                                   "https://example.test/?code=0xdead10cc", "0xdead10cc-private"]
         for reason in unknown {
             XCTAssertEqual(SouloDiagnostic.crashCode(signal: 9, exception: 10, terminationReason: reason), "signal.9.10")

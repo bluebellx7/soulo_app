@@ -130,6 +130,15 @@ enum WebExtensionTampermonkeyAdapter {
                                   with: #"Du=["http://*/*","https://*/*"]"#)
             .replacingOccurrences(of: "if(!pt)throw new Error(", with: "if(!pt&&!globalThis.__souloWebExtensionStarting)throw new Error(")
             .replacingOccurrences(of: "sendBinary:async e=>{", with: "sendBinary:async e=>{if(typeof globalThis.__souloOffscreenBinary==='function')return (await globalThis.__souloOffscreenBinary(e)).result;")
+            // An offscreen blob URL can be unreadable in the background
+            // document. Use the publisher's inline transfer for script text,
+            // including the previous revision. Saving must not need downloads.
+            .replacingOccurrences(of: #"await ro(new Blob([s],{type:"text/javascript"}),ya)"#,
+                                  with: #"new Gs({blob:new Blob([s],{type:"text/javascript"})})"#)
+            .replacingOccurrences(of: #"await ro(new Blob([e],{type:"text/javascript"}),ya)"#,
+                                  with: #"new Gs({blob:new Blob([e],{type:"text/javascript"})})"#)
+            .replacingOccurrences(of: "textContent:await new Response(e).text()};n.flags.modification",
+                                  with: "textContent:await new Response(e).text()};if(!s.textContent)return t.reject();n.flags.modification")
             .replacingOccurrences(of: "addRules:e,removeRuleIds:t", with: "addRules:globalThis.__souloCompileTampermonkeyRules(e,()=>KA++),removeRuleIds:t")
             .replacingOccurrences(of: "getSessionRules:(...e)=>C.declarativeNetRequest.getSessionRules(...e)",
                 with: "getSessionRules:async(...e)=>(await C.declarativeNetRequest.getSessionRules(...e)).map(rule=>({...rule,priority:globalThis.__souloTampermonkeyRulePriority(rule.priority)}))")

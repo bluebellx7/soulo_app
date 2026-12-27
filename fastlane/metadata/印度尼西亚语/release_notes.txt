@@ -1,9 +1,2 @@
-Gambar dalam Gambar Web
-Pilih seluruh video untuk siaran langsung. Pilih area halaman jika Anda juga ingin melihat teks atau skor. Seret untuk memilih dan atur ukuran dari sudut. Halaman dapat terjeda di latar belakang.
-
-iCloud
-• Aktifkan penyelarasan secara terpisah untuk pencarian, riwayat penelusuran tiga hari terakhir, posisi pemutaran video web, dan wallpaper pribadi. Lanjutkan menonton di perangkat lain dari posisi terakhir.
-• Ekstensi dan skrip yang belum ada dipasang otomatis beserta pengaturan dan izinnya. Jika terjadi konflik, salinan lokal dipertahankan. Tab biasa otomatis ditambahkan ke daftar saat ini. Halaman dimuat saat dipilih.
-• Tambahkan markah secara manual, seret untuk mengatur urutan, atau urutkan menurut nama atau tanggal. Hapus beberapa folder dan markah sekaligus.
-
-Aplikasi lebih cepat dibuka dan riwayat yang panjang lebih cepat diselaraskan. Kami memperbaiki masalah yang dapat membuat aplikasi tertutup saat Anda mengubah bar alat halaman utama.
+• Memperbaiki masalah yang terkadang membuat menu Lainnya tidak bisa dibuka setelah keluar dari mode video layar penuh.
+• Di halaman beranda yang disesuaikan, bilah pencarian kini bergerak lebih mulus ke atas papan ketik.

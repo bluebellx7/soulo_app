@@ -52,6 +52,7 @@ final class AuthenticatedHLSDownloadService {
         var plan: Plan?
         var completed = Set<String>()
         var received: Int64 = 0
+        var inFlight: [String: URLSessionTask] = [:]
         var progress = Progress(totalUnitCount: 1000)
         var assertion: BackgroundTaskLease?
         var resumeOnActivation = false
@@ -92,13 +93,14 @@ final class AuthenticatedHLSDownloadService {
     func owns(_ id: UUID) -> Bool { jobs[id] != nil }
     func download(resource: WebMediaResource, preferredName: String, pageURL: URL?, webView: WKWebView,
                   sourceURL: URL? = nil, originatingPageURL: URL? = nil,
-                  mode: VideoDownloadMode = .standard) async throws -> URL {
+                  mode: VideoDownloadMode = .standard, retryingID: UUID? = nil) async throws -> URL {
         let manager = DownloadManagerService.shared
         let sourceURL = sourceURL ?? resource.url
         let origin = originatingPageURL ?? WebVideoHistoryEntry.webURL(webView.url) ?? pageURL ?? resource.sourcePageURL
         let context = await VideoPlaybackRequestContext.load(url: resource.url,
             pageURL: resource.sourcePageURL ?? pageURL, webView: webView)
         guard manager.activeDownload(for: sourceURL) == nil else { throw StreamingMediaDownloadError.alreadyInProgress }
+        try manager.replaceFailedRecord(retryingID, for: sourceURL)
         let (item, _) = manager.beginDownload(suggestedFilename: preferredName, sourceURL: sourceURL, transport: .hls,
             hlsUsesPersistentCookies: webView.configuration.websiteDataStore.isPersistent,
             originatingPageURL: origin,
@@ -200,9 +202,20 @@ final class AuthenticatedHLSDownloadService {
         }
         guard let plan = job.plan else { throw StreamingMediaDownloadError.unsupportedManifest }
         let resources = plan.resources.filter { !job.completed.contains($0.filename) }
+        // Sample only the active transfers (at most four). A segment can take
+        // seconds to finish, and several fast ones can finish in one frame.
+        let updates = Task { @MainActor in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                publishProgress(job, total: plan.resources.count)
+            }
+        }
+        defer {
+            updates.cancel()
+            job.inFlight.removeAll()
+        }
         try await withThrowingTaskGroup(of: (String, Int64).self) { group in
             var next = 0
-            var nextProgressUpdate = ContinuousClock.now
             func enqueue() {
                 guard next < resources.count else { return }
                 let resource = resources[next]; next += 1
@@ -214,19 +227,30 @@ final class AuthenticatedHLSDownloadService {
             for _ in 0..<min(4, resources.count) { enqueue() }
             while let (name, bytes) = try await group.next() {
                 try Task.checkCancellation()
+                job.inFlight.removeValue(forKey: name)
                 if job.completed.insert(name).inserted { job.received += bytes }
-                let now = ContinuousClock.now
-                // A long VOD can finish several fragments between UI updates.
-                // Dami Star sample (3,357 fragments): https://www.dm154.top/vodplay/418822-1-1.html
-                if now >= nextProgressUpdate || job.completed.count == plan.resources.count {
-                    let fraction = Double(job.completed.count) / Double(max(1, plan.resources.count))
-                    job.progress.completedUnitCount = Int64(900 * fraction)
-                    DownloadManagerService.shared.updateHLSProgress(id: job.id, fraction: fraction, receivedBytes: job.received)
-                    nextProgressUpdate = now + .milliseconds(200)
+                if job.completed.count == 1 || job.completed.count == plan.resources.count {
+                    publishProgress(job, total: plan.resources.count)
                 }
                 enqueue()
             }
         }
+    }
+
+    private func publishProgress(_ job: Job, total: Int) {
+        guard !job.paused, !job.canceled, total > 0 else { return }
+        var units = Double(job.completed.count)
+        var bytes = job.received
+        for task in job.inFlight.values {
+            guard let response = task.response as? HTTPURLResponse, (200...299).contains(response.statusCode) else { continue }
+            let received = max(0, task.countOfBytesReceived)
+            let expected = task.countOfBytesExpectedToReceive
+            bytes += received
+            if expected > 0 { units += min(1, Double(received) / Double(expected)) }
+        }
+        let fraction = min(1, units / Double(total))
+        job.progress.completedUnitCount = Int64(900 * fraction)
+        DownloadManagerService.shared.updateHLSProgress(id: job.id, fraction: fraction, receivedBytes: bytes)
     }
 
     private func stage(_ plan: Plan, in directory: URL) async throws {
@@ -385,7 +409,9 @@ final class AuthenticatedHLSDownloadService {
                     try? FileManager.default.removeItem(at: file)
                 }) {
                     try await job.context.download(for: resource.url, referrer: job.context.referrer ?? job.context.url,
-                        range: resource.range, session: session)
+                        range: resource.range, session: session) { [weak job] task in
+                            job?.inFlight[resource.filename] = task
+                        }
                 }
                 defer { try? FileManager.default.removeItem(at: temporary) }
                 let http = try successfulResponse(response)

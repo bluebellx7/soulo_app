@@ -1,6 +1,2 @@
-• Keep a live stream or a selected part of a webpage in Picture in Picture. Add the action to the browsing toolbar or More. Some pages may pause in the background.
-• Choose what to sync with iCloud, including regular tabs, searches, the last three days of browsing history, web video progress and custom wallpapers.
-• Compatible extensions and scripts install with their settings and permissions. Check progress and retry failed downloads. Conflicts keep the local copy.
-• Add bookmarks by hand, drag to reorder, sort by name or date, and delete several folders and bookmarks at once.
-• Open App Benefits in Settings to see lifetime access, your original purchase date and the number of days since your first download.
-• Faster startup and syncing for large histories. Fixed a crash when changing the home toolbar.
+• Fixed an issue that could prevent the More menu from opening after you left full-screen video.
+• On custom home pages, the search bar now moves more smoothly into place above the keyboard.

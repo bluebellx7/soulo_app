@@ -183,6 +183,7 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
     var originatingPageHost: String?
     var originatingPageURL: URL?
     var pendingForegroundMP4: Bool?
+    var requiresOriginalRequest: Bool?
 
     init(
         id: UUID,
@@ -229,7 +230,7 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, fileName, sourceURLString, localPath, startedAt, completedAt, status
         case errorMessage, progress, receivedBytes, expectedBytes, transport, userScriptPolicy, hlsUsesPersistentCookies
-        case backgroundUsesPersistentCookies, startedInPrivateBrowsing, originatingPageHost, originatingPageURL, pendingForegroundMP4
+        case backgroundUsesPersistentCookies, startedInPrivateBrowsing, originatingPageHost, originatingPageURL, pendingForegroundMP4, requiresOriginalRequest
     }
 
     init(from decoder: Decoder) throws {
@@ -253,10 +254,36 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
         originatingPageHost = try container.decodeIfPresent(String.self, forKey: .originatingPageHost)
         originatingPageURL = try container.decodeIfPresent(URL.self, forKey: .originatingPageURL)
         pendingForegroundMP4 = try container.decodeIfPresent(Bool.self, forKey: .pendingForegroundMP4)
+        requiresOriginalRequest = try container.decodeIfPresent(Bool.self, forKey: .requiresOriginalRequest)
     }
 
     var localURL: URL {
         URL(fileURLWithPath: localPath)
+    }
+
+    var copyableDownloadLink: String? {
+        guard let url = URL(string: sourceURLString), let scheme = url.scheme?.lowercased(),
+              url.user == nil, url.password == nil else { return nil }
+        switch scheme {
+        case "http", "https": guard url.host?.isEmpty == false else { return nil }
+        case "magnet": guard transport == .torrent else { return nil }
+        case "ed2k": guard transport == .ed2k else { return nil }
+        default: return nil
+        }
+        // Preserve the original query and escaping of signed media links.
+        return sourceURLString
+    }
+
+    var canRetryDownload: Bool {
+        guard status == .failed, requiresOriginalRequest != true else { return false }
+        switch transport {
+        case .ed2k, .torrent: return true
+        case .webKit, .background, .hls: return copyableDownloadLink != nil
+        case .streaming, .separated:
+            // Recover both tracks from the original page, never save the
+            // watch page or an isolated video track as a complete movie.
+            return copyableDownloadLink != nil && failedSourcePageURL != nil
+        }
     }
 
     var failedSourcePageURL: URL? {

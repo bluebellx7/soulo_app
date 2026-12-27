@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Extensões do Soulo";
 
+"Manage Quick Links" = "Gerir ligações rápidas";
+"Bookmarked" = "Nos favoritos";
+"Wrap links on Home" = "Ligações em várias linhas no início";
+"Added to Home" = "Adicionado à página inicial";
+"Add to Home" = "Adicionar à página inicial";
+"Bookmark Only" = "Guardar apenas nos favoritos";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Arraste para reordenar. Mantenha uma ligação premida para a remover. Os favoritos são mantidos.";
 "Add to Quick Links" = "Adicionar às ligações rápidas";
 "Remove from Quick Links" = "Remover das ligações rápidas";
 "Mark bookmarks with a heart to show them here." = "Mantenha um favorito premido e marque-o com um coração para o mostrar aqui.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Substituir todas as plataformas?";
 "A settings backup is saved before replacement." = "É guardada uma cópia das definições antes da substituição.";
 
-"Take over web players" = "Substituir leitores web";
-"Only takes over website fullscreen. Extension players stay independent." = "Substitui apenas a reprodução do site em ecrã completo. Os leitores de extensões mantêm-se independentes.";
+"Take over web players" = "Ecrã completo do leitor web";
+"Only takes over website fullscreen. Extension players stay independent." = "Tocar em ecrã completo no leitor web não abre o leitor do sistema.";
 
 "App size is the installed program and resources, not the App Store download size." = "O tamanho da app inclui o programa e os recursos instalados, não a descarga da App Store.";
 "App data is the total of the categories below." = "Os dados da app são a soma das categorias abaixo.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Tamanho da barra";
 "reset_app_scope_description" = "Aspeto, página inicial, navegação, privacidade, barras de ferramentas e ícone da aplicação.";
 "reset_platform_scope_description" = "Repõe as plataformas predefinidas e remove as plataformas e os grupos adicionados.";
+"Retry Download" = "Tentar descarregar novamente";

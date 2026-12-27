@@ -16,6 +16,9 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
     case fullscreen
     case desktopMode
     case darkMode
+    case blockImages
+    case keepScreenAwake
+    case videoTools
     case settings
     case extensions
     case library
@@ -64,6 +67,9 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .fullscreen: "enter_fullscreen"
         case .desktopMode: "desktop_mode"
         case .darkMode: "web_force_dark_short"
+        case .blockImages: "browser_image_free"
+        case .keepScreenAwake: "toolbar_keep_awake"
+        case .videoTools: "video_tools"
         case .settings: "settings"
         case .extensions: "userscripts"
         case .library: "library"
@@ -112,6 +118,10 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .fullscreen: "arrow.up.left.and.arrow.down.right"
         case .desktopMode: "display"
         case .darkMode: "moon.fill"
+        case .blockImages:
+            if #available(iOS 27, *) { "photo.slash" } else { "photo" }
+        case .keepScreenAwake: "sun.max"
+        case .videoTools: "video"
         case .settings: "gearshape"
         case .extensions: "curlybraces.square"
         case .library: "books.vertical"
@@ -146,7 +156,8 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
     @MainActor var localizedTitle: String {
         switch self {
         case .openDefaultBrowser: ExternalBrowserService.shared.openTitle
-        case .readerMode, .files, .books, .wifiTransfer, .platforms, .mediaSpeed, .episodes: ToolText.text(titleKey)
+        case .readerMode, .files, .books, .wifiTransfer, .platforms, .mediaSpeed, .episodes,
+             .blockImages, .keepScreenAwake, .videoTools: ToolText.text(titleKey)
         default: LanguageManager.shared.localizedString(titleKey)
         }
     }
@@ -154,6 +165,7 @@ enum BrowserToolbarAction: String, Codable, CaseIterable, Identifiable {
     var requiresPage: Bool {
         switch self {
         case .none, .home, .tabs, .newTab, .platforms, .more, .settings, .extensions, .library, .hideToolbar,
+             .blockImages, .keepScreenAwake, .videoTools,
              .files, .books, .downloads, .wifiTransfer, .extensionGrid, .history, .playbackHistory, .restoreTab, .privateBrowsing, .editAddress:
             false
         default:

@@ -8,13 +8,17 @@ enum HomeToolbarAction: String, Codable, CaseIterable, Identifiable {
     case adBlock, privacy, backups, quickActions, urlSchemes, shake, feedback, version
     case search, newTab, privateBrowsing, shareApp, storage, more
     case appearance, videoSettings, gestures, websiteZoom, browsingDisplay, feedbackPreferences, restoreTab
+    case quickLinks, translationPreferences, backupList
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .none: "minus.circle"
         case .downloads: "arrow.down.circle"
         case .files: "folder"
-        case .bookmarks: "bookmark"
+        case .bookmarks: "book"
+        case .quickLinks: "square.grid.2x2"
+        case .translationPreferences: "character.book.closed"
+        case .backupList: "clock.arrow.circlepath"
         case .history: "clock.arrow.circlepath"
         case .playbackHistory: "play.rectangle"
         case .playLast: "play.circle"
@@ -58,7 +62,7 @@ enum HomeToolbarAction: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .downloads: "arrow.down.circle.fill"
         case .files: "folder.fill"
-        case .bookmarks: "bookmark.fill"
+        case .bookmarks: "book.fill"
         case .wallpaper: "photo.stack.fill"
         case .platforms: "square.grid.2x2.fill"
         case .extensions: "puzzlepiece.extension.fill"
@@ -72,6 +76,9 @@ enum HomeToolbarAction: String, Codable, CaseIterable, Identifiable {
         case .downloads: LanguageManager.shared.localizedString("downloads")
         case .files: ToolText.text("files")
         case .bookmarks: LanguageManager.shared.localizedString("bookmarks")
+        case .quickLinks: FeatureText.text("Manage Quick Links")
+        case .translationPreferences: AppLocalization.string("web_translate_preferences")
+        case .backupList: AppLocalization.string("settings_backups")
         case .history: LanguageManager.shared.localizedString("library_history_tab")
         case .playLast: FeatureText.text("Continue playing")
         case .playbackHistory: LanguageManager.shared.localizedString("web_video_history")
@@ -117,6 +124,7 @@ enum HomePageElement: String, CaseIterable, Identifiable {
     case tabs, menu, title, subtitle, search, bookmarks, recentSearches
 
     static let bookmarksKey = "show_bookmarks_on_home"
+    static let wrapQuickLinksKey = "wrap_home_quick_links"
     static let recentSearchesKey = "show_recent_searches_on_home"
 
     var id: String { rawValue }

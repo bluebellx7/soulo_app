@@ -1,4 +1,6 @@
-Soulo je preglednik za iPhone i iPad s pretraživanjem na više platformi. Unesite upit jednom i prelazite između tražilica, društvenih mreža, videa, kupnje, znanja i umjetne inteligencije bez ponovnog unosa.
+Soulo je preglednik za iPhone i iPad. Unesite upit jednom i prelazite s jedne stranice na drugu. U brzom pretraživanju dodirnite platformu iznad tipkovnice za prikaz rezultata.
+
+Blokiranjem slika štedite mobilne podatke.
 
 Web u slici
 Za prijenos uživo odaberite cijeli videozapis. Označite područje kako biste vidjeli i titlove ili rezultat. Povucite za odabir i prilagodite kutove. Stranica se može zaustaviti u pozadini.

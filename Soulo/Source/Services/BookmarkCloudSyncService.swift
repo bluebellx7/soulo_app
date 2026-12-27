@@ -23,16 +23,16 @@ struct BookmarkSyncField: Codable, Equatable, Sendable {
     var stamp: BookmarkSyncStamp
 }
 struct BookmarkSyncRecord: Codable, Equatable, Sendable {
-    enum Kind: String, Codable, Sendable { case bookmark, folder }
+    enum Kind: String, Codable, Sendable { case bookmark, folder, quickLink }
     var kind: Kind
     var fields: [String: BookmarkSyncField]
     var deletion: BookmarkSyncStamp?
 }
 
 // Older clients strictly validate the keys inside fields. Keep the optional
-// folder order alongside that dictionary so they can still merge every link.
+// sort orders alongside that dictionary so they can still merge every link.
 extension BookmarkSyncRecord {
-    private enum CodingKeys: String, CodingKey { case kind, fields, deletion, folderOrder }
+    private enum CodingKeys: String, CodingKey { case kind, fields, deletion, folderOrder, quickLinkOrder }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -43,6 +43,10 @@ extension BookmarkSyncRecord {
             guard kind == .folder, fields["sortOrder"] == nil else { throw CocoaError(.coderReadCorrupt) }
             fields["sortOrder"] = order
         }
+        if let order = try values.decodeIfPresent(BookmarkSyncField.self, forKey: .quickLinkOrder) {
+            guard kind != .folder, fields["quickLinkOrder"] == nil else { throw CocoaError(.coderReadCorrupt) }
+            fields["quickLinkOrder"] = order
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -51,6 +55,8 @@ extension BookmarkSyncRecord {
         var common = fields
         if kind == .folder {
             try values.encodeIfPresent(common.removeValue(forKey: "sortOrder"), forKey: .folderOrder)
+        } else {
+            try values.encodeIfPresent(common.removeValue(forKey: "quickLinkOrder"), forKey: .quickLinkOrder)
         }
         try values.encode(common, forKey: .fields)
         try values.encodeIfPresent(deletion, forKey: .deletion)
@@ -70,8 +76,8 @@ struct BookmarkSyncJournal: Codable, Equatable, Sendable {
         // Validate the entire peer before changing anything. A malformed final
         // record must not leave a partially applied journal in memory.
         for (id, incoming) in other.records {
-            let allowed: Set<String> = incoming.kind == .bookmark
-                ? ["title", "urlString", "dateAdded", "isFavorite", "sortOrder", "folderID", "platformName"]
+            let allowed: Set<String> = incoming.kind != .folder
+                ? ["title", "urlString", "dateAdded", "isFavorite", "sortOrder", "quickLinkOrder", "folderID", "platformName"]
                 : ["title", "dateAdded", "parentID", "sortOrder"]
             guard UUID(uuidString: id) != nil, incoming.fields.count <= 8,
                   Set(incoming.fields.keys).isSubset(of: allowed),
@@ -94,6 +100,41 @@ struct BookmarkSyncJournal: Codable, Equatable, Sendable {
             && !stamp.writer.isEmpty && stamp.writer.utf8.count <= 128
     }
 }
+// Older readers ignore this extra collection instead of importing standalone
+// home links as bookmarks. Keep tombstones there too. Each writer owns its file.
+extension BookmarkSyncJournal {
+    private enum CodingKeys: String, CodingKey { case version, writer, revision, records, quickLinks }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decode(Int.self, forKey: .version)
+        writer = try values.decode(String.self, forKey: .writer)
+        revision = try values.decode(UInt64.self, forKey: .revision)
+        records = try values.decode([String: BookmarkSyncRecord].self, forKey: .records)
+        guard !records.values.contains(where: { $0.kind == .quickLink }) else { throw CocoaError(.coderReadCorrupt) }
+        if let links = try values.decodeIfPresent([String: BookmarkSyncRecord].self, forKey: .quickLinks) {
+            for (id, link) in links {
+                guard link.kind == .quickLink, records[id] == nil else { throw CocoaError(.coderReadCorrupt) }
+                records[id] = link
+            }
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(version, forKey: .version)
+        try values.encode(writer, forKey: .writer)
+        try values.encode(revision, forKey: .revision)
+        let links = records.filter { $0.value.kind == .quickLink }
+        if links.isEmpty {
+            try values.encode(records, forKey: .records)
+        } else {
+            try values.encode(records.filter { $0.value.kind != .quickLink }, forKey: .records)
+            try values.encode(links, forKey: .quickLinks)
+        }
+    }
+}
+
 private struct BookmarkSyncSnapshot: Sendable {
     var id: String
     var kind: BookmarkSyncRecord.Kind
@@ -332,10 +373,11 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
     private nonisolated static func snapshot(_ object: NSManagedObject) -> BookmarkSyncSnapshot {
         if let item = object as? BookmarkRecord {
             var fields = ["title": item.title, "urlString": item.urlString, "dateAdded": String(item.dateAdded.timeIntervalSince1970), "isFavorite": item.isFavorite ? "1" : "0", "sortOrder": String(item.sortOrder)]
+            if item.quickLinkOrder != 0 { fields["quickLinkOrder"] = String(item.quickLinkOrder) }
             fields["folderID"] = item.folderID?.uuidString
             fields["platformName"] = item.platformName
-            let metadata: Set<String> = ["title", "urlString", "dateAdded", "isFavorite", "sortOrder", "folderID", "platformName"]
-            return .init(id: item.id.uuidString, kind: .bookmark, fields: fields, changedKeys: Set(object.changedValues().keys).intersection(metadata))
+            let metadata: Set<String> = ["title", "urlString", "dateAdded", "isFavorite", "sortOrder", "quickLinkOrder", "folderID", "platformName"]
+            return .init(id: item.id.uuidString, kind: item.isQuickLinkOnly ? .quickLink : .bookmark, fields: fields, changedKeys: Set(object.changedValues().keys).intersection(metadata))
         }
         let item = object as! BookmarkFolderRecord
         var fields = ["title": item.title, "dateAdded": String(item.dateAdded.timeIntervalSince1970)]
@@ -359,7 +401,7 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
             return object.isInserted || !snapshot.changedKeys.isEmpty ? snapshot : nil
         }
         deleted = context.deletedObjects.compactMap { object in
-            if let item = object as? BookmarkRecord { return (item.id.uuidString, .bookmark) }
+            if let item = object as? BookmarkRecord { return (item.id.uuidString, item.isQuickLinkOnly ? .quickLink : .bookmark) }
             if let item = object as? BookmarkFolderRecord { return (item.id.uuidString, .folder) }
             return nil
         }
@@ -518,6 +560,10 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
         var folders = Dictionary(uniqueKeysWithValues: try context.fetch(BookmarkFolderRecord.request()).map { ($0.id.uuidString, $0) })
         for (id, record) in merged.records {
             guard let uuid = UUID(uuidString: id) else { continue }
+            if let item = bookmarks[id], item.isQuickLinkOnly != (record.kind == .quickLink) {
+                throw CocoaError(.coderReadCorrupt)
+            }
+            if record.kind == .quickLink, folders[id] != nil { throw CocoaError(.coderReadCorrupt) }
             if record.deletion != nil {
                 if let item = bookmarks[id] { context.delete(item) }; if let folder = folders[id] { context.delete(folder) }
                 continue
@@ -534,10 +580,18 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
                 if folder.parentID == uuid { folder.parentID = nil }
             } else {
                 guard let url = value("urlString"), URL(string: url) != nil else { continue }
+                let standalone = record.kind == .quickLink
+                if standalone {
+                    guard value("isFavorite") == "1", value("folderID") == nil,
+                          BookmarkService.isQuickLinkURL(url), let parsed = URL(string: url),
+                          parsed.user == nil, parsed.password == nil else { throw CocoaError(.coderReadCorrupt) }
+                }
                 let item = bookmarks[id] ?? BookmarkRecord(title: title, urlString: url)
                 if item.managedObjectContext != nil, Self.snapshot(item).fields == record.fields.compactMapValues(\.value) { continue }
                 if item.managedObjectContext == nil { item.id = uuid; context.insert(item); bookmarks[id] = item }
+                item.isQuickLinkOnly = standalone
                 item.title = title; item.urlString = url; item.dateAdded = Date(timeIntervalSince1970: seconds)
+                if record.fields["quickLinkOrder"] != nil { item.quickLinkOrder = value("quickLinkOrder").flatMap(Int64.init) ?? 0 }
                 item.isFavorite = value("isFavorite") == "1"; item.sortOrder = value("sortOrder").flatMap(Int64.init) ?? 0
                 item.folderID = value("folderID").flatMap(UUID.init(uuidString:)); item.platformName = value("platformName")
             }

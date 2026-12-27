@@ -9,6 +9,8 @@ struct HomeToolbarDestinationView: View {
     var body: some View {
         if action == .settings {
             SettingsView()
+        } else if action == .quickLinks {
+            QuickLinksManager()
         } else {
             NavigationStack {
                 destination
@@ -46,6 +48,8 @@ struct HomeToolbarDestinationView: View {
         case .privacy: ProtectionSettingsView(initialPage: .privacy)
         case .adBlock: ProtectionSettingsView()
         case .backups: SettingsBackupsView()
+        case .backupList: SettingsBackupListView()
+        case .translationPreferences: TranslationPreferencesView()
         case .storage:
             StorageUsageView(onOpenInBrowser: { url in
                 tabManager.openURLFromBrowserControls(url, searchID: searchVM.searchID, inNewTab: true)

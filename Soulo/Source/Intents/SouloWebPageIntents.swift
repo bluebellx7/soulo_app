@@ -44,11 +44,11 @@ final class BrowserIntentLibrary {
     }
 
     func pages(matching text: String?) throws -> [SouloWebPageEntity] {
-        let request = BookmarkRecord.request(sortBy: [NSSortDescriptor(key: "dateAdded", ascending: false)])
-        request.fetchLimit = 50
-        if let text, !text.isEmpty {
-            request.predicate = NSPredicate(format: "title CONTAINS[cd] %@ OR urlString CONTAINS[cd] %@", text, text)
+        let filter = text.flatMap { value in
+            value.isEmpty ? nil : NSPredicate(format: "title CONTAINS[cd] %@ OR urlString CONTAINS[cd] %@", value, value)
         }
+        let request = BookmarkService.savedRequest(predicate: filter, sortBy: [NSSortDescriptor(key: "dateAdded", ascending: false)])
+        request.fetchLimit = 50
         return try currentContext().fetch(request).compactMap { record in
             URL(string: record.urlString).flatMap { SouloWebPageEntity(url: $0, title: record.title) }
         }

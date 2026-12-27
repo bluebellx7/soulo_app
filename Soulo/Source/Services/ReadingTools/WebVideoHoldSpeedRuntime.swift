@@ -57,8 +57,16 @@ enum WebVideoHoldSpeedRuntime {
         if(event.isPrimary===false){end();return;}
         if (event.touches && event.touches.length !== 1) { end(); return; }
         if (pending || active) return;
+        // Only suppress the synthetic click from releasing the previous hold.
+        // A new physical press starts a distinct tap, even on the same video.
+        released = null;
         const point = event.touches?.[0] || event, video = videoAt(event, point);
         if (!video || rate(video) >= holdRate) return;
+        // UIKit recognizes its resource menu before our 450 ms hold. Reserve
+        // just this press while the video is playing and can be accelerated.
+        try {
+          window.webkit.messageHandlers.souloVideoOrientation.postMessage({action:'holdSpeedCandidate', token:''});
+        } catch (_) {}
         const press = {video, target:event.composedPath?.()[0] || event.target, x:point.clientX, y:point.clientY, pointer:event.pointerId};
         pending = press;
         press.timer = setTimeout(() => {
@@ -70,7 +78,7 @@ enum WebVideoHoldSpeedRuntime {
           let badge = null;
           if (document.fullscreenElement) {
             badge = document.createElement('div'); badge.setAttribute('data-soulo-hold-speed', '');
-            badge.style.cssText = 'position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);pointer-events:none;z-index:2147483647;color:white;background:rgba(28,28,30,.88);font:600 15px system-ui;padding:10px 20px;border-radius:24px;';
+            badge.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);pointer-events:none;z-index:2147483647;color:rgba(255,255,255,.92);background:rgba(0,0,0,.58);font:500 13px/16px system-ui;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:24px;';
             document.fullscreenElement.append(badge);
           }
           const token = globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36);

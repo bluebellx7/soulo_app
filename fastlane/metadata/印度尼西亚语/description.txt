@@ -1,4 +1,6 @@
-Soulo adalah browser pencarian multiplatform untuk iPhone dan iPad. Ketik sekali, lalu beralih antara pencarian, media sosial, video, belanja, pengetahuan, dan AI tanpa mengulang kueri.
+Soulo adalah peramban untuk iPhone dan iPad. Ketik sekali dan pindah situs tanpa mengulang pencarian. Dalam pencarian cepat, ketuk platform di atas papan ketik untuk melihat hasilnya.
+
+Blokir pemuatan gambar otomatis untuk menghemat data.
 
 Gambar dalam Gambar Web
 Pilih seluruh video untuk siaran langsung. Pilih area halaman jika Anda juga ingin melihat teks atau skor. Seret untuk memilih dan atur ukuran dari sudut. Halaman dapat terjeda di latar belakang.

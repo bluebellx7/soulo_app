@@ -3,22 +3,6 @@ import WebKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct VideoPlaybackSpeedToast: View {
-    let rate: Double
-    var body: some View {
-        Label(String(format: "%g×", rate), systemImage: "forward.fill")
-            .font(.system(.subheadline, design: .rounded).weight(.semibold)).monospacedDigit()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 20).padding(.vertical, 11)
-            .background(.black.opacity(0.85), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ToolText.text("web_media_speed") + " " + String(format: "%g×", rate))
-            .allowsHitTesting(false)
-    }
-}
-
 private struct NativeVideoHoldSpeedFeedback: View {
     @ObservedObject private var session = MediaSession.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,7 +11,7 @@ private struct NativeVideoHoldSpeedFeedback: View {
             if let rate = session.temporaryRateFeedback, session.pagePlayer != nil ? session.playing : session.player.rate > 0 {
                 VideoPlaybackSpeedToast(rate: Double(rate))
                     .accessibilityIdentifier("media.video-hold-speed")
-                    .padding(.top, 12).transition(.opacity)
+                    .transition(.opacity)
             }
             Spacer(minLength: 0)
         }
@@ -64,11 +48,11 @@ struct VideoOrientationErrorAlert: ViewModifier {
     private struct Restoration {
         let id: UUID
         let orientation: UIInterfaceOrientation
+        var awaitingHandoff: Bool
         let task: Task<Void, Never>
         weak var window: UIWindow?
         weak var controller: UIViewController?
         var onSourceLayout: (() -> Void)?
-        var isApplyingOrientation = false
     }
     private static var restorations: [ObjectIdentifier: Restoration] = [:]
 
@@ -117,7 +101,7 @@ struct VideoOrientationErrorAlert: ViewModifier {
 
     static func restoringOrientationMask(in window: UIWindow) -> UIInterfaceOrientationMask? {
         guard let scene = window.windowScene, let restoration = restorations[ObjectIdentifier(scene)],
-              restoration.window === window, restoration.isApplyingOrientation else { return nil }
+              restoration.window === window, !restoration.awaitingHandoff else { return nil }
         return mask(for: restoration.orientation)
     }
 
@@ -137,8 +121,7 @@ struct VideoOrientationErrorAlert: ViewModifier {
                         onSourceLayout: (() -> Void)? = nil) {
         let key = ObjectIdentifier(scene), id = UUID()
         var completion = onSourceLayout
-        if let previous = restorations.removeValue(forKey: key) {
-            previous.task.cancel()
+        if let previous = restorations[key] {
             if let sourceWindow, previous.window === sourceWindow, let previousCompletion = previous.onSourceLayout {
                 // A SwiftUI cover and its fullscreen player can both request
                 // restoration. Keep the exit snapshot until the browser is ready.
@@ -146,6 +129,14 @@ struct VideoOrientationErrorAlert: ViewModifier {
             } else {
                 previous.onSourceLayout?()
             }
+            // The player and the SwiftUI cover often close on successive
+            // frames. Don't restart a rotation already returning this window.
+            if !handoff, !previous.awaitingHandoff, let sourceWindow, previous.window === sourceWindow,
+               previous.orientation == orientation {
+                restorations[key]?.onSourceLayout = completion
+                return
+            }
+            previous.task.cancel()
         }
         let task = Task { @MainActor [weak scene, weak sourceWindow] in
             defer {
@@ -175,7 +166,7 @@ struct VideoOrientationErrorAlert: ViewModifier {
                     if lastRequest < 0 {
                         // Supersede a landscape request still in flight even
                         // when UIKit still has the player's orientation mask cached.
-                        restorations[key]?.isApplyingOrientation = true
+                        restorations[key]?.awaitingHandoff = false
                         lastRequest = attempt
                         request(mask, in: scene) { _ in }
                     }
@@ -201,7 +192,7 @@ struct VideoOrientationErrorAlert: ViewModifier {
                 try? await Task.sleep(for: .milliseconds(50))
             }
         }
-        restorations[key] = Restoration(id: id, orientation: orientation, task: task, window: sourceWindow,
+        restorations[key] = Restoration(id: id, orientation: orientation, awaitingHandoff: handoff, task: task, window: sourceWindow,
                                         controller: sourceController, onSourceLayout: completion)
     }
 
@@ -209,6 +200,7 @@ struct VideoOrientationErrorAlert: ViewModifier {
         guard let restoration = restorations[key], restoration.id == id,
               let completion = restoration.onSourceLayout else { return }
         restorations[key]?.onSourceLayout = nil
+        restoration.window?.layoutIfNeeded()
         completion()
     }
 
@@ -528,6 +520,8 @@ struct LandscapeMotionDetector {
         if nativeWebKit, !handingOff { end() }
     }
 
+    var sourceOrientationMask: UIInterfaceOrientationMask { VideoOrientation.mask(for: original) }
+
     func isSourceOrientationRestored(in window: UIWindow) -> Bool {
         window.windowScene?.interfaceOrientation == original
             && (window.bounds.width > window.bounds.height) == original.isLandscape
@@ -763,13 +757,12 @@ private struct NativeFullscreenContent: View {
     @ObservedObject private var pip = MediaSession.shared.pictureInPicture
     @StateObject private var controls = VideoControlsVisibility()
     @StateObject private var frameCapture = FullscreenFrameOutput()
-    @State private var buffering = false
     @State private var retryTask: Task<Void, Never>?
     @State private var automaticRetryURL: URL?
     private var waitingForPlayback: Bool {
-        retryTask != nil || (session.isPlaybackRequested && session.error == nil && !session.defersAdSeekSpinner && (buffering
-            || session.playbackStalled
-            || session.webMediaContext?.resource.kind == .video && session.pictureInPicture.surface?.playerLayer.isReadyForDisplay != true))
+        retryTask != nil || session.showsPlaybackWait || (session.isPlaybackRequested && session.error == nil
+            && !session.defersSeekSpinner && session.webMediaContext?.resource.kind == .video
+            && session.pictureInPicture.surface?.playerLayer.isReadyForDisplay != true)
     }
 
     private func retryPlayback(automatic: Bool = false) {
@@ -808,7 +801,7 @@ private struct NativeFullscreenContent: View {
             .overlay { NativeVideoHoldSpeedFeedback() }
             .modifier(VideoFullscreenChrome(visibility: controls, title: session.title,
                 elapsed: session.elapsed, duration: session.duration, gestureTime: session.seekPreview, rate: session.rate,
-                playing: session.playing || (session.defersAdSeekSpinner && session.isPlaybackRequested), buffering: waitingForPlayback,
+                playing: session.playing || (session.defersSeekSpinner && session.isPlaybackRequested), buffering: waitingForPlayback,
                 error: retryTask == nil ? (session.error ?? session.startupWarning ?? (session.playbackStalled ? ToolText.text("media_playback_stalled") : nil)) : nil,
                 identifier: "media.native", closeIdentifier: "media.fullscreen.close", options: options, videoLoading: session.videoLoading,
                 cacheProgress: session.videoCacheProgress, retry: { retryPlayback() }, subtitlePlayer: session.player,
@@ -848,10 +841,6 @@ private struct NativeFullscreenContent: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             if session.webMediaContext != nil { automaticRetryURL = nil }
-        }
-        .onReceive(session.player.publisher(for: \.timeControlStatus)) { status in
-            let waiting = status == .waitingToPlayAtSpecifiedRate
-            if buffering != waiting { buffering = waiting }
         }
         .onDisappear { retryTask?.cancel() }
         .onCompatibleChange(of: pip.active) { _, active in if active { close() } }
@@ -933,7 +922,7 @@ struct MediaControls: View {
                     Spacer()
                     Text(clock(session.duration))
                 }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Slider(
+                AppSlider(
                     value: Binding(get: { session.elapsed }, set: { session.seek($0) }),
                     in: 0...max(1, session.duration)
                 )
@@ -1063,6 +1052,68 @@ enum MiniPlayerDocking {
     static func seekTarget(current: Double, duration: Double, translation: CGFloat) -> Double? {
         guard duration.isFinite, duration > 0 else { return nil }
         return min(duration, max(0, current + Double(translation) / 3))
+    }
+}
+
+/// Keep the enlarged video inside its own scene, including after rotation
+/// or a split-view resize. Coordinates are relative to the host, not UIScreen.
+struct MiniVideoLayout {
+    struct Placement {
+        let size: CGSize
+        let x: CGFloat
+        let y: CGFloat
+    }
+
+    private let bounds: CGRect
+    private let safeTop: CGFloat
+    // Two rows of 44 pt targets, with room between the top buttons for moving.
+    static let minimumSize = CGSize(width: 164, height: 96)
+    private let minimum: CGSize
+    let start: CGRect
+
+    init(size: CGSize, originY: CGFloat, safeTop: CGFloat, landscape: Bool?,
+         placement: Placement?, offset: CGFloat?) {
+        let width = max(0, size.width)
+        let height = MiniPlayerDocking.videoHeight(width: width, availableHeight: size.height, landscape: landscape)
+        bounds = CGRect(x: 0, y: -originY, width: width, height: max(0, size.height - 100 + originY))
+        self.safeTop = safeTop
+        minimum = CGSize(width: min(width, Self.minimumSize.width),
+                         height: min(bounds.height, Self.minimumSize.height))
+        // Only the first presentation follows the movie. Manual dimensions
+        // stay independent, including when the decoder updates its metadata.
+        let w = min(width, max(minimum.width, placement?.size.width ?? width))
+        let h = min(bounds.height, max(minimum.height, placement?.size.height ?? height))
+        let initial = MiniPlayerDocking.verticalPosition(offset: offset, height: size.height,
+            videoHeight: h, originY: originY) - h
+        let x = (placement?.x ?? 0) * (width - w)
+        let y: CGFloat
+        if let placement { y = placement.y * max(0, bounds.height - h) - originY }
+        else { y = initial }
+        start = Self.fit(CGRect(x: x, y: y, width: w, height: h), in: bounds, safeTop: safeTop)
+    }
+
+    private static func fit(_ frame: CGRect, in bounds: CGRect, safeTop: CGFloat) -> CGRect {
+        // Make room below the status bar for controls even at minimum size.
+        let top = max(bounds.minY, safeTop - max(0, frame.height - 152))
+        return CGRect(x: min(max(bounds.minX, frame.minX), bounds.maxX - frame.width),
+                      y: min(max(top, frame.minY), bounds.maxY - frame.height),
+                      width: frame.width, height: frame.height)
+    }
+
+    func moved(by delta: CGSize) -> CGRect {
+        Self.fit(start.offsetBy(dx: delta.width, dy: delta.height), in: bounds, safeTop: safeTop)
+    }
+
+    func resized(by delta: CGSize) -> CGRect {
+        let size = CGSize(width: min(bounds.width, max(minimum.width, start.width + delta.width)),
+                          height: min(bounds.height, max(minimum.height, start.height + delta.height)))
+        return Self.fit(CGRect(origin: start.origin, size: size), in: bounds, safeTop: safeTop)
+    }
+
+    func placement(for frame: CGRect) -> Placement {
+        Placement(size: frame.size,
+                  x: (frame.minX - bounds.minX) / max(1, bounds.width - frame.width),
+                  y: (frame.minY - bounds.minY) / max(1, bounds.height - frame.height))
     }
 }
 
@@ -1324,7 +1375,7 @@ final class YouTubePlayerSource: NSObject, WKNavigationDelegate, WKScriptMessage
             fail()
             return
         }
-        decisionHandler(.allow)
+        BrowserImagePolicy.allowNavigation(in: webView, decisionHandler: decisionHandler)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { fail() }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -1617,7 +1668,7 @@ private struct PageFullscreen: View {
             .overlay { NativeVideoHoldSpeedFeedback() }
             .modifier(VideoFullscreenChrome(visibility: controls, overlaysPlayer: true, title: session.title,
                 elapsed: session.elapsed, duration: session.duration, gestureTime: session.seekPreview, rate: session.rate, playing: session.playing,
-                buffering: session.playbackStalled, startup: source.startupInterval, error: session.error, identifier: "media.native",
+                buffering: session.showsPlaybackWait, startup: source.startupInterval, error: session.error, identifier: "media.native",
                 closeIdentifier: "media.fullscreen.close",
                 options: FileVideoOptions(usesSystem: false, systemAvailable: false, shareURL: session.url),
                 close: { source.dismiss(.closePlayback) }, exitFullscreen: { source.dismiss($0) },
@@ -1651,7 +1702,10 @@ struct MediaMiniPlayer: View {
     @State private var enlarged = false
     @State private var y: CGFloat?
     @State private var seekPreview: Double?
+    @State private var videoPlacement: MiniVideoLayout.Placement?
+    @StateObject private var videoControls = VideoControlsVisibility()
     @GestureState private var drag = CGSize.zero
+    @GestureState private var resizeDrag: CGSize?
 
     // AVPlayer can publish the presentation size after the mini player opens.
     private var showsVideo: Bool {
@@ -1677,23 +1731,25 @@ struct MediaMiniPlayer: View {
                     leadingInset: geometry.safeAreaInsets.leading)
             } else if session.showsMiniPlayer {
                 let showLargerVideo = enlarged && showsVideo && !docked
-                let fullWidth = showLargerVideo ? geometry.size.width : min(320, max(Self.buttonWidth, geometry.size.width - 24))
+                let originY = max(0, geometry.frame(in: .global).minY)
+                let safeTop = max(0, geometry.safeAreaInsets.top - originY)
                 let landscape = session.soulo?.videoLandscape
                     ?? (session.soulo == nil && session.hasVideo ? session.videoIsLandscape : session.webMediaContext?.initialVideoLandscape)
-                let videoHeight = showLargerVideo
-                    ? MiniPlayerDocking.videoHeight(width: fullWidth, availableHeight: geometry.size.height, landscape: landscape)
-                    : 0
+                let layout = MiniVideoLayout(size: geometry.size, originY: originY, safeTop: safeTop,
+                    landscape: landscape, placement: videoPlacement, offset: y)
+                let frame = resizeDrag.map { layout.resized(by: $0) } ?? layout.moved(by: drag)
+                let videoHeight = showLargerVideo ? frame.height : 0
                 let compactVideo = showsVideo && videoHeight == 0
-                let width = docked ? Self.buttonWidth : (compactVideo ? min(compactVideoWidth, geometry.size.width) : fullWidth)
+                let barWidth = compactVideo ? min(compactVideoWidth, geometry.size.width)
+                    : min(320, max(Self.buttonWidth, geometry.size.width - 24))
+                let width = docked ? Self.buttonWidth : (videoHeight > 0 ? frame.width : barWidth)
                 let edgeInset: CGFloat = docked || showsVideo ? 0 : 12
                 let center = trailing ? geometry.size.width - width / 2 - edgeInset : width / 2 + edgeInset
-                let originY = max(0, geometry.frame(in: .global).minY)
-                let controlY = MiniPlayerDocking.verticalPosition(offset: y, height: geometry.size.height,
-                    videoHeight: videoHeight, originY: originY, translation: drag.height)
-                let top = controlY - videoHeight
-                let buttonInset = max(0, max(0, geometry.safeAreaInsets.top - originY) - top)
-                let moveWindow = windowDrag(center: center, size: geometry.size, videoHeight: videoHeight, originY: originY)
-                let shape = panelShape(radius: videoHeight > 0 ? 0 : (docked ? 16 : 20), attached: docked || compactVideo)
+                let barY = MiniPlayerDocking.verticalPosition(offset: y, height: geometry.size.height, translation: drag.height)
+                let buttonInset = max(0, safeTop - frame.minY)
+                let moveWindow = windowDrag(center: center, size: geometry.size, video: videoHeight > 0 ? layout : nil)
+                let radius: CGFloat = videoHeight > 0 ? min(13, max(0, geometry.size.width - width)) : (docked ? 16 : 20)
+                let shape = panelShape(radius: radius, attached: docked || compactVideo)
                 ZStack {
                     if docked {
                         Color.clear.frame(height: Self.rowHeight)
@@ -1706,6 +1762,14 @@ struct MediaMiniPlayer: View {
                 .background(.regularMaterial, in: shape)
                 .clipShape(shape)
                 .accessibilityIdentifier("media.mini-player")
+                .overlay {
+                    if videoHeight > 0, videoControls.visible || session.showingPageAd {
+                        windowHandles(layout: layout, width: width, inset: buttonInset, moveWindow: moveWindow)
+                    }
+                }
+                .onCompatibleChange(of: videoHeight > 0 && (resizeDrag != nil || drag != .zero)) { _, active in
+                    videoControls.interaction(active)
+                }
                 .onAppear { session.setMiniPlayerPresentation(presentationID, visible: true) }
                 .onDisappear { session.setMiniPlayerPresentation(presentationID, visible: false) }
                 .overlay(alignment: .top) {
@@ -1724,39 +1788,102 @@ struct MediaMiniPlayer: View {
                     get: { pip.errorMessage != nil }, set: { if !$0 { pip.dismissError() } }
                 )) { Button(ToolText.text("done")) { pip.dismissError() } } message: { Text(pip.errorMessage ?? "") }
                 .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-                .position(x: center + (videoHeight > 0 ? 0 : drag.width), y: controlY - videoHeight / 2)
+                .position(x: videoHeight > 0 ? frame.midX : center + drag.width,
+                          y: videoHeight > 0 ? frame.midY : barY)
                 .accessibilityAction(named: ToolText.text(docked ? "expand_player" : "dock_player")) {
                     withAnimation(.compatibleSnappy) { docked.toggle() }
                 }
             }
         }
         .onCompatibleChange(of: session.url) { _, _ in
+            videoPlacement = nil
             enlarged = session.webMediaContext?.startsInMiniPlayer == true
         }
         .onCompatibleChange(of: session.webMediaContext.map(ObjectIdentifier.init), initial: true) { _, _ in
             // A second request for the same URL must also reveal a docked or compact player.
             guard session.webMediaContext?.startsInMiniPlayer == true else { return }
             y = nil
+            videoPlacement = nil
             docked = false
             enlarged = true
         }
     }
 
-    private func windowDrag(center: CGFloat, size: CGSize, videoHeight: CGFloat, originY: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+    private func windowDrag(center: CGFloat, size: CGSize, video: MiniVideoLayout?) -> some Gesture {
+        DragGesture(minimumDistance: video == nil ? 12 : 5, coordinateSpace: .global)
             .updating($drag) { value, state, _ in state = value.translation }
             .onEnded { value in
+                if let video {
+                    let frame = video.moved(by: value.translation)
+                    videoPlacement = video.placement(for: frame)
+                    y = frame.maxY - (size.height - 140)
+                    return
+                }
                 withAnimation(reduceMotion ? nil : .compatibleSnappy) {
-                    if videoHeight == 0, abs(value.translation.width) >= 12 {
+                    videoPlacement = nil
+                    if abs(value.translation.width) >= 12 {
                         let end = center + value.translation.width
                         trailing = end > size.width / 2
                         docked = MiniPlayerDocking.shouldDock(center: end, width: size.width)
                     }
                     let finalY = MiniPlayerDocking.verticalPosition(offset: y, height: size.height,
-                        videoHeight: videoHeight, originY: originY, translation: value.translation.height)
+                        translation: value.translation.height)
                     y = finalY - (size.height - 140)
                 }
             }
+    }
+
+    private func windowHandles(layout: MiniVideoLayout, width: CGFloat, inset: CGFloat, moveWindow: some Gesture) -> some View {
+        let resize = DragGesture(minimumDistance: 2, coordinateSpace: .global)
+            .updating($resizeDrag) { value, state, _ in state = value.translation }
+            .onEnded { value in videoPlacement = layout.placement(for: layout.resized(by: value.translation)) }
+
+        func move(_ x: CGFloat, _ y: CGFloat) {
+            videoPlacement = layout.placement(for: layout.moved(by: CGSize(width: x, height: y)))
+        }
+
+        return ZStack {
+            Capsule()
+                .fill(.white.opacity(0.78))
+                .frame(width: 46, height: 4)
+                .shadow(color: .black.opacity(0.8), radius: 2, y: 1)
+                .offset(y: -7)
+                .frame(width: min(68, max(44, width - 112)), height: 44)
+                .contentShape(Rectangle())
+                .gesture(moveWindow)
+                .accessibilityElement()
+                .accessibilityLabel(ToolText.text("files_move"))
+                .accessibilityIdentifier("media.mini.move-handle")
+                .accessibilityAction(named: Text(AppLocalization.string("accessibility_move_left"))) { move(-36, 0) }
+                .accessibilityAction(named: Text(AppLocalization.string("accessibility_move_right"))) { move(36, 0) }
+                .accessibilityAction(named: Text(AppLocalization.string("accessibility_move_up"))) { move(0, -36) }
+                .accessibilityAction(named: Text(AppLocalization.string("accessibility_move_down"))) { move(0, 36) }
+                .padding(.top, inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            Path { path in
+                for start: CGFloat in [22, 29] {
+                    path.move(to: CGPoint(x: start, y: 35))
+                    path.addLine(to: CGPoint(x: 35, y: start))
+                }
+            }
+            .stroke(.white.opacity(0.88), style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
+            .frame(width: 44, height: 44)
+            .shadow(color: .black.opacity(0.85), radius: 2, y: 1)
+            .contentShape(Rectangle())
+            .gesture(resize)
+            .accessibilityElement()
+            .accessibilityLabel(CustomizationText.text("layout_short_page_zoom"))
+            .accessibilityValue("\(Int(layout.start.width)) × \(Int(layout.start.height))")
+            .accessibilityIdentifier("media.mini.resize-handle")
+            .accessibilityAdjustableAction { direction in
+                let delta: CGFloat = direction == .increment ? 48 : -48
+                videoPlacement = layout.placement(for: layout.resized(by: CGSize(width: delta, height: delta * 9 / 16)))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .transition(.opacity)
     }
 
     private func panelContent(width: CGFloat, videoHeight: CGFloat, buttonInset: CGFloat, moveWindow: some Gesture) -> some View {
@@ -1803,7 +1930,8 @@ struct MediaMiniPlayer: View {
     }
 
     private func videoPreview(width: CGFloat, height: CGFloat, enlarged: Bool, buttonInset: CGFloat, moveWindow: some Gesture) -> some View {
-        Group {
+        let minimal = width < 260 || height - buttonInset < 152
+        return Group {
             if let page = session.pagePlayer { PageVideoSurface(source: page).id(ObjectIdentifier(page)) }
             else if let playback = session.soulo { MatroskaSurface(playback: playback, primary: false) }
             else { InlineVideoSurface(countsAsPlayerSurface: false) }
@@ -1815,7 +1943,7 @@ struct MediaMiniPlayer: View {
         .overlay(alignment: .bottom) {
             if #available(iOS 26, *), enlarged, session.pagePlayer == nil, let url = session.url {
                 VideoCaptionOverlay(url: url, elapsed: session.elapsed, compact: true)
-                    .padding(.bottom, 56).allowsHitTesting(false)
+                    .padding(.bottom, minimal ? 6 : 56).allowsHitTesting(false)
             }
         }
         .overlay {
@@ -1825,12 +1953,13 @@ struct MediaMiniPlayer: View {
                     .highPriorityGesture(moveWindow)
                     .frame(maxHeight: .infinity, alignment: .top)
             } else if enlarged {
-                EmbeddedVideoControls(elapsed: session.elapsed, duration: session.duration, playing: session.playing,
-                    buffering: session.soulo?.buffering ?? (!session.hasVideo || session.playbackStalled),
+                EmbeddedVideoControls(visibility: videoControls, elapsed: session.elapsed, duration: session.duration,
+                    playing: session.soulo?.showsPlaying ?? session.playing,
+                    buffering: session.showsPlaybackWait,
                     startup: session.pagePlayer?.startupInterval,
                     cacheProgress: session.soulo?.videoCacheProgress ?? session.videoCacheProgress,
                     toggle: session.toggle, seek: session.seek, fullscreen: expandPlayer,
-                    shrink: toggleVideoSize, close: session.stop, buttonInset: buttonInset, moveWindow: moveWindow) {
+                    shrink: toggleVideoSize, close: session.stop, buttonInset: buttonInset, minimal: minimal, moveWindow: moveWindow) {
                         if pip.supported, session.pagePlayer == nil { pictureInPictureButton }
                     }
             } else {
@@ -2238,6 +2367,7 @@ struct MediaPlaybackContent: View {
     var downloadAction: (() -> Void)?
     var downloadIsVideo = true
     var historyRecovery: WebVideoHistoryRecovery?
+    var retryWebPlayback: (() -> Void)?
     @AppStorage(VideoPlaybackPreferences.showsWebDownloadControlsKey) private var showsVideoDownloadControls = true
     @ObservedObject private var session = MediaSession.shared
     @ObservedObject private var pip = MediaSession.shared.pictureInPicture
@@ -2285,6 +2415,7 @@ struct MediaPlaybackContent: View {
             videoOptions.download = downloadAction
             videoOptions.downloadIsVideo = downloadIsVideo
             videoOptions.historyRecovery = historyRecovery
+            videoOptions.retryWebPlayback = retryWebPlayback
             videoOptions.fullscreenOnly = fullscreenOnly || videoOptions.fullscreenOnly
             videoOptions.initialFullscreenLandscape = initialFullscreenLandscape ?? videoOptions.initialFullscreenLandscape
             videoOptions.handoffLoadingOrientation = handoffLoadingOrientation ?? videoOptions.handoffLoadingOrientation
@@ -2302,6 +2433,7 @@ struct MediaPlaybackContent: View {
         result.download = downloadAction
         result.downloadIsVideo = downloadIsVideo
         result.historyRecovery = historyRecovery
+        result.retryWebPlayback = retryWebPlayback
         if pip.supported, session.hasVideo { result.requestPictureInPicture = { _, _ in pip.requestStart() } }
         return result
     }
@@ -2400,6 +2532,7 @@ struct MediaPlaybackContent: View {
         result.download = downloadAction
         result.downloadIsVideo = downloadIsVideo
         result.historyRecovery = historyRecovery
+        result.retryWebPlayback = retryWebPlayback
         return result
     }
     private func restoreSystem(_ transfer: ExtendedMediaTransfer, time: Double, playing: Bool) {
@@ -2447,7 +2580,7 @@ struct MediaPlaybackContent: View {
                         playbackPreview
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .accessibilityIdentifier("media.preview")
-                            .modifier(VideoTransportOverlay(visibility: controls, playing: session.playing,
+                            .modifier(VideoTransportOverlay(visibility: controls, playing: session.playing, buffering: session.showsPlaybackWait,
                                 identifier: "media.native.play", duration: session.duration, gestureTime: session.seekPreview, toggle: session.toggle,
                                 seek: { session.seek(session.elapsed + $0) }))
                         playbackControls
@@ -2576,18 +2709,11 @@ private struct MediaFrameShare: UIViewControllerRepresentable {
     func updateUIViewController(_ view: UIActivityViewController, context: Context) {}
 }
 
-/// Menu icons use the same neutral colors as the rest of the browser's menus.
 struct ToolMenuLabel: View {
     let key: String
     let symbol: String
-    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        Label {
-            Text(ToolText.text(key))
-        } icon: {
-            if let image = UIImage(systemName: symbol)?.withTintColor(colorScheme == .dark ? .white : .black, renderingMode: .alwaysOriginal) {
-                Image(uiImage: image)
-            } else { Image(systemName: symbol).foregroundStyle(.primary) }
-        }
+        Label(ToolText.text(key), systemImage: symbol)
     }
 }

@@ -5,7 +5,11 @@
   let pageSources = [], pageSignature = '', pageURL=location.href;
   const resourceListSelector = '.dy-collect-list,.vodplayinfo ul,.vodplayinfo ol';
   const listSelector = '.stui-content__playlist,.stui-play__list,.myui-content__list,.module-play-list,.module-play-list-content,.anthology-list-play,.playlist,.play-list,.episode-list,.episodes,[data-episode-list],' + resourceListSelector;
-  const linkSelector = 'a[href],button[data-url],button[data-href],[role="link"][data-url]';
+  const dataLinkSelector = 'button[data-url],button[data-href],[role="link"][data-url]';
+  const linkSelector = 'a[href],' + dataLinkSelector;
+  // safeURL strips fragments. Same-document anchors cannot identify distinct
+  // episodes. Keep observing them because SPAs often fill in the href later.
+  const candidateLinkSelector = 'a[href]:not([href^="#"]),' + dataLinkSelector;
   const resourceTextSelector = 'textarea,[data-playlist]';
   const stateSelector = 'script[type="application/ld+json"],script#__NEXT_DATA__,script#RENDER_DATA';
   const playerSelector = 'video,iframe[allowfullscreen],iframe[src*="player"],iframe[src*="play/"]';
@@ -121,7 +125,7 @@
     if (!direct && !trusted && !paired) return null;
     return {title,url};
   }
-  function discoverResourceGroups() {
+  function discoverResourceGroups(links) {
     const records = new Map(), labels = new WeakMap();
     function add(group,entry) {
       if (!group || group === document.body || group === document.documentElement || excludedGroup(group)) return;
@@ -133,7 +137,7 @@
       if (items.size < 5000 && !items.has(entry.url.href)) items.set(entry.url.href,entry);
     }
     let count = 0;
-    for (const link of document.querySelectorAll(linkSelector)) {
+    for (const link of links) {
       if (++count > 6000) break;
       const row = resourceRow(link);
       if (!row || excludedGroup(row)) continue;
@@ -284,7 +288,8 @@
   }
   function extract() {
     if (pageSources.length) return {pageURL:location.href,sources:pageSources};
-    const resourceGroups = discoverResourceGroups();
+    const links = document.querySelectorAll(candidateLinkSelector);
+    const resourceGroups = discoverResourceGroups(links);
     const groups = new Set([...document.querySelectorAll(listSelector),...resourceGroups.keys()]);
     const currentQuery = location.search.match(/^\?(\d+)-(\d+)-(\d+)\.html$/i);
     const current = location.pathname.match(playPath), videoPage = !!document.querySelector('video,iframe[src*="player"],iframe[src*="play/"]');
@@ -353,14 +358,15 @@
     // Fall back to repeated, labelled links instead of any site's class names.
     // Require playback context so numeric pagination and catalog cards stay out.
     let scannedLinks = 0;
-    for (const link of document.querySelectorAll(linkSelector)) {
-      if (++scannedLinks > 6000) break;
-      if (groups.size >= 60 || link.closest(listSelector)) continue;
+    for (const link of links) {
+      if (++scannedLinks > 6000 || groups.size >= 60) break;
       const title = clean(link.textContent || link.getAttribute('title') || link.getAttribute('aria-label'));
+      const numberedLabel = episodeLabel(title);
+      if (!numberedLabel && !numberedPage) continue;
+      if (link.closest(listSelector)) continue;
       const url = destination(link);
       if (!url) continue;
       const sibling = numberedSibling(url), sameWork = sibling && sibling[2] === numberedPage[2];
-      const numberedLabel = episodeLabel(title);
       if (!numberedLabel && !(sameWork && resourceLabel(title))) continue;
       let group = link.closest('ul,ol,[role="list"]') || link.parentElement;
       for (let depth = 0; group && depth < 4; depth++, group = group.parentElement) {

@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo 拡張機能";
 
+"Manage Quick Links" = "クイックリンクを管理";
+"Bookmarked" = "登録済み";
+"Wrap links on Home" = "ホームのリンクを折り返す";
+"Added to Home" = "ホームに追加しました";
+"Add to Home" = "ホームに追加";
+"Bookmark Only" = "ブックマークのみ";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "ドラッグで並べ替え、長押しでリンクを削除できます。ブックマークは残ります。";
 "Add to Quick Links" = "クイックリンクに追加";
 "Remove from Quick Links" = "クイックリンクから削除";
 "Mark bookmarks with a heart to show them here." = "ブックマークを長押ししてハートを付けると、ここに表示されます。";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "すべてのプラットフォームを置換しますか？";
 "A settings backup is saved before replacement." = "置換前に設定のバックアップを保存します。";
 
-"Take over web players" = "Webプレーヤーを置き換える";
-"Only takes over website fullscreen. Extension players stay independent." = "Webサイトの全画面再生のみを置き換えます。拡張機能のプレーヤーには影響しません。";
+"Take over web players" = "ウェブ動画の全画面表示";
+"Only takes over website fullscreen. Extension players stay independent." = "ウェブプレーヤーの全画面ボタンをタップしても、システムプレーヤーは使用しません。";
 
 "App size is the installed program and resources, not the App Store download size." = "Appのサイズはインストール済みのプログラムとリソースの容量で、App Storeでのダウンロードサイズとは異なります。";
 "App data is the total of the categories below." = "Appデータは以下の項目の合計です。";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "ツールバーのサイズ";
 "reset_app_scope_description" = "外観、ホーム、ブラウズ、プライバシー、ツールバー、アプリアイコン。";
 "reset_platform_scope_description" = "標準のプラットフォームに戻し、追加したプラットフォームとグループを削除します。";
+"Retry Download" = "ダウンロードを再試行";

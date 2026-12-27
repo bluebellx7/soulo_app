@@ -1562,8 +1562,7 @@ enum WebViewScripts {
                 }
             }
             send({textHit, linkURL: link?.href, image, resource: file || resource('audio', audio?.currentSrc || audio?.src),
-                videoToken: video?.dataset.souloMediaId, videoRate: video?.playbackRate,
-                videoURL: address(video?.currentSrc || video?.src || video?.querySelector('source')?.src)});
+                videoToken: video?.dataset.souloMediaId, videoRate: video?.playbackRate});
         }
         function send(value) {
             try { window.webkit.messageHandlers.souloContextResource.postMessage(value); } catch (_) {}
@@ -1668,16 +1667,24 @@ enum WebViewScripts {
 
         // Keep already-authorized playlists for native handoff. Some signed
         // manifest endpoints expire before the user can open video tools.
+        const playlistLimit = \#(WebMediaManifestCache.maximumBytes);
         var hlsManifests = Object.create(null), hlsOrder = [], hlsSize = 0;
         window.__souloObservedHLSManifests = hlsManifests;
-        function maybeHLS(url, mime) { return /mpegurl/i.test(mime || '') || /\.m3u8(?:$|[?#&])/i.test(url || ''); }
+        // A CDN can serve a signed index.txt as plain text. Limit the extra
+        // reads to playlist names, and classify only after seeing the body.
+        function maybeHLS(url, mime) {
+            return /mpegurl/i.test(mime || '') || /\.m3u8(?:$|[?#&])/i.test(url || '')
+                || /(?:^|\/)(?:index|master|playlist)\.txt(?:$|[?#])/i.test(url || '');
+        }
         function rememberHLS(url, text) {
-            if (typeof text !== 'string' || text.length > 1024 * 1024 || !text.trimStart().startsWith('#EXTM3U')) return;
+            if (typeof text !== 'string' || text.length > playlistLimit || !/^\s*#EXTM3U\s/.test(text)
+                || !text.includes('#EXT-X-')) return;
             try { url = new URL(url, document.baseURI).href; } catch (_) { return; }
             if (!/^https?:/.test(url)) return;
+            rememberMediaResponse(url, 'application/vnd.apple.mpegurl');
             if (hlsManifests[url]) { hlsSize -= hlsManifests[url].length; hlsOrder = hlsOrder.filter(x=>x!==url); }
             hlsManifests[url] = text; hlsSize += text.length; hlsOrder.push(url);
-            while (hlsOrder.length > 8 || hlsSize > 1024 * 1024) { var old = hlsOrder.shift(); hlsSize -= hlsManifests[old].length; delete hlsManifests[old]; }
+            while (hlsOrder.length > 8 || hlsSize > playlistLimit) { var old = hlsOrder.shift(); hlsSize -= hlsManifests[old].length; delete hlsManifests[old]; }
         }
         var nativeHLSPending = new Set();
         function rememberNativeHLS(event) {
@@ -1695,14 +1702,18 @@ enum WebViewScripts {
         document.addEventListener('loadedmetadata', rememberNativeHLS, true);
 
         async function rememberFetchHLS(response, url) {
-            if (!maybeHLS(url, response.headers.get('Content-Type')) || Number(response.headers.get('Content-Length')) > 1024 * 1024) return;
+            if (!response.ok || !maybeHLS(url, response.headers.get('Content-Type')) || Number(response.headers.get('Content-Length')) > playlistLimit) return;
             var copy = response.clone(), reader = copy.body?.getReader();
             if (!reader) return;
-            var decoder = new TextDecoder(), length = 0, text = '';
+            var decoder = new TextDecoder(), length = 0, text = '', headerChecked = false;
             try {
                 while (true) { var part = await reader.read(); if (part.done) break;
-                    length += part.value.byteLength; if (length > 1024 * 1024) return;
+                    length += part.value.byteLength; if (length > playlistLimit) return;
                     text += decoder.decode(part.value,{stream:true});
+                    if (!headerChecked && text.trimStart().length >= 7) {
+                        if (!text.trimStart().startsWith('#EXTM3U')) return;
+                        headerChecked = true;
+                    }
                 }
                 rememberHLS(response.url || url, text + decoder.decode());
             } finally { reader.cancel().catch(()=>{}); }
@@ -1712,7 +1723,14 @@ enum WebViewScripts {
             var mime = String(contentType || '').split(';')[0].trim().toLowerCase();
             if (!/^(?:video\/(?:mp4|webm|quicktime)|audio\/(?:mpeg|mp4|aac|ogg|webm)|application\/(?:vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))$/.test(mime)) return;
             try { value = new URL(String(value || ''), document.baseURI).href; } catch (_) { return; }
-            if (!/^https?:\/\//i.test(value) || observedMediaResponseSet.has(value)) return;
+            if (!/^https?:\/\//i.test(value)) return;
+            // A player may switch from A to B and back to a renewed A.
+            // Keep successful responses in playback order, including repeats.
+            if (observedMediaResponseSet.has(value)) {
+                if (observedMediaResponses[observedMediaResponses.length - 1]?.url === value) return;
+                const index = observedMediaResponses.findIndex(item => item.url === value);
+                if (index >= 0) observedMediaResponses.splice(index, 1);
+            }
             if (observedMediaResponses.length >= 300) {
                 observedMediaResponseSet.delete(observedMediaResponses.shift().url);
             }
@@ -1955,6 +1973,7 @@ enum WebViewScripts {
                     var result = pageFetch.apply(this, arguments);
                     Promise.resolve(result).then(function(response) {
                         try {
+                            if (!response.ok) return;
                             rememberMediaResponse(response.url || value,
                                 response.headers && response.headers.get('content-type'));
                             rememberFetchHLS(response, response.url || value).catch(function() {});
@@ -1981,10 +2000,13 @@ enum WebViewScripts {
                         remember(value);
                         this.addEventListener('load', function() {
                             try {
-                                rememberMediaResponse(this.responseURL || value,
-                                    this.getResponseHeader('Content-Type'));
-                                if (maybeHLS(this.responseURL || value, this.getResponseHeader('Content-Type'))
-                                    && (!this.responseType || this.responseType === 'text')) rememberHLS(this.responseURL || value, this.responseText);
+                                if (this.status < 200 || this.status >= 300) return;
+                                const url = this.responseURL || value, mime = this.getResponseHeader('Content-Type');
+                                rememberMediaResponse(url, mime);
+                                if (!maybeHLS(url, mime)) return;
+                                if (!this.responseType || this.responseType === 'text') rememberHLS(url, this.responseText);
+                                else if (this.responseType === 'arraybuffer' && this.response?.byteLength <= playlistLimit)
+                                    rememberHLS(url, new TextDecoder().decode(this.response));
                             } catch (_) {}
                         }, { once: true });
                         if (isYouTubePage && /\/youtubei\/v1\/(?:player|next)(?:[?\/]|$)/i.test(value)) {
@@ -2046,8 +2068,7 @@ enum WebViewScripts {
             function domainMatches(pattern, host) {
                 pattern = normalizedHost(String(pattern || '').replace(/^\\*/, ''));
                 host = normalizedHost(host);
-                if (!pattern) return false;
-                return host === pattern || host.endsWith('.' + pattern);
+                return souloHostMatches(host, pattern);
             }
 
             function privacyConfig() {

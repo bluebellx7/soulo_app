@@ -1,9 +1,2 @@
-Web-Bild-in-Bild
-Wähle für einen Livestream das ganze Video. Markiere einen Seitenbereich, um auch Untertitel oder Spielstände zu sehen. Bereich aufziehen und an den Ecken anpassen. Im Hintergrund kann die Seite pausieren.
-
-iCloud
-• Du kannst Suchverlauf, die letzten drei Tage des Browserverlaufs, den Wiedergabestand von Webvideos und eigene Hintergrundbilder einzeln synchronisieren. So kannst du Videos auf einem anderen Gerät fortsetzen.
-• Fehlende Erweiterungen und Skripte werden automatisch mit ihren Einstellungen und Berechtigungen installiert. Bei Konflikten bleibt die lokale Kopie erhalten. Normale Tabs erscheinen automatisch in der aktuellen Liste. Seiten werden erst beim Auswählen geladen.
-• Lesezeichen lassen sich manuell hinzufügen, durch Ziehen verschieben und nach Name oder Datum sortieren. Mehrere Ordner und Lesezeichen können zusammen gelöscht werden.
-
-Schnellerer Start und schnellerer Abgleich großer Verläufe. Ein Absturz beim Anpassen der Symbolleiste auf der Startseite wurde behoben.
+• Das Menü „Mehr“ ließ sich nach dem Beenden eines Videos im Vollbildmodus manchmal nicht öffnen. Dieser Fehler wurde behoben.
+• Auf angepassten Startseiten gleitet die Suchleiste jetzt flüssiger an ihren Platz über der Tastatur.

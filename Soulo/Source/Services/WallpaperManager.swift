@@ -23,14 +23,16 @@ class WallpaperManager: ObservableObject {
             resetPreloadedWallpaper()
             cachedImageLoadTask?.cancel()
             imageLoadRevision = UUID()
-            if source == .photo {
-                if customImage == nil { loadCustomImage() }
-            } else { customImage = nil }
-            if source == .gradient || source == .solid {
+            // Photos and remote images share the display buffer, but neither
+            // can be the other's preview while loading or after a failed fetch.
+            if oldValue == .photo || !source.isRemote {
                 currentImage = nil
                 currentImageID = ""
                 currentImageURLString = nil
             }
+            if source == .photo {
+                if customImage == nil { loadCustomImage() }
+            } else { customImage = nil }
             if source.isRemote && currentImage == nil { loadPersistedRemoteWallpaper() }
             if source.isRemote != oldValue.isRemote {
                 setupAutoRefreshTimer(startPreloadImmediately: false)
@@ -78,10 +80,28 @@ class WallpaperManager: ObservableObject {
     private static func boundedBlurAmount(_ amount: Double) -> Double {
         amount.isFinite ? min(1, max(0, amount)) : 0.35
     }
+    // Keep the existing synced intensity as the source of truth. Zero also
+    // turns off grain on older clients. Remember the last level locally.
+    var grainEnabled: Bool {
+        get { grainAmount > 0 }
+        set {
+            guard newValue != grainEnabled else { return }
+            if newValue {
+                let previous = Self.boundedGrainAmount(UserDefaults.standard.double(forKey: "wallpaper_grain_last_amount"))
+                grainAmount = previous > 0 ? previous : 0.25
+            } else {
+                grainAmount = 0
+            }
+        }
+    }
+
     @Published var grainAmount: Double {
         didSet {
             let bounded = Self.boundedGrainAmount(grainAmount)
             if bounded != grainAmount { grainAmount = bounded }
+            if bounded == 0, oldValue > 0 {
+                UserDefaults.standard.set(oldValue, forKey: "wallpaper_grain_last_amount")
+            }
             UserDefaults.standard.set(bounded, forKey: "wallpaper_grain_amount")
         }
     }

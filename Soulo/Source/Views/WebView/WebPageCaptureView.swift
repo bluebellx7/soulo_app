@@ -37,8 +37,11 @@ enum WebPageArchiveService {
         }.value
     }
 
-    static func previewRules(for url: URL) async throws -> WKContentRuleList {
-        let rules = try await Task.detached(priority: .utility) { try resourceRules(for: url) }.value
+    /// Keep the validated bytes available for an automatic tab restore.
+    /// Reading the archive a second time through a file navigation can delay
+    /// WebKit's first commit, even for small, fully local pages.
+    static func preparePreview(for url: URL) async throws -> (rules: WKContentRuleList, data: Data) {
+        let (rules, data) = try await Task.detached(priority: .utility) { try resourceRules(for: url) }.value
         try Task.checkCancellation()
         let identifier = "Soulo.OfflineWebArchive.\(UUID().uuidString)"
         let store = WKContentRuleListStore.default()!
@@ -47,10 +50,11 @@ enum WebPageArchiveService {
                                                                 encodedContentRuleList: rules) else {
             throw ReadingToolError.unsupported
         }
-        return list
+        try Task.checkCancellation()
+        return (list, data)
     }
 
-    nonisolated private static func resourceRules(for url: URL) throws -> String {
+    nonisolated private static func resourceRules(for url: URL) throws -> (String, Data) {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= maximumSize else { throw ReadingToolError.limit }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
@@ -77,7 +81,7 @@ enum WebPageArchiveService {
                          "url-filter-is-case-sensitive": true],
              "action": ["type": "ignore-previous-rules"]]
         })
-        return String(decoding: try JSONSerialization.data(withJSONObject: rules), as: UTF8.self)
+        return (String(decoding: try JSONSerialization.data(withJSONObject: rules), as: UTF8.self), data)
     }
 }
 

@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Extensões do Soulo";
 
+"Manage Quick Links" = "Gerenciar links rápidos";
+"Bookmarked" = "Nos favoritos";
+"Wrap links on Home" = "Links em várias linhas na página inicial";
+"Added to Home" = "Adicionado à página inicial";
+"Add to Home" = "Adicionar à página inicial";
+"Bookmark Only" = "Salvar só nos favoritos";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Arraste para reordenar. Toque e segure para remover um link. Os favoritos são mantidos.";
 "Add to Quick Links" = "Adicionar aos links rápidos";
 "Remove from Quick Links" = "Remover dos links rápidos";
 "Mark bookmarks with a heart to show them here." = "Mantenha um favorito pressionado e marque-o com um coração para exibi-lo aqui.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Substituir todas as plataformas?";
 "A settings backup is saved before replacement." = "Um backup dos ajustes é salvo antes da substituição.";
 
-"Take over web players" = "Substituir players da web";
-"Only takes over website fullscreen. Extension players stay independent." = "Substitui apenas a reprodução do site em tela cheia. Players de extensões permanecem independentes.";
+"Take over web players" = "Tela cheia do player da web";
+"Only takes over website fullscreen. Extension players stay independent." = "Tocar em tela cheia no player da web não abre o player do sistema.";
 
 "App size is the installed program and resources, not the App Store download size." = "O tamanho do app inclui o programa e os recursos instalados, não o download da App Store.";
 "App data is the total of the categories below." = "Os dados do app são a soma das categorias abaixo.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Tamanho da barra";
 "reset_app_scope_description" = "Aparência, início, navegação, privacidade, barras de ferramentas e ícone do app.";
 "reset_platform_scope_description" = "Restaura as plataformas padrão e remove as plataformas e os grupos que você adicionou.";
+"Retry Download" = "Tentar baixar novamente";

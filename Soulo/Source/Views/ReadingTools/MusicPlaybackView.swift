@@ -137,7 +137,7 @@ struct MusicPlaybackView: View {
         .toolbar(.hidden, for: .navigationBar)
         .overlay {
             if let feedback = session.gestureFeedback, feedback.kind == .volume {
-                VideoGestureFeedbackView(feedback: feedback, identifier: "media.music.volume")
+                VideoGestureFeedbackView(feedback: feedback, identifier: "media.music.volume", isVideo: false)
             }
         }
         .onAppear {
@@ -252,7 +252,7 @@ struct MusicPlaybackView: View {
 
     private var timeline: some View {
         VStack(spacing: 0) {
-            Slider(value: Binding(
+            AppSlider(value: Binding(
                 get: { min(duration, scrubbing ?? elapsed) },
                 set: { value in
                     if scrubbing != nil { scrubbing = value }

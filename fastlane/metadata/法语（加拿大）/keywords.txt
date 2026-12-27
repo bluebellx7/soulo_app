@@ -1,1 +1,1 @@
-confidentialité,onglets,téléchargement vidéo,antipub,scripts,extensions,iCloud,torrent,MKV,GIF,MP3
+économie de données,confidentialité,onglets,téléchargement vidéo,antipub,scripts,extensions,iCloud

@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Zadejte název a platnou adresu HTTP nebo HTTPS. Šablony vyhledávání mohou používat %@.";
 "batch_import_new_group" = "Importovaná skupina";
 "image_resources" = "Zdroje";
+"toolbar_keep_awake" = "Nevypínat displej";
 "screen_keep_awake" = "Nechte obrazovku zapnutou";
 "screen_keep_awake_desc" = "Zabránit automatickému zamykání, když je aplikace v popředí.";
 "delete_items_confirm" = "Smazat vybrané položky?";
@@ -461,6 +462,15 @@
 "video_settings" = "Nastavení videa";
 "video_show_tools" = "Zobrazit video nástroje";
 "video_show_tools_desc" = "Zobrazte na webových videích nástroje pro rychlost přehrávání, stahování a celou obrazovku.";
+"browser_pull_down" = "Stažení stránky dolů";
+"browser_pull_refresh" = "Obnovit";
+"browser_pull_force_refresh" = "Vynutit obnovení";
+"browser_pull_force_hint" = "Znovu ověří zdroje stránky. Může to trvat déle.";
+"browser_pull_hint" = "Nahoře na stránce táhněte dolů a po vyplnění kruhu pusťte.";
+"browser_image_free" = "Blokovat obrázky";
+"browser_image_free_desc" = "Šetřete data blokováním automatických požadavků na obrázky. Otevřené stránky znovu načtěte.";
+"video_preload" = "Přednačítat videa";
+"video_preload_desc" = "Jen přes Wi-Fi nebo Ethernet, mimo anonymní režim. Může se načíst celé video. Na celé obrazovce se po načtení 30 s dopředu nebo do konce může načíst další díl. Bez omezení celkové velikosti. Spotřeba dat a dočasného místa může být vysoká. Při opuštění stránky se načítání ukončí, při přepnutí aplikace pozastaví.";
 "video_default_player" = "Výchozí přehrávač";
 "video_default_player_desc" = "Používá se pro videa ve stahování, soubory a webové zdroje. Během přehrávání můžete přepínat přehrávače.";
 "video_hold_speed" = "Držte rychlost";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Matné sklo";
 "wallpaper_blur_amount" = "Intenzita rozostření";
+"wallpaper_grain" = "Zrnění";
 "wallpaper_grain_amount" = "Intenzita zrnění";
 
-"home_quick_search_guide" = "Na domovské obrazovce zadejte klíčové slovo, vyberte platformu a klepněte na Hledat na klávesnici.";
+"home_quick_search_guide" = "Na úvodní stránce zadejte dotaz a klepněte na platformu. Přejetím nahoru návrhy skryjete a přejetím dolů je znovu zobrazíte.";
 "auto_hide_platform_bar_hint" = "Na webech, které nejsou v seznamu „Neskrývat na webech“, se lišta skryje. Na webech ze seznamu se znovu zobrazí.";
 "platform_bar_never_hide_on" = "Neskrývat na webech";
 "platform_bar_search_engines" = "Vyhledávače";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Odkazy mohou mít omezenou platnost či přístup nebo obsahovat přístupové tokeny. Nesdílejte je veřejně.";
 "playlist_resolve" = "Stránky epizod se postupně načtou a vyhledají se odkazy na videa.";
 "playlist_skipped" = "Přeskočeno %d položek bez samostatného odkazu pro přehrávání.";
+"tab_page_cache" = "Offline mezipaměť panelů";
+"tab_page_cache_desc" = "Při nečinnosti ukládá běžné panely v zařízení ke čtení offline. Zavřením panelu či vypnutím volby se kopie smažou. Ručně uložené stránky zůstanou.";
+"tab_page_offline" = "Offline kopie";
+"tab_page_recent" = "Poslední návštěva";

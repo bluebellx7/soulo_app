@@ -4,7 +4,7 @@ import CoreSpotlight
 
 /// SwiftUI can ask for a previous row's ID and label after the Core Data
 /// deletion has been saved. Keep only values in the list's diffing snapshot.
-struct BookmarkListEntry: Identifiable {
+struct BookmarkListEntry: Identifiable, Equatable {
     let id: UUID
     let objectID: NSManagedObjectID
     let title: String
@@ -52,18 +52,119 @@ enum BookmarkSort: String, CaseIterable {
 struct BookmarkService {
     static var sortDescriptors: [NSSortDescriptor] { BookmarkSort.manual.descriptors(folders: false) }
 
+    // Both kinds of link share the home order, but only saved bookmarks belong
+    // in the library, bookmark lookups, imports, exports and extension APIs.
+    static func savedRequest(predicate: NSPredicate? = nil, sortBy: [NSSortDescriptor] = []) -> NSFetchRequest<BookmarkRecord> {
+        let saved = NSPredicate(format: "isQuickLinkOnly == NO")
+        return BookmarkRecord.request(predicate: predicate.map {
+            NSCompoundPredicate(andPredicateWithSubpredicates: [saved, $0])
+        } ?? saved, sortBy: sortBy)
+    }
+
     static func displayRequest(batchSize: Int = 64) -> NSFetchRequest<BookmarkRecord> {
-        let request = BookmarkRecord.request(sortBy: sortDescriptors)
+        let request = savedRequest(sortBy: sortDescriptors)
         request.fetchBatchSize = batchSize
         return request
     }
 
     /// Group favorites in the store so an eight-item row doesn't fault every
     /// bookmark just to discover that none (or only one) are favorites.
-    static func quickLinkRequest() -> NSFetchRequest<BookmarkRecord> {
-        let request = displayRequest(batchSize: 12)
-        request.sortDescriptors = [NSSortDescriptor(key: "isFavorite", ascending: false)] + sortDescriptors
+    static func quickLinkRequest(pinnedOnly: Bool = false) -> NSFetchRequest<BookmarkRecord> {
+        let request = BookmarkRecord.request()
+        request.fetchBatchSize = 12
+        if pinnedOnly { request.predicate = NSPredicate(format: "isFavorite == YES") }
+        request.sortDescriptors = [NSSortDescriptor(key: "isFavorite", ascending: false),
+                                   NSSortDescriptor(key: "quickLinkOrder", ascending: true)] + sortDescriptors
         return request
+    }
+
+    // WebKit may insert a root slash when opening a saved host. Only that
+    // slash is interchangeable. Keep non-root paths, queries and fragments.
+    private static func webAddress(_ address: String) -> (key: String, alternate: String?)? {
+        guard var parts = URLComponents(string: address), let host = parts.host, !host.isEmpty,
+              ["http", "https"].contains(parts.scheme?.lowercased() ?? "") else { return nil }
+        let path = parts.percentEncodedPath
+        guard path.isEmpty || path == "/" else { return (address, nil) }
+        parts.percentEncodedPath = path.isEmpty ? "/" : ""
+        guard let alternate = parts.string else { return (address, nil) }
+        return (path.isEmpty ? alternate : address, alternate)
+    }
+
+    static func quickLinkKey(_ address: String) -> String? { webAddress(address)?.key }
+    static func isQuickLinkURL(_ address: String) -> Bool { quickLinkKey(address) != nil }
+
+    private static func nextQuickLinkOrder(in context: NSManagedObjectContext) throws -> Int64 {
+        let request = quickLinkRequest(pinnedOnly: true)
+        request.sortDescriptors = [NSSortDescriptor(key: "quickLinkOrder", ascending: false)]
+        request.fetchLimit = 1
+        let last = try context.fetch(request).first?.quickLinkOrder ?? 0
+        return last < Int64.max ? last + 1 : last
+    }
+
+    private static func pinnedCopies(of url: String, in context: NSManagedObjectContext) throws -> [BookmarkRecord] {
+        let variants = [url, webAddress(url)?.alternate].compactMap { $0 }
+        return try context.fetch(BookmarkRecord.request(predicate:
+            NSPredicate(format: "isFavorite == YES AND urlString IN %@", variants)))
+    }
+
+    enum LinkError: LocalizedError {
+        case alreadyPinned
+        var errorDescription: String? { FeatureText.text("Added to Home") }
+    }
+
+    @discardableResult
+    static func createQuickLink(title: String, address: String, context: NSManagedObjectContext) throws -> BookmarkRecord {
+        guard let url = editedURLString(address, original: ""), isQuickLinkURL(url) else { throw URLError(.badURL) }
+        guard try pinnedCopies(of: url, in: context).isEmpty else { throw LinkError.alreadyPinned }
+        return try create(title: title, address: url, folderID: nil, favorite: true, quickLinkOnly: true, context: context)
+    }
+
+    /// The home row represents one URL even when an import put copies in several folders.
+    static func setQuickLink(_ entry: BookmarkListEntry, enabled: Bool, context: NSManagedObjectContext) throws {
+        guard let item = entry.record(in: context), item.urlString == entry.urlString else {
+            throw CocoaError(.managedObjectReferentialIntegrity)
+        }
+        let matching = try pinnedCopies(of: entry.urlString, in: context)
+        if enabled {
+            guard isQuickLinkURL(entry.urlString) else { throw URLError(.badURL) }
+            guard matching.isEmpty else { return }
+        } else if matching.isEmpty { return }
+        let affected = enabled ? [item] : matching
+        let previous = affected.map { ($0, $0.isFavorite, $0.quickLinkOrder) }
+        let order = enabled ? try nextQuickLinkOrder(in: context) : 0
+        for record in affected {
+            if !enabled && record.isQuickLinkOnly {
+                context.delete(record)
+                continue
+            }
+            record.isFavorite = enabled
+            record.quickLinkOrder = order
+        }
+        do { try context.save() }
+        catch {
+            for (record, pinned, order) in previous {
+                if record.isDeleted { context.insert(record) }
+                record.isFavorite = pinned
+                record.quickLinkOrder = order
+            }
+            throw error
+        }
+    }
+
+    static func reorderQuickLinks(_ ids: [UUID], context: NSManagedObjectContext) throws {
+        let pinned = try context.fetch(quickLinkRequest(pinnedOnly: true))
+        // A second pinned copy left in its old slot can become the first
+        // match on the next fetch and undo a drag. Move each group together.
+        var groups: [String: [UUID]] = [:]
+        var visible: [UUID: String] = [:]
+        for item in pinned {
+            guard let key = quickLinkKey(item.urlString) else { continue }
+            if groups[key] == nil { visible[item.id] = key }
+            groups[key, default: []].append(item.id)
+        }
+        guard ids.count > 1, ids.allSatisfy({ visible[$0] != nil }) else { return }
+        let expanded = ids.compactMap { visible[$0] }.flatMap { groups[$0] ?? [] }
+        try reorder(expanded, in: pinned, id: \.id, order: \.quickLinkOrder, context: context)
     }
 
     static func displayPage(in bookmarks: some Sequence<BookmarkRecord>, limit: Int,
@@ -82,7 +183,7 @@ struct BookmarkService {
     /// A filtered grid reorders only its own slots in the full bookmark order.
     /// Persist once on drop, rather than saving repeatedly while the finger moves.
     static func reorder(_ ids: [UUID], context: NSManagedObjectContext) throws {
-        let all = try context.fetch(BookmarkRecord.request(sortBy: sortDescriptors))
+        let all = try context.fetch(savedRequest(sortBy: sortDescriptors))
         try reorder(ids, in: all, id: \.id, order: \.sortOrder, context: context)
     }
 
@@ -99,6 +200,7 @@ struct BookmarkService {
         let subset = all.filter { unique.contains($0[keyPath: id]) }
         let records = Dictionary(subset.map { ($0[keyPath: id], $0) }, uniquingKeysWith: { a, _ in a })
         guard subset.count == ids.count, records.count == ids.count, subset.map({ $0[keyPath: id] }) != ids else { return }
+        let oldOrder = all.map { $0[keyPath: order] }
         var replacement = ids.makeIterator()
         for (index, original) in all.enumerated() {
             var item = original
@@ -108,7 +210,11 @@ struct BookmarkService {
             let position = Int64(index + 1)
             if item[keyPath: order] != position { item[keyPath: order] = position }
         }
-        if context.hasChanges { try context.save() }
+        do { if context.hasChanges { try context.save() } }
+        catch {
+            for (item, position) in zip(all, oldOrder) { item[keyPath: order] = position }
+            throw error
+        }
     }
 
     /// Starred bookmarks from any folder win; otherwise use the newest saved
@@ -119,8 +225,7 @@ struct BookmarkService {
         var seen = Set<String>()
         var result: [BookmarkRecord] = []
         func append(_ item: BookmarkRecord) {
-            guard let url = item.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
-                  seen.insert(item.urlString).inserted else { return }
+            guard let key = quickLinkKey(item.urlString), seen.insert(key).inserted else { return }
             result.append(item)
         }
         for item in bookmarks {
@@ -150,6 +255,11 @@ struct BookmarkService {
     @discardableResult
     static func create(title: String, address: String, folderID: UUID?, favorite: Bool,
                        context: NSManagedObjectContext) throws -> BookmarkRecord {
+        try create(title: title, address: address, folderID: folderID, favorite: favorite, quickLinkOnly: false, context: context)
+    }
+
+    private static func create(title: String, address: String, folderID: UUID?, favorite: Bool,
+                               quickLinkOnly: Bool, context: NSManagedObjectContext) throws -> BookmarkRecord {
         guard let url = editedURLString(address, original: "") else { throw URLError(.badURL) }
         if let folderID {
             let request = BookmarkFolderRecord.request(predicate: NSPredicate(format: "id == %@", folderID as NSUUID))
@@ -158,7 +268,12 @@ struct BookmarkService {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let item = BookmarkRecord(title: title.isEmpty ? (URL(string: url)?.host ?? url) : title, urlString: url)
         item.folderID = folderID
-        item.isFavorite = favorite
+        item.isQuickLinkOnly = quickLinkOnly
+        if favorite {
+            guard isQuickLinkURL(url) else { throw URLError(.badURL) }
+            item.quickLinkOrder = try nextQuickLinkOrder(in: context)
+            item.isFavorite = true
+        }
         context.insert(item)
         do { try context.save() }
         catch { context.delete(item); throw error }
@@ -187,6 +302,13 @@ struct BookmarkService {
         let updatedTitle = title ?? previousTitle
         let updatedURL = urlString ?? previousURL
         guard previousTitle != updatedTitle || previousURL != updatedURL else { return }
+        if item.isFavorite, updatedURL != previousURL {
+            guard isQuickLinkURL(updatedURL) else { throw URLError(.badURL) }
+            let duplicates = try pinnedCopies(of: updatedURL, in: context)
+            if duplicates.contains(where: { $0 != item && (item.isQuickLinkOnly || $0.isQuickLinkOnly) }) {
+                throw LinkError.alreadyPinned
+            }
+        }
         let previousIcon = item.faviconData
         item.title = updatedTitle
         if previousURL != updatedURL {
@@ -214,7 +336,7 @@ struct BookmarkService {
     // MARK: - Fetch All
 
     static func fetchAll(context: NSManagedObjectContext) -> [BookmarkRecord] {
-        let descriptor = BookmarkRecord.request(
+        let descriptor = savedRequest(
             sortBy: [NSSortDescriptor(key: "dateAdded", ascending: false)]
         )
         return (try? context.fetch(descriptor)) ?? []
@@ -223,7 +345,7 @@ struct BookmarkService {
     // MARK: - Clear All
 
     static func clearAll(in context: NSManagedObjectContext, index: CSSearchableIndex = .default()) throws {
-        let descriptor = BookmarkRecord.request()
+        let descriptor = savedRequest()
         let all = try context.fetch(descriptor)
         for item in all {
             context.delete(item)
@@ -238,32 +360,32 @@ struct BookmarkService {
     // MARK: - Is Bookmarked
 
     static func isBookmarked(url: String, context: NSManagedObjectContext) -> Bool {
-        var descriptor = BookmarkRecord.request(
-            predicate: NSPredicate(format: "urlString == %@", url)
-        )
-        descriptor.fetchLimit = 1
-        let results = (try? context.fetch(descriptor)) ?? []
-        return !results.isEmpty
+        (try? savedBookmark(url: url, context: context)) != nil
+    }
+
+    private static func savedBookmark(url: String, context: NSManagedObjectContext) throws -> BookmarkRecord? {
+        for address in [url, webAddress(url)?.alternate].compactMap({ $0 }) {
+            let request = savedRequest(predicate: NSPredicate(format: "urlString == %@", address))
+            request.fetchLimit = 1
+            if let match = try context.fetch(request).first { return match }
+        }
+        return nil
     }
 
     // MARK: - Toggle Bookmark
 
-    @discardableResult
-    static func toggleBookmark(title: String, url: String, platformName: String?, context: NSManagedObjectContext) -> Bool {
-        let descriptor = BookmarkRecord.request(
-            predicate: NSPredicate(format: "urlString == %@", url)
-        )
-        let existing = (try? context.fetch(descriptor)) ?? []
-
-        if let item = existing.first {
+    static func toggleBookmark(title: String, url: String, platformName: String?,
+                               context: NSManagedObjectContext) throws -> BookmarkRecord? {
+        if let item = try savedBookmark(url: url, context: context) {
             context.delete(item)
-            try? context.save()
-            return false
-        } else {
-            let newItem = BookmarkRecord(title: title, urlString: url, platformName: platformName)
-            context.insert(newItem)
-            try? context.save()
-            return true
+            do { try context.save() }
+            catch { context.insert(item); throw error }
+            return nil
         }
+        let newItem = BookmarkRecord(title: title, urlString: url, platformName: platformName)
+        context.insert(newItem)
+        do { try context.save() }
+        catch { context.delete(newItem); throw error }
+        return newItem
     }
 }

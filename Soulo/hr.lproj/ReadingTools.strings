@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Unesite naziv i valjan HTTP ili HTTPS URL. Predlošci pretraživanja mogu koristiti %@.";
 "batch_import_new_group" = "Uvezena grupa";
 "image_resources" = "Resursi";
+"toolbar_keep_awake" = "Zaslon uključen";
 "screen_keep_awake" = "Drži zaslon uključenim";
 "screen_keep_awake_desc" = "Spriječite automatsko zaključavanje dok je aplikacija u prvom planu.";
 "delete_items_confirm" = "Izbrisati odabrane stavke?";
@@ -461,6 +462,15 @@
 "video_settings" = "Postavke videozapisa";
 "video_show_tools" = "Prikaži video alate";
 "video_show_tools_desc" = "Pokažite alate na web videozapisima za brzinu reprodukcije, preuzimanja i prikaz na cijelom zaslonu.";
+"browser_pull_down" = "Povlačenje prema dolje";
+"browser_pull_refresh" = "Osvježi";
+"browser_pull_force_refresh" = "Prisilno osvježi";
+"browser_pull_force_hint" = "Ponovno provjerava resurse stranice. To može potrajati dulje.";
+"browser_pull_hint" = "Na vrhu stranice povucite prema dolje i pustite kad se krug ispuni.";
+"browser_image_free" = "Blokiraj slike";
+"browser_image_free_desc" = "Uštedite podatke tako da spriječite automatske zahtjeve za slike na web-stranicama. Ponovno učitajte otvorene stranice.";
+"video_preload" = "Unaprijed učitaj videozapise";
+"video_preload_desc" = "Samo putem Wi-Fi mreže ili Etherneta, izvan privatnog pregledavanja. Cijeli se video može spremiti u predmemoriju. Na cijelom zaslonu sljedeća se epizoda može učitati nakon 30 s unaprijed ili do kraja videa. Nema ograničenja ukupne veličine. Moguća je velika potrošnja podataka i privremenog prostora. Učitavanje prestaje napuštanjem stranice i pauzira se promjenom aplikacije.";
 "video_default_player" = "Zadani igrač";
 "video_default_player_desc" = "Koristi se za videozapise u preuzimanjima, datotekama i web resursima. Tijekom reprodukcije možete mijenjati igrače.";
 "video_hold_speed" = "Zadrži brzinu";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Mutno staklo";
 "wallpaper_blur_amount" = "Jačina zamućenja";
+"wallpaper_grain" = "Zrnatost";
 "wallpaper_grain_amount" = "Jačina zrnatosti";
 
-"home_quick_search_guide" = "Unesite ključnu riječ na početnom zaslonu, odaberite platformu i dodirnite Pretraži na tipkovnici.";
+"home_quick_search_guide" = "Unesite upit na početnoj stranici i dodirnite platformu. Povucite popis prema gore da biste sakrili prijedloge ili prema dolje da biste ih vratili.";
 "auto_hide_platform_bar_hint" = "Traka se skriva na web-mjestima koja nisu na popisu „Ne skrivaj na” i ponovno se prikazuje na mjestima s popisa.";
 "platform_bar_never_hide_on" = "Ne skrivaj na";
 "platform_bar_search_engines" = "Tražilice";
@@ -697,3 +708,7 @@
 "playlist_notice" = "Poveznice mogu isteći, imati ograničenja ili sadržavati pristupne tokene. Nemojte ih javno dijeliti.";
 "playlist_resolve" = "Stranice epizoda učitat će se jedna po jedna radi pronalaska videopoveznica.";
 "playlist_skipped" = "Preskočeno je %d stavki bez zasebne poveznice za reprodukciju.";
+"tab_page_cache" = "Izvanmrežna predmemorija kartica";
+"tab_page_cache_desc" = "U mirovanju sprema obične kartice na uređaj za čitanje bez veze. Zatvaranje kartice ili isključivanje opcije briše kopije. Ručno spremljene stranice ostaju.";
+"tab_page_offline" = "Lokalna kopija";
+"tab_page_recent" = "Zadnji posjet";

@@ -910,7 +910,7 @@ final class BrowserExtensionService: ObservableObject {
         guard userScriptRuntimeErrors[scriptID] != sample else { return }
         userScriptRuntimeErrors[scriptID] = sample
         if AppDiagnostics.allowed {
-            AppDiagnostics.enqueue(.extensionEvent(.runtime, stage: "userscript", code: SouloDiagnostic.scriptCode(sample),
+            AppDiagnostics.enqueue(.extensionEvent(.runtime, stage: "userscript", code: SouloDiagnostic.userScriptCode(sample),
                 store: nil, name: script.name, version: script.version))
         }
     }
@@ -2093,7 +2093,8 @@ enum UserScriptRuntime {
         let infoLiteral = userScriptInfoLiteral(script)
 
         return #"""
-        var __souloStorage = Object.assign(Object.create(null), JSON.parse(\#(stringLiteral(storageLiteral))));
+        var __souloStorage = Object.create(null);
+        \#(storageLiteral).forEach(function(pair) { __souloStorage[pair[0]] = pair[1]; });
         var __souloResources = Object.assign(Object.create(null), JSON.parse(\#(stringLiteral(resourcesLiteral))));
         var __souloGM = {};
         var GM_info = JSON.parse(\#(stringLiteral(infoLiteral)));
@@ -2114,19 +2115,27 @@ enum UserScriptRuntime {
             return bridge.postMessage(payload);
         }
 
+        function __souloDecodeStoredValue(encoded, fallback) {
+            if (typeof encoded !== 'string') return fallback;
+            try {
+                var wrapper = JSON.parse(encoded);
+                if (wrapper && Object.prototype.hasOwnProperty.call(wrapper, 'value')) return wrapper.value;
+            } catch (_) {}
+            return fallback;
+        }
         function __souloStoredValue(key, fallback) {
-            key = String(key);
-            if (!Object.prototype.hasOwnProperty.call(__souloStorage, key)) return fallback;
-            return __souloStorage[key].value;
+            return __souloDecodeStoredValue(__souloStorage[String(key)], fallback);
         }
 
         var __souloValueListeners = Object.create(null);
         var __souloNextValueListenerID = 1;
-        function __souloNotifyValueListeners(key, oldValue, newValue, remote) {
+        function __souloNotifyValueListeners(previous, next, remote) {
             Object.keys(__souloValueListeners).forEach(function(id) {
                 var item = __souloValueListeners[id];
-                if (item.key !== key) return;
-                try { item.callback(key, oldValue, newValue, Boolean(remote)); }
+                if (!item || previous[item.key] === next[item.key]) return;
+                var oldValue = __souloDecodeStoredValue(previous[item.key]);
+                var newValue = __souloDecodeStoredValue(next[item.key]);
+                try { item.callback(item.key, oldValue, newValue, Boolean(remote)); }
                 catch (error) { console.error(error); }
             });
         }
@@ -2157,12 +2166,7 @@ enum UserScriptRuntime {
             });
             var previous = __souloStorage;
             __souloStorage = next;
-            var keys = Object.keys(Object.assign(Object.create(null), previous, next));
-            keys.forEach(function(key) {
-                if (JSON.stringify(previous[key]) !== JSON.stringify(next[key])) {
-                    __souloNotifyValueListeners(key, previous[key] && previous[key].value, next[key] && next[key].value, remote);
-                }
-            });
+            __souloNotifyValueListeners(previous, next, remote);
         }
         function __souloReceiveStorage(snapshot) {
             if (!snapshot || typeof snapshot.revision !== 'number' || !snapshot.values) return false;
@@ -2171,12 +2175,8 @@ enum UserScriptRuntime {
                     if (entry.id === snapshot.mutationID) { entry.state = 'committed'; entry.nativeRevision = snapshot.revision; }
                 });
             }
-            if (snapshot.revision >= __souloStorageRevision) {
-                var next = Object.create(null);
-                Object.keys(snapshot.values).forEach(function(key) {
-                    try { next[key] = JSON.parse(snapshot.values[key]); } catch (_) {}
-                });
-                __souloCommittedStorage = next;
+            if (snapshot.revision > __souloStorageRevision) {
+                __souloCommittedStorage = Object.assign(Object.create(null), snapshot.values);
                 __souloStorageRevision = snapshot.revision;
             }
             __souloRefreshStorage(snapshot.origin !== '\#(bridgeToken.escapedForJS)');
@@ -2221,7 +2221,7 @@ enum UserScriptRuntime {
             key = String(key);
             var encoded = __souloEncodeValue(value);
             var changes = Object.create(null);
-            changes[key] = JSON.parse(encoded);
+            changes[key] = encoded;
             return __souloMutateStorage('setValue', { key: key, value: encoded }, changes);
         }
         function __souloDeleteValue(key) {
@@ -2236,7 +2236,7 @@ enum UserScriptRuntime {
                 keysOrDefaults.forEach(function(key) {
                     key = String(key);
                     if (Object.prototype.hasOwnProperty.call(__souloStorage, key)) {
-                        result[key] = __souloStorage[key].value;
+                        result[key] = __souloStoredValue(key);
                     }
                 });
                 return result;
@@ -2248,7 +2248,7 @@ enum UserScriptRuntime {
             });
             if (!keysOrDefaults) {
                 Object.keys(__souloStorage).forEach(function(key) {
-                    result[key] = __souloStorage[key].value;
+                    result[key] = __souloStoredValue(key);
                 });
             }
             return result;
@@ -2259,7 +2259,7 @@ enum UserScriptRuntime {
             var changes = Object.create(null);
             Object.keys(values).forEach(function(key) {
                 encodedValues[key] = __souloEncodeValue(values[key]);
-                changes[key] = JSON.parse(encodedValues[key]);
+                changes[key] = encodedValues[key];
             });
             return __souloMutateStorage('setValues', { values: encodedValues }, changes);
         }
@@ -2840,17 +2840,12 @@ enum UserScriptRuntime {
     }
 
     private static func storedValuesLiteral(_ values: [String: String]) -> String {
-        let object = values.reduce(into: [String: Any]()) { result, item in
-            guard let data = item.value.data(using: .utf8),
-                  let wrapper = try? JSONSerialization.jsonObject(with: data),
-                  JSONSerialization.isValidJSONObject(wrapper) else { return }
-            result[item.key] = wrapper
-        }
-        guard let data = try? JSONSerialization.data(withJSONObject: object),
-              let value = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return value
+        // Keep the bridge's encoded values intact. Rebuilding the injection on
+        // navigation must not materialize entire libraries of unread cache entries.
+        // Pairs also preserve keys like "__proto__" in a JavaScript literal.
+        let pairs = values.map { [$0.key, $0.value] }
+        guard let data = try? JSONSerialization.data(withJSONObject: pairs, options: .withoutEscapingSlashes) else { return "[]" }
+        return String(decoding: data, as: UTF8.self)
     }
 
     private static func userScriptInfoLiteral(_ script: UserScriptRecord) -> String {
@@ -3435,6 +3430,7 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     private var contextResourceURLs: [ObjectIdentifier: URL] = [:]
     private weak var tabManager: TabManager?
     private var tabObservers: Set<AnyCancellable> = []
+    private var tabSyncScheduled = false
     private var retainedMessagePorts: [ObjectIdentifier: WKWebExtension.MessagePort] = [:]
     private let compatibilityHost = WebExtensionCompatibilityHost()
     private var accessSettings: [UUID: WebExtensionAccess] = [:]
@@ -3651,24 +3647,29 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         self.tabManager = tabManager
         tabObservers.removeAll()
         tabManager.$tabs
+            .dropFirst()
             .sink { [weak self] _ in
                 // @Published sends in willSet. Synchronizing immediately would
                 // still observe the old tab array and can leave an extension
-                // page detached (or make a subsequent close re-enter WebKit).
+                // page detached. Coalesce changes in the same main-loop turn.
+                guard let self, !self.tabSyncScheduled else { return }
+                self.tabSyncScheduled = true
                 DispatchQueue.main.async { [weak self] in
-                    self?.synchronizeBrowserTabs()
+                    guard let self, self.tabSyncScheduled else { return }
+                    self.synchronizeBrowserTabs()
                 }
             }
             .store(in: &tabObservers)
         tabManager.$activeTabIndex
+            .dropFirst()
             .sink { [weak self] _ in
+                if self?.tabSyncScheduled == true { return }
                 DispatchQueue.main.async { [weak self] in
                     self?.synchronizeActiveBrowserTab()
                 }
             }
             .store(in: &tabObservers)
         synchronizeBrowserTabs()
-        synchronizeActiveBrowserTab()
     }
 
     func register(_ webView: WKWebView) {
@@ -3681,11 +3682,17 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
         let browserTabID = browserTab?.id
         if let browserTabID,
            let existingTab = browserWindow.tab(id: browserTabID) {
+            if let temporary = window.tab(for: webView), temporary.browserTabID == nil {
+                temporary.detachWebView()
+                closeNativeTab(temporary)
+            }
             existingTab.attach(webView)
             activate(webView)
             return
         }
-        if !browserWindow.contains(webView) {
+        if let tab = window.tab(for: webView) {
+            if tab.browserTabID == nil { tab.browserTabID = browserTabID }
+        } else {
             let tab = NativeExtensionTab(
                 browserTabID: browserTabID,
                 webView: webView,
@@ -3710,6 +3717,9 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
 
     func activate(_ webView: WKWebView) {
         guard let tab = browserWindow.tab(for: webView) else { return }
+        // SwiftUI can update a retained view after a switch. Keep it registered
+        // as a message sender without stealing the toolbar from the active tab.
+        if let id = tab.browserTabID, tabManager?.activeTab?.id != id { return }
         activate(tab)
     }
 
@@ -3742,10 +3752,19 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
     func unregister(_ webView: WKWebView) {
         compatibilityHost.userScripts.detach(webView)
         let window = webView.configuration.websiteDataStore.isPersistent ? normalWindow : privateWindow
-        window.tab(for: webView)?.detachWebView()
+        guard let tab = window.tab(for: webView) else { return }
+        tab.detachWebView()
+        // A suspended browser tab keeps its identity. Standalone views have
+        // no TabManager entry to deliver a subsequent close notification.
+        if tab.browserTabID == nil {
+            let wasActive = window.activeNativeTab === tab
+            closeNativeTab(tab)
+            if wasActive && window === browserWindow { synchronizeActiveBrowserTab() }
+        }
     }
 
     private func synchronizeBrowserTabs() {
+        tabSyncScheduled = false
         let browserWindow = self.browserWindow
         guard let tabManager, tabManager.isPrivateBrowsingSession == browserWindow.privateBrowsing else { return }
         if lastBrowserWindow !== browserWindow {
@@ -3757,27 +3776,37 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
             controller.didOpenWindow(browserWindow)
             controller.didFocusWindow(browserWindow)
         }
-        let previousOrder = browserWindow.tabs
+        var previousIndices: [ObjectIdentifier: Int] = [:]
+        for (index, tab) in browserWindow.tabs.enumerated() {
+            previousIndices[ObjectIdentifier(tab)] = index
+        }
         let currentTabs = tabManager.tabs.filter { tab in
             guard let webView = tab.webViewModel.webView else { return true }
             return browserWindow.privateBrowsing == !webView.configuration.websiteDataStore.isPersistent
         }
         let browserIDs = Set(currentTabs.map(\.id))
         for nativeTab in browserWindow.tabs.reversed()
-            where nativeTab.browserTabID.map({ !browserIDs.contains($0) }) == true {
+            where nativeTab.browserTabID.map({ !browserIDs.contains($0) }) ?? (nativeTab.webView == nil) {
             closeNativeTab(nativeTab)
         }
 
+        var byID: [UUID: NativeExtensionTab] = [:]
+        var temporaryViews: [ObjectIdentifier: NativeExtensionTab] = [:]
+        for tab in browserWindow.tabs {
+            if let id = tab.browserTabID { byID[id] = tab }
+            else if let view = tab.webView { temporaryViews[ObjectIdentifier(view)] = tab }
+        }
         var orderedTabs: [NativeExtensionTab] = []
+        var openedTabs: [NativeExtensionTab] = []
         for browserTab in currentTabs {
             let nativeTab: NativeExtensionTab
-            if let existing = browserWindow.tab(id: browserTab.id) {
+            if let existing = byID[browserTab.id] {
                 nativeTab = existing
                 if let webView = browserTab.webViewModel.webView {
                     nativeTab.attach(webView)
                 }
             } else if let webView = browserTab.webViewModel.webView,
-                      let existingForWebView = browserWindow.tab(for: webView) {
+                      let existingForWebView = temporaryViews.removeValue(forKey: ObjectIdentifier(webView)) {
                 existingForWebView.browserTabID = browserTab.id
                 nativeTab = existingForWebView
             } else {
@@ -3787,17 +3816,19 @@ final class NativeWebExtensionRuntime: NSObject, WKWebExtensionControllerDelegat
                     window: browserWindow,
                     runtime: self
                 )
-                nativeTab.parentNativeTab = browserTab.navigationOpenerID.flatMap { openerID in
-                    browserWindow.tab(id: openerID) ?? orderedTabs.first(where: { $0.browserTabID == openerID })
-                }
-                controller.didOpenTab(nativeTab)
+                nativeTab.parentNativeTab = browserTab.navigationOpenerID.flatMap { byID[$0] }
+                openedTabs.append(nativeTab)
             }
+            byID[browserTab.id] = nativeTab
             orderedTabs.append(nativeTab)
         }
+        // WebKit can synchronously ask for the index and sender during
+        // didOpenTab. Publish the final order before sending any open events.
         let unmanagedTabs = browserWindow.tabs.filter { $0.browserTabID == nil }
         browserWindow.tabs = orderedTabs + unmanagedTabs
+        for tab in openedTabs { controller.didOpenTab(tab) }
         for (newIndex, nativeTab) in orderedTabs.enumerated() {
-            guard let oldIndex = previousOrder.firstIndex(where: { $0 === nativeTab }),
+            guard let oldIndex = previousIndices[ObjectIdentifier(nativeTab)],
                   oldIndex != newIndex else { continue }
             controller.didMoveTab(nativeTab, from: oldIndex, in: browserWindow)
         }
@@ -5790,9 +5821,10 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
             webView.observe(\.isLoading, options: [.new]) { [weak self] webView, _ in
                 notify(.loading)
                 if !webView.isLoading {
-                    Task { @MainActor [weak self] in
-                        if self?.isMutedByExtension == true { self?.applyMutedState() }
-                        self?.refreshMediaState()
+                    Task { @MainActor [weak self, weak webView] in
+                        guard let self, let webView, self.webView === webView else { return }
+                        if self.isMutedByExtension { self.applyMutedState() }
+                        self.refreshMediaState()
                     }
                 }
             },
@@ -5813,8 +5845,8 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
     func refreshMediaState() {
         guard let webView else { return }
         let source = "Array.from(document.querySelectorAll('audio,video')).some(function(m){return !m.paused && !m.ended;})"
-        webView.evaluateJavaScript(source) { [weak self] value, _ in
-            guard let self, let playing = value as? Bool,
+        webView.evaluateJavaScript(source) { [weak self, weak webView] value, _ in
+            guard let self, let webView, self.webView === webView, let playing = value as? Bool,
                   playing != self.isPlayingAudioOnPage else { return }
             self.isPlayingAudioOnPage = playing
             self.runtime?.controller.didChangeTabProperties(.playingAudio, for: self)

@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Masukkan nama dan URL HTTP atau HTTPS yang sah; templat carian boleh menggunakan %@.";
 "batch_import_new_group" = "Kumpulan yang diimport";
 "image_resources" = "Sumber";
+"toolbar_keep_awake" = "Skrin aktif";
 "screen_keep_awake" = "Pastikan Skrin Hidupkan";
 "screen_keep_awake_desc" = "Cegah penguncian automatik semasa apl berada di latar depan.";
 "delete_items_confirm" = "Padamkan item yang dipilih?";
@@ -461,6 +462,15 @@
 "video_settings" = "Tetapan video";
 "video_show_tools" = "Tunjukkan alatan video";
 "video_show_tools_desc" = "Tunjukkan alatan pada video web untuk kelajuan main balik, muat turun dan skrin penuh.";
+"browser_pull_down" = "Tarik halaman ke bawah";
+"browser_pull_refresh" = "Muat semula";
+"browser_pull_force_refresh" = "Paksa Muat Semula";
+"browser_pull_force_hint" = "Menyemak semula sumber halaman. Ini mungkin mengambil masa lebih lama.";
+"browser_pull_hint" = "Tarik ke bawah di bahagian atas halaman dan lepaskan apabila bulatan penuh.";
+"browser_image_free" = "Sekat Imej";
+"browser_image_free_desc" = "Jimat data dengan menghalang halaman web daripada meminta imej secara automatik. Muat semula halaman yang dibuka.";
+"video_preload" = "Pramuat video";
+"video_preload_desc" = "Hanya melalui Wi-Fi atau Ethernet, di luar pelayaran peribadi. Seluruh video boleh dicache. Dalam skrin penuh, episod seterusnya boleh dimuatkan selepas 30 saat atau baki video ditimbal. Tiada had jumlah saiz. Mungkin menggunakan banyak data dan ruang sementara. Berhenti apabila meninggalkan halaman dan dijeda apabila bertukar app.";
 "video_default_player" = "Pemain lalai";
 "video_default_player_desc" = "Digunakan untuk video dalam muat turun, fail dan sumber web. Anda boleh menukar pemain semasa main semula.";
 "video_hold_speed" = "Tahan laju";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Kaca Kabur";
 "wallpaper_blur_amount" = "Kekuatan Kabur";
+"wallpaper_grain" = "Butiran filem";
 "wallpaper_grain_amount" = "Keamatan butiran";
 
-"home_quick_search_guide" = "Masukkan kata kunci pada skrin utama, pilih platform, kemudian ketik Cari pada papan kekunci.";
+"home_quick_search_guide" = "Taip pada halaman utama dan ketik platform untuk mencari. Leret senarai ke atas untuk menyembunyikan cadangan atau ke bawah untuk memaparkannya semula.";
 "auto_hide_platform_bar_hint" = "Bar disembunyikan pada laman yang tiada dalam “Jangan Sembunyi di” dan dipaparkan semula pada laman dalam senarai.";
 "platform_bar_never_hide_on" = "Jangan Sembunyi di";
 "platform_bar_search_engines" = "Enjin Carian";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Pautan mungkin tamat tempoh, dihadkan atau mengandungi token akses. Jangan kongsikan secara umum.";
 "playlist_resolve" = "Halaman episod akan dimuatkan satu demi satu untuk mencari pautan video.";
 "playlist_skipped" = "%d item tanpa pautan main balik tersendiri dilangkau.";
+"tab_page_cache" = "Cache tab luar talian";
+"tab_page_cache_desc" = "Simpan tab biasa pada peranti ketika melahu untuk bacaan luar talian. Menutup tab atau mematikan pilihan ini memadamkan salinannya. Halaman yang disimpan secara manual kekal.";
+"tab_page_offline" = "Salinan luar talian";
+"tab_page_recent" = "Lawatan terakhir";

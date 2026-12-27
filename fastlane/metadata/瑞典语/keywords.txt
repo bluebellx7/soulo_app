@@ -1,1 +1,1 @@
-integritet,flikar,videonedladdning,annonsblockering,användarskript,tillägg,iCloud,torrent,magnet,MKV
+spara data,integritet,flikar,videonedladdning,annonsblockering,användarskript,tillägg,iCloud,torrent

@@ -4,6 +4,25 @@ import SwiftUI
 @testable import Soulo
 
 final class CustomizationTests: XCTestCase {
+    @MainActor func testQuickLinkContextExcludesOrdinaryBookmarksAndUsesManagedOrder() throws {
+        let store = try LibraryStore(inMemory: true)
+        let context = store.mainContext
+        _ = try BookmarkService.create(title: "Keep", address: "ordinary.example", folderID: nil, favorite: false, context: context)
+        let request = BookmarkService.quickLinkRequest()
+        XCTAssertTrue(CustomizationHTMLData.links(from: try context.fetch(request)).isEmpty)
+        let a = try BookmarkService.create(title: "A", address: "a.example", folderID: nil, favorite: true, context: context)
+        let b = try BookmarkService.create(title: "B", address: "b.example", folderID: nil, favorite: true, context: context)
+        try BookmarkService.reorderQuickLinks([b.id, a.id], context: context)
+        XCTAssertEqual(CustomizationHTMLData.links(from: try context.fetch(request)).map(\.title), ["B", "A"])
+        for module in [CustomizationModule.home, .newTab] {
+            for action in [HomeToolbarAction.quickLinks, .translationPreferences, .backupList, .backups] {
+                XCTAssertTrue(CustomizationLanding.allowedActions.contains(action))
+                XCTAssertTrue(CustomizationHTML.actions(for: module).contains(action))
+                XCTAssertTrue(CustomizationExamples.prompt(for: module).contains(action.rawValue))
+            }
+        }
+    }
+
     func testPromptUsesPreviewHTMLAndKeepsEmptyEditorExample() {
         let html = "<main><h1>Current preview only</h1></main>"
         for module in [CustomizationModule.home, .newTab] {
@@ -14,6 +33,136 @@ final class CustomizationTests: XCTestCase {
             XCTAssertFalse(prompt.contains(CustomizationExamples.source(for: module)))
             XCTAssertTrue(CustomizationExamples.prompt(for: module).hasSuffix(CustomizationExamples.source(for: module)))
         }
+    }
+
+    @MainActor func testTemplateStateIsScopedBySourceAndModule() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = CustomizationExamples.source(for: .home)
+        XCTAssertTrue(source.contains("function createShortcutGrid("))
+        XCTAssertTrue(source.contains("setTemplateState"))
+        XCTAssertFalse(source.contains("soulo-custom://action/quickLinks"))
+        let html = try CustomizationHTML.parse(source)
+        let other = try CustomizationHTML.parse(source + "<!-- other -->")
+        let json = #"{"custom":[{"title":"Local","url":"https://example.org"}],"order":[]}"#
+        let library = CustomizationLibrary(root: root)
+        try library.saveTemplateState(json, for: html, module: .home)
+        XCTAssertTrue(library.htmlStorage(for: .home).isEmpty)
+        let reopened = CustomizationLibrary(root: root)
+        XCTAssertNil(reopened.templateState(for: other, module: .home))
+        XCTAssertNil(reopened.templateState(for: html, module: .newTab))
+        XCTAssertThrowsError(try reopened.saveTemplateState("{", for: html, module: .home))
+        XCTAssertThrowsError(try reopened.saveTemplateState(String(repeating: " ", count: 131073), for: html, module: .home))
+        XCTAssertEqual(reopened.templateState(for: html, module: .home), json)
+        XCTAssertEqual(CustomizationExamples.upgradingLegacyHome(source), source)
+    }
+
+    @MainActor
+    private func checkQuickLinkPicker(_ web: WKWebView) async throws {
+        let result = try await web.evaluateJavaScript("""
+        (() => {
+          const requests = [];
+          const record = e => requests.push(JSON.parse(e.detail));
+          document.addEventListener('soulo:request', record);
+          const add = () => document.querySelector('.link-add').click();
+          const picker = () => document.querySelector('.link-picker[open]');
+          const before = JSON.stringify(Soulo.getTemplateState?.() || Soulo.getState());
+          try {
+            add();
+            const box = picker().getBoundingClientRect();
+            if (box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight) return 'layout';
+            if (document.querySelector('.link-editor') || !picker().querySelector('.link-local')) return 'editor';
+            picker().dispatchEvent(new Event('cancel', {cancelable:true}));
+            if (picker() || requests.length) return 'cancel';
+            add();
+            const native = picker().querySelector('.link-native');
+            native.click();
+            native.click();
+            if (picker() || document.querySelector('.link-editor')) return 'not closed';
+            if (before !== JSON.stringify(Soulo.getTemplateState?.() || Soulo.getState())) return 'state changed';
+            return JSON.stringify(requests);
+          } finally { document.removeEventListener('soulo:request', record); }
+        })()
+        """) as? String
+        XCTAssertEqual(result, #"[["perform","quickLinks"]]"#)
+    }
+
+    @MainActor func testTemplateGridRestoresPreviousHomeEditorDataAndKeepsBookmarksReadOnly() async throws {
+        let html = try CustomizationHTML.parse(CustomizationExamples.source(for: .home))
+        let id = UUID()
+        let data = CustomizationHTMLData(bookmarks: [
+            .init(title: "Pinned", url: "https://example.com", id: id, isFavorite: true)
+        ])
+        let old = """
+        {"custom":[{"id":"local","title":"Local","url":"https://example.org","local":true}],
+         "order":["local","\(id.uuidString)"]}
+        """
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.setURLSchemeHandler(CustomizationHTMLAssets(), forURLScheme: CustomizationHTMLAssets.scheme)
+        for script in CustomizationHTMLBridge.scripts(for: .home, observeSurfaces: false, data: data,
+                                                       initialStorage: [:], templateState: old) {
+            config.userContentController.addUserScript(script)
+        }
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 780), configuration: config)
+        view.loadHTMLString(html.document, baseURL: nil)
+        let labels = "Array.from(document.querySelectorAll('#bookmarks-list a'), el => el.getAttribute('aria-label'))"
+        var names = [String]()
+        for _ in 0..<80 {
+            names = (try? await view.evaluateJavaScript(labels) as? [String]) ?? []
+            if names.count == 2 { break }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        XCTAssertEqual(names, ["Local", "Pinned"])
+        try await checkQuickLinkPicker(view)
+        let result = try await view.evaluateJavaScript("""
+        (() => {
+          const grid = document.getElementById('bookmarks-list');
+          const inline = () => grid === document.getElementById('bookmarks-list') &&
+            grid.parentElement.querySelector('.link-tools') && grid.getClientRects().length &&
+            !document.querySelector('.cfg-backdrop:not(.hidden), [role="dialog"]:not(.hidden)');
+          cfg.showFavorites = false;
+          renderLists();
+          if (grid.getClientRects().length) return false;
+          document.dispatchEvent(new Event('soulo:home-layout'));
+          document.querySelector('[data-soulo-link-manager]').click();
+          document.dispatchEvent(new Event('soulo:contextchange'));
+          if (!inline() || grid.querySelector('a')) return false;
+          document.querySelectorAll('#bookmarks-list button')[1].click();
+          if (!inline() || document.querySelector('.link-remove') || !document.querySelector('#favorites-panel .link-editor input').readOnly) return false;
+          document.querySelector('.link-actions button').click();
+          if (Soulo.getTemplateState().order[0] !== '\(id.uuidString)' ||
+              JSON.stringify(Soulo.getTemplateState()).includes('example.com')) return false;
+          document.querySelector('#bookmarks-list .link-add').click();
+          document.querySelector('.link-picker[open] .link-local').click();
+          const fields = document.querySelectorAll('body > dialog.link-editor[open] input');
+          document.documentElement.classList.add('soulo-hide-toolbar');
+          if (getComputedStyle(fields[0]).visibility !== 'visible' || document.activeElement !== fields[0]) return false;
+          document.documentElement.classList.remove('soulo-hide-toolbar');
+          for (const url of ['javascript:alert(1)', 'https://user:password@example.org', 'example.org/']) {
+            fields[1].value = url;
+            document.querySelector('dialog.link-editor[open] .cfg-done').click();
+            if (!document.querySelector('.link-alert')?.textContent) return false;
+          }
+          document.querySelector('.link-cancel').click();
+          document.querySelector('#bookmarks-list [data-local]').click();
+          document.querySelector('#favorites-panel .link-editor input').value = 'Edited';
+          document.querySelector('#favorites-panel .link-editor .cfg-done').click();
+          if (!inline() || grid.inert) return false;
+          document.querySelector('.link-tools .cfg-done').click();
+          if (cfg.showFavorites || grid.getClientRects().length) return false;
+          cfg.showFavorites = true;
+          renderLists();
+          document.dispatchEvent(new Event('soulo:manage-links'));
+          if (!inline()) return false;
+          document.querySelector('.link-tools .cfg-done').click();
+          document.dispatchEvent(new CustomEvent('soulo:internal-data',{detail:'{"bookmarks":[]}'}));
+          return Soulo.getTemplateState().custom.length === 1 && !Soulo.getState();
+        })()
+        """) as? Bool
+        XCTAssertEqual(result, true)
+        let remaining = try await view.evaluateJavaScript(labels) as? [String]
+        XCTAssertEqual(remaining, ["Edited"])
     }
 
     func testHomeCornerControlsFollowTemplateAndSupportOlderLayouts() throws {
@@ -52,6 +201,189 @@ final class CustomizationTests: XCTestCase {
         }
     }
 
+    /// Wallpapers belong to the test host. No photo or preview state is installed with the template.
+    @MainActor
+    private func setCoverWallpaper(_ key: String, on view: WKWebView) async throws {
+        guard let path = ProcessInfo.processInfo.environment[key] else { return }
+        let file = URL(fileURLWithPath: path)
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        let mime = file.pathExtension == "svg" ? "image/svg+xml" : "image/jpeg"
+        _ = try await view.callAsyncJavaScript("""
+            const image = new Image();
+            image.src = 'data:' + mime + ';base64,' + data;
+            await image.decode();
+            document.documentElement.style.setProperty('background', 'url(' + image.src + ') center/cover fixed', 'important');
+            """, arguments: ["mime": mime, "data": data.base64EncodedString()], in: nil, contentWorld: .page)
+    }
+
+    @MainActor
+    func testSouloHomeWorksWithLegacyStorageAndAfterUpgrade() async throws {
+        guard let root = ProcessInfo.processInfo.environment["SOULO_CATALOG_FIXTURES"] else {
+            throw XCTSkip("Requires the local catalog fixtures")
+        }
+        let path = URL(fileURLWithPath: root).appendingPathComponent("home/soulo.html")
+        let html = try CustomizationHTML.parse(String(contentsOf: path, encoding: .utf8))
+        XCTAssertTrue(html.isBuiltInHomeTemplate)
+        XCTAssertTrue(html.usesInlineSearchControls)
+        // Simulate 1.2.37 ignoring the newer native chrome marker.
+        let legacy = try CustomizationHTML.parse(html.source.replacingOccurrences(
+            of: "wallpaper-and-search-v2", with: "template-search"))
+        XCTAssertTrue(legacy.usesInlineSearchControls)
+        XCTAssertTrue(legacy.usesWallpaper)
+        XCTAssertEqual(CustomizationExamples.upgradingLegacyHome(html.source), html.source)
+        var data = CustomizationHTMLData(bookmarks: [.init(title: "Other", url: "https://other.example/")],
+            quickLinks: [.init(title: "设计", url: "https://design.example/", favicon: "soulo-asset://symbol/paintbrush.fill"),
+                         .init(title: "阅读", url: "https://read.example/", favicon: "soulo-asset://symbol/book.fill"),
+                         .init(title: "地图", url: "https://maps.example/", favicon: "soulo-asset://symbol/map.fill"),
+                         .init(title: "照片", url: "https://photo.example/", favicon: "soulo-asset://symbol/photo"),
+                         .init(title: "旅行", url: "https://trip.example/", favicon: "soulo-asset://symbol/airplane")],
+            recentSearches: ["History"])
+        data.searchControls = CustomizationHTMLSearch.controls(for: .region(.international), isPrivate: false)
+        let key = "com.dkluge.soulo.classic.links.v1"
+        let previous = #"{"showRecent":true,"another":"untouched"}"#
+        func open(_ storage: [String:String], _ state: String? = nil) async throws -> WKWebView {
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = .nonPersistent()
+            config.setURLSchemeHandler(CustomizationHTMLAssets(), forURLScheme: CustomizationHTMLAssets.scheme)
+            // Omitting templateState exposes only the older per-module storage API.
+            let scripts = CustomizationHTMLBridge.scripts(for: .home, observeSurfaces: state != nil, data: data,
+                                                         initialStorage: storage, templateState: state)
+            for script in scripts { config.userContentController.addUserScript(script) }
+            let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 540), configuration: config)
+            let backdrop = """
+            <style>html.soulo-wallpaper {
+              background: radial-gradient(ellipse at 8% 46%, #789aa5, transparent 66%),
+                          radial-gradient(ellipse at 95% 85%, #b18158, transparent 54%),
+                          linear-gradient(155deg,#182537,#203744 60%,#20212b) !important;
+            }
+            @media(prefers-color-scheme:light) {
+              html.soulo-wallpaper {
+                background:radial-gradient(ellipse at 88% 24%, #faf4d8, transparent 55%),
+                           radial-gradient(ellipse at 12% 83%, #f3c9b2, transparent 62%),
+                           linear-gradient(150deg,#9fcbd5,#e2e7e6 60%,#b3cad8) !important;
+              }
+            }</style>
+            """
+            let page = state == nil ? legacy : html
+            view.loadHTMLString(page.document.replacingOccurrences(of: "</head>", with: backdrop + "</head>"), baseURL: nil)
+            for _ in 0..<80 {
+                if (try? await view.evaluateJavaScript("!!document.querySelector('[data-soulo-link-manager]')") as? Bool) == true { return view }
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            XCTFail("Missing Soulo grid")
+            return view
+        }
+        // An update to the original listing must preserve v1 layout choices.
+        let v1 = #"{"showTopTabs":false,"showTopMenu":true,"showFavorites":false,"showRecent":true,"bottomMenu":["files","settings"]}"#
+        let existing = try await open(["__soulo_state__":v1])
+        let inherited = try await existing.evaluateJavaScript("""
+        !document.getElementById('favorites-panel').getClientRects().length &&
+        document.querySelector('.recent-chip').textContent.includes('History') &&
+        [...document.querySelectorAll('#bottom-menu button')].map(b=>b.dataset.souloAction).join() === 'files,settings'
+        """) as? Bool
+        XCTAssertEqual(inherited, true)
+        let initial = ["__soulo_state__":previous]
+        let web = try await open(initial)
+        try await checkQuickLinkPicker(web)
+        let correct = try await web.evaluateJavaScript("""
+            !Soulo.getTemplateState && !!document.querySelector('#legacy-links') &&
+            !!document.querySelector('form[data-soulo-search-controls] input[type=search]:not([readonly])') &&
+            !!document.querySelector('#soulo-inline-search') &&
+            document.querySelectorAll('a.fav-tile').length === 5 &&
+            !document.getElementById('recent-panel').getClientRects().length &&
+            document.documentElement.scrollWidth <= 320
+            """) as? Bool
+        XCTAssertEqual(correct, true)
+        web.frame.size = CGSize(width: 402, height: 760)
+        try await setCoverWallpaper("SOULO_CATALOG_SOULO_WALLPAPER", on: web)
+        try await Task.sleep(for: .milliseconds(300))
+        let shot = XCTAttachment(image: try await web.takeSnapshot(configuration: nil))
+        shot.name = "home/soulo.html"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let added = try await web.evaluateJavaScript("""
+        (() => {
+          document.querySelector('.link-add').click();
+          document.querySelector('.link-picker[open] .link-local').click();
+          const [title, url] = document.querySelectorAll('body > dialog.link-editor[open] input');
+          document.documentElement.classList.add('soulo-hide-toolbar');
+          if (getComputedStyle(title).visibility !== 'visible' || document.activeElement !== title) return false;
+          document.documentElement.classList.remove('soulo-hide-toolbar');
+          title.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', isComposing:true}));
+          if (document.activeElement !== title) return false;
+          title.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter'}));
+          if (document.activeElement !== url) return false;
+          title.value = '我的网站';
+          const save = document.querySelector('.link-editor .cfg-done');
+          for (const address of ['javascript:alert(1)', 'https://name:password@example.org', 'design.example']) {
+            url.value = address;
+            save.click();
+            if (!save.isConnected) return false;
+          }
+          url.value = 'example.org';
+          save.click();
+          document.dispatchEvent(new Event('soulo:home-layout'));
+          document.querySelector('#opt-recent').click();
+          document.querySelector('#close-cfg').click();
+          return document.querySelector('[data-local]').href === 'https://example.org/' &&
+            document.querySelector('.recent-chip').textContent.includes('History');
+        })()
+        """) as? Bool
+        XCTAssertEqual(added, true)
+        let stored = try await web.evaluateJavaScript("""
+        Object.fromEntries(Array.from({length:localStorage.length}, (_,i) => {
+          const k = localStorage.key(i); return [k,localStorage.getItem(k)];
+        }))
+        """) as? [String:String]
+        let snapshot = try XCTUnwrap(stored)
+        XCTAssertEqual(snapshot["__soulo_state__"], previous)
+        XCTAssertFalse(try XCTUnwrap(snapshot[key]).contains("design.example"))
+        let reopened = try await open(snapshot)
+        let restored = try await reopened.evaluateJavaScript("""
+        document.querySelector('[data-local]').href === 'https://example.org/' &&
+        document.querySelector('.recent-chip').textContent.includes('History')
+        """) as? Bool
+        XCTAssertEqual(restored, true)
+        let refreshed = try await reopened.evaluateJavaScript("""
+        (() => {
+          const update = quickLinks => {
+            const bookmarks = [{title:'Other', url:'https://other.example/'}];
+            document.dispatchEvent(new CustomEvent('soulo:internal-data', {detail:JSON.stringify({bookmarks, quickLinks})}));
+            return [...document.querySelectorAll('#legacy-links a.fav-tile')].map(a => a.getAttribute('aria-label'));
+          };
+          const before = localStorage.getItem('\(key)');
+          const added = update([{title:'Native', url:'https://native.example/'}]);
+          const cleared = update([]);
+          return added.includes('Native') && added.includes('我的网站') &&
+            cleared.length === 1 && cleared[0] === '我的网站' && localStorage.getItem('\(key)') === before;
+        })()
+        """) as? Bool
+        XCTAssertEqual(refreshed, true)
+        let modern = try await open(snapshot, "null")
+        let nativeSearch = try await modern.evaluateJavaScript("""
+        document.querySelector('#query').readOnly && document.querySelector('#query').inputMode === 'none' &&
+        getComputedStyle(document.querySelector('#search')).visibility === 'visible' &&
+        document.querySelector('#search').dataset.souloSurface === 'inline'
+        """) as? Bool
+        XCTAssertEqual(nativeSearch, true)
+        try await checkQuickLinkPicker(modern)
+        let migrated = try await modern.evaluateJavaScript("""
+        (() => {
+          document.dispatchEvent(new Event('soulo:manage-links'));
+          document.querySelector('#bookmarks-list [data-local]').click();
+          document.querySelector('.link-editor input').value = 'Edited';
+          document.querySelector('.link-editor .cfg-done').click();
+          return JSON.stringify(Soulo.getTemplateState());
+        })()
+        """) as? String
+        let upgraded = try await open(snapshot, try XCTUnwrap(migrated))
+        let retained = try await upgraded.evaluateJavaScript("""
+        document.querySelector('[data-local]').getAttribute('aria-label') === 'Edited' &&
+        localStorage.getItem('\(key)') === null && Soulo.getState().another === 'untouched'
+        """) as? Bool
+        XCTAssertEqual(retained, true)
+    }
+
     @MainActor
     func testOfficialCatalogRendersAndRunsItsControls() async throws {
         struct Entry: Decodable {
@@ -64,7 +396,7 @@ final class CustomizationTests: XCTestCase {
         }
         let folder = URL(fileURLWithPath: root, isDirectory: true)
         let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: folder.appendingPathComponent("catalog.json")))
-        XCTAssertEqual(Dictionary(grouping: entries, by: \.module).mapValues(\.count), ["home": 10, "newTab": 8, "widget": 8])
+        XCTAssertEqual(Dictionary(grouping: entries, by: \.module).mapValues(\.count), ["home": 11, "newTab": 8, "widget": 8])
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -101,7 +433,7 @@ final class CustomizationTests: XCTestCase {
                     {title:'城市骑行地图',url:'https://example.com/cycling'},
                     {title:'山野手记',url:'https://example.net/mountain'},
                     {title:'旅行计划',url:'https://example.com/travel'}
-                ],
+                ].slice(0, document.querySelector('#favorites') ? 4 : 6),
                 recentSearches:['城市漫步','纸张与字体','周末天气','附近的博物馆','山间步道','日落时间'],
                 searchControls: window.qa.hasSearchControls ? searchControls : undefined
             })
@@ -126,9 +458,9 @@ final class CustomizationTests: XCTestCase {
         let newDesks = ["home/app-desk.html", "home/quiet-grid.html"]
         let wallpaperKeys = [
             "home/app-desk.html": "SOULO_CATALOG_APP_DESK_WALLPAPER",
-            "new-tab/daylight-clock.html": "SOULO_CATALOG_APP_DESK_WALLPAPER",
+            "new-tab/daylight-clock.html": "SOULO_CATALOG_CLOCK_WALLPAPER",
             "home/quiet-grid.html": "SOULO_CATALOG_QUIET_DESK_WALLPAPER",
-            "home/panorama.html": "SOULO_CATALOG_QUIET_DESK_WALLPAPER"
+            "home/panorama.html": "SOULO_CATALOG_PANORAMA_WALLPAPER"
         ]
         let faviconSurfaces = [
             "home/tidal-desk.html": "#bookmarks",
@@ -175,6 +507,11 @@ final class CustomizationTests: XCTestCase {
 
             let html = try CustomizationHTML.parse(try XCTUnwrap(String(data: data, encoding: .utf8)))
             let module: CustomizationModule = entry.module == "home" ? .home : .newTab
+            // Soulo owns its layout controls and has a separate legacy bridge test above.
+            if entry.file == "home/soulo.html" {
+                XCTAssertTrue(html.isBuiltInHomeTemplate)
+                continue
+            }
             let layout = try XCTUnwrap(CustomizationTemplateLayout.configuration(for: html, module: module, restoresState: false))
             XCTAssertTrue(Set(["favorites", "recent"]).isSubset(of: Set(layout.sections.map(\.id))), entry.name)
             XCTAssertEqual(layout.id, URL(fileURLWithPath: entry.file).deletingPathExtension().lastPathComponent, entry.name)
@@ -208,6 +545,21 @@ final class CustomizationTests: XCTestCase {
             if entry.module == "home" {
                 XCTAssertTrue(html.usesWallpaper, entry.name)
                 XCTAssertFalse(html.usesHomeChrome, entry.name)
+                let layoutOK = try await view.evaluateJavaScript("""
+                    (() => {
+                      const find = selector => document.querySelector(selector);
+                      if (find('#rec-head')?.getClientRects().length) return false;
+                      if (find('.columns #bookmarks') && !find('.columns #recent').getClientRects().length &&
+                          find('#bookmarks').clientWidth < find('.columns').clientWidth - 4) return false;
+                      if (find('.tools .tool-badge')) {
+                        const labels = document.querySelectorAll('.tools .sl-dock-label');
+                        if ([...labels].some(label => label.scrollWidth > label.clientWidth + 1)) return false;
+                        if (!find('.clock-chip')?.textContent) return false;
+                      }
+                      return true;
+                    })()
+                    """) as? Bool
+                XCTAssertEqual(layoutOK, true, entry.name)
                 let positions = try await view.evaluateJavaScript("""
                     (() => {
                       const fields = document.querySelectorAll('#query');
@@ -253,6 +605,16 @@ final class CustomizationTests: XCTestCase {
                 """) as? Bool
                 XCTAssertEqual(fallbackVisible, true, entry.name)
             }
+            if layout.id == "quiet-grid" {
+                let oneRow = try await view.evaluateJavaScript("""
+                    (() => {
+                      const items = [...document.querySelectorAll('.dock button')];
+                      return items.length === 6 && items.every(item => item.offsetTop === items[0].offsetTop &&
+                          item.offsetWidth >= 44 && item.scrollWidth <= item.clientWidth + 1);
+                    })()
+                    """) as? Bool
+                XCTAssertEqual(oneRow, true, entry.name)
+            }
             if newDesks.contains(entry.file) {
                 view.frame.size = CGSize(width: 820, height: 640)
                 var wideLayout: Bool?
@@ -267,14 +629,16 @@ final class CustomizationTests: XCTestCase {
             }
             // Supply the wallpaper only for the cover. Keep the template and the
             // subsequent no-embedded-images assertion independent of the fixture.
-            if let key = wallpaperKeys[entry.file], let path = ProcessInfo.processInfo.environment[key] {
-                let photo = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
-                _ = try await view.callAsyncJavaScript("""
-                    const image = new Image();
-                    image.src = 'data:image/jpeg;base64,' + jpeg;
-                    await image.decode();
-                    document.documentElement.style.setProperty('background', 'url(' + image.src + ') center/cover fixed', 'important');
-                    """, arguments: ["jpeg": photo.base64EncodedString()], in: nil, contentWorld: .page)
+            if let key = wallpaperKeys[entry.file] {
+                try await setCoverWallpaper(key, on: view)
+            }
+            // Capture the opt-in recent searches layout using the six local fixture terms.
+            if layout.id == "command-line" {
+                let count = try await view.evaluateJavaScript("""
+                    document.querySelector('#commands').removeAttribute('data-soulo-layout-hidden');
+                    [...document.querySelectorAll('#command-list button')].filter(b => b.offsetHeight > 0).length
+                    """) as? Int
+                XCTAssertEqual(count, 6)
             }
             // Keep the narrow layout assertions above independent of the market's portrait cover.
             view.frame.size = CGSize(width: 402, height: 760)
@@ -289,10 +653,23 @@ final class CustomizationTests: XCTestCase {
             let coverWidth = try await view.evaluateJavaScript("document.documentElement.scrollWidth") as? Int
             XCTAssertEqual(coverWidth, 402, entry.name)
             try await Task.sleep(for: .milliseconds(120))
+            if layout.id == "today-list" {
+                let clockReady = try await view.evaluateJavaScript("""
+                    ['hours','minutes'].every(id => document.getElementById(id)?.textContent.length === 2)
+                    """) as? Bool
+                XCTAssertEqual(clockReady, true, entry.name)
+            }
             let shot = XCTAttachment(image: try await view.takeSnapshot(configuration: nil))
             shot.name = entry.file
             shot.lifetime = .keepAlways
             add(shot)
+            if layout.id == "command-line" {
+                _ = try await view.evaluateJavaScript("document.querySelector('#commands').setAttribute('data-soulo-layout-hidden','')")
+            }
+            if layout.id == "quiet-grid" {
+                let bottom = try await view.evaluateJavaScript("innerHeight - document.querySelector('.dock').getBoundingClientRect().bottom") as? Double
+                XCTAssertTrue((0...24).contains(try XCTUnwrap(bottom)))
+            }
             if let key = wallpaperKeys[entry.file], ProcessInfo.processInfo.environment[key] != nil {
                 _ = try await view.evaluateJavaScript("document.documentElement.style.removeProperty('background'); void 0")
             }
@@ -346,6 +723,11 @@ final class CustomizationTests: XCTestCase {
                   document.dispatchEvent(new Event('soulo:contextchange'));
                   const dialog = form.closest('dialog');
                   if (dialog && !dialog.open) dialog.showModal();
+                  input.value = '';
+                  if (form.offsetHeight !== 50 || leading.offsetWidth < 44 || input.clientWidth < 100 ||
+                      form.querySelector('button[type=submit]')?.offsetWidth) return false;
+                  input.value = 'Soulo';
+                  if (!(form.querySelector('button[type=submit]')?.offsetWidth >= 44)) return false;
                   input.value = '';
                   leading.click();
                   const panel = document.querySelector('#soulo-inline-search');
@@ -480,7 +862,43 @@ final class CustomizationTests: XCTestCase {
                 XCTAssertEqual(worked, true, entry.name)
             }
 
+            // 1.2.37 only sends the saved state. Its layout script has no Home defaults.
+            let oldHomeSections = ["app-desk", "command-line", "daily-index", "reading-room", "tidal-desk", "tile-desk"]
+            if module == .home && oldHomeSections.contains(layout.id) {
+                let selector = try XCTUnwrap(layout.sections.first { $0.id == "recent" }?.selector)
+                let encodedSelector = String(decoding: try JSONEncoder().encode(selector), as: UTF8.self)
+                // Read the embedded value. Re-encoding a dictionary can change the key order.
+                let prefix = try XCTUnwrap(document.range(of: #"<meta name="soulo-template-layout" content=""#))
+                let end = try XCTUnwrap(document[prefix.upperBound...].firstIndex(of: "\""))
+                let current = String(document[prefix.upperBound..<end])
+                let bytes = try XCTUnwrap(Data(base64Encoded: current))
+                var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+                legacy.removeValue(forKey: "homeDefaults")
+                legacy.removeValue(forKey: "hasSavedLayout")
+                for saved in [false, true] {
+                    if saved {
+                        legacy["state"] = ["hidden": [], "order": [], "hiddenEntries": [], "shownCollections": []] as [String: [String]]
+                    }
+                    let code = try JSONSerialization.data(withJSONObject: legacy).base64EncodedString()
+                    let marker = UUID().uuidString
+                    let page = document.replacingOccurrences(of: current, with: code)
+                        .replacingOccurrences(of: stamp, with: marker)
+                    view.loadHTMLString(page, baseURL: nil)
+                    var hidden: Bool?
+                    for _ in 0..<70 {
+                        hidden = try? await view.evaluateJavaScript("""
+                            window.qa?.stamp === '\(marker)' && document.readyState !== 'loading'
+                              ? document.querySelector(\(encodedSelector))?.hasAttribute('data-soulo-layout-hidden') : null
+                            """) as? Bool
+                        if hidden != nil { break }
+                        try await Task.sleep(for: .milliseconds(30))
+                    }
+                    XCTAssertEqual(hidden, !saved, entry.name)
+                }
+            }
+
             var personalized = layout
+            personalized.hasSavedLayout = true
             personalized.state.hidden = [firstSection.id]
             personalized.state.hiddenEntries = ["control-voice"]
             let reading = layout.id == "reading-room"
@@ -536,6 +954,50 @@ final class CustomizationTests: XCTestCase {
             if layout.id != "command-line" {
                 try await assertShortcutGlyphDraws(in: view, template: entry.file)
             }
+            try await assertCompactTemplateLayout(in: view, template: entry.file)
+        }
+    }
+
+    @MainActor
+    private func assertCompactTemplateLayout(in view: WKWebView, template: String) async throws {
+        // A docked keyboard changes only the height. A portrait phone must not
+        // switch to a narrow side column or squeeze the shortcut buttons.
+        let widths = """
+            ['main', '#task', '#query'].map(selector => document.querySelector(selector)?.offsetWidth ?? 0)
+            """
+        let original = try await view.evaluateJavaScript(widths) as? [Int]
+        for size in [CGSize(width: 402, height: 410), CGSize(width: 320, height: 340)] {
+            view.frame.size = size
+            for _ in 0..<40 {
+                let resized = try await view.evaluateJavaScript(
+                    "innerWidth === \(Int(size.width)) && innerHeight === \(Int(size.height))"
+                ) as? Bool
+                if resized == true { break }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            let compact = try await view.evaluateJavaScript(widths) as? [Int]
+            if size.width == 402 {
+                XCTAssertEqual(compact, original, template)
+            }
+            let failures = try await view.evaluateJavaScript("""
+                (() => {
+                  const buttons = [...document.querySelectorAll('[data-layout-shortcuts] > button')];
+                  const problems = [];
+                  if (innerWidth !== \(Int(size.width)) || innerHeight !== \(Int(size.height)) ||
+                      document.documentElement.scrollWidth > innerWidth) problems.push('viewport');
+                  // Probe the same three-character label regardless of the simulator locale.
+                  if (buttons.length !== 5) problems.push('missing shortcuts');
+                  for (const button of buttons) {
+                    const label = button.querySelector('.sl-dock-label');
+                    if (label) label.textContent = '标签页';
+                    if (button.offsetWidth < 44 || button.offsetHeight < 44 || !label ||
+                        label.clientWidth === 0 || label.scrollWidth > label.clientWidth + 1)
+                      problems.push(button.dataset.souloAction);
+                  }
+                  return problems;
+                })()
+                """) as? [String]
+            XCTAssertEqual(failures, [], "\(template) \(size)")
         }
     }
 
@@ -1030,6 +1492,7 @@ final class CustomizationTests: XCTestCase {
         // When page read local bookmarks/recentSearches, allow clean public HTTPS APIs while blocking private-data leaks in URL or body.
         let privateData = CustomizationHTMLData(
             bookmarks: [.init(title: "Secret Docs", url: "https://private.corp.example/secret")],
+            quickLinks: [.init(title: "Pinned", url: "https://pinned.corp.example/")],
             recentSearches: ["my secret query"]
         )
         XCTAssertNotNil(CustomizationHTMLFetchService.validateURL(weatherURL, dataAccessed: true, privateData: privateData))
@@ -1037,6 +1500,7 @@ final class CustomizationTests: XCTestCase {
         XCTAssertNotNil(CustomizationHTMLFetchService.validateURL("https://api.github.com/zen", dataAccessed: true, privateData: privateData))
         XCTAssertNil(CustomizationHTMLFetchService.validateURL(weatherURL + "&q=my%20secret%20query", dataAccessed: true, privateData: privateData))
         XCTAssertNil(CustomizationHTMLFetchService.validateURL(weatherURL + "&ref=private.corp.example", dataAccessed: true, privateData: privateData))
+        XCTAssertNil(CustomizationHTMLFetchService.validateURL(weatherURL + "&ref=pinned.corp.example", dataAccessed: true, privateData: privateData))
         XCTAssertNil(CustomizationHTMLFetchService.validateURL("https://api.example.com/post", dataAccessed: true, privateData: privateData, body: #"{"q":"my secret query"}"#))
 
         // Verify meta markers with extra attributes (e.g., Doubao exported HTML) and stylesheet links parse cleanly

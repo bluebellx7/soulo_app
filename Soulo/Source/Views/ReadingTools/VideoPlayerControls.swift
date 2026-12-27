@@ -26,24 +26,60 @@ struct VideoGestureFeedback {
     }
 }
 
+struct VideoPlaybackSpeedToast: View {
+    @Environment(\.videoFullscreenInsets) private var insets
+    @Environment(\.videoSpeedHintSpacing) private var topSpacing
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let rate: Double
+
+    var body: some View {
+        let speed = String(format: "%g×", rate)
+        HStack(spacing: 4) {
+            Image(systemName: "forward.fill").imageScale(.small)
+            Text(speed).monospacedDigit()
+        }
+        .font(.system(.footnote, design: .rounded).weight(.medium))
+        .foregroundStyle(.white.opacity(0.92))
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(.black.opacity(reduceTransparency ? 1 : 0.58), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ToolText.text("web_media_speed") + " " + speed)
+        .padding(.top, insets.top + topSpacing)
+        .allowsHitTesting(false)
+    }
+}
+
 /// Keep adjustment feedback clear of the central transport controls.
 struct VideoGestureFeedbackView: View {
+    @Environment(\.videoFullscreenInsets) private var insets
     let feedback: VideoGestureFeedback
     let identifier: String
+    var isVideo = true
+
     var body: some View {
-        GeometryReader { geometry in
-            Label(feedback.text, systemImage: feedback.symbol)
-                .font(.system(size: 16, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(.white.opacity(0.92))
-                .padding(.horizontal, 18).padding(.vertical, 12)
-                .background(.black.opacity(0.72), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(feedback.text)
+        if feedback.kind == .rate {
+            VideoPlaybackSpeedToast(rate: feedback.value)
                 .accessibilityIdentifier(identifier)
-                .position(x: geometry.size.width / 2, y: max(32, geometry.size.height * 0.25))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+        } else {
+            GeometryReader { geometry in
+                let adjustment = isVideo && feedback.kind != .seek
+                let fraction: CGFloat = adjustment ? 0.19 : 0.25
+                Label(feedback.text, systemImage: feedback.symbol)
+                    .font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.92))
+                    .frame(height: adjustment ? 20 : nil)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(.black.opacity(0.72), in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(feedback.text)
+                    .accessibilityIdentifier(identifier)
+                    .position(x: geometry.size.width / 2, y: max(insets.top + 32, geometry.size.height * fraction))
+            }
+            .allowsHitTesting(false)
         }
-        .allowsHitTesting(false)
     }
 }
 
@@ -215,6 +251,8 @@ private struct VideoOrientationLockKey: EnvironmentKey {
     static let defaultValue: VideoOrientationLockControl? = nil
 }
 private extension EnvironmentValues {
+    @Entry var videoSpeedHintSpacing: CGFloat = 6
+
     var videoFullscreenRotation: ((Bool, @escaping (Error) -> Void) -> Void)? {
         get { self[VideoFullscreenRotationKey.self] }
         set { self[VideoFullscreenRotationKey.self] = newValue }
@@ -506,6 +544,7 @@ private extension EnvironmentValues {
         screen.view.accessibilityIdentifier = identifier; screen.view.accessibilityViewIsModal = true
         screen.closed = { [weak current] in current?.finished(reason: .exitFullscreen) }
         current.screen = screen; current.onClose = onClose; sessions[current.key] = current
+        WebMediaSession.setFullscreenPlayback(true, owner: current)
         current.sceneActivation = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
             object: nil, queue: .main) { [weak current, weak scene] _ in
                 Task { @MainActor in
@@ -647,8 +686,12 @@ private extension EnvironmentValues {
         // after dismissal, including a return from landscape to portrait.
         let current = sourceWindow?.windowScene?.interfaceOrientation
         let mask = current.flatMap { $0 == .unknown ? nil : VideoOrientation.mask(for: $0) } ?? screen.allowedOrientations
-        dismissalOrientation = mask
-        screen.allowedOrientations = mask
+        // UIKit can query the window's mask for the returning page before
+        // dismiss() completes. A landscape-only mask would rotate it back.
+        let destination = reason == .audioMode && UIDevice.current.userInterfaceIdiom == .phone
+            ? UIInterfaceOrientationMask.portrait : orientation.sourceOrientationMask
+        dismissalOrientation = mask.union(destination)
+        screen.allowedOrientations = mask.union(destination)
         rotationID = UUID(); rotationTask?.cancel(); rotationTask = nil
         orientation.stopTracking()
         awaitsVideoOrientation = false
@@ -690,6 +733,7 @@ private extension EnvironmentValues {
         screen?.closed = nil; screen = nil
         handoffTask?.cancel(); handoffTask = nil
         Self.sessions.removeValue(forKey: key)
+        WebMediaSession.setFullscreenPlayback(false, owner: self)
         accessibilitySource?.accessibilityElementsHidden = sourceAccessibilityWasHidden
         accessibilitySource = nil
         let cover = exitCover
@@ -772,6 +816,7 @@ struct VideoFullscreenCanvas<Content: View>: View {
             }
             content(logicalInsets)
                 .environment(\.videoFullscreenInsets, logicalInsets)
+                .environment(\.videoSpeedHintSpacing, 14)
                 .frame(width: rotated ? geometry.size.height : geometry.size.width,
                        height: rotated ? geometry.size.width : geometry.size.height)
                 .rotationEffect(.degrees(rotated ? (counterclockwise ? -90 : 90) : reversed ? 180 : 0))
@@ -1109,7 +1154,7 @@ struct VideoFullscreenChrome<More: View>: ViewModifier {
                 VideoBufferingIndicator(identifier: recoveryLoading)
                     .allowsHitTesting(false)
             } else if let error, !awaitingEpisode, !historyVisible, !episodesVisible {
-                VideoPlaybackRecoveryNotice(message: error, identifier: identifier + ".status", retry: options?.historyRecovery?.retry ?? retry,
+                VideoPlaybackRecoveryNotice(message: error, identifier: identifier + ".status", retry: options?.historyRecovery?.retry ?? options?.retryWebPlayback ?? retry,
                     openOriginal: options?.historyRecovery.map { recovery in { playHistorySelection(.open(recovery.entry)) } })
                     .padding(.leading, max(24, windowInsets.leading))
                     .padding(.trailing, max(24, windowInsets.trailing))
@@ -1593,6 +1638,7 @@ struct VideoPlayerIconButton: UIViewRepresentable {
 
 struct VideoBufferingIndicator: View {
     let identifier: String
+    var showsPause = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rotating = false
 
@@ -1608,12 +1654,30 @@ struct VideoBufferingIndicator: View {
                 .animation(reduceMotion ? nil : .linear(duration: 1.5).repeatForever(autoreverses: false),
                            value: rotating)
                 .accessibilityHidden(true)
-            ProgressView().tint(.white).controlSize(.small)
-                .accessibilityLabel(ToolText.text("loading"))
-                .accessibilityIdentifier(identifier)
+            Group {
+                if showsPause {
+                    Image(systemName: "pause.fill").font(.system(size: 22, weight: .semibold))
+                } else {
+                    ProgressView().tint(.white).controlSize(.small)
+                }
+            }
+            .accessibilityLabel(ToolText.text("loading"))
+            .accessibilityIdentifier(identifier)
         }
         .frame(width: 54, height: 54)
         .onAppear { rotating = true }
+    }
+}
+
+private struct VideoTransportButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
+            .animation(configuration.isPressed || reduceMotion ? nil : .easeOut(duration: 0.12),
+                       value: configuration.isPressed)
     }
 }
 
@@ -1625,34 +1689,43 @@ struct VideoTransportButtons: View {
     let seek: (Double) -> Void
     var interaction: (() -> Void)?
     var compact = false
+    var minimal = false
 
     var body: some View {
         let skipSize: CGFloat = compact ? 44 : 64
-        let playSize: CGFloat = compact ? 52 : 80
+        let playSize: CGFloat = minimal ? 44 : compact ? 52 : 80
         HStack(spacing: compact ? 12 : 28) {
-            Button { seek(-10); interaction?() } label: {
-                Image(systemName: "gobackward.10").font(.system(size: compact ? 19 : 27, weight: .medium))
-                    .frame(width: skipSize, height: skipSize).background(.black.opacity(0.22), in: Circle())
+            if !minimal {
+                Button { seek(-10); interaction?() } label: {
+                    Image(systemName: "gobackward.10").font(.system(size: compact ? 19 : 27, weight: .medium))
+                        .frame(width: skipSize, height: skipSize).background(.black.opacity(0.22), in: Circle())
+                        .contentShape(Rectangle())
+                }
             }
             Button { toggle(); interaction?() } label: {
                 ZStack {
                     if buffering {
-                        VideoBufferingIndicator(identifier: identifier + ".buffering")
+                        VideoBufferingIndicator(identifier: identifier + ".buffering", showsPause: true)
+                            .allowsHitTesting(false)
                     } else {
                         Image(systemName: playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: compact ? 26 : 40, weight: .semibold))
+                            .font(.system(size: minimal ? 18 : compact ? 26 : 40, weight: .semibold))
                     }
                 }
                 .frame(width: playSize, height: playSize).background(.black.opacity(0.22), in: Circle())
+                .contentShape(Rectangle())
             }
             .accessibilityIdentifier(identifier)
             .accessibilityLabel(ToolText.text(playing || buffering ? "pause" : "play"))
-            Button { seek(10); interaction?() } label: {
-                Image(systemName: "goforward.10").font(.system(size: compact ? 19 : 27, weight: .medium))
-                    .frame(width: skipSize, height: skipSize).background(.black.opacity(0.22), in: Circle())
+            if !minimal {
+                Button { seek(10); interaction?() } label: {
+                    Image(systemName: "goforward.10").font(.system(size: compact ? 19 : 27, weight: .medium))
+                        .frame(width: skipSize, height: skipSize).background(.black.opacity(0.22), in: Circle())
+                        .contentShape(Rectangle())
+                }
             }
         }
-        .buttonStyle(.plain).foregroundStyle(.white.opacity(0.94))
+        .buttonStyle(VideoTransportButtonStyle()).foregroundStyle(.white.opacity(0.94))
         .fixedSize().shadow(color: .black.opacity(0.2), radius: 3, y: 1)
     }
 }
@@ -1847,23 +1920,26 @@ struct VideoTransportOverlay: ViewModifier {
     let playing: Bool
     var buffering = false
     var startup: VideoStartupInterval? = nil
+    var transportInset: CGFloat = 0
     let identifier: String
     let duration: Double
     var gestureTime: Double? = nil
     let toggle: () -> Void
     let seek: (Double) -> Void
     var compact = false
+    var minimal = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     func body(content: Content) -> some View {
         content.overlay {
-            if let startup {
+            if let startup, !minimal {
                 VideoStartupStatus(interval: startup)
             } else if enabled {
                 VideoScrubOverlay(scrub: visibility.scrub, gestureTime: gestureTime, duration: duration, compact: compact) {
                     if visibility.visible {
-                        VideoTransportButtons(playing: playing, buffering: buffering, identifier: identifier, toggle: toggle,
-                                              seek: seek, interaction: visibility.show, compact: compact)
+                        VideoTransportButtons(playing: playing, buffering: buffering || startup != nil, identifier: identifier, toggle: toggle,
+                                              seek: seek, interaction: visibility.show, compact: compact, minimal: minimal)
+                            .padding(.top, transportInset + (minimal ? 48 : 0))
                     }
                 }
             }
@@ -1879,6 +1955,8 @@ struct VideoTransportOverlay: ViewModifier {
 }
 
 struct EmbeddedVideoControls<WindowDrag: Gesture, PictureInPicture: View>: View {
+    @ObservedObject var visibility: VideoControlsVisibility
+    @Environment(\.layoutDirection) private var layoutDirection
     let elapsed: Double
     let duration: Double
     let playing: Bool
@@ -1891,9 +1969,9 @@ struct EmbeddedVideoControls<WindowDrag: Gesture, PictureInPicture: View>: View 
     let shrink: () -> Void
     let close: () -> Void
     let buttonInset: CGFloat
+    let minimal: Bool
     let moveWindow: WindowDrag
     @ViewBuilder var pictureInPicture: () -> PictureInPicture
-    @StateObject private var visibility = VideoControlsVisibility()
 
     private func control(_ symbol: String, _ label: String, _ id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -1916,14 +1994,19 @@ struct EmbeddedVideoControls<WindowDrag: Gesture, PictureInPicture: View>: View 
             })
             .accessibilityHidden(true)
             .modifier(VideoTransportOverlay(visibility: visibility, playing: playing, buffering: buffering, startup: startup,
-                identifier: "media.mini.play", duration: duration, toggle: toggle, seek: { seek(elapsed + $0) }, compact: true))
+                transportInset: buttonInset, identifier: "media.mini.play", duration: duration, toggle: toggle,
+                seek: { seek(elapsed + $0) }, compact: true, minimal: minimal))
             .overlay(alignment: .top) {
                 if visibility.visible {
                     HStack(spacing: 0) {
                         control("xmark", "close", "close", action: close)
-                        pictureInPicture().background(.black.opacity(0.32), in: Circle().inset(by: 5))
+                        if !minimal {
+                            pictureInPicture().background(.black.opacity(0.32), in: Circle().inset(by: 5))
+                        }
                         Spacer(minLength: 0)
-                        control("arrow.down.right.and.arrow.up.left", "media_mini_shrink", "resize", action: shrink)
+                        if !minimal {
+                            control("arrow.down.right.and.arrow.up.left", "media_mini_shrink", "resize", action: shrink)
+                        }
                         control("viewfinder", "media_fullscreen", "fullscreen", action: fullscreen)
                     }
                     .padding(.horizontal, 8).padding(.top, buttonInset + 4)
@@ -1935,11 +2018,13 @@ struct EmbeddedVideoControls<WindowDrag: Gesture, PictureInPicture: View>: View 
             // The timeline above this layer owns scrubbing exclusively.
             .highPriorityGesture(moveWindow)
             .overlay(alignment: .bottom) {
-                if visibility.visible {
+                if !minimal, visibility.visible {
                     VideoPlaybackTimeline(elapsed: elapsed, duration: duration, identifier: "media.mini.timeline",
                         cacheProgress: cacheProgress, seek: seek, interactionChanged: visibility.interaction,
                         compact: true, animatesProgress: false, scrub: visibility.scrub)
-                        .padding(.horizontal, 14)
+                        // Keep the 44 pt bottom-right resize target out of the scrubber, including in RTL.
+                        .padding(.leading, layoutDirection == .leftToRight ? 14 : 44)
+                        .padding(.trailing, layoutDirection == .leftToRight ? 44 : 14)
                         .padding(.bottom, 6)
                         .background(alignment: .bottom) {
                             LinearGradient(colors: [.clear, .black.opacity(0.82)], startPoint: .top, endPoint: .bottom)
@@ -2012,6 +2097,7 @@ struct VideoPlaybackTimeline: View {
 private final class PlaybackPositionControl: UIControl {
     let slider = UISlider()
     private let rail = CALayer()
+    private let bufferTrack = CAShapeLayer()
     private let cacheTrack = CAShapeLayer()
     private let played = CALayer()
     private static let expandedHeight: CGFloat = 9
@@ -2038,7 +2124,9 @@ private final class PlaybackPositionControl: UIControl {
         rail.name = "video.timeline.track"
         rail.masksToBounds = true
         layer.addSublayer(rail)
-        cacheTrack.name = "video.timeline.buffered"
+        bufferTrack.name = "video.timeline.buffered"
+        rail.addSublayer(bufferTrack)
+        cacheTrack.name = "video.timeline.cached"
         rail.addSublayer(cacheTrack)
         played.name = "video.timeline.played"
         rail.addSublayer(played)
@@ -2073,14 +2161,16 @@ private final class PlaybackPositionControl: UIControl {
         rail.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: trackHeight)
         rail.cornerRadius = trackHeight / 2
         played.backgroundColor = ink.cgColor
+        bufferTrack.fillColor = ink.withAlphaComponent(0.55).cgColor
         cacheTrack.fillColor = UIColor.systemGreen.resolvedColor(with: traitCollection).cgColor
         updateProgress(animated: false)
-        let fractions: [Range<Double>]
-        if !cacheProgress.timeFractions.isEmpty {
-            fractions = cacheProgress.timeFractions
-        } else if let fraction = cacheProgress.fileFraction, fraction > 0 {
-            fractions = [0..<min(fraction, 1)]
-        } else { cacheTrack.path = nil; return }
+        // A partial file may contain disjoint byte ranges with no time mapping.
+        bufferTrack.path = trackPath(cacheProgress.timeFractions)
+        cacheTrack.path = trackPath(cacheProgress.cachedTimeFractions)
+    }
+
+    private func trackPath(_ fractions: [Range<Double>]) -> CGPath? {
+        guard !fractions.isEmpty else { return nil }
         let path = CGMutablePath()
         for range in fractions {
             let start = reversed ? 1 - range.upperBound : range.lowerBound
@@ -2088,7 +2178,7 @@ private final class PlaybackPositionControl: UIControl {
                                 width: CGFloat(range.upperBound - range.lowerBound) * bounds.width,
                                 height: Self.expandedHeight))
         }
-        cacheTrack.path = path
+        return path
     }
 
     private func updateHeight() {

@@ -45,6 +45,18 @@ final class HistoryRestorationTests: XCTestCase {
         try await wait(model, "!!document.getElementById('second')")
     }
     func testBackRecoversReadingPositionAfterVideoLinkAndLateLayout() async throws {
+        try await verifyLateLayout(zoom: 1)
+    }
+
+    func testBackRecoversZoomedReadingPositionAfterVideoLinkAndLateLayout() async throws {
+        try await verifyLateLayout(zoom: 1.05)
+    }
+
+    func testClearingPreviewsKeepsHistoryReadingPosition() async throws {
+        try await verifyLateLayout(zoom: 1, clearPreviews: true)
+    }
+
+    private func verifyLateLayout(zoom: Double, clearPreviews: Bool = false) async throws {
         let page = """
         <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
         <body style="margin:0;height:4200px"><a href="/video" id="video" style="position:absolute;top:1050px">Video</a>
@@ -68,7 +80,7 @@ final class HistoryRestorationTests: XCTestCase {
         ])
         let root = try await server.start()
         defer { server.stop() }
-        let model = WebViewModel()
+        let model = try makeWebLayoutModel(for: root, zoom: zoom)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let previous = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene)
@@ -83,9 +95,11 @@ final class HistoryRestorationTests: XCTestCase {
         for _ in 0..<40 where web.scrollView.contentOffset.y < 895 {
             try await Task.sleep(for: .milliseconds(25))
         }
+        XCTAssertEqual(web.pageZoom, CGFloat(zoom), accuracy: 0.001)
         let entry = try XCTUnwrap(web.backForwardList.currentItem)
         _ = try await web.evaluateJavaScript("document.getElementById('video').click();true")
         try await wait(model, "location.pathname === '/video' && sessionStorage.visited === '1'")
+        if clearPreviews { model.clearSnapshotCache() }
         web.goBack()
         try await wait(model, "window.layoutReady && Math.abs(scrollY - 900) < 4")
         XCTAssertTrue(web.backForwardList.currentItem === entry)

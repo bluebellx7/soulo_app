@@ -18,6 +18,11 @@ enum WebDownloadFilename {
         }
         let verifiedTitle = resource.titleIsVerified ? usableTitle(resource.title) : nil
         guard let title = verifiedTitle ?? usableTitle(pageTitle) ?? usableTitle(resource.title) else {
+            // A video selected by the page can have only an image CDN path.
+            // Keep it in the video download and playback flow even without a title.
+            if resource.kind == .video, resource.delivery == .direct, DirectMP4Probe.isImagePath(resource.url) {
+                return "Video.mp4"
+            }
             return requested ?? resource.suggestedFilename
         }
         let fileExtension: String
@@ -182,6 +187,7 @@ final class WebResourceDownloadService {
     static let shared = WebResourceDownloadService()
 
     private let session: URLSession
+    private var preparingRetries = Set<UUID>()
 
     private init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -190,12 +196,84 @@ final class WebResourceDownloadService {
         session = URLSession(configuration: configuration)
     }
 
+    func retry(_ id: UUID) async throws {
+        let manager = DownloadManagerService.shared
+        guard let item = manager.downloads.first(where: { $0.id == id && $0.canRetryDownload }),
+              preparingRetries.insert(id).inserted else { return }
+        defer { preparingRetries.remove(id) }
+        if item.transport == .torrent { TorrentDownloadService.shared.start(id); return }
+        if item.transport == .ed2k { ED2KDownloadService.shared.resume(id); return }
+
+        guard let url = URL(string: item.sourceURLString) else { throw URLError(.badURL) }
+        guard manager.activeDownload(for: url) == nil else { throw StreamingMediaDownloadError.alreadyInProgress }
+        let page = item.failedSourcePageURL
+        if item.transport == .hls || item.transport == .streaming || item.transport == .separated {
+            try await retryMedia(item, url: url, page: page)
+            return
+        }
+        if let policy = item.userScriptPolicy, !policy.allows(url) { throw URLError(.unsupportedURL) }
+        var request = await resourceRequest(url, pageURL: page, webView: nil)
+        request.httpShouldHandleCookies = false
+        let persistent = item.startedInPrivateBrowsing == false && item.backgroundUsesPersistentCookies == true
+        if persistent, item.userScriptPolicy == nil {
+            await addPersistentCookies(to: &request, for: url)
+        }
+        try manager.replaceFailedRecord(id, for: url)
+        let (next, _) = manager.beginDownload(suggestedFilename: item.fileName, sourceURL: url,
+            transport: .background, userScriptPolicy: item.userScriptPolicy,
+            backgroundUsesPersistentCookies: persistent, originatingPageURL: page,
+            startedInPrivateBrowsing: item.startedInPrivateBrowsing ?? true)
+        do {
+            await registerDirectVideoPlayback(for: next, request: request, pageURL: page)
+            guard manager.downloads.contains(where: { $0.id == next.id && $0.status == .inProgress }) else { return }
+            _ = try await BackgroundDownloadService.shared.start(request: request, item: next)
+        } catch {
+            manager.markFailed(id: next.id, error: error)
+            throw error
+        }
+    }
+
+    private func retryMedia(_ item: BrowserDownloadItem, url: URL, page: URL?) async throws {
+        let configuration = WKWebViewConfiguration()
+        if item.startedInPrivateBrowsing != false || (item.transport == .hls && item.hlsUsesPersistentCookies != true) {
+            configuration.websiteDataStore = .nonPersistent()
+        }
+        let source = WKWebView(frame: .zero, configuration: configuration)
+        if item.transport == .hls {
+            let resource = WebMediaResource(kind: .video, url: url, title: item.fileName,
+                posterURL: nil, delivery: .hls, sourcePageURL: page)
+            _ = try await download(resource, preferredFilename: item.fileName, pageURL: page,
+                webView: source, originatingPageURL: page, retryingID: item.id)
+            return
+        }
+
+        guard let page else { throw StreamingMediaDownloadError.unavailable }
+        let episode = WebEpisode(title: item.fileName, url: page)
+        let resolver = WebEpisodeMediaResolver(episode: episode, sourceView: source)
+        defer { resolver.invalidate() }
+        let resource = try await resolver.resolve()
+        if item.transport == .streaming {
+            guard resource.delivery == .youtubeSABR,
+                  let resolved = resolver.webView.url.flatMap(WebResourceMediaService.youtubeCanonicalURL(for:)),
+                  resolved == url else { throw StreamingMediaDownloadError.unavailable }
+            _ = try await StreamingMediaDownloadService.shared.downloadYouTubeVideo(resource: resource,
+                preferredFilename: item.fileName, webView: resolver.webView, retryingID: item.id)
+        } else {
+            guard resource.delivery == .separateTracks, resource.url == url,
+                  let audio = resource.companionAudioURL else { throw StreamingMediaDownloadError.missingTrack }
+            _ = try await StreamingMediaDownloadService.shared.downloadSeparatedTracks(resource: resource,
+                audioURL: audio, preferredFilename: item.fileName, pageURL: resource.sourcePageURL ?? page,
+                webView: resolver.webView, originatingPageURL: page, retryingID: item.id)
+        }
+    }
+
     func download(
         _ resource: WebMediaResource,
         preferredFilename: String? = nil,
         pageURL: URL? = nil,
         webView: WKWebView?,
-        originatingPageURL: URL? = nil
+        originatingPageURL: URL? = nil,
+        retryingID: UUID? = nil
     ) async throws -> URL {
         // A media request can use an iframe as its referrer. The downloads list
         // must reopen the browser page that launched the download.
@@ -246,7 +324,8 @@ final class WebResourceDownloadService {
                 pageURL: pageURL,
                 webView: webView,
                 originatingPageURL: origin,
-                transferURL: transferURL
+                transferURL: transferURL,
+                retryingID: retryingID
             )
         case .dash:
             throw StreamingMediaDownloadError.unsupportedManifest
@@ -340,7 +419,7 @@ final class WebResourceDownloadService {
         manager.registerPlaybackSource(id: item.id, asset: asset, pageURL: pageURL, webView: webView)
         let cookies = options[AVURLAssetHTTPCookiesKey] as? [HTTPCookie] ?? []
         let referrer = request.value(forHTTPHeaderField: "Referer").flatMap(URL.init(string:))
-        guard !cookies.isEmpty || referrer != nil else { return }
+        guard !cookies.isEmpty || referrer != nil || DirectMP4Probe.isImagePath(url) else { return }
         let context = VideoPlaybackRequestContext(url: url, referrer: referrer,
             userAgent: options[AVURLAssetHTTPUserAgentKey] as? String ?? AppConstants.mobileWebViewUserAgent,
             cookies: cookies, omitsReferrer: referrer == nil)
@@ -668,12 +747,16 @@ final class WebResourceDownloadService {
         guard Self.canDownloadInBackground(request) else { return nil }
         request.httpShouldHandleCookies = false
         if item.backgroundUsesPersistentCookies == true {
-            let cookies = await WebKitCookieAccess.cookies(for: url, in: WKWebsiteDataStore.default().httpCookieStore)
-            for (name, value) in HTTPCookie.requestHeaderFields(with: Self.matchingCookies(from: cookies, for: url)) {
-                request.setValue(value, forHTTPHeaderField: name)
-            }
+            await addPersistentCookies(to: &request, for: url)
         }
         return request
+    }
+
+    private func addPersistentCookies(to request: inout URLRequest, for url: URL) async {
+        let cookies = await WebKitCookieAccess.cookies(for: url, in: WKWebsiteDataStore.default().httpCookieStore)
+        for (name, value) in HTTPCookie.requestHeaderFields(with: Self.matchingCookies(from: cookies, for: url)) {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
     }
 
     func allCookies(in webView: WKWebView) async -> [HTTPCookie] {

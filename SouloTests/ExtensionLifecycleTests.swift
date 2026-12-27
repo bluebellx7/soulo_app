@@ -538,6 +538,11 @@ import SwiftUI
 
     func testPopupCanSaveARecordAndOpenItsResultInAnExtensionTab() async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Requires native extensions") }
+        // The browser intentionally disallows opening extension URLs in private tabs.
+        let defaults = UserDefaults.standard
+        let previousPrivacy = defaults.object(forKey: "is_incognito")
+        defaults.set(false, forKey: "is_incognito")
+        defer { defaults.set(previousPrivacy, forKey: "is_incognito") }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let package = root.appendingPathComponent("package")
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
@@ -1257,9 +1262,27 @@ import SwiftUI
         window.addSubview(peer); peer.isHidden = true; defer { peer.stopLoading(); peer.removeFromSuperview() }
         peer.load(URLRequest(url: context.baseURL.appendingPathComponent("soulo-tabs-audit.html")))
         for _ in 0..<100 { if (try? await peer.evaluateJavaScript("!!document.getElementById('peer')")) as? Bool == true { break }; try await Task.sleep(for: .milliseconds(20)) }
+        // A terminated WebContent process may never answer the subsequent
+        // tabs.query. Fail at the affected player and retain only fixed codes.
+        func waitForPlayer(_ probe: ExtensionFrameMediaProbe, tab: String) async throws -> Bool {
+            for _ in 0..<300 {
+                if probe.latest["readyState"] as? Int ?? 0 >= 2 { return true }
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            XCTFail("FastStream \(tab) player did not become ready")
+            return false
+        }
+        defer {
+            let codes = context.errors.compactMap { SouloDiagnostic.failure($0, stage: "context")?.1 }
+            if !codes.isEmpty {
+                let report = XCTAttachment(string: codes.joined(separator: ", "))
+                report.name = "faststream-diagnostic-codes"
+                report.lifetime = .keepAlways
+                add(report)
+            }
+        }
         XCTAssertTrue(runtime.performAction(id: record.id))
-        for _ in 0..<300 { if probe.latest["readyState"] as? Int ?? 0 >= 2 { break }; try await Task.sleep(for: .milliseconds(30)) }
-        XCTAssertGreaterThanOrEqual(probe.latest["readyState"] as? Int ?? 0, 2)
+        guard try await waitForPlayer(probe, tab: "first") else { return }
         let firstID = try await peer.callAsyncJavaScript("const tab=(await chrome.tabs.query({})).find(t=>t.url===address);globalThis.tabEvents=[];chrome.tabs.onUpdated.addListener((id,change)=>tabEvents.push({id,change}));chrome.tabs.onRemoved.addListener(id=>tabEvents.push({id,removed:true}));return tab.id;", arguments: ["address": base.appendingPathComponent("first").absoluteString], in: nil, contentWorld: .page) as? Int
         let second = manager.createTab(url: base.appendingPathComponent("second")); show(second.webViewModel)
         let secondWeb = try await ready(second.webViewModel)
@@ -1269,8 +1292,7 @@ import SwiftUI
         secondWeb.configuration.userContentController.addUserScript(WKUserScript(source: ExtensionFrameMediaProbe.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         defer { secondWeb.configuration.userContentController.removeScriptMessageHandler(forName: "qaExtensionFrame") }
         XCTAssertTrue(runtime.performAction(id: record.id))
-        for _ in 0..<300 { if secondProbe.latest["readyState"] as? Int ?? 0 >= 2 { break }; try await Task.sleep(for: .milliseconds(30)) }
-        XCTAssertGreaterThanOrEqual(secondProbe.latest["readyState"] as? Int ?? 0, 2)
+        guard try await waitForPlayer(secondProbe, tab: "second") else { return }
         for _ in 0..<3 {
             manager.switchToTab(id: first.id); show(first.webViewModel); try await Task.sleep(for: .milliseconds(300))
             manager.switchToTab(id: second.id); show(second.webViewModel); try await Task.sleep(for: .milliseconds(300))

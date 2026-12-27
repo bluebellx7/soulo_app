@@ -34,6 +34,53 @@ enum CustomizationExamples {
         }.base64EncodedString()
     }()
 
+    // Embed the complete editor in exported HTML. Installed v1 copies use the
+    // same template fragment at render time without changing their source ID.
+    private static let shortcutScript = Bundle.main.url(forResource: "soulo-home-links", withExtension: "js")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+
+    private static var homeShortcuts: String {
+        let labels = [
+            "manage": FeatureText.text("Manage Quick Links"),
+            "templateOnly": CustomizationText.text("home_link_template_only"),
+            "add": FeatureText.text("Add to Quick Links"),
+            "plus": ToolText.text("cross_domain_add"),
+            "title": ToolText.text("home_toolbar_visibility_title"),
+            "url": AppLocalization.string("intent_webpage_url"),
+            "invalid": AppLocalization.string("platform_invalid_web_url"),
+            "failed": AppLocalization.string("save_failed"),
+            "edit": AppLocalization.string("edit"),
+            "delete": AppLocalization.string("delete"),
+            "cancel": AppLocalization.string("cancel"),
+            "confirm": AppLocalization.string("confirm"),
+            "save": AppLocalization.string("save"),
+            "done": AppLocalization.string("done"),
+            "up": AppLocalization.string("accessibility_move_up"),
+            "down": AppLocalization.string("accessibility_move_down"),
+            "pinned": AppLocalization.string("my_favorites")
+        ]
+        let strings = labels.keys.sorted().map { "\($0):\(jsonString(labels[$0]!))" }.joined(separator: ",")
+        return """
+        \(shortcutScript ?? "function createShortcutGrid() { return () => {}; }")
+        const renderShortcuts = createShortcutGrid({\(strings)});
+        """
+    }
+
+    static func upgradingLegacyHome(_ source: String) -> String {
+        guard !source.contains("const renderShortcuts = createShortcutGrid("),
+              shortcutScript != nil,
+              let start = source.range(of: "function renderLists() {"),
+              let links = source.range(of: "bookmarksBox.replaceChildren();", range: start.upperBound..<source.endIndex),
+              let recent = source.range(of: "if (cfg.showRecent) {", range: links.upperBound..<source.endIndex),
+              source[links.lowerBound..<recent.lowerBound].contains("const favs = (ctx."),
+              source.contains("const bookmarksBox = document.querySelector('#bookmarks-list');"),
+              source.contains("function closeModal() {") else { return source }
+        var result = source
+        result.replaceSubrange(links.lowerBound..<recent.lowerBound, with: "renderShortcuts(ctx);\n}\n")
+        result.insert(contentsOf: homeShortcuts + "\n", at: start.lowerBound)
+        return result.replacingOccurrences(of: "showRecent: true,", with: "showRecent: false,")
+    }
+
     static func source(for module: CustomizationModule) -> String {
         switch module {
         case .home:
@@ -255,7 +302,6 @@ enum CustomizationExamples {
                 const recentBox = document.querySelector('#recent-list');
                 const recentMoreBtn = document.querySelector('#recent-more');
                 const modal = document.querySelector('#cfg-modal');
-                const emptyFav = \(jsonString(CustomizationText.text("home_example_empty_favorites")));
                 const emptyRecent = \(jsonString(CustomizationText.text("home_example_empty_recent")));
                 const showMoreText = \(jsonString(AppLocalization.string("show_more")));
                 const showLessText = \(jsonString(AppLocalization.string("show_less")));
@@ -263,7 +309,7 @@ enum CustomizationExamples {
                   showTopTabs: true,
                   showTopMenu: true,
                   showFavorites: true,
-                  showRecent: true,
+                  showRecent: false,
                   showBottomMenu: true,
                   bottomMenu: ['wallpaper', 'downloads', 'files', 'tabs', 'settings']
                 };
@@ -346,54 +392,14 @@ enum CustomizationExamples {
                   return img;
                 }
 
+                \(homeShortcuts)
                 function renderLists() {
                   const ctx = Soulo.getContext();
                   favPanel.classList.toggle('hidden', !cfg.showFavorites);
                   recentPanel.classList.toggle('hidden', !cfg.showRecent);
                   detailsBox.classList.toggle('hidden', !cfg.showFavorites && !cfg.showRecent);
 
-                  if (cfg.showFavorites) {
-                    bookmarksBox.replaceChildren();
-                    const favs = (ctx.bookmarks || []).slice(0, 10);
-                    if (favs.length) {
-                      favs.forEach(item => {
-                        const a = document.createElement('a');
-                        a.className = 'fav-tile';
-                        a.href = item.url;
-                        const box = document.createElement('div');
-                        box.className = 'fav-icon-box';
-                        if (item.favicon) {
-                          const img = document.createElement('img');
-                          img.className = 'favicon';
-                          img.loading = 'lazy';
-                          img.decoding = 'async';
-                          img.src = item.favicon;
-                          img.alt = '';
-                          img.onerror = () => { box.replaceChildren(makeFallbackIcon('globe')); };
-                          box.append(img);
-                        } else {
-                          box.append(makeFallbackIcon('globe'));
-                        }
-                        const lbl = document.createElement('span');
-                        lbl.className = 'fav-label';
-                        lbl.textContent = item.title;
-                        a.append(box, lbl);
-                        bookmarksBox.append(a);
-                      });
-                    } else {
-                      const a = document.createElement('a');
-                      a.className = 'fav-tile fav-empty';
-                      a.href = 'soulo-custom://action/bookmarks';
-                      const box = document.createElement('div');
-                      box.className = 'fav-icon-box';
-                      box.append(makeFallbackIcon('bookmark'));
-                      const lbl = document.createElement('span');
-                      lbl.className = 'fav-label';
-                      lbl.textContent = emptyFav;
-                      a.append(box, lbl);
-                      bookmarksBox.append(a);
-                    }
-                  }
+                  if (cfg.showFavorites) renderShortcuts(ctx);
 
                   if (cfg.showRecent) {
                     recentBox.replaceChildren();
@@ -727,10 +733,10 @@ enum CustomizationExamples {
                   <div class="popover" id="scopes" hidden></div>
                 </form>
                 <div class="details">
-                  <div id="empty" class="empty">
-                    <img class="symbol" src="soulo-asset://symbol/heart" alt="">
-                    \(escape(FeatureText.text("Mark bookmarks with a heart to show them here.")))
-                  </div>
+                  <a href="soulo-custom://action/quickLinks" id="empty" class="empty">
+                    <img class="symbol" src="soulo-asset://symbol/plus.circle" alt="">
+                    \(escape(FeatureText.text("Manage Quick Links")))
+                  </a>
                   <div class="links" id="links"></div>
                   <section class="closed" id="closed" hidden>
                     <h2><img class="symbol" src="soulo-asset://symbol/clock.arrow.circlepath" alt="">
@@ -749,6 +755,7 @@ enum CustomizationExamples {
                   newTab: \(jsonString(AppLocalization.string("tab_open_new"))),
                   privateTab: \(jsonString(AppLocalization.string("quick_action_private_tab"))),
                   favorite: \(jsonString(FeatureText.text("Add to Quick Links"))),
+                  quickLinks: \(jsonString(FeatureText.text("Manage Quick Links"))),
                   rename: \(jsonString(AppLocalization.string("edit"))),
                   share: \(jsonString(ToolText.text("share"))),
                   delete: \(jsonString(AppLocalization.string("delete"))),
@@ -778,7 +785,8 @@ enum CustomizationExamples {
                   if (bookmark.isFavorite) menuLabels.favorite = \(jsonString(FeatureText.text("Remove from Quick Links")));
                   menu.replaceChildren(...Object.entries(menuLabels).map(([action, label]) => button(label, () => {
                     menu.close();
-                    if (action !== 'cancel') Soulo.newTabAction(action, bookmark.id);
+                    if (action === 'quickLinks') Soulo.perform(action);
+                    else if (action !== 'cancel') Soulo.newTabAction(action, bookmark.id);
                   })));
                   menu.showModal();
                 };
@@ -1272,6 +1280,8 @@ enum CustomizationExamples {
             prompt += "\n\n" + CustomizationText.text("html_api_cached_actions")
             prompt += "\nSoulo.voiceSearch(): " + CustomizationText.text("html_api_voice")
             prompt += "\nsoulo:contextchange: " + CustomizationText.text("html_api_context_event")
+            prompt += "\n" + #"Soulo.getContext().quickLinks · Soulo.getContext().wrapQuickLinks · Soulo.perform("quickLinks")"#
+            prompt += "\n" + #"Soulo.perform("translationPreferences") · Soulo.perform("backups") · Soulo.perform("backupList")"#
             prompt += "\n\n" + CustomizationText.text("prompt_inline_search")
             prompt += "\n" + #"Soulo.searchOnPlatform(query, id) · Soulo.searchOnPlatform("", "baidu") · Soulo.perform("playLast")"#
             prompt += "\n" + CustomizationText.text("html_api_managed_shortcuts")

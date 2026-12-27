@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Bir ad ve geçerli bir HTTP veya HTTPS adresi girin; arama şablonlarında %@ kullanılabilir.";
 "batch_import_new_group" = "İthal Grup";
 "image_resources" = "Kaynaklar";
+"toolbar_keep_awake" = "Ekranı açık tut";
 "screen_keep_awake" = "Ekranı Açık Tut";
 "screen_keep_awake_desc" = "Uygulama ön plandayken otomatik kilitlemeyi önleyin.";
 "delete_items_confirm" = "Seçilen öğeler silinsin mi?";
@@ -461,6 +462,15 @@
 "video_settings" = "Video ayarları";
 "video_show_tools" = "Video araçlarını göster";
 "video_show_tools_desc" = "Oynatma hızı, indirmeler ve tam ekran için web videolarındaki araçları gösterin.";
+"browser_pull_down" = "Sayfayı aşağı çek";
+"browser_pull_refresh" = "Yenile";
+"browser_pull_force_refresh" = "Yenilemeyi zorla";
+"browser_pull_force_hint" = "Sayfa kaynaklarını yeniden kontrol eder. Bu işlem daha uzun sürebilir.";
+"browser_pull_hint" = "Sayfanın en üstünde aşağı çekin ve halka dolunca bırakın.";
+"browser_image_free" = "Görselleri engelle";
+"browser_image_free_desc" = "Veri tasarrufu için web sayfalarının otomatik görsel isteklerini engeller. Açık sayfaları yeniden yükleyin.";
+"video_preload" = "Videoları önceden yükle";
+"video_preload_desc" = "Yalnızca Wi-Fi veya Ethernet üzerinden çalışır. Gizli gezinmede kapalıdır. Videonun tamamı önbelleğe alınabilir. Tam ekranda 30 saniye veya videonun kalanı arabelleğe alındığında sonraki bölüm yüklenebilir. Toplam boyut sınırsızdır. Çok fazla veri ve geçici alan kullanabilir. Sayfadan ayrılınca durur, uygulama değiştirince duraklar.";
 "video_default_player" = "Varsayılan oynatıcı";
 "video_default_player_desc" = "İndirilenler, dosyalar ve web kaynaklarındaki videolar için kullanılır. Oynatma sırasında oynatıcıları değiştirebilirsiniz.";
 "video_hold_speed" = "Tutma hızı";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Buzlu Cam";
 "wallpaper_blur_amount" = "Bulanıklık Gücü";
+"wallpaper_grain" = "Film greni";
 "wallpaper_grain_amount" = "Gren yoğunluğu";
 
-"home_quick_search_guide" = "Ana ekranda bir anahtar kelime girin, bir platform seçin ve klavyedeki Ara düğmesine dokunun.";
+"home_quick_search_guide" = "Ana sayfada arama terimini yazıp bir platforma dokunun. Önerileri gizlemek için listeyi yukarı, geri getirmek için aşağı kaydırın.";
 "auto_hide_platform_bar_hint" = "“Gizlenmeyecek siteler” listesinde olmayan sitelerde çubuğu gizler, listedeki sitelerde yeniden gösterir.";
 "platform_bar_never_hide_on" = "Gizlenmeyecek siteler";
 "platform_bar_search_engines" = "Arama motorları";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Bağlantıların süresi dolabilir, erişimi kısıtlı olabilir veya erişim belirteçleri içerebilir. Herkese açık paylaşmayın.";
 "playlist_resolve" = "Video bağlantılarını bulmak için bölüm sayfaları sırayla yüklenecek.";
 "playlist_skipped" = "Bağımsız oynatma bağlantısı olmayan %d öğe atlandı.";
+"tab_page_cache" = "Çevrimdışı sekme önbelleği";
+"tab_page_cache_desc" = "Boştayken normal sekmeleri çevrimdışı okumak için aygıta kaydeder. Sekmeyi kapatmak veya seçeneği kapatmak kopyaları siler. Elle kaydedilen sayfalar korunur.";
+"tab_page_offline" = "Çevrimdışı kopya";
+"tab_page_recent" = "Son ziyaret";

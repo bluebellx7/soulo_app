@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Enter a name and a valid HTTP or HTTPS URL. Search templates can use %@.";
 "batch_import_new_group" = "Imported Group";
 "image_resources" = "Resources";
+"toolbar_keep_awake" = "Keep Awake";
 "screen_keep_awake" = "Keep Screen On";
 "screen_keep_awake_desc" = "Prevent automatic locking while the app is in the foreground.";
 "delete_items_confirm" = "Delete selected items?";
@@ -461,6 +462,15 @@
 "video_settings" = "Video Settings";
 "video_show_tools" = "Show video tools";
 "video_show_tools_desc" = "Show tools on web videos for playback speed, downloads and fullscreen.";
+"browser_pull_down" = "Pull Down on Page";
+"browser_pull_refresh" = "Refresh";
+"browser_pull_force_refresh" = "Force Refresh";
+"browser_pull_force_hint" = "Rechecks page resources and may take longer.";
+"browser_pull_hint" = "Pull down at the top of the page. Release when the ring fills.";
+"browser_image_free" = "Block Images";
+"browser_image_free_desc" = "Stop pages from automatically requesting images to save data. Reload open pages to apply the change.";
+"video_preload" = "Preload videos";
+"video_preload_desc" = "Wi-Fi or Ethernet only. Off in private browsing. May cache the entire video. In fullscreen, the next episode can preload once 30 seconds or the rest of the video is buffered. No total size limit. May use substantial data and temporary storage. Stops when you leave the page and pauses while you use another app.";
 "video_default_player" = "Default player";
 "video_default_player_desc" = "Used for videos in downloads, files and web resources. You can switch players during playback.";
 "video_hold_speed" = "Hold speed";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Frosted Glass";
 "wallpaper_blur_amount" = "Blur Strength";
+"wallpaper_grain" = "Film Grain";
 "wallpaper_grain_amount" = "Grain Strength";
 
-"home_quick_search_guide" = "Enter a keyword on Home, choose a platform, then tap Search on the keyboard.";
+"home_quick_search_guide" = "Type on the home page and tap a platform to search. Swipe up on the platform list to hide suggestions or down to bring them back.";
 "auto_hide_platform_bar_hint" = "Hides the bar on sites that are not in “Never Hide On” and shows it again on sites in the list.";
 "platform_bar_never_hide_on" = "Never Hide On";
 "platform_bar_search_engines" = "Search Engines";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Links may expire, be restricted or contain access tokens. Don’t share them publicly.";
 "playlist_resolve" = "Episode pages will load one at a time to find video links.";
 "playlist_skipped" = "Skipped %d items without a standalone video link.";
+"tab_page_cache" = "Offline tab cache";
+"tab_page_cache_desc" = "Save regular tabs on this device during idle time for offline reading. Closing a tab or turning this off clears its copies. Manually saved pages are kept.";
+"tab_page_offline" = "Offline copy";
+"tab_page_recent" = "Last visited";

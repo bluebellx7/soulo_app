@@ -67,7 +67,7 @@ struct SouloCustomWidgetConfiguration: Codable, Equatable {
             case .search: "magnifyingglass"
             case .files: "folder"
             case .downloads: "arrow.down.circle"
-            case .bookmarks: "bookmark"
+            case .bookmarks: "book"
             case .history: "clock.arrow.circlepath"
             case .playbackHistory: "play.rectangle"
             case .playLast: "play.circle"

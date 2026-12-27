@@ -1,1 +1,1 @@
-privat,Tabs,Videodownload,Werbeblocker,Userscripts,Erweiterungen,Übersetzer,iCloud,torrent,MKV,GIF
+Daten sparen,privat,Tabs,Videodownload,Werbeblocker,Userscripts,Erweiterungen,Übersetzer,torrent

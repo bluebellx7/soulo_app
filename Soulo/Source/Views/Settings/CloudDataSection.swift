@@ -144,7 +144,7 @@ struct CloudDataSection: View {
             }
             .accessibilityIdentifier("settings.icloud-sync")
             Toggle(isOn: Binding(get: { syncBookmarks }, set: { bookmarks.setEnabled($0) })) {
-                label("bookmark.fill", "bookmarks", detail: AppLocalization.string("cloud_bookmarks_hint"),
+                label(HomeToolbarAction.bookmarks.listSymbol, "bookmarks", detail: AppLocalization.string("cloud_bookmarks_hint"),
                       phase: bookmarkPhase)
             }
             .accessibilityIdentifier("settings.icloud-bookmarks")

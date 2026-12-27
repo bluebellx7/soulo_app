@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo நீட்டிப்புகள்";
 
+"Manage Quick Links" = "விரைவு இணைப்புகளை நிர்வகி";
+"Bookmarked" = "சேமித்தது";
+"Wrap links on Home" = "முகப்பில் இணைப்புகளைப் பல வரிகளில் காட்டு";
+"Added to Home" = "முகப்பில் சேர்க்கப்பட்டது";
+"Add to Home" = "முகப்பில் சேர்";
+"Bookmark Only" = "புக்மார்க் மட்டும் செய்";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "வரிசையை மாற்ற இழுக்கவும். இணைப்பை அகற்ற நீண்ட நேரம் அழுத்தவும். புக்மார்க்குகள் அப்படியே இருக்கும்.";
 "Add to Quick Links" = "விரைவு இணைப்புகளில் சேர்";
 "Remove from Quick Links" = "விரைவு இணைப்புகளிலிருந்து நீக்கு";
 "Mark bookmarks with a heart to show them here." = "இங்கே காட்ட புக்மார்க்கை அழுத்திப் பிடித்து இதயக் குறியிடவும்.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "அனைத்துத் தளங்களையும் மாற்றவா?";
 "A settings backup is saved before replacement." = "மாற்றுவதற்கு முன் அமைப்புகளின் காப்புப்பிரதி சேமிக்கப்படும்.";
 
-"Take over web players" = "இணைய பிளேயர்களைக் கட்டுப்படுத்து";
-"Only takes over website fullscreen. Extension players stay independent." = "இணையதளத்தின் முழுத்திரை பிளேயரை மட்டும் மாற்றும். நீட்டிப்புகளின் பிளேயர்கள் தனியாக இயங்கும்.";
+"Take over web players" = "இணைய இயக்கியின் முழுத்திரை";
+"Only takes over website fullscreen. Extension players stay independent." = "இணைய இயக்கியில் முழுத்திரையைத் தட்டினால் கணினி இயக்கி திறக்காது.";
 
 "App size is the installed program and resources, not the App Store download size." = "ஆப் அளவு என்பது நிறுவப்பட்ட நிரல் மற்றும் வளங்களின் அளவு; App Store பதிவிறக்க அளவு அல்ல.";
 "App data is the total of the categories below." = "ஆப் தரவு என்பது கீழுள்ள பிரிவுகளின் மொத்தம்.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "கருவிப்பட்டை அளவு";
 "reset_app_scope_description" = "தோற்றம், முகப்பு, உலாவல், தனியுரிமை, கருவிப்பட்டைகள் மற்றும் செயலியின் ஐகான்.";
 "reset_platform_scope_description" = "இயல்புநிலைத் தளங்களை மீட்டு நீங்கள் சேர்த்த தளங்களையும் குழுக்களையும் நீக்கும்.";
+"Retry Download" = "பதிவிறக்க மீண்டும் முயலவும்";

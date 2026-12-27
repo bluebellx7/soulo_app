@@ -43,7 +43,9 @@ private struct TrialSearchWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: configuration)
-        view.load(URLRequest(url: url))
+        BrowserImagePolicy.allowNavigation(in: view) { [weak view] policy in
+            if policy == .allow { view?.load(URLRequest(url: url)) }
+        }
         return view
     }
     func updateUIView(_ uiView: WKWebView, context: Context) {}

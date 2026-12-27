@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Zadajte názov a platnú adresu HTTP alebo HTTPS; šablóny vyhľadávania môžu používať %@.";
 "batch_import_new_group" = "Importovaná skupina";
 "image_resources" = "Zdroje";
+"toolbar_keep_awake" = "Nevypínať displej";
 "screen_keep_awake" = "Nechajte obrazovku zapnutú";
 "screen_keep_awake_desc" = "Zabráňte automatickému uzamknutiu, keď je aplikácia v popredí.";
 "delete_items_confirm" = "Odstrániť vybraté položky?";
@@ -461,6 +462,15 @@
 "video_settings" = "Nastavenia videa";
 "video_show_tools" = "Zobraziť video nástroje";
 "video_show_tools_desc" = "Zobrazte na webových videách nástroje na rýchlosť prehrávania, sťahovanie a celú obrazovku.";
+"browser_pull_down" = "Potiahnutie nadol";
+"browser_pull_refresh" = "Obnoviť";
+"browser_pull_force_refresh" = "Vynútiť obnovenie";
+"browser_pull_force_hint" = "Znova overí zdroje stránky. Môže to trvať dlhšie.";
+"browser_pull_hint" = "V hornej časti stránky potiahnite nadol a po vyplnení kruhu pustite.";
+"browser_image_free" = "Blokovať obrázky";
+"browser_image_free_desc" = "Šetrite dáta blokovaním automatických požiadaviek na obrázky. Otvorené stránky načítajte znova.";
+"video_preload" = "Prednačítať videá";
+"video_preload_desc" = "Len cez Wi-Fi alebo Ethernet, mimo súkromného režimu. Do vyrovnávacej pamäte sa môže uložiť celé video. Na celej obrazovke sa po načítaní 30 s dopredu alebo do konca môže načítať ďalšia časť. Celková veľkosť nie je obmedzená. Môže sa spotrebovať veľa dát a dočasného miesta. Odchod zo stránky načítanie ukončí, zmena aplikácie ho pozastaví.";
 "video_default_player" = "Predvolený prehrávač";
 "video_default_player_desc" = "Používa sa na videá v sťahovaných súboroch a webových zdrojoch. Počas prehrávania môžete prepínať prehrávače.";
 "video_hold_speed" = "Držte rýchlosť";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Matné sklo";
 "wallpaper_blur_amount" = "Intenzita rozmazania";
+"wallpaper_grain" = "Zrnitosť";
 "wallpaper_grain_amount" = "Intenzita zrna";
 
-"home_quick_search_guide" = "Na domovskej obrazovke zadajte kľúčové slovo, vyberte platformu a ťuknite na Hľadať na klávesnici.";
+"home_quick_search_guide" = "Na úvodnej stránke zadajte dopyt a klepnite na platformu. Potiahnutím nahor návrhy skryjete a potiahnutím nadol ich znova zobrazíte.";
 "auto_hide_platform_bar_hint" = "Na weboch, ktoré nie sú v zozname „Neskrývať na weboch“, sa panel skryje. Na weboch zo zoznamu sa znova zobrazí.";
 "platform_bar_never_hide_on" = "Neskrývať na weboch";
 "platform_bar_search_engines" = "Vyhľadávače";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Platnosť alebo prístup k odkazom môžu byť obmedzené. Môžu obsahovať prístupové tokeny. Nezdieľajte ich verejne.";
 "playlist_resolve" = "Stránky epizód sa postupne načítajú a vyhľadajú sa odkazy na videá.";
 "playlist_skipped" = "Počet preskočených položiek bez samostatného odkazu na prehrávanie je %d.";
+"tab_page_cache" = "Offline vyrovnávacia pamäť kariet";
+"tab_page_cache_desc" = "Počas nečinnosti ukladá bežné karty do zariadenia na čítanie offline. Zatvorenie karty alebo vypnutie možnosti odstráni kópie. Ručne uložené stránky zostanú.";
+"tab_page_offline" = "Offline kópia";
+"tab_page_recent" = "Posledná návšteva";

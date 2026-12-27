@@ -287,6 +287,45 @@ async function main() {
     assert.ok(await page.locator('#copyVisibleButton').isDisabled());
     await page.locator('#source-reset').click();
     assert.equal(await page.locator('.source-card:visible').count(), sourceCount);
+    const worksURL = 'https://api2.dkluge.com/api/soulo/custom-market/v1/works?**';
+    const sample = {
+      id:'cd581aab-7931-4f28-ae54-00ebaf9b3ed2', module:'home', version:1, name:'Garden',
+      authorName:'Example', summary:'A quiet window', permissions:[], minSouloVersion:'1.2.37'
+    };
+    await page.route(worksURL, route => route.fulfill({json:{items:[sample]}}));
+    const detailURL = 'https://api2.dkluge.com/api/soulo/custom-market/v1/works/' + sample.id;
+    await page.route(detailURL, route => route.fulfill({json:sample}));
+    await page.goto(base+'/custom-market.html');
+    const workCard = page.locator('.market-card').filter({hasText:sample.name});
+    await workCard.waitFor();
+    assert.ok(!(await workCard.innerText()).includes(sample.summary));
+    assert.equal(await page.locator('.market-shelf').evaluate(img => img.naturalWidth > 0), true);
+    await workCard.locator('.market-title-button').click();
+    assert.equal(await page.locator('#market-detail-dialog .extension-description').innerText(), sample.summary);
+    await page.unroute(detailURL);
+    await page.unroute(worksURL);
+    await page.route(worksURL, route => route.fulfill({json:{items:[], visibleModules:[]}}));
+    const catalogLoaded = page.waitForResponse(response => response.url().endsWith('/extensions.json'));
+    await page.goto(base+'/custom-market.html?module=webExtension&q=NextPage');
+    await (await catalogLoaded).finished();
+    await page.locator('#market-list[aria-busy="false"]').waitFor({state:'attached'});
+    assert.equal(await page.locator('.market-card').count(), 0);
+    await page.unroute(worksURL);
+
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/extensions.json', async route => { await held; await route.continue(); });
+    await page.goto(base+'/custom-market.html?module=webExtension&q=NextPage', {waitUntil:'domcontentloaded'});
+    await page.locator('#market-list[aria-busy="false"]').waitFor({state:'attached', timeout:4000});
+    release();
+
+    const nextPage = page.locator('.market-card').filter({hasText:'NextPage'});
+    await nextPage.locator('.market-install').click();
+    await page.waitForURL('**/extensions.html#nextpage');
+    const store = await page.locator('#nextpage a[target="_blank"]').getAttribute('href');
+    assert.ok(store.endsWith('/iokagnmembcjfocpbfmdojdghbfjpmkb'));
+    const install = await page.locator('#nextpage a[data-install-extension]').getAttribute('href');
+    assert.equal(new URL(install).searchParams.get('url'), store);
     await page.goto(base+'/extensions.html');
     const addon = page.locator('#search-platform-capture');
     assert.equal(await addon.locator('h2').innerText(), 'Soulo Search Platform');
@@ -332,7 +371,7 @@ async function main() {
         ).map(a => a.href));
         assert.deepEqual(legacyLinks, [], file);
         assert.ok(await directoryLink.isVisible());
-        assert.equal(await directoryLink.innerText(), 'Directory');
+        assert.equal(await directoryLink.innerText(), 'Directory', file+' at '+width);
         assert.equal(await page.locator('#language-toggle').innerText(), '中文');
         assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 2);
         if (file === 'directory.html') {

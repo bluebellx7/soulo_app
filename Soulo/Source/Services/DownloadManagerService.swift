@@ -149,6 +149,22 @@ final class DownloadManagerService: ObservableObject {
     let didBeginDownload = PassthroughSubject<BrowserDownloadItem, Never>()
     let didFinishDownload = PassthroughSubject<BrowserDownloadItem, Never>()
 
+    // Persisted background records can stay in progress while a transport is
+    // suspended. Yield speculative work to actual starts, resumes and bytes.
+    let transferBecameActive = PassthroughSubject<Void, Never>()
+    private var lastTransfer: ContinuousClock.Instant?
+    func hasRecentTransfer(at now: ContinuousClock.Instant = .now) -> Bool {
+        guard let lastTransfer, lastTransfer.duration(to: now) < .seconds(15) else { return false }
+        return downloads.contains { $0.status == .inProgress }
+    }
+
+    private func recordTransfer(starting: Bool = false) {
+        let now = ContinuousClock.now
+        let notify = starting || (lastTransfer.map { $0.duration(to: now) >= .seconds(15) } ?? true)
+        lastTransfer = now
+        if notify { transferBecameActive.send() }
+    }
+
     // The browser chrome receives a coalesced sample independently of the full
     // download list. Transport callbacks still record their actual progress.
     lazy var browserActivityUpdates = $downloads
@@ -208,6 +224,18 @@ final class DownloadManagerService: ObservableObject {
         load()
     }
 
+    /// Call immediately before beginDownload, after any asynchronous preparation.
+    /// A new ID isolates late callbacks from the previous transfer. A failed
+    /// destination may already belong to another file, so never unlink it here.
+    func replaceFailedRecord(_ id: UUID?, for sourceURL: URL) throws {
+        guard let id else { return }
+        guard let index = downloads.firstIndex(where: {
+            $0.id == id && $0.status == .failed && $0.sourceURLString == sourceURL.absoluteString
+        }) else { throw CancellationError() }
+        guard activeDownload(for: sourceURL) == nil else { throw StreamingMediaDownloadError.alreadyInProgress }
+        downloads.remove(at: index)
+    }
+
     func beginDownload(
         suggestedFilename: String,
         sourceURL: URL?,
@@ -216,7 +244,8 @@ final class DownloadManagerService: ObservableObject {
         hlsUsesPersistentCookies: Bool? = nil,
         backgroundUsesPersistentCookies: Bool? = nil,
         originatingPageURL: URL? = nil,
-        startedInPrivateBrowsing: Bool? = nil
+        startedInPrivateBrowsing: Bool? = nil,
+        requiresOriginalRequest: Bool = false
     ) -> (BrowserDownloadItem, URL) {
         let fileName = uniqueFilename(for: DownloadFilenameSanitizer.sanitize(suggestedFilename))
         let destination = storageDirectory.appendingPathComponent(fileName)
@@ -224,7 +253,7 @@ final class DownloadManagerService: ObservableObject {
         let isPrivate = startedInPrivateBrowsing ?? UserDefaults.standard.bool(forKey: "is_incognito")
         let page = isPrivate ? nil : WebVideoHistoryEntry.webURL(originatingPageURL)
 
-        let item = BrowserDownloadItem(
+        var item = BrowserDownloadItem(
             id: UUID(),
             fileName: fileName,
             sourceURLString: sourceURL?.absoluteString ?? "",
@@ -244,7 +273,9 @@ final class DownloadManagerService: ObservableObject {
             originatingPageHost: isPrivate ? nil : WebsiteZoomStore.host(for: originatingPageURL),
             originatingPageURL: page
         )
+        if requiresOriginalRequest { item.requiresOriginalRequest = true }
         downloads.insert(item, at: 0)
+        recordTransfer(starting: true)
         didBeginDownload.send(item)
         save()
         return (item, destination)
@@ -349,6 +380,7 @@ final class DownloadManagerService: ObservableObject {
         let maximum = [.hls, .streaming].contains(item.transport) ? 0.99 : 1.0
         let progress = expected > 0 ? min(max(Double(received) / Double(expected), 0), maximum) : 0
         guard item.receivedBytes != received || item.expectedBytes != expected || item.progress != progress else { return }
+        if received > item.receivedBytes { recordTransfer() }
         item.receivedBytes = received
         item.expectedBytes = expected
         item.progress = progress
@@ -366,6 +398,7 @@ final class DownloadManagerService: ObservableObject {
         item.receivedBytes = receivedBytes.map { max(0, $0) } ?? (item.expectedBytes == 1_000_000 ? 0 : item.receivedBytes)
         item.expectedBytes = 0 // The system has not supplied a whole-file size.
         guard downloads[index] != item else { return }
+        if item.receivedBytes > downloads[index].receivedBytes || item.progress > downloads[index].progress { recordTransfer() }
         downloads[index] = item
         progressPersistence.schedule { [weak self] in self?.save() }
     }
@@ -389,6 +422,7 @@ final class DownloadManagerService: ObservableObject {
         guard let index = downloads.firstIndex(where: { $0.id == id }),
               [.inProgress, .paused, .failed].contains(downloads[index].status) else { return }
         downloads[index].status = .inProgress
+        recordTransfer(starting: true)
         downloads[index].errorMessage = ""
         downloads[index].completedAt = nil
         save()

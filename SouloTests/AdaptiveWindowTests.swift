@@ -53,7 +53,7 @@ final class AdaptiveWindowTests: XCTestCase {
     }
 
     private func withHomeSearch(_ action: (SearchViewModel, UIWindow) async throws -> Void) async throws {
-        let scene = try activeScene()
+        let scene = try await activeScene()
         let previous = scene.keyWindow
         let search = SearchViewModel()
         let key = "input-regression-\(UUID())"
@@ -123,7 +123,7 @@ final class AdaptiveWindowTests: XCTestCase {
     }
 
     func testWindowReaderUsesMountedWindowAndUpdatesAfterResize() async throws {
-        let scene = try activeScene()
+        let scene = try await activeScene()
         let previous = scene.keyWindow
         let window = UIWindow(windowScene: scene)
         var reportedWindow: UIWindow?
@@ -151,7 +151,7 @@ final class AdaptiveWindowTests: XCTestCase {
 
     func testHomeSearchKeepsFieldFocusAndSelectionAcrossSizeClassChanges() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait override fixtures require iOS 17") }
-        let scene = try activeScene()
+        let scene = try await activeScene()
         let previous = scene.keyWindow
         let wallpaper = WallpaperManager.shared
         let oldSource = wallpaper.source
@@ -234,6 +234,7 @@ final class AdaptiveWindowTests: XCTestCase {
         model.loadURL(fixtureURL)
         let search = SearchViewModel()
         search.currentKeyword = "layout fixture"
+        search.isSearching = true
         search.isSelectionSearch = true
         search.selectedPlatform = nil // Keep the local fixture in the active tab.
         let container = try makeLayoutContainer()
@@ -243,7 +244,7 @@ final class AdaptiveWindowTests: XCTestCase {
             .environmentObject(LanguageManager.shared)
             .environmentObject(ThemeManager.shared)
             .environment(\.managedObjectContext, (container).mainContext)))
-        let scene = try activeScene()
+        let scene = try await activeScene()
         let previous = scene.keyWindow
         let window = UIWindow(windowScene: scene)
         window.frame.size = CGSize(width: 750, height: 450)
@@ -290,9 +291,17 @@ final class AdaptiveWindowTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
     }
 
-    private func activeScene() throws -> UIWindowScene {
-        try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive })
+    private func activeScene() async throws -> UIWindowScene {
+        // On cold launches XCTest can start before the first scene activates.
+        func foreground() -> UIWindowScene? {
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while foreground() == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return try XCTUnwrap(foreground())
     }
 
     private func findField(in view: UIView) -> UITextField? {

@@ -5,6 +5,91 @@ import XCTest
 
 @MainActor
 final class DownloadManagerServiceTests: XCTestCase {
+    func testCopyDownloadLinkPreservesTheActualResourceAcrossStates() throws {
+        let service = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        let source = "https://cdn.example.test/part%20one.m3u8?part=2&value=A%2BB%3D&part=3"
+        var (item, _) = service.beginDownload(suggestedFilename: "clip.hls", sourceURL: URL(string: source),
+            transport: .hls, originatingPageURL: URL(string: "https://example.test/watch"), startedInPrivateBrowsing: false)
+        for status in [BrowserDownloadStatus.inProgress, .paused, .finished, .failed, .canceled] {
+            item.status = status
+            XCTAssertEqual(item.copyableDownloadLink, source)
+            XCTAssertEqual(item.canRetryDownload, status == .failed)
+        }
+        item.status = .failed
+        for invalid in ["", "data:text/plain,test", "blob:https://example.test/id", "file:///clip.mp4", "https://user:pass@example.test/"] {
+            item.sourceURLString = invalid
+            XCTAssertNil(item.copyableDownloadLink)
+            XCTAssertFalse(item.canRetryDownload)
+        }
+    }
+
+    func testRetryDoesNotReplayAFormOrAnIncompleteTrackAsAGet() throws {
+        let manager = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        let url = try XCTUnwrap(URL(string: "https://example.test/export"))
+        let form = manager.beginDownload(suggestedFilename: "export.pdf", sourceURL: url,
+            transport: .background, requiresOriginalRequest: true).0
+        manager.markFailed(id: form.id, error: URLError(.timedOut))
+        let restored = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        var item = try XCTUnwrap(restored.downloads.first)
+        XCTAssertFalse(item.canRetryDownload)
+        item.requiresOriginalRequest = nil
+        item.transport = .separated
+        XCTAssertFalse(item.canRetryDownload)
+        item.originatingPageURL = URL(string: "https://example.test/watch")
+        item.startedInPrivateBrowsing = false
+        XCTAssertTrue(item.canRetryDownload)
+        item.startedInPrivateBrowsing = true
+        XCTAssertFalse(item.canRetryDownload)
+    }
+
+    func testRetryProtectsPausedWorkAndAReusedFilename() throws {
+        let manager = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        let url = try XCTUnwrap(URL(string: "https://example.test/document.pdf"))
+        let failed = manager.beginDownload(suggestedFilename: "document.pdf", sourceURL: url, transport: .background).0
+        manager.markFailed(id: failed.id, error: URLError(.timedOut))
+        let saved = Data("already saved".utf8)
+        try saved.write(to: failed.localURL)
+        let active = manager.beginDownload(suggestedFilename: "document.pdf", sourceURL: url, transport: .background).0
+        manager.markPaused(id: active.id)
+        XCTAssertThrowsError(try manager.replaceFailedRecord(failed.id, for: url))
+        XCTAssertEqual(manager.activeDownload(for: url)?.status, .paused)
+        manager.markCanceled(id: active.id)
+        XCTAssertThrowsError(try manager.replaceFailedRecord(failed.id, for: url.appendingPathComponent("other")))
+        try manager.replaceFailedRecord(failed.id, for: url)
+        let retry = manager.beginDownload(suggestedFilename: failed.fileName, sourceURL: url, transport: .background).0
+        XCTAssertThrowsError(try manager.replaceFailedRecord(failed.id, for: url))
+        XCTAssertNotEqual(retry.localURL, failed.localURL)
+        XCTAssertEqual(try Data(contentsOf: failed.localURL), saved)
+    }
+
+    func testOnlyUntouchedLegacyHLSTasksAreRescheduled() {
+        let service = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        var (item, _) = service.beginDownload(suggestedFilename: "clip.hls", sourceURL: URL(string: "https://example.test/index.m3u8"),
+            transport: .hls, hlsUsesPersistentCookies: true, startedInPrivateBrowsing: false)
+        func eligible(_ received: Int64 = 0, fraction: Double = 0, prefix: String = "") -> Bool {
+            StreamingMediaDownloadService.canRescheduleLegacyHLS(item, taskDescription: prefix + item.id.uuidString,
+                                                                received: received, fraction: fraction)
+        }
+        XCTAssertTrue(eligible())
+        XCTAssertFalse(eligible(1))
+        XCTAssertFalse(eligible(fraction: 0.01))
+        XCTAssertFalse(eligible(prefix: "immediate:"))
+        item.status = .paused
+        XCTAssertFalse(eligible())
+        item.status = .inProgress
+        item.receivedBytes = 4096
+        XCTAssertFalse(eligible())
+        item.receivedBytes = 0
+        item.startedInPrivateBrowsing = true
+        XCTAssertFalse(eligible())
+    }
+
+    func testDownloadMenuResolvesSharedTitles() {
+        XCTAssertEqual(ToolText.text("web_video_history_open_original", language: "zh-Hans"), "打开原网页")
+        XCTAssertEqual(ToolText.text("web_video_history_open_original", language: "en"), "Open original page")
+        XCTAssertEqual(ToolText.text("install", language: "zh-Hans"), "安装")
+    }
+
     func testFailedDownloadKeepsItsWebpageAcrossRelaunch() throws {
         let service = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
         let page = try XCTUnwrap(URL(string: "https://example.test/watch?episode=2#player"))
@@ -777,6 +862,25 @@ final class DownloadManagerServiceTests: XCTestCase {
         let restored = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
 
         XCTAssertEqual(restored.downloads.first(where: { $0.id == item.id })?.status, .canceled)
+    }
+
+    func testPreloadingYieldsToTransfersButNotIdleBackgroundRecords() throws {
+        let manager = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        let (item, _) = manager.beginDownload(suggestedFilename: "queued.zip",
+            sourceURL: URL(string: "https://example.com/queued.zip"), transport: .background)
+        XCTAssertTrue(manager.hasRecentTransfer())
+        XCTAssertFalse(manager.hasRecentTransfer(at: .now.advanced(by: .seconds(20))))
+        let restored = DownloadManagerService(userDefaults: defaults, storageDirectory: directory)
+        XCTAssertEqual(restored.downloads.first?.status, .inProgress)
+        XCTAssertFalse(restored.hasRecentTransfer())
+        restored.updateProgress(id: item.id, completed: 0, total: 512)
+        XCTAssertFalse(restored.hasRecentTransfer())
+        restored.updateProgress(id: item.id, completed: 32, total: 512)
+        XCTAssertTrue(restored.hasRecentTransfer())
+        restored.markPaused(id: item.id)
+        XCTAssertFalse(restored.hasRecentTransfer())
+        restored.markResumed(id: item.id)
+        XCTAssertTrue(restored.hasRecentTransfer())
     }
 
     func testProgressPauseAndResumeStateArePersisted() throws {

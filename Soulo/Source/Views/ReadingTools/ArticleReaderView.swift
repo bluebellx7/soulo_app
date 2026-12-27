@@ -86,9 +86,9 @@ struct ArticleReaderView: View {
                                 Text(ToolText.text("mono")).tag("mono")
                             }
                             LabeledContent(ToolText.text("font_size"), value: Int(size).formatted())
-                            Slider(value: $size, in: 14...36, step: 1) { Text(ToolText.text("font_size")) }
+                            AppSlider(value: $size, in: 14...36, step: 1) { Text(ToolText.text("font_size")) }
                             LabeledContent(ToolText.text("line_height"), value: line.formatted())
-                            Slider(value: $line, in: 1.2...2.4, step: 0.1) { Text(ToolText.text("line_height")) }
+                            AppSlider(value: $line, in: 1.2...2.4, step: 0.1) { Text(ToolText.text("line_height")) }
                             Picker(ToolText.text("appearance"), selection: $theme) {
                                 Text(ToolText.text("paper")).tag("paper")
                                 Text(ToolText.text("light")).tag("light")
@@ -280,7 +280,10 @@ struct ArticleSurface: UIViewRepresentable {
         }
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard navigationAction.navigationType == .linkActivated else { decisionHandler(.allow); return }
+            guard navigationAction.navigationType == .linkActivated else {
+                BrowserImagePolicy.allowNavigation(in: webView, decisionHandler: decisionHandler)
+                return
+            }
             guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
             if url.host == "soulo-reader.invalid", url.path == "/", url.fragment != nil {
                 decisionHandler(.allow)

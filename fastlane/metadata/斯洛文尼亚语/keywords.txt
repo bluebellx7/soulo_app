@@ -1,1 +1,1 @@
-zasebnost,zavihki,prenos videa,blokiranje oglasov,skripte,razširitve,iCloud,torrent,magnet,MKV,MP3
+prihranek podatkov,zasebnost,zavihki,prenos videa,blokiranje oglasov,skripte,razširitve,iCloud

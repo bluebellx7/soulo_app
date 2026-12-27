@@ -6,6 +6,10 @@ import UIKit
 struct NewTabPageView: View {
     @Environment(\.managedObjectContext) private var modelContext
     @State private var sharingBookmark: BookmarkRecord?
+    @State private var managingQuickLinks = false
+    @State private var pressedLink: BookmarkListEntry?
+    @State private var pressedLinkFrame = CGRect.zero
+    @AppStorage(HomePageElement.wrapQuickLinksKey) private var wrapQuickLinks = false
     @State private var editingBookmark: BookmarkRecord?
     @State private var deletingBookmark: BookmarkRecord?
     @State private var notice: String?
@@ -121,6 +125,7 @@ struct NewTabPageView: View {
         .sheet(item: $sharingBookmark) { item in
             if let url = item.url { QuickLinkShareSheet(url: url) }
         }
+        .sheet(isPresented: $managingQuickLinks) { QuickLinksManager() }
         .sheet(item: $editingBookmark) { item in
             BookmarkEditor(bookmark: item)
         }
@@ -179,15 +184,19 @@ struct NewTabPageView: View {
         }
     }
 
-    private func saveBookmarkChanges() {
-        do { try modelContext.save() }
-        catch { modelContext.rollback(); notice = error.localizedDescription }
+    private func toggleQuickLink(_ entry: BookmarkListEntry) {
+        do { try QuickLinkActions.set(entry, enabled: !entry.isFavorite, in: modelContext) }
+        catch { notice = error.localizedDescription }
     }
 
     private func htmlData(for html: CustomizationHTML) -> CustomizationHTMLData {
         let privateMode = UserDefaults.standard.bool(forKey: "is_incognito")
         var data = html.usesStandardNewTab ? standardHTMLData
             : previewLayout == nil && !privateMode ? CustomizationHTMLData.current(context: modelContext) : .init()
+        if previewLayout == nil, !privateMode {
+            data.quickLinks = CustomizationHTMLData.links(from: bookmarks)
+            data.wrapQuickLinks = wrapQuickLinks
+        }
         if html.usesInlineSearchControls, previewLayout == nil {
             let scope = selectedSearchGroupID.map(SearchGroupScope.custom) ?? .region(selectedSearchRegion ?? detectedRegion)
             data.searchControls = CustomizationHTMLSearch.controls(for: scope, isPrivate: privateMode)
@@ -222,7 +231,8 @@ struct NewTabPageView: View {
     }
 
     private func performCustomAction(_ action: HomeToolbarAction) {
-        if let onCustomAction { onCustomAction(action) }
+        if action == .quickLinks, previewLayout == nil { managingQuickLinks = true }
+        else if let onCustomAction { onCustomAction(action) }
         else if previewLayout == nil {
             if action == .settings { showSettings = true }
             else { customDestination = action }
@@ -252,7 +262,7 @@ struct NewTabPageView: View {
         case "newTab": if let url = bookmark.url { tabManager?.createTab(url: url) }
         case "privateTab": if let url = bookmark.url { onOpenPrivateBookmark?(url) }
         case "rename": editingBookmark = bookmark
-        case "favorite": bookmark.isFavorite.toggle(); saveBookmarkChanges()
+        case "favorite": if let entry = BookmarkListEntry(bookmark) { toggleQuickLink(entry) }
         case "share": sharingBookmark = bookmark
         case "delete": deletingBookmark = bookmark
         default: break
@@ -260,8 +270,13 @@ struct NewTabPageView: View {
     }
 
     private func reorderBookmarks(_ ids: [UUID]) {
-        do { try BookmarkService.reorder(ids, context: modelContext) }
-        catch { modelContext.rollback(); notice = error.localizedDescription }
+        do {
+            if quickLinkBookmarks.first?.isFavorite == true {
+                try BookmarkService.reorderQuickLinks(ids, context: modelContext)
+            } else {
+                try BookmarkService.reorder(ids, context: modelContext)
+            }
+        } catch { notice = error.localizedDescription }
     }
 
     private func selectRegion(_ region: PlatformRegion) {
@@ -311,17 +326,54 @@ struct NewTabPageView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 .background(cardFillColor, in: RoundedRectangle(cornerRadius: 18))
             }
-            BookmarkQuickLinkGrid(items: quickLinkBookmarks, foreground: primaryTextColor,
-                onOpen: { if let url = $0.url { HapticsManager.light(); onNavigate(url) } },
-                onOpenNewTab: { if let url = $0.url { tabManager?.createTab(url: url) } },
-                onOpenPrivate: onOpenPrivateBookmark.map { open in { if let url = $0.url { open(url) } } },
-                onEdit: { editingBookmark = $0 },
-                onFavorite: { $0.isFavorite.toggle(); saveBookmarkChanges() },
-                onShare: { sharingBookmark = $0 }, onDelete: { deletingBookmark = $0 },
-                onReorder: reorderBookmarks)
+            BookmarkQuickLinkGrid(items: quickLinkBookmarks.compactMap(BookmarkListEntry.init), foreground: primaryTextColor,
+                onOpen: { if let url = URL(string: $0.urlString) { HapticsManager.light(); onNavigate(url) } },
+                onReorder: reorderBookmarks, onMenu: { entry, frame in
+                    pressedLinkFrame = frame
+                    pressedLink = entry
+                })
+                .overlay(alignment: .topLeading) {
+                    Color.clear
+                        .frame(width: pressedLinkFrame.width, height: pressedLinkFrame.height)
+                        .appMenuPopover(isPresented: Binding(
+                            get: { pressedLink != nil }, set: { if !$0 { pressedLink = nil } }
+                        )) {
+                            if let pressedLink { quickLinkMenu(pressedLink) }
+                        }
+                        .offset(x: pressedLinkFrame.minX, y: pressedLinkFrame.minY)
+                        .allowsHitTesting(false)
+                }
                 .allowsHitTesting(previewLayout == nil)
                 .frame(height: CGFloat((quickLinkBookmarks.count + 3) / 4) * 64 + (quickLinkBookmarks.count > 4 ? 16 : 0))
 
+        }
+    }
+
+    @ViewBuilder private func quickLinkMenu(_ entry: BookmarkListEntry) -> some View {
+        Button {
+            if let url = URL(string: entry.urlString) { tabManager?.createTab(url: url) }
+        } label: { Label(AppLocalization.string("tab_open_new"), systemImage: "plus.square") }
+        if let onOpenPrivateBookmark {
+            Button {
+                if let url = URL(string: entry.urlString) { onOpenPrivateBookmark(url) }
+            } label: { Label(AppLocalization.string("quick_action_private_tab"), systemImage: "eye.slash") }
+        }
+        Divider()
+        Button { managingQuickLinks = true } label: {
+            Label(FeatureText.text("Manage Quick Links"), systemImage: "square.grid.2x2")
+        }
+        Button { toggleQuickLink(entry) } label: {
+            Label(FeatureText.text(entry.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"),
+                  systemImage: entry.isFavorite ? "heart.slash" : "heart")
+        }
+        Button { editingBookmark = entry.record(in: modelContext) } label: {
+            Label(AppLocalization.string("edit"), systemImage: "pencil")
+        }
+        Button { sharingBookmark = entry.record(in: modelContext) } label: {
+            Label(ToolText.text("share"), systemImage: "square.and.arrow.up")
+        }
+        Button(role: .destructive) { deletingBookmark = entry.record(in: modelContext) } label: {
+            Label(AppLocalization.string("delete"), systemImage: "trash")
         }
     }
 
@@ -413,146 +465,6 @@ struct NewTabPageView: View {
 
 /// UIKit owns the whole drag session, including context-menu previews and
 /// cancellation. Saving on a completed drop keeps canceled drags out of Core Data.
-private struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
-    var items: [BookmarkRecord]
-    var foreground: Color
-    var onOpen: (BookmarkRecord) -> Void
-    var onOpenNewTab: (BookmarkRecord) -> Void
-    var onOpenPrivate: ((BookmarkRecord) -> Void)?
-    var onEdit: (BookmarkRecord) -> Void
-    var onFavorite: (BookmarkRecord) -> Void
-    var onShare: (BookmarkRecord) -> Void
-    var onDelete: (BookmarkRecord) -> Void
-    var onReorder: ([UUID]) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-    func makeUIViewController(context: Context) -> UICollectionViewController {
-        let layout = UICollectionViewFlowLayout()
-        layout.minimumLineSpacing = 16; layout.minimumInteritemSpacing = 12
-        let controller = UICollectionViewController(collectionViewLayout: layout)
-        // Drag/drop delegates own reordering. The controller's separate legacy
-        // long-press recognizer must not compete with dragging or the menu.
-        controller.installsStandardGestureForInteractiveMovement = false
-        controller.view.backgroundColor = .clear
-        let view: UICollectionView = controller.collectionView
-        view.contentInsetAdjustmentBehavior = .never
-        view.backgroundColor = .clear; view.isScrollEnabled = false
-        view.dragInteractionEnabled = true
-        view.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "bookmark")
-        view.dataSource = context.coordinator; view.delegate = context.coordinator
-        view.dragDelegate = context.coordinator; view.dropDelegate = context.coordinator
-        return controller
-    }
-    func updateUIViewController(_ controller: UICollectionViewController, context: Context) {
-        let view: UICollectionView = controller.collectionView
-        let oldColor = context.coordinator.owner.foreground
-        context.coordinator.owner = self
-        let keys = items.map { "\($0.id):\($0.title):\($0.urlString):\($0.isFavorite)" }
-        guard keys != context.coordinator.renderedKeys || oldColor != foreground else { return }
-        context.coordinator.items = items
-        context.coordinator.renderedKeys = keys
-        view.reloadData(); view.collectionViewLayout.invalidateLayout()
-    }
-
-    @MainActor final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout,
-        UICollectionViewDragDelegate, UICollectionViewDropDelegate {
-        var owner: BookmarkQuickLinkGrid
-        var items: [BookmarkRecord]
-        var renderedKeys: [String] = []
-        init(_ owner: BookmarkQuickLinkGrid) { self.owner = owner; items = owner.items }
-
-        func collectionView(_ view: UICollectionView, numberOfItemsInSection section: Int) -> Int { items.count }
-        func collectionView(_ view: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-            let cell = view.dequeueReusableCell(withReuseIdentifier: "bookmark", for: indexPath)
-            let item = items[indexPath.item]
-            let title = item.title.count > 8 ? String(item.title.prefix(8)) + "…" : item.title
-            let urlString = item.urlString, foreground = owner.foreground
-            cell.contentConfiguration = UIHostingConfiguration {
-                VStack(spacing: 8) {
-                    BookmarkFaviconView(urlString: urlString, size: 28).frame(width: 40, height: 40)
-                    Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(foreground).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity)
-            }.margins(.all, 0)
-            cell.backgroundColor = .clear
-            cell.isAccessibilityElement = true
-            cell.accessibilityTraits = .button
-            cell.accessibilityLabel = item.title
-            cell.accessibilityIdentifier = "new-tab.quick-link.\(item.id)"
-            return cell
-        }
-        func collectionView(_ view: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-            CGSize(width: max(1, floor((view.bounds.width - 36) / 4)), height: 64)
-        }
-        func collectionView(_ view: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-            guard items.indices.contains(indexPath.item) else { return }
-            owner.onOpen(items[indexPath.item])
-        }
-        func collectionView(_ view: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
-            #if SOULO_ACCEPTANCE
-            NSLog("[SouloBookmarkDrag] menu count:%d", indexPaths.count)
-            #endif
-            guard let index = indexPaths.first?.item, items.indices.contains(index) else { return nil }
-            let item = items[index]
-            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-                guard let self, !item.isDeleted else { return nil }
-                let openNew = UIAction(title: AppLocalization.string("tab_open_new"), image: UIImage(systemName: "plus.square")) { [weak self] _ in self?.owner.onOpenNewTab(item) }
-                var opening = [openNew]
-                if self.owner.onOpenPrivate != nil {
-                    opening.append(UIAction(title: AppLocalization.string("quick_action_private_tab"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in self?.owner.onOpenPrivate?(item) })
-                }
-                return UIMenu(children: [UIMenu(options: .displayInline, children: opening),
-                    UIAction(title: FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"), image: UIImage(systemName: item.isFavorite ? "heart.slash" : "heart")) { [weak self] _ in self?.owner.onFavorite(item) },
-                    UIAction(title: AppLocalization.string("edit"), image: UIImage(systemName: "pencil")) { [weak self] _ in self?.owner.onEdit(item) },
-                    UIAction(title: ToolText.text("share"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.owner.onShare(item) },
-                    UIAction(title: LanguageManager.shared.localizedString("delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.owner.onDelete(item) }
-                ])
-            }
-        }
-        func collectionView(_ view: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem] {
-            #if SOULO_ACCEPTANCE
-            NSLog("[SouloBookmarkDrag] begin index:%d", indexPath.item)
-            #endif
-            guard items.indices.contains(indexPath.item) else { return [] }
-            let item = items[indexPath.item]
-            let drag = UIDragItem(itemProvider: NSItemProvider(object: item.id.uuidString as NSString))
-            drag.localObject = item.id; session.localContext = self
-            return [drag]
-        }
-        func collectionView(_ view: UICollectionView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool { true }
-        #if SOULO_ACCEPTANCE
-        func collectionView(_ view: UICollectionView, dragSessionWillBegin session: UIDragSession) { NSLog("[SouloBookmarkDrag] lifted") }
-        func collectionView(_ view: UICollectionView, dragSessionDidEnd session: UIDragSession) { NSLog("[SouloBookmarkDrag] ended") }
-        #endif
-        func collectionView(_ view: UICollectionView, canHandle session: UIDropSession) -> Bool {
-            (session.localDragSession?.localContext as? Coordinator) === self
-        }
-        func collectionView(_ view: UICollectionView, dropSessionDidUpdate session: UIDropSession,
-                            withDestinationIndexPath destination: IndexPath?) -> UICollectionViewDropProposal {
-            UICollectionViewDropProposal(operation: collectionView(view, canHandle: session) ? .move : .forbidden, intent: .insertAtDestinationIndexPath)
-        }
-        func collectionView(_ view: UICollectionView, performDropWith drop: UICollectionViewDropCoordinator) {
-            #if SOULO_ACCEPTANCE
-            NSLog("[SouloBookmarkDrag] drop count:%d target:%d own:%d", drop.items.count, drop.destinationIndexPath?.item ?? -1, collectionView(view, canHandle: drop.session))
-            #endif
-            guard collectionView(view, canHandle: drop.session), let dragged = drop.items.first,
-                  let id = dragged.dragItem.localObject as? UUID, let from = items.firstIndex(where: { $0.id == id }),
-                  !items.isEmpty else { return }
-            let to = min(items.count - 1, max(0, drop.destinationIndexPath?.item ?? items.count - 1))
-            let destination = IndexPath(item: to, section: 0)
-            if from != to {
-                view.performBatchUpdates {
-                    let item = items.remove(at: from); items.insert(item, at: to)
-                    renderedKeys = items.map { "\($0.id):\($0.title):\($0.urlString):\($0.isFavorite)" }
-                    view.moveItem(at: IndexPath(item: from, section: 0), to: destination)
-                }
-                owner.onReorder(items.map(\.id))
-            }
-            drop.drop(dragged.dragItem, toItemAt: destination)
-        }
-    }
-}
-
 private struct QuickLinkShareSheet: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }

@@ -1,4 +1,6 @@
-Soulo és un navegador de cerca multiplataforma per a iPhone i iPad. Escriu una vegada i canvia entre cercadors, xarxes socials, vídeos, compres, coneixement i IA sense repetir la consulta.
+Soulo és un navegador per a l’iPhone i l’iPad. Escriu una consulta una vegada i canvia de lloc web sense repetir-la. Amb la cerca ràpida, toca una plataforma sobre el teclat per veure els resultats.
+
+Bloqueja la càrrega d’imatges per estalviar dades.
 
 Web en imatge sobre imatge
 Tria el vídeo sencer per seguir un directe. Selecciona una àrea per veure també els subtítols o el marcador. Arrossega per seleccionar i ajusta les cantonades. El web es pot aturar en segon pla.

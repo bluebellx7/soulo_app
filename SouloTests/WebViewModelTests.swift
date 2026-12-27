@@ -21,6 +21,22 @@ final class WebViewModelTests: XCTestCase {
         XCTAssertNotNil("dentist".asSearchURL(template: "https://例子.中国/?q=%@"))
     }
 
+    func testTranslationHandlesRepeatedResponseIDsBeforeEditingThePage() async throws {
+        let (window, webView) = try await makeCaptureWebView(
+            html: "<p id='source'>Hello world</p>", size: CGSize(width: 390, height: 500))
+        defer { window.isHidden = true }
+        let snapshot = try await WebPageTranslationBridge.extract(from: webView)
+        let id = try XCTUnwrap(snapshot.fragments.first?.id)
+        do {
+            try await WebPageTranslationBridge.apply([(id, "你好"), (id, "另一段")], snapshot: snapshot, to: webView)
+            XCTFail("Conflicting responses must leave the source untouched")
+        } catch WebPageTranslationError.unavailable {}
+        let original = try await webView.evaluateJavaScript("document.getElementById('source').textContent")
+        XCTAssertEqual(original as? String, "Hello world")
+        let applied = try await WebPageTranslationBridge.apply([(id, "你好"), (id, "你好")], snapshot: snapshot, to: webView)
+        XCTAssertTrue(applied)
+    }
+
     func testTranslationSkipsEditableRegionsAndPreservesLivePageChanges() async throws {
         let (window, webView) = try await makeCaptureWebView(
             html: """

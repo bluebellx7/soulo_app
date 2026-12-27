@@ -7,20 +7,27 @@ enum FireButtonService {
     static func burn(tabManager: TabManager?, completion: @escaping () -> Void) {
         NotificationCenter.default.post(name: .cancelActiveDownloads, object: nil)
         DownloadManagerService.shared.cancelAllDownloads()
-        URLSession.shared.configuration.urlCache?.removeAllCachedResponses()
-        URLCache.shared.removeAllCachedResponses()
-        WebsiteFaviconService.shared.clear()
+        let responses = Task.detached(priority: .utility) {
+            let shared = URLCache.shared
+            if let session = URLSession.shared.configuration.urlCache, session !== shared {
+                session.removeAllCachedResponses()
+            }
+            shared.removeAllCachedResponses()
+        }
 
-        tabManager?.resetTabsForPrivacy()
-        WebViewModel.deleteAllPersistedSnapshots()
+        if let tabManager { tabManager.resetTabsForPrivacy() }
+        else { WebViewModel.deleteAllPersistedSnapshots() }
         AdBlockSettingsService.shared.resetStats()
         PrivacyProtectionService.shared.resetAllSummaries()
 
         let dataTypes = WKWebsiteDataStore.allWebsiteDataTypes()
-        WKWebsiteDataStore.default().removeData(ofTypes: dataTypes, modifiedSince: .distantPast) {
-            DispatchQueue.main.async {
-                completion()
-            }
+        Task { @MainActor in
+            async let icons: Void = WebsiteFaviconService.shared.clear()
+            _ = await TabPageSession.clear()
+            await responses.value
+            await icons
+            await WKWebsiteDataStore.default().removeData(ofTypes: dataTypes, modifiedSince: .distantPast)
+            completion()
         }
     }
 }
@@ -39,15 +46,16 @@ enum BrowserCacheService {
     /// and downloads.
     @MainActor
     static func clear(tabManager: TabManager?, historyContext: NSManagedObjectContext? = nil) async {
-        URLCache.shared.removeAllCachedResponses()
-        WebsiteFaviconService.shared.clear()
-        tabManager?.tabs.forEach { $0.webViewModel.clearSnapshotCache() }
+        // WebsiteStorageService clears the shared response cache off-main.
+        async let icons: Void = WebsiteFaviconService.shared.clear()
         await WebViewModel.deleteAllPersistedSnapshotsAndWait()
         if let historyContext {
             SearchHistoryService.clearBrowsingHistory(context: historyContext, userInitiated: false)
         }
 
+        _ = await TabPageSession.clear()
         await WebsiteStorageService.clearBrowserCaches()
+        await icons
     }
 
     /// Returns an estimate of the recreatable browser data cleared by
@@ -62,6 +70,7 @@ enum BrowserCacheService {
                 + Int64(WebsiteFaviconService.responseCache.currentDiskUsage)
                 + Int64(WebsiteFaviconService.responseCache.currentMemoryUsage)
             total += allocatedSize(at: WebViewModel.snapshotDirectory)
+            total += allocatedSize(at: TabPageStore.shared.root)
 
             if let cachesDirectory = fileManager.urls(
                 for: .cachesDirectory,

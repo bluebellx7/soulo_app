@@ -23,6 +23,8 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
     private var isKeyboardVisible = false
     private var warmupTask: Task<Void, Never>?
     private weak var lastAcquiredWebView: WKWebView?
+    private var refillObservation: NSKeyValueObservation?
+    private var lastLoadChange: ContinuousClock.Instant?
     private var observers: Set<AnyCancellable> = []
     private let warmupDelay: Duration
     private let refillDelay: Duration
@@ -104,7 +106,8 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
         }
         BrowserStartupTrace.mark("acquire_end")
         lastAcquiredWebView = webView
-        scheduleWarmup(after: refillDelay)
+        cancelWarmup()
+        scheduleWarmup(after: refillDelay, refillingAfter: webView)
         return webView
     }
 
@@ -118,29 +121,58 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
     /// Start WebKit while SwiftUI constructs the browser, without navigating.
     func prepareForSubmittedNavigation(isIncognito: Bool) {
         guard self.isIncognito == isIncognito, lastAcquiredWebView == nil,
-              let pending = warmupTask else { return }
-        pending.cancel()
-        warmupTask = nil
+              warmupTask != nil else { return }
+        cancelWarmup()
         prepareSpare()
     }
 
-    private func scheduleWarmup(after delay: Duration) {
+    private func scheduleWarmup(after delay: Duration, refillingAfter claimedView: WKWebView? = nil) {
         guard isActive, allowsWarmupInMode(isIncognito), resources.allowsSpeculation, !isSuppressedForMemoryPressure,
               preparedWebView == nil, warmupTask == nil else { return }
+        if let claimedView, delay > .zero { trackRefill(after: claimedView) }
         warmupTask = Task { @MainActor [weak self] in
             do {
                 try await Task.sleep(for: delay)
                 // Avoid competing with the page that just claimed the spare.
                 // Keep self weak across sleeps so local/test pools can deinit.
-                while self?.lastAcquiredWebView?.isLoading == true || self?.isKeyboardVisible == true {
-                    try await Task.sleep(for: .milliseconds(250))
+                while true {
+                    if self?.lastAcquiredWebView?.isLoading == true || self?.isKeyboardVisible == true {
+                        try await Task.sleep(for: .milliseconds(250))
+                    } else if let remaining = self?.remainingRefillDelay, remaining > .zero {
+                        try await Task.sleep(for: remaining)
+                    } else {
+                        break
+                    }
                 }
                 try Task.checkCancellation()
             } catch { return }
             guard let self else { return }
             self.warmupTask = nil
+            self.stopTrackingRefill()
             self.prepareSpare()
         }
+    }
+
+    // A short gap between redirects or quick page changes is not idle time.
+    // Only watch the most recently claimed view while a refill is pending.
+    private func trackRefill(after webView: WKWebView) {
+        refillObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] view, _ in
+            Task { @MainActor [weak self, weak view] in
+                guard let self, let view, self.lastAcquiredWebView === view,
+                      self.refillObservation != nil else { return }
+                self.lastLoadChange = .now
+            }
+        }
+    }
+
+    private var remainingRefillDelay: Duration {
+        guard let lastLoadChange, lastAcquiredWebView != nil else { return .zero }
+        return refillDelay - lastLoadChange.duration(to: .now)
+    }
+
+    private func stopTrackingRefill() {
+        refillObservation = nil
+        lastLoadChange = nil
     }
 
     private func prepareSpare() {
@@ -170,9 +202,14 @@ final class BrowserWebViewPool: NSObject, WKNavigationDelegate {
         }
     }
 
-    private func discardPreparedWebView() {
+    private func cancelWarmup() {
         warmupTask?.cancel()
         warmupTask = nil
+        stopTrackingRefill()
+    }
+
+    private func discardPreparedWebView() {
+        cancelWarmup()
         preparedWebView?.navigationDelegate = nil
         preparedWebView?.stopLoading()
         preparedWebView = nil

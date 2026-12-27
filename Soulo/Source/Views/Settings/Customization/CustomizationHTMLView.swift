@@ -40,6 +40,21 @@ struct CustomizationHTMLData: Codable, Equatable {
     }
 
     var bookmarks: [BookmarkItem] = []
+    var quickLinks: [BookmarkItem] = []
+    var wrapQuickLinks = false
+
+    // Only expose pinned web links, in the user's order. The native new tab
+    // may fall back to ordinary bookmarks, which are a separate collection.
+    @MainActor static func links(from pinned: some Collection<BookmarkRecord>) -> [BookmarkItem] {
+        guard pinned.first?.isFavorite == true else { return [] }
+        return BookmarkService.quickLinks(from: pinned, limit: 10, favoritesFirst: true).compactMap { item in
+            let url = item.urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let site = CustomizationInput.site(url) else { return nil }
+            let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return BookmarkItem(title: title.isEmpty ? (site.host ?? url) : String(title.prefix(48)), url: url)
+        }
+    }
+
     var recentSearches: [String] = []
     var recentlyClosed: [ClosedItem] = []
     var searchScopes: [SearchScope] = []
@@ -47,7 +62,7 @@ struct CustomizationHTMLData: Codable, Equatable {
 
     @MainActor
     static func current(context: NSManagedObjectContext) -> Self {
-        let bookmarkReq = BookmarkRecord.request()
+        let bookmarkReq = BookmarkService.savedRequest()
         bookmarkReq.sortDescriptors = BookmarkService.sortDescriptors
         bookmarkReq.fetchLimit = 12
         let fetchedBookmarks = (try? context.fetch(bookmarkReq)) ?? []
@@ -82,8 +97,15 @@ struct CustomizationHTML: Codable, Equatable {
     )
 
     let source: String
-    var usesHomeChrome: Bool { source.range(of: Self.chromeMarker, options: .regularExpression) != nil }
+    // The v2 layout uses a WebKit form on older hosts. Only modal-aware hosts
+    // should overlay native Home search while the shortcut editor is present.
+    var usesHomeChrome: Bool {
+        source.range(of: Self.chromeMarker, options: .regularExpression) != nil ||
+            (source.contains("wallpaper-and-search-v2") &&
+                CustomizationTemplateLayout.catalogID(in: source) == "wallpaper-and-search-v2")
+    }
     var usesInlineSearchControls: Bool { source.contains("data-soulo-search-controls") }
+    var hostsHomeSearch: Bool { landingPreset == nil && (usesHomeChrome || usesInlineSearchControls) }
     var defaultHomeChrome: CustomizationHTMLChromeState {
         if let match = Self.topControlsMarker.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
            let value = Range(match.range(at: 1), in: source) {
@@ -182,7 +204,7 @@ struct CustomizationHTML: Codable, Equatable {
         main.start .layout-trigger-row { display: none !important; }
         html.soulo-hide-toolbar main.start .details:not(.hidden) { display: grid; visibility: hidden; }
         """ : "")
-        \(hostsNativeSearch ? """
+        \(hostsNativeSearch && usesHomeChrome ? """
         html.soulo-wallpaper { --soulo-dock-inset: 28px; --soulo-top-inset: 58px; }
         html.soulo-wallpaper [data-soulo-surface="search"],
         html.soulo-wallpaper :is([data-soulo-surface="title"], [data-soulo-surface="subtitle"]) { visibility: hidden; }
@@ -193,6 +215,9 @@ struct CustomizationHTML: Codable, Equatable {
         // Preserve the author's DOM attributes, head script order and body.
         // Install the host policy before any author content, even for fragments.
         var adjustedSource = templateLayout?.fittingTopSpacing(in: source) ?? source
+        if isBuiltInHomeTemplate {
+            adjustedSource = CustomizationExamples.upgradingLegacyHome(adjustedSource)
+        }
         if templateLayout?.shortcuts != nil, disablesZoom {
             // Keep the template's viewport from overriding the host's zoom limits on input focus.
             adjustedSource = adjustedSource.replacingOccurrences(
@@ -407,7 +432,8 @@ enum CustomizationHTMLBridge {
               const reading = section.classList.contains('sl-reading-recents');
               const list = section.querySelector('ul');
               const context = bridge.getContext();
-              const items = (favorites ? context.bookmarks : context.recentSearches).slice(0, 8);
+              const links = context.quickLinks?.length ? context.quickLinks : context.bookmarks;
+              const items = (favorites ? links : context.recentSearches).slice(0, 8);
               const rows = items.flatMap(item => {
                 const row = make('li');
                 if (favorites) {
@@ -472,6 +498,8 @@ enum CustomizationHTMLBridge {
     }
 
     private static var homeItemMenuScript: String {
+        let manage = jsonLiteral(FeatureText.text("Manage Quick Links"), fallback: "\"Manage Quick Links\"")
+        let unpin = jsonLiteral(FeatureText.text("Remove from Quick Links"), fallback: "\"Remove from Quick Links\"")
         let delete = jsonLiteral(AppLocalization.string("delete"), fallback: "\"Delete\"")
         let favorites = jsonLiteral(AppLocalization.string("my_favorites"), fallback: "\"My Favorites\"")
         let newTab = jsonLiteral(AppLocalization.string("tab_open_new"), fallback: "\"Open in New Tab\"")
@@ -482,33 +510,49 @@ enum CustomizationHTMLBridge {
         const css = document.createElement('style');
         css.textContent = `
           .soulo-home-item-menu {
-            box-sizing: border-box; position: fixed; inset: auto; width: min(224px, calc(100% - 24px));
+            box-sizing: border-box; position: fixed; inset: auto; width: min(262px, calc(100% - 24px));
             margin: 0; padding: 4px 0; border: 1px solid var(--edge); border-radius: 15px;
             background: var(--sheet); color: var(--ink); text-align: start;
-            box-shadow: 0 8px 30px rgba(0,0,0,.28);
+            box-shadow: 0 8px 30px rgba(0,0,0,.28); z-index: 1120; overflow-y: auto;
+            max-height: calc(100dvh - 32px); overscroll-behavior: contain;
           }
-          .soulo-home-item-menu::backdrop { background: rgba(0,0,0,.12); }
+          .soulo-home-item-shade { position:fixed; inset:0; z-index:1119; background:rgba(0,0,0,.12); }
           .soulo-home-item-menu button {
             width: 100%; min-height: 44px; border: 0; padding: 8px 14px;
             display: flex; align-items: center; justify-content: space-between; gap: 12px;
             background: transparent; text-align: start; font-size: 14px;
           }
+          .soulo-home-item-menu .tool-icon { flex: none; width: 18px; height: 18px; }
+          .soulo-home-item-menu .delete .tool-icon {
+            filter: invert(58%) sepia(96%) saturate(2083%) hue-rotate(321deg) brightness(110%);
+          }
+          @media (prefers-color-scheme:light) {
+            .soulo-home-item-menu .delete .tool-icon { filter: invert(22%) sepia(96%) saturate(2371%) hue-rotate(348deg) brightness(87%); }
+          }
           .soulo-home-item-menu button + button { border-top: 1px solid var(--edge); }
           .soulo-home-item-menu .delete { color: #ff7069; }
           @media (prefers-color-scheme: light) { .soulo-home-item-menu .delete { color: #bc2828; } }
         `;
+        const shade = document.createElement('div');
+        shade.className = 'soulo-home-item-shade';
         let itemPress;
         let heldItem;
+        const dismissItemMenu = () => {
+          if (menu.open) menu.close();
+          shade.remove();
+        };
         const cancelItemPress = () => {
           if (itemPress) clearTimeout(itemPress.timer);
           itemPress = null;
         };
         const itemFor = event => event.target instanceof Element
-          ? event.target.closest('#bookmarks-list .fav-tile, .recent-chip') : null;
+          ? event.target.closest('#bookmarks-list a.fav-tile, .recent-chip') : null;
         const openItemMenu = item => {
           if (!item?.isConnected || menu.open || !layoutDialog.classList.contains('hidden')) return;
           const href = item.getAttribute('href');
           const bookmark = item.matches('.fav-tile') && /^https?:/i.test(href || '');
+          const local = bookmark && item.hasAttribute('data-local');
+          if (local && !item.dataset.editLabel) return;
           const term = item.matches('.recent-chip') ? item.querySelector('span')?.textContent : null;
           if (!bookmark && !term) return;
           if (!menu.isConnected) {
@@ -526,22 +570,38 @@ enum CustomizationHTMLBridge {
             image.src = 'soulo-asset://symbol/' + symbol;
             control.append(document.createTextNode(label), image);
             control.addEventListener('click', event => {
-              if (!event.isTrusted) return;
-              menu.close();
+              if (!event.isTrusted || (heldItem && event.detail)) return;
+              dismissItemMenu();
+              if (action === 'editLink') {
+                document.dispatchEvent(new CustomEvent('soulo:edit-link', {detail:value}));
+                return;
+              }
+              if (action === 'manageQuickLinks' && document.querySelector('[data-soulo-link-manager]')) {
+                document.dispatchEvent(new Event('soulo:manage-links'));
+                return;
+              }
               window.webkit.messageHandlers.\(channel).postMessage(['homeItemAction', JSON.stringify([action, value])]);
             });
             return control;
           };
-          if (bookmark) menu.append(
+          if (local) menu.append(
+            button(item.dataset.editLabel, 'editLink', item.dataset.key, 'pencil'),
+            button(\(manage), 'manageQuickLinks', href, 'square.grid.2x2')
+          );
+          else if (bookmark) menu.append(
+            button(\(manage), 'manageQuickLinks', href, 'square.grid.2x2'),
             button(\(newTab), 'openBookmarkNew', href, 'plus.square'),
             button(\(privateTab), 'openBookmarkPrivate', href, 'eye.slash'),
             button(\(favorites), 'favorites', href, 'bookmark')
           );
-          menu.append(button(\(delete), bookmark ? 'deleteBookmark' : 'deleteSearch', bookmark ? href : term, 'trash'));
-          menu.setAttribute('aria-label', item.querySelector('span')?.textContent || \(delete));
+          if (!local) menu.append(button(bookmark ? \(unpin) : \(delete), bookmark ? 'deleteBookmark' : 'deleteSearch', bookmark ? href : term, 'trash'));
+          menu.setAttribute('aria-label', item.getAttribute('aria-label') || item.querySelector('span')?.textContent || \(delete));
           heldItem = item;
           heldItem.dataset.souloHeldItem = '';
-          menu.showModal();
+          // A modal dialog would make the original touch target inert and
+          // interrupt a drag. Keep the grid active until the finger lifts.
+          document.body.append(shade);
+          menu.show();
           const rect = item.getBoundingClientRect();
           const width = menu.offsetWidth, height = menu.offsetHeight;
           const left = Math.max(12, Math.min(rect.left, innerWidth - width - 12));
@@ -550,33 +610,44 @@ enum CustomizationHTMLBridge {
           menu.style.left = left + 'px';
           menu.style.top = top + 'px';
         };
-        menu.addEventListener('click', event => { if (event.target === menu) menu.close(); });
+        // The release that follows a long press can synthesize a click on
+        // the shade or an action. Only the next press can choose or dismiss.
+        shade.addEventListener('click', () => { if (!heldItem) dismissItemMenu(); });
         window.addEventListener('pointerdown', event => {
           cancelItemPress();
           if (heldItem) delete heldItem.dataset.souloHeldItem;
           heldItem = null;
           const item = itemFor(event);
           if (!event.isTrusted || !event.isPrimary || event.button !== 0 || !item || menu.open) return;
-          itemPress = {x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+          itemPress = {x:event.clientX, y:event.clientY, timer:setTimeout(() => {
             cancelItemPress();
             openItemMenu(item);
-          }, 520)};
-        }, {passive: true});
+          }, 350)};
+        }, {capture:true, passive:true});
         window.addEventListener('pointermove', event => {
           if (itemPress && Math.hypot(event.clientX - itemPress.x, event.clientY - itemPress.y) > 10) cancelItemPress();
-        }, {passive: true});
-        for (const name of ['pointerup', 'pointercancel', 'scroll']) window.addEventListener(name, cancelItemPress, {capture: true, passive: true});
+        }, {passive:true});
+        for (const name of ['pointerup', 'pointercancel', 'scroll']) {
+          window.addEventListener(name, cancelItemPress, {capture:true, passive:true});
+        }
+        const interruptPress = () => { cancelItemPress(); dismissItemMenu(); };
+        document.addEventListener('soulo:link-drag', interruptPress);
+        document.addEventListener('visibilitychange', interruptPress);
+        window.addEventListener('resize', interruptPress);
+        window.addEventListener('keydown', event => { if (event.key === 'Escape') interruptPress(); });
         window.addEventListener('contextmenu', event => {
           const item = itemFor(event);
           if (!event.isTrusted || !item) return;
           event.preventDefault();
+          if (item.matches('.link-slot')) return;
+          cancelItemPress();
           openItemMenu(item);
         });
         """
     }
 
     static func scripts(for module: CustomizationModule, observeSurfaces: Bool, data: CustomizationHTMLData,
-                        initialStorage: [String: String]) -> [WKUserScript] {
+                        initialStorage: [String: String], templateState: String? = nil) -> [WKUserScript] {
         let actions = CustomizationHTML.actions(for: module)
         let names = actions.map { "\"\($0.rawValue)\"" }.joined(separator: ",")
         let icons = actions.map { action in
@@ -659,13 +730,14 @@ enum CustomizationHTMLBridge {
           const makeContext = () => {
             const obj = {
               version: 2,
+              wrapQuickLinks: liveData.wrapQuickLinks === true,
               page: '\(module.rawValue)',
               actions: Object.freeze([\(names)]),
               actionLabels: Object.freeze(\(actionLabelsJSON)),
               icons: Object.freeze({\(icons)}),
               images: Object.freeze([\(images)])
             };
-            for (const key of ['bookmarks', 'recentSearches', 'recentlyClosed', 'searchScopes']) {
+            for (const key of ['bookmarks', 'quickLinks', 'recentSearches', 'recentlyClosed', 'searchScopes']) {
               const items = Object.freeze((liveData[key] || []).map(item => Object.freeze(item)));
               Object.defineProperty(obj, key, { enumerable: true, get: () => { markPrivateRead(); return items; } });
             }
@@ -673,11 +745,16 @@ enum CustomizationHTMLBridge {
             Object.defineProperty(obj, 'searchControls', { get: () => { markPrivateRead(); return controls; } });
             return Object.freeze(obj);
           };
+          // Apply the native preference to previously saved Home templates too.
+          const syncQuickLinkLayout = () => document.documentElement?.classList.toggle('soulo-wrap-quick-links', context.wrapQuickLinks);
           let context = makeContext();
+          syncQuickLinkLayout();
+          document.addEventListener('DOMContentLoaded', syncQuickLinkLayout, {once:true});
           document.addEventListener('soulo:internal-data', event => {
             try {
               liveData = JSON.parse(event.detail);
               context = makeContext();
+              syncQuickLinkLayout();
               document.dispatchEvent(new CustomEvent('soulo:contextchange', { detail: context }));
             } catch {}
           });
@@ -815,6 +892,22 @@ enum CustomizationHTMLBridge {
           });
           try { Object.defineProperty(navigator, 'geolocation', { value: geoBridge, configurable: true }); } catch {}
 
+          // Document-private JSON. Do not mix this with module-wide localStorage.
+          let templateJSON = \(jsonLiteral(templateState, fallback: "null"));
+          const getTemplateState = () => {
+            markPrivateRead();
+            try { return JSON.parse(templateJSON); } catch { return null; }
+          };
+          const setTemplateState = value => {
+            try {
+              const json = JSON.stringify(value);
+              if (templateJSON === null || typeof json !== 'string' ||
+                  new TextEncoder().encode(json).byteLength > \(CustomizationLibrary.maximumHTMLStorageBytes)) return false;
+              document.dispatchEvent(new CustomEvent('soulo:template-save', {detail: json}));
+              templateJSON = json;
+              return true;
+            } catch { return false; }
+          };
           const stateKey = '__soulo_state__';
           const getState = () => {
             const raw = storageShim.getItem(stateKey);
@@ -855,6 +948,7 @@ enum CustomizationHTMLBridge {
             fetch: souloFetch,
             getState,
             setState,
+            ...(templateJSON === null ? {} : {getTemplateState, setTemplateState}),
             setChrome,
             haptic,
             icon: name => resource('symbol', name),
@@ -916,6 +1010,10 @@ enum CustomizationHTMLBridge {
             if (typeof event.detail !== 'string' || event.detail.length > 512) return;
             window.webkit.messageHandlers.\(channel).postMessage(['geo', event.detail]);
           });
+          document.addEventListener('soulo:template-save', event => {
+            if (typeof event.detail !== 'string' || event.detail.length > \(CustomizationLibrary.maximumHTMLStorageBytes)) return;
+            window.webkit.messageHandlers.\(channel).postMessage(['templateState', event.detail]);
+          });
           document.addEventListener('soulo:storage-sync', event => {
             if (typeof event.detail !== 'string' || event.detail.length > 132000) return;
             window.webkit.messageHandlers.\(channel).postMessage(['storage', event.detail]);
@@ -957,6 +1055,7 @@ enum CustomizationHTMLBridge {
                 window.addEventListener('pointerdown', event => {
                   cancel();
                   if (!event.isPrimary || event.button !== 0 || !isBlank(event) ||
+                      document.querySelector('.soulo-home-item-menu[open]') ||
                       !layoutDialog.classList.contains('hidden') ||
                       document.documentElement.classList.contains('soulo-hide-toolbar')) return;
                   press = {x: event.clientX, y: event.clientY, timer: setTimeout(() => { cancel(); open(); }, 520)};
@@ -970,6 +1069,24 @@ enum CustomizationHTMLBridge {
                 });
               }
               if (!\(observeSurfaces)) return;
+              const input = document.querySelector('form[data-soulo-search-controls] input[type=search]');
+              if (input && \(module == .home)) {
+                // Animate from the whole pill including the two buttons.
+                const form = input.closest('form[data-soulo-search-controls]');
+                (form || input).dataset.souloSurface = 'inline';
+                input.readOnly = true;
+                input.inputMode = 'none';
+                const activate = event => {
+                  if (!event.isTrusted) return;
+                  event.preventDefault();
+                  input.blur();
+                  window.webkit.messageHandlers.\(channel).postMessage(['focusHome', '']);
+                };
+                input.addEventListener('click', activate);
+                input.addEventListener('keydown', event => {
+                  if (event.key === 'Enter' || event.key === ' ') activate(event);
+                });
+              }
               const send = () => {
                 const targets = (() => { \(CustomizationHTMLArtwork.captureTargets) })();
                 window.webkit.messageHandlers.\(channel).postMessage(['surfaces',
@@ -986,6 +1103,10 @@ enum CustomizationHTMLBridge {
               };
               const observer = new ResizeObserver(schedule);
               observer.observe(document.documentElement);
+              // A centered search field can move without changing size when
+              // a row wraps or a module is hidden in the layout editor.
+              const main = document.querySelector('main');
+              if (main) observer.observe(main);
               document.querySelectorAll('[data-soulo-surface]').forEach(node => observer.observe(node));
               window.addEventListener('load', schedule);
               window.addEventListener('resize', schedule);
@@ -1033,17 +1154,19 @@ struct CustomizationHTMLView: View {
     @State private var bookmarkIcons: [URL: String] = [:]
 
     private var bookmarkIconOrigins: Set<URL> {
-        Set(htmlData.bookmarks.compactMap { WebsiteFaviconService.iconURL(for: $0.url) })
+        Set((htmlData.bookmarks + htmlData.quickLinks).compactMap { WebsiteFaviconService.iconURL(for: $0.url) })
     }
 
     private var contextWithIcons: CustomizationHTMLData {
         var context = htmlData
-        context.bookmarks = htmlData.bookmarks.map { item in
+        func withIcon(_ item: CustomizationHTMLData.BookmarkItem) -> CustomizationHTMLData.BookmarkItem {
             guard let key = WebsiteFaviconService.iconURL(for: item.url), let icon = bookmarkIcons[key] else {
                 return item
             }
             return .init(title: item.title, url: item.url, favicon: icon, id: item.id, isFavorite: item.isFavorite)
         }
+        context.bookmarks = htmlData.bookmarks.map(withIcon)
+        context.quickLinks = htmlData.quickLinks.map(withIcon)
         return context
     }
 
@@ -1073,6 +1196,9 @@ struct CustomizationHTMLView: View {
                       onSearchScope: onSearchScope, onSearchPlatform: onSearchPlatform,
                       onVoiceSearch: onVoiceSearch, onNewTabAction: onNewTabAction, onHomeItemAction: onHomeItemAction,
                       onFirstFrame: { renderedHTML = $0 }, onReady: contentReady)
+                // User scripts contain initial context. Never reuse a template's
+                // local shortcuts when switching to a different home document.
+                .id(persistsStorage || (module == .home && hostsNativeSearch) ? html.source : nil)
                 .id(hostsNativeSearch)
                 .id(persistsStorage)
                 .id(html.landingPreset)
@@ -1284,8 +1410,10 @@ private struct HTMLEmbed: UIViewRepresentable {
         configuration.setURLSchemeHandler(CustomizationHTMLAssets(), forURLScheme: CustomizationHTMLAssets.scheme)
         let controller = configuration.userContentController
         let savedStorage = persistsStorage ? initialStorage() : [:]
+        let templateState = persistsStorage
+            ? (CustomizationLibrary.shared.templateState(for: html, module: module) ?? "null") : nil
         for script in CustomizationHTMLBridge.scripts(for: module, observeSurfaces: hostsNativeSearch,
-                                                      data: htmlData, initialStorage: savedStorage) {
+                                                      data: htmlData, initialStorage: savedStorage, templateState: templateState) {
             controller.addUserScript(script)
         }
         controller.add(context.coordinator, contentWorld: .defaultClient, name: CustomizationHTMLBridge.channel)
@@ -1447,8 +1575,24 @@ private struct HTMLEmbed: UIViewRepresentable {
                 revealFirstFrame(document, in: webView)
                 return
             }
+            if kind == "templateState" {
+                guard owner.persistsStorage, let document = loaded, document == owner.html,
+                      value.utf8.count <= CustomizationLibrary.maximumHTMLStorageBytes else { return }
+                do { try CustomizationLibrary.shared.saveTemplateState(value, for: document, module: owner.module) }
+                catch {
+                    if let view = message.webView {
+                        deliverEvent("soulo:template-save-failed", payload: true, in: view)
+                    }
+                }
+                return
+            }
             let maxBytes = (kind == "fetch" ? 280_000 : (kind == "storage" ? 132_000 : (kind == "layout" ? 8192 : 4096)))
             guard value.utf8.count <= maxBytes else { return }
+            if kind == "focusHome", owner.module == .home, owner.hostsNativeSearch,
+               owner.html.usesInlineSearchControls, !chromeState.modalOpen {
+                owner.onAction?(.search)
+                return
+            }
             if kind == "surfaces", owner.hostsNativeSearch,
                let layout = try? JSONDecoder().decode(CustomizationHTMLSurfaceLayout.self, from: Data(value.utf8)),
                layout.id == renderID {

@@ -26,14 +26,22 @@ enum WebCompatibilityService {
     }
 
     static let verificationContextDetectionScript = #"""
+    // Check the label boundary before comparing the suffix. Avoid allocating a
+    // concatenated string for each domain in a cosmetic or privacy rule list.
+    function souloHostMatches(host, domain) {
+      if (!domain) return false;
+      if (host === domain) return true;
+      const offset = host.length - domain.length;
+      return offset > 0 && host.charCodeAt(offset - 1) === 46 && host.startsWith(domain, offset);
+    }
     function isVerificationResourceContext() {
       let address=new URL(location.href);
       if(['about:','blob:','data:'].includes(address.protocol)&&document.referrer){try{address=new URL(document.referrer)}catch{}}
       const host=address.hostname.toLowerCase(),path=address.pathname.toLowerCase();
-      return host==='challenges.cloudflare.com'||host.endsWith('.challenges.cloudflare.com')
+      return souloHostMatches(host,'challenges.cloudflare.com')
         || path.startsWith('/cdn-cgi/challenge-platform/')
         || /^\/mp\/wappoc_appmsgcaptcha(?:\/|$)/i.test(path)
-        || host==='hcaptcha.com'||host.endsWith('.hcaptcha.com')
+        || souloHostMatches(host,'hcaptcha.com')
         || (['google.com','www.google.com','recaptcha.net','www.recaptcha.net','gstatic.com','www.gstatic.com'].includes(host)&&path.startsWith('/recaptcha/'));
     }
     """#

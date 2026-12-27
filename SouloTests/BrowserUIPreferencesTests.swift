@@ -4,6 +4,81 @@ import SwiftUI
 
 @MainActor
 final class BrowserUIPreferencesTests: XCTestCase {
+    func testToolbarMenuRequestedDuringPlayerDismissalOpensOnceAndReopens() async throws {
+        final class Menu: ObservableObject {
+            @Published var open = false
+            @Published var request: UInt = 0
+            func tap() {
+                request &+= 1
+                open = true
+            }
+        }
+        struct Harness: View {
+            @ObservedObject var menu: Menu
+            var body: some View {
+                Color.clear.frame(width: 44, height: 44)
+                    .compatiblePopover(isPresented: $menu.open, arrowEdge: .bottom,
+                                       tracksSourceView: true, fitsContentHeight: true, animatesFromAnchor: true,
+                                       presentationRequest: menu.request) {
+                        Text("Page tools").padding()
+                    }
+            }
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let menu = Menu()
+        let root = UIHostingController(rootView: Harness(menu: menu))
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer {
+            root.dismiss(animated: false)
+            window.isHidden = true
+            window.rootViewController = nil
+            previousWindow?.makeKeyAndVisible()
+        }
+        root.view.layoutIfNeeded()
+        let player = UIViewController()
+        player.modalPresentationStyle = .overFullScreen
+        root.present(player, animated: false)
+        player.dismiss(animated: true)
+        for attempt in 0..<2 {
+            let start = CACurrentMediaTime()
+            menu.tap()
+            for _ in 0..<100 {
+                if let panel = root.presentedViewController, panel !== player, !panel.isBeingPresented,
+                   panel.viewIfLoaded?.window === window { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let panel = try XCTUnwrap(root.presentedViewController, "First tap while the player closes must open More")
+            print("Toolbar panel ready after \(attempt == 0 ? "dismissal" : "normal tap") in \(Int((CACurrentMediaTime() - start) * 1000)) ms")
+            XCTAssertFalse(panel === player)
+            XCTAssertNil(panel.presentedViewController)
+            XCTAssertTrue(panel.viewIfLoaded?.window === window)
+            if attempt == 1 {
+                // UIKit can close a presentation independently of its SwiftUI
+                // binding. Re-tapping while it exits must reach the new host.
+                panel.dismiss(animated: true)
+                XCTAssertTrue(menu.open)
+                menu.tap()
+                for _ in 0..<60 {
+                    if let next = root.presentedViewController, next !== panel,
+                       next.viewIfLoaded?.window === window { break }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                let reopened = try XCTUnwrap(root.presentedViewController, "Missed the tap during dismissal")
+                XCTAssertFalse(reopened === panel)
+                XCTAssertTrue(reopened.viewIfLoaded?.window === window)
+                XCTAssertNil(reopened.presentedViewController)
+            }
+            menu.open = false
+            for _ in 0..<100 where root.presentedViewController != nil {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertNil(root.presentedViewController)
+        }
+    }
+
     func testToolbarMetadataHasBoundedDepthForColdRestoration() {
         // The TestFlight crash resolves this type on a deeply nested SwiftUI
         // update stack. Bound its metadata complexity before mounting any UI.

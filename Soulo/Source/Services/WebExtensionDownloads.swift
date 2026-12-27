@@ -354,7 +354,8 @@ final class WebExtensionDownloads {
         }
         let (item, _) = DownloadManagerService.shared.beginDownload(
             suggestedFilename: filename ?? url.lastPathComponent, sourceURL: url, transport: .background,
-            originatingPageURL: webView?.url, startedInPrivateBrowsing: isPrivate)
+            originatingPageURL: webView?.url, startedInPrivateBrowsing: isPrivate,
+            requiresOriginalRequest: method != "GET" || options["body"] != nil || options["headers"] != nil)
         _ = register(item, owner: owner, reservedID: id)
         self.created(item, id: id, owner: owner)
         reply(["id": id], nil)

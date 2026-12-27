@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo ଏକ୍ସଟେନସନ୍";
 
+"Manage Quick Links" = "ଦ୍ରୁତ ଲିଙ୍କଗୁଡ଼ିକ ପରିଚାଳନା କରନ୍ତୁ";
+"Bookmarked" = "ସଞ୍ଚିତ";
+"Wrap links on Home" = "ମୂଳପୃଷ୍ଠାରେ ଏକାଧିକ ଧାଡ଼ିରେ ଲିଙ୍କ ଦେଖାନ୍ତୁ";
+"Added to Home" = "ହୋମ୍‌ରେ ଯୋଡ଼ାଗଲା";
+"Add to Home" = "ମୂଳପୃଷ୍ଠାରେ ଯୋଡ଼ନ୍ତୁ";
+"Bookmark Only" = "କେବଳ ବୁକମାର୍କ କରନ୍ତୁ";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "କ୍ରମ ବଦଳାଇବାକୁ ଟାଣନ୍ତୁ। ଲିଙ୍କ ହଟାଇବାକୁ ଦବାଇ ରଖନ୍ତୁ। ବୁକମାର୍କ ରହିବ।";
 "Add to Quick Links" = "ଦ୍ରୁତ ଲିଙ୍କରେ ଯୋଡ଼ନ୍ତୁ";
 "Remove from Quick Links" = "ଦ୍ରୁତ ଲିଙ୍କରୁ କାଢ଼ନ୍ତୁ";
 "Mark bookmarks with a heart to show them here." = "ଏଠାରେ ଦେଖାଇବାକୁ ବୁକମାର୍କକୁ ଚାପି ଧରି ହୃଦୟ ଚିହ୍ନ ଦିଅନ୍ତୁ।";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "ସମସ୍ତ ପ୍ଲାଟଫର୍ମ ବଦଳାଇବେ କି?";
 "A settings backup is saved before replacement." = "ବଦଳାଇବା ପୂର୍ବରୁ ସେଟିଂସର ବ୍ୟାକଅପ୍ ସଞ୍ଚୟ ହେବ।";
 
-"Take over web players" = "ୱେବ୍ ପ୍ଲେୟର ନିୟନ୍ତ୍ରଣ";
-"Only takes over website fullscreen. Extension players stay independent." = "କେବଳ ୱେବସାଇଟର ପୂର୍ଣ୍ଣସ୍କ୍ରିନ୍ ପ୍ଲେୟର ବଦଳାଏ। ଏକ୍ସଟେନ୍ସନ୍ ପ୍ଲେୟର ସ୍ୱାଧୀନ ରହେ।";
+"Take over web players" = "ୱେବ୍ ପ୍ଲେୟାର୍ ପୂର୍ଣ୍ଣ ସ୍କ୍ରିନ୍";
+"Only takes over website fullscreen. Extension players stay independent." = "ୱେବ୍ ପ୍ଲେୟାରରେ ପୂର୍ଣ୍ଣ ସ୍କ୍ରିନ୍ ଟାପ୍ କଲେ ସିଷ୍ଟମ୍ ପ୍ଲେୟାର୍ ବ୍ୟବହାର ହୁଏ ନାହିଁ।";
 
 "App size is the installed program and resources, not the App Store download size." = "ଆପ୍ ଆକାର ହେଉଛି ସ୍ଥାପିତ ପ୍ରୋଗ୍ରାମ୍ ଓ ସମ୍ବଳର ଆକାର, App Store ଡାଉନଲୋଡ୍ ଆକାର ନୁହେଁ।";
 "App data is the total of the categories below." = "ଆପ୍ ଡାଟା ହେଉଛି ନିମ୍ନ ବର୍ଗଗୁଡ଼ିକର ମୋଟ ପରିମାଣ।";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "ଟୁଲ୍‌ବାର୍‌ର ଆକାର";
 "reset_app_scope_description" = "ରୂପ, ହୋମ୍, ବ୍ରାଉଜିଂ, ଗୋପନୀୟତା, ଟୁଲ୍‌ବାର୍ ଓ ଆପ୍ ଆଇକନ୍।";
 "reset_platform_scope_description" = "ଡିଫଲ୍ଟ ପ୍ଲାଟଫର୍ମ ଫେରାଇବ ଏବଂ ଆପଣ ଯୋଡ଼ିଥିବା ପ୍ଲାଟଫର୍ମ ଓ ଗୋଷ୍ଠୀ ହଟାଇବ।";
+"Retry Download" = "ଡାଉନଲୋଡ୍ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ";

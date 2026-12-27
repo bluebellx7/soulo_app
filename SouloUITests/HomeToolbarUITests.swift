@@ -88,6 +88,38 @@ final class HomeToolbarUITests: XCTestCase {
         }
     }
 
+    func testBrowsingAndMoreOfferImageBlockingAndDisplaySwitches() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launchArguments += ["-app_language", "zh-Hans", "-home_toolbar_actions", "(settings)",
+                                "-restore_last_page_on_launch", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        let settings = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
+        compactSettingsTap("settings.toolbar", app: app)
+        for section in ["浏览", "更多"] {
+            app.segmentedControls["browser-toolbar.section"].buttons[section].tap()
+            let block = app.buttons["browser-toolbar.action.blockImages"].firstMatch
+            compactSettingsReveal(block, app: app)
+            for action in ["blockImages", "keepScreenAwake", "videoTools"] {
+                XCTAssertTrue(app.buttons["browser-toolbar.action." + action].firstMatch.exists)
+            }
+            let info = app.buttons["browser-toolbar.help.blockImages"].firstMatch
+            let wasSelected = block.isSelected
+            info.tap()
+            let alert = app.alerts["无图模式"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 4))
+            alert.buttons.firstMatch.tap()
+            XCTAssertEqual(block.isSelected, wasSelected)
+            block.tap()
+            XCTAssertTrue(block.isSelected)
+            compactSettingsCapture(app, name: "无图模式 " + section)
+        }
+    }
+
     func testSettingsNavigationAndIllustratedGestureGuides() {
         continueAfterFailure = false
         let app = compactSettingsApp()
@@ -971,11 +1003,20 @@ final class HomeToolbarUITests: XCTestCase {
         app.scrollViews["wallpaper.sources"].swipeLeft()
         app.buttons["wallpaper.source.solid"].tap()
         XCTAssertFalse(overlay.exists); XCTAssertFalse(overlaySlider.exists); XCTAssertFalse(blur.exists); XCTAssertFalse(slider.exists)
+        let grainToggle = app.switches["wallpaper.grain"]
+        let grainSwitch = grainToggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        XCTAssertTrue(grainToggle.waitForExistence(timeout: 5))
+        if grainToggle.value as? String == "0" { grainSwitch.tap() }
         let grain = app.sliders["wallpaper.grain-amount"]
         XCTAssertTrue(grain.waitForExistence(timeout: 5))
         grain.adjust(toNormalizedSliderPosition: 0.75)
         let grainAmount = try XCTUnwrap(grain.value as? String)
         XCTAssertNotEqual(grainAmount, "0%")
+        grainSwitch.tap()
+        XCTAssertTrue(grain.waitForNonExistence(timeout: 3))
+        grainSwitch.tap()
+        XCTAssertTrue(grain.waitForExistence(timeout: 3))
+        XCTAssertEqual(grain.value as? String, grainAmount)
         let grainPreview = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         grainPreview.name = "wallpaper-grain-solid"
         grainPreview.lifetime = .keepAlways
@@ -984,12 +1025,85 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertFalse(overlay.exists); XCTAssertFalse(overlaySlider.exists); XCTAssertFalse(blur.exists); XCTAssertFalse(slider.exists)
         XCTAssertEqual(grain.value as? String, grainAmount)
         grain.adjust(toNormalizedSliderPosition: 0)
+        XCTAssertTrue(grain.exists)
+        grainSwitch.tap()
+        XCTAssertTrue(grain.waitForNonExistence(timeout: 3))
+    }
+
+    private func revealWallpaperControl(_ control: XCUIElement, in app: XCUIApplication) {
+        let sources = app.scrollViews["wallpaper.sources"]
+        for _ in 0..<6 {
+            if control.exists, control.isHittable,
+               control.frame.minY >= sources.frame.maxY, control.frame.maxY < app.frame.maxY - 45 { return }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.80))
+            let to = from.withOffset(CGVector(dx: 0, dy: -app.frame.height * 0.30))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(control.isHittable)
+    }
+
+    func testWallpaperSourceStaysPinnedAndPlusAddsOneVibe() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = [
+            "-app_language", "zh-Hans", "-appearance", "light", "-home_toolbar_actions", "(settings)",
+            "-wallpaper_source", "pixabay", "-wallpaper_collapsed_sections", "favorites",
+            "-wallpaper_image_overlay", "YES", "-wallpaper_image_overlay_amount", "0.30",
+            "-wallpaper_image_blur", "YES", "-wallpaper_image_blur_amount", "0.35", "-wallpaper_grain_amount", "0.25",
+            "-wallpaper_refresh_interval", "0", "-wallpaper_vibe_tags", "(Nature,Ocean,Forest)",
+            "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES", "-restore_last_page_on_launch", "NO"
+        ]
+        app.launch()
+        defer { app.terminate() }
+        compactSettingsTap("home.toolbar.0", app: app)
+        compactSettingsTap("settings.wallpaper", app: app)
+        let sources = app.scrollViews["wallpaper.sources"]
+        XCTAssertTrue(sources.waitForExistence(timeout: 5))
+        let originalY = sources.frame.minY
+        let overlay = app.switches["wallpaper.image-overlay"]
+        for id in ["wallpaper.overlay-amount", "wallpaper.blur-amount", "wallpaper.grain-amount"] {
+            let slider = app.sliders[id]
+            XCTAssertTrue(slider.isHittable)
+            XCTAssertGreaterThan(slider.frame.minX, overlay.frame.minX + 90)
+        }
+        compactSettingsCapture(app, name: "Wallpaper source and inline effects")
+        let grain = app.sliders["wallpaper.grain-amount"]
+        grain.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(grain.value as? String, "50%")
+        let left = grain.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+        grain.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertEqual(grain.value as? String, "25%")
+        let start = grain.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        let grainY = grain.frame.minY
+        let grainValue = grain.value as? String
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)),
+                    withVelocity: .default, thenHoldForDuration: 0.2)
+        XCTAssertLessThan(grain.frame.minY, grainY - 60)
+        XCTAssertEqual(grain.value as? String, grainValue)
+        let field = app.textFields["wallpaper.discover.search"]
+        revealWallpaperControl(field, in: app)
+        let add = app.buttons["wallpaper.discover.add"]
+        XCTAssertFalse(add.isEnabled)
+        XCTAssertEqual(sources.frame.minY, originalY, accuracy: 1)
+        XCTAssertTrue(app.buttons["wallpaper.source.pixabay"].isHittable)
+        field.tap()
+        field.typeText("  lavender  ")
+        XCTAssertTrue(add.isEnabled)
+        add.tap()
+        let tag = app.buttons["wallpaper.vibe.lavender"]
+        XCTAssertTrue(tag.waitForExistence(timeout: 4))
+        XCTAssertTrue(tag.isSelected)
+        add.tap()
+        XCTAssertEqual(app.buttons.matching(identifier: "wallpaper.vibe.lavender").count, 1)
+        compactSettingsCapture(app, name: "Wallpaper discovery after adding a vibe")
     }
 
     func testRemoteWallpaperSourceThumbnailCentersAndLabelsRemainSelectable() {
         continueAfterFailure = false
         let app = compactSettingsApp()
         app.launchArguments += ["-wallpaper_source", "pixabay", "-wallpaper_refresh_interval", "0",
+            "-wallpaper_collapsed_sections", "",
             "-wallpaper_only_favorites", "NO", "-wallpaper_image_overlay", "YES",
             "-wallpaper_image_blur", "YES", "-wallpaper_image_blur_amount", "0.75"]
         app.launch(); defer { app.terminate() }
@@ -1027,7 +1141,7 @@ final class HomeToolbarUITests: XCTestCase {
                                  ("refresh", "wallpaper.only-favorites"), ("discover", "wallpaper.discover.search")] {
             let header = app.buttons["wallpaper.section." + section]
             let control = app.descendants(matching: .any)[child].firstMatch
-            compactSettingsReveal(header, app: app)
+            if section != "sources" { revealWallpaperControl(header, in: app) }
             XCTAssertTrue(header.isHittable, section)
             if control.exists { header.tap() }
             XCTAssertTrue(control.waitForNonExistence(timeout: 4), section)
@@ -1037,7 +1151,7 @@ final class HomeToolbarUITests: XCTestCase {
         let nature = app.buttons["wallpaper.vibe.Nature"]
         let ocean = app.buttons["wallpaper.vibe.Ocean"]
         let forest = app.buttons["wallpaper.vibe.Forest"]
-        compactSettingsReveal(ocean, app: app)
+        revealWallpaperControl(ocean, in: app)
         XCTAssertTrue(ocean.isHittable)
         XCTAssertTrue(nature.isSelected)
         ocean.press(forDuration: 0.8)
@@ -1053,10 +1167,14 @@ final class HomeToolbarUITests: XCTestCase {
         let galleryShot = XCTAttachment(screenshot: app.screenshot())
         galleryShot.name = "Unified wallpaper discovery section"; galleryShot.lifetime = .keepAlways; add(galleryShot)
 
-        let sources = app.buttons["wallpaper.section.sources"]
-        for _ in 0..<5 where !sources.isHittable { app.swipeDown() }
-        sources.tap()
         let effects = app.buttons["wallpaper.section.effects"]
+        for _ in 0..<5 where !effects.exists || !effects.isHittable {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.44))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.88))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        let sources = app.buttons["wallpaper.section.sources"]
+        sources.tap()
         XCTAssertTrue(effects.isHittable)
         effects.tap()
         let pitch = effects.frame.midY - sources.frame.midY
@@ -1064,6 +1182,9 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertLessThanOrEqual(pitch, 56, "Folded sections should fit together like compact rows")
         let collapsedShot = XCTAttachment(screenshot: app.screenshot())
         collapsedShot.name = "Compact folded wallpaper sections"; collapsedShot.lifetime = .keepAlways; add(collapsedShot)
+        effects.tap()
+        sources.tap()
+        XCTAssertTrue(app.scrollViews["wallpaper.sources"].waitForExistence(timeout: 3))
     }
 
     func testWallpaperSettingsSwitchSourcesAndApplyGradient() throws {
@@ -1177,6 +1298,7 @@ final class HomeToolbarUITests: XCTestCase {
         let query = "Press recent \(UUID().uuidString.prefix(6))"
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
         app.launchArguments = ["-app_language", "en-US", "-home_title", "Soulo", "-is_incognito", "NO",
+            "-review.requestedOnce", "YES", "-icloud_bookmarks_sync_enabled", "NO", "-home_toolbar_layout", "{}",
             "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO", "-privacy_https_upgrade_enabled", "NO",
             "-show_bookmarks_on_home", "YES", "-show_group_picker_on_home", "YES", "-show_recent_searches_on_home", "YES",
             "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO",
@@ -1187,6 +1309,7 @@ final class HomeToolbarUITests: XCTestCase {
         app.open(try XCTUnwrap(route.url))
         XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 15))
         app.buttons["browser.action.bookmark"].tap()
+        app.buttons["bookmark.toast.home"].tap()
         app.buttons["Home Screen"].firstMatch.tap()
         XCTAssertTrue(app.buttons["home.menu"].waitForExistence(timeout: 5))
         let bookmark = app.buttons[title]
@@ -1194,6 +1317,13 @@ final class HomeToolbarUITests: XCTestCase {
         let firstBookmark = app.scrollViews["home.bookmarks"].buttons.firstMatch
         XCTAssertTrue(firstBookmark.exists)
         XCTAssertEqual(firstBookmark.frame.minX, app.otherElements["home.search.field"].frame.minX, accuracy: 2)
+        bookmark.press(forDuration: 1)
+        let manage = app.buttons["home.quick-links.manage"].firstMatch
+        XCTAssertTrue(manage.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Remove from Quick Links"].exists)
+        manage.tap()
+        XCTAssertTrue(app.buttons["quick-links.done"].waitForExistence(timeout: 5))
+        app.buttons["quick-links.done"].tap()
         app.buttons["Home title, Soulo"].tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3))
         app.alerts.buttons["Cancel"].tap()
@@ -1224,11 +1354,6 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertTrue(recent.waitForNonExistence(timeout: 5), "The delete action must remain tappable")
 
         XCTAssertTrue(bookmark.waitForExistence(timeout: 5))
-        bookmark.press(forDuration: 1)
-        let remove = app.buttons["Delete"].firstMatch
-        XCTAssertTrue(remove.waitForExistence(timeout: 3), "Bookmark context menus must still open")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.18)).tap()
-        XCTAssertTrue(remove.waitForNonExistence(timeout: 3))
         bookmark.tap()
         XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 15), "A regular bookmark tap must still open the page")
         app.buttons["Bookmarks"].firstMatch.tap()
@@ -1514,6 +1639,10 @@ final class HomeToolbarUITests: XCTestCase {
         try await checkLibrarySelection(section: "bookmarks", returnHome: true, openInNewTab: true)
     }
 
+    func testHistoryLongPressOffersPageActionsAndOpensInNewTab() async throws {
+        try await checkLibrarySelection(section: "history", returnHome: false, openInNewTab: true)
+    }
+
     func testHistoryFromBrowserOpensNewTabWithoutReplacingTheOriginalPage() async throws {
         try await checkLibrarySelection(section: "history", returnHome: false)
     }
@@ -1608,6 +1737,15 @@ final class HomeToolbarUITests: XCTestCase {
             "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO", "-privacy_https_upgrade_enabled", "NO",
             "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-show_top_tab_bar", "YES",
             "-browser_toolbar_actions", "(\(leadingTool),bookmark,library,tabs)"]
+        if openInNewTab {
+            let feedback = section == "history" ? "YES" : "NO"
+            app.launchArguments += ["-browser.swipe.haptics", feedback, "-browser.swipe.sound", feedback]
+        }
+        if section == "bookmarks" { app.launchArguments += ["-show_bookmarks_on_home", "YES", "-review.requestedOnce", "YES"] }
+        if section == "history" && openInNewTab {
+            app.launchArguments += ["-show_bookmarks_on_home", "NO", "-icloud_bookmarks_sync_enabled", "NO",
+                                    "-review.requestedOnce", "YES"]
+        }
         if createBlank { app.launchArguments += ["-home_toolbar_actions", "(newTab)"] }
         app.launch(); defer { app.terminate() }
         var route = URLComponents(); route.scheme = "soulo"; route.host = "open"
@@ -1619,6 +1757,7 @@ final class HomeToolbarUITests: XCTestCase {
             let bookmark = app.buttons["browser.action.bookmark"]
             XCTAssertTrue(bookmark.waitForExistence(timeout: 5))
             bookmark.tap()
+            app.buttons["bookmark.toast.dismiss"].tap()
         }
         app.webViews.links["Visit original page"].firstMatch.tap()
         let originalPage = app.webViews.staticTexts[originalTitle]
@@ -1664,6 +1803,27 @@ final class HomeToolbarUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", savedTitle)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
         if openInNewTab {
+            if section == "history" {
+                row.press(forDuration: 0.65)
+                let menu = app.descendants(matching: .any)["app.longPressMenu"].firstMatch
+                XCTAssertTrue(menu.waitForExistence(timeout: 5))
+                let shot = XCTAttachment(screenshot: menu.screenshot())
+                shot.name = "Web history actions"
+                shot.lifetime = .keepAlways
+                add(shot)
+                for label in ["Copy Link", "Save bookmark", "Share", "Delete"] {
+                    XCTAssertTrue(app.buttons[label].firstMatch.exists, label)
+                }
+                app.buttons["Copy Link"].firstMatch.tap()
+                XCTAssertTrue(app.descendants(matching: .any)["history.notice"].firstMatch.waitForExistence(timeout: 3))
+                XCTAssertTrue(row.isHittable, "Copying must not also open the page")
+                let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", originalTitle)).firstMatch
+                other.press(forDuration: 0.65)
+                XCTAssertTrue(menu.waitForExistence(timeout: 5))
+                menu.buttons["Delete"].firstMatch.tap()
+                XCTAssertTrue(other.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(row.exists)
+            }
             row.press(forDuration: 0.65)
             XCTAssertTrue(app.buttons["New Private Tab"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
             app.buttons["Open in New Tab"].firstMatch.tap()
@@ -1683,6 +1843,12 @@ final class HomeToolbarUITests: XCTestCase {
             return
         }
         let original = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", originalTitle + ", tab ")).firstMatch
+        // The previous tab may sit just outside the lazily rendered strip
+        // on simulators with many restored tabs.
+        if !original.waitForExistence(timeout: 2) {
+            let strip = app.scrollViews.containing(.button, identifier: "browser.top-tab-options").firstMatch
+            if strip.exists { strip.swipeLeft() }
+        }
         XCTAssertTrue(original.waitForExistence(timeout: 5), app.debugDescription)
         if openInNewTab { return }
         original.tap()
@@ -1806,6 +1972,85 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
+    func testQuickLinkManagementIsAvailableWhileHidden() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "zh-Hans", "-appearance", "dark",
+            "-wallpaper_source", "gradient", "-restore_last_page_on_launch", "NO",
+            "-home_toolbar_actions", "(settings,bookmarks)", "-home_toolbar_layout", "{}",
+            "-review.requestedOnce", "YES", "-show_bookmarks_on_home", "NO",
+            "-icloud_sync_enabled", "NO", "-icloud_bookmarks_sync_enabled", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["home.toolbar.0"].waitForExistence(timeout: 10))
+        app.buttons["home.toolbar.0"].tap()
+        app.buttons["settings.toolbar"].tap()
+        app.buttons["home-toolbar.editor.visibility"].tap()
+        let visibility = app.buttons["home-toolbar.visibility.bookmarks"]
+        let manage = app.buttons["home-toolbar.quick-links"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertFalse(visibility.isSelected)
+        for name in ["title", "subtitle", "bookmarks"] {
+            let tile = app.buttons["home-toolbar.visibility." + name]
+            let badge = name == "bookmarks" ? manage : app.buttons["home-toolbar.heading.edit." + name]
+            XCTAssertTrue(badge.isHittable)
+            XCTAssertEqual(badge.frame.minX, tile.frame.minX - 4, accuracy: 2)
+            XCTAssertEqual(badge.frame.midY, tile.frame.minY, accuracy: 2)
+            XCTAssertLessThan(badge.frame.maxY, tile.frame.midY)
+            XCTAssertLessThan(badge.frame.maxX, tile.frame.maxX - 10)
+        }
+        compactSettingsCapture(app, name: "quick-links-settings")
+        for name in ["title", "subtitle"] {
+            let tile = app.buttons["home-toolbar.visibility." + name]
+            let shown = tile.isSelected
+            app.buttons["home-toolbar.heading.edit." + name].tap()
+            XCTAssertTrue(app.textFields["home-toolbar.heading.input"].waitForExistence(timeout: 5))
+            app.buttons["home-toolbar.heading.done"].tap()
+            XCTAssertEqual(tile.isSelected, shown)
+        }
+        manage.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["quick-links.add"].firstMatch.waitForExistence(timeout: 5))
+        compactSettingsCapture(app, name: "quick-links-grid")
+        let wrapping = app.switches["quick-links.wrap"].firstMatch
+        XCTAssertTrue(wrapping.exists)
+        let oldValue = try XCTUnwrap(wrapping.value as? String)
+        wrapping.tap()
+        XCTAssertNotEqual(wrapping.value as? String, oldValue)
+        app.buttons["quick-links.done"].tap()
+        XCTAssertFalse(visibility.isSelected)
+        manage.tap()
+        XCTAssertTrue(wrapping.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(wrapping.value as? String, oldValue)
+        wrapping.tap()
+        XCTAssertEqual(wrapping.value as? String, oldValue)
+        app.buttons["quick-links.done"].tap()
+        XCTAssertFalse(visibility.isSelected)
+        visibility.tap()
+        XCTAssertTrue(visibility.isSelected)
+        XCTAssertFalse(app.buttons["quick-links.done"].exists)
+    }
+
+    func testHomeToolbarEditableIconsRemainReplaceableAcrossStyles() {
+        continueAfterFailure = false
+        let app = compactSettingsApp()
+        app.launchArguments += ["-restore_last_page_on_launch", "NO",
+            "-home_toolbar_actions", "(bookmarks,files,wifiTransfer,tabs,settings)",
+            "-home_toolbar_layout", "{style=icons;placement=bottom;}"]
+        app.launch()
+        defer { app.terminate() }
+        compactSettingsTap("home.toolbar.4", app: app)
+        compactSettingsTap("settings.toolbar", app: app)
+        for style in ["icons", "tiles", "capsule"] {
+            compactSettingsTap("home-toolbar.style." + style, app: app)
+            let slots = (0..<5).map { app.buttons["home-toolbar.slot.\($0)"] }
+            for slot in slots { XCTAssertTrue(slot.isHittable) }
+            compactSettingsCapture(app, name: "Editable toolbar " + style)
+            slots[0].tap()
+            XCTAssertTrue(app.buttons["home-toolbar.action.bookmarks"].waitForExistence(timeout: 5))
+            app.navigationBars.buttons["Cancel"].firstMatch.tap()
+        }
+    }
+
     func testHomeToolbarPreviewKeepsFreeToolbarClearAndPanelsEqual() throws {
         continueAfterFailure = false
         let app = compactSettingsApp()
@@ -1845,7 +2090,7 @@ final class HomeToolbarUITests: XCTestCase {
             for frame in frames {
                 XCTAssertEqual(frame.height, searchToggle.frame.height, accuracy: 0.5)
                 XCTAssertEqual(frame.minY, frames[0].minY, accuracy: 0.5)
-                XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(frame))
+                XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(frame), "Tile \(frame) outside \(panel.frame)")
             }
         }
         func sample(_ name: String) -> XCUIElement {
@@ -1909,7 +2154,7 @@ final class HomeToolbarUITests: XCTestCase {
         let titleTile = app.buttons["home-toolbar.visibility.title"]
         let titleEdit = app.buttons["home-toolbar.heading.edit.title"]
         XCTAssertTrue(titleEdit.isHittable)
-        XCTAssertEqual(titleEdit.frame.midX, titleTile.frame.minX, accuracy: 3)
+        XCTAssertEqual(titleEdit.frame.minX, titleTile.frame.minX - 4, accuracy: 2)
         XCTAssertEqual(titleEdit.frame.midY, titleTile.frame.minY, accuracy: 3)
         titleEdit.tap()
         XCTAssertTrue(app.textFields["home-toolbar.heading.input"].waitForExistence(timeout: 5))
@@ -1951,7 +2196,13 @@ final class HomeToolbarUITests: XCTestCase {
         let searchTile = app.buttons["home-toolbar.visibility.search"]
         let bookmarksTile = app.buttons["home-toolbar.visibility.bookmarks"]
         XCTAssertLessThan(searchHeading.frame.midY, searchTile.frame.midY)
+        let manage = app.buttons["home-toolbar.quick-links"]
+        XCTAssertEqual(manage.frame.midY, bookmarksTile.frame.minY, accuracy: 2)
         XCTAssertEqual(searchTile.frame.midY, bookmarksTile.frame.midY, accuracy: 1)
+        manage.tap()
+        XCTAssertTrue(app.buttons["quick-links.done"].waitForExistence(timeout: 5))
+        app.buttons["quick-links.done"].tap()
+        XCTAssertTrue(bookmarksTile.isSelected)
         XCTAssertLessThan(searchTile.frame.maxX, bookmarksTile.frame.minX)
         let topItems = ["tabs", "menu", "title"]
         let bottomItems = ["search", "bookmarks", "recentSearches"]

@@ -105,7 +105,7 @@ struct SettingsBackupsView: View {
     }
 }
 
-private struct SettingsBackupListView: View {
+struct SettingsBackupListView: View {
     @ObservedObject private var sync = CloudSyncService.shared
     @State private var backups: [CloudSettingsBackup] = []
     @State private var selectedBackup: CloudSettingsBackup?
@@ -331,7 +331,7 @@ private struct SettingsBackupListView: View {
                 }
             }
         }
-        .contextMenu { backupActions(backup) }
+        .appContextMenu { backupActions(backup) }
     }
 
     @ViewBuilder private func backupActions(_ backup: CloudSettingsBackup) -> some View {

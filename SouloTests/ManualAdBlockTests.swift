@@ -306,7 +306,13 @@ final class ManualAdBlockTests: XCTestCase {
         let previousFiltering = defaults.object(forKey: "ad_block_enabled")
         defaults.set(true, forKey: "ad_block_enabled")
         defer { defaults.set(previousFiltering, forKey: "ad_block_enabled") }
-        let model = WebViewModel()
+        let suite = "PickerZoom-" + UUID().uuidString
+        let zoomDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { zoomDefaults.removePersistentDomain(forName: suite) }
+        let zoom = WebsiteZoomStore(defaults: zoomDefaults)
+        zoom.isEnabled = true
+        zoom.set(1.05, for: url)
+        let model = WebViewModel(zoomStore: zoom)
         let container = try LibraryStore(inMemory: true)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let previous = scene.windows.first(where: \.isKeyWindow)
@@ -331,6 +337,7 @@ final class ManualAdBlockTests: XCTestCase {
         XCTAssertTrue(model.canMarkAdvertisement, "Picking is disabled for \(String(describing: web.url))")
         let ready = try await js("Boolean(window.__souloManualAds && document.querySelector('#bottom-promotion'))", web) as? Bool
         XCTAssertEqual(ready, true)
+        XCTAssertEqual(model.pageZoom, 1.05, accuracy: 0.001)
         let heightBeforePicker = web.bounds.height
         model.beginMarkingAdvertisement()
         for _ in 0..<100 {
@@ -370,6 +377,13 @@ final class ManualAdBlockTests: XCTestCase {
             }
         }
         XCTAssertTrue(model.manualAdSelection?.hasSelection == true)
+        XCTAssertEqual(web.pageZoom, 1, accuracy: 0.001)
+        model.cancelMarkingAdvertisement()
+        for _ in 0..<100 where web.pageZoom == 1 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(web.pageZoom, 1.05, accuracy: 0.001)
+        XCTAssertEqual(zoom.zoom(for: url), 1.05, accuracy: 0.001)
     }
 
     func testTextUpdatesAvoidAdRescansButInsertedAdsAreStillHidden() async throws {

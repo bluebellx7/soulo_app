@@ -163,7 +163,7 @@ final class DeviceIntegrationUITests: XCTestCase {
             let extensions = app.buttons["browser.moreMenu.extensions"].firstMatch
             extensions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             XCTAssertTrue(app.segmentedControls["extensions.section"].waitForExistence(timeout: 5))
-            try checkText(app.staticTexts["UserScript compatibility"].firstMatch, expectedDark: dark, name: "panels-\(mode)-extensions")
+            try checkText(app.navigationBars.staticTexts["Scripts & Extensions"].firstMatch, expectedDark: dark, name: "panels-\(mode)-extensions")
             app.navigationBars.buttons["Done"].firstMatch.tap()
             app.buttons["browser.siteInformation"].firstMatch.tap()
             let identity = app.buttons["site.user-agent"].firstMatch
@@ -392,7 +392,11 @@ final class DeviceIntegrationUITests: XCTestCase {
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
             }
             let more = app.buttons["browser.more"].firstMatch
-            XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
+            XCTAssertTrue(more.waitForExistence(timeout: 5))
+            // Tap once without XCUIElement.tap() retrying. The square hit area
+            // extends beyond the circular glass at the corners of the button.
+            let offset = iteration == 1 ? CGVector(dx: 0.90, dy: 0.12) : CGVector(dx: 0.5, dy: 0.5)
+            more.coordinate(withNormalizedOffset: offset).tap()
             let gridHome = app.buttons["browser.moreMenu.home"].firstMatch
             XCTAssertTrue(gridHome.waitForExistence(timeout: 5), app.debugDescription)
             let panel = app.descendants(matching: .any)["soulo.toolbar-panel"].firstMatch

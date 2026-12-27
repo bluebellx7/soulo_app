@@ -163,10 +163,21 @@ struct SearchHistoryService {
         return item.timestamp >= referenceDate.addingTimeInterval(-browsingHistoryLifetime)
     }
 
+    // SwiftUI can diff or dismiss a menu for the old row after Core Data
+    // invalidates the deleted object's nonoptional UUID and title.
+    struct DisplayEntry: Identifiable {
+        let id: UUID
+        let identity: EntryIdentity
+        let keyword: String
+        let timestamp: Date
+        let platformID: UUID?
+        let visitedURLString: String?
+    }
+
     struct DisplayPage {
         var hasHistory = false
         var hasMore = false
-        var entries: [SearchHistoryRecord] = []
+        var entries: [DisplayEntry] = []
     }
 
     enum Filter {
@@ -184,18 +195,23 @@ struct SearchHistoryService {
     ) -> DisplayPage {
         var page = DisplayPage()
         var seen = Set<EntryIdentity>()
-        for item in history where isVisibleInHistory(item, referenceDate: referenceDate) {
+        for item in history {
+            guard !item.isDeleted, !(item.isFault && item.managedObjectContext == nil),
+                  isVisibleInHistory(item, referenceDate: referenceDate) else { continue }
             page.hasHistory = true
             // Pages and search terms have disjoint identities. Only the text
             // query must wait until after deduplication.
             if filter == .searches && item.isWebVisit { continue }
             if filter == .pages && !item.isWebVisit { continue }
-            guard seen.insert(identity(of: item)).inserted, includes(item) else { continue }
+            let key = identity(of: item)
+            guard seen.insert(key).inserted, includes(item) else { continue }
             if page.entries.count == limit {
                 page.hasMore = true
                 break
             }
-            page.entries.append(item)
+            page.entries.append(DisplayEntry(id: item.id, identity: key, keyword: item.keyword,
+                                             timestamp: item.timestamp, platformID: item.platformID,
+                                             visitedURLString: item.visitedURLString))
         }
         return page
     }
@@ -249,14 +265,7 @@ struct SearchHistoryService {
     // MARK: - Delete Entry
 
     static func deleteEntry(_ item: SearchHistoryRecord, context: NSManagedObjectContext, index: CSSearchableIndex = .default()) {
-        let identifier = "search-history-\(item.id.uuidString)"
-        let removed = CloudHistory(item)
-        context.delete(item)
-        do {
-            try context.save()
-            if let removed { recordRemoval([removed], in: context) }
-            SpotlightIndexingService.deindexItem(id: identifier, index: index)
-        } catch {}
+        try? deleteEntries([item], context: context, index: index)
     }
 
     /// Home shows terms across platforms. Visits (even ones with the same
@@ -269,6 +278,19 @@ struct SearchHistoryService {
         let request = SearchHistoryRecord.request(predicate: predicate)
         request.returnsObjectsAsFaults = false
         let entries = try context.fetch(request)
+        try deleteEntries(entries, context: context, index: index)
+    }
+
+    // One visible history row may represent several visits. Save and notify
+    // sync once so a partial deletion cannot bring an older title back.
+    static func deleteDisplayedEntry(_ selected: EntryIdentity, in history: some Sequence<SearchHistoryRecord>,
+                                     context: NSManagedObjectContext, index: CSSearchableIndex = .default()) throws {
+        let entries = history.filter { !$0.isDeleted && $0.managedObjectContext === context && identity(of: $0) == selected }
+        try deleteEntries(entries, context: context, index: index)
+    }
+
+    private static func deleteEntries(_ entries: [SearchHistoryRecord], context: NSManagedObjectContext,
+                                      index: CSSearchableIndex) throws {
         guard !entries.isEmpty else { return }
         let identifiers = entries.map { "search-history-\($0.id.uuidString)" }
         let removed = entries.compactMap(CloudHistory.init)
@@ -437,6 +459,7 @@ struct SearchHistoryService {
                 backgroundTime = nil
                 cleanup = nil
             }
+            if defaults === UserDefaults.standard { _ = await TabPageSession.clear() }
             do { _ = try await clearIfEnabled(referenceDate: cutoff) }
             catch is CancellationError { }
             catch { BrowserStartupTrace.mark("history_exit_cleanup_failed") }

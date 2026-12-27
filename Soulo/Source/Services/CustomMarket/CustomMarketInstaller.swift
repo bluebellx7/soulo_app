@@ -689,8 +689,20 @@ struct CustomMarketInstaller {
             throw CustomizationInputError.format
         }
         let layout = try CustomizationLanding.parse(html, module: mod)
-        if case .installed = state(for: work) { return .alreadyInstalled }
+        let current = state(for: work)
+        if case .installed = current { return .alreadyInstalled }
         let wasUpdate = records[work.id] != nil
+        // Local shortcuts are keyed by the document. Only carry them across an
+        // in-place update of the same verified work, never a local edit or a switch.
+        if mod == .home, case .updateAvailable = current,
+           let installed = records[work.id], installed.revokedAt == nil,
+           installed.activeSourceSHA256 != nil, installed.packageSha256 != nil, work.packageSha256?.isEmpty == false,
+           let previous = library.layouts[mod]?.html, previous.isBuiltInHomeTemplate,
+           let next = layout.html, next.isBuiltInHomeTemplate,
+           library.templateState(for: next, module: mod) == nil,
+           let links = library.templateState(for: previous, module: mod) {
+            try library.saveTemplateState(links, for: next, module: mod)
+        }
         try library.apply(layout, for: mod, preservingDraft: true)
         records[work.id] = .init(module: work.module, version: work.version, name: work.name,
                                  packageSha256: work.packageSha256, activeSourceSHA256: sourceFingerprint(for: mod))

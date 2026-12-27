@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Masukkan nama dan URL HTTP atau HTTPS yang valid. Templat pencarian dapat menggunakan %@.";
 "batch_import_new_group" = "Grup yang Diimpor";
 "image_resources" = "Sumber daya";
+"toolbar_keep_awake" = "Layar aktif";
 "screen_keep_awake" = "Tetap Aktifkan Layar";
 "screen_keep_awake_desc" = "Cegah penguncian otomatis saat aplikasi berada di latar depan.";
 "delete_items_confirm" = "Hapus item yang dipilih?";
@@ -461,6 +462,15 @@
 "video_settings" = "Pengaturan video";
 "video_show_tools" = "Tampilkan alat video";
 "video_show_tools_desc" = "Tampilkan alat di video web untuk kecepatan pemutaran, unduhan, dan layar penuh.";
+"browser_pull_down" = "Tarik halaman ke bawah";
+"browser_pull_refresh" = "Segarkan";
+"browser_pull_force_refresh" = "Paksa Muat Ulang";
+"browser_pull_force_hint" = "Memeriksa ulang sumber daya halaman. Prosesnya mungkin lebih lama.";
+"browser_pull_hint" = "Di bagian atas halaman, tarik ke bawah dan lepaskan saat lingkaran penuh.";
+"browser_image_free" = "Blokir Gambar";
+"browser_image_free_desc" = "Hemat data dengan mencegah halaman web meminta gambar secara otomatis. Muat ulang halaman yang terbuka.";
+"video_preload" = "Pramuat video";
+"video_preload_desc" = "Hanya melalui Wi-Fi atau Ethernet, di luar penelusuran pribadi. Seluruh video dapat disimpan di cache. Dalam layar penuh, episode berikutnya dapat dimuat setelah 30 detik atau sisa video masuk buffer. Tanpa batas ukuran total. Dapat memakai banyak data dan ruang sementara. Berhenti saat meninggalkan halaman dan dijeda saat berganti app.";
 "video_default_player" = "Pemain bawaan";
 "video_default_player_desc" = "Digunakan untuk video dalam unduhan, file, dan sumber daya web. Anda dapat berpindah pemain selama pemutaran.";
 "video_hold_speed" = "Tahan kecepatan";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Kaca Buram";
 "wallpaper_blur_amount" = "Kekuatan Buram";
+"wallpaper_grain" = "Butiran film";
 "wallpaper_grain_amount" = "Intensitas butiran";
 
-"home_quick_search_guide" = "Masukkan kata kunci di beranda, pilih platform, lalu ketuk Cari di papan ketik.";
+"home_quick_search_guide" = "Ketik di beranda dan ketuk platform untuk mencari. Usap daftar ke atas untuk menyembunyikan saran atau ke bawah untuk menampilkannya lagi.";
 "auto_hide_platform_bar_hint" = "Bilah disembunyikan di situs yang tidak ada di “Jangan Sembunyikan di” dan muncul lagi di situs dalam daftar.";
 "platform_bar_never_hide_on" = "Jangan Sembunyikan di";
 "platform_bar_search_engines" = "Mesin Pencari";
@@ -697,3 +708,7 @@
 "playlist_notice" = "Tautan dapat kedaluwarsa, dibatasi, atau berisi token akses. Jangan bagikan secara publik.";
 "playlist_resolve" = "Halaman episode akan dimuat satu per satu untuk mencari tautan video.";
 "playlist_skipped" = "%d item tanpa tautan pemutaran mandiri dilewati.";
+"tab_page_cache" = "Cache tab offline";
+"tab_page_cache_desc" = "Simpan tab biasa di perangkat saat idle untuk dibaca offline. Menutup tab atau mematikan opsi ini menghapus salinannya. Halaman yang disimpan manual tetap ada.";
+"tab_page_offline" = "Salinan offline";
+"tab_page_recent" = "Kunjungan terakhir";

@@ -210,6 +210,7 @@
 "home_cfg_top_more" = "右上角更多";
 "home_cfg_bottom_menu" = "底部菜单";
 "home_cfg_pick_action" = "选择功能";
+"home_link_template_only" = "仅添加到此模板";
 "home_cfg_add" = "添加按钮";
 "home_cfg_reset" = "恢复默认布局";
 "home_cfg_slot" = "按钮 %@";

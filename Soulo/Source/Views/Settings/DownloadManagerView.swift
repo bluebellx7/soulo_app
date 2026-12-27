@@ -48,6 +48,8 @@ struct DownloadManagerContentView: View {
     @State private var scriptPackage: BrowserExtensionInstallCandidate?
     @State private var extensionInstallNotice: String?
     @State private var photoSaveNotice: String?
+    @State private var linkCopyNotice: String?
+    @State private var retrying = Set<UUID>()
     @State private var playingDownload: BrowserDownloadItem?
     @State private var playingVideoDownload: BrowserDownloadItem?
     @State private var playbackPreparation: Task<Void, Never>?
@@ -149,7 +151,7 @@ struct DownloadManagerContentView: View {
                             if item.transport == .torrent { TorrentDownloadRow(item: item) }
                             else { downloadRow(item) }
                         }
-                        .contextMenu { downloadContextMenu(item) }
+                        .appContextMenu { downloadContextMenu(item) }
                     }
                     .onDelete(perform: deleteDownloads)
                 }
@@ -217,7 +219,7 @@ struct DownloadManagerContentView: View {
         .sheet(isPresented: $newTask) { NewDownloadTaskView() }
         .sheet(isPresented: $showsDownloadSettings) { DownloadSettingsView() }
         .sheet(item: $shareItem) { item in
-            DownloadShareSheet(items: [item.localURL])
+            LibraryShareSheet(items: [item.localURL])
         }
         .sheet(item: $extensionPackage) { item in
             LocalWebExtensionInstallView(url: item.localURL) { record in
@@ -255,6 +257,7 @@ struct DownloadManagerContentView: View {
             if let progress = hlsExportProgress { FileOperationOverlay(operation: progress) }
         }
         .statusNotice($photoSaveNotice, identifier: "downloads.photo-saved")
+        .statusNotice($linkCopyNotice, identifier: "downloads.link-copied")
         .alert(ToolText.text("error"), isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
             Button(ToolText.text("done")) { fileError = nil }
         } message: { Text(fileError ?? "") }
@@ -329,12 +332,37 @@ struct DownloadManagerContentView: View {
 
     @ViewBuilder
     private func downloadContextMenu(_ item: BrowserDownloadItem) -> some View {
+        if item.canRetryDownload {
+            Button {
+                guard retrying.insert(item.id).inserted else { return }
+                Task {
+                    defer { retrying.remove(item.id) }
+                    do { try await WebResourceDownloadService.shared.retry(item.id) }
+                    catch is CancellationError { }
+                    catch { fileError = error.localizedDescription }
+                }
+            } label: {
+                Label(FeatureText.text("Retry Download"), systemImage: "arrow.clockwise")
+            }
+            .disabled(retrying.contains(item.id))
+            .accessibilityIdentifier("downloads.retry.\(item.id)")
+        }
+        if let link = item.copyableDownloadLink {
+            Button {
+                UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: link]],
+                    options: [.localOnly: item.startedInPrivateBrowsing == true])
+                linkCopyNotice = AppLocalization.string("link_copied")
+            } label: {
+                Label(AppLocalization.string("copy_link"), systemImage: "doc.on.doc")
+            }
+            .accessibilityIdentifier("downloads.copy-link.\(item.id)")
+        }
         if canPreview(item) {
             if scriptDownloads.contains(item.id) {
                 Button {
                     scriptPackage = BrowserExtensionInstallCandidate.userScript(fileURL: item.localURL,
                         sourceURL: URL(string: item.sourceURLString))
-                } label: { ToolMenuLabel(key: "install", symbol: "arrow.down.app") }
+                } label: { Label(AppLocalization.string("install"), systemImage: "arrow.down.app") }
                 .accessibilityIdentifier("downloads.install-userscript")
             }
             if FilePresentation.kind(forFileExtension: item.localURL.pathExtension) == .image {
@@ -357,11 +385,12 @@ struct DownloadManagerContentView: View {
                 }
             }
             if item.localURL.pathExtension.lowercased() != "movpkg" {
-                Button { shareItem = item } label: { ToolMenuLabel(key: "share", symbol: "square.and.arrow.up") }
+                Button { shareItem = item } label: { Label(AppLocalization.string("share"), systemImage: "square.and.arrow.up") }
             }
         }
         if let page = item.failedSourcePageURL {
-            Button { openSourcePage(page) } label: { ToolMenuLabel(key: "web_video_history_open_original", symbol: "safari") }
+            Button { openSourcePage(page) } label: { Label(AppLocalization.string("web_video_history_open_original"), systemImage: "safari") }
+                .accessibilityIdentifier("downloads.menu.open-original")
         }
         Button(role: .destructive) { downloadManager.delete(item) } label: {
             Label([.inProgress, .paused].contains(item.status) ? LanguageManager.shared.localizedString("cancel")
@@ -543,7 +572,10 @@ struct DownloadManagerContentView: View {
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     if item.transport == .ed2k { Text("ED2K ·") }
-                    if isSaving {
+                    if retrying.contains(item.id) {
+                        ProgressView().controlSize(.mini)
+                        Text(ToolText.text("loading"))
+                    } else if isSaving {
                         Text(LanguageManager.shared.localizedString("save") + "…")
                     } else {
                         Text(item.transport == .ed2k && item.status == .inProgress && ed2kDownloads.snapshots[item.id]?.state == "VERIFYING"
@@ -565,6 +597,15 @@ struct DownloadManagerContentView: View {
                 if item.status == .inProgress || item.status == .paused {
                     if isSaving {
                         ProgressView().controlSize(.small)
+                    } else if item.expectedBytes <= 0 && item.progress <= 0 {
+                        HStack(spacing: 6) {
+                            if item.status == .inProgress { ProgressView().controlSize(.small) }
+                            if item.receivedBytes > 0 {
+                                Text(ByteCountFormatter.string(fromByteCount: item.receivedBytes, countStyle: .file))
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     } else {
                         ProgressView(value: item.progress).progressViewStyle(.linear)
                         Text(progressText(item))
@@ -673,7 +714,7 @@ struct DownloadManagerContentView: View {
     }
 
     private func progressText(_ item: BrowserDownloadItem) -> String {
-        let percent = Int((item.progress * 100).rounded())
+        let percent = min(99, Int((item.progress * 100).rounded()))
         guard item.expectedBytes > 0 else {
             if item.receivedBytes <= 0 { return "\(percent)%" }
             return "\(percent)% · \(ByteCountFormatter.string(fromByteCount: item.receivedBytes, countStyle: .file))"
@@ -763,7 +804,7 @@ private struct DownloadFileThumbnail: View {
     }
 }
 
-private struct DownloadShareSheet: UIViewControllerRepresentable {
+struct LibraryShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
@@ -901,51 +942,191 @@ struct LocalDocumentContent: View {
     }
 }
 
-private struct LocalHTMLPreview: UIViewRepresentable {
+struct LocalHTMLPreview: UIViewRepresentable {
     let url: URL
+    var session: TabPageSession? = nil
+    var onReady: (() -> Void)? = nil
     let onFailure: (Error) -> Void
     private var isArchive: Bool { url.pathExtension.lowercased() == WebPageArchiveService.fileExtension }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    // Only the settled, suspended carousel card may hold a reader. This is
+    // a one-shot handoff of a local archive, never a pool of visited pages.
+    @MainActor private static var staged: Coordinator?
+
+    @MainActor static func prepare(_ record: TabPageRecord, session: TabPageSession, viewport: CGSize) {
+        guard session.id == record.id, TabPageSession.enabled,
+              viewport.width.isFinite, viewport.height.isFinite, viewport.width > 1, viewport.height > 1 else { return }
+        let file = TabPageStore.shared.root.appendingPathComponent(record.filename)
+        if let staged, staged.session === session, staged.loadedURL == file { return }
+        discardPrepared()
+        let owner = Coordinator()
+        owner.session = session
+        staged = owner
+        let view = owner.makeView(archive: true, size: viewport)
+        owner.preparedView = view
+        BrowserStartupTrace.mark("tab_reader_preparing")
+        owner.load(file, into: view)
+        owner.expiry = Task { @MainActor [weak owner] in
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            if let owner, owner === staged { discardPrepared() }
+        }
+    }
+
+    @MainActor static func releaseUnselected(_ id: UUID) {
+        guard let session = staged?.session, session.id == id, !session.restoring else { return }
+        discardPrepared()
+    }
+
+    @MainActor static func discardPrepared(for session: TabPageSession? = nil) {
+        guard let owner = staged, session == nil || session === owner.session else { return }
+        staged = nil
+        owner.expiry?.cancel()
+        owner.loadTask?.cancel()
+        owner.preparedView?.navigationDelegate = nil
+        owner.preparedView?.scrollView.delegate = nil
+        owner.preparedView?.stopLoading()
+        owner.preparedView = nil
+    }
+
+    func makeCoordinator() -> Coordinator {
+        if let session, let owner = Self.staged, owner.session === session,
+           owner.loadedURL == url, session.id != nil, TabPageSession.enabled {
+            Self.staged = nil
+            BrowserStartupTrace.mark("tab_reader_claim", detail: "ready=\(owner.finishedOffscreen)")
+            owner.expiry?.cancel()
+            return owner
+        }
+        let owner = Coordinator()
+        owner.session = session
+        return owner
+    }
 
     func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        if isArchive { configuration.defaultWebpagePreferences.allowsContentJavaScript = false }
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        context.coordinator.isArchive = isArchive
-        view.navigationDelegate = context.coordinator
-        return view
+        let coordinator = context.coordinator
+        if let view = coordinator.preparedView {
+            coordinator.preparedView = nil
+            return view
+        }
+        return coordinator.makeView(archive: isArchive, size: .zero)
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
         let coordinator = context.coordinator
         coordinator.onFailure = onFailure
-        guard coordinator.loadedURL != url else { return }
-        coordinator.loadedURL = url
-        coordinator.loadTask?.cancel()
-        if isArchive {
-            coordinator.loadTask = Task { @MainActor [weak view, weak coordinator] in
-                do {
-                    let rules = try await WebPageArchiveService.previewRules(for: url)
-                    guard !Task.isCancelled, let view else { return }
-                    view.configuration.userContentController.add(rules)
-                    view.loadFileURL(url, allowingReadAccessTo: url)
-                } catch {
-                    if !Task.isCancelled { coordinator?.onFailure?(error) }
-                }
+        coordinator.onReady = onReady
+        if coordinator.loadedURL != url {
+            coordinator.load(url, into: view)
+        } else if coordinator.finishedOffscreen {
+            coordinator.finishedOffscreen = false
+            // Wait for the new viewport before restoring the scroll position.
+            DispatchQueue.main.async { [weak coordinator, weak view] in
+                guard let view, let coordinator, coordinator.loadedURL == url,
+                      view.navigationDelegate === coordinator else { return }
+                coordinator.present(view)
             }
-        } else {
-            view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         }
     }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.loadTask?.cancel()
+        coordinator.dataNavigation = nil
+        view.navigationDelegate = nil
         view.stopLoading()
     }
 
-    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, UIScrollViewDelegate {
+        weak var session: TabPageSession?
+        var dataNavigation: WKNavigation?
+        private var fileNavigation: WKNavigation?
+        var onReady: (() -> Void)?
+        var preparedView: WKWebView?
+        var finishedOffscreen = false
+        var expiry: Task<Void, Never>?
+
+        func makeView(archive: Bool, size: CGSize) -> WKWebView {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            if archive { configuration.defaultWebpagePreferences.allowsContentJavaScript = false }
+            let view = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: configuration)
+            isArchive = archive
+            if session != nil {
+                view.scrollView.delegate = self
+                view.allowsLinkPreview = false
+            }
+            view.navigationDelegate = self
+            return view
+        }
+
+        func load(_ url: URL, into view: WKWebView) {
+            loadedURL = url
+            loadTask?.cancel()
+            dataNavigation = nil
+            fileNavigation = nil
+            finishedOffscreen = false
+            guard isArchive else {
+                view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+                return
+            }
+            loadTask = Task { @MainActor [weak self, weak view] in
+                do {
+                    let preview = try await WebPageArchiveService.preparePreview(for: url)
+                    guard !Task.isCancelled, let view, let self, loadedURL == url else { return }
+                    let controller = view.configuration.userContentController
+                    controller.removeAllContentRuleLists()
+                    controller.add(preview.rules)
+                    if session != nil {
+                        dataNavigation = view.load(preview.data, mimeType: "application/x-webarchive",
+                                                   characterEncodingName: "UTF-8", baseURL: url)
+                        if dataNavigation != nil { return }
+                    }
+                    loadArchiveFile(url, in: view)
+                } catch {
+                    if !Task.isCancelled { self?.fail(error) }
+                }
+            }
+        }
+
+        private func loadArchiveFile(_ url: URL, in view: WKWebView) {
+            fileNavigation = view.loadFileURL(url, allowingReadAccessTo: url)
+            if fileNavigation == nil { fail(URLError(.cannotOpenFile)) }
+        }
+
+        private func ownsNavigation(_ navigation: WKNavigation?) -> Bool {
+            guard let navigation else { return false }
+            return navigation === dataNavigation || navigation === fileNavigation
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if session != nil, !ownsNavigation(navigation) { return }
+            dataNavigation = nil
+            fileNavigation = nil
+            if preparedView != nil { finishedOffscreen = true }
+            else { present(webView) }
+        }
+
+        func present(_ webView: WKWebView) {
+            if let session {
+                webView.layoutIfNeeded()
+                TabPageSession.position(webView, at: session.offset)
+            }
+            onReady?()
+        }
+
+        private func fail(_ error: Error) {
+            if LocalHTMLPreview.staged === self { LocalHTMLPreview.discardPrepared() }
+            else { onFailure?(error) }
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            session?.userScrolled(to: scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if scrollView.isDragging || scrollView.isDecelerating {
+                session?.userScrolled(to: scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+            }
+        }
+
         var loadedURL: URL?
         var onFailure: ((Error) -> Void)?
         var loadTask: Task<Void, Never>?
@@ -961,15 +1142,32 @@ private struct LocalHTMLPreview: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { onFailure?(error) }
+            failed(webView, navigation, error)
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { onFailure?(error) }
+            failed(webView, navigation, error)
+        }
+
+        private func failed(_ webView: WKWebView, _ navigation: WKNavigation?, _ error: Error) {
+            // Cancellation of the reader's current load is terminal too.
+            // Discard stale callbacks from a prior load or a blocked link.
+            if session != nil {
+                guard ownsNavigation(navigation) else { return }
+            } else if (error as NSError).code == NSURLErrorCancelled { return }
+            // A WebKit version that rejects in-memory WebArchives gets one
+            // file-based attempt with the same rules and script restrictions.
+            if let navigation, navigation === dataNavigation, let url = loadedURL {
+                dataNavigation = nil
+                loadArchiveFile(url, in: webView)
+            } else {
+                fileNavigation = nil
+                fail(error)
+            }
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            onFailure?(WKError(.webContentProcessTerminated))
+            fail(WKError(.webContentProcessTerminated))
         }
     }
 }

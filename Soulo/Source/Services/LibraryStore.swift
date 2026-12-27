@@ -128,10 +128,12 @@ final class LibraryStore {
         let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(ofType: NSSQLiteStoreType, at: url)
         guard !model.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) else { return nil }
         guard let previous = [
-            makeModel(includeFavorite: false, includeOrder: false, includeVideoToolHistory: false, includeFolderOrder: false),
-            makeModel(includeOrder: false, includeVideoToolHistory: false, includeFolderOrder: false),
-            makeModel(includeVideoToolHistory: false, includeFolderOrder: false),
-            makeModel(includeFolderOrder: false)
+            makeModel(includeFavorite: false, includeOrder: false, includeVideoToolHistory: false, includeFolderOrder: false, includeQuickLinkOrder: false),
+            makeModel(includeOrder: false, includeVideoToolHistory: false, includeFolderOrder: false, includeQuickLinkOrder: false),
+            makeModel(includeVideoToolHistory: false, includeFolderOrder: false, includeQuickLinkOrder: false),
+            makeModel(includeFolderOrder: false, includeQuickLinkOrder: false),
+            makeModel(includeQuickLinkOrder: false),
+            makeModel(includeStandaloneLinks: false)
         ]
             .first(where: { $0.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) }) else { return nil }
         let directory = url.deletingLastPathComponent().appendingPathComponent("SouloLibraryMigration-\(UUID())")
@@ -148,7 +150,8 @@ final class LibraryStore {
     }
 
     static func makeModel(includeFavorite: Bool = true, includeOrder: Bool = true,
-                          includeVideoToolHistory: Bool = true, includeFolderOrder: Bool = true) -> NSManagedObjectModel {
+                          includeVideoToolHistory: Bool = true, includeFolderOrder: Bool = true,
+                          includeQuickLinkOrder: Bool = true, includeStandaloneLinks: Bool = true) -> NSManagedObjectModel {
         func attribute(_ name: String, _ type: NSAttributeType, optional: Bool = false) -> NSAttributeDescription {
             let attribute = NSAttributeDescription()
             attribute.name = name
@@ -190,6 +193,16 @@ final class LibraryStore {
             let order = attribute("sortOrder", .integer64AttributeType)
             order.defaultValue = 0
             bookmarks.properties.append(order)
+        }
+        if includeQuickLinkOrder {
+            let order = attribute("quickLinkOrder", .integer64AttributeType)
+            order.defaultValue = 0
+            bookmarks.properties.append(order)
+        }
+        if includeQuickLinkOrder && includeStandaloneLinks {
+            let standalone = attribute("isQuickLinkOnly", .booleanAttributeType)
+            standalone.defaultValue = false
+            bookmarks.properties.append(standalone)
         }
         let folders = entity(BookmarkFolderRecord.entityName, BookmarkFolderRecord.self, [
             attribute("id", .UUIDAttributeType), attribute("title", .stringAttributeType),
@@ -271,6 +284,8 @@ final class BookmarkRecord: NSManagedObject, LibraryRecord {
     @NSManaged var folderID: UUID?
     @NSManaged var faviconData: Data?
     @NSManaged var isFavorite: Bool
+    @NSManaged var quickLinkOrder: Int64
+    @NSManaged var isQuickLinkOnly: Bool
     @NSManaged var sortOrder: Int64
 
     convenience init(title: String, urlString: String, platformName: String? = nil) {

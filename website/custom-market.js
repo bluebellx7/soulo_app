@@ -450,28 +450,73 @@
     if (item.hasScript && item.module !== 'script') facts.append(el('span','market-pill',say('scriptBadge')));
     if (item.contentRating === 'teen') facts.append(el('span','market-pill teen',say('ratingTeen')));
     if (source) facts.append(el('span','market-store',storeName(source)));
-    const summary = workSummary(item, official);
     if (compact) {
       article.append(body);
-      if (summary) article.append(el('p','extension-description',summary));
       article.append(facts);
       actions.prepend(openWorkButton(item,'market-more-info',say('detail')));
       article.append(actions);
     } else {
       body.append(actions);
       article.append(body,facts);
-      if (summary) article.append(el('p','extension-description',summary));
     }
     return article;
   }
 
+  // Reviewed store links can be listed before there is a versioned market work.
+  // Route them through the static details page, never invent a market ID.
+  function catalogCards() {
+    if (state.module !== 'webExtension' || !state.visibleModules.includes('webExtension') ||
+        !officialExtensions || state.phase !== 'ready') return [];
+    const terms = state.query.toLowerCase().split(/\s+/).filter(Boolean);
+    const cards = [];
+    for (const [url, entry] of officialExtensions.byURL) {
+      if (!entry.showInMarket || state.items.some(item => item.sourceURL === url)) continue;
+      const keywords = [entry.name, entry.name_en, entry.subtitle, entry.subtitle_en, entry.description, entry.description_en].join(' ').toLowerCase();
+      if (!terms.every(term => keywords.includes(term))) continue;
+      const article = el('article', 'market-card market-compact');
+      article.dataset.module = 'webExtension';
+      const body = el('div', 'market-card-body');
+      const avatar = el('div', 'market-avatar is-loaded');
+      const icon = el('img');
+      icon.src = entry.icon;
+      icon.alt = '';
+      avatar.append(icon);
+      const heading = el('div', 'market-identity-text');
+      const name = zh() ? entry.name : entry.name_en || entry.name;
+      const title = el('h2');
+      const link = el('a', 'market-title-button', name);
+      link.href = 'extensions.html#' + encodeURIComponent(entry.id);
+      title.append(link);
+      heading.append(title, el('p', 'market-byline', zh() ? entry.subtitle : entry.subtitle_en));
+      body.append(avatar, heading);
+      const actions = el('div', 'market-actions');
+      const details = el('a', 'market-install', zh() ? '查看并安装' : 'View and install');
+      details.href = link.href;
+      details.setAttribute('aria-label', details.textContent + ' · ' + name);
+      actions.append(details);
+      article.append(body, el('div', 'market-card-facts', 'v' + entry.version + ' · ' + storeName(url)), actions);
+      cards.push(article);
+    }
+    return cards;
+  }
+
+  let officialRequest;
   async function loadOfficialExtensions() {
     if (officialExtensions) return officialExtensions;
-    const res = await fetch('extensions.json', {credentials:'omit'});
-    if (!res.ok) return new Map();
-    const catalog = await res.json();
-    const index = new Map(catalog.extensions.map(item => [new URL(item.url, 'https://soulo.dkluge.com/').href, item]));
-    return officialExtensions = {byURL:index, minVersion:catalog.souloVersion};
+    if (officialRequest) return officialRequest;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    officialRequest = fetch('extensions.json', {credentials:'omit', signal:controller.signal})
+      .then(response => {
+        if (!response.ok) throw new Error('Extension catalog unavailable');
+        return response.json();
+      })
+      .then(catalog => {
+        const byURL = new Map(catalog.extensions.map(item => [new URL(item.url, 'https://soulo.dkluge.com/').href, item]));
+        return officialExtensions = {byURL, minVersion:catalog.souloVersion};
+      })
+      .finally(() => { clearTimeout(timeout); officialRequest = null; });
+    return officialRequest;
   }
 
   function safeSearchSource(item) {
@@ -671,7 +716,13 @@
     renderSourceDirectory();
     list.dataset.category = state.module;
     const shown = visibleItems();
-    list.replaceChildren(...shown.map(card));
+    const localCards = catalogCards();
+    const cards = [...localCards, ...shown.map(card)];
+    if (localCards.length && state.sort === 'name') {
+      const name = node => node.querySelector('h2').textContent;
+      cards.sort((a,b) => name(a).localeCompare(name(b), zh() ? 'zh-CN' : 'en'));
+    }
+    list.replaceChildren(...cards);
     list.setAttribute('aria-busy', String(state.phase === 'loading'));
     more.hidden = !state.cursor || state.phase === 'error';
     more.disabled = state.phase === 'loading';
@@ -686,13 +737,19 @@
       status.append(retry);
     } else if (state.module === 'platform' && shown.length) {
       status.append(el('h2', 'market-submissions-heading', say('marketPlatforms')));
-    } else if (!shown.length && state.module !== 'platform') status.textContent = say(state.query ? 'noMatch' : 'empty');
+    } else if (!cards.length && state.module !== 'platform') status.textContent = say(state.query ? 'noMatch' : 'empty');
   }
 
   let listController;
   async function load(append) {
     listController?.abort();
     const request = ++state.request;
+    // The optional catalog must never hold up the main results or re-open a hidden category.
+    if (state.module === 'webExtension' && !officialExtensions) {
+      loadOfficialExtensions().then(() => {
+        if (request === state.request && state.phase === 'ready' && state.visibleModules.includes('webExtension')) render();
+      }).catch(() => {});
+    }
     if (!append) { state.items = []; state.cursor = null; }
     state.phase = 'loading';
     render();
@@ -705,7 +762,6 @@
       const response = await fetch(`${API}/works?${params}`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      if (params.get('module') === 'webExtension') await loadOfficialExtensions().catch(() => {});
       if (request !== state.request) return;
       if (!Array.isArray(data.items)) throw new Error('Malformed response');
       if (Array.isArray(data.visibleModules)) {

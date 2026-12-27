@@ -2219,6 +2219,11 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         XCTAssertTrue(NSPredicate(format: "label CONTAINS %@", size).evaluate(with: row), row.label)
         let image = XCTAttachment(screenshot: app.screenshot())
         image.name = "episode-download-with-file-size"; image.lifetime = .keepAlways; add(image)
+        row.press(forDuration: 0.7)
+        let copyLink = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "downloads.copy-link.")).firstMatch
+        XCTAssertTrue(copyLink.waitForExistence(timeout: 4), app.debugDescription)
+        copyLink.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["downloads.link-copied"].firstMatch.waitForExistence(timeout: 3))
         app.buttons["downloads.files"].tap()
         let file = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "files.item.", "EP1")).firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 10), app.debugDescription)
@@ -2554,7 +2559,11 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
         let toast = app.descendants(matching: .any).matching(identifier: "browser.video-hold-speed").firstMatch
         XCTAssertTrue(toast.exists, app.debugDescription)
         XCTAssertTrue(toast.label.contains("1.5×"), "After release the toast shows the restored rate")
+        XCTAssertGreaterThanOrEqual(toast.frame.minY, app.frame.minY + 20, "The speed hint clears the status bar")
+        XCTAssertGreaterThan(toast.frame.height, 16)
         XCTAssertLessThan(toast.frame.maxY, app.frame.midY, "The hold speed belongs at the top of the viewport")
+        XCTAssertLessThan(toast.frame.height, 40, "The speed hint stays compact at the default text size")
+        XCTAssertFalse(app.buttons["browser.context.video.mini"].exists, "Holding a playing video must not open its resource menu")
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "video-hold-speed-" + path; shot.lifetime = .keepAlways; add(shot)
         XCTAssertTrue(app.webViews.staticTexts["Maximum 2; current 1.5"].firstMatch.waitForExistence(timeout:10),app.debugDescription)
         XCTAssertTrue(toast.waitForNonExistence(timeout: 3), "Releasing the video dismisses the temporary speed toast")
@@ -2664,6 +2673,58 @@ extension WebEpisodeAndAdNavigationUITests {
             shot.name = useMenu ? "Mini from context menu" : "Mini from video tools"
             shot.lifetime = .keepAlways
             add(shot)
+            let mover = app.descendants(matching: .any)["media.mini.move-handle"].firstMatch
+            let corner = app.descendants(matching: .any)["media.mini.resize-handle"].firstMatch
+            XCTAssertTrue(mover.exists && corner.exists)
+            if useMenu {
+                let original = picture.frame
+                let timeline = app.sliders["media.mini.timeline"]
+                let elapsed = app.staticTexts["media.mini.timeline.elapsed"].label
+                func drag(_ handle: XCUIElement, by delta: CGVector) {
+                    let center = handle.frame
+                    let start = app.coordinate(withNormalizedOffset: .zero).withOffset(
+                        CGVector(dx: center.midX - app.frame.minX, dy: center.midY - app.frame.minY))
+                    start.press(forDuration: 0.12, thenDragTo: start.withOffset(delta))
+                }
+                XCTAssertEqual(mover.frame.midX, original.midX, accuracy: 2)
+                XCTAssertLessThanOrEqual(timeline.frame.maxX, corner.frame.minX)
+                drag(corner, by: CGVector(dx: -94, dy: -53))
+                let reduced = picture.frame
+                XCTAssertLessThan(reduced.width, original.width - 48)
+                XCTAssertEqual(reduced.height, reduced.width * 9 / 16, accuracy: 2)
+                XCTAssertEqual(reduced.minX, original.minX, accuracy: 2)
+                drag(mover, by: CGVector(dx: 40, dy: 110))
+                let moved = picture.frame
+                XCTAssertEqual(moved.width, reduced.width, accuracy: 2)
+                XCTAssertEqual(moved.minX, reduced.minX + 40, accuracy: 5)
+                XCTAssertEqual(moved.minY, reduced.minY + 110, accuracy: 5)
+                XCTAssertEqual(play.label, "Play")
+                XCTAssertEqual(app.staticTexts["media.mini.timeline.elapsed"].label, elapsed)
+                let movedShot = XCTAttachment(screenshot: app.screenshot())
+                movedShot.name = "Resized and repositioned floating video"
+                movedShot.lifetime = .keepAlways
+                add(movedShot)
+                drag(corner, by: CGVector(dx: 35, dy: 30))
+                XCTAssertGreaterThan(picture.frame.width, moved.width + 15)
+                XCTAssertLessThanOrEqual(picture.frame.maxX, app.frame.maxX + 1)
+                let enlarged = picture.frame
+                drag(corner, by: CGVector(dx: -112, dy: 0))
+                XCTAssertEqual(picture.frame.height, enlarged.height, accuracy: 3)
+                XCTAssertLessThan(picture.frame.width, enlarged.width - 90)
+                let narrow = picture.frame
+                drag(corner, by: CGVector(dx: 0, dy: -125))
+                XCTAssertEqual(picture.frame.width, narrow.width, accuracy: 3)
+                XCTAssertLessThanOrEqual(picture.frame.height, 110)
+                drag(corner, by: CGVector(dx: -90, dy: -20))
+                XCTAssertEqual(picture.frame.width, 164, accuracy: 2)
+                XCTAssertEqual(picture.frame.height, 96, accuracy: 2)
+                XCTAssertFalse(timeline.exists)
+                XCTAssertTrue(play.exists && mover.exists && app.buttons["media.mini.fullscreen"].exists)
+                let small = XCTAttachment(screenshot: app.screenshot())
+                small.name = "Minimum floating video"
+                small.lifetime = .keepAlways
+                add(small)
+            }
             // iOS can report isHittable=false on a container extending under
             // the status bar. Tap the actual screen point and verify dismissal.
             let box = close.frame
@@ -2938,7 +2999,7 @@ extension WebEpisodeAndAdNavigationUITests {
             XCTAssertTrue(returnedVolumeLabel.contains("%"))
             XCTAssertNotEqual(firstVolumeLabel, returnedVolumeLabel, "Opposite physical keys must change the observed in-app volume")
             print("VOLUME HUD QA \(engine): \(firstVolumeLabel) -> \(returnedVolumeLabel)")
-            XCTAssertTrue(feedback.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(adjustment.waitForNonExistence(timeout: 3))
             app.activate()
             #endif
             let close = app.buttons["media.mkv.fullscreen.close"]
@@ -2972,6 +3033,97 @@ extension WebEpisodeAndAdNavigationUITests {
 }
 
 extension WebEpisodeAndAdNavigationUITests {
+    @MainActor func testBrowserToolbarAfterAdvancingTwoFullscreenEpisodes() async throws {
+        let data = try await longVideoFixtureData()
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1"><title>Episode return</title>
+        <video src="/first.mp4" controls playsinline preload="metadata" style="width:100%;height:260px"></video>
+        <div class="dy-collect-video"><div class="dy-collect-video-name">Main</div><ul class="dy-collect-list">
+        <li><span class="c-name">Episode 1</span><a href="/first.mp4">Stream</a></li>
+        <li><span class="c-name">Episode 2</span><a href="/second.mp4">Stream</a></li>
+        <li><span class="c-name">Episode 3</span><a href="/third.mp4">Stream</a></li></ul></div>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/watch.html": Data(html.utf8),
+            "/first.mp4": data, "/second.mp4": data, "/third.mp4": data])
+        let root = try await server.start()
+        defer { server.stop(); XCUIDevice.shared.orientation = .portrait }
+        let app = launch(player: "soulo", episodeDock: true, grouped: false, tools: true, downloadControls: true)
+        defer { app.terminate() }
+        let live = ProcessInfo.processInfo.environment["SOULO_EPISODE_RETURN_URL"].flatMap(URL.init(string:))
+        try open(live ?? root.appendingPathComponent("watch.html"), app: app)
+        let tools = app.webViews.buttons["Video tools"].firstMatch
+        XCTAssertTrue(tools.waitForExistence(timeout: 22), app.debugDescription)
+        let more = app.buttons["More"].firstMatch
+        let originalMore = more.frame
+        tools.tap()
+        let play = app.webViews.buttons["Fullscreen"].firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 5), app.debugDescription)
+        play.tap()
+        try requireWebFullscreen(app)
+        let diagnostic = app.staticTexts["media.volume.diagnostics"].firstMatch
+        let close = app.buttons["media.mkv.fullscreen.close"].firstMatch
+        let next = app.buttons["media.file.next-episode"].firstMatch
+        func press(_ button: XCUIElement) {
+            if !button.exists && !close.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).tap() }
+            guard button.exists || button.waitForExistence(timeout: 2) else { XCTFail(app.debugDescription); return }
+            button.tap()
+        }
+        var last: String?
+        for index in 0...2 {
+            let previous = last
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard diagnostic.exists, let id = diagnostic.label.components(separatedBy: "episode=").last,
+                      id != previous, (index == 0 || !id.isEmpty), diagnostic.label.contains("frameReady=true"),
+                      (self.decoderClock(app) ?? 0) > 0.15 else { return false }
+                return true
+            }, object: nil)
+            await fulfillment(of: [ready], timeout: live == nil ? 12 : 35)
+            last = diagnostic.label.components(separatedBy: "episode=").last
+            if live == nil, index > 0 {
+                // Keep the full GET for episode 2 in flight while episode 3
+                // plays via byte ranges. Each tap should start its own file.
+                let path = index == 1 ? "/second.mp4" : "/third.mp4"
+                let initialCount = server.receivedRequests.count
+                press(app.buttons["media.fullscreen.options"].firstMatch)
+                let download = app.buttons["media.download"].firstMatch
+                XCTAssertTrue(download.waitForExistence(timeout: 3), app.debugDescription)
+                download.tap()
+                let started = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    server.receivedRequests.dropFirst(initialCount).contains {
+                        $0.method == "GET" && $0.path == path && $0.headers["range"] == nil
+                    }
+                }, object: nil)
+                await fulfillment(of: [started], timeout: 6)
+            }
+            if index < 2 { press(next) }
+        }
+        server.releaseDownloads()
+        press(close)
+        // Tap the original screen position. XCUIElement.tap() can silently
+        // retry after rotation, hiding a dropped first tap.
+        XCTAssertTrue(more.exists || more.waitForExistence(timeout: 5), app.debugDescription)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: originalMore.midX, dy: originalMore.midY)).tap()
+        let panel = app.buttons["browser.moreMenu.pageTools"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 4), app.debugDescription)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2)).tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 4))
+        let address = app.buttons["browser.edit-address"].firstMatch
+        address.tap()
+        let query = app.textFields["addressEditor.query"].firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 4), app.debugDescription)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.1)).tap()
+        XCTAssertTrue(query.waitForNonExistence(timeout: 4))
+        app.buttons["browser.tabs"].firstMatch.tap()
+        let done = app.buttons["tabs.done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 4), app.debugDescription)
+        done.tap()
+        let home = app.buttons["Home Screen"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 4))
+        home.tap()
+        XCTAssertTrue(home.waitForNonExistence(timeout: 4))
+    }
+
     @MainActor func testWebPlayButtonStartsPausedVideoFullscreenWithoutRotatingIPad() async throws {
         let mediaData = try await longVideoFixtureData()
         let html = """
@@ -2982,10 +3134,22 @@ extension WebEpisodeAndAdNavigationUITests {
         let server = try DownloadPlaybackHTTPFixture(files: ["/play.html": Data(html.utf8), "/first.mp4": mediaData])
         let root = try await server.start(); server.releaseDownloads(); defer { server.stop(); XCUIDevice.shared.orientation = .portrait }
         for engine in ["system", "soulo"] {
-            let app = launch(player: engine)
+            // Use a private tab for the zoom case so the fixture host's
+            // preference cannot leak into subsequent UI tests.
+            let zoomed = engine == "soulo"
+            let app = launch(incognito: zoomed, player: engine)
             try open(root.appendingPathComponent("play.html"), app: app)
             let tools = app.webViews.buttons["Video tools"].firstMatch
             guard tools.waitForExistence(timeout: 15) else { XCTFail(app.debugDescription); app.terminate(); return }
+            if zoomed {
+                app.buttons["More"].firstMatch.tap()
+                app.buttons["browser.moreMenu.pageTools"].tap()
+                app.buttons["Page Zoom"].firstMatch.tap()
+                let zoomIn = app.buttons["Zoom In"].firstMatch
+                XCTAssertTrue(zoomIn.waitForExistence(timeout: 5))
+                for _ in 0..<3 { zoomIn.tap() }
+                app.buttons["Done"].firstMatch.tap()
+            }
             tools.tap()
             let button = app.webViews.buttons["Fullscreen"].firstMatch
             guard button.waitForExistence(timeout: 15) else { XCTFail(app.debugDescription); app.terminate(); return }
@@ -3569,7 +3733,15 @@ extension WebEpisodeAndAdNavigationUITests {
         await fulfillment(of: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 14)
         XCTAssertTrue(status.waitForNonExistence(timeout: 3))
         let play = app.buttons["media.native.play"]
-        app.coordinate(withNormalizedOffset: CGVector(dx:0.22,dy:0.32)).doubleTap()
+        let surface = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.32))
+        surface.press(forDuration: 1.2)
+        let speed = app.descendants(matching: .any)["media.video-hold-speed"].firstMatch
+        XCTAssertTrue(speed.exists || speed.waitForExistence(timeout: 1))
+        XCTAssertGreaterThanOrEqual(speed.frame.minY, app.frame.minY + 14)
+        XCTAssertLessThan(speed.frame.maxY, app.frame.midY)
+        attach("Fullscreen hold speed")
+        XCTAssertTrue(speed.waitForNonExistence(timeout: 3))
+        surface.doubleTap()
         let paused = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
             "media.native.play", "Play")).firstMatch
         XCTAssertTrue(paused.waitForExistence(timeout: 4), app.debugDescription)
@@ -3968,5 +4140,53 @@ extension WebEpisodeAndAdNavigationUITests {
             XCTAssertTrue(status.waitForNonExistence(timeout: 20), "A slow link must recover after the first frame")
             app.terminate()
         }
+    }
+}
+
+extension WebEpisodeAndAdNavigationUITests {
+    @MainActor func testVideoToolsStayOnPageAndUseTheSameInspectedVideo() async throws {
+        let bytes = try await longVideoFixtureData()
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>video {display:block;width:100%;height:235px} button {font-size:22px}</style>
+        <video id="v" playsinline preload="none"></video>
+        <button onclick="delete window.__INITIAL_STATE__.preview">Select movie</button>
+        <script>
+          v.src = URL.createObjectURL(new Blob([]));
+          window.__INITIAL_STATE__ = {movie:location.origin+'/movie.mp4',preview:location.origin+'/preview.mp4'};
+        </script>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: ["/watch.html": Data(html.utf8), "/movie.mp4": bytes],
+            holdRequest: { $0.path == "/movie.mp4" && $0.method == "GET" && $0.headers["range"] == nil })
+        let root = try await server.start()
+        defer { server.releaseDownloads(); server.stop(); XCUIDevice.shared.orientation = .portrait }
+        let app = launch(filtering: false, episodeDock: false, grouped: false, tools: true, downloadControls: true)
+        defer { app.terminate() }
+        try open(root.appendingPathComponent("watch.html"), app: app)
+        func tapTool(_ label: String) {
+            let tools = app.webViews.buttons["Video tools"].firstMatch
+            XCTAssertTrue(tools.waitForExistence(timeout: 10))
+            tools.tap()
+            let button = app.webViews.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 4))
+            button.tap()
+        }
+        tapTool("Download")
+        XCTAssertTrue(app.descendants(matching: .any)["The resource could not be downloaded."].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Web Resources"].exists)
+        XCTAssertFalse(server.receivedRequests.contains { $0.path.hasSuffix(".mp4") })
+        app.webViews.buttons["Select movie"].firstMatch.tap()
+        tapTool("Download")
+        let started = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            server.receivedRequests.contains { $0.method == "GET" && $0.path == "/movie.mp4" && $0.headers["range"] == nil }
+        }, object: nil)
+        await fulfillment(of: [started], timeout: 6)
+        tapTool("Fullscreen")
+        try requireWebFullscreen(app)
+        let diagnostic = app.staticTexts["media.volume.diagnostics"].firstMatch
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            diagnostic.exists && diagnostic.label.contains("frameReady=true")
+        }, object: nil)], timeout: 12)
+        XCTAssertFalse(server.receivedRequests.contains { $0.path == "/preview.mp4" })
     }
 }

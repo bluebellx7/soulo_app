@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo 확장 기능";
 
+"Manage Quick Links" = "빠른 링크 관리";
+"Bookmarked" = "북마크됨";
+"Wrap links on Home" = "홈에서 링크 줄 바꿈";
+"Added to Home" = "홈에 추가됨";
+"Add to Home" = "홈에 추가";
+"Bookmark Only" = "북마크만 저장";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "드래그하여 순서를 바꾸고 길게 눌러 링크를 삭제하세요. 북마크는 유지됩니다.";
 "Add to Quick Links" = "빠른 링크에 추가";
 "Remove from Quick Links" = "빠른 링크에서 제거";
 "Mark bookmarks with a heart to show them here." = "북마크를 길게 누르고 하트를 표시하면 여기에 나타납니다.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "모든 플랫폼을 대체할까요?";
 "A settings backup is saved before replacement." = "대체하기 전에 설정 백업이 저장됩니다.";
 
-"Take over web players" = "웹 플레이어 대체";
-"Only takes over website fullscreen. Extension players stay independent." = "웹사이트의 전체 화면 재생만 대체합니다. 확장 프로그램 플레이어에는 영향을 주지 않습니다.";
+"Take over web players" = "웹 플레이어 전체 화면 전환";
+"Only takes over website fullscreen. Extension players stay independent." = "웹 플레이어에서 전체 화면 버튼을 눌러도 시스템 플레이어를 사용하지 않습니다.";
 
 "App size is the installed program and resources, not the App Store download size." = "앱 크기는 설치된 프로그램과 리소스의 용량이며 App Store 다운로드 크기와 다릅니다.";
 "App data is the total of the categories below." = "앱 데이터는 아래 항목의 합계입니다.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "도구 막대 크기";
 "reset_app_scope_description" = "모양, 홈, 브라우징, 개인정보 보호, 도구 막대 및 앱 아이콘.";
 "reset_platform_scope_description" = "기본 플랫폼을 복원하고 추가한 플랫폼과 그룹을 제거합니다.";
+"Retry Download" = "다운로드 다시 시도";

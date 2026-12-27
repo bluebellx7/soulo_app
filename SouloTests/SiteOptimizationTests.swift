@@ -108,10 +108,20 @@ final class SiteOptimizationTests: XCTestCase {
         let rule = try rule(), (defaults, name) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = SiteOptimizationSettings(defaults: defaults)
+        let preview = settings.script(for: rule, includeSource: false)
+        XCTAssertTrue(preview.source.isEmpty)
+        XCTAssertEqual(preview.name, rule.scriptRecord.name)
+        XCTAssertEqual(preview.scriptDescription, rule.scriptRecord.scriptDescription)
+        XCTAssertEqual(preview.version, rule.scriptRecord.version)
         let source = rule.scriptRecord.source + "\ndocument.body.dataset.souloEdited = 'ready';"
         try settings.saveScript(for: rule, name: "Edited Baidu", source: source,
                                 patterns: ["*://m.baidu.com/*"], injectionTime: .documentEnd)
         let reopened = SiteOptimizationSettings(defaults: defaults)
+        let editedPreview = reopened.script(for: rule, includeSource: false)
+        XCTAssertTrue(editedPreview.source.isEmpty)
+        XCTAssertEqual(editedPreview.name, "Edited Baidu")
+        XCTAssertEqual(editedPreview.matchPatterns, ["*://m.baidu.com/*"])
+        XCTAssertEqual(editedPreview.injectionTime, .documentEnd)
         XCTAssertEqual(reopened.script(for: rule).name, "Edited Baidu")
         XCTAssertEqual(reopened.script(for: rule).source, source)
         XCTAssertEqual(reopened.script(for: rule).matchPatterns, ["*://m.baidu.com/*"])

@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30",
+  "updated": "2026-12-26",
   "souloVersion": "1.2.15",
   "extensions": [
     {
@@ -231,6 +231,35 @@
       "tested_en": ["Two-way WebDAV sync", "Read and write bookmarks and folders"],
       "note": "新建配置时选择「XBEL in WebDAV」。已用带密码的 WebDAV 服务在 iOS 18.6 和 27.2 模拟器验证。",
       "note_en": "Select “XBEL in WebDAV” when creating a profile. Tested with an authenticated WebDAV server on iOS 18.6 and 27.2 simulators."
+    },
+    {
+      "id": "nextpage",
+      "name": "NextPage",
+      "subtitle": "自动翻页",
+      "subtitle_en": "Automatic pagination",
+      "version": "3.0.5",
+      "souloVersion": "1.2.38",
+      "showInMarket": true,
+      "store": "chrome",
+      "storeName": "Chrome Web Store",
+      "url": "https://chromewebstore.google.com/detail/nextpage-seamless-auto-pa/iokagnmembcjfocpbfmdojdghbfjpmkb",
+      "icon": "images/extension-icons/nextpage.png",
+      "description": "滚动到页尾时，自动接上下一页。可自定义翻页规则，或为指定网站关闭自动翻页。",
+      "description_en": "Scroll down to load the next page inline. Add your own rules or exclude individual sites.",
+      "tested": [
+        "百度移动搜索连续翻页",
+        "连续加载与末页停止",
+        "自定义 XPath 规则",
+        "网站黑名单与停用恢复"
+      ],
+      "tested_en": [
+        "Baidu mobile search results",
+        "Page loading and end detection",
+        "Custom XPath rules",
+        "Site exclusions and re-enabling"
+      ],
+      "note": "仅适用于有匹配规则的分页网站。百度移动搜索和匹配的自定义规则在本机处理。其他未屏蔽页面的完整网址会发送到 nextpage.episage.com 查询规则。",
+      "note_en": "Requires a matching pagination rule. Baidu mobile searches and custom matches are processed locally. Other non-excluded pages send their full URL to nextpage.episage.com for rule lookup."
     }
   ]
 }

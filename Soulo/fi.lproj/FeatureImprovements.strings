@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo-laajennukset";
 
+"Manage Quick Links" = "Hallitse pikalinkkejä";
+"Bookmarked" = "Tallennettu";
+"Wrap links on Home" = "Rivitä aloitussivun linkit";
+"Added to Home" = "Lisätty aloitussivulle";
+"Add to Home" = "Lisää aloitussivulle";
+"Bookmark Only" = "Vain kirjanmerkki";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Muuta järjestystä vetämällä. Poista linkki painamalla sitä pitkään. Kirjanmerkit säilyvät.";
 "Add to Quick Links" = "Lisää pikalinkkeihin";
 "Remove from Quick Links" = "Poista pikalinkeistä";
 "Mark bookmarks with a heart to show them here." = "Paina kirjanmerkkiä pitkään ja merkitse se sydämellä, niin se näkyy tässä.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Korvataanko kaikki alustat?";
 "A settings backup is saved before replacement." = "Asetuksista tallennetaan varmuuskopio ennen korvaamista.";
 
-"Take over web players" = "Korvaa verkkosoittimet";
-"Only takes over website fullscreen. Extension players stay independent." = "Korvaa vain verkkosivun koko näytön toiston. Laajennusten soittimet toimivat itsenäisesti.";
+"Take over web players" = "Verkkosoitin koko näytöllä";
+"Only takes over website fullscreen. Extension players stay independent." = "Verkkosoittimen koko näytön painike ei avaa järjestelmän soitinta.";
 
 "App size is the installed program and resources, not the App Store download size." = "Apin koko tarkoittaa asennettua ohjelmaa ja resursseja, ei App Store -latauksen kokoa.";
 "App data is the total of the categories below." = "Apin tiedot ovat alla olevien luokkien summa.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Työkalupalkin koko";
 "reset_app_scope_description" = "Ulkoasu, etusivu, selaus, yksityisyys, työkalupalkit ja sovelluskuvake.";
 "reset_platform_scope_description" = "Palauttaa oletusalustat ja poistaa lisätyt alustat ja ryhmät.";
+"Retry Download" = "Yritä latausta uudelleen";

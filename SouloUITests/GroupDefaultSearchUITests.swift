@@ -20,6 +20,127 @@ final class GroupDefaultSearchUITests: XCTestCase {
         try await checkHomeQuickSearchGroupSwitch(placement: "bottom")
     }
 
+    func testHomeMenuSymbolAndTitleFollowPopoverAppearance() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        defer { app.terminate() }
+        var previousMenuSize: CGSize?
+        for appearance in ["light", "dark"] {
+            let feedback = appearance == "light" ? "NO" : "YES"
+            app.launchArguments = ["-app_language", "en-US", "-appearance", appearance, "-wallpaper_source", "gradient",
+                "-icloud_sync_enabled", "NO", "-is_incognito", "NO", "-restore_last_page_on_launch", "NO",
+                "-review.requestedOnce", "YES", "-browser.swipe.sound", feedback, "-browser.swipe.haptics", feedback,
+                "-clipboard_prompt_enabled", "NO",
+                "-home_toolbar_layout", "<dict><key>visibility</key><dict><key>search</key><false/><key>menu</key><false/></dict></dict>"]
+            app.launch()
+            app.open(try XCTUnwrap(URL(string: "soulo://")))
+            let background = app.descendants(matching: .any)["home.menu.recovery"].firstMatch
+            XCTAssertTrue(background.waitForExistence(timeout: 10))
+            background.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.2)).press(forDuration: 0.65)
+            let search = app.buttons["home.menu.search"].firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            XCTAssertTrue(search.isHittable)
+            let menu = app.descendants(matching: .any)["app.longPressMenu"].firstMatch
+            XCTAssertTrue(menu.exists)
+            if let previousMenuSize {
+                XCTAssertEqual(menu.frame.width, previousMenuSize.width, accuracy: 1)
+                XCTAssertEqual(menu.frame.height, previousMenuSize.height, accuracy: 1)
+            }
+            previousMenuSize = menu.frame.size
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "home-menu-" + appearance
+            shot.lifetime = .keepAlways
+            add(shot)
+
+            // Sample the leading symbol and the title separately. A pre-tinted
+            // black symbol can be invisible even when the title has high contrast.
+            let image = try XCTUnwrap(search.screenshot().image.cgImage)
+            let scale = CGFloat(image.width) / search.frame.width
+            func ink(_ x: Range<CGFloat>) throws -> Int {
+                let area = CGRect(x: x.lowerBound * scale, y: 0, width: (x.upperBound - x.lowerBound) * scale,
+                                  height: CGFloat(image.height)).integral
+                let crop = try XCTUnwrap(image.cropping(to: area))
+                var values = [UInt8](repeating: 0, count: crop.width * crop.height)
+                try values.withUnsafeMutableBytes { buffer in
+                    let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: crop.width, height: crop.height,
+                        bitsPerComponent: 8, bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+                    context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+                }
+                values.sort()
+                let tail = values.count / 100
+                return Int(values[appearance == "dark" ? values.count - 1 - tail : tail])
+            }
+            let icon = try ink(0..<26)
+            let title = try ink(48..<90)
+            XCTAssertLessThan(abs(icon - title), 40, "The search icon must follow its title in \(appearance) mode")
+            if appearance == "dark" { XCTAssertGreaterThan(icon, 180) }
+            else { XCTAssertLessThan(icon, 90) }
+            app.terminate()
+        }
+    }
+
+    func testHomeBackgroundMenuFitsOnBothSidesAndStartsQuickSearch() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO",
+            "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
+            "-browser.swipe.sound", "NO", "-browser.swipe.haptics", "NO", "-home_quick_search", "YES",
+            "-clipboard_prompt_enabled", "NO",
+            "-show_recent_searches_on_home", "NO", "-show_bookmarks_on_home", "YES", "-wrap_home_quick_links", "YES",
+            "-home_toolbar_layout", "<dict><key>visibility</key><dict><key>search</key><false/><key>tabs</key><false/><key>menu</key><false/></dict></dict>"]
+        app.launch()
+        defer { app.terminate() }
+        app.open(try XCTUnwrap(URL(string: "soulo://")))
+        let background = app.descendants(matching: .any)["home.menu.recovery"].firstMatch
+        let field = app.textFields["search.query"].firstMatch
+        let heading = app.buttons["home.heading.title"].firstMatch
+        let search = app.buttons["home.menu.search"].firstMatch
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(background.waitForExistence(timeout: 10))
+        XCTAssertTrue(heading.exists)
+        for y: CGFloat in [0.15, 0.84] {
+            background.coordinate(withNormalizedOffset: CGVector(dx: 0.19, dy: y)).press(forDuration: 0.65)
+            XCTAssertTrue(search.waitForExistence(timeout: 4))
+            XCTAssertTrue(search.isHittable)
+            XCTAssertTrue(settings.isHittable)
+            XCTAssertGreaterThan(settings.frame.minY - search.frame.minY, 4 * 40)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = y < 0.5 ? "menu-top" : "menu-bottom"
+            shot.lifetime = .keepAlways
+            add(shot)
+            if y < 0.5 {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.83)).tap()
+                XCTAssertTrue(search.waitForNonExistence(timeout: 3))
+            }
+        }
+        search.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(heading.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["home.bookmarks"].firstMatch.exists)
+        XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        field.typeText("soulo")
+        XCTAssertEqual(field.value as? String, "soulo")
+        XCTAssertTrue(app.otherElements["home.quick-search.platforms"].waitForExistence(timeout: 4))
+        // Reverse the menu's downward reveal, then re-open by swiping up.
+        func swipeUp() {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.035, dy: 0.39))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.035, dy: 0.18))
+            start.press(forDuration: 0.04, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        swipeUp()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(heading.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        swipeUp()
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        XCTAssertFalse(heading.exists)
+        XCTAssertEqual(field.value as? String, "soulo")
+    }
+
     func testSwipeSearchRevealsKeyboardInBothDirectionsAndKeepsDraft() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
@@ -52,19 +173,27 @@ final class GroupDefaultSearchUITests: XCTestCase {
         }
     }
 
-    private func historyArguments(root: URL, platformID: String) throws -> [String] {
+    private func historyArguments(root: URL, platformID: String, platformCount: Int = 1, placement: String = "center") throws -> [String] {
         let platform: [String: Any] = [
             "id": platformID, "name": "History fixture", "iconName": "icon_google",
             "searchURLTemplate": root.appendingPathComponent("search").absoluteString + "?q=%@",
             "homeURL": root.absoluteString, "region": "international", "isBuiltIn": false,
             "isVisible": true, "sortOrder": 0, "usageCount": 0, "isCustom": true
         ]
+        var platforms = [platform]
+        for index in 1..<platformCount {
+            var entry = platform
+            entry["id"] = UUID().uuidString
+            entry["name"] = "Platform \(index)"
+            entry["sortOrder"] = index
+            platforms.append(entry)
+        }
         return ["-app_language", "en-US", "-wallpaper_source", "solid", "-icloud_sync_enabled", "NO",
             "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
             "-last_selected_region", "international", "-last_selected_group_id", "",
             "-show_recent_searches_on_home", "NO", "-privacy_https_upgrade_enabled", "NO",
-            "-home_toolbar_layout", "{placement=bottom;searchPlacement=center;}",
-            "-platform_config_version", "47", "-platform_config", try argumentData([platform])]
+            "-home_toolbar_layout", "{placement=bottom;searchPlacement=\(placement);}",
+            "-platform_config_version", "47", "-platform_config", try argumentData(platforms)]
     }
 
     func testRecentSearchDeletionAndClearConfirmation() async throws {
@@ -182,6 +311,200 @@ final class GroupDefaultSearchUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10))
     }
 
+    func testQuickSearchReopensAfterClosingPanelAndReturningFromAResult() async throws {
+        continueAfterFailure = false
+        let server = try DownloadPlaybackHTTPFixture(files: ["/search": Data("<h1>Quick search result</h1>".utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        let id = UUID().uuidString
+        app.launchArguments = try historyArguments(root: root, platformID: id, platformCount: 12)
+            + ["-home_quick_search", "YES", "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        let query = app.textFields["search.query"].firstMatch
+        let panel = app.otherElements["home.quick-search.platforms"]
+        let keyboard = app.keyboards.firstMatch
+        let field = app.otherElements["home.search.field"]
+        XCTAssertTrue(query.waitForExistence(timeout: 12))
+        let restingY = field.frame.midY
+        query.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        query.typeText("garden")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        let dockedY = field.frame.midY
+        panel.buttons["browser.platforms.close"].tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertEqual(query.value as? String, "garden")
+        query.typeText(" flowers")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.frame.midY, dockedY, accuracy: 2)
+        panel.buttons["browser.platform." + id].tap()
+        XCTAssertTrue(app.webViews.staticTexts["Quick search result"].firstMatch.waitForExistence(timeout: 12))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        app.buttons["Home Screen"].firstMatch.tap()
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        XCTAssertFalse(panel.exists)
+        XCTAssertEqual(field.frame.midY, restingY, accuracy: 2)
+        query.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        if app.buttons["search.clear"].exists { app.buttons["search.clear"].tap() }
+        query.typeText("orchids")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        XCTAssertEqual(query.value as? String, "orchids")
+        XCTAssertLessThan(panel.frame.maxY, field.frame.minY)
+        XCTAssertEqual(field.frame.midY, dockedY, accuracy: 2)
+    }
+
+    #if targetEnvironment(simulator)
+    func testQuickSearchFollowsIPadKeyboardWithoutCoveringTheQuery() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        let root = try XCTUnwrap(URL(string: "http://127.0.0.1/"))
+        app.launchArguments = try historyArguments(root: root, platformID: UUID().uuidString, platformCount: 28)
+            + ["-home_quick_search", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let query = app.textFields["search.query"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        let panel = app.otherElements["home.quick-search.platforms"]
+        let field = app.otherElements["home.search.field"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let threshold = app.frame.width * 0.6
+        // XCTest starts an inward pinch on the iPad Delete key. Enter the
+        // query in floating mode, then redock with the live query intact.
+        func switchKeyboard(floating: Bool) {
+            let switched = NSPredicate { _, _ in
+                keyboard.exists && (keyboard.frame.width < threshold) == floating
+            }
+            // Some simulator versions ignore the first two-finger gesture.
+            for _ in 0..<2 where !switched.evaluate(with: nil) {
+                keyboard.pinch(withScale: floating ? 0.3 : 3, velocity: floating ? -1.2 : 2)
+                let ready = XCTNSPredicateExpectation(predicate: switched, object: nil)
+                if XCTWaiter.wait(for: [ready], timeout: 3) == .completed { break }
+            }
+            XCTAssertTrue(switched.evaluate(with: nil), "iPadOS did not switch keyboard mode")
+        }
+        switchKeyboard(floating: true)
+        query.typeText("garden")
+        func checkLayout(floating: Bool) {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                keyboard.exists && (keyboard.frame.width < threshold) == floating &&
+                    panel.exists && field.isHittable && !field.frame.intersects(keyboard.frame) &&
+                    !panel.frame.intersects(keyboard.frame) && panel.frame.maxY <= field.frame.minY
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
+            XCTAssertEqual(query.value as? String, "garden")
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = floating ? "quick-panel-ipad-floating" : "quick-panel-ipad-docked"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        checkLayout(floating: true)
+        switchKeyboard(floating: false)
+        checkLayout(floating: false)
+        query.typeText("s")
+        XCTAssertEqual(query.value as? String, "gardens")
+    }
+    #endif
+
+    func testQuickSearchScrollReclaimsSpaceAndRestoresMatchesWithoutLosingFocus() async throws {
+        try await checkQuickSearchScrolling(placement: "center")
+    }
+
+    func testBottomQuickSearchKeepsFieldAboveKeyboardWhileScrolling() async throws {
+        try await checkQuickSearchScrolling(placement: "bottom")
+    }
+
+    private func checkQuickSearchScrolling(placement: String) async throws {
+        continueAfterFailure = false
+        let tablet = UIDevice.current.userInterfaceIdiom == .pad
+        XCUIDevice.shared.orientation = tablet ? .landscapeLeft : .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let server = try DownloadPlaybackHTTPFixture(files: ["/search": Data("<h1>Platform result</h1>".utf8)])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        let common = try historyArguments(root: root, platformID: UUID().uuidString, platformCount: 42, placement: placement)
+        let query = app.textFields["search.query"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        let panel = app.otherElements["home.quick-search.platforms"]
+        let grid = panel.scrollViews.firstMatch
+        let matches = app.otherElements["home.quick-search.suggestions"]
+        let field = app.otherElements["home.search.field"]
+        let expand = app.buttons["home.quick-search.expand"]
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = "quick-panel-" + placement + "-" + name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+
+        // Seed matching terms locally. The checks also run without a live autocomplete provider.
+        defer { app.terminate() }
+        app.launchArguments = common + ["-home_quick_search", "NO"]
+        for term in ["marigold atlas", "marigold tea"] {
+            app.launch()
+            XCTAssertTrue(query.waitForExistence(timeout: 12))
+            query.tap()
+            query.typeText(term + "\n")
+            XCTAssertTrue(app.webViews.staticTexts["Platform result"].waitForExistence(timeout: 12))
+            app.terminate()
+        }
+        app.launchArguments = common + ["-home_quick_search", "YES"]
+        app.launch()
+        XCTAssertTrue(query.waitForExistence(timeout: 12))
+        let restingY = field.frame.midY
+        query.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        query.typeText("marigold")
+        XCTAssertTrue(matches.waitForExistence(timeout: 5))
+        XCTAssertTrue(grid.waitForExistence(timeout: 5))
+        let initial = grid.frame
+        let fieldY = field.frame.midY
+        capture("open")
+        XCTAssertLessThanOrEqual(panel.frame.maxY, matches.frame.minY + 1)
+        XCTAssertLessThan(matches.frame.maxY, field.frame.minY)
+        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 2)
+        // XCUI reports the key plane, sometimes excluding the system
+        // prediction row (44 pt on iPhone, 55 pt on iPad). Allow either.
+        let keyPlaneGap = keyboard.frame.minY - field.frame.maxY
+        let predictionRow: CGFloat = tablet ? 55 : 44
+        XCTAssertLessThanOrEqual(min(abs(keyPlaneGap - 8), abs(keyPlaneGap - predictionRow - 8)), 4)
+        XCTAssertGreaterThanOrEqual(initial.height, 2 * panel.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'browser.platform.'")).firstMatch.frame.height)
+        grid.swipeUp()
+        XCTAssertTrue(expand.waitForExistence(timeout: 4))
+        XCTAssertTrue(matches.waitForNonExistence(timeout: 3))
+        capture("collapsed")
+        XCTAssertGreaterThan(grid.frame.height, initial.height + 12)
+        XCTAssertEqual(field.frame.midY, fieldY, accuracy: 2)
+        XCTAssertTrue(keyboard.exists)
+        grid.swipeDown()
+        XCTAssertTrue(matches.waitForExistence(timeout: 4))
+        XCTAssertEqual(grid.frame.height, initial.height, accuracy: 2)
+        grid.swipeUp()
+        XCTAssertTrue(expand.waitForExistence(timeout: 4))
+        expand.tap()
+        XCTAssertTrue(matches.waitForExistence(timeout: 4))
+        grid.swipeUp()
+        XCTAssertTrue(expand.waitForExistence(timeout: 4))
+        query.typeText(" a")
+        XCTAssertTrue(matches.waitForExistence(timeout: 4))
+        XCTAssertEqual(query.value as? String, "marigold a")
+        XCTAssertTrue(keyboard.exists)
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 2, dy: field.frame.midY - app.frame.minY)).tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(field.frame.midY, restingY, accuracy: 2)
+    }
+
     private func checkHomeQuickSearchGroupSwitch(placement: String) async throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
@@ -241,11 +564,7 @@ final class GroupDefaultSearchUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         query.typeText("123")
         XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
-        if placement == "bottom" {
-            XCTAssertLessThan(panel.frame.maxY, field.frame.minY)
-        } else {
-            XCTAssertGreaterThan(panel.frame.minY, field.frame.maxY)
-        }
+        XCTAssertLessThan(panel.frame.maxY, field.frame.minY)
         selectGroup("region:china", title: "China", platform: chinaPlatform)
         selectGroup("region:international", title: "International", platform: internationalPlatform)
         XCTAssertFalse(chinaPlatform.exists)
@@ -379,7 +698,7 @@ final class GroupDefaultSearchUITests: XCTestCase {
             return abs(panelFrame.minX - fieldFrame.minX) < 2 && abs(panelFrame.maxX - fieldFrame.maxX) < 2
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [aligned], timeout: 3), .completed)
-        XCTAssertGreaterThan(panel.frame.minY, field.frame.maxY)
+        XCTAssertLessThan(panel.frame.maxY, field.frame.minY)
         XCTAssertEqual(field.frame.midY, fieldBeforeTyping.midY, accuracy: 2)
         XCTAssertLessThanOrEqual(panel.frame.maxY, app.keyboards.firstMatch.frame.minY + 2)
         let grid = panel.scrollViews.firstMatch
@@ -507,6 +826,7 @@ final class GroupDefaultSearchUITests: XCTestCase {
         app.open(try XCTUnwrap(route.url))
         XCTAssertTrue(app.webViews.staticTexts["Bookmark target loaded"].waitForExistence(timeout:20),app.debugDescription)
         app.buttons["Bookmarks"].firstMatch.tap()
+        app.buttons["bookmark.toast.dismiss"].tap()
         let added = app.buttons["bookmark.fill"]
         XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
         app.terminate();app.launch();app.open(URL(string:"soulo://bookmarks")!)

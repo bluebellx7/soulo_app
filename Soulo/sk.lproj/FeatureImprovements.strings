@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Rozšírenia Soulo";
 
+"Manage Quick Links" = "Spravovať rýchle odkazy";
+"Bookmarked" = "Uložené";
+"Wrap links on Home" = "Zalomiť odkazy na úvodnej stránke";
+"Added to Home" = "Pridané na domovskú stránku";
+"Add to Home" = "Pridať na domovskú stránku";
+"Bookmark Only" = "Uložiť iba záložku";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Poradie zmeníte potiahnutím. Odkaz odstránite podržaním. Záložky zostanú zachované.";
 "Add to Quick Links" = "Pridať do rýchlych odkazov";
 "Remove from Quick Links" = "Odobrať z rýchlych odkazov";
 "Mark bookmarks with a heart to show them here." = "Podržte záložku a označte ju srdcom, aby sa zobrazila tu.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Nahradiť všetky platformy?";
 "A settings backup is saved before replacement." = "Pred nahradením sa uloží záloha nastavení.";
 
-"Take over web players" = "Prevziať webové prehrávače";
-"Only takes over website fullscreen. Extension players stay independent." = "Preberá len prehrávanie webu na celej obrazovke. Prehrávače rozšírení ostávajú nezávislé.";
+"Take over web players" = "Celá obrazovka na webe";
+"Only takes over website fullscreen. Extension players stay independent." = "Tlačidlo celej obrazovky vo webovom prehrávači nespustí systémový prehrávač.";
 
 "App size is the installed program and resources, not the App Store download size." = "Veľkosť aplikácie zahŕňa nainštalovaný program a zdroje, nie sťahovanie z App Storu.";
 "App data is the total of the categories below." = "Dáta aplikácie sú súčtom kategórií nižšie.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Veľkosť panela nástrojov";
 "reset_app_scope_description" = "Vzhľad, domovská stránka, prehliadanie, súkromie, panely nástrojov a ikona aplikácie.";
 "reset_platform_scope_description" = "Obnoví predvolené platformy a odstráni pridané platformy a skupiny.";
+"Retry Download" = "Skúsiť stiahnutie znova";

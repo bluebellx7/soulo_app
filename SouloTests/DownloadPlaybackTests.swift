@@ -250,8 +250,16 @@ final class DownloadPlaybackTests: XCTestCase {
             })
         }
         defer { jobs.forEach { $0.cancel() } }
+        var lastProgress: [UUID: Int] = [:]
         while !pending.isEmpty, .now < deadline {
             let active = manager.downloads.filter { $0.fileName.hasPrefix(prefix) && $0.status == .inProgress }
+            for item in active {
+                let bucket = Int(item.progress * 10)
+                if lastProgress[item.id] != bucket {
+                    print("MOVIE_QA|progress|percent=\(Int(item.progress * 100))|bytes=\(item.receivedBytes)")
+                    lastProgress[item.id] = bucket
+                }
+            }
             activePeak = max(activePeak, active.count)
             if exercisePause, !pausedOne, active.count >= 2,
                let item = active.first(where: { [.background, .hls].contains($0.transport) && $0.receivedBytes > 0 }) {
@@ -1251,6 +1259,417 @@ final class DownloadPlaybackTests: XCTestCase {
         try await waitFor("The measured rate must clear once transfers stop") { HLSPlaybackBridge.loadingStatus(asset) == nil }
     }
 
+    func testVideoPreloadOptInAndNextEpisodeSafety() throws {
+        let suite = "VideoOpening." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertFalse(VideoPlaybackPreferences.preloadsVideo(in: defaults))
+        defaults.set(true, forKey: VideoPlaybackPreferences.preloadKey)
+        XCTAssertTrue(VideoPlaybackPreferences.preloadsVideo(in: defaults))
+        let retiredPageKey = "browser.preloadNextPage"
+        defaults.set(true, forKey: retiredPageKey)
+        XCTAssertFalse(CloudSyncService.syncedKeys.contains(retiredPageKey))
+        XCTAssertNil(CloudSettingsSyncEngine.snapshot(defaults)[retiredPageKey])
+        XCTAssertTrue(CloudSyncService.syncedKeys.contains(VideoPlaybackPreferences.preloadKey))
+        XCTAssertEqual(CloudSettingsSyncEngine.snapshot(defaults)[VideoPlaybackPreferences.preloadKey] as? Bool, true)
+        defaults.set(false, forKey: VideoPlaybackPreferences.showsToolsKey)
+        XCTAssertFalse(VideoPlaybackPreferences.preloadsVideo(in: defaults))
+        let config = URLSessionConfiguration.ephemeral
+        WebVideoOpening.configure(config)
+        XCTAssertFalse(config.allowsCellularAccess)
+        XCTAssertFalse(config.allowsExpensiveNetworkAccess)
+        XCTAssertFalse(config.allowsConstrainedNetworkAccess)
+        XCTAssertNil(config.urlCache)
+        let current = WebEpisode(title: "1", url: URL(string: "https://media.example.org/one.mp4")!)
+        let playing = try XCTUnwrap(current.directMediaResource)
+        func next(_ candidate: WebEpisode, after id: String? = nil) -> WebMediaResource? {
+            WebVideoPreloader.nextResource(after: id ?? current.id,
+                in: WebEpisodeSource(title: "A", episodes: [current, candidate]), playing: playing)
+        }
+        let second = WebEpisode(title: "2", url: URL(string: "https://media.example.org/two.m3u8")!)
+        XCTAssertEqual(next(second)?.url, second.url)
+        let third = WebEpisode(title: "3", url: URL(string: "https://media.example.org/three.mp4")!)
+        let series = WebEpisodeSource(title: "A", episodes: [current, second, third])
+        XCTAssertEqual(WebVideoPreloader.nextResource(after: second.id, in: series,
+            playing: try XCTUnwrap(second.directMediaResource))?.url, third.url)
+        XCTAssertNil(WebVideoPreloader.nextResource(after: third.id, in: series,
+            playing: try XCTUnwrap(third.directMediaResource)))
+        XCTAssertNil(next(second, after: second.id))
+        XCTAssertNil(next(second, after: ""))
+        XCTAssertNil(next(current))
+        var button = second
+        button.action = WebEpisodeAction(token: "button", scope: "page", isCurrent: false)
+        XCTAssertNil(next(button))
+        for url in ["https://media.example.org/watch/2", "https://unrelated.example.org/two.mp4",
+                    "https://media.example.org/two.mp4?token=once", "http://media.example.org/two.mp4"] {
+            XCTAssertNil(next(WebEpisode(title: "2", url: URL(string: url)!)))
+        }
+        for url in ["http://localhost/x.mp4", "https://127.0.0.1/x.mp4", "https://[::1]/x.mp4",
+                    "https://user@example.org/x.mp4", "https://host.local/x.mp4", "https://192.168.1.1/x.mp4"] {
+            XCTAssertFalse(WebVideoOpening.allows(URL(string: url)!))
+        }
+        var cache = VideoCacheProgress()
+        cache.timeFractions = [0.3..<0.91]
+        XCTAssertTrue(WebVideoPreloader.hasHeadroom(elapsed: 60, duration: 100, speed: 1, cache: cache))
+        XCTAssertFalse(WebVideoPreloader.hasHeadroom(elapsed: 60, duration: 100, speed: 2, cache: cache))
+        XCTAssertFalse(WebVideoPreloader.hasHeadroom(elapsed: 60, duration: 100, speed: 1, cache: .init()))
+        XCTAssertTrue(WebVideoPreloader.hasHeadroom(elapsed: 45, duration: 100, speed: 1, cache: cache))
+        cache.timeFractions = [0..<0.029]
+        XCTAssertFalse(WebVideoPreloader.hasHeadroom(elapsed: 0, duration: 1000, speed: 1, cache: cache))
+        cache.timeFractions = [0..<0.03]
+        XCTAssertTrue(WebVideoPreloader.hasHeadroom(elapsed: 0, duration: 1000, speed: 1, cache: cache))
+        XCTAssertFalse(WebVideoPreloader.hasHeadroom(elapsed: 0, duration: 1000, speed: 2, cache: cache))
+        cache.timeFractions = [0.8..<1]
+        XCTAssertTrue(WebVideoPreloader.hasHeadroom(elapsed: 95, duration: 100, speed: 1, cache: cache))
+        XCTAssertFalse(WebVideoPreloader.hasHeadroom(elapsed: 0, duration: 0, speed: 1, cache: cache))
+        XCTAssertFalse(WebVideoPreloader.hasHeadroom(elapsed: 0, duration: .infinity, speed: 1, cache: cache))
+    }
+
+    func testVideoPreloadImagePathRequiresValidatedIndexAndReusesTail() async throws {
+        let remote = try XCTUnwrap(URL(string: "https://cdn.example.org/movie.image?ep=7"))
+        let bound = WebMediaResource(kind: .video, url: remote, title: "Movie", posterURL: nil)
+        XCTAssertTrue(WebVideoPreloader.supports(bound, boundInline: true))
+        XCTAssertFalse(WebVideoPreloader.supports(bound))
+        let opaque = WebMediaResource(kind: .video, url: try XCTUnwrap(URL(string: "https://cdn.example.org/r/opaque")),
+                                      title: "Movie", posterURL: nil)
+        XCTAssertTrue(WebVideoPreloader.supports(opaque, boundInline: true))
+        XCTAssertFalse(WebVideoPreloader.supports(opaque))
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "torrent-stream-h264-aac",
+            withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let data = try Data(contentsOf: clip)
+        // Relocate moov behind mdat. Only byte ranges are tested here.
+        let offset = try XCTUnwrap(data.range(of: Data("moov".utf8))).lowerBound - 4
+        let size = data[offset..<(offset+4)].reduce(0) { ($0 << 8) + Int($1) }
+        let file = data.prefix(offset) + data.dropFirst(offset + size) + data[offset..<(offset + size)]
+        let path = "/movie.image"
+        let headers = ["Content-Type": "image/jpeg", "Cache-Control": "private, max-age=600",
+                       "Last-Modified": "Wed, 25 Nov 2026 04:33:34 GMT"]
+        let server = try DownloadPlaybackHTTPFixture(files: [path: file, "/still.image": Data(repeating: 0xff, count: 128)],
+            responseHeaders: [path: headers, "/still.image": headers])
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("movie.image")
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let seed = try await WebVideoOpening.read(context, delivery: .direct, position: 0)
+        guard case .progressive(_, _, let tail) = seed else { return XCTFail("Index missing") }
+        XCTAssertEqual(tail.suffix(size), file.suffix(size))
+        let resource = WebMediaResource(kind: .video, url: url, title: "Test", posterURL: nil)
+        let prepared = await ProgressiveVideoPlaybackBridge.asset(for: resource, context: context, opening: seed)
+        let asset = try XCTUnwrap(prepared)
+        XCTAssertNotNil(ProgressiveVideoPlaybackBridge.transfer(for: asset))
+        var request = URLRequest(url: asset.url)
+        request.setValue("bytes=\(file.count - size)-\(file.count - 1)", forHTTPHeaderField: "Range")
+        let (index, _) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual(index, file.suffix(size))
+        let (all, _) = try await URLSession.shared.data(from: asset.url)
+        XCTAssertEqual(all, file)
+        XCTAssertEqual(server.receivedRequests.count, 3, "Only the middle range needs the network at playback")
+        let image = await VideoPlaybackRequestContext.load(url: root.appendingPathComponent("still.image"), pageURL: root, webView: nil)
+        let ignored = try await WebVideoOpening.read(image, delivery: .direct, position: 0)
+        XCTAssertNil(ignored)
+        let changed = try DownloadPlaybackHTTPFixture(files: [path: file], responseHeaders: [path: headers],
+            rangeResponseHeaders: { $0 > 0 ? ["Last-Modified": "Thu, 26 Nov 2026 04:33:34 GMT"] : [:] })
+        let alternate = try await changed.start()
+        defer { changed.stop() }
+        let mismatch = await VideoPlaybackRequestContext.load(url: alternate.appendingPathComponent("movie.image"),
+                                                              pageURL: alternate, webView: nil)
+        do {
+            _ = try await WebVideoOpening.read(mismatch, delivery: .direct, position: 0)
+            XCTFail("Do not combine two different versions of an episode")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .badServerResponse)
+        }
+    }
+
+    func testVideoPreloadMP4ProbeAndFirstBlockAreReused() async throws {
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "torrent-stream-h264-aac",
+            withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let bytes = try Data(contentsOf: clip)
+        let server = try DownloadPlaybackHTTPFixture(files: ["/video.mp4": bytes, "/private.mp4": bytes],
+            responseHeaders: ["/video.mp4": ["Cache-Control": "private, max-age=60"]])
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("video.mp4")
+        let media = WebMediaResource(kind: .video, url: url, title: "Test", posterURL: nil)
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let seed = try await WebVideoOpening.read(context, delivery: .direct, position: 0)
+        guard case .progressive(let prefix, _, _) = seed else { return XCTFail("Missing prefix") }
+        XCTAssertEqual(prefix, Data(bytes.prefix(2 * 1024 * 1024)))
+        XCTAssertEqual(server.receivedRequests.map { $0.headers["range"] }, ["bytes=0-2097151"])
+        let prepared = await ProgressiveVideoPlaybackBridge.asset(for: media, context: context, opening: seed)
+        let asset = try XCTUnwrap(prepared)
+        var request = URLRequest(url: asset.url)
+        request.setValue("bytes=0-127", forHTTPHeaderField: "Range")
+        let (first, _) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual(first, Data(bytes.prefix(128)))
+        XCTAssertEqual(server.receivedRequests.filter { $0.headers["range"]?.hasPrefix("bytes=0-") == true }.count, 1)
+        let restricted = await VideoPlaybackRequestContext.load(url: root.appendingPathComponent("private.mp4"),
+                                                                 pageURL: root, webView: nil)
+        do {
+            _ = try await WebVideoOpening.read(restricted, delivery: .direct, position: 0)
+            XCTFail("no-store response must not be retained")
+        } catch { XCTAssertTrue(error is URLError) }
+    }
+
+    func testVideoPreloadHLSReusesPlaylistAndCurrentSegment() async throws {
+        let folder = "ReadingFixtures/HLSFragments"
+        let bytes = try Data(contentsOf: XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment0",
+            withExtension: "ts", subdirectory: folder)))
+        let playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXTINF:2,\nfirst.ts\n#EXTINF:2,\nsecond.ts\n#EXT-X-ENDLIST\n"
+        let headers = ["Cache-Control": "private, max-age=60"]
+        let server = try DownloadPlaybackHTTPFixture(files: ["/video.m3u8": Data(playlist.utf8),
+            "/first.ts": bytes, "/second.ts": bytes], responseHeaders: ["/video.m3u8": headers, "/second.ts": headers])
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("video.m3u8")
+        let media = WebMediaResource(kind: .video, url: url, title: "Test", posterURL: nil, delivery: .hls)
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let seed = try await WebVideoOpening.read(context, delivery: .hls, position: 2.2)
+        guard case .hls(_, let segment?, _) = seed else { return XCTFail("Missing HLS opening") }
+        XCTAssertEqual(try Data(contentsOf: segment.file), bytes)
+        XCTAssertEqual(segment.url.lastPathComponent, "second.ts")
+        XCTAssertEqual(server.receivedRequests.map(\.path), ["/video.m3u8", "/second.ts"])
+        let prepared = await HLSPlaybackBridge.playbackAsset(for: media, context: context, cacheForPlayback: true,
+                                                             detectsAdRanges: false, opening: seed)
+        let asset = try XCTUnwrap(prepared)
+        let (local, _) = try await URLSession.shared.data(from: asset.url)
+        let names = String(decoding: local, as: UTF8.self).split(separator: "\n").filter { !$0.hasPrefix("#") }
+        let second = try XCTUnwrap(names.last)
+        let (played, _) = try await URLSession.shared.data(from: asset.url.deletingLastPathComponent().appendingPathComponent(String(second)))
+        XCTAssertEqual(played, bytes)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/video.m3u8" }.count, 1)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/second.ts" }.count, 1)
+    }
+
+    func testVideoPreloadCompleteMP4SurvivesPauseAndHandoff() async throws {
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "torrent-stream-h264-aac",
+            withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let bytes = try Data(contentsOf: clip)
+        let server = try DownloadPlaybackHTTPFixture(files: ["/whole.mp4": bytes],
+            responseHeaders: ["/whole.mp4": ["Cache-Control": "private, max-age=1800", "ETag": "\"fixture\""]],
+            holdRequest: { $0.headers["range"]?.hasPrefix("bytes=2097152-") == true })
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("whole.mp4")
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let first = try await WebVideoOpening.read(context, delivery: .direct, position: 0)
+        let opening = try XCTUnwrap(first)
+        let files = WebVideoPreloadFiles()
+        let until = opening.deadline(forContinuousPlayback: true)
+        XCTAssertTrue(until > .now.advanced(by: .seconds(1200)))
+        let paused = Task { try await files.fill(opening, context: context, until: until) }
+        try await waitFor("Second range started") { server.receivedRequests.count == 2 }
+        paused.cancel()
+        _ = await paused.result
+        server.releaseDownloads()
+        try await files.fill(opening, context: context, until: until)
+        XCTAssertEqual(server.receivedRequests.map { $0.headers["range"] },
+                       ["bytes=0-2097151", "bytes=2097152-\(bytes.count-1)", "bytes=2097152-\(bytes.count-1)"])
+        let media = WebMediaResource(kind: .video, url: url, title: "Test", posterURL: nil)
+        let prepared = await ProgressiveVideoPlaybackBridge.asset(for: media, context: context, opening: opening, files: files)
+        let asset = try XCTUnwrap(prepared)
+        let (all, _) = try await URLSession.shared.data(from: asset.url)
+        XCTAssertEqual(all, bytes)
+        XCTAssertEqual(server.receivedRequests.count, 3, "No new origin requests after the handoff")
+        let second = await files.seal()
+        XCTAssertNil(second)
+    }
+
+    func testVideoPreloadHLSHandsOffOnlyCompletedSegments() async throws {
+        let bytes = try Data(contentsOf: XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment0",
+            withExtension: "ts", subdirectory: "ReadingFixtures/HLSFragments")))
+        let playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXTINF:2,\na.ts\n#EXTINF:2,\nb.ts\n#EXTINF:2,\nc.ts\n#EXT-X-ENDLIST\n"
+        let paths = ["/main.m3u8", "/a.ts", "/b.ts", "/c.ts"]
+        let server = try DownloadPlaybackHTTPFixture(files: [paths[0]: Data(playlist.utf8), paths[1]: bytes,
+            paths[2]: bytes, paths[3]: bytes], heldPaths: [paths[3]],
+            responseHeaders: Dictionary(uniqueKeysWithValues: paths.map { ($0, ["Cache-Control": "max-age=3600"]) }))
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("main.m3u8")
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let first = try await WebVideoOpening.read(context, delivery: .hls, position: 0)
+        let opening = try XCTUnwrap(first)
+        let files = WebVideoPreloadFiles()
+        let pending = Task { try await files.fill(opening, context: context, until: opening.deadline(forContinuousPlayback: true)) }
+        defer { pending.cancel() }
+        try await waitFor("Third segment started") { server.receivedRequests.map(\.path) == paths }
+        let media = WebMediaResource(kind: .video, url: url, title: "Test", posterURL: nil, delivery: .hls)
+        let prepared = await HLSPlaybackBridge.playbackAsset(for: media, context: context, cacheForPlayback: true,
+                                                             detectsAdRanges: false, opening: opening, files: files)
+        let asset = try XCTUnwrap(prepared)
+        pending.cancel()
+        server.releaseDownloads()
+        let (local, _) = try await URLSession.shared.data(from: asset.url)
+        let names = String(decoding: local, as: UTF8.self).split(separator: "\n").filter { !$0.hasPrefix("#") }
+        XCTAssertEqual(names.count, 3)
+        for name in names {
+            let (played, _) = try await URLSession.shared.data(from: asset.url.deletingLastPathComponent().appendingPathComponent(String(name)))
+            XCTAssertEqual(played, bytes)
+        }
+        for path in paths.dropLast() { XCTAssertEqual(server.receivedRequests.filter { $0.path == path }.count, 1) }
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == paths[3] }.count, 2)
+    }
+
+    func testVideoPreloadLargeSegmentGoesStraightToDisk() async throws {
+        let packet = Data([0x47]) + Data(repeating: 0, count: 187)
+        var bytes = Data()
+        for _ in 0..<48_000 { bytes.append(packet) }
+        let server = try DownloadPlaybackHTTPFixture(files: ["/big.ts": bytes],
+            responseHeaders: ["/big.ts": ["Cache-Control": "max-age=7200"]])
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("main.m3u8")
+        let text = "#EXTM3U\n#EXTINF:6,\nbig.ts\n#EXT-X-ENDLIST\n"
+        let context = VideoPlaybackRequestContext(url: url, referrer: root, userAgent: "A", cookies: [], manifests: [url: text])
+        let opening = try await WebVideoOpening.read(context, delivery: .hls, position: 0)
+        guard case .hls(_, let segment?, _) = opening else { return XCTFail("Missing large segment") }
+        XCTAssertEqual(try Data(contentsOf: segment.file), bytes)
+        XCTAssertEqual(server.receivedRequests.map(\.path), ["/big.ts"])
+    }
+
+    func testVideoPreloadHandsAnInFlightFirstSegmentToFullscreen() async throws {
+        let bytes = try Data(contentsOf: XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment0",
+            withExtension: "ts", subdirectory: "ReadingFixtures/HLSFragments")))
+        let playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXTINF:2,\nfirst.ts\n#EXT-X-ENDLIST\n"
+        let server = try DownloadPlaybackHTTPFixture(files: ["/first.ts": bytes], heldPaths: ["/first.ts"],
+            responseHeaders: ["/first.ts": ["Cache-Control": "max-age=1800"]])
+        let origin = try await server.start()
+        defer { server.releaseDownloads(); server.stop() }
+        let url = origin.appendingPathComponent("main.m3u8")
+        let context = VideoPlaybackRequestContext(url: url, referrer: origin, userAgent: "QA", cookies: [], manifests: [url: playlist])
+        let media = WebMediaResource(kind: .video, url: url, title: "Test", posterURL: nil, delivery: .hls)
+        let (events, continuation) = AsyncStream<(WebVideoOpening, WebVideoOpening.PendingSegment)>.makeStream()
+        let work = Task {
+            try await WebVideoOpening.read(context, delivery: .hls, position: 0, visible: true) { manifest, pending in
+                continuation.yield((manifest, pending))
+            }
+        }
+        defer { work.cancel() }
+        try await waitFor("First segment requested") { server.receivedRequests.count == 1 }
+        var iterator = events.makeAsyncIterator()
+        let event = await iterator.next()
+        let (manifest, pending) = try XCTUnwrap(event)
+        XCTAssertFalse(manifest.hasMedia)
+        work.cancel() // relinquish the page without cancelling the transferred request
+        let prepared = await HLSPlaybackBridge.playbackAsset(for: media, context: context, cacheForPlayback: true,
+                                                             detectsAdRanges: false, opening: manifest, pending: pending)
+        let asset = try XCTUnwrap(prepared)
+        let (local, _) = try await URLSession.shared.data(from: asset.url)
+        let name = try XCTUnwrap(String(decoding: local, as: UTF8.self).split(separator: "\n").first { !$0.hasPrefix("#") })
+        let target = asset.url.deletingLastPathComponent().appendingPathComponent(String(name))
+        let playback = Task { try await URLSession.shared.data(from: target).0 }
+        try await Task.sleep(for: .milliseconds(100))
+        server.releaseDownloads()
+        let received = try await playback.value
+        XCTAssertEqual(received, bytes)
+        XCTAssertEqual(server.receivedRequests.map(\.path), ["/first.ts"])
+    }
+
+    func testVideoPreloadIdentityVODPreservesOriginalSegments() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        var headers: [String: [String: String]] = [:]
+        for i in 0..<4 {
+            headers["/segment\(i).ts"] = ["Content-Type": "video/mp2t", "Cache-Control": "private, max-age=600"]
+        }
+        let server = try DownloadPlaybackHTTPFixture(files: fixture.files, responseHeaders: headers)
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("media.m3u8")
+        let text = String(decoding: try XCTUnwrap(fixture.files["/media.m3u8"]), as: UTF8.self)
+        let context = VideoPlaybackRequestContext(url: url, referrer: root, userAgent: "A", cookies: [], manifests: [url: text])
+        let opening = try await WebVideoOpening.read(context, delivery: .hls, position: 0)
+        guard let opening, case .hls(_, let first?, _) = opening else { return XCTFail("Missing HLS opening") }
+        XCTAssertTrue(first.encrypted)
+        XCTAssertEqual(server.receivedRequests.map(\.path), ["/segment0.ts"])
+        let resource = WebMediaResource(kind: .video, url: url, title: "VOD", posterURL: nil, delivery: .hls)
+        let prepared = await HLSPlaybackBridge.playbackAsset(for: resource, context: context, cacheForPlayback: true,
+                                                             detectsAdRanges: false, opening: opening)
+        let asset = try XCTUnwrap(prepared)
+        let files = WebVideoPreloadFiles()
+        try await files.fill(opening, context: context, until: opening.deadline(forContinuousPlayback: true))
+        await HLSPlaybackBridge.adopt(files, into: asset)
+        XCTAssertEqual(server.receivedRequests.map(\.path), (0..<4).map { "/segment\($0).ts" })
+        let (local, _) = try await URLSession.shared.data(from: asset.url)
+        let names = String(decoding: local, as: UTF8.self).split(separator: "\n").filter { !$0.hasPrefix("#") }
+        XCTAssertEqual(names.count, 4)
+        for (i, name) in names.enumerated() {
+            let target = asset.url.deletingLastPathComponent().appendingPathComponent(String(name))
+            let (data, _) = try await URLSession.shared.data(from: target)
+            XCTAssertEqual(data, fixture.files["/segment\(i).ts"])
+        }
+        XCTAssertEqual(server.receivedRequests.count, 4, "Reuse original segments without requesting the key or playlist")
+        let preserved = await opening.forReentry()
+        let replay = try XCTUnwrap(preserved)
+        let matchesStart = replay.covers(position: 1.9)
+        let matchesLater = replay.covers(position: 2.1)
+        XCTAssertTrue(matchesStart)
+        XCTAssertFalse(matchesLater)
+        try FileManager.default.removeItem(at: first.file)
+        let reopened = await HLSPlaybackBridge.playbackAsset(for: resource, context: context, cacheForPlayback: true,
+                                                            detectsAdRanges: false, opening: replay)
+        let secondAsset = try XCTUnwrap(reopened)
+        let (again, _) = try await URLSession.shared.data(from: secondAsset.url)
+        let firstName = try XCTUnwrap(String(decoding: again, as: UTF8.self).split(separator: "\n").first { !$0.hasPrefix("#") })
+        let localFirst = secondAsset.url.deletingLastPathComponent().appendingPathComponent(String(firstName))
+        let (replayed, _) = try await URLSession.shared.data(from: localFirst)
+        XCTAssertEqual(replayed, fixture.files["/segment0.ts"])
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/segment0.ts" }.count, 1)
+        let base = try XCTUnwrap(URL(string: "https://example.org/index.m3u8"))
+        let cdn = text.replacingOccurrences(of: "\nsegment", with: "\nhttps://media.example.net/segment")
+        XCTAssertEqual(WebVideoOpening.candidate(in: cdn, base: base, at: 2.1)?.lastPathComponent, "segment1.ts")
+        let customPort = cdn.replacingOccurrences(of: "media.example.net/", with: "media.example.net:65/")
+        XCTAssertNil(WebVideoOpening.candidate(in: customPort, base: base, at: 0))
+        XCTAssertNotNil(WebVideoOpening.playlistPlan(in: customPort, base: base, at: 0, captured: true))
+        for (old, new) in [("AES-128", "SAMPLE-AES"), ("AES-128", "AES-128,KEYFORMAT=\"com.apple.streamingkeydelivery\""),
+                           ("enc.key", "https://other.example.com/key"), ("https:", "http:"),
+                           ("media.example.net", "127.0.0.1"), ("segment2.ts", "segment2.ts?signature=1"),
+                           ("media.example.net/segment3", "other.example.com/segment3")] {
+            XCTAssertNil(WebVideoOpening.candidate(in: cdn.replacingOccurrences(of: old, with: new), base: base, at: 0))
+        }
+    }
+
+    func testVideoPreloadRespectsOriginFreshness() throws {
+        let now = ContinuousClock.now
+        let url = try XCTUnwrap(URL(string: "https://media.example.org/1.mp4"))
+        func expiration(_ control: String) throws -> ContinuousClock.Instant? {
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 206, httpVersion: nil,
+                headerFields: ["Cache-Control": control, "Age": "10"]))
+            return WebVideoOpening.freshUntil(response, now: now)
+        }
+        XCTAssertNil(try expiration("no-cache"))
+        XCTAssertNil(try expiration("max-age=180, no-store"))
+        XCTAssertNil(try expiration("max-age=10"))
+        XCTAssertEqual(try expiration("private, max-age=60"), now.advanced(by: .seconds(50)))
+    }
+
+    func testVideoPreloadRejectsStaleContextAndUnsafePlaylists() async throws {
+        let url = URL(string: "https://example.org/main.m3u8")!
+        let page = URL(string: "https://example.org/watch")!
+        let text = "#EXTM3U\n#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST\n"
+        for tag in ["#EXT-X-KEY", "#EXT-X-BYTERANGE", "#EXT-X-STREAM-INF", "#EXT-X-DISCONTINUITY", "#EXT-X-MAP"] {
+            XCTAssertNil(WebVideoOpening.candidate(in: text + tag, base: url, at: 0))
+        }
+        XCTAssertNil(WebVideoOpening.candidate(in: text.replacingOccurrences(of: "#EXT-X-ENDLIST", with: ""), base: url, at: 0))
+        XCTAssertNil(WebVideoOpening.candidate(in: text, base: url, at: .nan))
+        let context = VideoPlaybackRequestContext(url: url, referrer: page, userAgent: "A", cookies: [], manifests: [url: text])
+        let entry = WebVideoPreloader.Entry(page: page, context: context, opening: .hls(playlist: text, segment: nil),
+                                           expires: .now.advanced(by: .seconds(10)))
+        XCTAssertTrue(entry.matches(context, page: page))
+        XCTAssertFalse(entry.matches(context, page: url))
+        var replacement = context
+        replacement.manifests[url] = text.replacingOccurrences(of: "segment", with: "new")
+        XCTAssertFalse(entry.matches(replacement, page: page))
+        replacement = context
+        replacement.omitsReferrer = true
+        XCTAssertFalse(entry.matches(replacement, page: page))
+        let cookie = try XCTUnwrap(HTTPCookie(properties: [.name: "test", .value: "1", .domain: "example.org", .path: "/"]))
+        let login = VideoPlaybackRequestContext(url: url, referrer: page, userAgent: "A", cookies: [cookie], manifests: [url: text])
+        XCTAssertFalse(entry.matches(login, page: page))
+        let expired = WebVideoPreloader.Entry(page: page, context: context, opening: entry.opening, expires: .now)
+        XCTAssertFalse(expired.matches(context, page: page))
+    }
+
     func testHLSBridgePrefetchesAndRetriesNextSegment() async throws {
         let folder = "ReadingFixtures/HLSFragments"
         let first = try Data(contentsOf: XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment0", withExtension: "ts", subdirectory: folder)))
@@ -1358,6 +1777,117 @@ final class DownloadPlaybackTests: XCTestCase {
         }
     }
 
+    func testImageLabelledMP4PlaysSeeksAndDownloadsWithoutAnAdvertisedRangeHeader() async throws {
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "torrent-stream-h264-aac",
+            withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let bytes = try Data(contentsOf: clip)
+        let path = "/play.jpg.image"
+        let modified = "Sat, 14 Nov 2026 06:49:24 GMT"
+        let server = try DownloadPlaybackHTTPFixture(files: [path: bytes],
+            responseHeaders: [path: ["Content-Type": "image/jpeg", "Last-Modified": modified, "Accept-Ranges": ""]])
+        let url = try await server.start().appendingPathComponent("play.jpg.image")
+        defer { server.stop() }
+        let resource = WebMediaResource(kind: .video, url: url, title: "MP4 fixture", posterURL: nil)
+        let playback = await WebResourceMediaService.asset(
+            for: resource, webView: WKWebView(frame: .zero), preferDownloadedCopy: false, cacheForPlayback: true)
+        if #available(iOS 17, *) { XCTAssertEqual(playback.url, url) }
+        let duration = try await playback.load(.duration).seconds
+        let generator = AVAssetImageGenerator(asset: playback)
+        let (image, _) = try await generator.image(at: CMTime(seconds: duration * 0.6, preferredTimescale: 600))
+        XCTAssertGreaterThan(image.width, 0)
+
+        if #available(iOS 17, *) {
+            let privateTab = WKWebViewConfiguration()
+            privateTab.websiteDataStore = .nonPersistent()
+            let direct = await WebResourceMediaService.asset(
+                for: resource, webView: WKWebView(frame: .zero, configuration: privateTab),
+                preferDownloadedCopy: false, cacheForPlayback: true)
+            XCTAssertNil(ProgressiveVideoPlaybackBridge.transfer(for: direct))
+            XCTAssertEqual(direct.url, url)
+            let tracks = try await direct.loadTracks(withMediaType: .video)
+            XCTAssertFalse(tracks.isEmpty)
+        }
+
+        let manager = DownloadManagerService.shared
+        let name = "Soulo mislabeled \(UUID().uuidString).mp4"
+        defer {
+            for item in manager.downloads where item.fileName == name {
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        let file = try await WebResourceDownloadService.shared.download(resource, preferredFilename: name, webView: nil)
+        XCTAssertEqual(file.pathExtension, "mp4")
+        XCTAssertFalse(server.receivedRequests.contains { $0.headers["if-range"] != nil })
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+    }
+
+    func testImageCDNWithDateValidatorDownloadsOnceAndPlaysWhileDownloading() async throws {
+        let bytes = try videoFixture()
+        let path = "/stream.image"
+        let server = try DownloadPlaybackHTTPFixture(files: [path: bytes],
+            responseHeaders: [path: ["Content-Type": "image/jpeg", "Last-Modified": "Sat, 14 Nov 2026 06:49:24 GMT"]],
+            rangeResponseHeaders: { _ in ["Last-Modified": "Tue, 08 Dec 2026 13:40:28 GMT"] },
+            holdRequest: { $0.method == "GET" && $0.headers["range"] == nil })
+        let url = try await server.start().appendingPathComponent("stream.image")
+        let resource = WebMediaResource(kind: .video, url: url, title: "", posterURL: nil)
+        let manager = DownloadManagerService.shared
+        let job = Task { try await WebResourceDownloadService.shared.download(resource, webView: nil) }
+        defer {
+            server.releaseDownloads()
+            job.cancel()
+            server.stop()
+            for item in manager.downloads where item.sourceURLString == url.absoluteString {
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        try await waitFor("Expected a single full download without If-Range", attempts: 60) {
+            server.receivedRequests.contains { $0.method == "GET" && $0.headers["range"] == nil }
+        }
+        let item = try XCTUnwrap(manager.activeDownload(for: url))
+        let source = try XCTUnwrap(manager.playbackSource(for: item.id))
+        let playable = await source.preparedForPlayback()
+        let tracks = try await playable.asset.loadTracks(withMediaType: .video)
+        XCTAssertFalse(tracks.isEmpty)
+        server.releaseDownloads()
+        let file = try await job.value
+        XCTAssertEqual(file.pathExtension, "mp4")
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        XCTAssertFalse(server.receivedRequests.contains { $0.headers["if-range"] != nil })
+    }
+
+    func testMP4ProbeRejectsImagesErrorPagesAndMalformedBoxes() async throws {
+        func boxes(size: [UInt8], brand: String) -> Data {
+            var bytes = Data(size)
+            bytes.append(contentsOf: "ftyp\(brand)0000".utf8)
+            bytes.append(contentsOf: [0, 0, 0, 8])
+            bytes.append(contentsOf: "mdat".utf8)
+            return bytes
+        }
+        let samples: [Data] = [
+            Data([0xff, 0xd8, 0xff, 0xe0]) + Data(repeating: 0, count: 64),
+            Data("<html>Unavailable</html>".utf8),
+            boxes(size: [0, 0, 0, 16], brand: "avif"),
+            boxes(size: [0xff, 0xff, 0xff, 0xff], brand: "isom")
+        ]
+        for sample in samples { XCTAssertFalse(DirectMP4Probe.hasVideoHeader(sample)) }
+        let server = try DownloadPlaybackHTTPFixture(files: ["/photo.jpg": samples[0]],
+            responseHeaders: ["/photo.jpg": ["Content-Type": "image/jpeg"]])
+        let url = try await server.start().appendingPathComponent("photo.jpg")
+        defer { server.stop() }
+        let context = VideoPlaybackRequestContext(url: url, referrer: nil, userAgent: "Video test", cookies: [])
+        let probe = await DirectMP4Probe.verify(context)
+        XCTAssertFalse(probe)
+
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).jpegData(withCompressionQuality: 0.8) { _ in }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try image.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                                    headerFields: ["Content-Type": "image/jpeg"]))
+        XCTAssertThrowsError(try BackgroundDownloadService.validateDownloadedFile(at: file, filename: "movie.mp4", response: response))
+        XCTAssertNoThrow(try BackgroundDownloadService.validateDownloadedFile(at: file, filename: "photo.jpg", response: response))
+    }
+
     func testProgressivePlaybackCompletesCacheAndProtectsItDuringCleanup() async throws {
         let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "torrent-stream-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
         let bytes = try Data(contentsOf: clip)
@@ -1373,7 +1903,8 @@ final class DownloadPlaybackTests: XCTestCase {
         defer { server.stop() }
         let url = root.appendingPathComponent("video.mp4")
         let resource = WebMediaResource(kind: .video, url: url, title: "Cached video", posterURL: nil)
-        var asset: AVURLAsset? = await WebResourceMediaService.asset(for: resource, webView: nil, cacheForPlayback: true)
+        var asset: AVURLAsset? = await WebResourceMediaService.asset(
+            for: resource, webView: WKWebView(frame: .zero), cacheForPlayback: true)
         let cacheURL = try XCTUnwrap(asset?.url)
         let transfer = try XCTUnwrap(asset.flatMap { ProgressiveVideoPlaybackBridge.transfer(for: $0) })
         XCTAssertNil(transfer.coverage.fileFraction, "The admission probe is not written to the playback cache")
@@ -1420,7 +1951,8 @@ final class DownloadPlaybackTests: XCTestCase {
         let root = try await server.start()
         defer { server.stop() }
         let resource = WebMediaResource(kind: .video, url: root.appendingPathComponent("seek.mp4"), title: "Seek", posterURL: nil)
-        let asset = await WebResourceMediaService.asset(for: resource, webView: nil, cacheForPlayback: true)
+        let asset = await WebResourceMediaService.asset(
+            for: resource, webView: WKWebView(frame: .zero), cacheForPlayback: true)
         let transfer = try XCTUnwrap(ProgressiveVideoPlaybackBridge.transfer(for: asset))
         func starts() -> [Int] {
             server.receivedRequests.compactMap { request in
@@ -1614,6 +2146,189 @@ final class DownloadPlaybackTests: XCTestCase {
         try await checkSeekingCachedHLS(asset, resource: resource)
     }
 
+    private func slowHLSFixture() async throws -> (DownloadPlaybackHTTPFixture, URL) {
+        var files: [String: Data] = [:]
+        var manifest = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+        for index in 0..<16 {
+            if index > 0 && index % 4 == 0 { manifest += "#EXT-X-DISCONTINUITY\n" }
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment\(index % 4)", withExtension: "ts",
+                subdirectory: "ReadingFixtures/HLSFragments"))
+            files["/s\(index).ts"] = try Data(contentsOf: url)
+            manifest += "#EXTINF:2.022,\ns\(index).ts\n"
+        }
+        files["/seek.m3u8"] = Data((manifest + "#EXT-X-ENDLIST\n").utf8)
+        let server = try DownloadPlaybackHTTPFixture(files: files, heldPaths: ["/s7.ts"])
+        addTeardownBlock { server.releaseDownloads(); server.stop() }
+        let root = try await server.start()
+        return (server, root.appendingPathComponent("seek.m3u8"))
+    }
+
+    private func cachedSeekFixture() async throws -> (DownloadPlaybackHTTPFixture, AVURLAsset, VideoPlaybackTransfer, [URL]) {
+        let (server, url) = try await slowHLSFixture()
+        let resource = WebMediaResource(kind: .video, url: url,
+                                        title: "Cached seek", posterURL: nil, delivery: .hls)
+        let asset = await WebResourceMediaService.asset(for: resource, webView: nil, cacheForPlayback: true)
+        let transfer = try XCTUnwrap(HLSPlaybackBridge.transfer(for: asset))
+        let (playlist, _) = try await URLSession.shared.data(from: asset.url)
+        let segments = String(decoding: playlist, as: UTF8.self).split(separator: "\n").filter { !$0.hasPrefix("#") }
+            .map { asset.url.deletingLastPathComponent().appendingPathComponent(String($0)) }
+        guard segments.count == 16 else { throw URLError(.cannotParseResponse) }
+        _ = try await URLSession.shared.data(from: segments[0])
+        try await waitFor("Preload until the first slow segment") {
+            server.receivedRequests.contains { $0.path == "/s7.ts" }
+        }
+        return (server, asset, transfer, segments)
+    }
+
+    func testSeekingToCachedHLSSegmentDoesNotSerializeBehindSlowNextSegment() async throws {
+        let (server, asset, transfer, segments) = try await cachedSeekFixture()
+        defer { withExtendedLifetime(asset) {} }
+        XCTAssertTrue(transfer.coverage.ranges.contains { $0.contains(12.5) })
+        _ = try await URLSession.shared.data(from: segments[6])
+        try await waitFor("Seeking near the cache edge should warm adjacent segments while the next segment is slow", attempts: 20) {
+            server.receivedRequests.contains { $0.path == "/s8.ts" }
+        }
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/s6.ts" }.count, 1)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/s7.ts" }.count, 1)
+        XCTAssertFalse(transfer.coverage.ranges.contains { $0.contains(15) })
+        server.releaseDownloads()
+        try await waitFor("The slow segment should eventually join the surrounding ranges") { transfer.coverage.isComplete }
+    }
+
+    func testDecoderResumesInsidePartialHLSCacheWithAnOutstandingRequest() async throws {
+        let (_, asset, transfer, _) = try await cachedSeekFixture()
+        let decoder = AVPlaybackDecoder(asset: asset, online: true)
+        defer { decoder.stop(retaining: nil) }
+        decoder.play()
+        try await waitFor("Start playback from the cached opening", attempts: 60) {
+            decoder.update()
+            return decoder.isPlaying && decoder.currentTime > 0.2
+        }
+        XCTAssertTrue(transfer.coverage.ranges.contains { $0.contains(11) })
+        decoder.seek(to: 11)
+        try await waitFor("Resume while the next segment is still held", attempts: 25) {
+            decoder.update()
+            return decoder.isPlaying && decoder.currentTime > 11.1
+        }
+        XCTAssertFalse(transfer.coverage.isComplete)
+        decoder.seek(to: 3)
+        decoder.pause()
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertFalse(decoder.isPlaying)
+        XCTAssertEqual((decoder.layer as? AVPlayerLayer)?.player?.rate, 0)
+    }
+
+    func testNativePlayerResumesInsidePartialHLSCacheAndRespectsPause() async throws {
+        let (_, asset, transfer, _) = try await cachedSeekFixture()
+        let session = MediaSession()
+        defer { session.stop() }
+        session.open(url: asset.url, asset: asset, persistPosition: false, startAt: 0, initialRate: 1)
+        try await waitFor("Play cached opening in the native player", attempts: 60) {
+            session.player.timeControlStatus == .playing && session.player.currentTime().seconds > 0.2
+        }
+        session.seek(11)
+        try await waitFor("Resume the native player while the next segment is held", attempts: 25) {
+            session.player.timeControlStatus == .playing && session.player.currentTime().seconds > 11.1
+        }
+        XCTAssertFalse(transfer.coverage.isComplete)
+        session.seek(5)
+        session.seek(3)
+        session.pause()
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(session.player.timeControlStatus, .paused)
+        XCTAssertEqual(session.player.rate, 0)
+    }
+
+    func testPlayAfterPausedSeekResumesWithoutWaitingForNextDownload() async throws {
+        for useNative in [true, false] {
+            let (server, url) = try await slowHLSFixture()
+            let asset = AVURLAsset(url: url)
+            let session = MediaSession()
+            // Match MatroskaPlayback.open, including the handoff from the
+            // previous player's asynchronous audio-session deactivation.
+            if !useNative { try await AudioSessionCoordinator.shared.activate(.playback) }
+            let decoder = useNative ? nil : AVPlaybackDecoder(asset: asset, online: true)
+            defer { session.stop(); decoder?.stop(retaining: nil) }
+            if useNative { session.open(url: url, asset: asset, persistPosition: false, initialRate: 1) }
+            else { decoder?.play() }
+            let player = try XCTUnwrap(useNative ? session.player : (decoder?.layer as? AVPlayerLayer)?.player)
+            try await waitFor("The media is playing before the user pauses (native = \(useNative))", attempts: 80) {
+                player.timeControlStatus == .playing && player.currentTime().seconds > 0.25 &&
+                server.receivedRequests.contains { $0.path == "/s7.ts" }
+            }
+            if useNative { session.toggle(); session.seek(11) }
+            else { decoder?.pause(); decoder?.seek(to: 11) }
+            try await waitFor("The paused decoder is positioned on buffered content", attempts: 30) {
+                player.timeControlStatus == .paused && abs(player.currentTime().seconds - 11) < 0.1
+            }
+            try await Task.sleep(for: .milliseconds(250))
+            let start = ContinuousClock.now
+            if useNative { session.toggle() } else { decoder?.play() }
+            let command = start.duration(to: .now)
+            XCTAssertLessThan(command, .milliseconds(150), "Play must not block the main thread")
+            try await waitFor("Resume from the buffer with the next segment held (native = \(useNative))", attempts: 15) {
+                player.timeControlStatus == .playing && player.currentTime().seconds > 11.1
+            }
+            print("PLAY QA native=\(useNative) command=\(command) advanced=\(start.duration(to: .now))")
+            if useNative { session.pause() } else { decoder?.pause() }
+        }
+    }
+
+    func testRewindWithOnlySystemBuffer() async throws {
+        let (server, url) = try await slowHLSFixture()
+        try await checkRewind(server: server, asset: AVURLAsset(url: url))
+    }
+
+    func testRewindWithLocalSegments() async throws {
+        let (server, asset, _, _) = try await cachedSeekFixture()
+        try await checkRewind(server: server, asset: asset)
+    }
+
+    private func checkRewind(server: DownloadPlaybackHTTPFixture, asset: AVURLAsset) async throws {
+        let decoder = AVPlaybackDecoder(asset: asset, online: true)
+        let player = try XCTUnwrap((decoder.layer as? AVPlayerLayer)?.player)
+        defer { decoder.stop(retaining: nil) }
+        decoder.play()
+        try await waitFor("Play the first segments and hold the next download", attempts: 130) {
+            decoder.currentTime > 6.5 && decoder.isPlaying && server.receivedRequests.contains { $0.path == "/s7.ts" }
+        }
+        let fetched = server.receivedRequests.map(\.path)
+        for target in [4.65, 2.38, 1.2] {
+            XCTAssertTrue(decoder.loadedRanges.contains { $0.start.seconds <= target && $0.end.seconds >= target + 1 })
+            decoder.seek(to: target)
+            try await waitFor("Rewind into played segments without waiting for a later download", attempts: 15) {
+                let time = player.currentTime().seconds
+                return decoder.isPlaying && time > target + 0.08 && time < target + 1
+            }
+        }
+        XCTAssertEqual(server.receivedRequests.map(\.path), fetched, "Rewind should not refetch the played segments")
+    }
+
+    func testSeekInsideSystemBufferWithoutLocalHLSCache() async throws {
+        let (server, url) = try await slowHLSFixture()
+        let asset = AVURLAsset(url: url)
+        XCTAssertNil(HLSPlaybackBridge.transfer(for: asset))
+        try await AudioSessionCoordinator.shared.activate(.playback)
+        defer { AudioSessionCoordinator.shared.deactivate(.playback) }
+        let decoder = AVPlaybackDecoder(asset: asset, online: true)
+        defer { decoder.stop(retaining: nil) }
+        decoder.play()
+        try await waitFor("The system buffer reaches the held segment", attempts: 70) {
+            decoder.isPlaying && decoder.currentTime > 0.2 &&
+                decoder.loadedRanges.contains { $0.start.seconds <= 11 && $0.end.seconds >= 12 } &&
+                server.receivedRequests.contains { $0.path == "/s7.ts" }
+        }
+        let player = try XCTUnwrap((decoder.layer as? AVPlayerLayer)?.player)
+        let start = ContinuousClock.now
+        decoder.seek(to: 11)
+        defer {
+            print("SEEK QA elapsed=\(start.duration(to: .now)) time=\(decoder.currentTime) state=\(decoder.state) waiting=\(player.reasonForWaitingToPlay?.rawValue ?? "-") buffered=\(decoder.loadedRanges.map { [$0.start.seconds, $0.end.seconds] }) app=\(UIApplication.shared.applicationState.rawValue)")
+        }
+        try await waitFor("Resume within the system buffer before the next segment arrives", attempts: 25) {
+            decoder.isPlaying && decoder.currentTime > 11.1
+        }
+    }
+
     func testHLSSeekWarmsAdjacentSegmentsWhileOldAndNewRequestsArePending() async throws {
         var files: [String: Data] = [:]
         var manifest = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n"
@@ -1678,7 +2393,7 @@ final class DownloadPlaybackTests: XCTestCase {
         let media = MediaSession()
         defer { media.stop() }
         var adSpinnerDeferrals: [Bool] = []
-        let spinnerObservation = media.$defersAdSeekSpinner.dropFirst().sink { adSpinnerDeferrals.append($0) }
+        let spinnerObservation = media.$defersSeekSpinner.dropFirst().sink { adSpinnerDeferrals.append($0) }
         defer { spinnerObservation.cancel() }
         media.open(url: url, persistPosition: false, autoplay: false)
         let item = try XCTUnwrap(media.player.currentItem)
@@ -1695,7 +2410,7 @@ final class DownloadPlaybackTests: XCTestCase {
             return time >= 4.044 && time - lastTime >= 1.25
         }
         try await waitFor("Playback continues past the jump") { media.player.currentTime().seconds > 4.4 }
-        try await waitFor("Loading feedback is restored once the ad seek delay expires") { !media.defersAdSeekSpinner }
+        try await waitFor("Loading feedback is restored once the ad seek delay expires") { !media.defersSeekSpinner }
         XCTAssertEqual(adSpinnerDeferrals, [true, false])
         XCTAssertTrue(media.player.currentItem === item)
         XCTAssertEqual(media.duration, timeline.duration, accuracy: 0.3)
@@ -2509,6 +3224,124 @@ final class DownloadPlaybackTests: XCTestCase {
         return (root, package, files)
     }
 
+    func testCaptionsOnCapturedEncryptedTextVOD() async throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("Native HLS sample output requires iOS 27") }
+        let bundle = Bundle(for: Self.self)
+        let folder = "ReadingFixtures/HLSEncryptedFragments"
+        let voice = try XCTUnwrap(bundle.url(forResource: "speech-zh", withExtension: "frag", subdirectory: folder))
+        let key = try XCTUnwrap(bundle.url(forResource: "key", withExtension: "bin", subdirectory: folder))
+        let server = try DownloadPlaybackHTTPFixture(files: ["/voice.ts": try Data(contentsOf: voice), "/enc.key": try Data(contentsOf: key)],
+            responseHeaders: ["/enc.key": ["Content-Type": "application/octet-stream"]],
+            errorResponse: { $0.path == "/index.txt" ? 403 : nil })
+        let origin = try await server.start()
+        defer { server.stop() }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: config)
+        let url = origin.appendingPathComponent("index.txt")
+        let resource = WebMediaResource(kind: .video, url: url, title: "Voice", posterURL: nil, delivery: .hls)
+        let playlist = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:7
+            #EXT-X-MEDIA-SEQUENCE:0
+            #EXT-X-PLAYLIST-TYPE:VOD
+            #EXT-X-KEY:METHOD=AES-128,URI="enc.key"
+            #EXTINF:6.133333,
+            voice.ts
+            #EXT-X-ENDLIST
+            """
+        WebMediaManifestCache.remember([url.absoluteString: playlist], webView: web)
+        let asset = await WebResourceMediaService.asset(for: resource, webView: web, cacheForPlayback: true)
+        let item = AVPlayerItem(asset: asset)
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+        item.add(output)
+        let player = AVPlayer(playerItem: item)
+        player.volume = 0
+        player.play()
+        defer { player.pause(); player.replaceCurrentItem(with: nil) }
+        try await waitFor("Playing encrypted VOD") { player.currentTime().seconds > 0.3 }
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000,
+                                                 channels: 1, interleaved: false))
+        // The installation preflight and the actual speech input must agree.
+        let usable = try await VideoCaptionInput.hasAudio(asset: asset, track: nil, online: true, item: item)
+        XCTAssertTrue(usable)
+        let detached = try await VideoCaptionInput.hasAudio(asset: asset, track: nil, online: true)
+        XCTAssertFalse(detached)
+        let existing = item.outputs
+        for pass in 0...1 {
+            if pass == 1 {
+                await player.seek(to: CMTime(seconds: 3, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+            let input = try await VideoCaptionInput(asset: asset, item: item, track: nil, format: format, isHLS: true)
+            let position = player.currentTime().seconds
+            try await input.start(at: position)
+            defer { input.stop() }
+            let deadline = ContinuousClock.now + .seconds(8)
+            var frames = 0, audible = false
+            var end = position - 0.5
+            while frames < 16000, let chunk = try await input.next(clock: {
+                if ContinuousClock.now > deadline { throw URLError(.timedOut) }
+                return player.currentTime().seconds
+            }) {
+                let start = try XCTUnwrap(chunk.bufferStartTime).seconds
+                XCTAssertGreaterThanOrEqual(start, end - 0.00001)
+                let buffer = chunk.buffer
+                XCTAssertEqual(buffer.format, format)
+                if let samples = buffer.int16ChannelData?[0] {
+                    audible = audible || (0..<Int(buffer.frameLength)).contains { samples[$0].magnitude > 20 }
+                }
+                frames += Int(buffer.frameLength)
+                end = start + Double(buffer.frameLength) / format.sampleRate
+            }
+            XCTAssertGreaterThanOrEqual(frames, 16000)
+            XCTAssertTrue(audible, "Decoded audio must contain signal even with the player muted")
+            input.stop()
+            XCTAssertEqual(item.outputs, existing)
+            let before = player.currentTime().seconds
+            try await waitFor("Playback continues after caption stop") { player.currentTime().seconds > before + 0.1 }
+        }
+        XCTAssertFalse(server.receivedRequests.contains { $0.path == "/index.txt" })
+    }
+
+    func testCapturedEncryptedTextVODPlaysWithoutReopeningPlaylist() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let server = try DownloadPlaybackHTTPFixture(files: fixture.files,
+            responseHeaders: ["/enc.key": ["Content-Type": "application/octet-stream"]],
+            errorResponse: { $0.path == "/index.txt" ? 403 : nil })
+        let origin = try await server.start()
+        defer { server.stop() }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: config)
+        let url = origin.appendingPathComponent("index.txt")
+        let resource = WebMediaResource(kind: .video, url: url, title: "Text VOD", posterURL: nil, delivery: .hls)
+        let playlist = String(decoding: try XCTUnwrap(fixture.files["/media.m3u8"]), as: UTF8.self)
+        WebMediaManifestCache.remember([url.absoluteString: playlist], webView: web)
+        let asset = await WebResourceMediaService.asset(for: resource, webView: web, cacheForPlayback: true)
+        XCTAssertTrue(HLSPlaybackBridge.usesLocalBridge(asset))
+        XCTAssertFalse(HLSPlaybackBridge.canCacheEntireVideo(asset))
+        let item = AVPlayerItem(asset: asset), output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+        item.add(output)
+        let player = AVPlayer(playerItem: item)
+        defer { player.pause(); player.replaceCurrentItem(with: nil) }
+        player.play()
+        try await waitFor("AVPlayer should decode the captured HLS stream") {
+            let time = output.itemTime(forHostTime: CACurrentMediaTime())
+            return player.currentTime().seconds > 0.2 && output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) != nil
+        }
+        let segmented = await HLSPlaybackBridge.prefersSegmentDownload(resource: resource, webView: web)
+        XCTAssertTrue(segmented)
+        XCTAssertFalse(server.receivedRequests.contains { $0.path == "/index.txt" })
+        for method in ["SAMPLE-AES", "AES-128,KEYFORMAT=\"com.apple.streamingkeydelivery\""] {
+            let other = playlist.replacingOccurrences(of: "METHOD=AES-128", with: "METHOD=" + method)
+            WebMediaManifestCache.remember([url.absoluteString: other], webView: web)
+            let unsupported = await HLSPlaybackBridge.assetIfNeeded(resource: resource, webView: web)
+            XCTAssertNil(unsupported)
+        }
+    }
+
     func testEncryptedHLSFirstOpenReopenAndSeekWorkAfterOriginStops() async throws {
         let defaults = UserDefaults.standard, savedRate = defaults.object(forKey: "media.rate")
         defaults.set(1, forKey: "media.rate")
@@ -2782,6 +3615,42 @@ final class DownloadPlaybackTests: XCTestCase {
         XCTAssertEqual(item.tracks.filter { $0.assetTrack?.mediaType == .audio }.count, 1, "Alternate audio must be retained in the saved master")
         let duration = try await asset.load(.duration)
         XCTAssertGreaterThan(duration.seconds, 7.9)
+    }
+
+    func testDownloadProgressAdvancesWithinTheFirstSegmentAndRange() async throws {
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "torrent-stream-h264-aac",
+            withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let manager = DownloadManagerService.shared
+        for hls in [true, false] {
+            let playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6,\npart.mp4\n#EXT-X-ENDLIST\n"
+            let server = try DownloadPlaybackHTTPFixture(
+                files: ["/index.m3u8": Data(playlist.utf8), "/part.mp4": try Data(contentsOf: clip)],
+                responseHeaders: ["/part.mp4": ["ETag": "\"progress\""]], slowChunkSize: 16_384,
+                slowsRange: { _ in true })
+            let url = try await server.start().appendingPathComponent(hls ? "index.m3u8" : "part.mp4")
+            let task = Task {
+                if !hls { return try await WebResourceDownloadService.shared.download(url) }
+                let resource = WebMediaResource(kind: .video, url: url, title: "Progress", posterURL: nil, delivery: .hls)
+                return try await AuthenticatedHLSDownloadService.shared.download(resource: resource,
+                    preferredName: "Progress.mp4", pageURL: nil, webView: WKWebView(), mode: .backgroundURLSession)
+            }
+            defer {
+                server.releaseDownloads()
+                server.stop()
+                task.cancel()
+                if let item = manager.downloads.first(where: { $0.sourceURLString == url.absoluteString }) {
+                    removeGeneratedDownload(item, manager: manager)
+                }
+            }
+            try await waitFor("No partial progress for " + url.pathExtension, attempts: 60) {
+                guard let item = manager.activeDownload(for: url) else { return false }
+                return item.receivedBytes > 8192 && item.progress > 0 && item.progress < 1
+            }
+            XCTAssertFalse(server.completedResponsePaths.contains("/part.mp4"))
+            server.releaseDownloads()
+            _ = try await task.value
+            XCTAssertEqual(manager.finishedDownload(for: url)?.progress, 1)
+        }
     }
 
     func testAuthenticatedHLSCancelRemovesPartialFilesAndRejectsErrorPages() async throws {
@@ -3435,6 +4304,43 @@ final class DownloadPlaybackTests: XCTestCase {
         try await checkConcurrentHLS(authenticated: false, userAgent: AppConstants.mobileWebViewUserAgent)
     }
 
+    func testURLSessionModeStartsDownloadingBeforePlaybackAndFinishes() async throws {
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: VideoDownloadMode.preferenceKey)
+        defaults.set(VideoDownloadMode.backgroundURLSession.rawValue, forKey: VideoDownloadMode.preferenceKey)
+        defer { defaults.set(previous, forKey: VideoDownloadMode.preferenceKey) }
+        try await checkConcurrentHLS(authenticated: false, userAgent: AppConstants.mobileWebViewUserAgent)
+    }
+
+    func testRetryFailedHLSKeepsOnlyOneTransferAndItsOrigin() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let server = try DownloadPlaybackHTTPFixture(files: fixture.files)
+        let origin = try await server.start()
+        defer { server.stop() }
+        let url = origin.appendingPathComponent("media.m3u8")
+        let page = origin.appendingPathComponent("watch")
+        let manager = DownloadManagerService.shared
+        let failed = manager.beginDownload(suggestedFilename: "Failed Retry.mp4", sourceURL: url, transport: .hls,
+            hlsUsesPersistentCookies: true, originatingPageURL: page, startedInPrivateBrowsing: false).0
+        manager.markFailed(id: failed.id, error: URLError(.timedOut))
+        defer {
+            for item in manager.downloads where item.sourceURLString == url.absoluteString {
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        let first = Task { try await WebResourceDownloadService.shared.retry(failed.id) }
+        try await WebResourceDownloadService.shared.retry(failed.id)
+        try await first.value
+        let results = manager.downloads.filter { $0.sourceURLString == url.absoluteString }
+        XCTAssertEqual(results.count, 1)
+        let item = try XCTUnwrap(results.first)
+        XCTAssertNotEqual(item.id, failed.id)
+        XCTAssertEqual(item.originatingPageURL, page)
+        XCTAssertEqual(item.status, .finished)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: item.localPath))
+    }
+
     func testURLSessionModeRetainsAuthenticatedHLSForOfflinePlayback() async throws {
         let fixture = try encryptedPackage()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -3496,7 +4402,7 @@ final class DownloadPlaybackTests: XCTestCase {
         }
         let item = try XCTUnwrap(manager.activeDownload(for: url))
         XCTAssertFalse(AuthenticatedHLSDownloadService.shared.owns(item.id))
-        XCTAssertFalse(service.nativeHLSLiveActivityIDs.contains(item.id))
+        XCTAssertTrue(service.nativeHLSLiveActivityIDs.contains(item.id), "Avoid a second Live Activity for immediate native downloads")
         defaults.set(VideoDownloadMode.standard.rawValue, forKey: VideoDownloadMode.preferenceKey)
         service.cancel(itemID: item.id)
         XCTAssertEqual(manager.downloads.first(where: { $0.id == item.id })?.status, .canceled)

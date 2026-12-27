@@ -582,7 +582,15 @@ enum WebPageTranslationBridge {
         allowNoChanges: Bool = false
     ) async throws -> Bool {
         guard let webView else { throw WebPageTranslationError.unavailable }
-        let values = Dictionary(uniqueKeysWithValues: translations.map { ($0.id, $0.text) })
+        // Missing client identifiers can make a positional fallback collide
+        // with a named response. Reject ambiguous batches before changing the page.
+        var values: [String: String] = [:]
+        values.reserveCapacity(translations.count)
+        for (id, text) in translations {
+            if let previous = values.updateValue(text, forKey: id), previous != text {
+                throw WebPageTranslationError.unavailable
+            }
+        }
         var payload: [String: Any] = [
             "token": snapshot.token,
             "url": snapshot.pageURL,

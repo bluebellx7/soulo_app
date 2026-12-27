@@ -1,4 +1,6 @@
-Soulo je prehliadač pre iPhone a iPad s vyhľadávaním na viacerých platformách. Zadajte dopyt raz a prepínajte medzi vyhľadávačmi, sociálnymi sieťami, videom, nákupmi, znalosťami a AI bez opakovaného písania.
+Soulo je prehliadač pre iPhone a iPad. Zadajte dopyt raz a prepínajte medzi webmi. Pri rýchlom vyhľadávaní zobrazíte výsledky klepnutím na platformu nad klávesnicou.
+
+Blokovaním obrázkov šetríte mobilné dáta.
 
 Web v obraze
 Na sledovanie živého prenosu vyberte celé video. Ak chcete vidieť aj titulky alebo skóre, označte oblasť. Potiahnutím vyberte oblasť a upravte rohy. Stránka sa môže na pozadí pozastaviť.

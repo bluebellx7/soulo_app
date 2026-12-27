@@ -882,8 +882,63 @@ final class ReadingToolsTests: XCTestCase {
         XCTAssertNotNil(item.audioMix)
     }
 
+    @MainActor func testLiveTranslationCatchesUpOnlyUnchangedVisiblePhrases() async throws {
+        let choice = VideoCaptions.Selection(url: URL(fileURLWithPath: "/test.mp4"),
+                                             source: Locale(identifier: "ja_JP"), target: .init(identifier: "zh-Hans"))
+        let captions = VideoCaptions()
+        captions.configure(choice)
+        let translator = VideoCaptionTranslation { texts in
+            XCTAssertEqual(texts, ["first", "next"])
+            return [1: "下一句", 0: "第一句"]
+        }
+        let originals = [VideoCaptionLine(start: 0, end: 1, text: "expired"),
+                         VideoCaptionLine(start: 1, end: 3, text: "first"),
+                         VideoCaptionLine(start: 3, end: 5, text: "next")]
+        captions.append(originals, for: choice.id)
+        translator.remember(originals, at: 0)
+        captions.follow(1.5)
+        let pending = translator.takePending(at: captions.playhead)
+        XCTAssertTrue(translator.takePending(at: captions.playhead).isEmpty)
+        let result = try await translator.translate(pending)
+        let translated = try XCTUnwrap(result)
+        captions.append([.init(start: 3, end: 5, text: "revision")], for: choice.id)
+        captions.replacePending(pending, with: translated, for: choice.id)
+        XCTAssertEqual(captions.text(at: 1.5), "第一句")
+        XCTAssertEqual(captions.text(at: 3.5), "revision")
+        captions.follow(20)
+        let next = try XCTUnwrap(captions.selection?.id)
+        captions.append(originals, for: next)
+        captions.follow(1.5)
+        captions.append(originals, for: try XCTUnwrap(captions.selection?.id))
+        captions.replacePending(pending, with: translated, for: choice.id)
+        XCTAssertEqual(captions.text(at: 1.5), "first")
+    }
+
+    @MainActor func testCaptionTranslationRecoversAfterSingleAndRepeatedFailures() async throws {
+        var attempts = 0
+        let translator = VideoCaptionTranslation { _ in
+            attempts += 1
+            if attempts == 2 || attempts == 6 { return [0: "译文"] }
+            if attempts == 3 { return [0: " ", 99: "invalid"] }
+            throw CocoaError(.featureUnsupported)
+        }
+        let original = [VideoCaptionLine(start: 4, end: 6, text: "source")]
+        var output: [String?] = []
+        for time in [0.0, 1, 2, 3, 4, 5, 20] {
+            let batch = try await translator.translate(original, now: time)
+            output.append(batch?.first?.text)
+        }
+        XCTAssertEqual(output, [nil, "译文", nil, nil, nil, nil, "译文"])
+        XCTAssertEqual(attempts, 6)
+        XCTAssertEqual(original.first?.text, "source")
+    }
+
     func testLateLiveCaptionRemainsReadable() {
         let phrase = VideoCaptionLine(start: 10, end: 12, text: "hello")
+        let next = VideoCaptionLine(start: 12, end: 14, text: "next")
+        XCTAssertEqual(VideoCaptionLine.livePhrases([phrase, next], at: 11), [phrase, next])
+        XCTAssertEqual(VideoCaptionLine.livePhrases([phrase, next], at: 12), [next])
+        XCTAssertEqual(VideoCaptionLine.livePhrases([phrase, next], at: 16), [next])
         let late = VideoCaptionLine.live([phrase], at: 13)
         XCTAssertEqual(late.first?.start, 10)
         XCTAssertEqual(late.first?.end, 15)

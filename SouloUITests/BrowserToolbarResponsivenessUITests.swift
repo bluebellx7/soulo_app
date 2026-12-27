@@ -174,31 +174,142 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCTAssertTrue(web.staticTexts["Second page"].firstMatch.waitForExistence(timeout: 10))
     }
 
-    func testShortPullRefreshesOnceAtThePageTop() throws {
+    func testDeliberatePullRefreshesOnceAtThePageTop() throws {
         try checkPullToRefresh(path: "pull-refresh")
     }
 
-    func testShortPullRefreshesOnceWithFixedHeader() throws {
+    func testDeliberatePullRefreshesOnceWithFixedHeader() throws {
         try checkPullToRefresh(path: "pull-refresh-fixed")
+    }
+
+    func testToolbarAndMoreReloadThePageOnceWithoutRefetchingFreshScript() throws {
+        try open("reload-cache")
+        let web = app.webViews.firstMatch
+        func checkRevision(_ page: Int, script: Int) {
+            XCTAssertTrue(web.staticTexts["Page \(page) script \(script)"].waitForExistence(timeout: 10))
+            XCTAssertEqual(fixture.refreshRequests, page)
+            XCTAssertEqual(fixture.scriptRequests, script)
+        }
+        checkRevision(1, script: 1)
+        tap(app.buttons["browser.reload"])
+        checkRevision(2, script: 1)
+        tap(app.buttons["browser.more"].firstMatch)
+        let reload = app.buttons["browser.moreMenu.reload"]
+        tap(reload)
+        if reload.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        }
+        checkRevision(3, script: 1)
+        pullPage(250)
+        checkRevision(4, script: 1)
+    }
+
+    func testOnlyExplicitForcePullRevalidatesFreshScript() throws {
+        app.terminate()
+        app.launchArguments += ["-browser.pagePull.action", "forceReload"]
+        app.launch()
+        try open("reload-cache")
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.staticTexts["Page 1 script 1"].waitForExistence(timeout: 10))
+        pullPage(250)
+        XCTAssertTrue(web.staticTexts["Page 2 script 2"].waitForExistence(timeout: 10))
+        tap(app.buttons["browser.reload"])
+        XCTAssertTrue(web.staticTexts["Page 3 script 2"].waitForExistence(timeout: 10))
+        XCTAssertEqual(fixture.refreshRequests, 3)
+        XCTAssertEqual(fixture.scriptRequests, 2)
+    }
+
+    func testMoreAndAddressButtonsShowAndPerformTheSameStopAction() throws {
+        try open("slow")
+        XCTAssertTrue(app.webViews.links["Next page"].firstMatch.waitForExistence(timeout: 10))
+        let address = app.buttons["browser.reload"]
+        let more = app.buttons["browser.moreMenu.reload"]
+        XCTAssertTrue(fixture.hasPendingSlowResource)
+        XCTAssertEqual(address.label, "Stop")
+        tap(app.buttons["browser.more"].firstMatch)
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        XCTAssertEqual(more.label, "Stop")
+        tap(more)
+        XCTAssertEqual(more.label, "Reload")
+        tap(more)
+        XCTAssertEqual(more.label, "Stop")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertEqual(address.label, "Stop")
+        tap(address)
+        XCTAssertEqual(address.label, "Reload")
+    }
+
+    private func pullPage(_ points: CGFloat) {
+        let web = app.webViews.firstMatch
+        let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.36))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: points)),
+                    withVelocity: XCUIGestureVelocity(rawValue: 280), thenHoldForDuration: 0.2)
     }
 
     private func checkPullToRefresh(path: String) throws {
         try open(path)
         let web = app.webViews.firstMatch
-        func pull(_ points: CGFloat) {
-            let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.36))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: points)),
-                        withVelocity: XCUIGestureVelocity(rawValue: 280), thenHoldForDuration: 0.2)
-        }
         XCTAssertTrue(web.staticTexts["Refresh revision 1"].waitForExistence(timeout: 10))
-        pull(50)
+        pullPage(50)
+        pullPage(120)
         XCTAssertEqual(fixture.refreshRequests, 1)
-        pull(120)
+        pullPage(195)
         XCTAssertTrue(web.staticTexts["Refresh revision 2"].waitForExistence(timeout: 5))
         XCTAssertEqual(fixture.refreshRequests, 2)
-        pull(300)
+        pullPage(300)
         XCTAssertTrue(web.staticTexts["Refresh revision 3"].waitForExistence(timeout: 5))
         XCTAssertEqual(fixture.refreshRequests, 3)
+    }
+
+    func testDisabledPagePullDoesNotRefreshEvenOnLongDrag() throws {
+        app.launchArguments += ["-browser.pagePull.action", "none"]
+        app.launch()
+        try open("pull-refresh")
+        let first = app.webViews.firstMatch.staticTexts["Refresh revision 1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        pullPage(320)
+        XCTAssertTrue(first.exists)
+        XCTAssertEqual(fixture.refreshRequests, 1)
+    }
+
+    func testPagePullSearchOpensTheAddressEditorWithoutReloading() throws {
+        try checkPagePullAction("search", opens: app.textFields["addressEditor.query"])
+    }
+
+    func testPagePullOpensTabOverview() throws {
+        try checkPagePullAction("tabs", opens: app.buttons["tabs.done"])
+    }
+
+    func testPagePullOpensNewTab() throws {
+        app.launchArguments += ["-browser.pagePull.action", "newTab", "-new_tabs_use_home", "NO"]
+        app.launch()
+        try open("pull-refresh")
+        XCTAssertTrue(app.webViews.firstMatch.staticTexts["Refresh revision 1"].waitForExistence(timeout: 10))
+        let tabs = app.buttons["browser.tabs"]
+        let count = try XCTUnwrap(Int(tabs.label.prefix(while: { $0.isNumber })))
+        pullPage(120)
+        XCTAssertEqual(tabs.label, "\(count) Tabs")
+        pullPage(260)
+        let newPage = app.descendants(matching: .any).matching(identifier: "new-tab.search.field").firstMatch
+        XCTAssertTrue(newPage.waitForExistence(timeout: 5))
+        XCTAssertEqual(tabs.label, "\(count + 1) Tabs")
+        XCTAssertEqual(fixture.refreshRequests, 1)
+    }
+
+    func testPagePullGoesHome() throws {
+        try checkPagePullAction("home", opens: app.otherElements["home.search.field"])
+    }
+
+    private func checkPagePullAction(_ action: String, opens destination: XCUIElement) throws {
+        app.launchArguments += ["-browser.pagePull.action", action]
+        app.launch()
+        try open("pull-refresh")
+        XCTAssertTrue(app.webViews.firstMatch.staticTexts["Refresh revision 1"].waitForExistence(timeout: 10))
+        pullPage(120)
+        XCTAssertFalse(destination.exists && destination.isHittable)
+        pullPage(260)
+        XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(fixture.refreshRequests, 1)
     }
 
     func testToolbarCompactsWhileFixedPageControlsStayAboveIt() throws {
@@ -663,13 +774,12 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
                 let tools = app.buttons["browser.moreMenu.pageTools"]
                 XCTAssertTrue(tools.waitForExistence(timeout: 5), app.debugDescription)
                 XCTAssertEqual(tools.frame.midX < app.frame.midX, opensOnLeft)
-                if #available(iOS 26.0, *) {
-                    let panel = app.popovers.firstMatch
-                    XCTAssertTrue(panel.exists)
-                    XCTAssertGreaterThanOrEqual(panel.frame.minX, app.frame.minX + 8)
-                    XCTAssertLessThanOrEqual(panel.frame.maxX, app.frame.maxX - 8)
-                    XCTAssertLessThanOrEqual(panel.frame.maxY, moreFrame.minY + 1)
-                }
+                let panels = app.descendants(matching: .any).matching(identifier: "soulo.toolbar-panel")
+                XCTAssertEqual(panels.count, 1)
+                let panel = panels.firstMatch
+                XCTAssertGreaterThanOrEqual(panel.frame.minX, app.frame.minX + 8)
+                XCTAssertLessThanOrEqual(panel.frame.maxX, app.frame.maxX - 8)
+                XCTAssertLessThanOrEqual(panel.frame.maxY, moreFrame.minY + 1)
                 let openScreenshot = XCTAttachment(screenshot: app.screenshot())
                 openScreenshot.name = "toolbar-menu-\(scale)-\(index)"
                 openScreenshot.lifetime = .keepAlways
@@ -686,6 +796,46 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
                 XCTAssertTrue(app.buttons["1.5×"].waitForExistence(timeout: 5), app.debugDescription)
             }
         }
+    }
+
+    func testBrowsingSwitchesShareStateAcrossToolbarAndMoreWithoutReloading() throws {
+        app.launchArguments += [
+            "-browser_toolbar_actions", "(blockImages,back,tabs,more)",
+            "-browser_toolbar_leading_action", "keepScreenAwake",
+            "-browser_toolbar_address_action", "videoTools",
+            "-browser_more_menu_actions", "(blockImages,keepScreenAwake,videoTools,none,none,none,none,none,none,none,none,none)"
+        ]
+        app.launch()
+        try open("pull-refresh")
+        let originalPage = app.webViews.firstMatch.staticTexts["Refresh revision 1"]
+        XCTAssertTrue(originalPage.waitForExistence(timeout: 10))
+        let actions = ["blockImages", "keepScreenAwake", "videoTools"]
+        let buttons = zip(["action", "addressLeading", "addressTrailing"], actions).map {
+            app.buttons["browser." + $0 + "." + $1]
+        }
+        let original = try buttons.map { try XCTUnwrap($0.value as? String) }
+        func check(_ button: XCUIElement, _ status: String) {
+            let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", status), object: button)
+            XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 4), .completed, button.identifier)
+        }
+        for button in buttons { tap(button) }
+        tap(app.buttons["browser.more"].firstMatch)
+        for (action, before) in zip(actions, original) {
+            XCTAssertTrue(["Enabled", "Disabled"].contains(before))
+            let item = app.buttons["browser.moreMenu." + action]
+            check(item, before == "Enabled" ? "Disabled" : "Enabled")
+            tap(item)
+            check(item, before)
+        }
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Toolbar switches in More"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(app.buttons["browser.moreMenu.blockImages"].waitForNonExistence(timeout: 5))
+        for (button, before) in zip(buttons, original) { check(button, before) }
+        XCTAssertTrue(originalPage.exists)
+        XCTAssertEqual(fixture.refreshRequests, 1)
     }
 
     func testConfiguredMoreShortcutsKeepThePanelForPageActions() throws {
@@ -773,10 +923,8 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         let allTabs = app.buttons["browser.tabs.all"]
         XCTAssertTrue(allTabs.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.buttons["tabs.done"].exists)
-        tap(app.buttons["browser.tabs.private"])
-        let confirmation = app.alerts["New Private Tab"]
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        tap(confirmation.buttons["Cancel"])
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.08)).tap()
+        XCTAssertTrue(allTabs.waitForNonExistence(timeout: 5))
         XCTAssertTrue(firstLink.waitForExistence(timeout: 5))
 
         tabs.press(forDuration: 0.65)
@@ -792,6 +940,16 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         app.buttons["browser.action.library"].press(forDuration: 0.65)
         tap(app.buttons["browser.library.downloads"])
         XCTAssertTrue(app.buttons["library.section.downloads"].waitForExistence(timeout: 8))
+    }
+
+    func testToolbarPrivateTabShortcutOpensSearchDirectly() throws {
+        try open("toolbar-history-first")
+        let tabs = app.buttons["browser.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 8))
+        tabs.press(forDuration: 0.65)
+        tap(app.buttons["browser.tabs.private"])
+        XCTAssertTrue(app.textFields["search.query"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts["New Private Tab"].exists)
     }
 
     func testHomeTabButtonLongPressOpensTabShortcuts() throws {
@@ -868,7 +1026,18 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
                 let visibleBounds = page.frame.intersection(appBounds)
                 let matchFrame = match.frame
                 let matchCenter = CGPoint(x: matchFrame.midX, y: matchFrame.midY)
-                return visibleBounds.contains(matchCenter) && matchCenter.y < field.frame.minY
+                // With a floating iPad keyboard UIKit centers a narrow Find
+                // bar at the top. A hit beside it can share its y coordinate.
+                let bar = field.frame
+                if bar.midY < appBounds.midY {
+                    let controls = bar.union(self.app.buttons["find.doneButton"].frame)
+                        .union(self.app.buttons["find.nextButton"].frame)
+                        .union(self.app.buttons["find.previousButton"].frame)
+                    guard !controls.contains(matchCenter) else { return false }
+                } else if matchCenter.y >= bar.minY { return false }
+                let keyboard = self.app.keyboards.firstMatch
+                return visibleBounds.contains(matchCenter)
+                    && (!keyboard.exists || !keyboard.frame.contains(matchCenter))
             }, object: nil)
             // The system Find navigator can dim the page and make its text
             // non-hittable while WebKit scrolls the selected match into view.
@@ -911,6 +1080,8 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         before.name = "overview-saved-screenshot"; before.lifetime = .keepAlways; add(before)
         app.terminate(); app.launch()
         tap(tabOverviewButton)
+        app.buttons["tabs.options"].tap()
+        app.buttons["tabs.open-search"].tap()
         let filter = app.buttons["tabs.pin-filter"]
         XCTAssertTrue(filter.waitForExistence(timeout: 5))
         filter.tap()
@@ -1336,6 +1507,8 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
     private var completedSlowRequests = 0
     private var refreshCount = 0
     var refreshRequests: Int { queue.sync { refreshCount } }
+    private var scriptCount = 0
+    var scriptRequests: Int { queue.sync { scriptCount } }
     private var recoveryEnabled = false
     private var receivedRecoveryTargets: [String] = []
     var hasPendingSlowResource: Bool { queue.sync { slowRequests > completedSlowRequests } }
@@ -1361,6 +1534,19 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
                 if path == "/disconnect" { connection.cancel(); return }
                 let body: String
                 if path == "/slow.js" { body = "window.slowResourceFinished=true;" }
+                else if path == "/reload-cache" {
+                    self.refreshCount += 1
+                    body = """
+                    <!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'>
+                    <body style='min-height:200vh'><h1 id='revision'></h1>
+                    <script src='/cached.js'></script>
+                    <script>document.getElementById('revision').textContent='Page \(self.refreshCount) script '+window.scriptRevision;</script>
+                    """
+                }
+                else if path == "/cached.js" {
+                    self.scriptCount += 1
+                    body = "window.scriptRevision=\(self.scriptCount);"
+                }
                 else if path.hasPrefix("/retryable?") { body = """
                     <meta name='viewport' content='width=device-width,initial-scale=1'><title>Recovered page</title>
                     <body style='font:22px system-ui;padding:24px'><h1>Recovered page</h1>
@@ -1512,8 +1698,9 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
                     body = "<html><head><title>\(title)</title>\(script)</head><body style='font:20px system-ui'><p>Interactive page</p><a href='/second'>Next page</a></body></html>"
                 }
                 let bytes = Data(body.utf8)
-                let type = path == "/slow.js" ? "application/javascript" : "text/html; charset=utf-8"
-                var response = Data("HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8)
+                let type = path == "/slow.js" || path == "/cached.js" ? "application/javascript" : "text/html; charset=utf-8"
+                let cache = path == "/cached.js" ? "public, max-age=86400" : "no-store"
+                var response = Data("HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\nCache-Control: \(cache)\r\nConnection: close\r\n\r\n".utf8)
                 response.append(bytes)
                 let send = {
                     connection.send(content: response, contentContext: .finalMessage,

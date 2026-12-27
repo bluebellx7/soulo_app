@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Nhập tên và URL HTTP hoặc HTTPS hợp lệ; mẫu tìm kiếm có thể dùng %@.";
 "batch_import_new_group" = "Nhóm nhập khẩu";
 "image_resources" = "Tài nguyên";
+"toolbar_keep_awake" = "Giữ sáng";
 "screen_keep_awake" = "Giữ màn hình luôn bật";
 "screen_keep_awake_desc" = "Ngăn chặn việc khóa tự động khi ứng dụng đang chạy ở nền trước.";
 "delete_items_confirm" = "Xóa các mục đã chọn?";
@@ -461,6 +462,15 @@
 "video_settings" = "Cài đặt video";
 "video_show_tools" = "Hiển thị công cụ video";
 "video_show_tools_desc" = "Hiển thị các công cụ trên video trên web về tốc độ phát, tải xuống và toàn màn hình.";
+"browser_pull_down" = "Kéo trang xuống";
+"browser_pull_refresh" = "Làm mới";
+"browser_pull_force_refresh" = "Buộc làm mới";
+"browser_pull_force_hint" = "Kiểm tra lại tài nguyên của trang. Quá trình này có thể lâu hơn.";
+"browser_pull_hint" = "Kéo xuống ở đầu trang và thả khi vòng tròn đầy.";
+"browser_image_free" = "Chặn hình ảnh";
+"browser_image_free_desc" = "Ngăn trang web tự động yêu cầu hình ảnh để tiết kiệm dữ liệu. Tải lại các trang đang mở.";
+"video_preload" = "Tải trước video";
+"video_preload_desc" = "Chỉ dùng Wi-Fi hoặc Ethernet, tắt khi duyệt riêng tư. Có thể lưu toàn bộ video vào bộ nhớ đệm. Khi xem toàn màn hình, tập tiếp theo có thể tải trước sau khi đã đệm 30 giây hoặc hết phần còn lại. Không giới hạn tổng dung lượng. Có thể tốn nhiều dữ liệu và bộ nhớ tạm. Dừng khi rời trang và tạm dừng khi chuyển ứng dụng.";
 "video_default_player" = "Trình phát mặc định";
 "video_default_player_desc" = "Được sử dụng cho video trong các bản tải xuống, tệp và tài nguyên web. Bạn có thể chuyển đổi người chơi trong khi phát lại.";
 "video_hold_speed" = "Giữ tốc độ";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Kính mờ";
 "wallpaper_blur_amount" = "Mức độ làm mờ";
+"wallpaper_grain" = "Hiệu ứng hạt phim";
 "wallpaper_grain_amount" = "Cường độ hạt";
 
-"home_quick_search_guide" = "Nhập từ khóa trên màn hình chính, chọn một nền tảng, rồi chạm Tìm kiếm trên bàn phím.";
+"home_quick_search_guide" = "Nhập từ khóa trên trang chủ và chạm vào nền tảng để tìm. Vuốt danh sách lên để ẩn gợi ý hoặc vuốt xuống để hiện lại.";
 "auto_hide_platform_bar_hint" = "Ẩn thanh trên các trang web không có trong “Không ẩn trên” và hiện lại trên các trang trong danh sách.";
 "platform_bar_never_hide_on" = "Không ẩn trên";
 "platform_bar_search_engines" = "Công cụ tìm kiếm";
@@ -696,3 +707,7 @@
 "playlist_notice" = "Liên kết có thể hết hạn, bị hạn chế hoặc chứa mã truy cập. Không chia sẻ công khai.";
 "playlist_resolve" = "Trang của từng tập sẽ được tải lần lượt để tìm liên kết video.";
 "playlist_skipped" = "Đã bỏ qua %d mục không có liên kết phát độc lập.";
+"tab_page_cache" = "Bộ nhớ đệm thẻ ngoại tuyến";
+"tab_page_cache_desc" = "Khi rảnh, lưu thẻ thường trên thiết bị để đọc ngoại tuyến. Đóng thẻ hoặc tắt tùy chọn sẽ xóa bản sao. Các trang lưu thủ công vẫn được giữ lại.";
+"tab_page_offline" = "Bản ngoại tuyến";
+"tab_page_recent" = "Truy cập gần đây";

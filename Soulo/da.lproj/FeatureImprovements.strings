@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo-udvidelser";
 
+"Manage Quick Links" = "Administrer hurtige links";
+"Bookmarked" = "Gemt";
+"Wrap links on Home" = "Ombryd links på startsiden";
+"Added to Home" = "Føjet til startsiden";
+"Add to Home" = "Føj til startsiden";
+"Bookmark Only" = "Gem kun bogmærke";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Træk for at ændre rækkefølgen. Hold et link nede for at fjerne det. Bogmærker bevares.";
 "Add to Quick Links" = "Føj til hurtige links";
 "Remove from Quick Links" = "Fjern fra hurtige links";
 "Mark bookmarks with a heart to show them here." = "Hold et bogmærke nede, og markér det med et hjerte for at vise det her.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Erstat alle platforme?";
 "A settings backup is saved before replacement." = "Der gemmes en sikkerhedskopi af indstillingerne før erstatning.";
 
-"Take over web players" = "Overtag webafspillere";
-"Only takes over website fullscreen. Extension players stay independent." = "Overtager kun webstedets fuldskærmsafspilning. Udvidelsers afspillere forbliver uafhængige.";
+"Take over web players" = "Fuld skærm på nettet";
+"Only takes over website fullscreen. Extension players stay independent." = "Ved tryk på fuld skærm i webafspilleren bruges systemets afspiller ikke.";
 
 "App size is the installed program and resources, not the App Store download size." = "Appstørrelsen er det installerede program og dets ressourcer, ikke downloadstørrelsen i App Store.";
 "App data is the total of the categories below." = "Appdata er summen af kategorierne nedenfor.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Værktøjslinjens størrelse";
 "reset_app_scope_description" = "Udseende, startside, browsing, privatliv, værktøjslinje og appsymbol.";
 "reset_platform_scope_description" = "Gendanner standardplatforme og fjerner dine egne platforme og grupper.";
+"Retry Download" = "Prøv at hente igen";

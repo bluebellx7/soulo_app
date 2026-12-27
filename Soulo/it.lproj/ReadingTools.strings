@@ -433,6 +433,7 @@
 "group_search_url_invalid" = "Inserisci un nome e un URL HTTP o HTTPS valido. I modelli di ricerca possono usare %@.";
 "batch_import_new_group" = "Gruppo importato";
 "image_resources" = "Risorse";
+"toolbar_keep_awake" = "Schermo attivo";
 "screen_keep_awake" = "Mantieni lo schermo acceso";
 "screen_keep_awake_desc" = "Impedisci il blocco automatico mentre l'app è in primo piano.";
 "delete_items_confirm" = "Eliminare gli elementi selezionati?";
@@ -461,6 +462,15 @@
 "video_settings" = "Impostazioni video";
 "video_show_tools" = "Mostra strumenti video";
 "video_show_tools_desc" = "Mostra strumenti sui video web per velocità di riproduzione, download e schermo intero.";
+"browser_pull_down" = "Trascina verso il basso";
+"browser_pull_refresh" = "Aggiorna";
+"browser_pull_force_refresh" = "Forza aggiornamento";
+"browser_pull_force_hint" = "Ricontrolla le risorse della pagina. Potrebbe richiedere più tempo.";
+"browser_pull_hint" = "Scorri verso il basso dalla cima della pagina e rilascia quando il cerchio si riempie.";
+"browser_image_free" = "Blocca immagini";
+"browser_image_free_desc" = "Impedisce alle pagine di richiedere automaticamente immagini per risparmiare dati. Ricarica le pagine aperte.";
+"video_preload" = "Precarica video";
+"video_preload_desc" = "Solo con Wi-Fi o Ethernet e fuori dalla navigazione privata. Può memorizzare l’intero video. A schermo intero, l’episodio successivo può essere precaricato dopo aver caricato 30 s o la parte restante. Nessun limite di dimensioni totali. Può consumare molti dati e spazio temporaneo. Si interrompe lasciando la pagina e va in pausa cambiando app.";
 "video_default_player" = "Giocatore predefinito";
 "video_default_player_desc" = "Utilizzato per video in download, file e risorse Web. Puoi cambiare lettore durante la riproduzione.";
 "video_hold_speed" = "Mantieni la velocità";
@@ -548,9 +558,10 @@
 
 "wallpaper_image_blur" = "Vetro smerigliato";
 "wallpaper_blur_amount" = "Intensità sfocatura";
+"wallpaper_grain" = "Grana della pellicola";
 "wallpaper_grain_amount" = "Intensità della grana";
 
-"home_quick_search_guide" = "Inserisci una parola chiave nella schermata iniziale, scegli una piattaforma e tocca Cerca sulla tastiera.";
+"home_quick_search_guide" = "Scrivi nella pagina iniziale e tocca una piattaforma per cercare. Scorri l’elenco verso l’alto per nascondere i suggerimenti o verso il basso per rivederli.";
 "auto_hide_platform_bar_hint" = "Nasconde la barra nei siti non presenti in «Non nascondere su» e la mostra di nuovo in quelli dell’elenco.";
 "platform_bar_never_hide_on" = "Non nascondere su";
 "platform_bar_search_engines" = "Motori di ricerca";
@@ -696,3 +707,7 @@
 "playlist_notice" = "I link possono scadere, avere restrizioni o contenere token di accesso. Non divulgarli.";
 "playlist_resolve" = "Le pagine degli episodi verranno caricate una alla volta per trovare i link ai video.";
 "playlist_skipped" = "Ignorati %d elementi senza un link di riproduzione autonomo.";
+"tab_page_cache" = "Cache offline dei pannelli";
+"tab_page_cache_desc" = "Nei momenti di inattività salva i pannelli normali sul dispositivo per leggerli offline. Chiudendo il pannello o disattivando l’opzione si eliminano le copie. Le pagine salvate a mano restano.";
+"tab_page_offline" = "Copia offline";
+"tab_page_recent" = "Ultima visita";

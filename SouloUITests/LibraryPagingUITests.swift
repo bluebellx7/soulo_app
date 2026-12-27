@@ -5,6 +5,104 @@ import UIKit
 final class LibraryPagingUITests: XCTestCase {
     private let sections = ["bookmarks", "history", "downloads", "files"]
 
+    func testHomeQuickLinkShowsSavedStateInMore() async throws {
+        let title = "Saved " + UUID().uuidString.prefix(6)
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/saved": Data("<title>\(title)</title><h1>\(title)</h1>".utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = launch(extra: [
+            "-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO",
+            "-show_bookmarks_on_home", "YES", "-home_toolbar_layout", "{}",
+            "-browser_toolbar_actions", "(home,bookmark,tabs,more)",
+            "-browser_more_menu_actions", "(bookmark,library,copyLink)"
+        ])
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("saved").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 15))
+        app.buttons["browser.action.bookmark"].tap()
+        app.buttons["bookmark.toast.home"].tap()
+        app.buttons["Home Screen"].firstMatch.tap()
+        let link = app.buttons[title]
+        XCTAssertTrue(link.waitForExistence(timeout: 6))
+        link.tap()
+        XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 15))
+        app.buttons["browser.more"].firstMatch.tap()
+        let saved = app.buttons["browser.moreMenu.bookmark"].firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        let selected = saved.isSelected
+        let label = saved.label
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "home-quick-link-status"
+        shot.lifetime = .keepAlways
+        add(shot)
+        saved.tap()
+        XCTAssertTrue(saved.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(selected)
+        XCTAssertEqual(label, "Bookmarked")
+    }
+
+    func testMoreMenuReopensAfterBookmarkToast() async throws {
+        let title = "Menu QA " + UUID().uuidString.prefix(6)
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/bookmark": Data("<title>\(title)</title><h1>\(title)</h1>".utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = launch(appearance: "dark", extra: [
+            "-show_bookmarks_on_home", "YES",
+            "-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO",
+            "-browser_toolbar_actions", "(home,back,tabs,more)",
+            "-browser_more_menu_actions", "(bookmark,library,copyLink)"
+        ])
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("bookmark").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 15))
+        let more = app.buttons["browser.more"].firstMatch
+        let bookmark = app.descendants(matching: .any).matching(identifier: "browser.moreMenu.bookmark").firstMatch
+        for choice in ["home", "dismiss", "manage", "timeout"] {
+            more.tap()
+            XCTAssertTrue(bookmark.waitForExistence(timeout: 5))
+            bookmark.tap()
+            let notice = app.staticTexts["bookmark.toast.saved"]
+            XCTAssertTrue(notice.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.alerts.firstMatch.exists)
+            XCTAssertTrue(more.isHittable)
+            if choice == "timeout" {
+                let close = app.buttons["bookmark.toast.dismiss"]
+                let initial = try XCTUnwrap(close.value as? String)
+                XCTAssertFalse(initial.isEmpty)
+                XCTAssertFalse(notice.waitForNonExistence(timeout: 1.2))
+                XCTAssertNotEqual(try XCTUnwrap(close.value as? String), initial)
+                XCTAssertTrue(notice.waitForNonExistence(timeout: 3))
+            } else {
+                app.buttons["bookmark.toast." + choice].tap()
+            }
+            if choice == "home" {
+                let confirmation = app.descendants(matching: .any)["bookmark.toast.addedToHome"].firstMatch
+                XCTAssertTrue(confirmation.waitForExistence(timeout: 2))
+                XCTAssertEqual(confirmation.label, "Added to Home")
+                XCTAssertTrue(confirmation.waitForNonExistence(timeout: 3))
+            } else if choice == "manage" {
+                let done = app.buttons["quick-links.done"]
+                XCTAssertTrue(done.waitForExistence(timeout: 5))
+                done.tap()
+            }
+            XCTAssertTrue(bookmark.waitForNonExistence(timeout: 3), "Previous menu still visible after \(choice)")
+            more.tap()
+            XCTAssertTrue(bookmark.waitForExistence(timeout: 5), "More should reopen on the first tap after \(choice)")
+            XCTAssertTrue(bookmark.isSelected)
+            bookmark.tap() // Remove the fixture bookmark for the next pass.
+            XCTAssertTrue(bookmark.waitForNonExistence(timeout: 5))
+            XCTAssertFalse(app.alerts.firstMatch.exists)
+        }
+    }
+
     func testEditingSavedBookmarkOpensTheNewAddress() async throws {
         continueAfterFailure = false
         let title = "Bookmark QA " + UUID().uuidString.prefix(6)
@@ -18,7 +116,7 @@ final class LibraryPagingUITests: XCTestCase {
         let source = root.appendingPathComponent("old")
         let destination = root.appendingPathComponent(destinationPath)
         let app = launch(extra: ["-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO",
-                                 "-browser_toolbar_actions", "(home,bookmark,tabs,more)"])
+                                 "-show_bookmarks_on_home", "NO", "-browser_toolbar_actions", "(home,bookmark,tabs,more)"])
         defer { app.terminate() }
         var route = URLComponents(string: "soulo://open")!
         route.queryItems = [URLQueryItem(name: "url", value: source.absoluteString)]
@@ -27,6 +125,10 @@ final class LibraryPagingUITests: XCTestCase {
         let saveBookmark = app.buttons["browser.action.bookmark"]
         XCTAssertTrue(saveBookmark.waitForExistence(timeout: 5))
         saveBookmark.tap()
+        let status = app.descendants(matching: .any)["bookmark.toast.status"].firstMatch
+        XCTAssertTrue(status.exists || status.waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["bookmark.toast.home"].exists)
+        XCTAssertFalse(app.buttons["bookmark.toast.manage"].exists)
         try open("bookmarks", app: app)
 
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
@@ -99,6 +201,7 @@ final class LibraryPagingUITests: XCTestCase {
         defer { server.stop() }
 
         let app = launch(fileGrid: nil, extra: ["-privacy_https_upgrade_enabled", "NO", "-is_incognito", "NO",
+                                                "-browser.swipe.haptics", "NO", "-browser.swipe.sound", "NO",
                                                 "-restore_last_page_on_launch", "NO"])
         defer { app.terminate() }
         var route = URLComponents(string: "soulo://open")!
@@ -128,6 +231,12 @@ final class LibraryPagingUITests: XCTestCase {
         if grid.exists { app.buttons["files.viewMode"].tap() }
         XCTAssertTrue(app.collectionViews["files.list"].waitForExistence(timeout: 5), app.debugDescription)
 
+        // Other tests can leave enough files to put this row outside the lazy list.
+        let search = app.textFields["library.search"].firstMatch
+        if search.waitForExistence(timeout: 3) {
+            search.tap()
+            search.typeText(stem + "\n")
+        }
         let file = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "files.item." + filename)).firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
         file.press(forDuration: 0.8)
@@ -140,6 +249,11 @@ final class LibraryPagingUITests: XCTestCase {
             let both = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in audio.count == 2 }, object: nil)
             await fulfillment(of: [both], timeout: 15)
             XCTAssertTrue(file.exists)
+            app.buttons["files.viewMode"].tap()
+            XCTAssertTrue(grid.waitForExistence(timeout: 5))
+            XCTAssertTrue(file.waitForExistence(timeout: 5), app.debugDescription)
+            file.press(forDuration: 0.8)
+            XCTAssertTrue(action.waitForExistence(timeout: 5), app.debugDescription)
             return
         }
         let save = app.buttons["Save to Photos"].firstMatch
@@ -402,6 +516,188 @@ final class LibraryPagingUITests: XCTestCase {
         }
     }
 
+    func testManualQuickLinkStaysOutsideBookmarks() throws {
+        let app = launch(appearance: "dark", extra: ["-restore_last_page_on_launch", "NO", "-is_incognito", "NO",
+                                                    "-show_bookmarks_on_home", "YES"])
+        defer { app.terminate() }
+        let suffix = String(UUID().uuidString.prefix(6)).lowercased()
+        let name = "Link " + suffix
+        let address = "site-" + suffix + ".example"
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        func openManager() throws {
+            try open("bookmarks", app: app)
+            app.buttons["favorites.manage"].tap()
+            app.buttons["favorites.quick-links"].firstMatch.tap()
+        }
+        try openManager()
+        let plus = app.descendants(matching: .any)["quick-links.add"].firstMatch
+        let done = app.buttons["quick-links.done"]
+        let item = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                                       "quick-links.item.", name)).firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 5))
+        plus.tap()
+        app.segmentedControls.buttons["Custom"].firstMatch.tap()
+        let title = app.textFields["quick-links.manual.title"]
+        let url = app.textFields["quick-links.manual.url"]
+        let save = app.buttons["quick-links.manual.save"]
+        XCTAssertTrue(title.waitForExistence(timeout: 4))
+        XCTAssertFalse(save.isEnabled)
+        title.tap()
+        title.typeText(name)
+        url.tap()
+        url.typeText(address)
+        XCTAssertTrue(save.isEnabled)
+        capture("Manual quick link")
+        save.tap()
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        done.tap()
+        let filter = app.textFields["favorites.search"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        filter.tap()
+        filter.typeText(suffix + "\n")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                "favorites.bookmark.", suffix)).firstMatch
+        XCTAssertFalse(row.exists)
+        app.terminate()
+        app.launch()
+        let link = app.webViews.links[name].firstMatch
+        if link.waitForExistence(timeout: 3) {
+            link.press(forDuration: 0.5)
+            let manage = app.webViews.buttons["Manage Quick Links"].firstMatch
+            XCTAssertTrue(manage.waitForExistence(timeout: 2))
+            capture("Pinned quick link menu")
+            XCTAssertTrue(app.webViews.buttons["Remove from Quick Links"].firstMatch.isHittable)
+            manage.tap()
+            let webDone = app.webViews.buttons["Done"].firstMatch
+            XCTAssertTrue(webDone.waitForExistence(timeout: 4))
+            webDone.tap()
+            XCTAssertTrue(link.waitForExistence(timeout: 4))
+        } else {
+            XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 4))
+        }
+        try openManager()
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
+        let field = app.descendants(matching: .any)["favorites.editor.address"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        XCTAssertTrue((field.value as? String)?.contains(address) == true)
+        app.buttons["Cancel"].firstMatch.tap()
+        item.press(forDuration: 0.8)
+        app.buttons["Remove from Quick Links"].firstMatch.tap()
+        XCTAssertTrue(item.waitForNonExistence(timeout: 5))
+        done.tap()
+    }
+
+    func testQuickLinksFromBookmarksSearchDragRemoveAndKeepOriginal() throws {
+        let app = launch(appearance: "dark")
+        defer { app.terminate() }
+        try open("bookmarks", app: app)
+        let manage = app.buttons["favorites.manage"]
+        let suffix = String(UUID().uuidString.prefix(6))
+        let first = "First" + suffix, second = "Second" + suffix
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        func addBookmark(_ title: String, choice: String) {
+            manage.tap()
+            app.buttons["favorites.add"].firstMatch.tap()
+            let field = app.textFields["favorites.editor.title"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(title)
+            let url = app.descendants(matching: .any)["favorites.editor.address"].firstMatch
+            url.tap()
+            url.typeText("example.org/" + title)
+            app.buttons["favorites.editor.save"].tap()
+            XCTAssertTrue(app.buttons["bookmark.toast." + choice].waitForExistence(timeout: 5), app.debugDescription)
+            capture("bookmark-saved-" + choice)
+            app.buttons["bookmark.toast." + choice].tap()
+        }
+        func item(_ title: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                "quick-links.item.", title)).firstMatch
+        }
+        func bookmark(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                "favorites.bookmark.", title)).firstMatch
+        }
+        let done = app.buttons["quick-links.done"]
+        let plus = app.descendants(matching: .any)["quick-links.add"].firstMatch
+        addBookmark(first, choice: "dismiss")
+        addBookmark(second, choice: "manage")
+        XCTAssertTrue(plus.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertFalse(item(first).exists)
+        XCTAssertFalse(item(second).exists)
+        plus.tap()
+        let search = app.textFields["quick-links.picker.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText(suffix)
+        for title in [first, second] {
+            let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                "quick-links.pick.", title)).firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(result.isEnabled)
+            result.tap()
+            XCTAssertTrue(result.isSelected)
+            XCTAssertFalse(result.isEnabled)
+            XCTAssertEqual(search.value as? String, suffix)
+        }
+        capture("choose-quick-links")
+        let finish = app.buttons["quick-links.picker.done"]
+        XCTAssertTrue(finish.isHittable)
+        XCTAssertLessThan(finish.frame.midX, app.frame.midX)
+        finish.tap()
+        XCTAssertTrue(item(second).waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(item(first).exists)
+        item(first).press(forDuration: 0.65, thenDragTo: item(second), withVelocity: .slow, thenHoldForDuration: 0.3)
+        done.tap()
+        manage.tap()
+        capture("bookmarks-menu")
+        app.buttons["favorites.quick-links"].firstMatch.tap()
+        XCTAssertTrue(item(second).waitForExistence(timeout: 5))
+        func precedes(_ a: XCUIElement, _ b: XCUIElement) -> Bool {
+            a.frame.midY < b.frame.midY || (a.frame.midY == b.frame.midY && a.frame.midX < b.frame.midX)
+        }
+        capture("quick-links-reordered")
+        XCTAssertTrue(precedes(item(second), item(first)))
+        XCTAssertTrue(precedes(item(first), plus))
+        for title in [first, second] {
+            item(title).press(forDuration: 1)
+            let remove = app.buttons["Remove from Quick Links"].firstMatch
+            XCTAssertTrue(remove.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Delete"].exists)
+            remove.tap()
+            XCTAssertTrue(item(title).waitForNonExistence(timeout: 5))
+        }
+        XCTAssertTrue(plus.exists)
+        done.tap()
+        // Existing folders can put the fixture rows behind the selection bar.
+        let filter = app.textFields["favorites.search"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        filter.tap()
+        filter.typeText(suffix + "\n")
+        XCTAssertTrue(bookmark(first).waitForExistence(timeout: 5))
+        XCTAssertTrue(bookmark(second).exists)
+        manage.tap()
+        app.buttons["favorites.select"].firstMatch.tap()
+        bookmark(first).tap()
+        bookmark(second).tap()
+        XCTAssertTrue(bookmark(first).isSelected && bookmark(second).isSelected)
+        app.buttons["favorites.deleteSelected"].tap()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(bookmark(first).waitForNonExistence(timeout: 5))
+        XCTAssertFalse(bookmark(second).exists)
+    }
+
     func testAddSortAndDeleteBookmarkFolders() throws {
         let app = launch()
         defer { app.terminate() }
@@ -435,6 +731,7 @@ final class LibraryPagingUITests: XCTestCase {
             field.typeText("example.org/" + title)
             app.buttons["favorites.editor.save"].firstMatch.tap()
             XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+            app.buttons["bookmark.toast.dismiss"].tap()
         }
         func sort(_ name: String) {
             manage.tap()
@@ -537,6 +834,8 @@ final class LibraryPagingUITests: XCTestCase {
             XCTAssertEqual(tabs.label, "\(original + 2) Tabs")
             let other = try XCTUnwrap(titles.first { $0 != heading.label })
             tabs.tap()
+            app.buttons["tabs.options"].tap()
+            app.buttons["tabs.open-search"].tap()
             let filter = app.textFields["tabs.search"]
             XCTAssertTrue(filter.waitForExistence(timeout: 5))
             filter.tap()
@@ -563,7 +862,7 @@ final class LibraryPagingUITests: XCTestCase {
         defer { server.stop() }
         let app = launch(extra: ["-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO",
                                  "-soulo_primary_browser_window_id", UUID().uuidString,
-                                 "-tab_overview_grouped", "NO", "-browser_toolbar_actions", "(home,bookmark,library,tabs)"])
+                                 "-show_bookmarks_on_home", "YES", "-tab_overview_grouped", "NO", "-browser_toolbar_actions", "(home,bookmark,library,tabs)"])
         defer { app.terminate() }
         var route = URLComponents(string: "soulo://open")!
         route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("one").absoluteString)]
@@ -571,6 +870,7 @@ final class LibraryPagingUITests: XCTestCase {
         for (index, title) in titles.enumerated() {
             XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 15))
             app.buttons["browser.action.bookmark"].tap()
+            app.buttons["bookmark.toast.dismiss"].tap()
             app.webViews.links[index == 0 ? "Next" : "Source"].firstMatch.tap()
         }
         XCTAssertTrue(app.webViews.staticTexts["Keep this page"].waitForExistence(timeout: 10))
@@ -936,6 +1236,66 @@ final class LibraryPagingUITests: XCTestCase {
         shot.name = "Library after swipes and tab taps"; shot.lifetime = .keepAlways; add(shot)
     }
 
+    func testWebHistorySwipeBookmarkAndShare() async throws {
+        let token = UUID().uuidString.prefix(8)
+        let title = "History \(token)", earlier = "Earlier \(token)"
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/earlier": Data("<title>\(earlier)</title><a href='/article'>Read article</a>".utf8),
+            "/article": Data("<title>\(title)</title><h1>\(title)</h1>".utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let app = launch(extra: [
+            "-is_incognito", "NO", "-privacy_https_upgrade_enabled", "NO", "-show_bookmarks_on_home", "NO",
+            "-browser.swipe.haptics", "NO", "-browser.swipe.sound", "NO",
+            "-soulo_primary_browser_window_id", UUID().uuidString
+        ])
+        defer { app.terminate() }
+        var route = URLComponents(string: "soulo://open")!
+        route.queryItems = [URLQueryItem(name: "url", value: root.appendingPathComponent("earlier").absoluteString)]
+        app.open(try XCTUnwrap(route.url))
+        let link = app.webViews.links["Read article"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 15))
+        link.tap()
+        XCTAssertTrue(app.webViews.staticTexts[title].waitForExistence(timeout: 12))
+        try open("history", app: app)
+        func row(_ name: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        }
+        let old = row(earlier)
+        XCTAssertTrue(old.waitForExistence(timeout: 5))
+        old.swipeLeft()
+        if app.buttons["Delete"].firstMatch.waitForExistence(timeout: 1) {
+            app.buttons["Delete"].firstMatch.tap()
+        }
+        XCTAssertTrue(old.waitForNonExistence(timeout: 4))
+        let entry = row(title)
+        func choose(_ action: String) {
+            XCTAssertTrue(entry.waitForExistence(timeout: 5))
+            entry.press(forDuration: 0.65)
+            let menu = app.descendants(matching: .any)["app.longPressMenu"].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 5))
+            menu.buttons[action].firstMatch.tap()
+        }
+        choose("Save bookmark")
+        let notice = app.descendants(matching: .any)["history.notice"].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 3))
+        XCTAssertEqual(notice.label, "Bookmark Added")
+        choose("Save bookmark")
+        XCTAssertTrue(notice.waitForExistence(timeout: 3))
+        XCTAssertEqual(notice.label, "Bookmarked")
+        app.buttons["library.section.bookmarks"].tap()
+        let saved = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'favorites.bookmark.' AND label BEGINSWITH %@", title))
+        XCTAssertTrue(saved.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(saved.count, 1)
+        saved.firstMatch.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(saved.firstMatch.waitForNonExistence(timeout: 5))
+        app.buttons["library.section.history"].tap()
+        choose("Share")
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10))
+    }
+
     func testPlaybackHistoryIsInsideTheLibraryHistoryPage() throws {
         let app = launch(); defer { app.terminate() }
         try open("history", app: app)
@@ -944,9 +1304,13 @@ final class LibraryPagingUITests: XCTestCase {
         let historyTab = app.buttons["library.section.history"]
         XCTAssertGreaterThan(historyTab.frame.midY, app.frame.height * 0.8)
         XCTAssertEqual(historyTab.frame.midY, app.buttons["library.section.files"].frame.midY, accuracy: 1)
+        let webpageSearch = app.textFields["history.search"]
+        XCTAssertTrue(webpageSearch.waitForExistence(timeout: 5))
+        let searchOffset = webpageSearch.frame.minY - picker.frame.maxY
         picker.buttons.element(boundBy: 1).tap()
         let playbackSearch = app.textFields["media.history.search"]
         XCTAssertTrue(playbackSearch.waitForExistence(timeout: 5))
+        XCTAssertEqual(playbackSearch.frame.minY - picker.frame.maxY, searchOffset, accuracy: 1)
         let playbackRow = app.collectionViews.cells.containing(.textField, identifier: "media.history.search").firstMatch
         XCTAssertEqual(playbackRow.frame.minX, picker.frame.minX, accuracy: 1)
         XCTAssertEqual(playbackRow.frame.maxX, picker.frame.maxX, accuracy: 1)

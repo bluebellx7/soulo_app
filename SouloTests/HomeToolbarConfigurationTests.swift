@@ -1,8 +1,40 @@
 import XCTest
+import SwiftUI
 @testable import Soulo
 
 @MainActor
 final class HomeToolbarConfigurationTests: XCTestCase {
+    func testHomeLinksWrapIntoAlignedColumnsAtCompactAndWideWidths() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+        for width in [CGFloat(320), 656] {
+            let tiles = (0..<15).map { _ in UIView() }
+            let root = HomeQuickLinkLayout(wraps: true) {
+                ForEach(tiles.indices, id: \.self) { index in
+                    HomeLinkProbe(view: tiles[index])
+                        .frame(width: HomeLandingSpacing.bookmarkTileWidth, height: 44)
+                }
+            }.frame(width: width)
+            let host = UIHostingController(rootView: root)
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(120))
+            let positions = try tiles.map { tile in
+                _ = try XCTUnwrap(tile.window)
+                return tile.convert(CGPoint.zero, to: window)
+            }
+            let row = try XCTUnwrap(positions.firstIndex { $0.y > positions[0].y + 1 })
+            XCTAssertGreaterThan(row, 1)
+            for i in row..<tiles.count {
+                XCTAssertEqual(positions[i].x, positions[i % row].x, accuracy: 1)
+                XCTAssertGreaterThanOrEqual(positions[i].y - positions[i-row].y, 44)
+            }
+        }
+    }
+
     func testToolbarRowsSurviveSlotChangesBetweenLayoutAndRendering() {
         for width: CGFloat in [0, 96, 320, 526] {
             for oldCount in 0...12 {
@@ -46,6 +78,7 @@ final class HomeToolbarConfigurationTests: XCTestCase {
     func testRecentSearchesAndDynamicIslandShareTheirDisabledCloudDefaults() throws {
         let settings = [
             HomePageElement.recentSearchesKey: HomePageElement.recentSearches.defaultVisibility,
+            HomePageElement.wrapQuickLinksKey: false,
             LiveActivityService.enabledKey: LiveActivityService.defaultEnabled
         ]
         XCTAssertTrue(settings.values.allSatisfy { !$0 })
@@ -227,6 +260,16 @@ final class HomeToolbarConfigurationTests: XCTestCase {
         XCTAssertEqual(Array(HomeToolbarConfigurationService(defaults: defaults, slotLimit: 8).actions.suffix(3)), Array(choices.suffix(3)))
     }
 
+    func testOpeningBookmarksIsDistinctFromSavingAPage() {
+        let collection = HomeToolbarAction.bookmarks
+        let save = BrowserToolbarAction.bookmark.systemImage
+        XCTAssertNotEqual(collection.symbol, save)
+        XCTAssertNotEqual(collection.listSymbol, save + ".fill")
+        XCTAssertEqual(LibrarySection.bookmarks.systemImage, collection.listSymbol)
+        XCTAssertEqual(AppQuickAction.bookmarks.symbol, collection.symbol)
+        XCTAssertEqual(SouloCustomWidgetConfiguration.Destination.bookmarks.symbol, collection.symbol)
+    }
+
     func testEveryActionHasALocalizedLabelAndSymbol() {
         for action in HomeToolbarAction.allCases {
             XCTAssertFalse(action.title.isEmpty)
@@ -235,4 +278,10 @@ final class HomeToolbarConfigurationTests: XCTestCase {
             XCTAssertFalse(action.title.contains("_"), "Unresolved localization key: " + action.rawValue)
         }
     }
+}
+
+private struct HomeLinkProbe: UIViewRepresentable {
+    let view: UIView
+    func makeUIView(context: Context) -> UIView { view }
+    func updateUIView(_ view: UIView, context: Context) {}
 }

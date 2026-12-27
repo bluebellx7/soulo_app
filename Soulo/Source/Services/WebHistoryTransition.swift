@@ -184,6 +184,7 @@ struct WebHistoryPreview {
         positionTask = Task { @MainActor [weak web, weak item] in
             // Let native restoration and pageshow win. A small number of checks
             // tolerates a late layout without polling the DOM or reloading.
+            var zoomClampedY: CGFloat?
             for delay in [100, 180, 350, 650, 1100] {
                 do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 guard let web, let item, web.window != nil, web.url == destination,
@@ -192,10 +193,19 @@ struct WebHistoryPreview {
                 guard !scroll.isDragging, !scroll.isDecelerating, !scroll.isZooming,
                       abs(scroll.bounds.width - saved.width) < 2,
                       abs(scroll.zoomScale - saved.zoom) < 0.01 else { return }
-                guard !scroll.isTracking, scroll.contentOffset.y <= 2,
-                      scroll.contentOffset.y >= -scroll.adjustedContentInset.top - 1 else { continue }
+                let y = scroll.contentOffset.y
+                guard !scroll.isTracking, y >= -scroll.adjustedContentInset.top - 1 else { continue }
                 let limit = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
-                guard limit >= saved.y - 1 else { continue }
+                if limit < saved.y - 1 {
+                    // A viewport-height placeholder at 105% has 5% scroll range.
+                    // WebKit can clamp its restored offset to that temporary end.
+                    if web.pageZoom > 1, y > 2, abs(y - limit) <= 1,
+                       scroll.contentSize.height <= scroll.bounds.height * web.pageZoom + 1 {
+                        zoomClampedY = y
+                    }
+                    continue
+                }
+                guard y <= 2 || zoomClampedY.map({ abs(y - $0) <= 1 }) == true else { continue }
                 scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: min(limit, saved.y)), animated: false)
                 return
             }
@@ -351,10 +361,14 @@ struct WebHistoryPreview {
         cancelBackwardTraversal()
     }
 
+    func clearSnapshots() {
+        snapshots.removeAll()
+    }
+
     func reset() {
         cancel()
         automaticLaunchPage = nil
         positions.removeAllObjects()
-        snapshots.removeAll()
+        clearSnapshots()
     }
 }

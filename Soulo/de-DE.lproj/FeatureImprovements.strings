@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo-Erweiterungen";
 
+"Manage Quick Links" = "Schnelllinks verwalten";
+"Bookmarked" = "Gespeichert";
+"Wrap links on Home" = "Links auf der Startseite umbrechen";
+"Added to Home" = "Zur Startseite hinzugefügt";
+"Add to Home" = "Zur Startseite hinzufügen";
+"Bookmark Only" = "Nur als Lesezeichen speichern";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "Zum Sortieren ziehen. Zum Entfernen einen Link gedrückt halten. Lesezeichen bleiben erhalten.";
 "Add to Quick Links" = "Zu Schnelllinks hinzufügen";
 "Remove from Quick Links" = "Aus Schnelllinks entfernen";
 "Mark bookmarks with a heart to show them here." = "Halte ein Lesezeichen gedrückt und markiere es mit einem Herz, um es hier anzuzeigen.";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "Alle Plattformen ersetzen?";
 "A settings backup is saved before replacement." = "Vor dem Ersetzen wird eine Sicherung der Einstellungen gespeichert.";
 
-"Take over web players" = "Webplayer übernehmen";
-"Only takes over website fullscreen. Extension players stay independent." = "Übernimmt nur die Vollbildwiedergabe der Website. Erweiterungsplayer bleiben unabhängig.";
+"Take over web players" = "Webplayer im Vollbild";
+"Only takes over website fullscreen. Extension players stay independent." = "Beim Tippen auf die Vollbildtaste im Webplayer wird der Systemplayer nicht verwendet.";
 
 "App size is the installed program and resources, not the App Store download size." = "Die App-Größe umfasst das installierte Programm und Ressourcen, nicht den App-Store-Download.";
 "App data is the total of the categories below." = "App-Daten sind die Summe der folgenden Kategorien.";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "Leistengröße";
 "reset_app_scope_description" = "Darstellung, Startseite, Surfen, Datenschutz, Symbolleiste und App-Symbol.";
 "reset_platform_scope_description" = "Setzt die Plattformen zurück und entfernt selbst hinzugefügte Plattformen und Gruppen.";
+"Retry Download" = "Download erneut versuchen";

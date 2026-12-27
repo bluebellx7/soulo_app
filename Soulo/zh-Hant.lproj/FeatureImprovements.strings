@@ -100,6 +100,13 @@
 
 "soulo_extensions" = "Soulo 擴充功能";
 
+"Manage Quick Links" = "管理快速連結";
+"Bookmarked" = "已收藏";
+"Wrap links on Home" = "首頁快速連結自動換行";
+"Added to Home" = "已加入首頁";
+"Add to Home" = "加入首頁";
+"Bookmark Only" = "僅加入書籤";
+"Drag to reorder. Touch and hold to remove a link. Bookmarks are kept." = "拖移可排序，長按可移除。移除快速連結會保留原書籤。";
 "Add to Quick Links" = "加入快速連結";
 "Remove from Quick Links" = "移出快速連結";
 "Mark bookmarks with a heart to show them here." = "長按收藏並標記愛心，即可在這裡和新分頁中快速存取。";
@@ -131,8 +138,8 @@
 "Replace all platforms?" = "覆寫全部平台？";
 "A settings backup is saved before replacement." = "覆寫前會儲存一份設定備份。";
 
-"Take over web players" = "接管網頁播放器";
-"Only takes over website fullscreen. Extension players stay independent." = "開啟後接管網頁全螢幕播放；擴充功能播放器不受影響。";
+"Take over web players" = "網頁播放器全螢幕接管";
+"Only takes over website fullscreen. Extension players stay independent." = "點選網頁播放器的全螢幕按鈕時，不使用系統播放器。";
 
 "App size is the installed program and resources, not the App Store download size." = "App 大小是已安裝的程式及資源大小，不是 App Store 下載大小。";
 "App data is the total of the categories below." = "App 資料是下方各分類的合計。";
@@ -161,3 +168,4 @@
 "browser_toolbar_size" = "工具列大小";
 "reset_app_scope_description" = "恢復外觀、首頁、瀏覽、私隱、工具列和 App 圖像等設定。";
 "reset_platform_scope_description" = "恢復預設平台，並移除你新增的平台和群組。";
+"Retry Download" = "重試下載";

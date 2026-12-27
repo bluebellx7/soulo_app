@@ -359,7 +359,8 @@ final class DefaultBrowserUITests: XCTestCase {
         let tabs = app.descendants(matching: .any)["home.tabs"].firstMatch
         XCTAssertTrue(tabs.waitForExistence(timeout: 12))
         tabs.tap()
-        XCTAssertTrue(app.searchFields["tabs.search"].exists || app.textFields["tabs.search"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["tabs.options"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.textFields["tabs.search"].exists)
         XCTAssertFalse(app.buttons["tabs.icloud"].exists)
     }
 

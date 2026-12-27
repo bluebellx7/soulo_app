@@ -561,7 +561,7 @@ final class TabOverviewLayoutUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 3))
         XCTAssertTrue(card.isSelected)
         let search = app.textFields["tabs.search"]
-        XCTAssertLessThan(search.frame.minY - app.frame.minY, 102)
+        XCTAssertFalse(search.exists)
         let modeButton = app.buttons["tabs.privacy-mode"]
         let viewModeButton = app.buttons["tabs.view-mode"]
         XCTAssertTrue(modeButton.isHittable)
@@ -593,10 +593,175 @@ final class TabOverviewLayoutUITests: XCTestCase {
         let portrait = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.frame.height > app.frame.width }, object: nil)
         await fulfillment(of: [portrait], timeout: 5)
         try await Task.sleep(for: .milliseconds(500))
-        search.tap(); search.typeText("Overview layout")
+        XCTAssertFalse(search.exists)
+        app.buttons["tabs.options"].tap()
+        app.buttons["tabs.open-search"].tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        search.typeText("Overview layout")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         capture(app, "overview-with-search-keyboard"); assertDockFits(app, aboveKeyboard: true)
+        app.buttons["tabs.cancel-search"].tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(card.exists)
         app.buttons["tabs.done"].tap()
         XCTAssertTrue(app.webViews.staticTexts[overviewTitle].firstMatch.waitForExistence(timeout: 5))
+    }
+}
+
+extension TabOverviewLayoutUITests {
+    func testColdTabRestoresReadablePageWhenServerIsGone() async throws {
+        try await checkColdTabRestore(fromOverview: false)
+    }
+
+    func testReopeningSuspendedTabFromOverviewWithoutNetwork() async throws {
+        try await checkColdTabRestore(fromOverview: true)
+    }
+
+    private func checkColdTabRestore(fromOverview: Bool) async throws {
+        continueAfterFailure = false
+        let page = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Saved tab fixture</title><style>body{margin:0;background:#205678;color:white;font:24px system-ui}p{padding:20px}</style>
+        <p>Offline first paragraph</p><a target="_blank" href="/neighbor">Visit companion</a>
+        \((1...16).map { "<p>Scrollable paragraph \($0)</p>" }.joined())
+        <p>Offline last paragraph</p>
+        """
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/offline.html": Data(page.utf8),
+            "/neighbor": Data("<title>Online neighbor</title><h1>Companion page</h1>".utf8)
+        ],
+            responseHeaders: ["/offline.html":["Cache-Control":"no-cache"]])
+        let root = try await server.start()
+        server.releaseDownloads()
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "NO", "-icloud_sync_enabled", "NO",
+            "-soulo_primary_browser_window_id", UUID().uuidString, "-restore_last_page_on_launch", fromOverview ? "NO" : "YES",
+            "-browser_link_opening_mode", "website", "-wallpaper_source", "gradient",
+            "-browser_automatic_tab_pages", "YES", "-browser_toolbar_hidden", "NO", "-tab_overview_grouped", "NO",
+            "-keep_fullscreen_browsing", "NO", "-ad_block_enabled","NO", "-privacy_https_upgrade_enabled","NO"]
+        app.launch()
+        defer { app.terminate() }
+        app.open(root.appendingPathComponent("offline.html"))
+        let first = app.webViews.staticTexts["Offline first paragraph"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        try await Task.sleep(for: .seconds(3))
+        capture(app, "online-page")
+        if fromOverview {
+            app.webViews.links["Visit companion"].firstMatch.tap()
+            XCTAssertTrue(app.webViews.staticTexts["Companion page"].firstMatch.waitForExistence(timeout: 10))
+        }
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+        server.stop()
+        app.launch()
+        if fromOverview {
+            let tabs = app.descendants(matching: .any)["home.tabs"].firstMatch
+            XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+            tabs.tap()
+            let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                "tabs.card.", "Saved tab fixture")).firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 6))
+            capture(app, "saved-card")
+            card.tap()
+        }
+        let reload = app.buttons["tabs.offline.reload"]
+        // WebKit may already have restored a usable history item from its
+        // HTTP cache. Explicitly reload it against the stopped server as well.
+        if !reload.waitForExistence(timeout: 4), app.buttons["browser.reload"].exists {
+            app.buttons["browser.reload"].tap()
+        }
+        guard reload.waitForExistence(timeout: 10) else { capture(app, "failed-restore"); XCTFail(app.debugDescription); return }
+        capture(app, "restored-page")
+        XCTAssertTrue(first.waitForExistence(timeout: 3))
+        let last = app.webViews.staticTexts["Offline last paragraph"].firstMatch
+        for _ in 0..<4 where !last.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx:0.5,dy:0.7)).press(forDuration:0.05,
+                thenDragTo:app.coordinate(withNormalizedOffset: CGVector(dx:0.5,dy:0.21)))
+        }
+        XCTAssertTrue(last.isHittable)
+        reload.tap()
+        XCTAssertTrue(last.waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["browser.tabs"].isHittable)
+    }
+}
+
+extension TabOverviewLayoutUITests {
+    func testDeckSwipesDismissOnlyTouchedCardAndOpenNeighbor() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "iPhone multitasking layout")
+        XCUIDevice.shared.orientation = .portrait
+        continueAfterFailure = false
+        let colors = ["194563","c05a32","28695a","494081"]
+        let pages = Dictionary(uniqueKeysWithValues: colors.enumerated().map { index, color in
+            ("/stack\(index)", Data("""
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Stack page \(index)</title><body style="background:#\(color);color:white;font:20px system-ui;margin:18px">
+            <h1>Page \(index)</h1><a style="color:white" href="/stack\(index + 1)" target="_blank">More \(index)</a>
+            </body>
+            """.utf8))
+        })
+        let server = try DownloadPlaybackHTTPFixture(files: pages)
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = ["-app_language","en-US","-is_incognito","YES","-icloud_sync_enabled","NO",
+            "-browser_toolbar_hidden","NO","-privacy_https_upgrade_enabled","NO","-ad_block_enabled","NO",
+            "-keep_fullscreen_browsing","NO","-tab_overview_grouped","NO","-browser_link_opening_mode","website",
+            "-wallpaper_source","gradient"]
+        app.launch()
+        defer { app.terminate() }
+        app.open(root.appendingPathComponent("stack0"))
+        for i in 0..<3 {
+            let link = app.webViews.links["More \(i)"].firstMatch
+            XCTAssertTrue(link.waitForExistence(timeout:12))
+            link.tap()
+        }
+        XCTAssertTrue(app.webViews.staticTexts["Page 3"].firstMatch.waitForExistence(timeout:10))
+        let tabs = app.buttons["browser.tabs"]
+        let initial = try XCTUnwrap(Int(tabs.label.prefix(while:\.isNumber)))
+        tabs.tap()
+        let done = app.buttons["tabs.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        func card(_ index: Int) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                "tabs.card.", "Stack page \(index)")).firstMatch
+        }
+        XCTAssertTrue(card(2).waitForExistence(timeout:5))
+        capture(app,"stack-before-swipe")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx:0.35,dy:0.51))
+        start.press(forDuration:0.04, thenDragTo:app.coordinate(withNormalizedOffset:CGVector(dx:0.88,dy:0.51)),
+                    withVelocity:.slow,thenHoldForDuration:0.4)
+        try await Task.sleep(for:.milliseconds(450))
+        capture(app,"stack-after-swipe")
+        XCTAssertTrue(card(1).frame.contains(CGPoint(x: app.frame.midX,y: app.frame.midY)))
+        let mid = CGPoint(x: app.frame.midX, y: app.frame.midY)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.76, dy: 0.51)).press(
+            forDuration: 0.04, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.51)),
+            withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(card(2).frame.contains(mid))
+        start.press(forDuration: 0.04, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.51)),
+                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(card(1).frame.contains(mid))
+        app.buttons["tabs.options"].tap()
+        app.buttons["tabs.open-search"].tap()
+        let field = app.textFields["tabs.search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Stack page 3")
+        XCTAssertTrue(card(1).waitForNonExistence(timeout: 4))
+        XCTAssertTrue(card(3).exists)
+        app.buttons["tabs.cancel-search"].tap()
+        XCTAssertTrue(card(1).waitForExistence(timeout: 4))
+        XCTAssertTrue(card(1).frame.contains(mid))
+        let center = app.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+        center.press(forDuration:0.05, thenDragTo:app.coordinate(withNormalizedOffset:CGVector(dx:0.49,dy:0.12)))
+        XCTAssertTrue(card(1).waitForNonExistence(timeout:4))
+        XCTAssertTrue(done.isHittable)
+        capture(app, "stack-after-dismiss")
+        center.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout:4))
+        XCTAssertEqual(Int(tabs.label.prefix(while:\.isNumber)), initial - 1)
+        XCTAssertTrue(app.webViews.staticTexts["Page 0"].firstMatch.waitForExistence(timeout:6))
     }
 }

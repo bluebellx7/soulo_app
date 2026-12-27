@@ -136,7 +136,7 @@ struct BookReaderView: View {
                 Form {
                     if isPDF {
                         LabeledContent(ToolText.text("page_zoom"), value: pdfZoom.formatted(.percent.precision(.fractionLength(0))))
-                        Slider(value: $pdfZoom, in: 1...3, step: 0.1) { Text(ToolText.text("page_zoom")) }
+                        AppSlider(value: $pdfZoom, in: 1...3, step: 0.1) { Text(ToolText.text("page_zoom")) }
                             .onCompatibleChange(of: pdfZoom) { _, value in
                                 guard let view = controller.pdfView else { return }
                                 view.autoScales = false
@@ -145,9 +145,9 @@ struct BookReaderView: View {
                         Text(ToolText.text("pdf_fixed_layout")).font(.footnote).foregroundStyle(.secondary)
                     } else {
                         LabeledContent(ToolText.text("font_size"), value: Int(fontSize).formatted())
-                        Slider(value: $fontSize, in: 14...36, step: 1) { Text(ToolText.text("font_size")) }
+                        AppSlider(value: $fontSize, in: 14...36, step: 1) { Text(ToolText.text("font_size")) }
                         LabeledContent(ToolText.text("line_height"), value: lineHeight.formatted())
-                        Slider(value: $lineHeight, in: 1.2...2.4, step: 0.1) { Text(ToolText.text("line_height")) }
+                        AppSlider(value: $lineHeight, in: 1.2...2.4, step: 0.1) { Text(ToolText.text("line_height")) }
                         Picker(ToolText.text("font"), selection: $font) {
                             ForEach(["serif", "sans", "mono"], id: \.self) { Text(ToolText.text($0)).tag($0) }
                         }
@@ -181,7 +181,7 @@ struct BookReaderView: View {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 16) {
                     Image(systemName: "sun.min")
-                    Slider(value: $brightness, in: 0.05...1)
+                    AppSlider(value: $brightness, in: 0.05...1)
                         .accessibilityLabel(ToolText.text("appearance"))
                         .onCompatibleChange(of: brightness) { _, value in brightnessScreen?.brightness = value }
                     Image(systemName: "sun.max")
@@ -313,7 +313,7 @@ struct BookReaderView: View {
                 Text(controller.fraction, format: .percent.precision(.fractionLength(0)))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
-            Slider(value: $seekPosition, in: 0...1, onEditingChanged: { editing in
+            AppSlider(value: $seekPosition, in: 0...1, onEditingChanged: { editing in
                 isSeeking = editing
                 if !editing { controller.seek(seekPosition) }
             })
