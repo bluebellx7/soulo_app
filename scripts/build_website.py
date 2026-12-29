@@ -274,7 +274,7 @@ def build_overview():
                 domain = urlparse(site['url']).netloc.removeprefix('www.')
                 name = text(site['name'], site.get('name_en',site['name']))
                 content.append(f'<li><a href="{esc(site["url"])}" target="_blank" rel="{outbound_rel(site["url"])}">'
-                               f'{movie_mark(site, "directory-icon")}<span class="site-title">{name}<small>{esc(domain)}</small></span></a></li>')
+                               f'{movie_mark(site, "directory-icon")}<span class="site-title">{name}<small>{esc(domain)}</small></span>{icon("external")}</a></li>')
             content.append('</ul></div>')
         content.append('</section>')
     tokens = {'navigation': navigation('directory.html'), 'structured_data': jsonld(graph),

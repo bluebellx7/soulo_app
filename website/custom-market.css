@@ -144,6 +144,40 @@ html[data-resolved-theme="dark"] .market-gallery .catalog-intro {
 .market-more-info { min-height:40px; color:var(--catalog-accent); font-size:14px; font-weight:600; margin-right:auto; }
 .market-store { overflow-wrap:anywhere; }
 
+.market-gallery .market-list[data-category="script"] { gap:16px; }
+.market-card[data-module="script"] {
+  gap:12px; padding:18px 18px 12px; background:var(--catalog-paper);
+  border:1px solid var(--catalog-line); border-radius:18px;
+  box-shadow:0 2px 5px #24253204;
+}
+.market-card[data-module="script"] .market-avatar { width:44px; height:44px; }
+.market-avatar[data-symbol="pulse"] { --symbol-color:#0b997e; }
+.market-avatar[data-symbol="language"] { --symbol-color:#3974e6; }
+.market-avatar[data-symbol="reader"] { --symbol-color:#c07c13; }
+.market-avatar[data-symbol="progress"] { --symbol-color:#c45580; }
+.market-card[data-module="script"] .market-avatar {
+  background:color-mix(in srgb, var(--symbol-color, var(--catalog-accent)) 13%, var(--catalog-paper));
+}
+.market-card[data-module="script"] .market-art-fallback {
+  color:color-mix(in srgb, var(--symbol-color, var(--catalog-accent)) 80%, var(--catalog-ink));
+}
+.market-card[data-module="script"] .market-title-button .market-icon {
+  display:inline; width:14px; height:14px; margin-left:4px; vertical-align:-1px; color:var(--catalog-muted);
+}
+.market-script-summary {
+  margin:0; color:var(--catalog-muted); font-size:14px; line-height:1.6; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; text-wrap:pretty;
+}
+.market-script-footer {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  margin-top:auto; border-top:1px solid var(--catalog-line); padding-top:10px;
+}
+.market-script-footer .market-card-facts { min-width:0; }
+.market-script-footer .market-actions { margin:0; }
+@media (hover:hover) {
+  .market-card[data-module="script"]:hover { border-color:color-mix(in srgb, var(--catalog-accent) 40%, var(--catalog-line)); }
+}
+
 /* Detail dialog */
 .market-dialog { padding:0; border:0; border-radius:18px; width:min(680px,calc(100vw - 24px)); max-height:calc(100dvh - 32px); background:var(--catalog-paper); color:var(--catalog-ink); box-shadow:0 24px 70px rgba(0,0,0,.45); overflow:auto; }
 .market-dialog::backdrop { background:rgba(10,11,18,.68); backdrop-filter:blur(4px); }
@@ -281,6 +315,8 @@ html[data-resolved-theme="dark"] .market-gallery .catalog-intro {
   .market-work-intro[data-module="webExtension"] .market-detail-info { flex-basis:265px; }
 }
 @media(max-width:620px) {
+  .market-gallery .market-list[data-category="script"] { gap:12px; }
+  .market-card[data-module="script"] { padding:14px 14px 8px; gap:10px; }
   .market-gallery .market-list { gap:24px 12px; }
   .market-list:is([data-category="widget"],[data-category="platform"],[data-category="script"],[data-category="webExtension"]) { grid-template-columns:minmax(0,1fr); gap:16px; }
   .market-card:is([data-module="home"],[data-module="newTab"]) .market-card-body { display:contents; }

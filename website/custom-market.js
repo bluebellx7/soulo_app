@@ -162,6 +162,12 @@
       widget:'M3 4h7v7H3zm11 0h7v7h-7zM3 15h18v6H3z',
       platform:'M17 10.5a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0ZM15.5 15.5l5.5 5.5',
       script:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+      tabs:'M6 7V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm3 5 4 4m0-4-4 4',
+      pulse:'M2 12h5l3-9 4 18 3-9h5',
+      language:'M2 5h13M8 2v3m4 0c-.7 5-3.5 9-9 12m2-9c1.5 3 3.1 5.1 6 7m1 6 5-12 5 12m-8-4h6',
+      reader:'M12 6C9 4 5 4 2 4v14c3 0 7 0 10 2 3-2 7-2 10-2V4c-3 0-7 0-10 2Zm0 0v14',
+      progress:'M4 4h16v5H4zM8 4v5M4 14h16M4 19h10',
+      chevron:'M9 5l7 7-7 7',
       webExtension:'M3 6h6a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v4h-5a3 3 0 1 0-6 0H3z',
       expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
       installs:'M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3'
@@ -378,11 +384,33 @@
     }[host] || host;
   }
 
+  // These short review notes only apply to the exact packages we inspected.
+  // New versions and other submissions use the author's own summary.
+  const scriptNotes = new Map([
+    ['b2af05d1462c5ced97970fc6b2d894fa23a587b9daa8d7c9f1873a1e92f6ecf8',
+      ['此版本在 Soulo 中仅能关闭当前标签页。', 'This version can only close the current tab in Soulo.']],
+    ['8987e686ffc1a306fe99c4930cbd6687fa87b9903cc51ec5febceff33a207928',
+      ['查看当前网页的 HTTP 状态、耗时和响应大小。', 'Check the current page’s HTTP status, response time and size.']],
+    ['ed62f656a7357c9a7176d7119e16c6025d69fe72b7840cc501c21c665c5c89db',
+      ['通过外部服务翻译网页，可切换语言和恢复原文。', 'Translate page text with external services, switch languages or restore the original.']]
+  ]);
+
+  function scriptSymbol(name) {
+    if (/标签页|\btabs?\b/i.test(name)) return 'tabs';
+    if (/测速|延迟|\bping\b/i.test(name)) return 'pulse';
+    if (/翻译|translat/i.test(name)) return 'language';
+    if (/进度|progress/i.test(name)) return 'progress';
+    if (/阅读|reader/i.test(name)) return 'reader';
+    return 'script';
+  }
+
   function preview(item, fallbackIcon, compact = false) {
     const frame = openWorkButton(item, compact ? 'market-avatar' : 'market-preview-wrap');
     frame.setAttribute('aria-label', say('detail') + ' · ' + item.name);
     const fallback = el('span', 'market-art-fallback');
-    fallback.append(symbol(item.module));
+    const glyph = item.module === 'script' ? scriptSymbol(item.name) : item.module;
+    frame.dataset.symbol = glyph;
+    fallback.append(symbol(glyph));
     frame.append(fallback);
     const cover = workImage(item, fallbackIcon);
     if (cover) {
@@ -450,7 +478,17 @@
     if (item.hasScript && item.module !== 'script') facts.append(el('span','market-pill',say('scriptBadge')));
     if (item.contentRating === 'teen') facts.append(el('span','market-pill teen',say('ratingTeen')));
     if (source) facts.append(el('span','market-store',storeName(source)));
-    if (compact) {
+    if (item.module === 'script') {
+      const note = scriptNotes.get(item.packageSha256)?.[zh() ? 0 : 1] || workSummary(item);
+      const titleButton = title.querySelector('button');
+      titleButton.append(symbol('chevron'));
+      titleButton.setAttribute('aria-label', say('detail') + ' · ' + item.name);
+      article.append(body);
+      if (note) article.append(el('p', 'market-script-summary', note));
+      const footer = el('div', 'market-script-footer');
+      footer.append(facts, actions);
+      article.append(footer);
+    } else if (compact) {
       article.append(body);
       article.append(facts);
       actions.prepend(openWorkButton(item,'market-more-info',say('detail')));

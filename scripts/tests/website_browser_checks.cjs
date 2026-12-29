@@ -318,6 +318,18 @@ async function main() {
     assert.equal(await page.locator('#market-detail-dialog .extension-description').innerText(), sample.summary);
     await page.unroute(detailURL);
     await page.unroute(worksURL);
+    const script = {...sample, module:'script', name:'Ping', summary:'Check the current page.', installCount:3};
+    await page.route(worksURL, route => route.fulfill({json:{items:[script]}}));
+    await page.route(detailURL, route => route.fulfill({json:script}));
+    await page.goto(base+'/custom-market.html?module=script');
+    const scriptCard = page.locator('.market-card[data-module="script"]');
+    assert.equal(await scriptCard.locator('.market-script-summary').innerText(), script.summary);
+    assert.equal(await scriptCard.locator('.market-avatar').getAttribute('data-symbol'), 'pulse');
+    assert.equal(await scriptCard.locator('.market-script-footer .market-count').innerText(), '3');
+    await scriptCard.locator('.market-title-button').click();
+    assert.equal(await page.locator('#market-detail-dialog .extension-description').innerText(), script.summary);
+    await page.unroute(detailURL);
+    await page.unroute(worksURL);
     await page.route(worksURL, route => route.fulfill({json:{items:[], visibleModules:[]}}));
     const catalogLoaded = page.waitForResponse(response => response.url().endsWith('/extensions.json'));
     await page.goto(base+'/custom-market.html?module=webExtension&q=NextPage');
@@ -399,7 +411,9 @@ async function main() {
           const columns = await page.locator('.site-group ul').first().evaluate(list => getComputedStyle(list).gridTemplateColumns.split(' ').length);
           assert.equal(columns, width > 1100 ? 4 : 3);
           const firstHeight = await page.locator('.site-group li a').first().evaluate(link => link.getBoundingClientRect().height);
-          assert.ok(firstHeight >= 44 && firstHeight <= 50, `Directory row height at ${width}px: ${firstHeight}`);
+          const [minHeight, maxHeight] = width > 690 ? [60, 70] : [44, 50];
+          assert.ok(firstHeight >= minHeight && firstHeight <= maxHeight, `Directory row height at ${width}px: ${firstHeight}`);
+          assert.equal(await page.locator('.site-group a > svg').first().isVisible(), width > 690);
           assert.ok(await page.locator('.directory-index [data-filter="resources"]').isVisible());
         }
         if (await page.locator('.site-footer').count()) {

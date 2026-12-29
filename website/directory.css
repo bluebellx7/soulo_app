@@ -47,11 +47,11 @@ html[data-resolved-theme="dark"] .directory-page { --selection: #302a47; }
 .site-group h3 { gap: 15px; color: var(--muted); font-size: 14px; font-weight: 500; }
 .site-group h3::after { content: ""; height: 1px; background: var(--line); flex: 1; }
 .site-group ul {
-  margin: 7px -8px 0;
+  margin: 9px 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px 12px;
+  gap: 10px 12px;
   list-style: none;
 }
 .site-group a {
@@ -94,6 +94,34 @@ html[data-resolved-theme="dark"] .directory-page { --selection: #302a47; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+@media (min-width: 691px) {
+  .site-group a {
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 64px;
+    padding: 10px 12px;
+    font-size: 14px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+  html[data-resolved-theme="dark"] .site-group a { background: #22232e; }
+  .site-group a > svg { flex: none; margin-left: auto; width: 14px; height: 14px; color: var(--muted); opacity: .7; }
+  .directory-icon { position: relative; overflow: visible; }
+  .directory-icon.has-icon::before {
+    content: "";
+    position: absolute;
+    inset: -20px;
+    z-index: -1;
+    background: var(--site-logo) center / cover;
+    filter: blur(16px);
+    opacity: .16;
+    pointer-events: none;
+  }
+  .directory-icon img { border-radius: 6px; }
+  .site-title > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .site-group a:is(:hover, :focus-visible) { border-color: var(--accent); color: var(--accent); }
+  .site-group a:is(:hover, :focus-visible) > svg { color: currentColor; opacity: 1; }
+}
 .directory-page .site-footer { border-top: 1px solid var(--line); }
 @media (max-width: 1100px) {
   .site-group ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -129,6 +157,7 @@ html[data-resolved-theme="dark"] .directory-page { --selection: #302a47; }
   .directory-section, #sites { scroll-margin-top: 114px; }
 }
 @media (max-width: 690px) {
+  .site-group a > svg { display: none; }
   .section-title { font-size: 21px; gap: 8px; min-height: 32px; }
   .section-title svg { display: block; width: 21px; height: 21px; color: var(--accent); }
   .site-group h3 { font-size: 13px; gap: 10px; }
