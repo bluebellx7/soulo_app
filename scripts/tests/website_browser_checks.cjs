@@ -330,6 +330,49 @@ async function main() {
     assert.equal(await page.locator('#market-detail-dialog .extension-description').innerText(), script.summary);
     await page.unroute(detailURL);
     await page.unroute(worksURL);
+    const extensions = (await (await page.request.get(base+'/extensions.json')).json()).extensions;
+    const listing = extensions.find(item => item.id === 'faststream');
+    const work = {...sample, module:'webExtension', version:42, sourceURL:listing.url,
+      name:listing.name, summary:'Original submission', hasScript:true, installCount:7};
+    await page.route(worksURL, route => route.fulfill({json:{items:[work]}}));
+    await page.route(detailURL, route => route.fulfill({json:work}));
+    await page.goto(base+'/custom-market.html?module=webExtension');
+    const extensionCard = page.locator('.market-card[data-work="'+work.id+'"]');
+    await extensionCard.locator('.market-tested-version').waitFor();
+    assert.equal(await extensionCard.locator('.market-extension-summary').innerText(), listing.description_en);
+    assert.equal(await extensionCard.locator('.market-tested-version').innerText(), 'v'+listing.version);
+    assert.equal(await extensionCard.locator('.market-install').getAttribute('href'),
+      'soulo://custom-market/work/'+work.id+'?version=42');
+    await extensionCard.locator('.market-scan').click();
+    assert.ok(await page.locator('#market-qr-dialog canvas').isVisible());
+    await page.keyboard.press('Escape');
+    await extensionCard.locator('.market-title-button').click();
+    const extensionDetail = page.locator('#market-detail-dialog');
+    assert.equal(await extensionDetail.locator('.market-compatibility-note').innerText(), listing.note_en);
+    assert.ok((await extensionDetail.locator('.market-meta-list').innerText()).includes('v42'));
+    await page.unroute(detailURL);
+    await page.unroute(worksURL);
+    const manager = extensions.find(entry => entry.id === 'tampermonkey');
+    const chromeSource = manager.marketSources.find(entry => entry.store === 'chrome');
+    const original = {...work, sourceURL:chromeSource.url, name:manager.name};
+    await page.route(worksURL, route => route.fulfill({json:{items:[original]}}));
+    await page.route(detailURL, route => route.fulfill({json:original}));
+    await page.goto(base+'/custom-market.html?module=webExtension');
+    const alternate = extensionCard.locator('.market-alt-store');
+    await alternate.waitFor();
+    assert.equal(await extensionCard.locator('.market-store').innerText(), 'Chrome');
+    assert.equal(await extensionCard.locator('.market-install').getAttribute('href'),
+      'soulo://custom-market/work/'+original.id+'?version=42');
+    await extensionCard.locator('.market-title-button').click();
+    assert.ok((await extensionDetail.locator('.market-detail-info .market-inline-note').first().innerText()).includes(chromeSource.souloVersion));
+    await page.keyboard.press('Escape');
+    await alternate.click();
+    await page.waitForURL('**/extensions.html#tampermonkey');
+    const edgeLink = await page.locator('#tampermonkey [data-install-extension]').getAttribute('href');
+    assert.equal(new URL(edgeLink).searchParams.get('url'), manager.url);
+    assert.equal(new URL(manager.url).hostname, 'microsoftedge.microsoft.com');
+    await page.unroute(detailURL);
+    await page.unroute(worksURL);
     await page.route(worksURL, route => route.fulfill({json:{items:[], visibleModules:[]}}));
     const catalogLoaded = page.waitForResponse(response => response.url().endsWith('/extensions.json'));
     await page.goto(base+'/custom-market.html?module=webExtension&q=NextPage');
@@ -348,6 +391,9 @@ async function main() {
     const nextPage = page.locator('.market-card').filter({hasText:'NextPage'});
     await nextPage.locator('.market-install').click();
     await page.waitForURL('**/extensions.html#nextpage');
+    await page.locator('#nextpage summary').click();
+    assert.ok(await page.locator('#nextpage .extension-tested').isVisible());
+    assert.ok(await page.locator('#nextpage .extension-note').isVisible());
     const store = await page.locator('#nextpage a[target="_blank"]').getAttribute('href');
     assert.ok(store.endsWith('/iokagnmembcjfocpbfmdojdghbfjpmkb'));
     const install = await page.locator('#nextpage a[data-install-extension]').getAttribute('href');
@@ -377,6 +423,7 @@ async function main() {
       let homeNavigation;
       for (const file of ['', 'custom-market.html', 'market-publish.html', 'market-submissions.html', 'directory.html', 'movies.html', 'resources.html', 'stocks.html', 'reading.html', 'music.html', 'sources.html', 'privacy.html', 'extensions.html']) {
         await page.goto(base+'/'+file);
+        await page.evaluate(async () => { await document.fonts.ready; });
         const dimensions = await page.evaluate(() => ({viewport:innerWidth, content:document.documentElement.scrollWidth}));
         assert.ok(dimensions.content <= dimensions.viewport, `${file || 'index.html'} overflows at ${width}px: ${dimensions.content}`);
         const navigation = await page.locator('[data-shared-nav]').evaluate(header => {

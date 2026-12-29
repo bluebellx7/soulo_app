@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-26",
+  "updated": "2026-12-29",
   "souloVersion": "1.2.15",
   "extensions": [
     {
@@ -60,10 +60,19 @@
       "subtitle": "用户脚本管理",
       "subtitle_en": "Userscript manager",
       "version": "5.5.1",
-      "souloVersion": "1.2.19",
-      "store": "chrome",
-      "storeName": "Chrome Web Store",
-      "url": "https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo",
+      "souloVersion": "1.2.40",
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/iikmkjmpaadaobahmlepeloendndfphd",
+      "marketSources": [
+        {
+          "url": "https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo",
+          "store": "chrome",
+          "storeName": "Chrome Web Store",
+          "version": "5.5.1",
+          "souloVersion": "1.2.19"
+        }
+      ],
       "icon": "images/extension-icons/tampermonkey.png",
       "description": "安装、编辑和管理用户脚本，在授权的网站上运行。",
       "description_en": "Install, edit, and manage userscripts and run them on sites you allow.",

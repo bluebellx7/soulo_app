@@ -317,10 +317,12 @@ def build_extensions():
         cards.append(f'''<article class="extension-card" id="{esc(item['id'])}">
           <div class="extension-identity"><img class="extension-logo" src="{esc(item['icon'])}" width="44" height="44" alt="" /><div><div class="extension-heading"><h2{bilingual(name, en)}>{esc(name)}</h2><span class="extension-source" title="{esc(item['storeName'])}" aria-label="{esc(item['storeName'])}">{logos[item['store']]}<span>{store_label}</span></span></div><p class="extension-subtitle"{bilingual(item['subtitle'], item['subtitle_en'])}>{esc(item['subtitle'])}</p></div></div>
           <p class="extension-description"{bilingual(item['description'], item['description_en'])}>{esc(item['description'])}</p>
-          <ul class="extension-tested" aria-label="已验证功能"{label_language('已验证功能', 'Tested features')}>{checks}</ul>
-          <p class="extension-version"{bilingual('验证版本：'+item['version']+' ／ Soulo '+soulo_version, 'Tested: '+item['version']+' / Soulo '+soulo_version)}>验证版本：{esc(item['version'])} ／ Soulo {esc(soulo_version)}</p>
-          <div class="extension-actions">{install}{secondary}</div>
+          <details class="extension-checks">
+            <summary><span{bilingual("实测功能", "Tested features")}>实测功能</span><span class="extension-version">v{esc(item['version'])} · Soulo {esc(soulo_version)}</span></summary>
+            <ul class="extension-tested" aria-label="已验证功能"{label_language('已验证功能', 'Tested features')}>{checks}</ul>
+          </details>
           <p class="extension-note"{bilingual(item['note'], item['note_en'])}>{esc(item['note'])}</p>
+          <div class="extension-actions">{install}{secondary}</div>
         </article>''')
     description = '查看在 Soulo 实测的浏览器扩展、验证版本和功能范围，以及对应的商店或下载入口。'
     graph = {'@context': 'https://schema.org', '@graph': [

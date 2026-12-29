@@ -347,7 +347,7 @@
   }
 
   function workImage(item, fallbackIcon) {
-    const url = resolvePreviewURL(item) || fallbackIcon;
+    const url = fallbackIcon || resolvePreviewURL(item);
     if (!url) return null;
     const image = el('img', 'market-preview-img');
     image.referrerPolicy = 'no-referrer';
@@ -436,6 +436,39 @@
     return frame;
   }
 
+  function finishCompactCard(article, body, facts, actions, note, kind) {
+    const trigger = body.querySelector('.market-title-button');
+    trigger.append(symbol('chevron'));
+    trigger.setAttribute('aria-label', say('detail') + ' · ' + trigger.textContent);
+    article.append(body);
+    if (note) article.append(el('p', 'market-' + kind + '-summary', note));
+    const footer = el('div', 'market-' + kind + '-footer');
+    footer.append(facts, actions);
+    article.append(footer);
+  }
+
+  function extensionSource(facts, source, listing) {
+    if (source) {
+      const store = el('span','market-store',storeName(source));
+      store.title = listing?.storeName || new URL(source).hostname;
+      facts.append(store);
+    }
+    if (listing?.version) {
+      const version = el('span','market-tested-version','v' + listing.version);
+      version.title = say('testedOn') + ' · Soulo ' + (listing.souloVersion || officialExtensions.minVersion);
+      version.setAttribute('aria-label', version.title + ' · ' + version.textContent);
+      facts.append(version);
+    }
+  }
+
+  function preferredStoreLink(listing) {
+    const store = storeName(listing.preferredURL);
+    const link = el('a','market-alt-store',zh() ? store + ' 版' : store + ' version');
+    link.href = 'extensions.html#' + encodeURIComponent(listing.id);
+    link.setAttribute('aria-label', listing.name + ' · ' + link.textContent);
+    return link;
+  }
+
   function card(item) {
     const article = el('article', 'market-card');
     article.dataset.work = item.id;
@@ -446,9 +479,11 @@
     const body = el('div', 'market-card-body');
     const heading = el('div', 'market-identity-text');
     const title = el('h2');
-    title.append(openWorkButton(item, 'market-title-button', item.name));
+    const name = (zh() ? official?.name : official?.name_en || official?.name) || item.name;
+    title.append(openWorkButton(item, 'market-title-button', name));
     const subtitle = el('p','market-byline',item.authorName);
     subtitle.title = item.authorName;
+    if (official?.preferredURL) subtitle.append(' · ', preferredStoreLink(official));
     heading.append(title, subtitle);
     const art = preview(item, official?.icon, compact);
     if (compact) {
@@ -467,6 +502,8 @@
       actions.append(install, scanButton(item));
     }
     const facts = el('div','market-card-facts');
+    const extension = item.module === 'webExtension';
+    if (extension) extensionSource(facts, source, official);
     if (Number.isSafeInteger(item.installCount)) {
       const count = el('span', 'market-count', new Intl.NumberFormat(zh() ? 'zh-CN' : 'en').format(item.installCount));
       count.prepend(symbol('installs'));
@@ -474,20 +511,15 @@
       count.setAttribute('aria-label', count.title);
       facts.append(count);
     }
-    facts.append(el('span', '', 'v' + item.version));
-    if (item.hasScript && item.module !== 'script') facts.append(el('span','market-pill',say('scriptBadge')));
+    if (!extension) facts.append(el('span', '', 'v' + item.version));
+    if (!extension && item.hasScript && item.module !== 'script') facts.append(el('span','market-pill',say('scriptBadge')));
     if (item.contentRating === 'teen') facts.append(el('span','market-pill teen',say('ratingTeen')));
-    if (source) facts.append(el('span','market-store',storeName(source)));
+    if (source && !extension) facts.append(el('span','market-store',storeName(source)));
     if (item.module === 'script') {
       const note = scriptNotes.get(item.packageSha256)?.[zh() ? 0 : 1] || workSummary(item);
-      const titleButton = title.querySelector('button');
-      titleButton.append(symbol('chevron'));
-      titleButton.setAttribute('aria-label', say('detail') + ' · ' + item.name);
-      article.append(body);
-      if (note) article.append(el('p', 'market-script-summary', note));
-      const footer = el('div', 'market-script-footer');
-      footer.append(facts, actions);
-      article.append(footer);
+      finishCompactCard(article, body, facts, actions, note, 'script');
+    } else if (extension) {
+      finishCompactCard(article, body, facts, actions, workSummary(item, official), 'extension');
     } else if (compact) {
       article.append(body);
       article.append(facts);
@@ -514,7 +546,7 @@
       const article = el('article', 'market-card market-compact');
       article.dataset.module = 'webExtension';
       const body = el('div', 'market-card-body');
-      const avatar = el('div', 'market-avatar is-loaded');
+      const avatar = el('a', 'market-avatar is-loaded');
       const icon = el('img');
       icon.src = entry.icon;
       icon.alt = '';
@@ -524,6 +556,8 @@
       const title = el('h2');
       const link = el('a', 'market-title-button', name);
       link.href = 'extensions.html#' + encodeURIComponent(entry.id);
+      avatar.href = link.href;
+      avatar.setAttribute('aria-label', say('detail') + ' · ' + name);
       title.append(link);
       heading.append(title, el('p', 'market-byline', zh() ? entry.subtitle : entry.subtitle_en));
       body.append(avatar, heading);
@@ -532,7 +566,9 @@
       details.href = link.href;
       details.setAttribute('aria-label', details.textContent + ' · ' + name);
       actions.append(details);
-      article.append(body, el('div', 'market-card-facts', 'v' + entry.version + ' · ' + storeName(url)), actions);
+      const facts = el('div', 'market-card-facts');
+      extensionSource(facts, url, entry);
+      finishCompactCard(article, body, facts, actions, workSummary(entry, entry), 'extension');
       cards.push(article);
     }
     return cards;
@@ -551,6 +587,14 @@
       })
       .then(catalog => {
         const byURL = new Map(catalog.extensions.map(item => [new URL(item.url, 'https://soulo.dkluge.com/').href, item]));
+        // A published work and its QR code must keep their original install source.
+        for (const entry of catalog.extensions) {
+          for (const source of entry.marketSources || []) {
+            if (!byURL.has(source.url)) byURL.set(source.url, {
+              ...entry, ...source, preferredURL:entry.url, showInMarket:false
+            });
+          }
+        }
         return officialExtensions = {byURL, minVersion:catalog.souloVersion};
       })
       .finally(() => { clearTimeout(timeout); officialRequest = null; });
@@ -986,7 +1030,7 @@ ${text}`;
     intro.dataset.module = work.module;
     const source = httpsSource(work.sourceURL || work.package?.script?.sourceURL || work.package?.webExtension?.installURL);
     const official = work.module === 'webExtension' ? officialExtensions?.byURL.get(source) : null;
-    const previewUrl = resolvePreviewURL(work) || official?.icon;
+    const previewUrl = official?.icon || resolvePreviewURL(work);
     if (previewUrl) {
       const frame = el('button','market-dialog-preview');
       frame.type = 'button';
@@ -1011,6 +1055,9 @@ ${text}`;
       const checks = el('ul','extension-tested');
       features.forEach(feature => checks.append(el('li','',feature)));
       info.append(checks,el('p','market-inline-note', say('testedOn') + ' · ' + official.version + ' / Soulo ' + (official.souloVersion || officialExtensions.minVersion)));
+      const note = zh() ? official.note : official.note_en;
+      if (note) info.append(el('p', 'market-compatibility-note', note));
+      if (official.preferredURL) info.append(preferredStoreLink(official));
     }
 
     const dl = el('dl', 'market-meta-list');
@@ -1021,7 +1068,7 @@ ${text}`;
       dl.append(dd);
     };
     addMeta(say('author'), work.authorName);
-    addMeta(say('version'), `v${work.version}`);
+    addMeta(work.module === 'webExtension' ? (zh() ? '投稿版本' : 'Listing version') : say('version'), `v${work.version}`);
     if (Number.isSafeInteger(work.installCount))
       addMeta(zh() ? '安装次数' : 'Installs', new Intl.NumberFormat(zh() ? 'zh-CN' : 'en').format(work.installCount));
     addMeta(say('rating'), work.contentRating === 'teen' ? say('ratingTeen') : say('ratingEveryone'));
