@@ -3,11 +3,15 @@
     "id": "tools", "name": "工具", "en": "Tools", "icon": "wrench",
     "groups": [
       {"name": "在线工具", "en": "Online tools", "links": [
+        {"name": "工具袋", "name_en": "DKluge Tools", "url": "https://dkluge.com/zh/bag", "description": "图片、音视频与 PDF 处理和格式转换", "icon": "images/directory-icons/bag.png"},
         {"name": "百度翻译", "name_en": "Baidu Translate", "url": "https://fanyi.baidu.com/mtpe-individual/transText#/", "description": "文本翻译、查词和多语言互译", "icon": "images/directory-icons/fanyi.png"},
         {"name": "草料二维码", "name_en": "Caoliao QR", "url": "https://cli.im/", "description": "二维码生成与管理", "icon": "images/directory-icons/cli.png"},
         {"name": "TinyPNG", "name_en": "TinyPNG", "url": "https://tinypng.com/", "description": "在线图片压缩与格式优化 PNG JPEG WebP", "icon": "images/directory-icons/tinypng.png"}
       ]},
-      {"name": "生活出行", "en": "Food & travel", "links": [
+      {"name": "生活出行", "en": "Daily life & travel", "links": [
+        {"name": "日历网", "name_en": "Rili Calendar", "url": "https://www.rili.com.cn/", "description": "万年历、节假日与节气查询", "icon": "images/directory-icons/rili.png"},
+        {"name": "中国天气", "name_en": "China Weather", "url": "https://m.weather.com.cn/mweather/101270102.shtml", "description": "中国天气网龙泉驿天气预报", "icon": "images/directory-icons/weather.png"},
+        {"name": "快递100", "name_en": "Kuaidi100", "url": "https://www.kuaidi100.com/", "description": "快递查询与寄件服务", "icon": "images/directory-icons/kuaidi100.png"},
         {"name": "下厨房", "name_en": "Xiachufang", "url": "https://www.xiachufang.com/", "description": "家常菜谱与美食分享", "icon": "images/directory-icons/cook.png"},
         {"name": "高德地图", "name_en": "Amap", "url": "https://www.amap.com/ssr/search", "description": "地图搜索与路线规划", "icon": "images/directory-icons/amap.png"},
         {"name": "携程旅行", "name_en": "Ctrip", "url": "https://www.ctrip.com/", "description": "旅游攻略、机票及酒店预订", "icon": "images/directory-icons/ctrip.png"}
@@ -81,7 +85,10 @@
   {
     "id": "reading", "name": "阅读", "en": "Reading", "icon": "book",
     "groups": [
-      {"name": "公开书库与阅读工具", "en": "Open libraries & reading tools", "categories": ["reading.public", "reading.tools"], "international": ["gutenberg", "standard-ebooks", "calibre"]},
+      {"name": "知识与阅读", "en": "Knowledge & reading", "links": [
+        {"id": "weread", "name": "微信读书", "name_en": "WeRead", "url": "https://weread.qq.com/", "description": "在线阅读、书架与读书笔记", "icon": "images/directory-icons/weread.png"},
+        {"id": "allhistory", "name": "全历史", "name_en": "Allhistory", "url": "https://www.allhistory.com/", "description": "历史时间轴、地图与人文知识", "icon": "images/directory-icons/allhistory.png"}
+      ], "categories": ["reading.public", "reading.tools"], "international": ["gutenberg", "standard-ebooks", "calibre"]},
       {"name": "漫画平台", "en": "Comics platforms", "sites": ["reading.dongmanmanhua", "reading.zymk", "reading.mkzhan", "reading.manben", "reading.manmanapp"]}
     ]
   },
@@ -113,6 +120,9 @@
       {"name": "磁力与种子搜索", "en": "Magnet & torrent search", "categories": ["magnets.engine", "magnets.global"], "international": ["eztv", "rutracker"]},
       {"name": "网盘搜索与分享", "en": "Shared file search", "categories": ["movies.cloud", "pans.engine", "pans.community", "pans.special"]},
       {"name": "电子书与漫画", "en": "eBooks & comics", "categories": ["reading.ebooks", "reading.search", "reading.comics"], "international": ["z-library"]},
+      {"name": "怀旧游戏", "en": "Retro games", "links": [
+        {"name": "千米游戏", "name_en": "YIKM", "url": "https://yikm.cc/", "description": "千米怀旧游戏平台", "icon": "images/directory-icons/yikm.png"}
+      ]},
       {"name": "音乐搜索与下载", "en": "Music search & downloads", "categories": ["music.search"]}
     ]
   }
