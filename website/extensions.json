@@ -192,18 +192,27 @@
       "name": "Dark Reader",
       "subtitle": "网页深色模式",
       "subtitle_en": "Dark mode for webpages",
-      "version": "4.9.135",
-      "souloVersion": "1.2.19",
-      "store": "chrome",
-      "storeName": "Chrome Web Store",
-      "url": "https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh",
+      "version": "4.9.138",
+      "souloVersion": "1.2.40",
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/ifoakfbpdcdoeenechcleahebpibofpc",
+      "marketSources": [
+        {
+          "url": "https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh",
+          "store": "chrome",
+          "storeName": "Chrome Web Store",
+          "version": "4.9.135",
+          "souloVersion": "1.2.19"
+        }
+      ],
       "icon": "images/extension-icons/dark-reader.png",
       "description": "为网页应用深色主题，可以从工具栏弹窗按网站开启或关闭。",
       "description_en": "Apply a dark theme to webpages and control it per site from the toolbar popup.",
-      "tested": ["网页实际应用深色样式", "从弹窗关闭当前网站的深色主题"],
-      "tested_en": ["Dark styles applied to a webpage", "Turn off the theme for the current site from the popup"],
-      "note": "在 iOS 18.6 模拟器实测了网页深色和站点开关。显示效果会随网站样式而变化。",
-      "note_en": "Page darkening and the per-site switch were tested in the iOS 18.6 simulator. Results can vary with the website's styling."
+      "tested": ["网页深色样式", "关闭并重新开启当前网站的深色主题", "打开扩展设置"],
+      "tested_en": ["Dark styles on a webpage", "Turn the current site's dark theme off and back on", "Open extension settings"],
+      "note": "在 iOS 27.2 模拟器中验证了 Edge 版。深色效果会随网站样式而变化。",
+      "note_en": "Tested the Edge version in the iOS 27.2 simulator. Results vary with each site's styles."
     },
     {
       "id": "simple-gesture",
