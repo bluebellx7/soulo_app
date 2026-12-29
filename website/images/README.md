@@ -22,3 +22,9 @@ Regenerate with `python3 scripts/optimize_website_images.py` (requires Pillow),
 then `python3 scripts/build_website.py`. Use the optimizer's `--check` option to
 verify generated assets. The HTML generator adds content hashes to image URLs,
 including localized rear-screen URLs, so changed images receive fresh URLs.
+
+## Directory icons
+
+Directory cards use local copies of site icons and existing Soulo assets.
+`directory-icons/v2ex.png` uses the [V2EX mark from Simple Icons v14](https://cdn.jsdelivr.net/npm/simple-icons@v14/icons/v2ex.svg).
+`reading-icons/mangabz.png` uses Soulo’s book symbol as a fallback.

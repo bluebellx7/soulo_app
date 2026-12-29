@@ -619,7 +619,7 @@
     const trial = el('a', 'catalog-button', say('trialSearch'));
     trial.href = trialURL.href;
     trial.target = '_blank';
-    trial.rel = 'noopener noreferrer';
+    trial.rel = souloOutboundRel(trial.href);
     actions.append(trial);
     if (window.souloCanAddSearchPlatform === true) {
       const apply = el('a', 'catalog-button', say('applyPlatform'));
@@ -1026,7 +1026,7 @@ ${text}`;
       actions.append(install, scanButton(work));
     }
     const app = el('a', 'catalog-button', say('getApp'));
-    app.href = APP_STORE; app.target = '_blank'; app.rel = 'noopener noreferrer';
+    app.href = APP_STORE; app.target = '_blank'; app.rel = souloOutboundRel(app.href);
     actions.append(app);
     const prompt = workPrompt(work);
     if (prompt) {
@@ -1040,7 +1040,7 @@ ${text}`;
       const link = el('a', 'market-qr-link', say('sourceLink'));
       link.href = source;
       link.target = '_blank';
-      link.rel = 'noopener noreferrer';
+      link.rel = souloOutboundRel(link.href);
       info.append(link);
     }
 

@@ -75,7 +75,7 @@
       pick.className = 'quick-pick';
       pick.href = sourceLink.href;
       pick.target = '_blank';
-      pick.rel = 'noopener noreferrer';
+      pick.rel = sourceLink.rel;
       pick.dataset.favoritePick = card.dataset.site;
       const mark = card.querySelector('.site-mark').cloneNode(true);
       mark.className = mark.className.replace(/\bsite-mark\b/, 'quick-mark');

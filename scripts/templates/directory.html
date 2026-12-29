@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>网站导航 | Soulo</title>
-    <meta name="description" content="按分类浏览影视、阅读、音乐、股票和网盘等常用网站，或按名称、域名和关键词搜索。" />
+    <meta name="description" content="按分类浏览工具、AI 助手、科技、新闻、影视、阅读、音乐、股票和网盘等常用网站。" />
     <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
     <meta name="theme-color" content="#111217" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)" />
@@ -16,7 +16,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:title" content="网站导航 | Soulo" />
-    <meta property="og:description" content="按分类浏览影视、阅读、音乐、股票和网盘等常用网站，或按名称、域名和关键词搜索。" />
+    <meta property="og:description" content="按分类浏览工具、AI 助手、科技、新闻、影视、阅读、音乐、股票和网盘等常用网站。" />
     <meta property="og:url" content="https://soulo.dkluge.com/directory.html" />
     <meta property="og:image" content="https://soulo.dkluge.com/app-icon.png?v=1.1.4" />
     <meta property="og:image:width" content="1024" />
@@ -24,7 +24,7 @@
     <meta property="og:image:alt" content="Soulo 图标" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="网站导航 | Soulo" />
-    <meta name="twitter:description" content="按分类浏览影视、阅读、音乐、股票和网盘等常用网站，或按名称、域名和关键词搜索。" />
+    <meta name="twitter:description" content="按分类浏览工具、AI 助手、科技、新闻、影视、阅读、音乐、股票和网盘等常用网站。" />
     <meta name="twitter:image" content="https://soulo.dkluge.com/app-icon.png?v=1.1.4" />
     <meta name="twitter:image:alt" content="Soulo 图标" />
     <script>
@@ -45,8 +45,8 @@
     <script src="site-ui.js?v=20261030b" defer></script>
     <script src="navigation.js?v=20261030" defer></script>
     <script id="directory-locales" type="application/json">{
-      "zh": {"page.title": "网站导航 | Soulo", "page.description": "按分类浏览影视、阅读、音乐、股票和网盘等常用网站，或按名称、域名和关键词搜索。", "find": "搜索网站、域名或关键词"},
-      "en": {"page.title": "Website directory | Soulo", "page.description": "Browse websites by category or search by name, domain, or keyword.", "find": "Search names or domains"}
+      "zh": {"page.title": "网站导航 | Soulo", "page.description": "按分类浏览工具、AI 助手、科技、新闻、影视、阅读、音乐、股票和网盘等常用网站。"},
+      "en": {"page.title": "Website directory | Soulo", "page.description": "Browse tools, AI assistants, news, technology, film, books, music and more by category."}
     }</script>
     <script>
       var _hmt = _hmt || [];
@@ -62,26 +62,14 @@
     <a class="skip-link" href="#sites" data-text-zh="跳到网站列表" data-text-en="Skip to websites">跳到网站列表</a>
     {{navigation}}
     <main class="wrap" id="all">
-      <div class="directory-heading">
-        <h1 data-text-zh="网站导航" data-text-en="Website directory">网站导航</h1>
-        <label class="directory-query" hidden>
-          {{search_icon}}
-          <input id="directory-search" type="search" autocomplete="off" spellcheck="false"
-                 placeholder="搜索网站、域名或关键词" data-page-i18n-placeholder="find"
-                 aria-label="搜索网站" data-label-zh="搜索网站" data-label-en="Search websites" />
-        </label>
-      </div>
+      <h1 class="directory-sr" data-text-zh="网站导航" data-text-en="Website directory">网站导航</h1>
       <div class="directory-layout">
         <nav class="directory-index" aria-label="网站分类" data-label-zh="网站分类" data-label-en="Website categories">
           {{category_links}}
         </nav>
         <div id="sites">
-          <p id="directory-status" role="status" aria-live="polite" aria-atomic="true"></p>
+          <p id="directory-status" class="directory-sr" role="status" aria-live="polite" aria-atomic="true"></p>
           {{catalog}}
-          <div class="no-results" hidden>
-            <p data-text-zh="没有找到匹配的网站" data-text-en="No matching websites">没有找到匹配的网站</p>
-            <button type="button" data-text-zh="查看全部网站" data-text-en="Show all websites">查看全部网站</button>
-          </div>
         </div>
       </div>
     </main>

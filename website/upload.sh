@@ -17,7 +17,7 @@ fi
 for file in index.html home.css home.js site.css site-ui.js navigation.css directory.html directory.css sources.html sources.css sources.js sources.json privacy.html \
     movies.html movies.css movies.js movies.json resources.html magnets.html magnets.json pans.html pans.json stocks.html stocks.json reading.html reading.json music.html music.json content-directories.css navigation.js favicon.svg robots.txt sitemap.xml llms.txt llms-full.txt \
     extensions.html extensions.css extensions.js extensions.json downloads/soulo-search-platform.zip \
-    custom-market.html custom-market.css custom-market.js market-admin.html market-admin.css market-admin.js \
+    custom-market.html custom-market.css custom-market.js market-links.js market-admin.html market-admin.css market-admin.js \
     .well-known/apple-app-site-association market-qrcode.js market-qrcode.LICENSE.txt \
     images/soulo-home-zh.webp images/soulo-home-en.webp \
     images/soulo-home-light-zh.webp images/soulo-home-light-en.webp images/app-store-qr.svg \
@@ -123,6 +123,7 @@ custom-market.html text/html
 custom-market.css text/css
 images/web/market-shelf.webp image/webp
 custom-market.js text/javascript|application/javascript
+market-links.js text/javascript|application/javascript
 market-qrcode.js text/javascript|application/javascript
 market-admin.html text/html
 market-admin.js text/javascript|application/javascript

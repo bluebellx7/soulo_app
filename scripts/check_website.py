@@ -104,9 +104,11 @@ def check():
     entries = [a['href'] for t,a in overview.tags if t == 'a' and a.get('target') == '_blank' and a.get('href') != 'https://www.dkluge.com/zh/bag']
     expected = {site['url'] for data in directories.values() for site in data['sites']}
     groups = json.loads((ROOT/'scripts/templates/directory.json').read_text())
+    expected.update(site['url'] for section in groups for group in section['groups'] for site in group.get('links', []))
     if all(group.get('enabled', True) for group in groups):
         assert set(entries) == expected, 'Missing or extra directory destinations'
     assert len(entries) == len(set(entries)) and set(entries) <= expected
+    assert not {'https://www.apple.com/apple-tv-plus', 'https://bgmlist.com/'} & set(entries)
     assert not {'subtitles', 'documentary'} & {c['id'] for c in directories['movies']['categories']}
     listing = next(x for x in overview.schema[0]['@graph'] if x['@type'] == 'ItemList')
     assert listing['numberOfItems'] == len(entries)
@@ -138,6 +140,15 @@ def check():
     old_urls = {BASE + file for file in LEGACY_PAGES | {'pans.html', 'magnets.html'}}
     for path in SITE.glob('*.html'):
         for tag, attrs in Page(path.read_text()).tags:
+            if tag == 'a' and 'href' in attrs:
+                dest = urlparse(urljoin(BASE, attrs['href']))
+                if dest.scheme in ('http', 'https'):
+                    host = (dest.hostname or '').rstrip('.')
+                    follows = re.search(r'(?:^|\.)(?:dkluge|niupanpan)\.com$', host)
+                    rel = set(attrs.get('rel', '').lower().split())
+                    assert ('nofollow' in rel) == (not follows), (path.name, 'outbound rel', attrs['href'])
+                    if attrs.get('target') == '_blank':
+                        assert {'noopener', 'noreferrer'} <= rel, (path.name, 'new tab rel', attrs['href'])
             if tag == 'a' and urlparse(attrs.get('href', '')).path:
                 href = urlparse(urljoin(BASE + path.name, attrs['href']))._replace(query='', fragment='').geturl()
                 assert href not in old_urls, (path.name, 'legacy link', href)

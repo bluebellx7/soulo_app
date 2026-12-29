@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-22",
+  "updated": "2026-12-29",
   "categories": [
     {
       "id": "official",
@@ -134,19 +134,6 @@
       ],
       "mark": "爱",
       "icon": "images/movie-icons/site-iqiyi-com.png"
-    },
-    {
-      "id": "site-apple-com",
-      "name": "Apple TV",
-      "url": "https://www.apple.com/apple-tv-plus",
-      "category": "official",
-      "description": "Apple 官方影视与订阅服务介绍。",
-      "tags": [
-        "官方平台",
-        "订阅"
-      ],
-      "mark": "AT",
-      "icon": "images/movie-icons/site-apple-com.png"
     },
     {
       "id": "site-mgtv-com",
@@ -286,7 +273,8 @@
         "综艺",
         "短剧"
       ],
-      "mark": "PB"
+      "mark": "PB",
+      "icon": "images/movie-icons/pbkan.png"
     },
     {
       "id": "souju-ai",
@@ -366,19 +354,6 @@
       "icon": "images/movie-icons/trace.png"
     },
     {
-      "id": "site-bgmlist-com",
-      "name": "番组放送",
-      "url": "https://bgmlist.com/",
-      "category": "anime",
-      "description": "按日期查看动画放送与播出平台。",
-      "tags": [
-        "新番时间表",
-        "追番"
-      ],
-      "mark": "番",
-      "icon": "images/movie-icons/site-bgmlist-com.png"
-    },
-    {
       "id": "xfani",
       "name": "稀饭动漫",
       "url": "https://dick.xfani.com/",
@@ -414,7 +389,8 @@
         "站内搜索"
       ],
       "mark": "80",
-      "featured": true
+      "featured": true,
+      "icon": "images/movie-icons/y80s.png"
     },
     {
       "id": "cupfox",

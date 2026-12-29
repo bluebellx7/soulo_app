@@ -1,10 +1,81 @@
 [
   {
+    "id": "tools", "name": "工具", "en": "Tools", "icon": "wrench",
+    "groups": [
+      {"name": "在线工具", "en": "Online tools", "links": [
+        {"name": "百度翻译", "name_en": "Baidu Translate", "url": "https://fanyi.baidu.com/mtpe-individual/transText#/", "description": "文本翻译、查词和多语言互译", "icon": "images/directory-icons/fanyi.png"},
+        {"name": "草料二维码", "name_en": "Caoliao QR", "url": "https://cli.im/", "description": "二维码生成与管理", "icon": "images/directory-icons/cli.png"},
+        {"name": "TinyPNG", "name_en": "TinyPNG", "url": "https://tinypng.com/", "description": "在线图片压缩与格式优化 PNG JPEG WebP", "icon": "images/directory-icons/tinypng.png"}
+      ]},
+      {"name": "生活出行", "en": "Food & travel", "links": [
+        {"name": "下厨房", "name_en": "Xiachufang", "url": "https://www.xiachufang.com/", "description": "家常菜谱与美食分享", "icon": "images/directory-icons/cook.png"},
+        {"name": "高德地图", "name_en": "Amap", "url": "https://www.amap.com/ssr/search", "description": "地图搜索与路线规划", "icon": "images/directory-icons/amap.png"},
+        {"name": "携程旅行", "name_en": "Ctrip", "url": "https://www.ctrip.com/", "description": "旅游攻略、机票及酒店预订", "icon": "images/directory-icons/ctrip.png"}
+      ]}
+    ]
+  },
+  {
+    "id": "ai", "name": "AI", "en": "AI", "icon": "spark",
+    "groups": [
+      {"name": "智能助手与搜索", "en": "Assistants & search", "links": [
+        {"name": "千问", "name_en": "Qianwen", "url": "https://www.qianwen.com/", "description": "通义千问智能助手 Qwen", "icon": "images/directory-icons/qianwen.png"},
+        {"name": "Kimi", "name_en": "Kimi", "url": "https://www.kimi.com/", "description": "智能对话与长文档阅读 月之暗面", "icon": "images/directory-icons/kimi.png"},
+        {"name": "豆包", "name_en": "Doubao", "url": "https://www.doubao.com/chat/", "description": "豆包智能助手与内容创作", "icon": "images/directory-icons/doubao.png"},
+        {"name": "文心助手", "name_en": "Baidu Wenxin", "url": "https://chat.baidu.com/", "description": "百度文心助手、百度 AI 搜索与智能问答", "icon": "images/directory-icons/baiduai.png"},
+        {"name": "DeepSeek", "name_en": "DeepSeek", "url": "https://www.deepseek.com/", "description": "深度求索大模型与对话助手", "icon": "favicons/deepseek.com.png"},
+        {"name": "秘塔AI", "name_en": "Metaso", "url": "https://metaso.cn/", "description": "秘塔 AI 搜索与资料检索", "icon": "images/directory-icons/metaso.png"}
+      ]}
+    ]
+  },
+  {
+    "id": "tech", "name": "科技", "en": "Tech", "icon": "code",
+    "groups": [
+      {"name": "科技与商业", "en": "Tech & business", "links": [
+        {"name": "IT之家", "name_en": "IT Home", "url": "https://www.ithome.com/", "description": "数码产品与科技资讯", "icon": "images/directory-icons/ithome.png"},
+        {"name": "36氪", "name_en": "36Kr", "url": "https://www.36kr.com/", "description": "科技创业与投资资讯", "icon": "images/directory-icons/kr36.png"},
+        {"name": "少数派", "name_en": "SSPAI", "url": "https://sspai.com/", "description": "数字生活与效率工具", "icon": "images/directory-icons/sspai.png"},
+        {"name": "虎嗅", "name_en": "Huxiu", "url": "https://www.huxiu.com/", "description": "商业与科技评论", "icon": "images/directory-icons/huxiu.png"},
+        {"name": "钛媒体", "name_en": "TMTPost", "url": "https://www.tmtpost.com/", "description": "科技与产业报道", "icon": "images/directory-icons/tmtpost.png"}
+      ]},
+      {"name": "开发者社区", "en": "Developer communities", "links": [
+        {"name": "掘金", "name_en": "Juejin", "url": "https://juejin.cn/", "description": "稀土掘金编程技术社区", "icon": "favicons/juejin.cn.png"},
+        {"name": "开源中国", "name_en": "OSCHINA", "url": "https://www.oschina.net/", "description": "开源软件与技术交流", "icon": "images/directory-icons/oschina.png"},
+        {"name": "V2EX", "name_en": "V2EX", "url": "https://www.v2ex.com/", "description": "开发者与创意社区", "icon": "images/directory-icons/v2ex.png"}
+      ]}
+    ]
+  },
+  {
+    "id": "news", "name": "新闻", "en": "News", "icon": "globe",
+    "groups": [
+      {"name": "综合新闻", "en": "Headlines", "links": [
+        {"name": "新华网", "name_en": "Xinhua", "url": "https://www.xinhuanet.com/", "description": "新华社新闻与时政报道", "icon": "images/directory-icons/xinhua.png"},
+        {"name": "人民网", "name_en": "People's Daily", "url": "https://www.people.com.cn/", "description": "人民日报新闻与评论", "icon": "images/directory-icons/people.png"},
+        {"name": "央视网", "name_en": "CCTV", "url": "https://www.cctv.com/", "description": "中央广播电视总台新闻与视频", "icon": "images/movie-icons/cctv.png"},
+        {"name": "澎湃新闻", "name_en": "The Paper", "url": "https://www.thepaper.cn/", "description": "时事与社会新闻", "icon": "images/directory-icons/paper.png"},
+        {"name": "环球网", "name_en": "Huanqiu", "url": "https://www.huanqiu.com/", "description": "国际新闻与环球资讯", "icon": "images/directory-icons/huanqiu.png"},
+        {"name": "观察者网", "name_en": "Guancha", "url": "https://www.guancha.cn/", "description": "新闻与时事评论", "icon": "images/directory-icons/guancha.png"},
+        {"name": "中国日报", "name_en": "China Daily", "url": "https://www.chinadaily.com.cn/", "description": "中英文新闻与国际报道", "icon": "images/directory-icons/chinadaily.png"}
+      ]},
+      {"name": "门户与热点", "en": "Portals & trends", "links": [
+        {"name": "今日头条", "name_en": "Toutiao", "url": "https://www.toutiao.com/", "description": "热点新闻与资讯推荐", "icon": "favicons/so.toutiao.com.png"},
+        {"name": "凤凰网", "name_en": "Phoenix", "url": "https://www.ifeng.com/", "description": "凤凰新闻与综合资讯", "icon": "images/directory-icons/ifeng.png"},
+        {"name": "网易新闻", "name_en": "NetEase News", "url": "https://news.163.com/", "description": "网易热点与新闻专题", "icon": "images/directory-icons/netease.png"},
+        {"name": "腾讯新闻", "name_en": "Tencent News", "url": "https://news.qq.com/", "description": "腾讯实时新闻与评论", "icon": "images/directory-icons/qq.png"},
+        {"name": "新浪新闻", "name_en": "Sina News", "url": "https://news.sina.com.cn/", "description": "新浪新闻与热点专题", "icon": "images/directory-icons/sina.png"},
+        {"name": "搜狐新闻", "name_en": "Sohu News", "url": "https://news.sohu.com/", "description": "搜狐新闻与社会热点", "icon": "images/directory-icons/sohu.png"}
+      ]},
+      {"name": "财经报道", "en": "Business news", "links": [
+        {"name": "界面新闻", "name_en": "Jiemian", "url": "https://www.jiemian.com/", "description": "商业、财经与产业新闻", "icon": "images/directory-icons/jiemian.png"},
+        {"name": "财新网", "name_en": "Caixin", "url": "https://www.caixin.com/", "description": "财经新闻与深度报道", "icon": "images/directory-icons/caixin.png"}
+      ]}
+    ]
+  },
+  {
     "id": "movies", "name": "影视", "en": "Film & TV", "icon": "film",
     "groups": [
-      {"name": "官方平台", "en": "Official platforms", "categories": ["movies.official"], "international": ["netflix", "disney", "site-apple-com"]},
+      {"name": "官方平台", "en": "Official platforms", "categories": ["movies.official"], "international": ["netflix", "disney"]},
       {"name": "影评与片单", "en": "Reviews & watchlists", "categories": ["movies.discovery"], "international": ["rotten", "boxoffice", "site-impawards-com"]},
-      {"name": "番组与动画查询", "en": "Anime schedules & search", "sites": ["movies.trace", "movies.site-bgmlist-com", "movies.site-animetox-com"], "international": ["trace"]}
+      {"name": "动画查询", "en": "Anime search", "sites": ["movies.trace", "movies.site-animetox-com"], "international": ["trace"]}
     ]
   },
   {

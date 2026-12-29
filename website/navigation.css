@@ -46,10 +46,23 @@ html[data-resolved-theme="dark"] .site-header[data-shared-nav] {
 html[data-resolved-theme="dark"] .site-header[data-shared-nav] .brand img { border-color: rgba(255, 255, 255, .12); box-shadow: none; filter: none; }
 .site-header[data-shared-nav] .nav-links { display: flex; align-items: center; flex-shrink: 0; gap: 6px; margin-left: auto; font-size: 13px; white-space: nowrap; }
 .site-header[data-shared-nav] .nav-market-compact { display: none; }
-.site-header[data-shared-nav] .nav-entry { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border-radius: 9px; color: var(--nav-ink); text-decoration: none; transition: color .18s, background .18s; }
+.site-header[data-shared-nav] .nav-entry {
+  /* Keep the full tap target, painting only the compact inner area. */
+  --nav-inset: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-block: var(--nav-inset) solid transparent;
+  border-radius: 9px / calc(9px + var(--nav-inset));
+  color: var(--nav-ink);
+  text-decoration: none;
+  transition: color .18s, background-color .18s;
+}
 .site-header[data-shared-nav] .nav-entry > svg { width: 17px; height: 17px; flex-shrink: 0; opacity: .8; }
-.site-header[data-shared-nav] .nav-entry:hover { color: var(--nav-accent); background: color-mix(in srgb, var(--nav-accent) 7%, transparent); }
-.site-header[data-shared-nav] .nav-links a[aria-current] { color: var(--nav-accent); background: var(--nav-active); }
+.site-header[data-shared-nav] .nav-entry:hover { color: var(--nav-accent); background: color-mix(in srgb, var(--nav-accent) 7%, transparent) padding-box; }
+.site-header[data-shared-nav] .nav-links a[aria-current] { color: var(--nav-accent); background: var(--nav-active) padding-box; }
 .site-header[data-shared-nav] .nav-tools { display: flex; flex-shrink: 0; gap: 4px; padding-left: 20px; border-left: 1px solid var(--nav-line); }
 .site-header[data-shared-nav] .nav-tools button { display: grid; place-items: center; min-width: 0; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; color: var(--nav-muted); background: transparent; font: 550 12px/1.7 "Avenir Next", "PingFang SC", sans-serif; cursor: pointer; }
 .site-header[data-shared-nav] .nav-tools button:hover { color: var(--nav-accent); background: color-mix(in srgb, var(--nav-accent) 7%, transparent); }
@@ -71,7 +84,7 @@ html[data-resolved-theme="dark"] .site-header[data-shared-nav] .brand img { bord
   .site-header[data-shared-nav] .nav-links { gap: 2px; }
   .site-header[data-shared-nav] .nav-market-full { display: none; }
   .site-header[data-shared-nav] .nav-market-compact { display: inline; }
-  .site-header[data-shared-nav] .nav-entry { gap: 4px; padding-inline: 6px; }
+  .site-header[data-shared-nav] .nav-entry { --nav-inset: 7px; gap: 4px; padding-inline: 6px; }
   .site-header[data-shared-nav] a.nav-entry > svg { display: none; }
   .site-header[data-shared-nav] .nav-tools { padding-left: 3px; }
   .site-header[data-shared-nav] .nav-tools button { width: 34px; }

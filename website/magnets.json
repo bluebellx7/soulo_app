@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-22",
+  "updated": "2026-12-29",
   "categories": [
     {
       "id": "engine",
@@ -320,7 +320,8 @@
         "磁力搜索",
         "关键词"
       ],
-      "mark": "猫"
+      "mark": "猫",
+      "icon": "images/movie-icons/cilimao.png"
     },
     {
       "id": "ciligou",
@@ -332,7 +333,8 @@
         "磁力搜索",
         "关键词"
       ],
-      "mark": "狗"
+      "mark": "狗",
+      "icon": "images/movie-icons/ciligou.png"
     }
   ]
 }

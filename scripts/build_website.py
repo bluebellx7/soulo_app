@@ -71,6 +71,13 @@ def esc(value):
     return html.escape(str(value), quote=True)
 
 
+def outbound_rel(url):
+    host = (urlparse(url).hostname or '').rstrip('.')
+    if any(host == domain or host.endswith('.' + domain) for domain in ('dkluge.com', 'niupanpan.com')):
+        return 'noopener noreferrer'
+    return 'noopener noreferrer nofollow'
+
+
 def jsonld(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
 
@@ -90,7 +97,7 @@ def navigation(page):
 def movie_mark(site, css_class):
     style = ''
     if path := site.get('icon'):
-        assert re.fullmatch(r'images/(?:movie|reading|music|stock)-icons/[a-z0-9-]+\.png', path), path
+        assert re.fullmatch(r'(?:images/(?:movie|reading|music|stock|directory)-icons/[a-z0-9-]+|favicons/[a-z0-9.-]+)\.png', path), path
         assert (SITE/path).is_file(), f'Missing site icon: {path}'
         content = f'<img src="{esc(path)}" width="32" height="32" alt="" loading="lazy" decoding="async" />'
         css_class += ' has-icon'
@@ -115,7 +122,7 @@ def finish_page(html_text, page):
     footer = []
     for key, name, href in [('customMarket', '自定义市场', 'custom-market.html'), ('directoryMenu', '导航', 'directory.html'), ('tools', '在线工具', 'https://www.dkluge.com/zh/bag'), ('privacy', '隐私政策', 'privacy.html'), ('support', '技术支持', 'https://www.dkluge.com/contact-us')]:
         current = ' aria-current="page"' if href == page else ''
-        external = ' target="_blank" rel="noopener noreferrer"' if key == 'tools' else ''
+        external = f' target="_blank" rel="{outbound_rel(href)}"' if key == 'tools' else ''
         footer.append(f'<a href="{href}" data-i18n="{key}"{current}{external}>{name}</a>')
     html_text = re.sub(r'(<div class="footer-links">).*?(</div>)', lambda m: m[1]+''.join(footer)+m[2], html_text, flags=re.S)
     # Refresh cached market pages when the shared header changes. Preserve module links.
@@ -180,7 +187,7 @@ def build_directory(data, template_file, page_file, page_title, breadcrumb_name,
             tags = ''.join(f'<span{bilingual(tag, site.get("tags_en",[])[i] if i < len(site.get("tags_en",[])) else None)}>{esc(tag)}</span>' for i, tag in enumerate(site['tags']))
             label = f' data-label-zh="打开{esc(site["name"])}（新标签页）" data-label-en="Open {esc(site["name_en"])} in a new tab"' if site.get('name_en') else ''
             cards.append(f'''<article class="movie-card" data-site="{site['id']}" data-search="{esc(search)}">
-              <a class="movie-card-link" href="{esc(site['url'])}" target="_blank" rel="noopener noreferrer" aria-label="打开{esc(site['name'])}（新标签页）"{label}><div class="movie-card-heading">{movie_mark(site, 'site-mark')}<div><h3{bilingual(site['name'], site.get('name_en'))}>{esc(site['name'])}</h3><span class="site-domain">{esc(domain)}</span></div>{icon('external')}</div><p title="{esc(site['description'])}"{bilingual(site['description'], site.get('description_en'))}>{esc(site['description'])}</p><div class="site-tags">{tags}</div></a>
+              <a class="movie-card-link" href="{esc(site['url'])}" target="_blank" rel="{outbound_rel(site['url'])}" aria-label="打开{esc(site['name'])}（新标签页）"{label}><div class="movie-card-heading">{movie_mark(site, 'site-mark')}<div><h3{bilingual(site['name'], site.get('name_en'))}>{esc(site['name'])}</h3><span class="site-domain">{esc(domain)}</span></div>{icon('external')}</div><p title="{esc(site['description'])}"{bilingual(site['description'], site.get('description_en'))}>{esc(site['description'])}</p><div class="site-tags">{tags}</div></a>
               <button class="favorite-button" type="button" data-favorite="{site['id']}" aria-label="收藏{esc(site['name'])}" aria-pressed="false" title="收藏{esc(site['name'])}">{icon('heart')}</button>
             </article>''')
         sections.append(f'''<section class="movie-category category-{cid}" id="{cid}" data-section="{cid}"{group_attr} aria-labelledby="heading-{cid}"><div class="movie-section-heading"><div>{icon(category['icon'])}<h2 id="heading-{cid}">{esc(name)}</h2><span class="section-count">{len(items)}</span></div><p>{esc(category['description'])}</p></div><div class="movie-grid">{''.join(cards)}</div></section>''')
@@ -200,31 +207,31 @@ def overview_sections():
     sections = json.loads((ROOT/'scripts/templates/directory.json').read_text())
     # Explicit site assignments take precedence in mixed categories such as comics.
     categories, overrides = {}, {}
+    seen_urls = set()
     for section in sections:
         for group in section['groups']:
             group['entries'] = []
+            for site in group.get('links', []):
+                url = site['url']
+                assert urlparse(url).scheme == 'https' and urlparse(url).hostname, url
+                assert url not in seen_urls, f'Duplicate directory entry: {url}'
+                seen_urls.add(url)
+                group['entries'].append(site)
             for key, index in [('categories', categories), ('sites', overrides)]:
                 for selector in group.get(key, []):
                     assert selector not in index, f'Duplicate directory assignment: {selector}'
                     index[selector] = group
 
-    by_url = {}
     for source in ('movies', 'reading', 'music', 'stocks', 'magnets', 'pans'):
         data = json.loads((SITE/(source+'.json')).read_text())
-        names = {c['id']:c['name'] for c in data['categories']}
         for site in data['sites']:
             category = source+'.'+site['category']
             key = source+'.'+site['id']
             group = overrides.pop(key, None) or categories.get(category)
             assert group, f'Unclassified directory entry: {key} ({category})'
-            # A destination shared by two guides appears once, with both sets of search terms.
-            if site['url'] not in by_url:
-                by_url[site['url']] = {**site, 'keywords': []}
-                group['entries'].append(by_url[site['url']])
-            by_url[site['url']]['keywords'].extend([
-                site['name'], site.get('name_en', ''), names[site['category']],
-                *site['tags'], *site.get('tags_en', [])
-            ])
+            if site['url'] not in seen_urls:
+                seen_urls.add(site['url'])
+                group['entries'].append(site)
     assert not overrides, f'Unknown directory entries: {list(overrides)}'
     # Stable grouping keeps the original order within each region and leaves the guides alone.
     for section in sections:
@@ -241,7 +248,7 @@ def overview_sections():
 def build_overview():
     sections = overview_sections()
     sites = [s for section in sections for group in section['groups'] for s in group['entries']]
-    graph = directory_graph({'sites':sites, 'categories':sections, 'updated':'2026-12-22'},
+    graph = directory_graph({'sites':sites, 'categories':sections, 'updated':'2026-12-29'},
                             'directory.html', 'Soulo 网站导航', '网站导航', '网站目录', '网站入口')
 
     def text(zh, en):
@@ -258,23 +265,20 @@ def build_overview():
         count = sum(len(g['entries']) for g in section['groups'])
         links.append(category_link(cid, section['name'], section['en'], section['icon'], count))
         content.append(f'<section id="{cid}" class="directory-section" aria-labelledby="title-{cid}">'
-                       f'<h2 class="section-title" id="title-{cid}">{text(section["name"], section["en"])}</h2>')
+                       f'<h2 class="section-title" id="title-{cid}">{icon(section["icon"])}{text(section["name"], section["en"])}</h2>')
         for group in section['groups']:
             if not group['entries']:
                 continue
             content.append(f'<div class="site-group"><h3>{text(group["name"], group["en"])}</h3><ul>')
             for site in group['entries']:
                 domain = urlparse(site['url']).netloc.removeprefix('www.')
-                terms = [domain, section['name'], section['en'], group['name'], group['en'], *site['keywords']]
-                search = ' '.join(dict.fromkeys(terms)).lower()
                 name = text(site['name'], site.get('name_en',site['name']))
-                content.append(f'<li data-search="{esc(search)}"><a href="{esc(site["url"])}" target="_blank" rel="noopener noreferrer">'
+                content.append(f'<li><a href="{esc(site["url"])}" target="_blank" rel="{outbound_rel(site["url"])}">'
                                f'{movie_mark(site, "directory-icon")}<span class="site-title">{name}<small>{esc(domain)}</small></span></a></li>')
             content.append('</ul></div>')
         content.append('</section>')
     tokens = {'navigation': navigation('directory.html'), 'structured_data': jsonld(graph),
-              'category_links': ''.join(links), 'catalog': '\n'.join(content),
-              'search_icon': icon('search')}
+              'category_links': ''.join(links), 'catalog': '\n'.join(content)}
     template = (ROOT/'scripts/templates/directory.html').read_text()
     for key, value in tokens.items():
         template = template.replace('{{'+key+'}}', value)
@@ -308,7 +312,7 @@ def build_extensions():
         if is_download:
             secondary = f'<a class="catalog-button" href="{esc(item["url"])}" download{bilingual("下载 ZIP", "Download ZIP")}>下载 ZIP</a>'
         else:
-            secondary = f'<a class="catalog-button" href="{esc(item["url"])}" target="_blank" rel="noopener noreferrer"{bilingual("官方商店", "Official store")}>官方商店</a>'
+            secondary = f'<a class="catalog-button" href="{esc(item["url"])}" target="_blank" rel="{outbound_rel(item["url"])}"{bilingual("官方商店", "Official store")}>官方商店</a>'
         checks = ''.join(f'<li{bilingual(zh, en)}>{esc(zh)}</li>' for zh, en in zip(item['tested'], item['tested_en']))
         cards.append(f'''<article class="extension-card" id="{esc(item['id'])}">
           <div class="extension-identity"><img class="extension-logo" src="{esc(item['icon'])}" width="44" height="44" alt="" /><div><div class="extension-heading"><h2{bilingual(name, en)}>{esc(name)}</h2><span class="extension-source" title="{esc(item['storeName'])}" aria-label="{esc(item['storeName'])}">{logos[item['store']]}<span>{store_label}</span></span></div><p class="extension-subtitle"{bilingual(item['subtitle'], item['subtitle_en'])}>{esc(item['subtitle'])}</p></div></div>
@@ -519,7 +523,7 @@ def build_sources():
                 avatar_tag = f'<span class="source-avatar has-icon" aria-hidden="true" style="--site-logo:url(\'{esc(local_icon)}\')"><span class="source-fallback">{esc(mark)}</span><img src="{esc(local_icon)}" width="18" height="18" alt="" loading="lazy" decoding="async" /></span>'
             else:
                 avatar_tag = f'<span class="source-avatar" aria-hidden="true">{esc(mark)}</span>'
-            cards.append(f'''<article class="source-card" data-index="{index}" data-search="{esc(f'{n} {domain} {cid} {name}'.lower())}"><a class="source-card-link" href="{esc(u.replace('%@',quote('Soulo')))}" target="_blank" rel="noopener noreferrer" aria-label="预览{esc(n)}的搜索（新标签页）" title="{esc(n)} · {esc(domain)}">{avatar_tag}<div class="source-info"><h3 class="source-name">{esc(n)}</h3><span class="source-domain">{esc(domain)}</span></div></a><button class="source-copy" type="button" aria-label="复制{esc(n)}的配置" title="复制{esc(n)}">{icon('copy')}</button></article>''')
+            cards.append(f'''<article class="source-card" data-index="{index}" data-search="{esc(f'{n} {domain} {cid} {name}'.lower())}"><a class="source-card-link" href="{esc(u.replace('%@',quote('Soulo')))}" target="_blank" rel="{outbound_rel(u)}" aria-label="预览{esc(n)}的搜索（新标签页）" title="{esc(n)} · {esc(domain)}">{avatar_tag}<div class="source-info"><h3 class="source-name">{esc(n)}</h3><span class="source-domain">{esc(domain)}</span></div></a><button class="source-copy" type="button" aria-label="复制{esc(n)}的配置" title="复制{esc(n)}">{icon('copy')}</button></article>''')
         sections.append(f'''<section class="source-category" id="category-{cid}" data-category="{cid}" aria-labelledby="heading-{cid}"><div class="category-head"><div><h2 id="heading-{cid}">{icon(category['icon'])}<em class="category-title-text">{esc(name)}</em><span class="category-count">{len(items)}</span></h2><p class="category-desc">{esc(category['description'])}</p></div><button class="category-copy" type="button" aria-label="复制{esc(name)}分类的可见搜索源">{icon('copy')}<em class="category-copy-text">复制</em></button></div><div class="source-grid">{''.join(cards)}</div></section>''')
     graph = {'@context':'https://schema.org','@graph':[
         {'@type':'CollectionPage','@id':BASE+'sources.html#webpage','url':BASE+'sources.html','name':'Soulo 搜索源目录','inLanguage':'zh-CN','isPartOf':{'@id':BASE+'#website'},'mainEntity':{'@id':BASE+'sources.html#catalog'},'breadcrumb':{'@id':BASE+'sources.html#breadcrumb'}},

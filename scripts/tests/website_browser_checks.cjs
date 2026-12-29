@@ -9,6 +9,7 @@ const panData = require('../../website/pans.json');
 const stockData = require('../../website/stocks.json');
 const readingData = require('../../website/reading.json');
 const musicData = require('../../website/music.json');
+const overview = require('../templates/directory.json');
 
 async function main() {
   const options = {headless: true};
@@ -230,12 +231,21 @@ async function main() {
     assert.equal(await directoryLink.getAttribute('aria-current'), 'page');
     const destinations = new Set([movieData, readingData, musicData, stockData, magnetData, panData]
       .flatMap(data => data.sites.map(site => site.url)));
+    for (const section of overview) {
+      for (const group of section.groups) for (const site of group.links || []) destinations.add(site.url);
+    }
     const directoryLinks = page.locator('#sites .site-group a:visible');
     assert.equal(await directoryLinks.count(), destinations.size);
     assert.deepEqual(new Set(await directoryLinks.evaluateAll(links => links.map(a => a.getAttribute('href')))), destinations);
+    const logos = directoryLinks.locator('.directory-icon img');
+    assert.equal(await logos.count(), destinations.size);
+    await logos.evaluateAll(images => Promise.all(images.map(image => {
+      image.loading = 'eager';
+      return image.decode();
+    })));
     assert.equal(await page.locator('.guide-link').count(), 0);
     const platforms = page.locator('#movies .site-group').first().locator('.site-title > span');
-    assert.deepEqual((await platforms.allTextContents()).slice(-3), ['Netflix', 'Disney+', 'Apple TV']);
+    assert.deepEqual((await platforms.allTextContents()).slice(-2), ['Netflix', 'Disney+']);
     assert.equal(await platforms.first().innerText(), '哔哩哔哩');
     await page.locator('[data-filter="resources"]').click();
     assert.equal(await page.locator('.directory-section:visible').count(), 1);
@@ -244,15 +254,14 @@ async function main() {
     assert.equal(await page.locator('#resources a[href*="netflix.com"]').count(), 0);
     await page.goBack();
     await page.waitForSelector('#movies:visible');
-    await page.locator('#directory-search').fill('NETFLIX 影视');
-    assert.equal(await directoryLinks.count(), 1);
+    assert.equal(await page.locator('.directory-heading, #directory-search').count(), 0);
+    await page.locator('[data-filter="news"]').click();
+    assert.equal(await directoryLinks.count(), 15);
     await page.locator('#language-toggle').click();
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     assert.equal(await directoryLink.innerText(), 'Directory');
     assert.equal(await page.locator('h1').innerText(), 'Website directory');
-    await page.locator('#directory-search').fill('not-a-real-website');
-    assert.ok(await page.locator('.no-results').isVisible());
-    await page.locator('.no-results button').click();
+    await page.locator('[data-filter="all"]').click();
     assert.equal(await directoryLinks.count(), destinations.size);
     await page.goto(base+'/movies.html');
     assert.equal(await directoryLink.getAttribute('aria-current'), 'location');
@@ -296,6 +305,11 @@ async function main() {
     const detailURL = 'https://api2.dkluge.com/api/soulo/custom-market/v1/works/' + sample.id;
     await page.route(detailURL, route => route.fulfill({json:sample}));
     await page.goto(base+'/custom-market.html');
+    const nofollow = await page.evaluate(() => [
+      'https://www.dkluge.com/', 'https://niupanpan.com/', 'https://www.niupanpan.com/',
+      'https://dkluge.com.example.org/', 'https://example.org/?url=niupanpan.com', 'https://notdkluge.com/'
+    ].map(url => souloOutboundRel(url).split(' ').includes('nofollow')));
+    assert.deepEqual(nofollow, [false, false, false, true, true, true]);
     const workCard = page.locator('.market-card').filter({hasText:sample.name});
     await workCard.waitFor();
     assert.ok(!(await workCard.innerText()).includes(sample.summary));
@@ -376,7 +390,14 @@ async function main() {
         assert.equal(await page.locator('.nav-links a > svg:first-child').count(), 2);
         if (file === 'directory.html') {
           const iconWidth = await page.locator('.directory-icon').first().evaluate(icon => icon.getBoundingClientRect().width);
-          assert.equal(iconWidth, width <= 690 ? 28 : 32);
+          assert.equal(iconWidth, width <= 360 ? 22 : width <= 690 ? 26 : 32);
+          assert.equal(await page.locator('.site-title small').first().isVisible(), width > 690);
+          const clipped = await page.locator('.site-title').evaluateAll(labels => labels
+            .filter(label => label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1)
+            .map(label => label.innerText));
+          assert.deepEqual(clipped, [], `Clipped directory labels at ${width}px`);
+          const columns = await page.locator('.site-group ul').first().evaluate(list => getComputedStyle(list).gridTemplateColumns.split(' ').length);
+          assert.equal(columns, width > 1100 ? 4 : 3);
           const firstHeight = await page.locator('.site-group li a').first().evaluate(link => link.getBoundingClientRect().height);
           assert.ok(firstHeight >= 44 && firstHeight <= 50, `Directory row height at ${width}px: ${firstHeight}`);
           assert.ok(await page.locator('.directory-index [data-filter="resources"]').isVisible());

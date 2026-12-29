@@ -1,6 +1,6 @@
 # Soulo website context
 
-Updated: 2026-12-22
+Updated: 2026-12-29
 Canonical website: https://soulo.dkluge.com/
 
 ## What is Soulo?
@@ -25,7 +25,7 @@ The directory groups URL-based search templates into AI search, general search, 
 
 https://soulo.dkluge.com/directory.html
 
-Browse all unique destinations by category or search by name and domain. Categories include film and TV, reading, music, stocks, cloud storage and resources. Third-party media collections, file indexes and download sites are grouped under Resources.
+Browse all unique destinations by category. Categories include tools, AI, technology, news, film and TV, reading, music, stocks, cloud storage and resources. Third-party media collections, file indexes and download sites are grouped under Resources.
 
 ## App privacy and website analytics
 

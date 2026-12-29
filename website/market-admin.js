@@ -540,10 +540,15 @@
       const trial = el('div', 'admin-try');
       const keyword = el('input'); keyword.value = '人工智能'; keyword.setAttribute('aria-label', '试搜关键词');
       const open = el('a', 'admin-button', '打开试搜（新标签页）');
-      open.target = '_blank'; open.rel = 'noopener noreferrer';
+      open.target = '_blank';
       const refresh = () => {
         const target = p.url.replace('%@', encodeURIComponent(keyword.value.trim() || 'Soulo'));
-        try { if (new URL(target).protocol === 'https:') open.href = target; else open.removeAttribute('href'); }
+        try {
+          if (new URL(target).protocol === 'https:') {
+            open.href = target;
+            open.rel = souloOutboundRel(open.href);
+          } else open.removeAttribute('href');
+        }
         catch { open.removeAttribute('href'); }
       };
       keyword.addEventListener('input', refresh); refresh();
@@ -570,7 +575,7 @@
         const link = el('a', 'admin-button', source.hostname);
         link.href = source.href;
         link.target = '_blank';
-        link.rel = 'noopener noreferrer';
+        link.rel = souloOutboundRel(link.href);
         children.push(link, el('p', 'admin-note', source.href));
       }
     } else if (data.module === 'webExtension' && pkg.webExtension) {

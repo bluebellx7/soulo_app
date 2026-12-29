@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-22",
+  "updated": "2026-12-29",
   "kind": "reading",
   "categories": [
     {
@@ -272,7 +272,8 @@
         "Serials"
       ],
       "mark": "咚",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/dongmanmanhua.png"
     },
     {
       "id": "zymk",
@@ -292,7 +293,8 @@
         "Serials"
       ],
       "mark": "知",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/zymk.png"
     },
     {
       "id": "mkzhan",
@@ -312,7 +314,8 @@
         "Genres"
       ],
       "mark": "栈",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/mkzhan.png"
     },
     {
       "id": "manben",
@@ -332,7 +335,8 @@
         "Online reading"
       ],
       "mark": "本",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/manben.png"
     },
     {
       "id": "manmanapp",
@@ -352,7 +356,8 @@
         "Serials"
       ],
       "mark": "漫",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/manmanapp.png"
     },
     {
       "id": "bzmanga",
@@ -370,7 +375,8 @@
         "Title search"
       ],
       "mark": "包",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/bzmanga.png"
     },
     {
       "id": "mangabz",
@@ -390,6 +396,7 @@
         "Rankings"
       ],
       "mark": "M",
+      "icon": "images/reading-icons/mangabz.png",
       "category": "comics"
     },
     {
@@ -410,7 +417,8 @@
         "Manhwa"
       ],
       "mark": "号",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/manhuahao.png"
     },
     {
       "id": "mhw1",
@@ -428,7 +436,8 @@
         "Online reading"
       ],
       "mark": "屋",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/mhw1.png"
     },
     {
       "id": "guazimanhua",
@@ -446,7 +455,8 @@
         "Serials"
       ],
       "mark": "瓜",
-      "category": "comics"
+      "category": "comics",
+      "icon": "images/reading-icons/guazimanhua.png"
     }
   ]
 }

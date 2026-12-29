@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-03",
+  "updated": "2026-12-29",
   "kind": "music",
   "categories": [
     {
@@ -235,7 +235,8 @@
         "MP3",
         "Downloads"
       ],
-      "mark": "F"
+      "mark": "F",
+      "icon": "images/music-icons/fangpi.png"
     },
     {
       "id": "hifiba",
