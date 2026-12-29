@@ -404,6 +404,12 @@ async function main() {
           const iconWidth = await page.locator('.directory-icon').first().evaluate(icon => icon.getBoundingClientRect().width);
           assert.equal(iconWidth, width <= 360 ? 22 : width <= 690 ? 26 : 32);
           assert.equal(await page.locator('.site-title small').first().isVisible(), width > 690);
+          const glow = await page.locator('.directory-icon.has-icon').first().evaluate(icon => {
+            const style = getComputedStyle(icon, '::before');
+            return style.backgroundImage !== 'none' && style.filter.includes('blur(') &&
+              Number(style.opacity) > 0 && getComputedStyle(icon.closest('a')).overflow === 'hidden';
+          });
+          assert.ok(glow, `Missing or unclipped directory icon background at ${width}px`);
           const clipped = await page.locator('.site-title').evaluateAll(labels => labels
             .filter(label => label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1)
             .map(label => label.innerText));
