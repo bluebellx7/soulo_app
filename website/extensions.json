@@ -278,6 +278,653 @@
       ],
       "note": "仅适用于有匹配规则的分页网站。百度移动搜索和匹配的自定义规则在本机处理。其他未屏蔽页面的完整网址会发送到 nextpage.episage.com 查询规则。",
       "note_en": "Requires a matching pagination rule. Baidu mobile searches and custom matches are processed locally. Other non-excluded pages send their full URL to nextpage.episage.com for rule lookup."
+    },
+    {
+      "id": "circle-reader",
+      "name": "Circle 阅读助手",
+      "name_en": "Circle Reader",
+      "subtitle": "沉浸阅读",
+      "subtitle_en": "Distraction-free reading",
+      "version": "3.4.7",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/hjkjecmcifblnghjpcjaofpakjpgfjio",
+      "icon": "images/extension-icons/circle-reader.png",
+      "description": "从工具栏提取文章正文，减少页面上无关的内容。",
+      "description_en": "Open an article from the toolbar for a cleaner view of its text.",
+      "tested": [
+        "文章识别",
+        "阅读模式",
+        "设置页"
+      ],
+      "tested_en": [
+        "Article detection",
+        "Reader view",
+        "Settings page"
+      ],
+      "note": "朗读、导出及账号功能尚未验证。",
+      "note_en": "Read-aloud, export and account features have not been tested."
+    },
+    {
+      "id": "singlefile",
+      "name": "SingleFile",
+      "subtitle": "网页存档",
+      "subtitle_en": "Web archives",
+      "version": "1.51.0",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/efnbkdcfmcmnhlkaijjjmhjjgladedno",
+      "icon": "images/extension-icons/singlefile.png",
+      "description": "将当前网页的文字和图片保存到一个 HTML 文件，离线也能打开。",
+      "description_en": "Save the text and images of a page in one HTML file for offline reading.",
+      "tested": [
+        "工具栏保存",
+        "断网重开",
+        "正文与内嵌图片"
+      ],
+      "tested_en": [
+        "Save from toolbar",
+        "Reopen offline",
+        "Text and embedded images"
+      ],
+      "note": "仅测试了单页保存。批量、自动保存和网盘功能尚未验证。",
+      "note_en": "Tested on individual pages. Batch, automatic and cloud saves are untested."
+    },
+    {
+      "id": "adguard",
+      "name": "AdGuard 广告拦截器",
+      "name_en": "AdGuard AdBlocker",
+      "subtitle": "广告过滤",
+      "subtitle_en": "Ad filtering",
+      "version": "5.6.4.25",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/pdffkfellgipmhklpdmokmckkkfcopbh",
+      "icon": "images/extension-icons/adguard.png",
+      "description": "按过滤规则拦截匹配的广告请求，保留正常页面内容。",
+      "description_en": "Block matching ad requests using filter rules while allowing regular page content.",
+      "tested": [
+        "设置与规则更新",
+        "拦截测试脚本",
+        "正常请求放行"
+      ],
+      "tested_en": [
+        "Settings and filter updates",
+        "Test ad blocking",
+        "Regular requests allowed"
+      ],
+      "note": "首次启用后规则需要几秒才能生效。若仍有广告，请稍后刷新。",
+      "note_en": "Filters take time to load on first use. Refresh the page after a few seconds if needed."
+    },
+    {
+      "id": "download-all-images",
+      "name": "Download All Images",
+      "subtitle": "图片打包",
+      "subtitle_en": "Image archives",
+      "version": "1.1.6",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/focinmnfmbmhknhdaamhppgdhahnbgif",
+      "icon": "images/extension-icons/download-all-images.png",
+      "description": "筛选网页图片并打包保存为 ZIP 文件。",
+      "description_en": "Filter images on a webpage and save the selection as a ZIP file.",
+      "tested": [
+        "图片筛选",
+        "内嵌和网络图片",
+        "解压后核对原图"
+      ],
+      "tested_en": [
+        "Filtering",
+        "Inline and network images",
+        "Extracted files checked"
+      ],
+      "note": "大批图片会占用较多内存，建议分批保存。跨域图库尚未验证。",
+      "note_en": "Large archives use more memory. Save in small batches. Cross-origin galleries are untested."
+    },
+    {
+      "id": "ruffle",
+      "name": "Ruffle",
+      "subtitle": "Flash 内容播放",
+      "subtitle_en": "Flash playback",
+      "version": "0.8.0.65535",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/pipjjbgofgieknlpefmcckdmgaaegban",
+      "icon": "images/extension-icons/ruffle.png",
+      "description": "在网页内运行兼容的 SWF 内容，或在扩展播放器中打开文件。",
+      "description_en": "Run compatible embedded SWF content or open a file in the extension player.",
+      "tested": [
+        "嵌入式播放",
+        "暂停、继续和音量",
+        "保存与重置设置"
+      ],
+      "tested_en": [
+        "Embedded playback",
+        "Pause, resume and volume",
+        "Save and reset settings"
+      ],
+      "note": "不接管 SWF 直链，部分 Flash 内容可能无法播放。",
+      "note_en": "Direct SWF links are not intercepted. Some Flash content may not work."
+    },
+    {
+      "id": "simpread",
+      "name": "简悦",
+      "name_en": "SimpRead",
+      "subtitle": "文章阅读",
+      "subtitle_en": "Article reader",
+      "version": "2.3.0.810",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/clgdhlhfiocphghdkdbgdlmfaafccfmc",
+      "icon": "images/extension-icons/simpread.png",
+      "description": "将适配网页切换到阅读模式，集中查看标题和正文。",
+      "description_en": "Switch a supported page to reader mode to focus on its title and text.",
+      "tested": [
+        "进入阅读模式",
+        "提取标题和正文",
+        "带端口的网址"
+      ],
+      "tested_en": [
+        "Reader mode",
+        "Title and article text",
+        "URLs with custom ports"
+      ],
+      "note": "页面结构会影响识别。高级功能和账号同步尚未验证。",
+      "note_en": "Detection depends on page structure. Advanced tools and account sync are untested."
+    },
+    {
+      "id": "certainly-something",
+      "name": "Certainly Something",
+      "subtitle": "证书查看器",
+      "subtitle_en": "Certificate viewer",
+      "version": "1.2.3",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/certainly-something/",
+      "icon": "images/extension-icons/certainly-something.png",
+      "description": "从工具栏查看当前 HTTPS 网页提供的证书链。",
+      "description_en": "Inspect the certificate chain for the current HTTPS page from the toolbar.",
+      "tested": [
+        "显示证书链",
+        "网站授权检查",
+        "撤销权限后停止读取"
+      ],
+      "tested_en": [
+        "Certificate chain",
+        "Site access check",
+        "Access revocation"
+      ],
+      "note": "限已授权的当前 HTTPS 页面，不提供逐个网络请求的连接信息。",
+      "note_en": "Only the authorized HTTPS tab is supported. Per-request connection details are unavailable."
+    },
+    {
+      "id": "ua-switcher",
+      "name": "User-Agent Switcher",
+      "subtitle": "浏览器标识",
+      "subtitle_en": "Browser identity",
+      "version": "1.4.121",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/uaswitcher/",
+      "icon": "images/extension-icons/ua-switcher.png",
+      "description": "全局或针对指定网站更改主页面请求中的 User-Agent。",
+      "description_en": "Change the User-Agent sent with main page requests globally or for one site.",
+      "tested": [
+        "全局设置",
+        "含端口的单站规则",
+        "实测请求头"
+      ],
+      "tested_en": [
+        "Global setting",
+        "Site rules with ports",
+        "Request headers checked"
+      ],
+      "note": "仅验证主文档请求头。脚本读取的浏览器信息和其他请求可能不同。",
+      "note_en": "Tested for main document headers. Subresources and script-visible properties may differ."
+    },
+    {
+      "id": "weautopagerize",
+      "name": "weAutoPagerize",
+      "subtitle": "连续翻页",
+      "subtitle_en": "Continuous scrolling",
+      "version": "2.1.0",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/weautopagerize/",
+      "icon": "images/extension-icons/weautopagerize.png",
+      "description": "在规则匹配的网页上，滚动到底部即可接着读下一页。",
+      "description_en": "Scroll to the end of a supported page to append the next one.",
+      "tested": [
+        "连续追加两页",
+        "单标签暂停与恢复",
+        "全局停用"
+      ],
+      "tested_en": [
+        "Append two pages",
+        "Pause and resume per tab",
+        "Global switch"
+      ],
+      "note": "只适用于已有翻页规则的网站。",
+      "note_en": "Requires a matching site rule."
+    },
+    {
+      "id": "default-zoom",
+      "name": "Default Zoom",
+      "subtitle": "网页缩放",
+      "subtitle_en": "Page zoom",
+      "version": "1.1.3",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/default-zoom/",
+      "icon": "images/extension-icons/default-zoom.svg",
+      "description": "设定打开新网页时的默认缩放比例，保留已有的网站偏好。",
+      "description_en": "Choose a default zoom for new pages while keeping site preferences.",
+      "tested": [
+        "30% 至 200%",
+        "新标签应用",
+        "校验缩放步长"
+      ],
+      "tested_en": [
+        "30% to 200%",
+        "New tab behavior",
+        "Zoom step validation"
+      ],
+      "note": "单独设置过缩放的网站优先使用站点设置。",
+      "note_en": "Site-specific zoom takes precedence."
+    },
+    {
+      "id": "video-speed-control",
+      "name": "视频调速",
+      "name_en": "Video Speed Control",
+      "subtitle": "网页视频倍速",
+      "subtitle_en": "Playback rate",
+      "version": "0.1.6",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/video-speed-control/",
+      "icon": "images/extension-icons/video-speed-control.png",
+      "description": "在网页中调整 HTML5 视频的播放速度。",
+      "description_en": "Change the speed of HTML5 video on a webpage.",
+      "tested": [
+        "播放中调速",
+        "1.5 倍与 1.75 倍"
+      ],
+      "tested_en": [
+        "Adjust during playback",
+        "1.5× and 1.75×"
+      ],
+      "note": "部分嵌入播放器可能不受控制。",
+      "note_en": "Some embedded players may not respond."
+    },
+    {
+      "id": "reading-list",
+      "name": "Reading List",
+      "subtitle": "稍后阅读",
+      "subtitle_en": "Read later",
+      "version": "3.7",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/reading_list/",
+      "icon": "images/extension-icons/reading-list.png",
+      "description": "保存网页链接，按标题找回想继续读的内容。",
+      "description_en": "Save links and find pages by title when you want to read them later.",
+      "tested": [
+        "保存网页",
+        "重命名与检索",
+        "删除记录"
+      ],
+      "tested_en": [
+        "Save a link",
+        "Rename and search",
+        "Delete an entry"
+      ],
+      "note": "已验证本机列表。侧栏与跨设备同步尚未验证。",
+      "note_en": "Tested locally. Sidebar and cross-device sync are untested."
+    },
+    {
+      "id": "find-replace",
+      "name": "Find & Replace for Text Editing",
+      "subtitle": "文本查找替换",
+      "subtitle_en": "Find and replace",
+      "version": "1.3.18resigned1",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/find-replace-for-text-editing/",
+      "icon": "images/extension-icons/find-replace.png",
+      "description": "先点网页上的文本框，再用扩展批量替换文字。",
+      "description_en": "Focus a text box on a webpage, then replace repeated words from the toolbar.",
+      "tested": [
+        "选中输入框",
+        "批量替换",
+        "混合大小写"
+      ],
+      "tested_en": [
+        "Focused field",
+        "Replace all",
+        "Mixed case"
+      ],
+      "note": "富文本编辑器和高级匹配尚未验证。",
+      "note_en": "Rich text and advanced matching are untested."
+    },
+    {
+      "id": "scriptcat",
+      "name": "脚本猫",
+      "name_en": "ScriptCat",
+      "subtitle": "用户脚本管理",
+      "subtitle_en": "Userscript manager",
+      "version": "1.5.2",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/liilgpjgabokdklappibcjfablkpcekh",
+      "icon": "images/extension-icons/scriptcat.png",
+      "description": "在扩展编辑器中编写脚本，在匹配的网站上运行。",
+      "description_en": "Create scripts in the editor and run them on matching pages.",
+      "tested": [
+        "弹窗与设置",
+        "新建与保存",
+        "页面执行"
+      ],
+      "tested_en": [
+        "Popup and settings",
+        "Create and save",
+        "Run on a page"
+      ],
+      "note": "只安装可信脚本。后台任务、同步及部分 GM 接口尚未验证。",
+      "note_en": "Only use trusted scripts. Background jobs, sync and some GM APIs are untested."
+    },
+    {
+      "id": "violentmonkey",
+      "name": "暴力猴",
+      "name_en": "Violentmonkey",
+      "subtitle": "脚本管理",
+      "subtitle_en": "Userscripts",
+      "version": "2.50.0",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/eeagobfjdenkkddmbclomhiblgggliao",
+      "icon": "images/extension-icons/violentmonkey.png",
+      "description": "保存用户脚本，按需在匹配的网页上启用或停用。",
+      "description_en": "Save userscripts and toggle them on matching sites.",
+      "tested": [
+        "弹窗与设置",
+        "保存和执行",
+        "停用与重新启用"
+      ],
+      "tested_en": [
+        "Popup and settings",
+        "Save and run",
+        "Disable and re-enable"
+      ],
+      "note": "仅测试了本地脚本，未覆盖同步和全部 GM 接口。",
+      "note_en": "Tested with local scripts. Sync and some GM APIs are untested."
+    },
+    {
+      "id": "cookie-editor",
+      "name": "Cookie-Editor",
+      "subtitle": "网站数据管理",
+      "subtitle_en": "Cookie management",
+      "version": "1.13.0",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/neaplmfkghagebokkhpjpoebhdledlfi",
+      "icon": "images/extension-icons/cookie-editor.png",
+      "description": "查看和编辑当前网站的 Cookie，按需导入或导出。",
+      "description_en": "Inspect, edit, import and export cookies for the current website.",
+      "tested": [
+        "创建、更新与删除",
+        "JSON 与 Netscape 格式",
+        "普通与隐私会话隔离"
+      ],
+      "tested_en": [
+        "Create, edit and delete",
+        "JSON and Netscape formats",
+        "Private session isolation"
+      ],
+      "note": "Cookie 可能包含登录凭据。请勿分享导出内容。",
+      "note_en": "Cookies can contain session credentials. Keep exports private."
+    },
+    {
+      "id": "cookie-banners",
+      "name": "I don't care about cookies",
+      "subtitle": "Cookie 横幅",
+      "subtitle_en": "Cookie banners",
+      "version": "3.7.1",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/oholpbloipjbbhlhohaebmieiiieioal",
+      "icon": "images/extension-icons/cookie-banners.png",
+      "description": "隐藏符合规则的 Cookie 提示，也可以为个别网站关闭。",
+      "description_en": "Hide matching cookie banners or turn the extension off for individual sites.",
+      "tested": [
+        "隐藏测试横幅",
+        "站点例外",
+        "刷新后保留"
+      ],
+      "tested_en": [
+        "Hide a test banner",
+        "Site exceptions",
+        "Persistence after reload"
+      ],
+      "note": "隐藏提示不代表拒绝 Cookie。",
+      "note_en": "Hiding a banner does not mean cookies were rejected."
+    },
+    {
+      "id": "unhook",
+      "name": "Unhook",
+      "subtitle": "精简 YouTube",
+      "subtitle_en": "Simplify YouTube",
+      "version": "1.6.9",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/hebpjnnclppdnfghdnmhgdljmjpfhggk",
+      "icon": "images/extension-icons/unhook.png",
+      "description": "按需隐藏 YouTube 的推荐内容、评论和 Shorts。",
+      "description_en": "Hide recommendations, comments or Shorts on YouTube.",
+      "tested": [
+        "模拟页面的 13 项开关",
+        "总开关恢复显示"
+      ],
+      "tested_en": [
+        "13 controls on a test page",
+        "Restore via main switch"
+      ],
+      "note": "使用模拟页面验证。YouTube 页面改版后效果可能改变。",
+      "note_en": "Tested on a simulated page. Changes to YouTube can affect results."
+    },
+    {
+      "id": "pesticide",
+      "name": "Pesticide",
+      "subtitle": "布局调试",
+      "subtitle_en": "Layout inspection",
+      "version": "1.2",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/pesticide-for-firefox/",
+      "icon": "images/extension-icons/pesticide.png",
+      "description": "为网页元素显示轮廓，查看盒子边界和排列方式。",
+      "description_en": "Outline page elements to inspect alignment and spacing.",
+      "tested": [
+        "工具栏开关",
+        "重复切换与样式清理"
+      ],
+      "tested_en": [
+        "Toolbar toggle",
+        "Repeated toggles and style removal"
+      ],
+      "note": "部分嵌入框架及受限页面可能无法使用。",
+      "note_en": "Some frames and restricted pages may be inaccessible."
+    },
+    {
+      "id": "nofollow",
+      "name": "NoFollow",
+      "subtitle": "链接属性检查",
+      "subtitle_en": "Link attributes",
+      "version": "6.1.0",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/nofollow-advanced/",
+      "icon": "images/extension-icons/nofollow.png",
+      "description": "标记带有 nofollow、ugc 或 sponsored 的链接，检查网页索引指令。",
+      "description_en": "Highlight nofollow, ugc and sponsored links and inspect robots directives.",
+      "tested": [
+        "文字与图片链接",
+        "站点例外",
+        "样式与配置导入导出"
+      ],
+      "tested_en": [
+        "Text and image links",
+        "Site exclusions",
+        "Styles and settings transfer"
+      ],
+      "note": "请从工具栏操作，桌面快捷键可能不可用。",
+      "note_en": "Use the toolbar. Desktop keyboard shortcuts may be unavailable."
+    },
+    {
+      "id": "mobidevtools",
+      "name": "MobiDevTools",
+      "subtitle": "网页调试",
+      "subtitle_en": "Page inspector",
+      "version": "4.5.2",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/mobidevtools/",
+      "icon": "images/extension-icons/mobidevtools.png",
+      "description": "在当前网页打开调试面板，在元素、控制台和存储视图之间切换。",
+      "description_en": "Inspect the current page with Elements, Console and Storage views.",
+      "tested": [
+        "工具栏唤起",
+        "元素与控制台切换",
+        "网络和存储面板切换"
+      ],
+      "tested_en": [
+        "Toolbar launch",
+        "Elements and Console tabs",
+        "Network and Storage tabs"
+      ],
+      "note": "无法读取 Firefox 专用的网络响应流。面板切换已测，未验证全部调试命令。",
+      "note_en": "Firefox response stream inspection is unavailable. Panel switching was tested, not every command."
+    },
+    {
+      "id": "xcookie",
+      "name": "xcookie",
+      "subtitle": "查看 Cookie",
+      "subtitle_en": "Cookie viewer",
+      "version": "1.3resigned1",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "firefox",
+      "storeName": "Firefox Add-ons",
+      "url": "https://addons.mozilla.org/firefox/addon/xcookie/",
+      "icon": "images/extension-icons/xcookie.png",
+      "description": "在弹窗中查看当前网页的 Cookie，无记录时显示空状态。",
+      "description_en": "View cookies for the current page or see when the site has none.",
+      "tested": [
+        "显示本地测试数据",
+        "空列表提示"
+      ],
+      "tested_en": [
+        "Local test data",
+        "Empty state"
+      ],
+      "note": "仅验证了查看功能。Cookie 可能包含登录凭据，请勿分享。",
+      "note_en": "Only viewing was tested. Keep cookie values private as they may contain session credentials."
+    },
+    {
+      "id": "search-by-image",
+      "name": "Search by Image",
+      "subtitle": "以图搜图",
+      "subtitle_en": "Reverse image search",
+      "version": "8.5.4",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/hckehkfhdkpmdlonmjaagiodlpjbonmc",
+      "icon": "images/extension-icons/search-by-image.png",
+      "description": "点工具栏中的扩展，选择搜索引擎，再点网页图片。在新标签页查看结果。",
+      "description_en": "Choose an engine from the toolbar, then tap an image to see results in a new tab.",
+      "tested": [
+        "选择网页图片",
+        "百度识图、Bing、Google 结果页",
+        "保留原网页"
+      ],
+      "tested_en": [
+        "Select a page image",
+        "Baidu, Bing and Google results",
+        "Keep the original page"
+      ],
+      "note": "图片或网址会发给所选引擎。搜狗、Yandex 本次未返回结果，其他引擎尚未验证。",
+      "note_en": "Your image or its URL goes to the selected engine. Sogou and Yandex returned no results in testing. Other engines are unverified."
+    },
+    {
+      "id": "translate-web-pages",
+      "name": "翻译网页",
+      "name_en": "Translate Web Pages",
+      "subtitle": "TWP 网页翻译",
+      "subtitle_en": "Web translation",
+      "version": "10.2.5.0",
+      "souloVersion": "1.2.40",
+      "showInMarket": true,
+      "store": "edge",
+      "storeName": "Microsoft Edge Add-ons",
+      "url": "https://microsoftedge.microsoft.com/addons/detail/eealjdikakfcjlaomfahhagikclhdhag",
+      "icon": "images/extension-icons/translate-web-pages.png",
+      "description": "点工具栏显示移动翻译面板，选择目标语言和网站偏好。",
+      "description_en": "Open the mobile translation panel from the toolbar and select a language and site preferences.",
+      "tested": [
+        "点按显示面板",
+        "语言和站点设置",
+        "模拟译文回填"
+      ],
+      "tested_en": [
+        "Show panel on tap",
+        "Language and site settings",
+        "Page rendering with simulated translations"
+      ],
+      "note": "使用本地模拟译文验证显示。在线服务可用性与译文质量尚未验证。",
+      "note_en": "Tested with simulated translations. Live service availability and quality are unverified."
     }
   ]
 }

@@ -302,19 +302,29 @@ def build_extensions():
     data = json.loads((SITE/'extensions.json').read_text())
     chrome = '<svg class="store-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#db4437"/><path d="M12 12H23a11 11 0 0 1-16.5 9.5Z" fill="#0f9d58"/><path d="m12 12-5.5 9.5A11 11 0 0 1 2.5 6.5Z" fill="#f4b400"/><circle cx="12" cy="12" r="5" fill="#4285f4" stroke="white" stroke-width="1.5"/></svg>'
     edge = '<svg class="store-logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 15c-1 6-8 9-14 6-5-2-7-7-5-12 0 6 9 6 13 5 4-1 7-3 6 1Z" fill="#159c8b"/><path d="M3 15C-1 7 5 1 12 1c7 0 11 5 11 10 0 4-4 7-8 6 6-4 2-9-3-8-4 0-6 3-6 5 0 2 1 3 3 4-3 0-5-1-6-3Z" fill="#168bd2"/><path d="M11 9c6-1 9 4 4 8-3 1-7 0-8-2-2-3 0-6 4-6Z" fill="#0864b4"/></svg>'
+    firefox = '<svg class="store-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="9" fill="#6931bb"/><path fill="#ff7617" d="M3 6c-1 5 5 3 7 6l-3 1c2 6 11 4 10-2-1-4-6-5-3-11 0 4 9 6 9 13a11 11 0 1 1-20-7Z"/><path fill="#ffbf35" d="M14 0c0 5 10 7 8 15-1-7-10-8-8-15Z"/></svg>'
+    stores = {'chrome': ('Chrome', chrome), 'edge': ('Edge', edge), 'firefox': ('Firefox', firefox), 'soulo': ('Soulo', '')}
     cards = []
+    assert len({item['id'] for item in data['extensions']}) == len(data['extensions'])
+    assert len({item['url'] for item in data['extensions']}) == len(data['extensions'])
     for item in data['extensions']:
         is_download = item['store'] == 'soulo'
         if is_download:
             assert item['url'].startswith('downloads/') and item['url'].endswith('.zip')
             assert (SITE/item['url']).is_file()
         else:
-            assert item['store'] in ('chrome', 'edge') and urlparse(item['url']).scheme == 'https'
+            url = urlparse(item['url'])
+            assert url.scheme == 'https' and url.hostname in {
+                'chrome': {'chromewebstore.google.com', 'chrome.google.com'},
+                'edge': {'microsoftedge.microsoft.com'}, 'firefox': {'addons.mozilla.org'}
+            }[item['store']]
+            if item['store'] == 'firefox':
+                assert re.fullmatch(r'/firefox/addon/[a-z0-9_-]+/', url.path)
+        assert len(item['tested']) == len(item['tested_en']) > 0
         assert (SITE/item['icon']).is_file()
         name, en = item['name'], item.get('name_en', item['name'])
         soulo_version = item.get('souloVersion', data['souloVersion'])
-        logos = {'chrome': chrome, 'edge': edge, 'soulo': ''}
-        store_label = {'chrome': 'Chrome', 'edge': 'Edge', 'soulo': 'Soulo'}[item['store']]
+        store_label, logo = stores[item['store']]
         deep_link = 'soulo://install-extension?url=' + quote(urljoin(BASE, item['url']), safe='')
         install = f'<a class="catalog-button primary" href="{esc(deep_link)}" data-install-extension="{esc(item["id"])}"{bilingual("在 Soulo 中安装", "Install in Soulo")}>在 Soulo 中安装</a>'
         if is_download:
@@ -323,7 +333,7 @@ def build_extensions():
             secondary = f'<a class="catalog-button" href="{esc(item["url"])}" target="_blank" rel="{outbound_rel(item["url"])}"{bilingual("官方商店", "Official store")}>官方商店</a>'
         checks = ''.join(f'<li{bilingual(zh, en)}>{esc(zh)}</li>' for zh, en in zip(item['tested'], item['tested_en']))
         cards.append(f'''<article class="extension-card" id="{esc(item['id'])}">
-          <div class="extension-identity"><img class="extension-logo" src="{esc(item['icon'])}" width="44" height="44" alt="" /><div><div class="extension-heading"><h2{bilingual(name, en)}>{esc(name)}</h2><span class="extension-source" title="{esc(item['storeName'])}" aria-label="{esc(item['storeName'])}">{logos[item['store']]}<span>{store_label}</span></span></div><p class="extension-subtitle"{bilingual(item['subtitle'], item['subtitle_en'])}>{esc(item['subtitle'])}</p></div></div>
+          <div class="extension-identity"><img class="extension-logo" src="{esc(item['icon'])}" width="44" height="44" alt="" /><div><div class="extension-heading"><h2{bilingual(name, en)}>{esc(name)}</h2><span class="extension-source" title="{esc(item['storeName'])}" aria-label="{esc(item['storeName'])}">{logo}<span>{store_label}</span></span></div><p class="extension-subtitle"{bilingual(item['subtitle'], item['subtitle_en'])}>{esc(item['subtitle'])}</p></div></div>
           <p class="extension-description"{bilingual(item['description'], item['description_en'])}>{esc(item['description'])}</p>
           <details class="extension-checks">
             <summary><span{bilingual("实测功能", "Tested features")}>实测功能</span><span class="extension-version">v{esc(item['version'])} · Soulo {esc(soulo_version)}</span></summary>

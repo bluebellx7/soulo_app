@@ -568,6 +568,10 @@
       actions.append(details);
       const facts = el('div', 'market-card-facts');
       extensionSource(facts, url, entry);
+      if (entry.souloVersion) {
+        const build = entry.souloVersion === '1.2.40' ? (zh() ? ' 开发版' : ' dev') : '';
+        facts.append(el('span', 'market-tested-app', 'Soulo ' + entry.souloVersion + build));
+      }
       finishCompactCard(article, body, facts, actions, workSummary(entry, entry), 'extension');
       cards.push(article);
     }

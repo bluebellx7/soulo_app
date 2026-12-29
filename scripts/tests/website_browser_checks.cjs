@@ -331,6 +331,20 @@ async function main() {
     await page.unroute(detailURL);
     await page.unroute(worksURL);
     const extensions = (await (await page.request.get(base+'/extensions.json')).json()).extensions;
+    await page.goto(base+'/extensions.html');
+    const storeLinks = await page.locator('.extension-card').evaluateAll(cards => cards.map(card => ({
+      id:card.id, install:card.querySelector('[data-install-extension]').href,
+      official:card.querySelector('.catalog-button:not(.primary)').getAttribute('href'),
+      icon:card.querySelector('.extension-logo').naturalWidth
+    })));
+    assert.equal(storeLinks.length, extensions.length);
+    for (const [index, item] of extensions.entries()) {
+      const link = storeLinks[index];
+      assert.equal(link.id, item.id);
+      assert.ok(link.icon > 0, 'Extension icon: '+item.id);
+      assert.equal(link.official, item.url);
+      assert.equal(new URL(link.install).searchParams.get('url'), new URL(item.url,'https://soulo.dkluge.com/').href);
+    }
     const listing = extensions.find(item => item.id === 'faststream');
     const work = {...sample, module:'webExtension', version:42, sourceURL:listing.url,
       name:listing.name, summary:'Original submission', hasScript:true, installCount:7};
@@ -339,6 +353,10 @@ async function main() {
     await page.goto(base+'/custom-market.html?module=webExtension');
     const extensionCard = page.locator('.market-card[data-work="'+work.id+'"]');
     await extensionCard.locator('.market-tested-version').waitFor();
+    for (const entry of extensions.filter(item => item.showInMarket)) {
+      const localCard = page.locator('.market-card .market-title-button[href="extensions.html#'+entry.id+'"]');
+      assert.equal(await localCard.count(), 1, entry.id);
+    }
     assert.equal(await extensionCard.locator('.market-extension-summary').innerText(), listing.description_en);
     assert.equal(await extensionCard.locator('.market-tested-version').innerText(), 'v'+listing.version);
     assert.equal(await extensionCard.locator('.market-install').getAttribute('href'),
