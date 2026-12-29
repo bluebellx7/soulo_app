@@ -21,6 +21,7 @@
       customTitle: '脚本与浏览器扩展', customBody: '导入、编辑和运行 JavaScript 用户脚本（UserScript），安装兼容的 WebExtension 扩展，自定义工具栏、壁纸与首页快捷按钮。',
       privacyTitle: '本地隐私与默认浏览器', privacyBody: '历史与收藏默认存放在设备上，支持无痕浏览、桌面书签 HTML 导入导出与 iCloud 设置同步，可设为系统默认浏览器。',
       sourceNote: '把常用网站加入你的搜索列表。', exploreSources: '浏览搜索平台', privacy: '隐私政策', support: '技术支持',
+      weishu: '微书笔记', litiva: 'Litiva',
       light: '切换至浅色外观', dark: '切换至深色外观',
       metaTitle: 'Soulo 浏览器 — 多平台搜索、广告拦截与 BT 下载管理',
       metaDescription: 'Soulo 是一款 iPhone 多平台搜索浏览器。一次输入切换 40+ 搜索与 AI 平台，支持广告拦截、BT 与资源下载管理、画中画视频播放、电子书阅读、解压互传、网页翻译和脚本扩展。'
@@ -45,6 +46,7 @@
       customTitle: 'UserScripts & WebExtensions', customBody: 'Import, edit, and run JavaScript UserScripts, install compatible WebExtensions, and customize your toolbar, wallpapers, and home shortcuts.',
       privacyTitle: 'Local privacy & default browser', privacyBody: 'History and bookmarks stay on your device by default. Includes private browsing, HTML bookmark import/export, optional iCloud settings sync, and iOS default browser support.',
       sourceNote: 'Add your favorite websites to your search list.', exploreSources: 'Browse search platforms', privacy: 'Privacy', support: 'Support',
+      weishu: 'WeiShu Notes', litiva: 'Litiva',
       light: 'Switch to light appearance', dark: 'Switch to dark appearance',
       metaTitle: 'Soulo Browser — Multi-platform search, ad blocking & BT downloads',
       metaDescription: 'A multi-platform browser for iPhone. Switch between 40+ search and AI platforms with one query. Includes ad blocking, BT & media downloads, PiP video playback, eBook reader, archive extraction, page translation, and extensions.'
@@ -73,8 +75,9 @@
     const t = messages[language];
     document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
     document.querySelectorAll('[data-i18n], [data-nav-i18n]').forEach(element => {
-      element.replaceChildren();
       const key = element.dataset.i18n || element.dataset.navI18n;
+      if (typeof t[key] !== 'string') return;
+      element.replaceChildren();
       t[key].split('\n').forEach((line, index) => {
         if (index) element.append(document.createElement('br'));
         element.append(document.createTextNode(line));

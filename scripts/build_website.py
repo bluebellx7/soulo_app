@@ -120,9 +120,17 @@ def version_assets(html_text):
 
 def finish_page(html_text, page):
     footer = []
-    for key, name, href in [('customMarket', '自定义市场', 'custom-market.html'), ('directoryMenu', '导航', 'directory.html'), ('tools', '在线工具', 'https://www.dkluge.com/zh/bag'), ('privacy', '隐私政策', 'privacy.html'), ('support', '技术支持', 'https://www.dkluge.com/contact-us')]:
+    for key, name, href in [
+        ('customMarket', '自定义市场', 'custom-market.html'),
+        ('directoryMenu', '导航', 'directory.html'),
+        ('tools', '在线工具', 'https://www.dkluge.com/zh/bag'),
+        ('weishu', '微书笔记', 'https://weishu.dkluge.com/'),
+        ('litiva', 'Litiva', 'https://litiva.dkluge.com/'),
+        ('privacy', '隐私政策', 'privacy.html'),
+        ('support', '技术支持', 'https://www.dkluge.com/contact-us'),
+    ]:
         current = ' aria-current="page"' if href == page else ''
-        external = f' target="_blank" rel="{outbound_rel(href)}"' if key == 'tools' else ''
+        external = f' target="_blank" rel="{outbound_rel(href)}"' if key in ('tools', 'weishu', 'litiva') else ''
         footer.append(f'<a href="{href}" data-i18n="{key}"{current}{external}>{name}</a>')
     html_text = re.sub(r'(<div class="footer-links">).*?(</div>)', lambda m: m[1]+''.join(footer)+m[2], html_text, flags=re.S)
     # Refresh cached market pages when the shared header changes. Preserve module links.

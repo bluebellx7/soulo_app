@@ -475,6 +475,12 @@ async function main() {
           const tools = page.locator('.footer-links a[href="https://www.dkluge.com/zh/bag"]');
           assert.equal(await tools.getAttribute('target'), '_blank');
           assert.match(await tools.getAttribute('rel'), /noopener/);
+          for (const [site, name] of [['weishu', 'WeiShu Notes'], ['litiva', 'Litiva']]) {
+            const link = page.locator(`.footer-links a[href="https://${site}.dkluge.com/"]`);
+            assert.equal(await link.innerText(), name, file);
+            assert.equal(await link.getAttribute('target'), '_blank');
+            assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+          }
         }
         assert.ok(await page.locator('.nav-links a[href^="custom-market.html?v="]').isVisible());
         assert.equal(await page.locator('[data-shared-nav] summary').count(), 0);

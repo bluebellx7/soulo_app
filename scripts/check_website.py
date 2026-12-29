@@ -50,6 +50,12 @@ def check():
         text = (SITE/file).read_text()
         page = Page(text)
         pages[file] = page
+        footer = Page(text.split('<footer', 1)[1].split('</footer>', 1)[0])
+        for brand in ('weishu', 'litiva'):
+            address = f'https://{brand}.dkluge.com/'
+            links = [a for t, a in footer.tags if t == 'a' and a.get('href') == address]
+            assert len(links) == 1 and links[0].get('data-i18n') == brand, (file, brand)
+            assert links[0].get('target') == '_blank' and links[0].get('rel') == 'noopener noreferrer'
         metas = {a.get('name', a.get('property')): a.get('content') for t,a in page.tags if t == 'meta'}
         links = {a.get('rel'):a.get('href') for t,a in page.tags if t == 'link'}
         expected = BASE + ('' if file == 'index.html' else file)
@@ -101,7 +107,8 @@ def check():
         assert {x['item']['url'] for x in directory['itemListElement']} == {s['url'] for s in data['sites']}
         print(f'{page_name}: {len(cards)} sites across {len(data["categories"])} categories OK')
     overview = pages['directory.html']
-    entries = [a['href'] for t,a in overview.tags if t == 'a' and a.get('target') == '_blank' and a.get('href') != 'https://www.dkluge.com/zh/bag']
+    directory_main = Page((SITE/'directory.html').read_text().split('<main', 1)[1].split('</main>', 1)[0])
+    entries = [a['href'] for t,a in directory_main.tags if t == 'a' and a.get('target') == '_blank']
     expected = {site['url'] for data in directories.values() for site in data['sites']}
     groups = json.loads((ROOT/'scripts/templates/directory.json').read_text())
     expected.update(site['url'] for section in groups for group in section['groups'] for site in group.get('links', []))
