@@ -4,6 +4,7 @@
     "groups": [
       {"name": "在线工具", "en": "Online tools", "links": [
         {"name": "工具袋", "name_en": "DKluge Tools", "url": "https://dkluge.com/zh/bag", "description": "图片、音视频与 PDF 处理和格式转换", "icon": "images/directory-icons/bag.png"},
+        {"name": "帮小忙", "name_en": "QQ Browser Tools", "url": "https://tool.browser.qq.com/", "description": "腾讯 QQ 浏览器在线工具箱，处理图片、文档和 PDF", "icon": "images/directory-icons/qq-tools.png"},
         {"name": "百度翻译", "name_en": "Baidu Translate", "url": "https://fanyi.baidu.com/mtpe-individual/transText#/", "description": "文本翻译、查词和多语言互译", "icon": "images/directory-icons/fanyi.png"},
         {"name": "草料二维码", "name_en": "Caoliao QR", "url": "https://cli.im/", "description": "二维码生成与管理", "icon": "images/directory-icons/cli.png"},
         {"name": "TinyPNG", "name_en": "TinyPNG", "url": "https://tinypng.com/", "description": "在线图片压缩与格式优化 PNG JPEG WebP", "icon": "images/directory-icons/tinypng.png"}

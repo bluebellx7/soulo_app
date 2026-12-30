@@ -7,7 +7,7 @@
 ## 页面与设计
 
 - `index.html`：产品首页。固定页头直接显示「自定义市场」和「导航」，「导航」直接打开网站导航页。支持中英文切换。
-- `directory.html` 汇总 183 个不同网址，按工具、AI、科技、新闻、影视、阅读、音乐、股票、网盘和资源类展示。手机端每行三个站点，桌面端同时显示域名。仅在总导航显示的网站由 `scripts/templates/directory.json` 的 `links` 提供。
+- `directory.html` 汇总 184 个不同网址，按工具、AI、科技、新闻、影视、阅读、音乐、股票、网盘和资源类展示。手机端每行三个站点，桌面端同时显示域名。仅在总导航显示的网站由 `scripts/templates/directory.json` 的 `links` 提供。
 - 站外网页链接默认带 `nofollow`，`niupanpan.com`、`dkluge.com` 及其子域名除外。构建时由 `outbound_rel` 处理，市场动态链接使用 `market-links.js`。
 - `sources.html`：85 个搜索模板、9 个分类，支持分类筛选、搜索及单项 / 分类 / 当前结果复制。
 - `movies.html`：56 个影视网站、9 个分类，支持筛选、搜索和浏览器本地收藏。
