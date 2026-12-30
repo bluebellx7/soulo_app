@@ -1559,7 +1559,9 @@ extension XCTestCase {
         window.makeKeyAndVisible()
         defer { close(model, window, previous) }
         model.loadURL(root.appendingPathComponent("feed"))
-        try await wait(model, for: "!!document.querySelector('[data-soulo-video-rotate]') && document.readyState === 'complete'")
+        // The post starts below the fold in landscape. The tools are created
+        // lazily on intersection, after we scroll the video into view.
+        try await wait(model, for: "!!document.querySelector('video[data-soulo-media-id]') && document.readyState === 'complete'")
         let web = try XCTUnwrap(model.webView)
         let height = try await web.evaluateJavaScript("innerHeight")
         let viewport = try XCTUnwrap(height as? CGFloat)
@@ -1570,6 +1572,7 @@ extension XCTestCase {
         for fraction in [0.28, 0.34, 0.25] {
             let offset = 900 - viewport * fraction - 96
             web.scrollView.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+            try await wait(model, for: "!!document.querySelector('[data-soulo-video-rotate]')")
             try await Task.sleep(for: .milliseconds(450))
             XCTAssertEqual(web.scrollView.contentOffset.y, offset, accuracy: 1)
             XCTAssertEqual(web.obscuredContentInsets.top, 96)
@@ -3163,6 +3166,9 @@ extension XCTestCase {
         model.loadURL(root.appendingPathComponent("swipe-iframe"))
         try await wait(model, for: "window.restored === false && document.readyState === 'complete'")
         let web = try XCTUnwrap(model.webView)
+        // Give WebKit a painted page to snapshot before leaving the fixture.
+        _ = try await web.evaluateJavaScript("requestAnimationFrame(()=>requestAnimationFrame(()=>window.painted=true));true")
+        try await wait(model, for: "document.body.clientHeight >= 3000 && !!window.painted")
         if delayFirstPaint {
             window.overrideUserInterfaceStyle = .dark
             // Simulate a heavy site handler on the web process's first frame.

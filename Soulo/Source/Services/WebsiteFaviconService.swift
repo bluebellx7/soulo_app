@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import ImageIO
+import CoreData
 import WebKit
 
 /// Small, recreatable site icons shared by history, bookmarks and custom platforms.
@@ -11,19 +12,46 @@ import WebKit
     // Retry older successful responses that actually contained an empty image.
     nonisolated static let cacheVersion = "4"
     enum Backplate: Sendable { case automatic, light, dark }
-    private static let lifetime: TimeInterval = 7 * 24 * 60 * 60
-    private final class Entry {
+    nonisolated private static let lifetime: TimeInterval = 7 * 24 * 60 * 60
+    final class Entry: Sendable {
         let image: UIImage
+        let backplate: Backplate
         let expires: Date
-        init(_ image: UIImage, expires: Date) { self.image = image; self.expires = expires }
+
+        init(_ image: UIImage, expires: Date) {
+            self.image = image
+            backplate = WebsiteFaviconService.backplate(for: image)
+            self.expires = expires
+        }
     }
     private enum Source: Hashable {
         case image(URL)
         case manifest(URL)
         case page(URL)
     }
-    private let images = NSCache<NSURL, Entry>()
-    private var pending: [URL: Task<UIImage?, Never>] = [:]
+    // NSCache supports concurrent reads and writes. The launch worker can
+    // publish each thumbnail before the main actor runs its first layout.
+    private final class IconCache: @unchecked Sendable {
+        private let entries = NSCache<NSURL, Entry>()
+        private let writes = NSLock()
+
+        init() {
+            entries.countLimit = 256
+            entries.totalCostLimit = 4 * 1024 * 1024
+        }
+
+        func entry(for key: URL) -> Entry? { entries.object(forKey: key as NSURL) }
+
+        func store(_ entry: Entry, for key: URL) {
+            // A slow launch read must not replace a newer network result.
+            writes.withLock {
+                if let current = self.entry(for: key), current.expires >= entry.expires { return }
+                entries.setObject(entry, forKey: key as NSURL, cost: 64 * 64 * 4)
+            }
+        }
+    }
+    private var images = IconCache()
+    private var pending: [URL: Task<Entry?, Never>] = [:]
     private var failures: [URL: Date] = [:]
     private var generation = 0
     private var clearing: Task<Void, Never>?
@@ -42,8 +70,6 @@ import WebKit
         self.session = session ?? URLSession(configuration: config)
         self.cache = cache
         self.now = now
-        images.countLimit = 256
-        images.totalCostLimit = 4 * 1024 * 1024
     }
 
     nonisolated static func iconURL(for value: String) -> URL? {
@@ -57,6 +83,52 @@ import WebKit
         return parts.url
     }
 
+    /// Synchronous reads here are strictly memory-only, including during SwiftUI layout.
+    func cachedIcon(for key: URL) -> Entry? {
+        guard let entry = images.entry(for: key), entry.expires > now() else { return nil }
+        return entry
+    }
+
+    /// A recently expired thumbnail is still useful while the home tile
+    /// refreshes it. It must never satisfy a normal freshness check.
+    func quickLinkPreview(for key: URL) -> Entry? {
+        guard let entry = images.entry(for: key),
+              entry.expires.addingTimeInterval(Self.lifetime) > now() else { return nil }
+        return entry
+    }
+
+    /// Decode the first few rows in display order. No history or network
+    /// request is needed, and a slow last icon cannot hold up the first row.
+    func prepareQuickLinkIcons(in container: NSPersistentContainer) {
+        guard clearing == nil else { return }
+        let date = now()
+        container.performBackgroundTask { [cache, images] context in
+            let request = BookmarkService.quickLinkRequest(pinnedOnly: true)
+            request.fetchLimit = 24
+            request.fetchBatchSize = 0
+            request.propertiesToFetch = ["urlString"]
+            guard let bookmarks = try? context.fetch(request) else { return }
+            var seen = Set<URL>()
+            for bookmark in bookmarks {
+                guard let key = Self.iconURL(for: bookmark.urlString), seen.insert(key).inserted,
+                      images.entry(for: key) == nil,
+                      let entry = Self.storedIcon(for: key, cache: cache, now: date, allowPreview: true) else { continue }
+                images.store(entry, for: key)
+            }
+        }
+    }
+
+    nonisolated private static func storedIcon(for key: URL, cache: URLCache, now: Date,
+                                              allowPreview: Bool = false) -> Entry? {
+        guard let cached = cache.cachedResponse(for: URLRequest(url: key)),
+              let response = cached.response as? HTTPURLResponse,
+              response.value(forHTTPHeaderField: "X-Soulo-Icon-Version") == cacheVersion,
+              let stamp = response.value(forHTTPHeaderField: "X-Soulo-Icon-Date").flatMap(Double.init),
+              now.timeIntervalSince1970 - stamp < (allowPreview ? 2 * lifetime : lifetime),
+              let image = decodeThumbnail(cached.data) else { return nil }
+        return Entry(image, expires: Date(timeIntervalSince1970: stamp + lifetime))
+    }
+
     func dataURL(for value: String) async -> String? {
         guard let image = await image(for: value), let data = image.pngData() else { return nil }
         return "data:image/png;base64," + data.base64EncodedString()
@@ -67,28 +139,31 @@ import WebKit
     }
 
     func image(for value: String) async -> UIImage? {
+        await icon(for: value)?.image
+    }
+
+    func icon(for value: String) async -> Entry? {
         guard let key = Self.iconURL(for: value) else { return nil }
         if let clearing {
             let start = generation
             await clearing.value
             guard !Task.isCancelled, start == generation else { return nil }
         }
-        if let entry = images.object(forKey: key as NSURL), entry.expires > now() { return entry.image }
+        if let entry = cachedIcon(for: key) { return entry }
         if let until = failures[key], until > now() { return nil }
         if let task = pending[key] { return await task.value }
         let epoch = generation
         let request = URLRequest(url: key)
-        let task = Task<UIImage?, Never> { [self] in
-            if let cached = cache.cachedResponse(for: request),
-               let response = cached.response as? HTTPURLResponse,
-               response.value(forHTTPHeaderField: "X-Soulo-Icon-Version") == Self.cacheVersion,
-               let stamp = response.value(forHTTPHeaderField: "X-Soulo-Icon-Date").flatMap(Double.init),
-               now().timeIntervalSince1970 - stamp < Self.lifetime,
-               let image = await Self.decode(cached.data) {
-                guard !Task.isCancelled, generation == epoch else { return nil }
-                images.setObject(Entry(image, expires: Date(timeIntervalSince1970: stamp + Self.lifetime)), forKey: key as NSURL, cost: 64 * 64 * 4)
+        let task = Task<Entry?, Never> { [self] in
+            let date = now()
+            let stored = await Task.detached(priority: .userInitiated) { [cache] in
+                Self.storedIcon(for: key, cache: cache, now: date)
+            }.value
+            guard !Task.isCancelled, generation == epoch else { return nil }
+            if let stored {
+                images.store(stored, for: key)
                 pending[key] = nil
-                return image
+                return stored
             }
             // Inspect only the public origin, never a bookmark's query or path.
             var sources = [Source.image(key), .page(key.deletingLastPathComponent())]
@@ -162,7 +237,8 @@ import WebKit
                         continue
                     }
                     let timestamp = now()
-                    images.setObject(Entry(image, expires: timestamp.addingTimeInterval(Self.lifetime)), forKey: key as NSURL, cost: 64 * 64 * 4)
+                    let entry = Entry(image, expires: timestamp.addingTimeInterval(Self.lifetime))
+                    images.store(entry, for: key)
                     if let png = image.pngData(), let storedResponse = HTTPURLResponse(url: key, statusCode: 200,
                         httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "image/png",
                             "Cache-Control": "max-age=604800", "X-Soulo-Icon-Date": String(timestamp.timeIntervalSince1970),
@@ -170,7 +246,7 @@ import WebKit
                         cache.storeCachedResponse(CachedURLResponse(response: storedResponse, data: png), for: request)
                     }
                     pending[key] = nil
-                    return image
+                    return entry
                 } catch { if Task.isCancelled { return nil } }
             }
             guard generation == epoch else { return nil }
@@ -290,7 +366,9 @@ import WebKit
         if let clearing { await clearing.value; return }
         generation += 1
         for task in pending.values { task.cancel() }
-        pending.removeAll(); failures.removeAll(); images.removeAllObjects()
+        pending.removeAll(); failures.removeAll()
+        // Detach the cache captured by any still-running launch worker.
+        images = IconCache()
         // URLCache may synchronously visit files. Gate new lookups until
         // removal completes so they cannot repopulate memory from old data.
         let removal = Task.detached(priority: .utility) { [cache] in
@@ -302,16 +380,18 @@ import WebKit
     }
 
     nonisolated private static func decode(_ data: Data) async -> UIImage? {
-        await Task.detached(priority: .utility) {
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 64,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceShouldCacheImmediately: true
-                  ] as CFDictionary), Self.appearance(of: image).useful else { return nil }
-            return UIImage(cgImage: image)
-        }.value
+        await Task.detached(priority: .utility) { decodeThumbnail(data) }.value
+    }
+
+    nonisolated private static func decodeThumbnail(_ data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: 64,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary), Self.appearance(of: image).useful else { return nil }
+        return UIImage(cgImage: image)
     }
 
     nonisolated static func backplate(for image: UIImage) -> Backplate {

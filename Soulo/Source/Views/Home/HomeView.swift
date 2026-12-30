@@ -26,8 +26,18 @@ struct HomeView: View {
     @EnvironmentObject var searchVM: SearchViewModel
     @EnvironmentObject var languageManager: LanguageManager
     @EnvironmentObject var tabManager: TabManager
-    @ObservedObject private var homeToolbar = HomeToolbarConfigurationService.shared
-    @ObservedObject private var customization = CustomizationLibrary.shared
+    @ObservedObject private var homeToolbar: HomeToolbarConfigurationService
+    @ObservedObject private var customization: CustomizationLibrary
+
+    init() {
+        self.init(homeToolbar: .shared, customization: .shared)
+    }
+
+    init(homeToolbar: HomeToolbarConfigurationService, customization: CustomizationLibrary) {
+        self.homeToolbar = homeToolbar
+        self.customization = customization
+    }
+
     private var customLanding: CustomizationLanding? { customization.layouts[.home] }
     private var usesCustomHomeChrome: Bool { customLanding?.html?.hostsHomeSearch == true }
     private var showsHomeWallpaper: Bool { customLanding == nil || customLanding?.html?.usesWallpaper == true }
@@ -84,15 +94,15 @@ struct HomeView: View {
     @State private var tabZoom = TabOverviewZoom()
     @State private var homeTabMenuAnchor: Int?
     @State private var pendingHomeTabMenuAction: (() -> Void)?
-    @State private var showTitleEditor = false
-    @State private var showSubtitleEditor = false
-    @State private var editingTitle = ""
-    @State private var editingSubtitle = ""
+    @State private var headingEditor: HomeHeading?
     @State private var wallpaperLoadTask: Task<Void, Never>?
     @AppStorage(HomeHeading.title.preferenceKey) private var homeTitle = HomeHeading.title.defaultText
     @AppStorage(HomeHeading.subtitle.preferenceKey) private var homeSubtitle = HomeHeading.subtitle.defaultText
     @State private var managingQuickLinks = false
-    @AppStorage(HomePageElement.wrapQuickLinksKey) private var wrapQuickLinks = false
+    @AppStorage(QuickLinkAppearance.iconSizeKey) private var linkSize = QuickLinkAppearance.standard
+    @AppStorage(QuickLinkAppearance.showsNamesKey) private var linkNames = QuickLinkAppearance.defaultShowsNames
+    private var linkAppearance: QuickLinkAppearance { QuickLinkAppearance(size: linkSize, showsNames: linkNames) }
+    @AppStorage(HomePageElement.wrapQuickLinksKey) private var wrapQuickLinks = QuickLinkAppearance.defaultWrap
     @State private var quickLinkError: String?
     @AppStorage(HomePageElement.bookmarksKey) private var showBookmarksOnHome = HomePageElement.bookmarks.defaultVisibility
     @AppStorage(HomePageElement.recentSearchesKey) private var showRecentSearchesOnHome = HomePageElement.recentSearches.defaultVisibility
@@ -156,7 +166,7 @@ struct HomeView: View {
     private var keyboardCommandsEnabled: Bool {
         scenePhase == .active && !managingQuickLinks && !showSettings && !showCustomHomeSearch && libraryDestination == nil && !showExtensionCenter
             && !showScanner && !showPlatformManagement && !showVoiceInput && !showAppShareSheet && wallpaperPreview == nil
-            && !showTitleEditor && !showSubtitleEditor && !showClearRecentSearches && !searchDeletionFailed
+            && headingEditor == nil && !showClearRecentSearches && !searchDeletionFailed
             && !showsTabOverview && homeToolbarDestination == nil && platformPrompt == nil && replayEntry == nil && !replayBlocked
             && downloadCreation == nil && incomingDocument == nil && scannedContent == nil
             && extensionStoreRequest == nil
@@ -239,7 +249,11 @@ struct HomeView: View {
             tabManager.setDesktopModeForCurrentNavigation(request.platform.requiresDesktopMode)
             tab.webViewModel.loadURL(request.url)
         }
-        .overlay { MediaMiniPlayer() }
+        .background {
+            MenuSlideAnchor().frame(width: 0, height: 0).allowsHitTesting(false)
+            MiniPlayerWindowAnchor(overviewVisible: showsTabOverview)
+                .frame(width: 0, height: 0).allowsHitTesting(false)
+        }
         .fullScreenCover(item: $incomingDocument) { ExternalDocumentView(document: $0) }
         #if SOULO_ACCEPTANCE
         .overlay(alignment: .topLeading) {
@@ -298,6 +312,24 @@ struct HomeView: View {
             }
             .onCompatibleChange(of: tabManager.isPrivateBrowsingSession) { _, _ in tabZoom.cancel() }
             .onCompatibleChange(of: reduceMotion) { _, reduced in if reduced { tabZoom.cancel() } }
+        }
+        .overlay(alignment: .bottom) {
+            if let notice = tabManager.tabFeedback, !tabManager.isPrivateBrowsingSession,
+               notice.closedID == nil || showsTabOverview || !showsBrowsingPage {
+                TabFeedbackBanner(notice: notice) {
+                    if tabManager.undoTabClosure(notice, searchID: searchVM.searchID) {
+                        showTabOverviewFromHome = false
+                        searchVM.isSearching = true
+                    }
+                } dismiss: {
+                    if tabManager.tabFeedback?.id == notice.id { tabManager.tabFeedback = nil }
+                }
+                .id(notice.id)
+                .onDisappear {
+                    if notice.closedID != nil, tabManager.tabFeedback?.id == notice.id { tabManager.tabFeedback = nil }
+                }
+                .padding(.bottom, 86)
+            }
         }
     }
 
@@ -548,25 +580,12 @@ struct HomeView: View {
         .alert(languageManager.localizedString("save_failed"), isPresented: $searchDeletionFailed) {
             Button(languageManager.localizedString("done"), role: .cancel) {}
         }
-        .alert(LanguageManager.shared.localizedString("edit_title"), isPresented: $showTitleEditor) {
-            TextField(HomeHeading.title.defaultText, text: $editingTitle)
-            Button(LanguageManager.shared.localizedString("save")) {
-                homeToolbar.setHeadingText(editingTitle, for: .title)
+        .sheet(item: $headingEditor) { field in
+            let value = field == .title ? homeTitle : homeSubtitle
+            HomeHeadingEditor(field: field, initialText: value.isEmpty ? field.defaultText : value) { text in
+                homeToolbar.setHeadingText(text, for: field)
+                headingEditor = nil
             }
-            Button(LanguageManager.shared.localizedString("platform_reset_defaults")) {
-                homeToolbar.setHeadingText(HomeHeading.title.defaultText, for: .title)
-            }
-            Button(LanguageManager.shared.localizedString("cancel"), role: .cancel) {}
-        }
-        .alert(LanguageManager.shared.localizedString("edit_subtitle"), isPresented: $showSubtitleEditor) {
-            TextField(languageManager.localizedString("app_subtitle"), text: $editingSubtitle)
-            Button(LanguageManager.shared.localizedString("save")) {
-                homeToolbar.setHeadingText(editingSubtitle, for: .subtitle)
-            }
-            Button(LanguageManager.shared.localizedString("platform_reset_defaults")) {
-                homeToolbar.setHeadingText(HomeHeading.subtitle.defaultText, for: .subtitle)
-            }
-            Button(LanguageManager.shared.localizedString("cancel"), role: .cancel) {}
         }
     }
 
@@ -592,6 +611,14 @@ struct HomeView: View {
         if phoneSearch, !quickSearchKeyboard.isEmpty, frame.height < 80,
            note.name == UIResponder.keyboardWillChangeFrameNotification { return }
         quickSearchKeyboard = frame
+    }
+
+    private func alignHomeSearchToAccessory(_ frame: CGRect) {
+        guard phoneSearch, homeSearchDocked, searchVM.input.isEditing, !showsBrowsingPage,
+              let window = keyboardContext.window,
+              let actual = HomeQuickSearchLayout.dockedKeyboard(in: window.bounds, accessory: frame),
+              abs(quickSearchKeyboard.minY - actual.minY) > 1 || quickSearchKeyboard.isEmpty else { return }
+        quickSearchKeyboard = actual
     }
 
     private var homeSurfaceWithKeyboard: some View {
@@ -627,8 +654,6 @@ struct HomeView: View {
         .onAppear {
             BrowserStartupTrace.mark("home_appear")
             ReviewPromptPolicy.recordUse()
-            editingTitle = homeTitle
-            editingSubtitle = homeSubtitle
             searchVM.loadRecentSearches(context: modelContext)
             searchVM.setHomeAutocompleteEnabled(usesHomeSuggestions)
             wallpaperLoadTask?.cancel()
@@ -665,7 +690,7 @@ struct HomeView: View {
                     guard !Task.isCancelled, !showsBrowsingPage, !keyboardVisible, scenePhase == .active,
                           !showSettings, !showExtensionCenter, !managingQuickLinks, libraryDestination == nil,
                           !showVoiceInput, !showAppShareSheet, wallpaperPreview == nil, !showTabOverviewFromHome,
-                          !showTitleEditor, !showSubtitleEditor, !MediaSession.shared.expanded else { return }
+                          headingEditor == nil, !MediaSession.shared.expanded else { return }
                     if ReviewPromptPolicy.consumeIfEligible() { requestReview() }
                 }
             }
@@ -1034,7 +1059,7 @@ struct HomeView: View {
                 // Keep one native field mounted while it moves to the keyboard.
                 // Inline templates retain their own resting field and voice/scope buttons.
                 if !hideOverlay, let frame = searchFrame {
-                    homeSearchBar(prefersAbove: docked, usesWallpaperGlass: !docked)
+                    homeSearchBar(usesWallpaperGlass: !docked)
                         .frame(width: docked ? min(600, max(1, viewport.size.width - 16)) : frame.width)
                         .anchorPreference(key: HomeSearchBounds.self, value: .bounds) { $0 }
                         .position(x: docked ? viewport.size.width / 2 : frame.midX,
@@ -1293,6 +1318,10 @@ struct HomeView: View {
                             }
                         }
                     }
+                    // SwiftUI reapplies this on layout, even after the edge observer
+                    // has enabled its pan gesture. A short home still needs that
+                    // gesture when swiping is how the hidden field is revealed.
+                    .compatibleSizeBasedBounce(allowShortSwipes: customLanding == nil && !showsHomeElement(.search))
                     .scrollDismissesKeyboard(.interactively)
                     .accessibilityIdentifier("home.search.area")
                     .task(id: bottomSearchViewportHeight) {
@@ -1353,23 +1382,25 @@ struct HomeView: View {
     }
 
     private var homeHeading: some View {
-        VStack(spacing: 6) {
-            if !displayedHomeTitle.isEmpty {
-                homeTitleButton(displayedHomeTitle)
-            }
-
-            if !displayedHomeSubtitle.isEmpty {
-                homeSubtitleButton(displayedHomeSubtitle)
+        let contrast = wallpaperManager.contrast(in: wallpaperFrame)
+        return WallpaperForegroundRegion(contrast: contrast, fallbackDarkInk: usesLightWallpaperContent) { darkInk in
+            VStack(spacing: 6) {
+                if !displayedHomeTitle.isEmpty {
+                    homeTitleButton(displayedHomeTitle, darkInk: darkInk)
+                }
+                if !displayedHomeSubtitle.isEmpty {
+                    homeSubtitleButton(displayedHomeSubtitle, darkInk: darkInk)
+                }
             }
         }
     }
 
-    private func homeTitleButton(_ title: String) -> some View {
-        Button { editingTitle = title; showTitleEditor = true } label: {
+    private func homeTitleButton(_ title: String, darkInk: Bool? = nil) -> some View {
+        Button { headingEditor = .title } label: {
             Text(title)
                 .font(.system(size: 38, weight: .bold, design: .rounded))
-                .foregroundStyle(usesLightWallpaperContent ? Color(hex: "2E2A47") : .white)
-                .shadow(color: .black.opacity(usesLightWallpaperContent ? 0.05 : 0.2), radius: 4, x: 0, y: 2)
+                .modifier(HomeWallpaperText(darkInk: darkInk ?? usesLightWallpaperContent,
+                    overPhoto: showsHomeWallpaper && wallpaperManager.contrast(in: wallpaperFrame) != nil, role: .title))
         }
         .accessibilityIdentifier("home.heading.title")
         .accessibilityLabel(AppAccessibility.formatted("accessibility_home_title", title))
@@ -1377,12 +1408,13 @@ struct HomeView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func homeSubtitleButton(_ subtitle: String) -> some View {
-        Button { editingSubtitle = subtitle; showSubtitleEditor = true } label: {
+    private func homeSubtitleButton(_ subtitle: String, darkInk: Bool? = nil) -> some View {
+        Button { headingEditor = .subtitle } label: {
             Text(subtitle)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle((usesLightWallpaperContent ? Color(hex: "2E2A47") : .white).opacity(0.8))
                 .tracking(1.5)
+                .modifier(HomeWallpaperText(darkInk: darkInk ?? usesLightWallpaperContent,
+                    overPhoto: showsHomeWallpaper && wallpaperManager.contrast(in: wallpaperFrame) != nil, role: .subtitle))
         }
         .accessibilityIdentifier("home.heading.subtitle")
         .accessibilityLabel(AppAccessibility.formatted("accessibility_home_subtitle", subtitle))
@@ -1438,21 +1470,21 @@ struct HomeView: View {
     }
 
     private func homeSearchField(width: CGFloat, inset: CGFloat) -> some View {
-        homeSearchBar(prefersAbove: searchAtBottom)
+        homeSearchBar()
             .frame(width: width)
             .anchorPreference(key: HomeSearchBounds.self, value: .bounds) { $0 }
             .anchorPreference(key: HomeToolbarContentBounds.self, value: .bounds) { [$0] }
             .padding(.horizontal, inset)
     }
 
-    private func homeSearchBar(prefersAbove: Bool, usesWallpaperGlass: Bool = false) -> some View {
+    private func homeSearchBar(usesWallpaperGlass: Bool = false) -> some View {
         SearchBarView(
                 input: searchVM.input,
                 isIncognito: searchVM.isIncognito,
                 isRecording: speechService.isRecording,
-                searchActionsArrowEdge: prefersAbove ? .bottom : .top,
                 usesWallpaperGlass: usesWallpaperGlass,
                 expandedOnPhone: phoneSearch && homeSearchDocked,
+                onAccessoryFrame: phoneSearch ? alignHomeSearchToAccessory : nil,
                 onSubmit: { performSearch() },
                 onMicTap: { showVoiceInput = true },
                 onIncognitoTap: { togglePrivateModeFromSearchBar() },
@@ -1471,6 +1503,17 @@ struct HomeView: View {
         HomeSearchPanel(input: searchVM.input, searchFrame: viewport[bounds],
             viewportHeight: viewport.size.height, prefersAbove: prefersAbove,
             rowLimit: landscapeIPadWidth > 0 ? 4 : 3, platformPicker: homePlatformPicker,
+            tabManager: tabManager, privateMode: searchVM.isIncognito,
+            openDestination: { destination in
+                guard !searchVM.isIncognito, !tabManager.isPrivateBrowsingSession else { return }
+                if let id = destination.tabID, tabManager.tabs.contains(where: { $0.id == id }) {
+                    searchVM.clearSearch(keepBrowsing: true)
+                    tabManager.switchToTab(id: id)
+                    searchVM.isSearching = true
+                } else {
+                    searchVM.openBookmark(destination.address, tabManager: tabManager, target: .emptyTab)
+                }
+            },
             history: searchVM.isIncognito ? [] : searchVM.recentSearches,
             showsHistoryWhenEmpty: homeSearchDocked || !showRecentSearchesOnHome,
             darkVariant: !usesLightWallpaperContent,
@@ -1528,12 +1571,19 @@ struct HomeView: View {
 
     private func liveHomeToolbar(metrics: HomeToolbarMetrics) -> some View {
         WallpaperForegroundRegion(contrast: wallpaperManager.contrast(in: wallpaperFrame),
-            fallbackDarkInk: wallpaperManager.source == .solid && usesLightWallpaperContent) { darkInk in
+            fallbackDarkInk: usesLightWallpaperContent) { darkInk in
             let appearance = HomeToolbarAppearance(lightWallpaper: darkInk, source: wallpaperManager.source)
             let actions = homeToolbar.actions
             HomeToolbarStrip(indices: actions.indices.filter { actions[$0] != .none }, metrics: metrics, style: homeToolbar.layout.style,
                 appearance: appearance) { homeToolbarButton($0, action: actions[$0], appearance: appearance) }
         }
+    }
+
+    private var homeToolbarSettingsButton: some View {
+        Button { homeToolbarDestination = .homeToolbar } label: {
+            Label(ToolText.text("toolbar_menu_settings"), systemImage: "slider.horizontal.3")
+        }
+        .accessibilityIdentifier("home.toolbar.customize")
     }
 
     private func homeToolbarButton(_ index: Int, action: HomeToolbarAction, appearance: HomeToolbarAppearance) -> some View {
@@ -1545,6 +1595,8 @@ struct HomeView: View {
             if action == .more {
                 Menu {
                     homeMenuActions(includesSettings: true)
+                    Divider()
+                    homeToolbarSettingsButton
                 } label: { face }
             } else if action == .tabs {
                 homeTabMenu(at: index) {
@@ -1560,9 +1612,7 @@ struct HomeView: View {
                             homeMenuActions(includesSettings: false)
                             Divider()
                         }
-                        Button { homeToolbarDestination = .homeToolbar } label: {
-                            Label(ToolText.text("home_toolbar_customize"), systemImage: "slider.horizontal.3")
-                        }
+                        homeToolbarSettingsButton
                     }
             }
         }
@@ -1576,19 +1626,23 @@ struct HomeView: View {
     // MARK: - Home Bookmarks Row
 
     private func homeBookmarksRow(_ quickLinks: [BookmarkRecord]) -> some View {
-        HomeQuickLinkLayout(wraps: wrapQuickLinks) {
-            homeBookmarkItems(quickLinks)
+        let contrast = wallpaperManager.contrast(in: wallpaperFrame)
+        return WallpaperForegroundRegion(contrast: contrast, fallbackDarkInk: usesLightWallpaperContent) { darkInk in
+            HomeQuickLinkLayout(wraps: wrapQuickLinks, tileWidth: linkAppearance.tileWidth) {
+                homeBookmarkItems(quickLinks, darkInk: darkInk, overPhoto: contrast != nil)
+            }
         }
         .accessibilityIdentifier("home.bookmarks")
     }
 
-    private func homeBookmarkItems(_ quickLinks: [BookmarkRecord]) -> some View {
+    private func homeBookmarkItems(_ quickLinks: [BookmarkRecord], darkInk: Bool, overPhoto: Bool) -> some View {
         ForEach(quickLinks.compactMap(BookmarkListEntry.init)) { bookmark in
             Button {
                 searchVM.openBookmark(bookmark.urlString, tabManager: tabManager, target: .emptyTab)
             } label: {
-                HomeBookmarkTile(title: bookmark.title, lightWallpaper: usesLightWallpaperContent) {
-                    BookmarkFaviconView(urlString: bookmark.urlString, size: HomeLandingSpacing.bookmarkIconSize, fillsTile: true)
+                HomeBookmarkTile(title: bookmark.title, lightWallpaper: darkInk, overPhoto: overPhoto, appearance: linkAppearance) {
+                    BookmarkFaviconView(urlString: bookmark.urlString, size: linkAppearance.iconSize,
+                                        fillsTile: true, title: bookmark.title)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -1597,7 +1651,8 @@ struct HomeView: View {
             .accessibilityHint(
                 languageManager.localizedString("accessibility_open_bookmark_hint")
             )
-            .appContextMenu {
+            .buttonStyle(HomePressButtonStyle())
+            .appContextMenu(sourceHighlight: darkInk ? .white : .black) {
                 Button { managingQuickLinks = true } label: {
                     Label(FeatureText.text("Manage Quick Links"), systemImage: "square.grid.2x2")
                 }
@@ -1662,14 +1717,11 @@ struct HomeView: View {
                     openHomeTabSwitcher()
                 } label: {
                     HStack(spacing: 5) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .stroke(usesLightWallpaperContent ? Color(hex: "2E2A47").opacity(0.8) : .white.opacity(0.6), lineWidth: 1.2)
-                                .frame(width: 16, height: 16)
-                            Text("\(tabManager.tabCount)")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(usesLightWallpaperContent ? Color(hex: "2E2A47").opacity(0.8) : .white.opacity(0.7))
-                        }
+                        TabCountSymbol(count: tabManager.tabCount,
+                                       outlineOpacity: usesLightWallpaperContent ? 0.8 : 0.6,
+                                       numberOpacity: usesLightWallpaperContent ? 0.8 : 0.7)
+                            .foregroundStyle(usesLightWallpaperContent ? Color(hex: "2E2A47") : .white)
+                            .frame(height: 18)
                         Text(LanguageManager.shared.localizedString("tab_tabs"))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(usesLightWallpaperContent ? Color(hex: "2E2A47").opacity(0.8) : .white.opacity(0.8))
@@ -1819,7 +1871,7 @@ struct HomeView: View {
             .compatiblePopover(isPresented: Binding(
                 get: { homeTabMenuAnchor == anchor },
                 set: { if !$0 && homeTabMenuAnchor == anchor { homeTabMenuAnchor = nil } }
-            ), arrowEdge: .bottom, usesAppAppearance: true) {
+            ), arrowEdge: .bottom, usesAppAppearance: true, fitsContentHeight: true, animatesFromAnchor: true) {
                 BrowserTabQuickMenu(
                     tabManager: tabManager,
                     onNewTab: { performHomeToolbarAction(.newTab) },
@@ -2169,6 +2221,12 @@ private struct HomeSearchPanel: View {
     let prefersAbove: Bool
     let rowLimit: Int
     let platformPicker: BrowserPlatformPickerContext?
+    let tabManager: TabManager
+    let privateMode: Bool
+    let openDestination: (SearchDestination) -> Void
+    @Environment(\.managedObjectContext) private var modelContext
+    @State private var results: (query: String, entries: [SearchDestination])?
+    @State private var lookupStore: (coordinator: NSPersistentStoreCoordinator, context: NSManagedObjectContext)?
     let history: [String]
     let showsHistoryWhenEmpty: Bool
     let darkVariant: Bool
@@ -2198,17 +2256,56 @@ private struct HomeSearchPanel: View {
             if active { dismissedText = nil }
             suggestionsCollapsed = false
         }
+        .task(id: lookupQuery) {
+            let query = lookupQuery
+            results = nil
+            guard !query.isEmpty else { return }
+            do { try await Task.sleep(for: .milliseconds(110)) } catch { return }
+            var candidates = [SearchDestination]()
+            for tab in tabManager.tabs.reversed() {
+                guard let address = (tab.webViewModel.currentURL ?? tab.suspendedURL)?.absoluteString,
+                      tab.displayTitle.localizedStandardContains(query) || address.localizedStandardContains(query),
+                      let entry = SearchDestination(.tab, title: tab.displayTitle, address: address, tabID: tab.id) else { continue }
+                candidates.append(entry)
+                if candidates.count >= 6 { break }
+            }
+            if !candidates.isEmpty { results = (query, SearchDestination.ranked(candidates)) }
+            if let coordinator = modelContext.persistentStoreCoordinator {
+                if lookupStore?.coordinator !== coordinator {
+                    let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+                    context.persistentStoreCoordinator = coordinator
+                    lookupStore = (coordinator, context)
+                }
+                if let store = lookupStore {
+                    candidates += await SearchDestination.libraryMatches(query, in: store.context)
+                }
+            }
+            guard !Task.isCancelled, query == lookupQuery else { return }
+            results = (query, SearchDestination.ranked(candidates))
+        }
         .onCompatibleChange(of: platformPicker?.scope) { _, _ in suggestionsCollapsed = false }
+    }
+
+    private var lookupQuery: String {
+        guard input.isEditing, !input.edit.isComposing, !privateMode, !tabManager.isPrivateBrowsingSession else { return "" }
+        let value = input.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.count <= 160 ? value : ""
     }
 
     private var panel: some View {
         let query = input.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let isSearch: Bool = if case .search? = BrowserNavigationResolver.classify(query) { true } else { false }
         let picker = isSearch && input.text != dismissedText ? platformPicker : nil
-        let items = (query.isEmpty && showsHistoryWhenEmpty) || (isSearch && input.text != dismissedText)
+        let terms = (query.isEmpty && showsHistoryWhenEmpty) || (isSearch && input.text != dismissedText)
             ? SearchAutocompleteView.Item.results(query: query, history: history,
                 suggestions: input.suggestions, limit: picker == nil ? 6 : history.count + input.suggestions.count)
             : []
+        let local = results?.query == query && !lookupQuery.isEmpty && input.text != dismissedText
+            ? results?.entries.map(SearchAutocompleteView.Item.init) ?? [] : []
+        let uniqueTerms = terms.filter { item in
+            !local.contains { $0.destination?.address == item.term || $0.term == item.term }
+        }
+        let items = Array((local + uniqueTerms).prefix(picker == nil ? 6 : local.count + uniqueTerms.count))
         let gap: CGFloat = 8
         let above = searchFrame.minY - gap
         let below = viewportHeight - searchFrame.maxY - gap
@@ -2222,11 +2319,11 @@ private struct HomeSearchPanel: View {
             if picker != nil || !items.isEmpty, availableHeight >= minimumHeight {
                 Group {
                     if let picker {
-                        platformPanel(picker, items: items, query: query, availableHeight: availableHeight)
+                        platformPanel(picker, items: items, query: query, availableHeight: availableHeight, fieldBelow: opensAbove)
                     } else {
                         ViewThatFits(in: .vertical) {
-                            suggestions(items, query: query).fixedSize(horizontal: false, vertical: true)
-                            ScrollView { suggestions(items, query: query) }
+                            suggestions(items, query: query, fieldBelow: opensAbove).fixedSize(horizontal: false, vertical: true)
+                            ScrollView { suggestions(items, query: query, fieldBelow: opensAbove) }
                                 .scrollDismissesKeyboard(.never)
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                         }
@@ -2242,7 +2339,7 @@ private struct HomeSearchPanel: View {
     }
 
     private func platformPanel(_ picker: BrowserPlatformPickerContext, items: [SearchAutocompleteView.Item],
-                               query: String, availableHeight: CGFloat) -> some View {
+                               query: String, availableHeight: CGFloat, fieldBelow: Bool) -> some View {
         let recent = items.first(where: \.isHistory)
         let suggested = items.first { !$0.isHistory }
         let featured = if let recent, let suggested { [recent, suggested] } else { Array(items.prefix(2)) }
@@ -2272,7 +2369,7 @@ private struct HomeSearchPanel: View {
                         .accessibilityLabel(LanguageManager.shared.localizedString("show_more"))
                         .accessibilityIdentifier("home.quick-search.expand")
                     } else {
-                        quickSearchMatches(matches, query: query, sideBySide: layout.sideBySide)
+                        quickSearchMatches(matches, query: query, sideBySide: layout.sideBySide, fieldBelow: fieldBelow)
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("home.quick-search.suggestions")
                     }
@@ -2299,30 +2396,39 @@ private struct HomeSearchPanel: View {
     }
 
     @ViewBuilder private func quickSearchMatches(_ matches: [SearchAutocompleteView.Item], query: String,
-                                                  sideBySide: Bool) -> some View {
+                                                  sideBySide: Bool, fieldBelow: Bool) -> some View {
         if sideBySide {
             HStack(spacing: 0) {
                 ForEach(matches) { match in
                     if match.id != matches.first?.id { Divider().padding(.vertical, 10) }
                     SearchAutocompleteView(items: [match], query: query, darkVariant: darkVariant,
-                        embedded: true, onSelect: onSuggestionFill, onDelete: onDelete)
+                        embedded: true, fieldBelow: fieldBelow, onSelect: onSuggestionFill, onDelete: onDelete, openDestination: openDestination)
                         .frame(maxWidth: .infinity)
                 }
             }
         } else {
             SearchAutocompleteView(items: matches, query: query, darkVariant: darkVariant,
-                embedded: true, onSelect: onSuggestionFill, onDelete: onDelete)
+                embedded: true, fieldBelow: fieldBelow, onSelect: onSuggestionFill, onDelete: onDelete, openDestination: openDestination)
         }
     }
 
-    private func suggestions(_ items: [SearchAutocompleteView.Item], query: String) -> some View {
-        SearchAutocompleteView(items: items, query: query, darkVariant: darkVariant,
+    private func suggestions(_ items: [SearchAutocompleteView.Item], query: String, fieldBelow: Bool) -> some View {
+        SearchAutocompleteView(items: items, query: query, darkVariant: darkVariant, fieldBelow: fieldBelow,
             onSelect: platformPicker == nil || query.isEmpty ? onSuggestionSelect : onSuggestionFill,
-            onFill: onSuggestionFill, onDelete: onDelete, onClear: onClear)
+            onFill: onSuggestionFill, onDelete: onDelete, onClear: onClear, openDestination: openDestination)
     }
 }
 
 struct HomeQuickSearchLayout {
+    // Only a full-width row attached above a docked keyboard can replace the
+    // predicted frame. Ignore transition frames and off-window accessories.
+    static func dockedKeyboard(in window: CGRect, accessory: CGRect) -> CGRect? {
+        guard !window.isEmpty, !accessory.isEmpty,
+              abs(accessory.minX - window.minX) <= 1, abs(accessory.maxX - window.maxX) <= 1,
+              accessory.minY > window.minY, accessory.maxY <= window.maxY else { return nil }
+        return CGRect(x: window.minX, y: accessory.minY, width: window.width, height: window.maxY - accessory.minY)
+    }
+
     // Size the field and its overlay in the same space. A floating keyboard
     // off to one side should not displace the centered search column.
     static func visibleArea(in size: CGSize, avoiding keyboard: CGRect) -> CGRect {
@@ -2401,8 +2507,7 @@ enum HomeLandingSpacing {
     static let toolbarSafeInset: CGFloat = 12
     static let recentSearchInset: CGFloat = 12
     static let bookmarkSpacing: CGFloat = 16
-    static let bookmarkTileWidth: CGFloat = 38
-    static let bookmarkIconSize: CGFloat = 24
+    static let bookmarkTileWidth = QuickLinkAppearance().tileWidth
 
     static func toolbarSafeAreaExtension(_ safeArea: CGFloat) -> CGFloat {
         max(0, safeArea - toolbarSafeInset)
@@ -2438,43 +2543,78 @@ private struct HomeBookmarks<Content: View>: View {
 
 struct HomeQuickLinkLayout<Items: View>: View {
     let wraps: Bool
+    var tileWidth = HomeLandingSpacing.bookmarkTileWidth
     @ViewBuilder let items: () -> Items
 
     var body: some View {
         Group {
             if wraps {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: HomeLandingSpacing.bookmarkTileWidth),
-                                             spacing: HomeLandingSpacing.bookmarkSpacing, alignment: .topLeading)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth),
+                                             spacing: HomeLandingSpacing.bookmarkSpacing, alignment: .top)],
                           alignment: .leading, spacing: HomeLandingSpacing.bookmarkSpacing) {
                     items()
                 }
                 .padding(.horizontal, HomeLandingSpacing.contentInset)
             } else {
+                // Give the selection room inside the scroll view's clip without
+                // shifting the row or letting offscreen links bleed sideways.
+                let clearance = HomeLandingSpacing.bookmarkSpacing / 2
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: HomeLandingSpacing.bookmarkSpacing) {
                         items()
                     }
                     .padding(.horizontal, HomeLandingSpacing.contentInset)
+                    .padding(.vertical, clearance)
                 }
+                .padding(.vertical, -clearance)
             }
         }
+    }
+}
+
+struct HomeWallpaperText: ViewModifier {
+    enum Role { case title, subtitle, caption }
+    let darkInk: Bool
+    let overPhoto: Bool
+    let role: Role
+
+    private var opacity: Double {
+        switch role {
+        case .title: 1
+        case .subtitle: overPhoto ? 0.96 : 0.8
+        case .caption: overPhoto ? 0.98 : (darkInk ? 0.7 : 0.6)
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let shade = overPhoto ? (darkInk ? Color.white.opacity(0.60) : .black.opacity(0.68)) : .clear
+        content
+            .foregroundStyle((darkInk ? Color(hex: "2E2A47") : .white).opacity(opacity))
+            .shadow(color: shade, radius: role == .title ? 2.5 : 1.25, y: 0.75)
+            .shadow(color: role == .title ? .black.opacity(darkInk ? 0.05 : 0.2) : .clear, radius: 4, y: 2)
     }
 }
 
 struct HomeBookmarkTile<Icon: View>: View {
     let title: String
     let lightWallpaper: Bool
+    var overPhoto = false
+    var appearance = QuickLinkAppearance()
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 6) {
             icon()
-            Text(title)
-                .font(.system(size: 9))
-                .foregroundStyle(lightWallpaper ? Color(hex: "2E2A47").opacity(0.7) : .white.opacity(0.6))
-                .lineLimit(1)
-                .frame(width: HomeLandingSpacing.bookmarkTileWidth, alignment: .leading)
+            if appearance.showsNames {
+                Text(title)
+                    .font(.system(size: 9))
+                    .modifier(HomeWallpaperText(darkInk: lightWallpaper, overPhoto: overPhoto, role: .caption))
+                    .lineLimit(1)
+            }
         }
+        .frame(width: appearance.tileWidth)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 
@@ -2530,6 +2670,46 @@ struct SearchLandingLayout: Layout {
         for i in subviews.indices {
             subviews[i].place(at: CGPoint(x: bounds.midX, y: bounds.minY + layout.tops[i]), anchor: .top,
                 proposal: ProposedViewSize(width: layout.width, height: layout.sizes[i].height))
+        }
+    }
+}
+
+
+private struct TabFeedbackBanner: View {
+    let notice: TabManager.TabFeedback
+    let undo: () -> Void
+    let dismiss: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var visible = false
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: notice.closedID == nil ? "arrow.left.arrow.right" : "xmark.square")
+                .foregroundStyle(.secondary)
+            Text(verbatim: notice.title).lineLimit(1).truncationMode(.tail).font(.subheadline.weight(.medium))
+            if notice.closedID != nil {
+                Divider().frame(height: 18)
+                Button(action: undo) {
+                    Label(ToolText.text("manual_ad_undo"), systemImage: "arrow.uturn.backward")
+                        .font(.subheadline.weight(.semibold)).fixedSize()
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }.accessibilityIdentifier("tabs.undo")
+            }
+        }
+        .padding(.horizontal, 16).frame(minHeight: 46)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.primary.opacity(0.09)))
+        .shadow(color: .black.opacity(0.13), radius: 10, y: 4)
+        .frame(maxWidth: 356).padding(.horizontal, 18)
+        .opacity(visible ? 1 : 0).offset(y: visible || reduced ? 0 : 8)
+        .task {
+            withAnimation(.easeOut(duration: 0.15)) { visible = true }
+            do {
+                try await Task.sleep(for: .seconds(voiceOver ? 8 : notice.closedID == nil ? 1.35 : 4))
+                withAnimation(.easeOut(duration: 0.14)) { visible = false }
+                try await Task.sleep(for: .milliseconds(150))
+                dismiss()
+            } catch {}
         }
     }
 }

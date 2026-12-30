@@ -11,14 +11,17 @@ enum QuickLinkActions {
     }
 
     static func showOnHome() {
-        if !UserDefaults.standard.bool(forKey: HomePageElement.bookmarksKey) {
+        if !HomePageElement.bookmarks.sharedVisibility() {
             UserDefaults.standard.set(true, forKey: HomePageElement.bookmarksKey)
         }
     }
 }
 
 struct QuickLinksManager: View {
-    @AppStorage(HomePageElement.wrapQuickLinksKey) private var wrapQuickLinks = false
+    @AppStorage(QuickLinkAppearance.iconSizeKey) private var linkSize = QuickLinkAppearance.standard
+    @AppStorage(QuickLinkAppearance.showsNamesKey) private var linkNames = QuickLinkAppearance.defaultShowsNames
+    private var linkAppearance: QuickLinkAppearance { QuickLinkAppearance(size: linkSize, showsNames: linkNames) }
+    @AppStorage(HomePageElement.wrapQuickLinksKey) private var wrapQuickLinks = QuickLinkAppearance.defaultWrap
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
     @FetchRequest(fetchRequest: BookmarkService.quickLinkRequest(pinnedOnly: true)) private var pinned: FetchedResults<BookmarkRecord>
@@ -27,41 +30,90 @@ struct QuickLinksManager: View {
     @State private var removing: BookmarkListEntry?
     @State private var failure: String?
     var onAdded: () -> Void = {}
+    private func appearanceCard(_ links: [BookmarkListEntry]) -> some View {
+        VStack(spacing: 0) {
+            preview(links)
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    optionLabel("square.grid.2x2.fill", ToolText.text("quick_links_size"), .indigo)
+                    AppSlider(value: Binding(get: { Double(linkAppearance.iconSize) },
+                        set: { linkSize = Int($0.rounded()) }), in: Double(QuickLinkAppearance.sizes.lowerBound)...Double(QuickLinkAppearance.sizes.upperBound), step: 2) {
+                        Text(ToolText.text("quick_links_size"))
+                    }
+                    .frame(minWidth: 72)
+                    .accessibilityIdentifier("quick-links.size")
+                    Text("\(Int(linkAppearance.iconSize)) pt")
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        .fixedSize()
+                }
+                .frame(minHeight: 52)
+                Divider().padding(.leading, 40)
+                Toggle(isOn: $linkNames) {
+                    optionLabel("textformat", ToolText.text("quick_links_names"), .blue)
+                }
+                .frame(minHeight: 52)
+                .accessibilityIdentifier("quick-links.names")
+                Divider().padding(.leading, 40)
+                Toggle(isOn: $wrapQuickLinks) {
+                    optionLabel("arrow.turn.down.left", FeatureText.text("Wrap links on Home"), .teal)
+                }
+                .frame(minHeight: 52)
+                .accessibilityIdentifier("quick-links.wrap")
+                Divider().padding(.leading, 40)
+                Button {
+                    linkSize = QuickLinkAppearance.standard
+                    linkNames = QuickLinkAppearance.defaultShowsNames
+                    wrapQuickLinks = QuickLinkAppearance.defaultWrap
+                } label: {
+                    Label(AppLocalization.string("reset_to_defaults"), systemImage: "arrow.counterclockwise")
+                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .accessibilityIdentifier("quick-links.reset")
+                .disabled(linkSize == QuickLinkAppearance.standard && linkNames == QuickLinkAppearance.defaultShowsNames
+                          && wrapQuickLinks == QuickLinkAppearance.defaultWrap)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 3)
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, 16).padding(.top, 8)
+    }
+
+    private func optionLabel(_ icon: String, _ text: String, _ tint: Color) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tint).frame(width: 29, height: 29)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+            Text(text).font(.body).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func preview(_ links: [BookmarkListEntry]) -> some View {
+        BookmarkQuickLinkGrid(items: links, foreground: .primary, appearance: linkAppearance,
+            onOpen: { editing = $0.record(in: context) },
+            onReorder: { ids in
+                do { try BookmarkService.reorderQuickLinks(ids, context: context) }
+                catch { failure = error.localizedDescription }
+            }, onAdd: { picking = true }, onHold: { removing = $0 })
+            .background(LinearGradient(colors: [.cyan.opacity(0.15), .indigo.opacity(0.12), .orange.opacity(0.13)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
 
     var body: some View {
         let links = BookmarkService.quickLinks(from: pinned, limit: .max).compactMap(BookmarkListEntry.init)
         NavigationStack {
-            VStack(spacing: 4) {
-                HStack(spacing: 12) {
-                    let title = FeatureText.text("Wrap links on Home")
-                    Button { wrapQuickLinks.toggle() } label: {
-                        Label(title, systemImage: "text.justify.leading")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHidden(true)
-                    Toggle(title, isOn: $wrapQuickLinks)
-                        .labelsHidden()
-                        .accessibilityIdentifier("quick-links.wrap")
+            ScrollView {
+                appearanceCard(links)
+                HStack(spacing: 7) {
+                    Image(systemName: "hand.draw")
+                    Text(FeatureText.text("Drag to reorder. Touch and hold to remove a link. Bookmarks are kept."))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                Text(FeatureText.text("Drag to reorder. Touch and hold to remove a link. Bookmarks are kept."))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                BookmarkQuickLinkGrid(items: links, foreground: .primary,
-                    onOpen: { editing = $0.record(in: context) },
-                    onReorder: { ids in
-                        do { try BookmarkService.reorderQuickLinks(ids, context: context) }
-                        catch { failure = error.localizedDescription }
-                    }, onAdd: { picking = true }, onHold: { removing = $0 })
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 22).padding(.top, 15).padding(.bottom, 4)
+
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(FeatureText.text("Manage Quick Links"))

@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Вигляд, домашня сторінка, перегляд, приватність, панелі інструментів і піктограма програми.";
 "reset_platform_scope_description" = "Відновлює типові платформи та видаляє додані платформи й групи.";
 "Retry Download" = "Повторити завантаження";
+"Move cursor" = "Перемістити курсор";
+"Hide keyboard" = "Сховати клавіатуру";
+"Couldn’t verify the playback history file." = "Не вдалося перевірити файл історії відтворення.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Конфлікт версій історії відтворення в iCloud. Жодного файлу не перезаписано.";

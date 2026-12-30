@@ -1,2 +1,3 @@
-• Javítottuk a hibát, amely miatt a videó teljes képernyős módjából kilépve néha nem nyílt meg a Továbbiak menü.
-• Az egyéni kezdőlapokon a keresősáv most simábban kerül a billentyűzet fölé.
+• A keresőmezőben új gyorsbillentyűk segítik a webcímek beírását. A kurzort csúszkával mozgathatod, a billentyűzetet egy gombbal elrejtheted.
+• Húzd az ujjad a videó idővonalán, majd emeld fel a kiválasztott időpontra ugráshoz. A megszakításhoz húzd felfelé az ujjad.
+• Javult a kompatibilitás több böngészőbővítménnyel.

@@ -21,6 +21,39 @@ final class BrowserGestureAndZoomTests: XCTestCase {
         store = nil; defaults = nil
         super.tearDown()
     }
+    func testAddressSwipeDefaultsAndStoredChoices() {
+        XCTAssertEqual(AddressSwipeSlot.allCases.map { $0.resolve("") }, [.reload, .closeTab, .tabs])
+        XCTAssertEqual(AddressSwipeSlot.up.resolve("tabs"), .tabs)
+        XCTAssertEqual(AddressSwipeSlot.up.resolve("none"), BrowserSwipeAction.none)
+        XCTAssertEqual(AddressSwipeSlot.left.resolve("home"), .home)
+        XCTAssertEqual(AddressSwipeSlot.right.resolve("menu"), .tabs)
+        XCTAssertEqual(AddressSwipeSlot.right.resolve("restoreTab"), .restoreTab)
+        XCTAssertEqual(AddressSwipeSlot.right.resolve("none"), BrowserSwipeAction.none)
+        XCTAssertFalse(BrowserToolbarAction.siteInformation.requiresPage)
+    }
+
+    func testAddressSwipeCanTurnChangeSideAndCancelWithoutClosing() {
+        var track = AddressSwipeTrack()
+        track.update(up: 28, horizontal: 1, viewportHeight: 800)
+        XCTAssertTrue(track.visible)
+        XCTAssertFalse(track.armed)
+        track.update(up: 50, horizontal: -83, viewportHeight: 800)
+        XCTAssertEqual(track.slot, .left)
+        XCTAssertTrue(track.armed)
+        track.update(up: 52, horizontal: -55, viewportHeight: 800)
+        XCTAssertEqual(track.slot, .left)
+        track.update(up: 58, horizontal: 90, viewportHeight: 800)
+        XCTAssertEqual(track.slot, .right)
+        XCTAssertTrue(track.armed)
+        track.update(up: 50, horizontal: 14, viewportHeight: 800, projected: 300)
+        XCTAssertFalse(track.armed)
+        track.update(up: 8, horizontal: 90, viewportHeight: 800)
+        XCTAssertEqual(track, AddressSwipeTrack())
+        track.update(up: 50, horizontal: 12, viewportHeight: 800, projected: 300)
+        XCTAssertEqual(track.slot, .up)
+        XCTAssertTrue(track.armed)
+    }
+
     private func url(_ path: String = "example.invalid/a") -> URL { URL(string: "https://" + path)! }
 
     func testZoomUsesExactCanonicalHostAcrossPathsSchemesAndPorts() {
@@ -77,6 +110,26 @@ final class BrowserGestureAndZoomTests: XCTestCase {
         XCTAssertEqual(model.pageZoom, 1.4, accuracy: 0.001)
         model.recordNavigationRequest(url("new.invalid/a"))
         XCTAssertEqual(model.pageZoom, 1)
+    }
+
+    func testExtensionZoomDoesNotWriteThroughToOtherTabsOrSitePreferences() {
+        store.set(1.4, for: url())
+        let model = WebViewModel(zoomStore: store)
+        model.recordNavigationRequest(url())
+        model.setExtensionPageZoom(1.25)
+        XCTAssertEqual(model.pageZoom, 1.25, accuracy: 0.001)
+        model.setExtensionPageZoom(.nan)
+        model.setExtensionPageZoom(0)
+        XCTAssertEqual(model.pageZoom, 1.25, accuracy: 0.001)
+        let other = WebViewModel(zoomStore: store)
+        other.recordNavigationRequest(url())
+        XCTAssertEqual(other.pageZoom, 1.4, accuracy: 0.001)
+        model.recordNavigationRequest(url("second.invalid/a"))
+        XCTAssertEqual(model.pageZoom, 1)
+        model.setExtensionPageZoom(1.35)
+        XCTAssertEqual(store.zoom(for: url("second.invalid/a")), 1)
+        model.recordNavigationRequest(url())
+        XCTAssertEqual(model.pageZoom, 1.4, accuracy: 0.001)
     }
 
     func testRestoredTabAppliesSavedZoomBeforeInitialLoad() {
@@ -257,6 +310,9 @@ final class BrowserGestureAndZoomTests: XCTestCase {
     }
 
     func testGestureZoomAndShakePreferencesSurvivePortableBackup() throws {
+        defaults.set("tabs", forKey: AddressSwipeSlot.left.key)
+        defaults.set("none", forKey: AddressSwipeSlot.up.key)
+        defaults.set("home", forKey: AddressSwipeSlot.right.key)
         defaults.set("menu", forKey: BrowserSwipePreferences.rightKey)
         defaults.set("newTab", forKey: BrowserSwipePreferences.leftKey)
         defaults.set("showToolbar", forKey: BrowserSwipePreferences.noHistoryKey)
@@ -273,6 +329,9 @@ final class BrowserGestureAndZoomTests: XCTestCase {
         let saved = try backups.save(CloudSettingsSyncEngine.snapshot(defaults))
         let imported = try backups.importData(backups.exportData(for: saved), preserving: [:])
         let values = try backups.values(for: imported)
+        XCTAssertEqual(values[AddressSwipeSlot.left.key] as? String, "tabs")
+        XCTAssertEqual(values[AddressSwipeSlot.up.key] as? String, "none")
+        XCTAssertEqual(values[AddressSwipeSlot.right.key] as? String, "home")
         XCTAssertEqual(values[BrowserSwipePreferences.rightKey] as? String, "menu")
         XCTAssertEqual(values[BrowserSwipePreferences.leftKey] as? String, "newTab")
         XCTAssertEqual(values[BrowserSwipePreferences.noHistoryKey] as? String, "showToolbar")

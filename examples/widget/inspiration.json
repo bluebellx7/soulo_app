@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "title": "灵感收集",
+  "subtitle": "从收藏找回灵感",
+  "palette": "paper",
+  "colors": {
+    "background": "#FFF1D9",
+    "text": "#522C35",
+    "accent": "#A7452C"
+  },
+  "destination": "bookmarks",
+  "symbol": "sparkles",
+  "shortcuts": [
+    {
+      "title": "扫码",
+      "destination": "scan"
+    },
+    {
+      "title": "历史",
+      "destination": "history"
+    },
+    {
+      "title": "文件",
+      "destination": "files"
+    }
+  ]
+}

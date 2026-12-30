@@ -122,7 +122,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         let directoryURL: URL
         let videoURL: URL
         let audioURL: URL
-        let writer: StreamingTrackWriter
+        var writer: StreamingTrackWriter
         weak var webView: WKWebView?
         var expectedVideoBytes: Int64 = 0
         var expectedAudioBytes: Int64 = 0
@@ -479,7 +479,8 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         resource: WebMediaResource,
         preferredFilename: String?,
         webView: WKWebView,
-        retryingID: UUID? = nil
+        retryingID: UUID? = nil,
+        loadPlaybackPage: YouTubePlaybackDownload.PageLoader = { view, url in view.load(URLRequest(url: url)) }
     ) async throws -> URL {
         guard resource.kind == .video,
               resource.delivery == .youtubeSABR,
@@ -550,7 +551,8 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             let playerResponseJSON = try await prepareYouTubePlayerContext(
                 in: webView, videoID: videoID, collectionPage: collectionPage
             )
-            let pageDurationSeconds: Double?
+            let stagedMovie = directoryURL.appendingPathComponent("merged.mp4")
+            let advertisedDuration = Self.youtubeVODDuration(playerResponseJSON)
             do {
                 try await installEngineIfNeeded(in: webView)
                 let engineResult = try await webView.callAsyncJavaScript(
@@ -565,48 +567,24 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
                     in: nil,
                     contentWorld: .page
                 )
-                pageDurationSeconds = ((engineResult as? [String: Any])?["durationSeconds"] as? NSNumber)?.doubleValue
+                let reported = ((engineResult as? [String: Any])?["durationSeconds"] as? NSNumber)?.doubleValue
+                let duration = reported.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? advertisedDuration
+                try await finalizeYouTube(transfer, duration: duration, stagedMovie: stagedMovie)
             } catch {
                 guard Self.canRetryUsingYouTubePlayback(error),
-                      let duration = Self.youtubeVODDuration(playerResponseJSON),
+                      let duration = advertisedDuration,
                       let window = sourceWindow ?? webView.window,
                       !Task.isCancelled, !transfer.isCanceled,
                       webView.url == currentPage || webView.url.flatMap(WebResourceMediaService.youtubeVideoID(for:)) == videoID else {
                     throw error
                 }
-                pageDurationSeconds = try await downloadFromYouTubePlayback(transfer, pageURL: sourceURL,
-                    duration: duration, source: webView, window: window)
+                // A stream can finish normally yet contain only a prefix of one
+                // track. Retry once using the page player, never combine attempts.
+                let durationSeconds = try await downloadFromYouTubePlayback(transfer, pageURL: sourceURL,
+                    duration: duration, source: webView, window: window, loadPage: loadPlaybackPage)
+                try await finalizeYouTube(transfer, duration: durationSeconds, stagedMovie: stagedMovie)
             }
 
-            if transfer.isCanceled { throw CancellationError() }
-            if !transfer.failureMessage.isEmpty {
-                throw StreamingMediaDownloadError.exportFailed(transfer.failureMessage)
-            }
-            transfer.isFinalizing = true
-            if transfer.isPaused {
-                transfer.isPaused = false
-                manager.markResumed(id: item.id)
-            }
-            let byteCounts = try await transfer.writer.close()
-            guard byteCounts.video > 0, byteCounts.audio > 0 else {
-                throw StreamingMediaDownloadError.missingTrack
-            }
-
-            let completed = SafeNumericValue.byteCountTotal([byteCounts.video, byteCounts.audio]) ?? .max
-            let expected = SafeNumericValue.byteCountTotal(
-                [transfer.expectedVideoBytes, transfer.expectedAudioBytes], requirePositive: true) ?? -1
-            manager.updateProgress(id: item.id, completed: completed, total: max(completed, expected))
-            let stagedMovie = directoryURL.appendingPathComponent("merged.mp4")
-            let expectedDuration = pageDurationSeconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-                ?? Self.youtubeVODDuration(playerResponseJSON)
-            try await muxYouTube(videoURL: videoURL, audioURL: audioURL, destinationURL: stagedMovie,
-                                 duration: expectedDuration) { transfer.exporter = $0 }
-            if transfer.isUsingPlaybackDownload, let pageDurationSeconds {
-                let savedDuration = try await AVURLAsset(url: stagedMovie).load(.duration).seconds
-                guard YouTubePlaybackDownload.hasCompleteCoverage(duration: pageDurationSeconds, covered: savedDuration) else {
-                    throw StreamingMediaDownloadError.missingTrack
-                }
-            }
             try Task.checkCancellation()
             guard !transfer.isCanceled else { throw CancellationError() }
             try FileManager.default.moveItem(at: stagedMovie, to: destinationURL)
@@ -627,13 +605,50 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         }
     }
 
+    private func finalizeYouTube(_ transfer: Transfer, duration: Double?, stagedMovie: URL) async throws {
+        try Task.checkCancellation()
+        guard !transfer.isCanceled else { throw CancellationError() }
+        if !transfer.failureMessage.isEmpty {
+            throw StreamingMediaDownloadError.exportFailed(transfer.failureMessage)
+        }
+        transfer.isFinalizing = true
+        let manager = DownloadManagerService.shared
+        if transfer.isPaused {
+            transfer.isPaused = false
+            manager.markResumed(id: transfer.itemID)
+        }
+        let counts = try await transfer.writer.close()
+        guard counts.video > 0, counts.audio > 0 else { throw StreamingMediaDownloadError.missingTrack }
+        let completed = SafeNumericValue.byteCountTotal([counts.video, counts.audio]) ?? .max
+        let expected = SafeNumericValue.byteCountTotal(
+            [transfer.expectedVideoBytes, transfer.expectedAudioBytes], requirePositive: true) ?? -1
+        manager.updateProgress(id: transfer.itemID, completed: completed, total: max(completed, expected))
+        try await muxYouTube(videoURL: transfer.videoURL, audioURL: transfer.audioURL, destinationURL: stagedMovie,
+                             duration: duration) { transfer.exporter = $0 }
+        if transfer.isUsingPlaybackDownload, let duration {
+            let savedDuration = try await AVURLAsset(url: stagedMovie).load(.duration).seconds
+            guard YouTubePlaybackDownload.hasCompleteCoverage(duration: duration, covered: savedDuration) else {
+                throw StreamingMediaDownloadError.missingTrack
+            }
+        }
+    }
+
     private func downloadFromYouTubePlayback(_ transfer: Transfer, pageURL: URL,
-                                             duration: Double, source: WKWebView, window: UIWindow) async throws -> Double {
+                                             duration: Double, source: WKWebView, window: UIWindow,
+                                             loadPage: YouTubePlaybackDownload.PageLoader) async throws -> Double {
         transfer.isUsingPlaybackDownload = true
         transfer.failureMessage = ""
         transfer.expectedVideoBytes = 0
         transfer.expectedAudioBytes = 0
-        try await transfer.writer.reset()
+        if transfer.isFinalizing {
+            // The first pair was already closed for validation. Recreate both
+            // tracks inside the same private staging directory, starting at zero.
+            transfer.exporter = nil
+            transfer.writer = try StreamingTrackWriter(videoURL: transfer.videoURL, audioURL: transfer.audioURL)
+            transfer.isFinalizing = false
+        } else {
+            try await transfer.writer.reset()
+        }
         guard !transfer.isCanceled else { throw CancellationError() }
         let manager = DownloadManagerService.shared
         manager.updateProgress(id: transfer.itemID, completed: 0, total: 0)
@@ -662,7 +677,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
             transfer.playbackDownload = nil
         }
         capture.setPaused(transfer.isPaused)
-        return try await capture.collect(in: window)
+        return try await capture.collect(in: window, loadPage: loadPage)
     }
 
     private static func youtubeVODDuration(_ response: String) -> Double? {
@@ -1109,7 +1124,7 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
         }
         guard let identifier = body["downloadID"] as? String,
               let transfer = transfers[identifier],
-              !transfer.isCanceled, !transfer.isUsingPlaybackDownload else {
+              !transfer.isCanceled, !transfer.isUsingPlaybackDownload, !transfer.isFinalizing else {
             replyHandler(nil, "Unknown or canceled streaming download")
             return
         }
@@ -1297,13 +1312,23 @@ final class StreamingMediaDownloadService: NSObject, WKScriptMessageHandlerWithR
 
     nonisolated static func canRetryUsingYouTubePlayback(_ error: Error) -> Bool {
         switch surfacedStreamingError(error) as? StreamingMediaDownloadError {
-        case .youtubeVerificationRequired:
+        case .youtubeVerificationRequired, .missingTrack:
             return true
         case .exportFailed(let message):
-            let reason = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            return reason.hasPrefix("Error: SABR Error: sabr.malformed_config - ")
+            // The bridge can receive the engine's message either directly or
+            // wrapped by WebKit. Only retry exhausted, transient media errors.
+            let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            let reason = text.hasPrefix("Error: ") ? String(text.dropFirst("Error: ".count)) : text
+            if reason.hasPrefix("Server returned "),
+               let code = reason.split(separator: " ").dropFirst(2).first.flatMap({ Int($0) }) {
+                return [408, 500, 502, 503, 504].contains(code)
+            }
+            return reason.hasPrefix("SABR Error: sabr.malformed_config - ")
                 || reason == "TypeError: Load failed"
-                || reason == "Error: No suitable formats found for download"
+                || reason == "No suitable formats found for download"
+                || (reason.hasPrefix("Stream stalled ") && reason.hasSuffix(" times, aborting"))
+                || reason == "Received empty response from server."
+                || reason.hasPrefix("No media parts or protocol updates received from ")
         default:
             return false
         }
@@ -2267,6 +2292,7 @@ private enum YouTubeFragments {
         var offset = 0, scale: UInt32 = 0
         var header: Range<Int>?, fileType: Range<Int>?, pending: Box?
         var fragments: [Fragment] = []
+        var headerDurations: [Int: Range<Int>] = [:]
         var needsRepair = false
         while let atom = box(offset, until: bytes.count) {
             try Task.checkCancellation()
@@ -2286,6 +2312,18 @@ private enum YouTubeFragments {
                     if bytes[header] == bytes[atom.range] { continue }
                 }
                 header = atom.range
+                // Some MSE initializations advertise the whole runtime even though
+                // the sample table is empty. AVFoundation adds that to the duration
+                // of the fragments, making a partial transfer look complete.
+                let version = bytes[mdhd.payload.lowerBound]
+                let field = (index + 4)..<(index + (version == 1 ? 12 : 8))
+                if version <= 1, field.upperBound <= mdhd.payload.upperBound,
+                   bytes[field].contains(where: { $0 != 0 }), child(atom, 0x6d766578) != nil, // mvex
+                   let minf = child(media, 0x6d696e66), let stbl = child(minf, 0x7374626c),
+                   let stsz = child(stbl, 0x7374737a), stsz.payload.count >= 12,
+                   word(stsz.payload.lowerBound + 8) == 0 {
+                    headerDurations[atom.range.lowerBound] = field
+                }
             case 0x6d6f6f66: // moof
                 pending = atom
             case 0x6d646174: // mdat
@@ -2304,8 +2342,20 @@ private enum YouTubeFragments {
             default: break
             }
         }
-        guard needsRepair, !fragments.isEmpty else { return [url] }
+        guard let first = fragments.first else { return [url] }
         guard offset == bytes.count, pending == nil else { throw StreamingMediaDownloadError.invalidChunk }
+        if !needsRepair {
+            guard let field = headerDurations[first.initialization.lowerBound] else { return [url] }
+            // Preserve the source and all byte offsets. On APFS the copy can
+            // share the sample data until a write occurs.
+            let target = directory.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.copyItem(at: url, to: target)
+            let handle = try FileHandle(forWritingTo: target)
+            defer { try? handle.close() }
+            try handle.seek(toOffset: UInt64(field.lowerBound))
+            try handle.write(contentsOf: Data(repeating: 0, count: field.count))
+            return [target]
+        }
 
         // Retried fragments replace their previous decode interval, just as in MSE.
         var latest: [Double: Fragment] = [:]
@@ -2328,7 +2378,13 @@ private enum YouTubeFragments {
             }
             if let fileType { try copy(fileType) }
             let initialization = ordered[start].initialization
-            try copy(initialization)
+            if let field = headerDurations[initialization.lowerBound] {
+                try copy(initialization.lowerBound..<field.lowerBound)
+                try handle.write(contentsOf: Data(repeating: 0, count: field.count))
+                try copy(field.upperBound..<initialization.upperBound)
+            } else {
+                try copy(initialization)
+            }
             repeat {
                 try copy(ordered[start].payload)
                 start += 1

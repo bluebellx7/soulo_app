@@ -66,7 +66,7 @@ final class TorrentStreamServer: @unchecked Sendable {
     private let reader: Reader
     private let path: String
     private var localFiles: [String: URL] = [:]
-    private var resourceProvider: (@Sendable (String) async throws -> URL?)?
+    private var resourceProvider: (@Sendable (String, Bool) async throws -> URL?)?
     private(set) var url: URL!
 
     private init(size: Int64, name: String, reader: @escaping Reader) throws {
@@ -107,9 +107,15 @@ final class TorrentStreamServer: @unchecked Sendable {
         return try await server.start()
     }
 
+    private static let previewDirectory = "preview/"
+    var previewPlaylistURL: URL {
+        url.deletingLastPathComponent().appendingPathComponent(Self.previewDirectory, isDirectory: true)
+            .appendingPathComponent(url.lastPathComponent)
+    }
+
     /// A playback lease can lazily materialize a bounded set of remote HLS
     /// resources. Requests stay under the random loopback-only directory.
-    static func startHLSResources(provider: @escaping @Sendable (String) async throws -> URL?) async throws -> TorrentStreamServer {
+    static func startHLSResources(provider: @escaping @Sendable (String, Bool) async throws -> URL?) async throws -> TorrentStreamServer {
         let server = try TorrentStreamServer(size: 1, name: "index.m3u8", reader: { _, _ in nil })
         server.resourceProvider = provider
         return try await server.start()
@@ -220,11 +226,16 @@ final class TorrentStreamServer: @unchecked Sendable {
         let suppliedFile: URL?
         if let resourceProvider {
             let requested = String(request[1]), prefix = String(path.prefix(through: path.lastIndex(of: "/")!))
-            guard requested.hasPrefix(prefix), !requested.dropFirst(prefix.count).contains("/"),
+            // The rewritten playlists use relative names. Only allow this one
+            // fixed subdirectory, still within the unguessable playback path.
+            var name = requested.dropFirst(prefix.count)
+            let preview = name.hasPrefix(Self.previewDirectory)
+            if preview { name = name.dropFirst(Self.previewDirectory.count) }
+            guard requested.hasPrefix(prefix), !name.isEmpty, !name.contains("/"),
                   !requested.contains("%"), !requested.contains("?"), !requested.contains("..") else {
                 try await reject("404 Not Found", connection: connection); return
             }
-            suppliedFile = try await resourceProvider(String(requested.dropFirst(prefix.count)))
+            suppliedFile = try await resourceProvider(String(name), preview)
             guard suppliedFile != nil else { try await reject("404 Not Found", connection: connection); return }
         } else { suppliedFile = nil }
         if let file = suppliedFile ?? localFiles[String(request[1])] {

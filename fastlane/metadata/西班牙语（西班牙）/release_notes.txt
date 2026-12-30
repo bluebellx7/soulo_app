@@ -1,2 +1,3 @@
-• Se ha corregido un problema que a veces impedía abrir el menú Más al salir del modo de pantalla completa de un vídeo.
-• En las páginas de inicio personalizadas, la barra de búsqueda se desplaza con más fluidez hasta situarse sobre el teclado.
+• El campo de búsqueda ahora incluye atajos para direcciones web, un control para mover el cursor y un botón para ocultar el teclado.
+• Arrastra la barra de reproducción del vídeo y suelta para saltar al punto elegido. Desliza hacia arriba para cancelar.
+• Mejoramos la compatibilidad con varias extensiones del navegador.

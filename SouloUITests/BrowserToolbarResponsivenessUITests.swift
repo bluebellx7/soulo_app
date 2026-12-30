@@ -142,7 +142,16 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         // Return through the real overview to exercise retained WebView remounting.
         tap(app.buttons["browser.tabs"])
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "tabs.card.", fixture.pageTitle + ",")).firstMatch
-        tap(card)
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.isHittable)
+        // The phone deck centers the previous tab and exposes the current
+        // one at the right edge. XCTest reports the untransformed card frame.
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tabs.card.'"))
+        if UIDevice.current.userInterfaceIdiom == .phone && cards.count > 1 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.47)).tap()
+        } else {
+            tap(card)
+        }
         tap(link)
         XCTAssertTrue(app.webViews.staticTexts["Second page"].firstMatch.waitForExistence(timeout: 10))
         tap(app.buttons["Back"].firstMatch)
@@ -276,6 +285,79 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         try checkPagePullAction("search", opens: app.textFields["addressEditor.query"])
     }
 
+    func testTabDockStaysFixedAndBrowserButtonsKeepTheirGapWhenEnlarged() throws {
+        var initial = app.launchArguments
+        // Allow the in-app view choice to persist when opening the overview a second time.
+        let forcedMode = try XCTUnwrap(initial.firstIndex(of: "-tab_overview_grouped"))
+        initial.removeSubrange(forcedMode..<(forcedMode + 2))
+        for (scale, diameter) in [("0.85", CGFloat(28.9)), ("1.0", 37.4), ("1.30", 44.2)] {
+            app.terminate()
+            app.launchArguments = initial + ["-browser_toolbar_size_scale", scale]
+            app.launch()
+            try open("refined")
+            XCTAssertTrue(app.webViews.staticTexts["Refined page"].firstMatch.waitForExistence(timeout: 15))
+            let toolbar = app.buttons["browser.more"].firstMatch
+            XCTAssertTrue(toolbar.waitForExistence(timeout: 8))
+            let frame = toolbar.frame
+            let browserTabs = app.buttons["browser.tabs"].firstMatch
+            let spacing = abs(frame.midX - browserTabs.frame.midX)
+            if scale != "0.85" { XCTAssertEqual(spacing - diameter, 10.6, accuracy: 1) }
+            XCTAssertTrue(app.buttons["browser.edit-address"].firstMatch.isHittable)
+            tap(browserTabs)
+            let done = app.buttons["tabs.done"].firstMatch
+            XCTAssertTrue(done.waitForExistence(timeout: 6))
+            let groups = app.scrollViews["tabs.groups"].firstMatch
+            if groups.exists {
+                tap(app.buttons["tabs.view-mode"])
+                XCTAssertTrue(groups.waitForNonExistence(timeout: 5))
+            }
+            for grouped in [false, true] {
+                if grouped {
+                    tap(app.buttons["tabs.view-mode"])
+                    XCTAssertTrue(groups.waitForExistence(timeout: 5))
+                    let header = app.descendants(matching: .any).matching(identifier: "tabs.group.host:127.0.0.1").firstMatch
+                    let row = app.descendants(matching: .any).matching(identifier: "tabs.group-row.host:127.0.0.1").firstMatch
+                    if header.exists && !row.exists { tap(header) }
+                    XCTAssertTrue(row.waitForExistence(timeout: 5))
+                }
+                let button = done.frame
+                let first = app.buttons["tabs.privacy-mode"].firstMatch.frame
+                let options = app.buttons["tabs.options"].firstMatch.frame
+                let center = (button.midX + first.midX) / 2
+                print("dock scale=\(scale) groups=\(grouped) center=\(center) pitch=\(abs(button.midX - options.midX)) browserPitch=\(spacing)")
+                XCTAssertEqual(button.height, 44, accuracy: 1)
+                XCTAssertEqual(button.width, 44, accuracy: 1)
+                if scale == "1.0" { XCTAssertEqual(button.midY, frame.midY, accuracy: 1.5) }
+                XCTAssertEqual(center, app.frame.midX, accuracy: 1.5)
+                let pitch = abs(button.midX - options.midX)
+                XCTAssertEqual(pitch - 44, 10.6, accuracy: 1.0)
+                XCTAssertEqual(abs(options.midX - app.buttons["tabs.view-mode"].firstMatch.frame.midX), 2 * pitch, accuracy: 1.5)
+                for identifier in ["tabs.view-mode", "tabs.options", "tabs.privacy-mode"] {
+                    let other = app.buttons[identifier].firstMatch
+                    XCTAssertTrue(other.isHittable, identifier)
+                    XCTAssertEqual(other.frame.midY, button.midY, accuracy: 1.5)
+                }
+                let attachment = XCTAttachment(screenshot: app.screenshot())
+                attachment.name = "dock-\(scale)-\(grouped)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            tap(done)
+            XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+            // The browser recreates its toolbar when the overview closes.
+            // Check the first real tap at the original position, including any overlay.
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.midX - app.frame.minX, dy: frame.midY - app.frame.minY)).tap()
+            let tools = app.buttons["browser.moreMenu.pageTools"]
+            XCTAssertTrue(tools.waitForExistence(timeout: 5))
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2)).tap()
+            XCTAssertTrue(tools.waitForNonExistence(timeout: 5))
+            tap(app.buttons["browser.tabs"].firstMatch)
+            XCTAssertTrue(app.scrollViews["tabs.groups"].firstMatch.waitForExistence(timeout: 5))
+            tap(done)
+        }
+    }
+
     func testPagePullOpensTabOverview() throws {
         try checkPagePullAction("tabs", opens: app.buttons["tabs.done"])
     }
@@ -294,6 +376,64 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCTAssertTrue(newPage.waitForExistence(timeout: 5))
         XCTAssertEqual(tabs.label, "\(count + 1) Tabs")
         XCTAssertEqual(fixture.refreshRequests, 1)
+    }
+
+    func testPrivateNewTabSiteInformationShowsPrivacyControls() throws {
+        try checkNewTabInformation(isPrivate: true)
+    }
+
+    func testNormalNewTabSiteInformationShowsPrivacyControls() throws {
+        try checkNewTabInformation(isPrivate: false)
+    }
+
+    private func checkNewTabInformation(isPrivate: Bool) throws {
+        app.launchArguments += ["-browser.pagePull.action", "newTab", "-new_tabs_use_home", "NO",
+                                "-is_incognito", isPrivate ? "YES" : "NO", "-browser_toolbar_leading_action", "siteInformation"]
+        app.launch()
+        try open("pull-refresh")
+        XCTAssertTrue(app.webViews.firstMatch.staticTexts["Refresh revision 1"].waitForExistence(timeout: 10))
+        pullPage(260)
+        let newPage = app.descendants(matching: .any).matching(identifier: "new-tab.search.field").firstMatch
+        XCTAssertTrue(newPage.waitForExistence(timeout: 5))
+        tap(app.buttons["browser.siteInformation"])
+        let mode = app.switches["site.private-mode"].firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        XCTAssertEqual(mode.value as? String, isPrivate ? "1" : "0")
+        XCTAssertTrue(app.buttons["site.privacy-settings"].isHittable)
+        XCTAssertFalse(app.buttons["browser.markAdvertisement"].exists)
+        XCTAssertFalse(app.buttons["site.user-agent"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = isPrivate ? "private-new-tab-info" : "normal-new-tab-info"
+        shot.lifetime = .keepAlways
+        add(shot)
+        tap(app.buttons["site.privacy-settings"])
+        XCTAssertTrue(app.switches["privacy.clipboardPrompt"].waitForExistence(timeout: 5))
+    }
+
+    func testAddressSwipeTurnsRefreshOrShowTabsWithoutClosing() throws {
+        // Exercise the default resolution even if a previous run customized a slot.
+        app.launchArguments += ["-browser.addressBarSwipe.upLeft", "", "-browser.addressBarSwipe.upRight", ""]
+        app.launch()
+        try open("pull-refresh")
+        let page = app.webViews.firstMatch
+        XCTAssertTrue(page.staticTexts["Refresh revision 1"].waitForExistence(timeout: 10))
+        let tabs = app.buttons["browser.tabs"]
+        let original = tabs.label
+        func turn(_ offset: CGFloat) {
+            let address = app.buttons["browser.edit-address"].firstMatch
+            XCTAssertTrue(address.waitForExistence(timeout: 4))
+            let start = address.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = start.withOffset(CGVector(dx: offset, dy: -154))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.5)
+        }
+        turn(-92)
+        XCTAssertTrue(page.staticTexts["Refresh revision 2"].waitForExistence(timeout: 8))
+        XCTAssertEqual(tabs.label, original)
+        turn(92)
+        tap(app.buttons["tabs.done"])
+        XCTAssertTrue(page.staticTexts["Refresh revision 2"].waitForExistence(timeout: 5))
+        XCTAssertEqual(fixture.refreshRequests, 2)
+        XCTAssertEqual(tabs.label, original)
     }
 
     func testPagePullGoesHome() throws {
@@ -390,6 +530,11 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         web.swipeUp(velocity: .slow)
         XCTAssertTrue(compactToolbar.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(fullToolbar.waitForNonExistence(timeout: 3))
+        let hitArea = NSPredicate { _, _ in
+            compactToolbar.exists && abs(compactToolbar.frame.height - 44) <= 1
+        }
+        let compactSize = XCTNSPredicateExpectation(predicate: hitArea, object: compactToolbar)
+        XCTAssertEqual(XCTWaiter.wait(for: [compactSize], timeout: 3), .completed)
         XCTAssertLessThanOrEqual(pageControl.frame.maxY, compactToolbar.frame.minY)
         tap(pageControl)
         XCTAssertTrue(web.buttons["Page control tapped"].firstMatch.waitForExistence(timeout: 3))
@@ -671,6 +816,35 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         shot.name = "webpage-input-keyboard"; shot.lifetime = .keepAlways; add(shot)
     }
 
+    func testQuickKeysTargetOnlyTheActiveAddressField() throws {
+        try open("refined")
+        XCTAssertTrue(app.webViews.staticTexts["Refined page"].firstMatch.waitForExistence(timeout: 15))
+        tap(app.buttons["Edit Address or Search"].firstMatch)
+        let query = app.textFields["addressEditor.query"].firstMatch
+        let url = app.textFields["addressEditor.pageURL"].firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        let original = url.value as? String
+        let key = app.buttons["search.quick.https"].firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        key.tap()
+        XCTAssertEqual(query.value as? String, "https")
+        XCTAssertEqual(url.value as? String, original)
+        tap(app.buttons["addressEditor.clearPageURL"].firstMatch)
+        for token in ["www", ".", "com"] { app.buttons["search.quick." + token].firstMatch.tap() }
+        XCTAssertEqual(url.value as? String, "www.com")
+        XCTAssertEqual(query.value as? String, "https")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertGreaterThanOrEqual(key.frame.minY, url.frame.maxY - 2)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Address shortcut keyboard"
+        shot.lifetime = .keepAlways
+        add(shot)
+        tap(app.buttons["search.quick.dismiss"].firstMatch)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(query.value as? String, "https")
+        XCTAssertEqual(url.value as? String, "www.com")
+    }
+
     func testAddressKeywordKeepsKeyboardWithShakeActionEnabled() throws {
         app.terminate()
         app.launchArguments += ["-browser_shake_action", "fullscreen", "-is_incognito", "YES"]
@@ -735,6 +909,53 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Zoom In"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "more-dropdown-zoom-action"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    func testFiveColumnMoreMenuReachesLastActionInPortraitAndLandscape() throws {
+        app.terminate()
+        app.launchArguments += [
+            "-appearance", "dark", "-browser_toolbar_actions", "(home,back,tabs,more)",
+            "-browser_more_menu_layout", "5x5",
+            "-browser_more_menu_actions", "(home,reload,back,forward,fullscreen,desktopMode,darkMode,tabs,share,resources,bookmark,library)",
+            "-browser_more_menu_extra_actions", "(newTab,history,downloads,translate,findInPage,webPiP,screenshot,blockImages,readerMode,pageZoom,mediaSpeed,privateBrowsing,copyLink)"
+        ]
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        try open("toolbar-glass")
+        XCTAssertTrue(app.webViews.staticTexts["Toolbar glass fixture"].firstMatch.waitForExistence(timeout: 10))
+        for orientation in [UIDeviceOrientation.portrait, .landscapeRight] {
+            XCUIDevice.shared.orientation = orientation
+            tap(app.buttons["browser.more"].firstMatch)
+            let panel = app.descendants(matching: .any)["soulo.toolbar-panel"].firstMatch
+            XCTAssertTrue(panel.waitForExistence(timeout: 5))
+            let manage = app.buttons["browser.moreMenu.manageExtensions"].firstMatch
+            if manage.exists {
+                XCTAssertEqual(panel.frame.maxX - manage.frame.maxX, 14, accuracy: 2,
+                               "The pinned extensions button should align with the divider")
+                let scripts = app.buttons["browser.moreMenu.scriptCommands"].firstMatch
+                if scripts.exists {
+                    XCTAssertEqual(scripts.frame.minX - panel.frame.minX, 14, accuracy: 2)
+                    XCTAssertEqual(scripts.frame.midY, manage.frame.midY, accuracy: 1)
+                }
+            }
+            let copy = app.buttons["browser.moreMenu.copyLink"]
+            for _ in 0..<3 where !copy.isHittable { panel.swipeUp() }
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = orientation == .portrait ? "more-5x5-portrait" : "more-5x5-landscape"
+            shot.lifetime = .keepAlways; add(shot)
+            XCTAssertTrue(copy.isHittable, app.debugDescription)
+            let first = app.buttons["browser.moreMenu.readerMode"]
+            XCTAssertGreaterThanOrEqual(first.frame.minX, panel.frame.minX)
+            XCTAssertEqual(first.frame.midY, copy.frame.midY, accuracy: 2)
+            let previous = app.buttons["browser.moreMenu.privateBrowsing"]
+            XCTAssertLessThanOrEqual(previous.frame.maxX, copy.frame.minX + 1)
+            XCTAssertGreaterThanOrEqual(copy.frame.width, 44)
+            XCTAssertLessThanOrEqual(copy.frame.maxX, panel.frame.maxX)
+            tap(copy)
+            XCTAssertEqual(copy.value as? String, "Copied")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.20)).tap()
+            XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        }
     }
 
     func testMoreButtonsStayReachableAtEachToolbarSizeAndOpenFromTheirOwnSlots() throws {
@@ -886,6 +1107,43 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         }
     }
 
+    func testToolbarSettingsAtEndOfCustomSlotMenus() throws {
+        app.terminate()
+        app.launchArguments += ["-browser_toolbar_actions", "(home,files,tabs,more)",
+                                "-home_toolbar_actions", "(tabs,files,more)"]
+        app.launch()
+        try open("toolbar-history-first")
+        let more = app.buttons["browser.more"].firstMatch
+        for id in ["browser.action.home", "browser.action.files", "browser.tabs", "browser.more"] {
+            let item = app.buttons[id].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 8), id)
+            item.press(forDuration: 0.65)
+            let settings = app.buttons[id == "browser.tabs" ? "browser.tabs.customize" : "browser.toolbar.customize"].firstMatch
+            XCTAssertTrue(settings.waitForExistence(timeout: 4), id)
+            if id == "browser.tabs" {
+                XCTAssertGreaterThan(settings.frame.minY, app.buttons["browser.tabs.all"].frame.midY)
+            }
+            XCTAssertFalse(app.buttons["browser.moreMenu.pageTools"].exists)
+            tap(settings)
+            XCTAssertTrue(app.buttons["browser-toolbar.preview-slot.0"].waitForExistence(timeout: 6), id)
+            tap(app.navigationBars.buttons["Done"].firstMatch)
+            XCTAssertTrue(more.waitForExistence(timeout: 4))
+        }
+        tap(more)
+        XCTAssertTrue(app.buttons["browser.moreMenu.pageTools"].waitForExistence(timeout: 4))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.08)).tap()
+        tap(app.buttons["browser.action.home"])
+        for slot in 0..<3 {
+            let item = app.buttons["home.toolbar.\(slot)"]
+            XCTAssertTrue(item.waitForExistence(timeout: 6))
+            item.press(forDuration: 0.65)
+            let settings = app.buttons["Toolbar Settings"].firstMatch
+            tap(settings)
+            XCTAssertTrue(app.buttons["home-toolbar.save"].waitForExistence(timeout: 6))
+            tap(app.navigationBars.buttons["Done"].firstMatch)
+        }
+    }
+
     func testBrowserToolbarLongPressMenusPreserveTapActions() throws {
         app.terminate()
         app.launchArguments += ["-browser_toolbar_actions", "(library,back,tabs,more)"]
@@ -899,6 +1157,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         let back = app.buttons["browser.action.back"]
         back.press(forDuration: 0.65)
         let entries = app.buttons.matching(identifier: "browser.history.entry")
+        XCTAssertTrue(app.buttons["browser.toolbar.customize"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["browser.history.all"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(entries.element(boundBy: 0).label.contains("History second"))
         XCTAssertTrue(entries.element(boundBy: 1).label.contains("History first"))
@@ -938,6 +1197,7 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         tap(app.buttons["tabs.done"])
 
         app.buttons["browser.action.library"].press(forDuration: 0.65)
+        XCTAssertTrue(app.buttons["browser.toolbar.customize"].waitForExistence(timeout: 5))
         tap(app.buttons["browser.library.downloads"])
         XCTAssertTrue(app.buttons["library.section.downloads"].waitForExistence(timeout: 8))
     }
@@ -1465,6 +1725,259 @@ final class BrowserToolbarResponsivenessUITests: XCTestCase {
         XCTAssertTrue(app.webViews.staticTexts["Refined page"].firstMatch.waitForExistence(timeout: 10))
     }
 
+    private func startInteractionFixture(extra: [String] = []) {
+        app.terminate()
+        app.launchArguments += ["-app_language", "zh-Hans", "-appearance", "light",
+            "-browser_toolbar_actions", "(home,library,tabs,more)", "-home_quick_search", "NO",
+            "-show_top_tab_bar", "NO", "-auto_hide_platform_bar", "NO", "-browser.addressBarSwipe.up", "closeTab"] + extra
+        app.launch()
+    }
+
+    private func recordInteraction(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    func testQuickMenusFitTheirLabelsAndKeepRowsTappable() throws {
+        startInteractionFixture()
+        try open("coast")
+        let home = app.buttons["browser.action.home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        home.press(forDuration: 0.65)
+        let settings = app.buttons["browser.toolbar.customize"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 4))
+        let shortRow = settings.frame
+        recordInteraction("menu-settings")
+        XCTAssertLessThan(shortRow.width, 205)
+        XCTAssertGreaterThanOrEqual(shortRow.height, 44)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 3))
+
+        app.buttons["browser.tabs"].firstMatch.press(forDuration: 0.65)
+        let customize = app.buttons["browser.tabs.customize"].firstMatch
+        XCTAssertTrue(customize.waitForExistence(timeout: 4))
+        recordInteraction("menu-tabs")
+        let wideRow = customize.frame
+        XCTAssertGreaterThan(wideRow.width, shortRow.width)
+        XCTAssertEqual(app.buttons["browser.tabs.new"].firstMatch.frame.width, wideRow.width, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(wideRow.minX, 0)
+        XCTAssertLessThanOrEqual(wideRow.maxX, app.frame.maxX)
+        tap(customize)
+        XCTAssertTrue(app.buttons["browser-toolbar.preview-slot.0"].waitForExistence(timeout: 5))
+    }
+
+    func testVideoToolbarSettingsMatchDefaultsAndEditIndependently() throws {
+        startInteractionFixture(extra: ["-browser_toolbar_auto_video", "YES", "-browser_toolbar_auto_mini", "NO",
+                                        "-browser_toolbar_address_action", "library", "-browser_more_menu_actions", "(home,back,forward)"])
+        try open("coast")
+        let home = app.buttons["browser.action.home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        home.press(forDuration: 0.65)
+        tap(app.buttons["browser.toolbar.customize"].firstMatch)
+        let video = app.switches["browser-toolbar.auto-video"].firstMatch
+        let mini = app.switches["browser-toolbar.auto-mini"].firstMatch
+        let positions = [0, 1, 5, 6, 4, 2, 3].map { app.buttons["browser-toolbar.slot.\($0)"].firstMatch }
+        XCTAssertTrue(positions[0].waitForExistence(timeout: 6))
+        XCTAssertFalse(video.exists || mini.exists)
+        for (left, right) in zip(positions, positions.dropFirst()) {
+            XCTAssertLessThan(left.frame.midX, right.frame.midX)
+        }
+        recordInteraction("toolbar-order")
+        let beforeScroll = positions[2].frame
+        do {
+            let list = app.scrollViews["browser-toolbar.browsing-actions"].firstMatch
+            let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.72))
+            let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.35))
+            start.press(forDuration: 0.04, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTAssertEqual(positions[2].frame.midY, beforeScroll.midY, accuracy: 1)
+        XCTAssertTrue(positions[2].isHittable)
+        recordInteraction("toolbar-pinned")
+        positions[2].tap()
+        XCTAssertFalse(video.exists || mini.exists)
+        let left = app.buttons["browser-toolbar.leading-preview"].firstMatch
+        let right = app.buttons["browser-toolbar.trailing-preview"].firstMatch
+        XCTAssertEqual(left.label, positions[2].label)
+        XCTAssertTrue(left.isSelected && positions[2].isSelected)
+        XCTAssertFalse(right.isSelected || positions[4].isSelected)
+        recordInteraction("toolbar-left-selected")
+        let reload = app.buttons["browser-toolbar.automatic-preview.reload"].firstMatch
+        XCTAssertTrue(reload.isHittable)
+        reload.tap()
+        let examples = app.segmentedControls["browser-toolbar.automatic-example"].firstMatch.buttons
+        let reloadHint = app.staticTexts["browser-toolbar.reload-hint"].firstMatch
+        XCTAssertTrue(reloadHint.waitForExistence(timeout: 4))
+        XCTAssertTrue(reload.isSelected && !mini.exists && !video.exists)
+        XCTAssertEqual(examples.allElementsBoundByIndex.map(\.label), ["刷新", "翻译", "视频"])
+        XCTAssertTrue(reloadHint.label.contains("长按"))
+        recordInteraction("toolbar-refresh")
+        examples["视频"].tap()
+        XCTAssertTrue(mini.wait(for: \.isHittable, toEqual: true, timeout: 6))
+        XCTAssertEqual(video.value as? String, "1")
+        XCTAssertEqual(mini.value as? String, "0")
+        XCTAssertTrue(positions[3].isSelected)
+        XCTAssertFalse(left.isSelected || right.isSelected)
+        let videoIcon = app.buttons["browser-toolbar.automatic-preview.pageVideo"].firstMatch
+        XCTAssertTrue(videoIcon.isSelected)
+        XCTAssertLessThan(left.frame.midX, videoIcon.frame.midX)
+        XCTAssertLessThan(videoIcon.frame.midX, right.frame.midX)
+        recordInteraction("video-settings")
+        examples["翻译"].tap()
+        let translation = app.buttons["browser-toolbar.automatic-preview.translate"].firstMatch
+        XCTAssertTrue(translation.waitForExistence(timeout: 3))
+        XCTAssertTrue(translation.isSelected && !videoIcon.isSelected)
+        XCTAssertFalse(reload.exists)
+        XCTAssertLessThanOrEqual(translation.frame.maxX, videoIcon.frame.minX + 1)
+        XCTAssertLessThanOrEqual(videoIcon.frame.maxX, right.frame.minX + 1)
+        XCTAssertFalse(video.exists || mini.exists)
+        XCTAssertTrue(app.staticTexts["browser-toolbar.translation-hint"].firstMatch.exists)
+        recordInteraction("toolbar-translation")
+        examples["视频"].tap()
+        XCTAssertTrue(mini.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        mini.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertEqual(mini.value as? String, "1")
+        XCTAssertEqual(video.value as? String, "1")
+        video.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertEqual(video.value as? String, "0")
+        XCTAssertEqual(mini.value as? String, "1")
+        XCTAssertTrue(videoIcon.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(translation.isHittable && !reload.exists)
+        translation.tap()
+        XCTAssertTrue(translation.isSelected && !mini.exists)
+        examples["刷新"].tap()
+        XCTAssertTrue(reload.waitForExistence(timeout: 3))
+        XCTAssertTrue(reload.isSelected && !translation.exists && !videoIcon.exists)
+        examples["视频"].tap()
+        positions[4].tap()
+        XCTAssertTrue(reload.waitForExistence(timeout: 3))
+        XCTAssertTrue(mini.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(video.exists)
+        XCTAssertEqual(right.label, positions[4].label)
+        XCTAssertNotEqual(left.label, right.label)
+        XCTAssertTrue(right.isSelected && positions[4].isSelected)
+        XCTAssertFalse(left.isSelected || positions[2].isSelected)
+        recordInteraction("toolbar-address-selected")
+        left.tap()
+        XCTAssertTrue(positions[2].isSelected)
+        right.tap()
+        XCTAssertTrue(positions[4].isSelected)
+        positions[3].tap()
+        XCTAssertTrue(video.waitForExistence(timeout: 3))
+        XCTAssertEqual(video.value as? String, "0")
+        XCTAssertEqual(mini.value as? String, "1")
+    }
+
+    func testSlidingFromTabsToSettingsDoesNotTriggerTap() throws {
+        startInteractionFixture()
+        try open("coast")
+        let badge = app.buttons["browser.tabs"].firstMatch
+        XCTAssertTrue(badge.waitForExistence(timeout: 12))
+        badge.press(forDuration: 0.65)
+        let customize = app.buttons["browser.tabs.customize"].firstMatch
+        XCTAssertTrue(customize.waitForExistence(timeout: 6))
+        recordInteraction("01-menu")
+        let target = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: customize.frame.midX, dy: customize.frame.midY))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.2)).tap()
+        XCTAssertTrue(customize.waitForNonExistence(timeout: 4))
+        let start = badge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 1.5)
+        XCTAssertTrue(app.buttons["browser-toolbar.preview-slot.0"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tabs.done"].exists)
+    }
+
+    func testRecentTabDoubleTapAndSilentClose() throws {
+        startInteractionFixture()
+        try open("coast")
+        let link = app.webViews.links["山间步道"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        createBlankTab()
+        try open("hills")
+        let second = app.webViews.staticTexts["林间小径"].firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 10))
+        let tabs = app.buttons["browser.tabs"].firstMatch
+        tabs.doubleTap()
+        XCTAssertTrue(link.wait(for: \.exists, toEqual: true, timeout: 4), app.debugDescription)
+        recordInteraction("05-previous")
+        tabs.doubleTap()
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        let address = app.buttons["browser.edit-address"].firstMatch
+        let start = address.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -165)),
+                    withVelocity: .slow, thenHoldForDuration: 0.25)
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tabs.undo"].firstMatch.waitForExistence(timeout: 1))
+        recordInteraction("02-silent-close")
+    }
+
+    func testSearchSelectsOpenTabWithoutDuplicatingIt() throws {
+        startInteractionFixture()
+        try open("coast")
+        let link = app.webViews.links["山间步道"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        let count = app.buttons["browser.tabs"].firstMatch.label
+        tap(app.buttons["browser.action.home"])
+        let field = app.textFields["search.query"].firstMatch
+        tap(field)
+        field.typeText("coast")
+        let match = app.buttons["home.search.tab"].firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 6))
+        recordInteraction("03-search")
+        tap(match)
+        XCTAssertTrue(link.waitForExistence(timeout: 6))
+        XCTAssertEqual(app.buttons["browser.tabs"].firstMatch.label, count)
+    }
+
+    func testInitialLoadingThenFirstDocument() throws {
+        startInteractionFixture()
+        try open("wait-for-coast")
+        let loading = app.descendants(matching: .any)["browser.initial-loading"].firstMatch
+        XCTAssertTrue(loading.waitForExistence(timeout: 7))
+        recordInteraction("08-loading")
+    }
+
+    func testPlatformRestoresScrollForSameSearch() throws {
+        func platform(_ title: String, _ path: String, _ index: Int) -> [String: Any] {
+            ["id": UUID().uuidString, "name": title, "iconName": index == 0 ? "icon_baidu" : "icon_google",
+             "searchURLTemplate": root.appendingPathComponent(path).absoluteString + "?q=%@",
+             "homeURL": root.appendingPathComponent(path).absoluteString, "region": "international",
+             "isBuiltIn": false, "isVisible": true, "sortOrder": index, "usageCount": 0, "isCustom": true]
+        }
+        let a = platform("海岸", "coast", 0), b = platform("山林", "hills", 1)
+        let id = UUID().uuidString
+        let group: [String: Any] = ["id": id, "name": "自然", "platformIDs": [a["id"]!, b["id"]!]]
+        func data(_ value: Any) throws -> String {
+            "<" + (try JSONSerialization.data(withJSONObject: value)).map { String(format: "%02x", $0) }.joined() + ">"
+        }
+        startInteractionFixture(extra: ["-show_platform_bar", "YES", "-platform_config", try data([a,b]),
+            "-platform_config_version", "47", "-custom_groups", try data([group]), "-last_selected_group_id", id,
+            "-browser_toolbar_leading_action", "platforms"])
+        let field = app.textFields["search.query"].firstMatch
+        tap(field)
+        field.typeText("coast\n")
+        let web = app.webViews.firstMatch
+        let first = web.staticTexts["向海而行"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 12))
+        web.swipeUp(velocity: .slow)
+        let compact = app.buttons["browser.toolbar.compact"].firstMatch
+        if compact.waitForExistence(timeout: 2) { tap(compact) }
+        let landmark = web.staticTexts["潮汐与礁石"].firstMatch
+        XCTAssertTrue(landmark.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.6)
+        let y = landmark.frame.minY
+        XCTAssertLessThan(first.frame.minY, 0)
+        tap(app.buttons["browser.addressLeading.platforms"].firstMatch)
+        tap(app.buttons["browser.platform." + (try XCTUnwrap(b["id"] as? String))].firstMatch)
+        XCTAssertTrue(web.staticTexts["林间小径"].firstMatch.waitForExistence(timeout: 6))
+        tap(app.buttons["browser.addressLeading.platforms"].firstMatch)
+        tap(app.buttons["browser.platform." + (try XCTUnwrap(a["id"] as? String))].firstMatch)
+        XCTAssertTrue(landmark.waitForExistence(timeout: 6))
+        Thread.sleep(forTimeInterval: 0.65)
+        recordInteraction("07-return")
+        XCTAssertEqual(landmark.frame.minY, y, accuracy: 14)
+    }
+
     func testHomeSearchCreatesTabAndAddressSearchKeepsIt() throws {
         app.terminate()
         app.launchArguments += ["-is_incognito", "YES", "-show_top_tab_bar", "YES", "-show_top_search_bar", "YES"]
@@ -1532,8 +2045,37 @@ private final class ToolbarHTTPFixture: @unchecked Sendable {
                     if !self.recoveryEnabled { connection.cancel(); return }
                 }
                 if path == "/disconnect" { connection.cancel(); return }
+                if path == "/wait-for-coast" { return }
                 let body: String
-                if path == "/slow.js" { body = "window.slowResourceFinished=true;" }
+                if path.hasPrefix("/coast") || path.hasPrefix("/hills") {
+                    let sea = path.hasPrefix("/coast")
+                    let headline = sea ? "向海而行" : "林间小径"
+                    let sections = sea ? ["海风与晨光","沿着海岸线","潮汐与礁石","日落时分","灯塔以北","海湾的夜晚"] : ["山脚出发","穿过针叶林","林间溪流","半山营地"]
+                    let notes = [
+                        "天刚亮，栈桥上的人还不多。顺着风走，第一班渔船刚好离开小港。",
+                        "从堤岸尽头拐进小路，路边开满野花。再往前走十分钟，就到了白色灯塔。",
+                        "退潮后，礁石之间留下许多小水洼。蹲下来能看到寄居蟹拖着壳慢慢走。",
+                        "在防波堤上等到暮色降临，远处的船帆被夕阳染成了橘色。",
+                        "灯塔北面有条安静的小路。回头望，整片海湾都铺在脚下。",
+                        "夜里沿着码头散步，灯火落在水里，随着潮声轻轻晃动。"
+                    ]
+                    let text = sections.enumerated().map { i, title in
+                        "<section><small>0\(i+1)　/　FIELD NOTES</small><h2>\(title)</h2><p>\(notes[i])</p></section>"
+                    }.joined()
+                    body = """
+                    <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+                    <title>\(headline) · \(sea ? "Coast" : "Forest")</title>
+                    <style>body{margin:0;color:#193337;background:#faf8f1;font:16px system-ui}
+                    header{padding:30px 24px 38px;background:\(sea ? "#105569" : "#294b40");color:white}
+                    small{font:bold 11px ui-monospace;letter-spacing:2px;opacity:.7}
+                    h1{font-size:42px;margin:46px 0 17px} a{font-size:15px;color:white}
+                    section{margin:0 24px;padding:34px 0;border-bottom:1px solid #d5d7ca}
+                    h2{font-size:25px;margin:14px 0 10px}p{line-height:1.9;color:#506564;margin:0}</style>
+                    <header><small>WEEKEND　 /　 02</small><h1>\(headline)</h1>
+                    <a target="_blank" href="/hills">山间步道</a></header>\(text)
+                    """
+                }
+                else if path == "/slow.js" { body = "window.slowResourceFinished=true;" }
                 else if path == "/reload-cache" {
                     self.refreshCount += 1
                     body = """

@@ -182,6 +182,20 @@ enum WebExtensionStoreLinkResolver {
         return page.url
     }
 
+    // These protocol versions are independent of the device OS and the Safari UA.
+    // Keep the tested order in one signed profile. Direct downloads never use it.
+    static let chromeProductVersions: [String] = {
+        guard let url = Bundle.main.url(forResource: "extension-store", withExtension: "json", subdirectory: "UserScripts"),
+              let data = try? Data(contentsOf: url),
+              let profile = try? JSONDecoder().decode([String: [String]].self, from: data) else { return [] }
+        var seen = Set<String>()
+        return (profile["chromeProductVersions"] ?? []).filter { value in
+            let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+            return parts.count == 4 && parts.allSatisfy { UInt32($0) != nil && $0.allSatisfy(\.isNumber) }
+                && seen.insert(value).inserted
+        }
+    }()
+
     private static func chromePackage(identifier: String) -> WebExtensionRemotePackage {
         var components = URLComponents()
         components.scheme = "https"
@@ -189,10 +203,10 @@ enum WebExtensionStoreLinkResolver {
         components.path = "/service/update2/crx"
         components.queryItems = [
             URLQueryItem(name: "response", value: "redirect"),
-            URLQueryItem(name: "prodversion", value: "131.0.0.0"),
+            chromeProductVersions.first.map { URLQueryItem(name: "prodversion", value: $0) },
             URLQueryItem(name: "acceptformat", value: "crx2,crx3"),
             URLQueryItem(name: "x", value: "id=\(identifier)&uc")
-        ]
+        ].compactMap { $0 }
         return WebExtensionRemotePackage(store: .chrome, downloadURL: components.url!, fileExtension: "crx", identifier: identifier)
     }
 
@@ -455,7 +469,7 @@ final class WebExtensionStoreInstallService: ObservableObject {
         let preview = try await preview(from: rawValue)
         defer { BrowserExtensionService.shared.discardWebExtensionPreview(preview) }
         try Task.checkCancellation()
-        var access = preview.access
+        var access = preview.reviewAccess
         if preview.replacingID == nil { access.privateBrowsingAllowed = allowPrivateBrowsing && preview.supportsPrivateBrowsing }
         return try await BrowserExtensionService.shared.installWebExtension(preview, access: access)
     }
@@ -589,9 +603,12 @@ extension WebExtensionRemotePackage {
         guard store == .chrome, identifier != nil,
               var components = URLComponents(url: downloadURL, resolvingAgainstBaseURL: false),
               components.scheme == "https", components.host == "clients2.google.com",
-              components.path == "/service/update2/crx" else { return nil }
+              components.path == "/service/update2/crx",
+              let version = components.queryItems?.first(where: { $0.name == "prodversion" })?.value,
+              let retryVersion = WebExtensionStoreLinkResolver.chromeProductVersions.first(where: { $0 != version })
+        else { return nil }
         components.queryItems = components.queryItems?.map { item in
-            item.name == "prodversion" ? URLQueryItem(name: item.name, value: "143.0.0.0") : item
+            item.name == "prodversion" ? URLQueryItem(name: item.name, value: retryVersion) : item
         }
         return components.url
     }

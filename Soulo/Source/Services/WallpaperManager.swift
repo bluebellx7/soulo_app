@@ -475,7 +475,8 @@ class WallpaperManager: ObservableObject {
             switch source {
             case .gradient:
                 let presets = GradientPreset.presets
-                let index = presets.firstIndex { $0.id == gradientID(for: appearance) } ?? 0
+                let currentID = gradientID(for: appearance)
+                let index = presets.firstIndex { $0.id == currentID } ?? 0
                 setGradient(presets[(index + 1) % presets.count].id, for: appearance)
             case .solid:
                 setSolidColor(String(format: "#%02X%02X%02X", Int.random(in: 0...255), Int.random(in: 0...255), Int.random(in: 0...255)), for: appearance)
@@ -1021,10 +1022,10 @@ class WallpaperManager: ObservableObject {
         })
     }
     func gradientID(for appearance: WallpaperAppearance) -> String {
-        appearancePresets[appearance]?.gradientID ?? selectedGradientId
+        gradient(for: appearance).id
     }
     func gradient(for appearance: WallpaperAppearance) -> GradientPreset {
-        GradientPreset.presets.first { $0.id == gradientID(for: appearance) } ?? GradientPreset.presets[0]
+        GradientPreset.resolve(appearancePresets[appearance]?.gradientID ?? selectedGradientId)
     }
     func solidColor(for appearance: WallpaperAppearance) -> String {
         if let selected = appearancePresets[appearance]?.solidColor { return selected }

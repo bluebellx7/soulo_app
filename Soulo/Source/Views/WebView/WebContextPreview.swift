@@ -263,7 +263,8 @@ struct WebContextMenuPanel: View {
                         .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HomePressButtonStyle(scale: 0.97))
+                    .menuSlideTarget { perform(action) }
                     .accessibilityLabel(action.title)
                 }
             } else {
@@ -290,7 +291,8 @@ struct WebContextMenuPanel: View {
                                 .frame(width: columnWidth, height: 52)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(HomePressButtonStyle(scale: 0.97))
+                            .menuSlideTarget { perform(action) }
                             .accessibilityLabel(action.title)
                             .accessibilityIdentifier(action.identifier ?? action.title)
                         }

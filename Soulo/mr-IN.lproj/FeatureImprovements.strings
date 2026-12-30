@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "स्वरूप, होम, ब्राउझिंग, गोपनीयता, टूलबार आणि अ‍ॅप चिन्ह.";
 "reset_platform_scope_description" = "मूळ प्लॅटफॉर्म पुनर्संचयित होतील आणि तुम्ही जोडलेले प्लॅटफॉर्म व गट काढले जातील.";
 "Retry Download" = "डाउनलोडचा पुन्हा प्रयत्न करा";
+"Move cursor" = "कर्सर हलवा";
+"Hide keyboard" = "कीबोर्ड लपवा";
+"Couldn’t verify the playback history file." = "प्लेबॅक इतिहासाची फाइल पडताळता आली नाही.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud मधील प्लेबॅक इतिहासाच्या आवृत्त्या जुळत नाहीत. कोणतीही फाइल ओव्हरराइट केलेली नाही.";

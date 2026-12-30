@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "恢复外观、首页、浏览、隐私、工具栏和 App 图标等设置。";
 "reset_platform_scope_description" = "恢复系统预设平台，并移除你添加的平台和分组。";
 "Retry Download" = "重试下载";
+"Move cursor" = "移动光标";
+"Hide keyboard" = "收起键盘";
+"Couldn’t verify the playback history file." = "无法验证播放历史文件。";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud 中的播放历史版本有冲突，未覆盖原文件。";

@@ -5,6 +5,46 @@ import SwiftData
 
 final class BookmarkImportExportTests: XCTestCase {
     @MainActor
+    func testStarterBookmarksRunOnceAndRespectExistingOrSyncingLibraries() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try LibraryStore(url: folder.appendingPathComponent("Starter.sqlite"))
+        let context = store.mainContext
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(PlatformRegion.china.rawValue, forKey: "last_selected_region")
+        try BookmarkService.seedStarterBookmarksIfNeeded(in: context, defaults: prefs)
+        let records = try context.fetch(BookmarkService.quickLinkRequest(pinnedOnly: true))
+        XCTAssertEqual(records.map { URL(string: $0.urlString)?.host },
+                       ["www.baidu.com", "www.bilibili.com", "weibo.com", "www.douyin.com", "metaso.cn", "soulo.dkluge.com"])
+        XCTAssertEqual(records.last?.urlString, "https://soulo.dkluge.com/directory.html")
+        XCTAssertEqual(try context.count(for: BookmarkService.savedRequest()), 6)
+        let ids = records.map(\.id)
+        for row in records { context.delete(row) }
+        try context.save()
+        try BookmarkService.seedStarterBookmarksIfNeeded(in: context, defaults: prefs)
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), 0)
+        prefs.removePersistentDomain(forName: suite)
+        prefs.set(true, forKey: BookmarkCloudSyncService.enabledKey)
+        try BookmarkService.seedStarterBookmarksIfNeeded(in: context, defaults: prefs)
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), 0)
+        prefs.removePersistentDomain(forName: suite)
+        prefs.set(PlatformRegion.china.rawValue, forKey: "last_selected_region")
+        try BookmarkService.seedStarterBookmarksIfNeeded(in: context, defaults: prefs)
+        XCTAssertEqual(try context.fetch(BookmarkService.quickLinkRequest(pinnedOnly: true)).map(\.id), ids)
+        prefs.removePersistentDomain(forName: suite)
+        try BookmarkService.seedStarterBookmarksIfNeeded(in: context, defaults: prefs)
+        XCTAssertEqual(try context.count(for: BookmarkRecord.request()), 6)
+        for region in PlatformRegion.allCases {
+            let sites = BookmarkService.starterSites(for: region)
+            XCTAssertTrue((1...6).contains(sites.count))
+            XCTAssertEqual(Set(sites.compactMap { BookmarkService.quickLinkKey($0.address) }).count, sites.count)
+        }
+    }
+
+    @MainActor
     func testManualAddSortAndNestedSelectionAreIndependent() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

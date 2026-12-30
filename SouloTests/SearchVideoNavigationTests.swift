@@ -401,6 +401,51 @@ final class SearchVideoNavigationTests: XCTestCase {
         XCTAssertEqual(inactive, .suspended, "History navigation must preserve an inactive tab's suspension")
     }
 
+    func testAutomaticMiniPausesOnlyItsDocumentAndBalancesOtherSuspensions() async throws {
+        let server = try fixture()
+        let root = try await server.start()
+        defer { server.stop() }
+        let model = WebViewModel()
+        let (window, previous) = try host(model)
+        defer { window.isHidden = true; window.rootViewController = nil; model.releaseWebViewRuntime(); previous?.makeKeyAndVisible() }
+        let page = root.appendingPathComponent("preview.html")
+        model.loadURL(page)
+        for _ in 0..<100 where model.webView == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let web = try XCTUnwrap(model.webView)
+        try await wait(web, for: "document.getElementById('v')?.currentTime > 0.1 && !v.paused")
+        let resource = WebMediaResource(kind: .video, url: root.appendingPathComponent("clip.mp4"), title: "Mini", posterURL: nil)
+        let context = WebMediaPlaybackContext(resource: resource, pageURL: page, sourceWebView: web, episodeList: nil)
+        context.automaticMiniSource = model.mediaSession
+        model.mediaSession.beginAutomaticMiniPlayback(context)
+        try await wait(web, for: "v.paused")
+        let destination = root.appendingPathComponent("detail.html")
+        model.mediaSession.beginNavigation(to: destination)
+        model.mediaSession.cancelNavigation()
+        model.mediaSession.setActive(false)
+        model.mediaSession.setActive(true)
+        WebMediaSession.setFullscreenPlayback(true, owner: context)
+        WebMediaSession.setFullscreenPlayback(false, owner: context)
+        _ = try await web.evaluateJavaScript("v.play().catch(()=>{}); null")
+        try await Task.sleep(for: .milliseconds(300))
+        let paused = try await web.evaluateJavaScript("v.paused") as? Bool
+        XCTAssertEqual(paused, true)
+        model.mediaSession.setActive(false)
+        model.mediaSession.endAutomaticMiniPlayback()
+        let inactive: WKMediaPlaybackState = await withCheckedContinuation { continuation in
+            web.requestMediaPlaybackState { continuation.resume(returning: $0) }
+        }
+        XCTAssertEqual(inactive, .suspended)
+        model.mediaSession.setActive(true)
+        _ = try await web.evaluateJavaScript("v.play().catch(()=>{}); null")
+        try await wait(web, for: "!v.paused")
+        context.automaticMiniSource = model.mediaSession
+        model.mediaSession.beginAutomaticMiniPlayback(context)
+        server.releaseDownloads()
+        model.loadURL(destination)
+        try await wait(web, for: "!!document.getElementById('detail') && !v.paused && v.currentTime > 0")
+        XCTAssertNil(context.automaticMiniSource)
+    }
+
     func testNavigationSuspensionBalancesWithTabSwitchesAndCancellation() async throws {
         let server = try fixture()
         let root = try await server.start()

@@ -3,6 +3,45 @@ import zlib
 @testable import Soulo
 
 final class ExtensionArchiveTests: XCTestCase {
+    func testEmptyScriptsDoNotRequireAPersistentBackground() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("manifest.json")
+        try Data(#"{"manifest_version":2,"name":"No background","version":"1","background":{"scripts":[],"persistent":true}}"#.utf8).write(to: url)
+        try await WebExtensionPackagePreparer.installCompatibilityLayer(in: root)
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertNil(result["background"])
+        XCTAssertNil(result["permissions"])
+        try Data(#"{"manifest_version":2,"name":"Has page","version":"1","background":{"scripts":[],"page":"missing.html"}}"#.utf8).write(to: url)
+        await assertExtensionPreparationThrows({ try await WebExtensionPackagePreparer.installCompatibilityLayer(in: root) }) {
+            XCTAssertEqual(($0 as? WebExtensionInstallationFailure)?.stage, .background("missing.html"))
+        }
+    }
+
+    func testFirefoxMV3UsesShippedEventScriptsWhenOnlyTheOtherWorkerIsAbsent() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("manifest.json")
+        let original = Data(#"{"manifest_version":3,"name":"Dual","version":"1","browser_specific_settings":{"gecko":{"id":"test@example.org"}},"background":{"service_worker":"chrome.js","scripts":["init.js","events.js"]}}"#.utf8)
+        try original.write(to: file)
+        try Data("let ready = true;".utf8).write(to: root.appendingPathComponent("init.js"))
+        await assertExtensionPreparationThrows({ try await WebExtensionPackagePreparer.installCompatibilityLayer(in: root) }) {
+            XCTAssertEqual(($0 as? WebExtensionInstallationFailure)?.stage, .background("events.js"))
+        }
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        try Data("void ready;".utf8).write(to: root.appendingPathComponent("events.js"))
+        try await WebExtensionPackagePreparer.installCompatibilityLayer(in: root)
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let bg = try XCTUnwrap(result["background"] as? [String: Any])
+        XCTAssertNil(bg["service_worker"])
+        let scripts = try XCTUnwrap(bg["scripts"] as? [String])
+        // Soulo adds its native bridge before publisher code.
+        XCTAssertEqual(scripts.filter { !$0.hasPrefix("__soulo_") }, ["init.js", "events.js"])
+        XCTAssertNil(result["permissions"])
+    }
+
     func testPreparationIdentifiesAnInvalidManifestAndAMissingRequiredBackground() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

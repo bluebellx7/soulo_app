@@ -1,2 +1,3 @@
-• Masalah yang kadangkala menghalang menu Lagi daripada dibuka selepas keluar daripada mod video skrin penuh telah dibaiki.
-• Pada halaman utama tersuai, bar carian kini bergerak dengan lebih lancar ke kedudukan di atas papan kekunci.
+• Medan carian kini mempunyai pintasan alamat web, peluncur kursor dan butang untuk menyembunyikan papan kekunci.
+• Seret bar main balik video dan lepaskan untuk pergi ke bahagian yang dipilih. Leret ke atas untuk membatalkan.
+• Keserasian dengan beberapa sambungan pelayar telah ditambah baik.

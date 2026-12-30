@@ -282,9 +282,18 @@ struct AIPlatformInteractionService {
                 if (cancelled || !editor.isConnected || (editor.value || editor.innerText || '').trim() !== query.trim()) {
                     cancelInteraction(); return;
                 }
-                var container = document.querySelector('.send-button-container');
+                var form = editor.closest('form, [role="form"]');
+                var scope = form || document;
+                var container = Array.from(scope.querySelectorAll('.send-button-container')).find(visible);
                 var icon = container && container.querySelector('.send-icon, [name="Send"]');
                 var button = icon && (icon.closest('button, [role="button"], .send-button') || container);
+                // Only fall back to a single, explicitly named send button in this editor's form.
+                if (!container && form) {
+                    var candidates = Array.from(form.querySelectorAll('button, [role="button"]')).filter(function(el) {
+                        return visible(el) && /^(send( message)?|发送(消息)?)$/i.test((el.getAttribute('aria-label') || el.title || el.innerText || '').trim());
+                    });
+                    if (candidates.length === 1) container = button = candidates[0];
+                }
                 if (visible(button) && !disabled(button) && !disabled(container)) {
                     cancelInteraction(); button.click(); return;
                 }
@@ -293,7 +302,11 @@ struct AIPlatformInteractionService {
             }
             function fill() {
                 if (++attempts > 30) { cancelInteraction(); return; }
-                var editor = document.querySelector('.chat-input-editor[contenteditable="true"], [data-lexical-editor="true"][contenteditable="true"]');
+                var editor = Array.from(document.querySelectorAll('.chat-input-editor[contenteditable="true"], [data-lexical-editor="true"][contenteditable="true"]')).find(visible);
+                if (!editor) {
+                    var boxes = Array.from(document.querySelectorAll('form [role="textbox"][contenteditable="true"], [role="form"] [role="textbox"][contenteditable="true"]')).filter(visible);
+                    if (boxes.length === 1) editor = boxes[0];
+                }
                 if (!visible(editor)) { scheduleInteraction(fill, 500); return; }
                 editor.focus();
                 var range = document.createRange(); range.selectNodeContents(editor);

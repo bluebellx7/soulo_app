@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "浏览起点",
+  "subtitle": "常用工具随手可达",
+  "palette": "forest",
+  "colors": {
+    "background": "#103C45",
+    "text": "#F5FFFA",
+    "accent": "#8FEDD3"
+  },
+  "destination": "search",
+  "symbol": "magnifyingglass",
+  "shortcuts": [
+    {
+      "title": "搜索",
+      "destination": "search"
+    },
+    {
+      "title": "新标签",
+      "destination": "newTab"
+    },
+    {
+      "title": "无痕搜索",
+      "destination": "privateSearch"
+    },
+    {
+      "title": "历史",
+      "destination": "history"
+    },
+    {
+      "title": "收藏",
+      "destination": "bookmarks"
+    },
+    {
+      "title": "扫码",
+      "destination": "scan"
+    },
+    {
+      "title": "下载",
+      "destination": "downloads"
+    },
+    {
+      "title": "设置",
+      "destination": "settings"
+    }
+  ],
+  "layout": "shortcuts"
+}

@@ -43,7 +43,7 @@ struct WallpaperBackground: View {
         switch wallpaperManager.source {
         case .gradient:
             let p = wallpaperManager.gradient(for: WallpaperAppearance(colorScheme))
-            DynamicGradientView(colors: p.colors, isPaused: !isAnimating)
+            DynamicGradientView(preset: p, isPaused: !isAnimating)
 
         case .solid:
             Color(hex: wallpaperManager.solidColor(for: WallpaperAppearance(colorScheme)))
@@ -71,8 +71,7 @@ struct WallpaperBackground: View {
             } else {
                 // First install or explicit cache cleanup: keep the white home
                 // controls readable while the first remote photo is pending.
-                let preset = GradientPreset.presets.first { $0.id == "aurora" } ?? wallpaperManager.currentGradient
-                LinearGradient(colors: preset.colors, startPoint: preset.startPoint, endPoint: preset.endPoint)
+                DynamicGradientView(preset: .resolve("aurora"), isPaused: true)
             }
         }
     }
@@ -83,7 +82,7 @@ struct WallpaperBackground: View {
 
     private var scrimLayer: some View {
         WallpaperReadabilityScrim(source: wallpaperManager.source, appearance: WallpaperAppearance(colorScheme),
-            isLight: wallpaperManager.isCurrentWallpaperLight)
+            isLight: wallpaperManager.prefersDarkForeground(for: WallpaperAppearance(colorScheme)))
     }
 
 }
@@ -186,11 +185,14 @@ struct WallpaperReadabilityScrim: View {
     var scale: CGFloat = 1
     var body: some View {
         ZStack {
-            if appearance == .light && source != .gradient {
-                LinearGradient(colors: [.black.opacity(0.08), .clear, .clear, .black.opacity(0.12)],
+            if source == .gradient {
+                // Protect the status bar and toolbar without washing out the palette.
+                let tint: Color = isLight && appearance == .light ? .white : .black
+                let strength = isLight ? 0.05 : (appearance == .dark ? 0.34 : 0.22)
+                LinearGradient(colors: [tint.opacity(strength * 0.65), .clear, .clear, tint.opacity(strength)],
                                startPoint: .top, endPoint: .bottom)
             } else if appearance == .light {
-                LinearGradient(colors: [.white.opacity(0.16), .clear, .clear, .white.opacity(0.22)],
+                LinearGradient(colors: [.black.opacity(0.08), .clear, .clear, .black.opacity(0.12)],
                                startPoint: .top, endPoint: .bottom)
             } else if isLight {
                 LinearGradient(
@@ -223,10 +225,9 @@ struct WallpaperReadabilityScrim: View {
 
 // MARK: - Dynamic Gradient View
 
-/// Smooth organic gradient animation using Canvas.
-/// 5 color pools drift slowly across the screen, blending into each other.
+/// The picker and widget use the still composition without scheduling animation frames.
 struct DynamicGradientView: View {
-    let colors: [Color]
+    let preset: GradientPreset
     var isPaused = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -234,55 +235,33 @@ struct DynamicGradientView: View {
     @ObservedObject private var resources = BrowserResourcePolicy.shared
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0,
-            paused: isPaused || !isVisible || scenePhase != .active || reduceMotion || !resources.allowsSpeculation)) { timeline in
-            Canvas { ctx, size in
-                render(ctx: ctx, size: size, time: timeline.date.timeIntervalSinceReferenceDate)
+        if isPaused || reduceMotion {
+            artwork(time: 0)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0,
+                paused: !isVisible || scenePhase != .active || !resources.allowsSpeculation)) { timeline in
+                artwork(time: timeline.date.timeIntervalSinceReferenceDate)
             }
+            .onAppear { isVisible = true }
+            .onDisappear { isVisible = false }
         }
-        .onAppear { isVisible = true }
-        .onDisappear { isVisible = false }
     }
 
-    private func render(ctx: GraphicsContext, size: CGSize, time: Double) {
-        let w = size.width, h = size.height
-        let c1 = colors.first ?? .purple
-        let c2 = colors.count > 1 ? colors[1] : c1
-        let c3 = colors.count > 2 ? colors[2] : c2
-
-        // Dark base
-        ctx.fill(Path(CGRect(origin: .zero, size: size)),
-                 with: .linearGradient(Gradient(colors: [c1, c3]),
-                                       startPoint: .zero, endPoint: CGPoint(x: w, y: h)))
-
-        // 5 drifting color pools — each very large, very soft, overlapping
-        let specs: [(bx: Double, by: Double, freq: Double, ph: Double, r: Double, color: Color, op: Double)] = [
-            (0.20, 0.15, 0.07, 0.0, 0.7, c1, 0.45),
-            (0.80, 0.25, 0.05, 1.5, 0.6, c2, 0.35),
-            (0.50, 0.70, 0.06, 3.0, 0.65, c3, 0.40),
-            (0.15, 0.60, 0.08, 4.5, 0.55, c2, 0.30),
-            (0.75, 0.85, 0.04, 6.0, 0.6, c1, 0.35),
-        ]
-
-        for s in specs {
-            let x = w * s.bx + sin(time * s.freq + s.ph) * w * 0.2
-            let y = h * s.by + cos(time * s.freq * 0.8 + s.ph) * h * 0.15
-            let radius = min(w, h) * s.r
-
-            let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
-            ctx.fill(
-                Ellipse().path(in: rect),
-                with: .radialGradient(
-                    Gradient(stops: [
-                        .init(color: s.color.opacity(s.op), location: 0.0),
-                        .init(color: s.color.opacity(s.op * 0.4), location: 0.4),
-                        .init(color: s.color.opacity(0), location: 1.0),
-                    ]),
-                    center: CGPoint(x: x, y: y),
-                    startRadius: 0,
-                    endRadius: radius
-                )
-            )
+    private func artwork(time: Double) -> some View {
+        Canvas { context, size in
+            guard size.width > 0, size.height > 0 else { return }
+            context.scaleBy(x: size.width, y: size.height)
+            context.fill(Path(CGRect(x: 0, y: 0, width: 1, height: 1)),
+                with: .linearGradient(preset.base, startPoint: .zero, endPoint: CGPoint(x: 0, y: 1)))
+            for (index, glow) in preset.glows.enumerated() {
+                let angle = time * (0.06 + Double(index) * 0.017)
+                let x = glow.center.x + sin(angle) * 0.045
+                let y = glow.center.y + sin(angle * 0.73) * 0.03
+                let radius = glow.radius
+                let rect = CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius)
+                context.fill(Path(ellipseIn: rect), with: .radialGradient(glow.gradient,
+                    center: CGPoint(x: x, y: y), startRadius: 0, endRadius: radius))
+            }
         }
     }
 }

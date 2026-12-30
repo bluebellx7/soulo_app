@@ -26,6 +26,33 @@ final class BookmarkCloudSyncTests: XCTestCase {
         XCTAssertEqual(try PropertyListDecoder().decode(BookmarkSyncRecord.self, from: bytes), record)
     }
 
+    func testBookmarkAndFolderSharingAnIDStopSyncWithoutLosingEither() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "BookmarkCollision-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = try LibraryStore(inMemory: true)
+        let context = library.mainContext
+        let folder = BookmarkFolderRecord(title: "Folder")
+        let item = BookmarkRecord(title: "Page", urlString: "https://example.org")
+        item.id = folder.id
+        context.insert(folder)
+        context.insert(item)
+        try context.save()
+
+        let transport = BookmarkTestTransport(root: root.appendingPathComponent("Cloud"))
+        let sync = BookmarkCloudSyncService(defaults: defaults, localDirectory: root.appendingPathComponent("Local"),
+                                            locationProvider: { transport.location() })
+        sync.attach(container: library.container)
+        sync.setEnabled(true)
+        defer { sync.setEnabled(false) }
+        await sync.synchronizeNow()
+        XCTAssertTrue(sync.hasSyncIssue)
+        XCTAssertEqual(try context.fetch(BookmarkRecord.request()).map(\.title), ["Page"])
+        XCTAssertEqual(try context.fetch(BookmarkFolderRecord.request()).map(\.title), ["Folder"])
+    }
+
     func testStandaloneQuickLinkSyncUsesSeparateCollectionAndPreservesBookmark() async throws {
         struct OldJournal: Decodable { let records: [String: BookmarkSyncRecord] }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -335,6 +362,27 @@ private final class BookmarkTestTransport: @unchecked Sendable {
 
 @MainActor
 final class LibraryStoreTests: XCTestCase {
+    func testBrowserCallbacksIgnoreMissingLibraryUntilContextIsAttached() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.org/context"))
+        let model = BookmarkViewModel()
+        let detached = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        let unrelated = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        unrelated.persistentStoreCoordinator = NSPersistentStoreCoordinator(managedObjectModel: NSManagedObjectModel())
+        for context in [detached, unrelated] {
+            XCTAssertFalse(model.isBookmarked(url: url.absoluteString, context: context))
+            XCTAssertThrowsError(try model.toggleBookmark(title: "Link", url: url.absoluteString, platformName: nil, context: context))
+            SearchHistoryService.recordWebVisit(url: url, title: "Detached", context: context)
+            XCTAssertFalse(context.hasChanges)
+        }
+        let store = try LibraryStore(inMemory: true)
+        detached.parent = store.mainContext
+        XCTAssertNotNil(try model.toggleBookmark(title: "Link", url: url.absoluteString, platformName: nil, context: detached))
+        SearchHistoryService.recordWebVisit(url: url, title: "Attached", context: detached)
+        try store.mainContext.save()
+        XCTAssertTrue(model.isBookmarked(url: url.absoluteString, context: store.mainContext))
+        XCTAssertEqual(try store.mainContext.fetch(SearchHistoryRecord.request()).map(\.keyword), ["Attached"])
+    }
+
     func testBrowserToggleDoesNotMaterializeTheEntireBookmarkList() throws {
         let store = try LibraryStore(inMemory: true)
         let model = BookmarkViewModel()

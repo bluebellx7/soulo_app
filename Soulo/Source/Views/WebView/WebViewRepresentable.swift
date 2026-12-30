@@ -1634,6 +1634,7 @@ struct WebViewRepresentable: UIViewRepresentable {
         private var configuredVideoControlID: String?
         private var configuredVideoToken = "__soulo_configured"
         private var inlineVideoTokens = Set<String>()
+        private var consumedAutomaticMini = false
         private var hasShownInlineVideo = false
         private var userInitiatedNavigationChain = false
         private var domainConfirmationID: UUID?
@@ -2449,6 +2450,9 @@ struct WebViewRepresentable: UIViewRepresentable {
                     if let webView = message.webView { presentEpisodePicker(on: webView) }
                 case "settings":
                     viewModel.showVideoSettings = true
+                case "toolbarVideos":
+                    guard provisionalNavigation == nil, let items = body["items"] as? [[String: Any]], message.webView != nil else { return }
+                    viewModel.updateToolbarVideos(frameID: token, frame: message.frameInfo, items: items)
                 case "sourceReady":
                     guard !token.isEmpty, let webView = message.webView else { return }
                     viewModel.registerMediaFrame(message.frameInfo)
@@ -2825,7 +2829,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                         id: String(id),
                         scriptID: script.id,
                         scriptName: script.name,
-                        title: String(title)
+                        title: String(title),
+                        action: (body["souloAction"] as? String).flatMap(UserScriptMenuCommand.Action.init(rawValue:))
                     )
                 case "unregisterMenuCommand" where script.hasGrant(
                     "GM_unregisterMenuCommand", "GM.unregisterMenuCommand"
@@ -3645,6 +3650,8 @@ struct WebViewRepresentable: UIViewRepresentable {
             cancelPendingChildWindows()
             configuredVideoProbe?.cancel(); configuredVideoProbe = nil; configuredVideoFrame = nil; configuredVideoToken = "__soulo_configured"
             WebVideoPreloader.discard(on: webView)
+            consumedAutomaticMini = false
+            viewModel.clearToolbarVideos()
             inlineVideoTokens.removeAll(); hasShownInlineVideo = false; viewModel.configuredVideo = nil
             viewModel.configuredVideoUsesInlineControl = false
             viewModel.configuredVideoPreloaded = false
@@ -3679,6 +3686,8 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
             guard isCurrentNavigation(navigation, in: webView) else { return }
+            // A provisional navigation can still be cancelled, leaving the source visible.
+            viewModel.mediaSession.endAutomaticMiniPlayback()
             webView.isUserInteractionEnabled = true
             declinedDomainDestinations.removeAll()
             browserPresentationWindow = webView.window
@@ -3762,6 +3771,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             synchronizePageEndInset(on: webView.scrollView)
             synchronizePageEdges(on: webView, force: true)
             reapplyToolbarInsets(on: webView)
+            viewModel.restoreReadingOffset(in: webView)
             refreshConfiguredVideo(on: webView)
             synchronizeEpisodeDock(enabled: VideoPlaybackPreferences.showsEpisodeDock(),
                 toolsEnabled: VideoPlaybackPreferences.showsTools(), on: webView, force: true)
@@ -4025,6 +4035,66 @@ struct WebViewRepresentable: UIViewRepresentable {
             }
         }
 
+        enum ToolbarVideoAction { case mini, fullscreen, download, speed, episodes }
+
+        private func automaticMiniWindow(for webView: WKWebView) -> UIWindow? {
+            let session = MediaSession.shared
+            guard webView === viewModel.webView, viewModel.mediaSession.isActive,
+                  let window = webView.window, window.windowScene?.activationState == .foregroundActive,
+                  window.rootViewController?.presentedViewController == nil,
+                  BrowserToolbarConfigurationService.shared.automaticMini, provisionalNavigation == nil,
+                  session.url == nil, session.pendingWebVideo == nil, viewModel.webVideoPlayback == nil,
+                  !session.pictureInPicture.active, session.retainedPiPController == nil,
+                  nativeVideoFullscreenToken == nil, !viewModel.showEpisodes,
+                  viewModel.domainNavigationConfirmation == nil else { return nil }
+            return window
+        }
+
+        func openAutomaticMiniIfNeeded(on webView: WKWebView) async {
+            guard !consumedAutomaticMini, provisionalNavigation == nil,
+                  BrowserToolbarConfigurationService.shared.automaticMini else { return }
+            let page = navigationGeneration
+            // Allow the player and any nested frames to settle. A manual play
+            // or close always wins, even when this view is mounted again.
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            guard page == navigationGeneration, !Task.isCancelled, !consumedAutomaticMini,
+                  unifiedVideoPlayerTask == nil, let window = automaticMiniWindow(for: webView) else { return }
+            consumedAutomaticMini = true
+            let candidates = viewModel.toolbarVideos.filter(\.autoMini)
+            // Don't guess between several independent players on feed pages.
+            guard candidates.first?.playing == true || candidates.count == 1
+                    || (viewModel.toolbarVideos.isEmpty && viewModel.configuredVideo != nil) else { return }
+            // Map CSS viewport coordinates to this window once. The movie stays
+            // independent of page scrolling after the initial placement.
+            var top = WebMediaPlaybackContext.pageTop(in: webView) ?? window.safeAreaInsets.top
+            if let fraction = candidates.first?.topInViewportWidths, fraction.isFinite {
+                let viewport = webView.convert(webView.bounds, to: window)
+                top = max(top, viewport.minY + webView.scrollView.adjustedContentInset.top + fraction * viewport.width)
+            }
+            performVideoAction(.mini, videoID: candidates.first?.id, on: webView, automaticMiniTop: top)
+        }
+
+        func performVideoAction(_ action: ToolbarVideoAction, videoID: String?, on webView: WKWebView, automaticMiniTop: CGFloat? = nil) {
+            guard viewModel.webView === webView, viewModel.mediaSession.isActive else { return }
+            if action == .episodes { presentEpisodePicker(on: webView); return }
+            let video = viewModel.toolbarVideos.first { $0.id == videoID }
+            guard video != nil || (videoID == nil && viewModel.configuredVideo != nil) else {
+                viewModel.videoOrientationError = ToolText.text("media_fullscreen_unavailable")
+                return
+            }
+            let token = video?.token ?? configuredVideoToken
+            let frame = video?.frame ?? configuredVideoFrame
+            if automaticMiniTop == nil { recordVideoToolsUse(on: webView) }
+            switch action {
+            case .mini, .fullscreen:
+                presentUnifiedVideoPlayer(on: webView, frame: frame, token: token,
+                    autoplay: true, miniPlayer: action == .mini, fromContextMenu: video != nil, initialMiniTop: automaticMiniTop)
+            case .download: downloadVideo(on: webView, frame: frame, token: token)
+            case .speed: presentVideoRateMenu(for: token, frame: frame, currentRate: video?.rate ?? 1, on: webView)
+            case .episodes: break
+            }
+        }
+
         func playConfiguredVideo(on webView: WKWebView) {
             guard viewModel.configuredVideo != nil else { return }
             recordVideoToolsUse(on: webView)
@@ -4040,7 +4110,7 @@ struct WebViewRepresentable: UIViewRepresentable {
 
         private func presentUnifiedVideoPlayer(on webView: WKWebView, frame: WKFrameInfo?, token: String, initialLandscape: Bool? = nil,
                                                autoplay: Bool? = nil, automatic: Bool = false, miniPlayer: Bool = false,
-                                               fromContextMenu: Bool = false) {
+                                               fromContextMenu: Bool = false, initialMiniTop: CGFloat? = nil) {
             // Automatic handoff is opt-in. Explicit Soulo tool actions remain
             // available without altering the site's own fullscreen APIs.
             guard !automatic || VideoPlaybackPreferences.takesOverWebPlayers() else { return }
@@ -4054,6 +4124,7 @@ struct WebViewRepresentable: UIViewRepresentable {
             // session. Observing it is not a request to replace that player.
             if automatic, let directVideoDocumentURL, directVideoDocumentURL == webView.url { return }
             guard unifiedVideoPlayerTask == nil else { return }
+            consumedAutomaticMini = true
             if VideoPlaybackPreferences.preloadsVideo() { WebVideoPreloader.shared.cancel(on: webView, keepReady: true) }
             let generation = navigationGeneration
             let miniReservation = miniPlayer ? MediaSession.shared.reservePreparation() : nil
@@ -4062,8 +4133,9 @@ struct WebViewRepresentable: UIViewRepresentable {
             let requestID = UUID()
             unifiedVideoRequestID = requestID
             let pending: PendingWebVideo?
-            if !automatic, !miniPlayer || youtube != nil {
-                pending = PendingWebVideo(mini: miniPlayer, landscape: initialLandscape) { [weak self] timedOut in
+            if !automatic, initialMiniTop == nil, !miniPlayer || youtube != nil {
+                pending = PendingWebVideo(mini: miniPlayer, landscape: initialLandscape,
+                    initialMiniTop: miniPlayer ? WebMediaPlaybackContext.pageTop(in: webView) : nil) { [weak self] timedOut in
                     guard let self, self.unifiedVideoRequestID == requestID else { return }
                     self.unifiedVideoRequestID = nil
                     self.unifiedVideoPlayerTask?.cancel()
@@ -4098,7 +4170,11 @@ struct WebViewRepresentable: UIViewRepresentable {
                         self?.unifiedVideoPlayerTask = nil
                     }
                 }
-                guard let self, let webView, !Task.isCancelled else { return }
+                // Unlike an explicit tap, an opt-in page arrival must not interrupt
+                // another tab or surface an error if the page player cannot transfer.
+                let autoMini = initialMiniTop != nil
+                guard let self, let webView, !Task.isCancelled,
+                      !autoMini || self.automaticMiniWindow(for: webView) != nil else { return }
                 func playInPage(fallback: Bool) async -> Bool {
                     let handled = try? await webView.callAsyncJavaScript(
                         "return window.__souloVideoOrientation?.playInPage(token, mini, fallback);",
@@ -4107,7 +4183,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                     return handled as? Bool == true
                 }
                 // Toolbar taps already took this path synchronously in the frame.
-                if fromContextMenu, youtube == nil {
+                if fromContextMenu, !autoMini, youtube == nil {
                     if await playInPage(fallback: false) { return }
                     guard self.navigationGeneration == generation, !Task.isCancelled else { return }
                 }
@@ -4122,7 +4198,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 guard let resource else {
                     // A blob may be playable only by its original frame. Automatic
                     // handoffs already have a fullscreen WebKit session.
-                    guard !automatic, !(await playInPage(fallback: true)),
+                    guard !automatic, !autoMini, !(await playInPage(fallback: true)),
                           self.navigationGeneration == generation, !Task.isCancelled else { return }
                     self.viewModel.videoOrientationError = ToolText.text("media_unavailable")
                     return
@@ -4132,7 +4208,8 @@ struct WebViewRepresentable: UIViewRepresentable {
                           self.viewModel.webView === webView, webView.window != nil else { return }
                     let session = MediaSession.shared
                     let reservation = miniReservation ?? session.reservePreparation()
-                    guard session.ownsPreparation(reservation), !session.pictureInPicture.active,
+                    guard !autoMini || self.automaticMiniWindow(for: webView) != nil,
+                          session.ownsPreparation(reservation), !session.pictureInPicture.active,
                           session.retainedPiPController == nil else { return }
                     let originalURL = webView.url
                     let state = try? await webView.callAsyncJavaScript(
@@ -4145,15 +4222,16 @@ struct WebViewRepresentable: UIViewRepresentable {
                     let target = WebMediaResource(kind: .video, url: page, title: resource.title, posterURL: nil,
                         delivery: .youtubeSABR, sourcePageURL: page)
                     let context = WebMediaPlaybackContext(resource: target, pageURL: page,
-                        sourceWebView: webView, episodeList: nil)
+                        sourceWebView: webView, episodeList: nil, initialMiniTop: initialMiniTop)
                     context.startsInMiniPlayer = true
+                    if autoMini { context.automaticMiniSource = self.viewModel.mediaSession }
                     let source = YouTubePlayerSource(url: page, original: webView) { [weak self, weak webView] in
                         guard let self, let webView, self.navigationGeneration == generation,
                               webView.url == originalURL else { return }
                         webView.callAsyncJavaScript("window.__souloVideoOrientation?.resumeAfterPlayerFailure(token,playing);",
                             arguments: ["token": token, "playing": playing], in: frame,
                             in: WebVideoOrientationRuntime.world, completionHandler: nil)
-                        self.viewModel.videoOrientationError = ToolText.text("media_unavailable")
+                        if !autoMini { self.viewModel.videoOrientationError = ToolText.text("media_unavailable") }
                     }
                     source.onFinish = { [weak self, weak webView] position in
                         // Search results recycle the same video element across different cards.
@@ -4173,7 +4251,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 if let youtube, resource.delivery == .youtubeSABR {
                     let page = YouTubePlayerSource.isPreviewPage(youtube) ? resource.url : youtube
                     guard YouTubePlayerSource.accepts(page) else {
-                        if !automatic { self.viewModel.videoOrientationError = ToolText.text("media_unavailable") }
+                        if !automatic && !autoMini { self.viewModel.videoOrientationError = ToolText.text("media_unavailable") }
                         return
                     }
                     await presentPageStream(page)
@@ -4206,7 +4284,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 }
                 if let miniReservation {
                     await self.startMiniPlayer(resource: resource, asset: asset, webView: webView, frame: frame,
-                        token: token, reservation: miniReservation)
+                        token: token, reservation: miniReservation, initialMiniTop: initialMiniTop)
                     return
                 }
                 if let loadingHint {
@@ -4305,18 +4383,21 @@ struct WebViewRepresentable: UIViewRepresentable {
         }
 
         private func startMiniPlayer(resource: WebMediaResource, asset: AVURLAsset, webView: WKWebView,
-                                     frame: WKFrameInfo?, token: String, reservation: UUID) async {
+                                     frame: WKFrameInfo?, token: String, reservation: UUID, initialMiniTop: CGFloat?) async {
             let generation = navigationGeneration
             let session = MediaSession.shared
+            let autoMini = initialMiniTop != nil
             func isCurrent() -> Bool {
                 !Task.isCancelled && navigationGeneration == generation && session.ownsPreparation(reservation)
                     && viewModel.webView === webView && webView.window != nil
+                    && (!autoMini || automaticMiniWindow(for: webView) != nil)
             }
             guard isCurrent() else { return }
             let pageURL = resource.sourcePageURL ?? viewModel.currentURL
             let context = WebMediaPlaybackContext(resource: resource, pageURL: pageURL,
-                sourceWebView: webView, episodeList: viewModel.episodeList)
+                sourceWebView: webView, episodeList: viewModel.episodeList, initialMiniTop: initialMiniTop)
             context.startsInMiniPlayer = true
+            if autoMini { context.automaticMiniSource = viewModel.mediaSession }
             let source = DownloadPlaybackSource(asset: asset, pageURL: pageURL, webView: webView)
             source.webMediaContext = context
             let original = asset.url.isFileURL ? asset.url : resource.url
@@ -4328,7 +4409,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 prepared = source.usesWebAdFiltering ? nil
                     : try await SouloMediaPlaybackSource.prepareTransfer(native: source, originalURL: original)
             } catch {
-                if isCurrent() { viewModel.videoOrientationError = ToolText.text("media_unavailable") }
+                if !autoMini && isCurrent() { viewModel.videoOrientationError = ToolText.text("media_unavailable") }
                 return
             }
             guard isCurrent() else { return }
@@ -4340,7 +4421,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                 arguments: ["token": token], in: frame, contentWorld: WebVideoOrientationRuntime.world) as? [String: Any]
             guard isCurrent() else { return }
             guard let state else {
-                viewModel.videoOrientationError = ToolText.text("media_unavailable")
+                if !autoMini { viewModel.videoOrientationError = ToolText.text("media_unavailable") }
                 return
             }
             let time = max(0, state["time"] as? Double ?? 0)
@@ -4352,7 +4433,7 @@ struct WebViewRepresentable: UIViewRepresentable {
                       self.viewModel.webView === webView, session.webMediaContext === context,
                       session.showsMiniPlayer, webView.window != nil else { return }
                 session.stop()
-                self.viewModel.videoOrientationError = ToolText.text("media_unavailable")
+                if !autoMini { self.viewModel.videoOrientationError = ToolText.text("media_unavailable") }
                 if wasPlaying {
                     _ = try? await webView.callAsyncJavaScript("window.__souloVideoOrientation?.resumeAfterPlayerFailure(token,true);",
                         arguments: ["token": token], in: frame, contentWorld: WebVideoOrientationRuntime.world)

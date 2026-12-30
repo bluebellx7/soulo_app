@@ -102,7 +102,8 @@ struct SearchHistoryService {
     ) {
         guard !(UserDefaults.standard.bool(forKey: BrowsingHistoryExitPolicy.preferenceKey)
                 && UIApplication.shared.applicationState == .background) else { return }
-        guard let canonicalURL = canonicalHistoryURLString(for: url) else { return }
+        guard SearchHistoryRecord.isAvailable(in: context),
+              let canonicalURL = canonicalHistoryURLString(for: url) else { return }
 
         // The hot path runs when a page finishes loading. Do not materialize
         // and parse the entire library for every visit. History's maintenance
@@ -134,9 +135,8 @@ struct SearchHistoryService {
             }
         } else {
             let item = SearchHistoryRecord(keyword: displayTitle ?? url.host ?? url.absoluteString,
-                                           timestamp: visitedAt, visitedURLString: canonicalURL)
+                                           timestamp: visitedAt, visitedURLString: canonicalURL, insertInto: context)
             item.usedVideoTools = usedVideoTools
-            context.insert(item)
         }
         try? context.save()
     }

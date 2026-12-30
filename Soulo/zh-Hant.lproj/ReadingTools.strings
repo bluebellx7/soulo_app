@@ -477,6 +477,7 @@
 "home_toolbar_visibility_search" = "搜尋框";
 "home_toolbar_visibility_search_hint" = "在首頁上下滑動可開啟搜尋框。";
 "home_toolbar_visibility_recovery" = "長按首頁空白處可開啟更多選單。";
+"home_heading_clear_hint" = "清空並儲存後會隱藏，可在「%@」中重新開啟。";
 "home_toolbar_search" = "尋找頁面";
 
 "group_default_search" = "預設搜尋";
@@ -574,6 +575,7 @@
 "gesture_title" = "雙指手勢";
 "gesture_hint" = "雙指同向左右滑動，提示跟隨手指移動，回滑可取消。單指導覽和捏合縮放維持不變。";
 "gesture_swipe_right" = "向右滑動";
+"gesture_address_bar_hint" = "從網址列向上滑，再向左或向右滑動可切換操作。放開即可執行，滑回網址列可取消。";
 "gesture_address_bar_swipe_up" = "網址列向上滑動";
 "gesture_swipe_left" = "向左滑動";
 "gesture_show_toolbar" = "顯示工具列";
@@ -671,6 +673,55 @@
 /* Platform picker and toolbar panels */
 "toolbar_platforms" = "平台";
 "toolbar_more_panel" = "更多面板";
+"toolbar_more_dimensions" = "%d 列 × %d 欄";
+"toolbar_short_none" = "空白";
+"toolbar_short_home" = "首頁";
+"toolbar_short_back" = "返回";
+"toolbar_short_forward" = "前進";
+"toolbar_short_tabs" = "分頁";
+"toolbar_short_newTab" = "新分頁";
+"toolbar_short_platforms" = "平台";
+"toolbar_short_siteInformation" = "網站資訊";
+"toolbar_short_share" = "分享";
+"toolbar_short_bookmark" = "收藏";
+"toolbar_short_copyLink" = "複製連結";
+"toolbar_short_fullscreen" = "全螢幕";
+"toolbar_short_desktopMode" = "電腦版";
+"toolbar_short_darkMode" = "深色模式";
+"toolbar_short_blockImages" = "無圖模式";
+"toolbar_short_keepScreenAwake" = "螢幕常亮";
+"toolbar_short_videoTools" = "影片工具";
+"toolbar_short_settings" = "設定";
+"toolbar_short_extensions" = "腳本與擴充";
+"toolbar_short_library" = "資料庫";
+"toolbar_short_reload" = "重新載入";
+"toolbar_short_hideToolbar" = "隱藏工具列";
+"toolbar_short_screenshot" = "儲存網頁";
+"toolbar_short_webPiP" = "網頁子母窗";
+"toolbar_short_translate" = "翻譯";
+"toolbar_short_readerMode" = "閱讀模式";
+"toolbar_short_resources" = "網頁資源";
+"toolbar_short_files" = "檔案";
+"toolbar_short_downloads" = "下載";
+"toolbar_short_wifiTransfer" = "無線傳輸";
+"toolbar_short_adBlock" = "阻擋廣告";
+"toolbar_short_extensionGrid" = "擴充功能";
+"toolbar_short_findInPage" = "頁內搜尋";
+"toolbar_short_pageZoom" = "縮放";
+"toolbar_short_mediaSpeed" = "播放速度";
+"toolbar_short_episodes" = "選集";
+"toolbar_short_safariCompatibility" = "相容模式";
+"toolbar_short_openDefaultBrowser" = "外部開啟";
+"toolbar_short_history" = "瀏覽紀錄";
+"toolbar_short_playbackHistory" = "播放紀錄";
+"toolbar_short_restoreTab" = "重開分頁";
+"toolbar_short_privateBrowsing" = "私密瀏覽";
+"toolbar_short_editAddress" = "編輯網址";
+"toolbar_short_restoreToolbar" = "顯示工具列";
+"toolbar_short_saved" = "已收藏";
+"toolbar_short_copied" = "已複製";
+"toolbar_short_exit" = "退出全螢幕";
+"toolbar_short_stop" = "停止";
 "show_platform_bar" = "顯示平台列";
 "toolbar_restore" = "回復預設";
 "platform_bar_hidden_hint" = "「%1$@」按鈕可在「%2$@」中加入，平台列隱藏後仍可快速切換平台與群組。";
@@ -724,6 +775,7 @@
 "manual_settings_backups" = "手動備份";
 "create_settings_backup" = "建立";
 "toolbar_settings" = "工具列";
+"toolbar_menu_settings" = "工具列設定";
 "toolbar_section_home" = "首頁";
 
 /* Manual backup controls */
@@ -778,3 +830,15 @@
 "tab_page_cache_desc" = "閒置時在裝置上儲存一般分頁，離線時可閱讀。關閉分頁或此選項會清除副本，不影響手動儲存的網頁。";
 "tab_page_offline" = "離線副本";
 "tab_page_recent" = "最近瀏覽";
+"toolbar_short_pageVideo" = "影片";
+"toolbar_auto_video" = "自動顯示影片按鈕";
+"toolbar_auto_video_hint" = "偵測到影片時，重新整理鍵會變成影片按鈕。點一下以小視窗播放，長按可重新整理或查看更多操作。已固定影片按鈕時不重複顯示。";
+"toolbar_auto_mini_hint" = "辨識到主要影片後自動開啟小視窗，並暫停網頁內的播放。";
+"toolbar_auto_reload_hint" = "點一下即可重新整理網頁。如果這裡顯示翻譯或影片圖示，請長按圖示並選擇「%@」。";
+"toolbar_auto_translation_hint" = "網頁語言與 App 不同時，翻譯會取代重新整理鍵，也可與影片並排顯示。長按任一圖示即可重新整理。已固定的按鈕不會重複顯示。";
+"toolbar_choose_video" = "選擇影片";
+"toolbar_auto_mini" = "開啟網頁時自動以小視窗播放";
+"quick_links_size" = "圖示大小";
+"quick_links_names" = "顯示名稱";
+"extension_grant_requested" = "允許延伸功能要求的權限";
+"extension_new_tab_use" = "用作新分頁";

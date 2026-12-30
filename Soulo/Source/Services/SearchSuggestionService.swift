@@ -152,7 +152,7 @@ private enum Provider {
     private static func request(url: URL, session: URLSession) async throws -> Data {
         var req = URLRequest(url: url)
         req.timeoutInterval = 2.5 // suggestions must be fast
-        req.setValue("Mozilla/5.0 (iPhone) Soulo/1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("Mozilla/5.0 (iPhone) \(AppConstants.appUserAgent)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)

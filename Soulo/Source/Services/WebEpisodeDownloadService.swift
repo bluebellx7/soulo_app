@@ -161,6 +161,7 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
     private var frames: [WKFrameInfo] = []
     private var committed = false
     private var navigationError: Error?
+    private var isYouTubeRetry = false
 
     init(episode: WebEpisode, sourceView: WKWebView, historyEntry: WebVideoHistoryEntry? = nil) {
         self.episode = episode
@@ -193,6 +194,67 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
             injectionTime: .atDocumentEnd, forMainFrameOnly: false))
     }
 
+    private func prepareDocument() async throws {
+        BrowserStartupTrace.mark("episode_document_prepare")
+        if AdBlockSettingsService.filteringEnabled() {
+            let allowlist = AdBlockSettingsService.shared.allowlistedHosts
+            let rules: [WKContentRuleList]?
+            if let cached = WebViewRepresentable.cachedContentRules(for: allowlist) { rules = cached }
+            else { rules = await AdBlockService.compileRuleLists(allowlistedHosts: allowlist) }
+            try Task.checkCancellation()
+            for rule in rules ?? [] {
+                webView.configuration.userContentController.add(rule)
+            }
+        }
+        // List retries can outlive the source tab. Keep their document behind
+        // the browser, outside the hierarchy managed by UIHostingController.
+        let parent: UIView? = actionSourceView?.superview ?? actionSourceView?.window
+            ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        if let parent, webView.superview == nil {
+            webView.frame = parent.bounds; webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            if parent is UIWindow { webView.alpha = 0.02 }
+            webView.isUserInteractionEnabled = false
+            webView.accessibilityElementsHidden = true
+            parent.insertSubview(webView, at: 0)
+        }
+    }
+
+    /// Retry a known watch page, never an unrelated preview from the DOM.
+    /// The streaming service verifies the player response's video ID and
+    /// needs this view attached until both transfer paths have finished.
+    func resolveYouTubeRetry(
+        timeout: TimeInterval = 20,
+        load: @MainActor (WKWebView, URLRequest) -> Void = { view, request in view.load(request) }
+    ) async throws -> WebMediaResource {
+        guard WebResourceMediaService.youtubeCanonicalURL(for: episode.url) == episode.url,
+              let watchPage = YouTubePlaybackDownload.watchPage(for: episode.url) else {
+            throw StreamingMediaDownloadError.unavailable
+        }
+        try Task.checkCancellation()
+        try await prepareDocument()
+        isYouTubeRetry = true
+        webView.configuration.userContentController.addScriptMessageHandler(
+            StreamingMediaDownloadService.shared, contentWorld: .page, name: StreamingMediaDownloadService.messageHandlerName)
+        load(webView, URLRequest(url: watchPage, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout))
+        let deadline = ContinuousClock.now + .seconds(timeout)
+        while !committed {
+            if let navigationError { throw navigationError }
+            guard .now < deadline else { throw URLError(.timedOut) }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try Task.checkCancellation()
+        guard let page = webView.url, matchesRetryPage(page) else {
+            throw StreamingMediaDownloadError.unavailable
+        }
+        return WebMediaResource(kind: .video, url: episode.url, title: episode.title, posterURL: nil,
+                                delivery: .youtubeSABR, sourcePageURL: page)
+    }
+
+    private func matchesRetryPage(_ url: URL) -> Bool {
+        url.scheme == "https" && (url.port ?? 443) == 443 && url.user == nil && url.password == nil
+            && WebResourceMediaService.youtubeCanonicalURL(for: url) == episode.url
+    }
+
     func resolve(timeout: TimeInterval = 20) async throws -> WebMediaResource {
         try Task.checkCancellation()
         // Catalogs can link directly to a stream. Loading an M3U8 as an HTML
@@ -205,25 +267,7 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
             guard let source = actionSourceView else { throw WebEpisodeDownloadError.unavailable }
             return try await WebEpisodeRuntime.resolveActionMedia(episode, in: source, timeout: timeout)
         }
-        BrowserStartupTrace.mark("episode_document_prepare")
-        if AdBlockSettingsService.filteringEnabled() {
-            let allowlist = AdBlockSettingsService.shared.allowlistedHosts
-            let rules: [WKContentRuleList]?
-            if let cached = WebViewRepresentable.cachedContentRules(for: allowlist) { rules = cached }
-            else { rules = await AdBlockService.compileRuleLists(allowlistedHosts: allowlist) }
-            try Task.checkCancellation()
-            for rule in rules ?? [] {
-                webView.configuration.userContentController.add(rule)
-            }
-        }
-        let parent = actionSourceView?.superview ?? actionSourceView?.window?.rootViewController?.view
-            ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.view }.first
-        if let parent, webView.superview == nil {
-            webView.frame = parent.bounds; webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            webView.isUserInteractionEnabled = false
-            webView.accessibilityElementsHidden = true
-            parent.insertSubview(webView, at: 0)
-        }
+        try await prepareDocument()
         var request = URLRequest(url: episode.url, cachePolicy: historyEntry == nil
             ? .useProtocolCachePolicy : .reloadIgnoringLocalCacheData)
         request.timeoutInterval = timeout
@@ -363,6 +407,8 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "souloEpisodeFrame")
+        webView.configuration.userContentController.removeScriptMessageHandler(
+            forName: StreamingMediaDownloadService.messageHandlerName, contentWorld: .page)
         frames.removeAll()
     }
 
@@ -379,6 +425,11 @@ enum WebEpisodeDownloadError: LocalizedError, Equatable {
     }
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if isYouTubeRetry, response.isForMainFrame, response.response.url.map(matchesRetryPage) != true {
+            navigationError = StreamingMediaDownloadError.unavailable
+            decisionHandler(.cancel)
+            return
+        }
         if response.isForMainFrame, let http = response.response as? HTTPURLResponse {
             BrowserStartupTrace.mark("episode_document_response", detail: String(http.statusCode))
             if http.statusCode >= 400 {

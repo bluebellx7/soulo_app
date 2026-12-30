@@ -1,2 +1,3 @@
-• S’ha corregit un error que de vegades impedia obrir el menú Més en sortir del mode de pantalla completa d’un vídeo.
-• A les pàgines d’inici personalitzades, la barra de cerca ara es desplaça amb més fluïdesa fins a situar-se damunt del teclat.
+• El camp de cerca ara té dreceres per a les adreces web, un regulador per moure el cursor i un botó per amagar el teclat.
+• Arrossega la barra de reproducció del vídeo i deixa-la anar per saltar al punt triat. Llisca el dit cap amunt per cancel·lar.
+• S’ha millorat la compatibilitat amb diverses extensions del navegador.

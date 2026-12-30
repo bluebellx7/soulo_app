@@ -1,2 +1,3 @@
-• Een probleem opgelost waardoor het menu ‘Meer’ soms niet opende nadat je de schermvullende videoweergave had verlaten.
-• Op aangepaste startpagina’s schuift de zoekbalk nu soepeler naar de plek boven het toetsenbord.
+• Het zoekveld heeft nu sneltoetsen voor webadressen, een schuifregelaar voor de cursor en een knop om het toetsenbord te verbergen.
+• Sleep de afspeelbalk van de video en laat los om naar het gekozen punt te gaan. Veeg omhoog om te annuleren.
+• De compatibiliteit met enkele browserextensies is verbeterd.

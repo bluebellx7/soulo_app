@@ -71,6 +71,11 @@ struct SouloApp: App {
     static func openLibrary(makeStore: () throws -> LibraryStore = { try LibraryStore() }) -> OpenLibrary? {
         do {
             let store = try makeStore()
+            do { try BookmarkService.seedStarterBookmarksIfNeeded(in: store.mainContext) }
+            catch { BrowserStartupTrace.mark("starter_bookmarks_failed") }
+            if HomePageElement.bookmarks.sharedVisibility() {
+                WebsiteFaviconService.shared.prepareQuickLinkIcons(in: store.container)
+            }
             let historyExitPolicy = BrowsingHistoryExitPolicy(container: store.container)
             historyExitPolicy.start()
             BrowserIntentLibrary.shared.context = store.mainContext
@@ -198,6 +203,7 @@ private struct SouloWindowRoot: View {
                     schedulePostActivationWork()
                 } else if newPhase == .background {
                     activationTask?.cancel()
+                    CloudSyncService.shared.flushBeforeBackground()
                     LiveActivityService.shared.end()
                     tabManager.rememberVisibleScreen(isBrowsing: searchVM.isSearching)
                     tabManager.saveToDisk()

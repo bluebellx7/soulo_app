@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Aspetto, home, navigazione, privacy, barre degli strumenti e icona dell’app.";
 "reset_platform_scope_description" = "Ripristina le piattaforme predefinite e rimuove le piattaforme e i gruppi aggiunti.";
 "Retry Download" = "Riprova il download";
+"Move cursor" = "Sposta cursore";
+"Hide keyboard" = "Nascondi tastiera";
+"Couldn’t verify the playback history file." = "Impossibile verificare il file della cronologia di riproduzione.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Su iCloud ci sono versioni in conflitto della cronologia di riproduzione. Nessun file è stato sovrascritto.";

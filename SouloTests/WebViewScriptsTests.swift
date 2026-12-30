@@ -2522,6 +2522,15 @@ final class WebViewScriptsTests: XCTestCase {
         XCTAssertTrue(StreamingMediaDownloadService.canRetryUsingYouTubePlayback(
             javaScriptError("Error: Cannot proceed with stream: attestation required")
         ))
+        for message in ["Error: Stream stalled 3 times, aborting", "Error: Received empty response from server.",
+                        "Error: Server returned 503 Service Unavailable", "Error: No media parts or protocol updates received from server."] {
+            XCTAssertTrue(StreamingMediaDownloadService.canRetryUsingYouTubePlayback(javaScriptError(message)), message)
+        }
+        for message in ["Error: Server returned 403 Forbidden", "Error: Stream was aborted.", "Error: Server returned 404 Not Found"] {
+            XCTAssertFalse(StreamingMediaDownloadService.canRetryUsingYouTubePlayback(javaScriptError(message)), message)
+        }
+        XCTAssertTrue(StreamingMediaDownloadService.canRetryUsingYouTubePlayback(StreamingMediaDownloadError.missingTrack))
+        XCTAssertFalse(StreamingMediaDownloadService.canRetryUsingYouTubePlayback(CocoaError(.fileWriteOutOfSpace)))
         XCTAssertFalse(StreamingMediaDownloadService.canRetryUsingYouTubePlayback(javaScriptError("YouTube player response unavailable")))
         XCTAssertFalse(StreamingMediaDownloadService.canRetryUsingYouTubePlayback(CancellationError()))
     }
@@ -2590,6 +2599,41 @@ final class WebViewScriptsTests: XCTestCase {
         context.evaluateScript("appendSource(69);")
         XCTAssertEqual(context.evaluateScript("messages.at(-1).reason").toString(), "source_changed")
         XCTAssertEqual(context.evaluateScript("messages.filter(m => m.type === 'chunk').length").toInt32(), 4)
+    }
+
+    @MainActor
+    func testYouTubeBufferCanReaffirmMP4TypeWithoutAborting() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(#"""
+            const window = globalThis, events = [];
+            window.webkit = {messageHandlers:{souloYouTubePlaybackDownload:{postMessage(m){
+                events.push(m); return Promise.resolve(true);
+            }}}};
+            const btoa = value => value;
+            class ManagedMediaSource {
+                static isTypeSupported() { return true; }
+                addSourceBuffer() { return { appendBuffer() {}, changeType() {}, addEventListener() {} }; }
+            }
+            class HTMLMediaElement { canPlayType() { return 'probably'; } play() { return Promise.resolve(); } }
+            window.ManagedMediaSource = ManagedMediaSource;
+            const URL = {createObjectURL() {}};
+            const video = {srcObject:new ManagedMediaSource(), currentTime:19, duration:100};
+            const document = {addEventListener() {}, querySelector(s) {return s.endsWith('video.html5-main-video') ? video : null;}};
+            """#)
+        context.evaluateScript(YouTubePlaybackDownload.captureScript(duration: 100, supportsAV1: false))
+        XCTAssertFalse(context.evaluateScript(#"ManagedMediaSource.isTypeSupported('video/mp4; codecs="av01.0.05M.08"')"#).toBool())
+        XCTAssertTrue(context.evaluateScript(#"ManagedMediaSource.isTypeSupported('video/mp4; codecs="avc1.4d401f"')"#).toBool())
+        XCTAssertTrue(context.evaluateScript(#"ManagedMediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"')"#).toBool())
+        context.evaluateScript(#"""
+            const buffer = video.srcObject.addSourceBuffer('video/mp4; codecs="avc1.4d401f"');
+            buffer.appendBuffer(new Uint8Array([65]));
+            buffer.changeType('video/mp4;codecs="avc1.4d401f"');
+            buffer.appendBuffer(new Uint8Array([66]));
+            """#)
+        XCTAssertNil(context.exception)
+        XCTAssertEqual(context.evaluateScript("events.map(m => m.type).join(',')").toString(), "chunk,chunk")
+        context.evaluateScript("buffer.changeType('video/webm')")
+        XCTAssertEqual(context.evaluateScript("events.at(-1).reason").toString(), "format_changed")
     }
 
     func testPageVideoFrameDataURLDecoding() throws {
@@ -3237,6 +3281,31 @@ final class WebViewScriptsTests: XCTestCase {
     }
 
     @MainActor
+    func testUserScriptMenuOnlyForwardsTheSupportedNativeAction() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let bridge = OfflineGreasyForkBridge()
+        configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "souloUserScriptAPI")
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        try await loadUserScriptTestPage(webView)
+        let script = UserScriptRecord(name: "Menu", source: """
+        const fallback = () => { window.fallbackCalled = true; };
+        GM_registerMenuCommand("Close", fallback, {souloAction: "closeNormalTabs"});
+        GM_registerMenuCommand("Unknown", fallback, {souloAction: "unknown"});
+        GM_registerMenuCommand("Normal", fallback, "x");
+        """, matchPatterns: ["*"], grants: ["GM_registerMenuCommand"])
+        _ = try await evaluate(UserScriptRuntime.wrappedSource(for: script), in: webView)
+        for _ in 0..<50 where bridge.commands.count < 3 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(bridge.commands.count, 3)
+        XCTAssertEqual(bridge.menuActions, ["Close": "closeNormalTabs"])
+        XCTAssertTrue(bridge.errors.isEmpty)
+        let called = try await evaluate("!!window.fallbackCalled", in: webView)
+        XCTAssertEqual(called as? Bool, false)
+    }
+
+    @MainActor
     func testExpandedUserScriptAPIsArePermissionScopedAndParseAsJavaScript() {
         let grants = [
             "GM_registerMenuCommand", "GM_unregisterMenuCommand", "GM_notification",
@@ -3785,6 +3854,7 @@ extension WebViewScriptsTests {
 private final class OfflineGreasyForkBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     private var didStart = false
     private(set) var commands: [String: String] = [:]
+    private(set) var menuActions: [String: String] = [:]
     private(set) var errors: [String] = []
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -3799,7 +3869,10 @@ private final class OfflineGreasyForkBridge: NSObject, WKScriptMessageHandlerWit
         switch body["action"] as? String {
         case "getStorageSnapshot": replyHandler([:], nil)
         case "registerMenuCommand":
-            if let id = body["id"] as? String, let title = body["title"] as? String { commands[id] = title }
+            if let id = body["id"] as? String, let title = body["title"] as? String {
+                commands[id] = title
+                menuActions[title] = body["souloAction"] as? String
+            }
             replyHandler(true, nil)
         case "unregisterMenuCommand":
             if let id = body["id"] as? String { commands[id] = nil }

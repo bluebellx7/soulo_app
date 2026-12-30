@@ -1,2 +1,3 @@
-• Das Menü „Mehr“ ließ sich nach dem Beenden eines Videos im Vollbildmodus manchmal nicht öffnen. Dieser Fehler wurde behoben.
-• Auf angepassten Startseiten gleitet die Suchleiste jetzt flüssiger an ihren Platz über der Tastatur.
+• Für das Suchfeld gibt es jetzt Kurztasten für Webadressen, einen Cursorregler und eine Taste zum Ausblenden der Tastatur.
+• Ziehe die Videoleiste an die gewünschte Stelle und lass los, um dorthin zu springen. Wische zum Abbrechen nach oben.
+• Die Kompatibilität mit einigen Browsererweiterungen wurde verbessert.

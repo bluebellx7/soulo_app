@@ -236,10 +236,11 @@ final class WebExtensionBookmarkTree {
     }
 
     private static func bookmarkURL(_ raw: String) throws -> String {
+        if BookmarkService.isDesktopBrowserPage(raw) { return raw }
         guard let url = URLComponents(string: raw), let scheme = url.scheme?.lowercased(),
               ["http", "https", "ftp"].contains(scheme), let host = url.host, !host.isEmpty,
               url.user == nil, url.password == nil else {
-            throw failure("Enter an HTTP, HTTPS or FTP bookmark URL.")
+            throw failure("Unsupported or invalid bookmark URL.")
         }
         return raw
     }

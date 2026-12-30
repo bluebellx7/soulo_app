@@ -354,8 +354,13 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
                 guard initial.writer == currentWriter else { throw CocoaError(.coderReadCorrupt) }
                 let background = container.newBackgroundContext()
                 let snapshots = try await background.perform { try Self.snapshots(in: background) }
+                // Core Data enforces uniqueness per entity. The sync journal
+                // shares an ID space across bookmarks and folders, so a
+                // damaged import must fail closed instead of trapping at launch.
+                let existing = try Dictionary(snapshots.map { ($0.id, $0.fields) }, uniquingKeysWith: { _, _ in
+                    throw CocoaError(.coderReadCorrupt)
+                })
                 self.seed(snapshots, into: &initial)
-                let existing = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.id, $0.fields) })
                 self.reconciliationIDs = Set(initial.records.compactMap { id, record in
                     let differs = record.deletion != nil ? existing[id] != nil : existing[id] != record.fields.compactMapValues(\.value)
                     return differs ? id : nil
@@ -558,12 +563,15 @@ final class BookmarkCloudSyncService: NSObject, ObservableObject {
             : NSCompoundPredicate(orPredicateWithSubpredicates: [NSPredicate(format: "id IN %@", ids), NSPredicate(format: "folderID IN %@", folderIDs)])
         var bookmarks = Dictionary(uniqueKeysWithValues: try context.fetch(BookmarkRecord.request(predicate: predicate)).map { ($0.id.uuidString, $0) })
         var folders = Dictionary(uniqueKeysWithValues: try context.fetch(BookmarkFolderRecord.request()).map { ($0.id.uuidString, $0) })
+        // Validate the entire batch before changing or deleting either entity.
         for (id, record) in merged.records {
-            guard let uuid = UUID(uuidString: id) else { continue }
-            if let item = bookmarks[id], item.isQuickLinkOnly != (record.kind == .quickLink) {
+            if let item = bookmarks[id], record.kind == .folder || item.isQuickLinkOnly != (record.kind == .quickLink) {
                 throw CocoaError(.coderReadCorrupt)
             }
-            if record.kind == .quickLink, folders[id] != nil { throw CocoaError(.coderReadCorrupt) }
+            if record.kind != .folder, folders[id] != nil { throw CocoaError(.coderReadCorrupt) }
+        }
+        for (id, record) in merged.records {
+            guard let uuid = UUID(uuidString: id) else { continue }
             if record.deletion != nil {
                 if let item = bookmarks[id] { context.delete(item) }; if let folder = folders[id] { context.delete(folder) }
                 continue

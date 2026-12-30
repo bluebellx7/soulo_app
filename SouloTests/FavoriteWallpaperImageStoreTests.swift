@@ -157,7 +157,7 @@ final class FavoriteWallpaperImageStoreTests: XCTestCase {
             manager.setSolidColor("#FFFFFF", for: .light)
             manager.setSolidColor("000000", for: .dark)
             manager.setGradient("serenity", for: .light)
-            manager.setGradient("forest", for: .dark)
+            manager.setGradient("mist", for: .dark)
             manager.setSolidColor("invalid", for: .dark)
             manager.setGradient("missing", for: .dark)
             let restored = WallpaperManager(resources: BrowserResourcePolicy(readAllowance: { false }), photoDirectory: root)
@@ -167,10 +167,84 @@ final class FavoriteWallpaperImageStoreTests: XCTestCase {
             restored.setDisplayAppearance(.light)
             XCTAssertEqual(restored.currentGradient.id, "serenity")
             restored.setDisplayAppearance(.dark)
-            XCTAssertEqual(restored.currentGradient.id, "forest")
+            XCTAssertEqual(restored.currentGradient.id, "mist")
             restored.source = .solid
             XCTAssertTrue(restored.prefersDarkForeground(for: .light))
             XCTAssertFalse(restored.prefersDarkForeground(for: .dark))
+        }
+    }
+
+    func testRetiredGradientsResolveWithoutChangingSyncedIDsAndCycleOnlyActiveColors() async throws {
+        try await withLocalManager { manager in
+            let defaults = UserDefaults.standard
+            defaults.set("forest", forKey: "wallpaper_gradient_id")
+            defaults.set("cyber", forKey: "wallpaper_gradient_id_dark")
+            manager.reloadPreferencesFromDefaults()
+            XCTAssertEqual(manager.gradientID(for: .light), "deep_sea")
+            XCTAssertEqual(manager.gradientID(for: .dark), "aurora")
+            XCTAssertFalse(manager.prefersDarkForeground(for: .dark))
+            XCTAssertEqual(defaults.string(forKey: "wallpaper_gradient_id"), "forest")
+            XCTAssertEqual(defaults.string(forKey: "wallpaper_gradient_id_dark"), "cyber")
+            await manager.refreshRandom(appearance: .light)
+            XCTAssertEqual(manager.gradientID(for: .light), "mist")
+            XCTAssertTrue(manager.prefersDarkForeground(for: .light))
+            var visited = Set<String>()
+            for _ in GradientPreset.presets {
+                visited.insert(manager.gradientID(for: .light))
+                await manager.refreshRandom(appearance: .light)
+            }
+            XCTAssertEqual(visited, ["mist", "serenity", "aurora", "dawn", "deep_sea", "minimal"])
+            XCTAssertEqual(manager.gradientID(for: .light), "mist")
+            XCTAssertEqual(manager.gradientID(for: .dark), "aurora")
+        }
+    }
+
+    func testGradientWallpapersKeepTextLegibleAndMistFadesToWhite() throws {
+        for appearance in WallpaperAppearance.allCases {
+            let samples = HStack(spacing: 0) {
+                ForEach(GradientPreset.presets) { preset in
+                    WallpaperSourceSample(source: .gradient, appearance: appearance, image: nil, gradient: preset,
+                        solidColor: "", overlayOpacity: 0, blurRadius: 0)
+                        .frame(width: 180, height: 360)
+                }
+            }
+            let renderer = ImageRenderer(content: samples)
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.uiImage)
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "gradient-wallpapers-" + appearance.rawValue
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            let cg = try XCTUnwrap(image.cgImage)
+            let context = try XCTUnwrap(CGContext(data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8,
+                bytesPerRow: cg.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            guard cg.width == GradientPreset.presets.count * 180, cg.height == 360 else {
+                return XCTFail("Unexpected size of gradient strip")
+            }
+            for (index, preset) in GradientPreset.presets.enumerated() {
+                func sample(_ x: Int, _ y: Int) -> (r: Double, g: Double, b: Double) {
+                    let offset = (cg.width * y + index * 180 + x) * 4
+                    return (Double(pixels[offset]), Double(pixels[offset + 1]), Double(pixels[offset + 2]))
+                }
+                for y in [15, 144, 180, 335] {
+                    for x in [18, 90, 162] {
+                        let rgb = sample(x, y)
+                        let luma = WallpaperContrast.luminance(red: rgb.r / 255, green: rgb.g / 255, blue: rgb.b / 255)
+                        XCTAssertEqual(WallpaperContrast.prefersDarkText(luminance: luma), preset.isLight,
+                                       "\(appearance) \(preset.id) at \(x),\(y)")
+                    }
+                }
+                if preset.id == "mist", appearance == .light {
+                    let left = sample(27, 94), right = sample(146, 8), bottom = sample(90, 330)
+                    XCTAssertGreaterThan(left.b - left.r, 12)
+                    XCTAssertGreaterThan(right.b - right.r, 12)
+                    XCTAssertEqual(bottom.r, 250, accuracy: 2)
+                    XCTAssertEqual(bottom.b, bottom.r, accuracy: 2)
+                }
+            }
         }
     }
 
@@ -344,6 +418,9 @@ final class FavoriteWallpaperImageStoreTests: XCTestCase {
         }
         let sample = try XCTUnwrap(WallpaperContrast.ImageSample(try XCTUnwrap(image.cgImage)))
         let frame = CGRect(x: 40, y: 100, width: 200, height: 120)
+        XCTAssertTrue(sample.prefersDarkText(), "The average brightness alone would select dark ink")
+        XCTAssertEqual(sample.prefersDarkText(in: frame, wallpaperFrame: frame, overlayAmount: 0, blurRadius: 0),
+                       false, "Use white on a mixed photo without a mask")
         XCTAssertEqual(sample.prefersDarkText(in: CGRect(x: 130, y: 110, width: 20, height: 20),
             wallpaperFrame: frame, overlayAmount: 0, blurRadius: 0), true)
         XCTAssertEqual(sample.prefersDarkText(in: CGRect(x: 130, y: 190, width: 20, height: 20),

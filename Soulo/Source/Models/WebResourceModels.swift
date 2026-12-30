@@ -63,16 +63,22 @@ struct WebMediaResource: Identifiable, Hashable {
             : (decodedPathName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? defaultName
                 : decodedPathName)
-        guard (baseName as NSString).pathExtension.isEmpty,
-              let mediaExtension else {
-            return baseName
-        }
-        return "\(baseName).\(mediaExtension)"
+        return mediaFilename(baseName)
     }
 
-    private var mediaExtension: String? {
+    // A CDN may give a confirmed media resource an opaque file suffix.
+    // Never change arbitrary files or a caller's custom download name.
+    func mediaFilename(_ name: String) -> String {
+        let suffix = (name as NSString).pathExtension.lowercased()
+        guard suffix.isEmpty || suffix == "dat" else { return name }
+        let stem = (name as NSString).deletingPathExtension
+        return "\(stem).\(mediaExtension)"
+    }
+
+    private var mediaExtension: String {
+        let fallback = kind == .video ? "mp4" : "m4a"
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return nil
+            return fallback
         }
         let mimeValue = components.queryItems?
             .first(where: {
@@ -90,11 +96,11 @@ struct WebMediaResource: Identifiable, Hashable {
             }
             return value
         }
-        if let normalizedMIMEValue,
-           let filenameExtension = UTType(mimeType: normalizedMIMEValue)?.preferredFilenameExtension {
+        if let mime = normalizedMIMEValue?.lowercased(), mime.hasPrefix(kind.rawValue + "/"),
+           let filenameExtension = UTType(mimeType: mime)?.preferredFilenameExtension {
             return filenameExtension
         }
-        return kind == .video ? "mp4" : "m4a"
+        return fallback
     }
 }
 
@@ -373,7 +379,13 @@ struct WebContextResource: Equatable {
         }
         self.kind = kind
         self.url = url
-        suggestedFilename = (dictionary["filename"] as? String) ?? url.lastPathComponent
+        let filename = (dictionary["filename"] as? String) ?? url.lastPathComponent
+        if let mediaKind = WebMediaResource.Kind(rawValue: kind.rawValue),
+           (filename as NSString).pathExtension.lowercased() == "dat" {
+            suggestedFilename = WebMediaResource(kind: mediaKind, url: url, title: "", posterURL: nil).mediaFilename(filename)
+        } else {
+            suggestedFilename = filename
+        }
         if kind == .image, let ratio = dictionary["imageAspectRatio"] as? Double, ratio.isFinite, ratio > 0 {
             imageAspectRatio = ratio
         } else {

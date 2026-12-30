@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Görünüm, ana sayfa, gezinme, gizlilik, araç çubukları ve uygulama simgesi.";
 "reset_platform_scope_description" = "Varsayılan platformları geri yükler, eklediğiniz platformları ve grupları kaldırır.";
 "Retry Download" = "İndirmeyi yeniden dene";
+"Move cursor" = "İmleci taşı";
+"Hide keyboard" = "Klavyeyi gizle";
+"Couldn’t verify the playback history file." = "Oynatma geçmişi dosyası doğrulanamadı.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud’da oynatma geçmişinin çakışan sürümleri var. Hiçbir dosyanın üzerine yazılmadı.";

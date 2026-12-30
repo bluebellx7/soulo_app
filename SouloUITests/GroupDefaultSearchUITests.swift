@@ -12,6 +12,31 @@ final class GroupDefaultSearchUITests: XCTestCase {
         try await checkHomeQuickSearch(landscape: false)
     }
 
+    func testMetasoIsOnInChinaPlatformManagementByDefault() throws {
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        app.launchArguments = [
+            "-app_language", "zh-Hans", "-icloud_sync_enabled", "NO", "-wallpaper_source", "solid",
+            "-restore_last_page_on_launch", "NO", "-last_selected_region", "china", "-last_selected_group_id", "",
+            "-platform_config", try argumentData([]), "-platform_management_layout", "list"
+        ]
+        app.launch()
+        defer { app.terminate() }
+        app.open(URL(string: "soulo://")!)
+        let actions = app.buttons["search.actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 8))
+        actions.tap()
+        let manage = app.buttons["平台管理"].firstMatch
+        XCTAssertTrue(manage.waitForExistence(timeout: 4))
+        manage.tap()
+        let row = app.cells.containing(.staticText, identifier: "秘塔 AI 搜索").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertEqual(row.buttons["显示平台"].firstMatch.value as? String, "已开启")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "metaso-china"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testCenteredHomeQuickSearchKeepsPanelOpenWhenSwitchingGroups() async throws {
         try await checkHomeQuickSearchGroupSwitch(placement: "center")
     }
@@ -101,8 +126,17 @@ final class GroupDefaultSearchUITests: XCTestCase {
         XCTAssertTrue(background.waitForExistence(timeout: 10))
         XCTAssertTrue(heading.exists)
         for y: CGFloat in [0.15, 0.84] {
-            background.coordinate(withNormalizedOffset: CGVector(dx: 0.19, dy: y)).press(forDuration: 0.65)
+            let press = background.coordinate(withNormalizedOffset: CGVector(dx: 0.19, dy: y))
+            let pressY = press.screenPoint.y
+            press.press(forDuration: 0.65)
             XCTAssertTrue(search.waitForExistence(timeout: 4))
+            let menu = app.descendants(matching: .any)["app.longPressMenu"].firstMatch
+            XCTAssertTrue(menu.exists)
+            if y < 0.5 {
+                XCTAssertGreaterThanOrEqual(menu.frame.minY, pressY + 20)
+            } else {
+                XCTAssertLessThanOrEqual(menu.frame.maxY, pressY - 20)
+            }
             XCTAssertTrue(search.isHittable)
             XCTAssertTrue(settings.isHittable)
             XCTAssertGreaterThan(settings.frame.minY - search.frame.minY, 4 * 40)
@@ -148,7 +182,7 @@ final class GroupDefaultSearchUITests: XCTestCase {
         app.launchArguments = ["-app_language", "en-US", "-wallpaper_source", "gradient", "-icloud_sync_enabled", "NO",
             "-is_incognito", "NO", "-restore_last_page_on_launch", "NO", "-review.requestedOnce", "YES",
             "-show_recent_searches_on_home", "NO", "-show_bookmarks_on_home", "NO",
-            "-home_toolbar_layout", "<dict><key>visibility</key><dict><key>search</key><false/><key>title</key><false/><key>subtitle</key><false/></dict></dict>"]
+            "-home_toolbar_layout", "<dict><key>visibility</key><dict><key>search</key><false/><key>title</key><false/><key>subtitle</key><false/><key>menu</key><true/></dict></dict>"]
         app.launch()
         defer { app.terminate() }
         XCTAssertTrue(app.buttons["home.menu"].waitForExistence(timeout: 10))
@@ -165,6 +199,12 @@ final class GroupDefaultSearchUITests: XCTestCase {
             XCTAssertTrue(field.waitForExistence(timeout: 4))
             XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
             XCTAssertLessThan(field.frame.maxY, keyboard.frame.minY)
+            let capsule = app.otherElements["home.search.field"].firstMatch
+            let key = app.buttons["search.quick.www"].firstMatch
+            let docked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                capsule.exists && key.exists && abs(key.frame.minY - capsule.frame.maxY - 8) <= 3
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [docked], timeout: 4), .completed)
             if sign > 0 { field.typeText("Swipe draft") }
             XCTAssertEqual(field.value as? String, "Swipe draft")
             swipe(0.4, 0.4 - sign * 0.21)
@@ -282,6 +322,8 @@ final class GroupDefaultSearchUITests: XCTestCase {
         app.open(home)
         XCTAssertTrue(query.waitForExistence(timeout: 5))
         XCTAssertFalse(history.exists)
+        XCTAssertFalse(app.buttons["home.recent.collapse"].exists)
+        XCTAssertFalse(app.otherElements["home.recent.terms"].exists)
         query.tap()
         XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
         query.typeText("marigold")
@@ -293,9 +335,15 @@ final class GroupDefaultSearchUITests: XCTestCase {
         app.launchArguments = common + ["-home_quick_search", "YES"]
         app.launch()
         XCTAssertTrue(query.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["home.recent.collapse"].exists)
+        XCTAssertFalse(app.otherElements["home.recent.terms"].exists)
         query.tap()
         XCTAssertTrue(history.waitForExistence(timeout: 5))
         XCTAssertFalse(platforms.exists)
+        let recent = XCTAttachment(screenshot: app.screenshot())
+        recent.name = "home-recent-search-arrows"
+        recent.lifetime = .keepAlways
+        add(recent)
         query.typeText("marigold")
         XCTAssertTrue(platforms.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(history.isHittable, app.debugDescription)
@@ -471,11 +519,13 @@ final class GroupDefaultSearchUITests: XCTestCase {
         XCTAssertLessThanOrEqual(panel.frame.maxY, matches.frame.minY + 1)
         XCTAssertLessThan(matches.frame.maxY, field.frame.minY)
         XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 2)
-        // XCUI reports the key plane, sometimes excluding the system
-        // prediction row (44 pt on iPhone, 55 pt on iPad). Allow either.
-        let keyPlaneGap = keyboard.frame.minY - field.frame.maxY
-        let predictionRow: CGFloat = tablet ? 55 : 44
-        XCTAssertLessThanOrEqual(min(abs(keyPlaneGap - 8), abs(keyPlaneGap - predictionRow - 8)), 4)
+        // The first shortcut is the top of the accessory. XCUI's keyboard
+        // frame may omit both this row and the system prediction strip.
+        let shortcut = app.buttons["search.quick.https"].firstMatch
+        XCTAssertTrue(shortcut.isHittable)
+        XCTAssertEqual(shortcut.frame.minY - field.frame.maxY, 8, accuracy: 4)
+        XCTAssertEqual(shortcut.frame.height, 44, accuracy: 1)
+        let shortcutY = shortcut.frame.midY
         XCTAssertGreaterThanOrEqual(initial.height, 2 * panel.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'browser.platform.'")).firstMatch.frame.height)
         grid.swipeUp()
@@ -484,6 +534,7 @@ final class GroupDefaultSearchUITests: XCTestCase {
         capture("collapsed")
         XCTAssertGreaterThan(grid.frame.height, initial.height + 12)
         XCTAssertEqual(field.frame.midY, fieldY, accuracy: 2)
+        XCTAssertEqual(shortcut.frame.midY, shortcutY, accuracy: 1)
         XCTAssertTrue(keyboard.exists)
         grid.swipeDown()
         XCTAssertTrue(matches.waitForExistence(timeout: 4))
@@ -720,11 +771,11 @@ final class GroupDefaultSearchUITests: XCTestCase {
         XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
     }
 
-    func testOptionalPlatformBarWaitsForTrustedPageTapAndSharesHomeToggle() async throws {
+    func testPlatformMenusShareAutoHideAndRespectNeverHideDomains() async throws {
         continueAfterFailure = false
         let search = """
         <meta name='viewport' content='width=device-width,initial-scale=1'>
-        <h1 id='status'>Search fixture</h1><a href='/detail'>Open result</a>
+        <h1 id='status'>Search fixture</h1><a href='/go'>Open result</a>
         <button id='script' onclick="document.body.dataset.synthetic='done'">Script button</button>
         <div style='height:2400px;background:linear-gradient(white,#ddd)'>Scrollable content</div>
         <script>setTimeout(()=>{
@@ -737,11 +788,14 @@ final class GroupDefaultSearchUITests: XCTestCase {
         // Keep the configured platform host distinct from the result host.
         // The bar stays visible on a platform's own domain even after a tap.
         let server = try DownloadPlaybackHTTPFixture(files: ["/search": Data(search.utf8), "/detail": Data(detail.utf8)],
-                                                     redirects: ["/launch": (host: "localhost", path: "/search")])
+                                                     redirects: ["/go": (host: "localhost", path: "/detail")])
         let root = try await server.start(); defer { server.stop() }
-        let platform: [String: Any] = ["id": UUID().uuidString, "name": "Fixture", "iconName": "icon_google", "searchURLTemplate": root.appendingPathComponent("launch").absoluteString + "?q=%@", "homeURL": root.absoluteString, "region": "international", "isBuiltIn": false, "isVisible": true, "sortOrder": 0, "usageCount": 0, "isCustom": true]
+        let platform: [String: Any] = ["id": UUID().uuidString, "name": "Fixture", "iconName": "icon_google", "searchURLTemplate": root.appendingPathComponent("search").absoluteString + "?q=%@", "homeURL": root.absoluteString, "region": "international", "isBuiltIn": false, "isVisible": true, "sortOrder": 0, "usageCount": 0, "isCustom": true]
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
         app.launchArguments = ["-app_language", "en-US", "-wallpaper_source", "solid", "-icloud_sync_enabled", "NO", "-privacy_https_upgrade_enabled", "NO", "-browser_toolbar_hidden", "NO", "-keep_fullscreen_browsing", "NO", "-platform_config", try argumentData([platform]), "-platform_config_version", "43", "-last_selected_region", "international", "-last_selected_group_id", ""]
+        app.launchArguments += ["-show_platform_bar", "YES", "-platform_bar_never_hide_hosts", "(127.0.0.1)",
+            "-browser_link_opening_mode", "website", "-ad_block_confirm_cross_domain", "NO", "-is_incognito", "NO",
+            "-restore_last_page_on_launch", "NO", "-browser_toolbar_actions", "(home,back,tabs,more)"]
         app.launch(); defer { app.terminate() }
         app.open(URL(string: "soulo://")!)
         let query = app.textFields["search.query"].firstMatch
@@ -749,12 +803,18 @@ final class GroupDefaultSearchUITests: XCTestCase {
         app.buttons["search.actions"].tap()
         let homeToggle = app.switches["home.auto-hide-platforms"]
         XCTAssertTrue(homeToggle.waitForExistence(timeout: 5), app.debugDescription)
+        let menu = app.descendants(matching: .any)["search.actions.panel"].firstMatch
+        XCTAssertTrue(menu.frame.maxY <= query.frame.minY || menu.frame.minY >= query.frame.maxY)
+        let menuShot = XCTAttachment(screenshot: app.screenshot())
+        menuShot.name = "home-search-actions"
+        menuShot.lifetime = .keepAlways
+        add(menuShot)
         if homeToggle.value as? String == "1" { homeToggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
         XCTAssertEqual(homeToggle.value as? String, "0")
         homeToggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let hint = app.alerts["Auto-hide Platform Bar"]
         XCTAssertTrue(hint.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(hint.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "tap webpage content")).firstMatch.exists)
+        XCTAssertTrue(hint.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Never Hide On")).firstMatch.exists)
         hint.buttons["Done"].tap()
         query.tap(); query.typeText("first query\n")
         let automatic = app.webViews.staticTexts["Automatic transition complete"]
@@ -762,16 +822,11 @@ final class GroupDefaultSearchUITests: XCTestCase {
         let picker = app.buttons["search.group-picker"]
         XCTAssertTrue(picker.exists, "Automatic URL changes and script clicks must keep the platform bar visible")
         app.webViews.firstMatch.swipeUp()
-        XCTAssertTrue(picker.exists, "Scrolling must not hide the platform bar")
+        // Scrolling collapses all top chrome temporarily, independently of the host list.
         app.webViews.firstMatch.swipeDown()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "Scrolling back must restore the exempt platform bar")
         automatic.tap()
-        XCTAssertTrue(picker.waitForNonExistence(timeout: 5), "A real tap on non-link page content must hide the bar")
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "platform-bar-hidden-only-after-page-tap"; shot.lifetime = .keepAlways; add(shot)
-        app.buttons["Home Screen"].firstMatch.tap()
-        XCTAssertTrue(query.waitForExistence(timeout: 5)); query.tap(); query.typeText("second query\n")
-        XCTAssertTrue(automatic.waitForExistence(timeout: 15))
-        XCTAssertTrue(picker.exists, "A new search must restore the bar")
+        XCTAssertTrue(picker.exists, "The exempt search site keeps its bar even after a tap")
         app.webViews.links["Open result"].tap()
         XCTAssertTrue(app.webViews.staticTexts["Result fixture"].waitForExistence(timeout: 10))
         XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
@@ -784,9 +839,10 @@ final class GroupDefaultSearchUITests: XCTestCase {
         browserToggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         // Dismiss the popover without touching webpage content.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.6)).tap()
-        automatic.tap()
-        XCTAssertTrue(picker.exists, "The disabled option must keep the bar visible after a real tap")
-        app.buttons["Home Screen"].firstMatch.tap()
+        app.webViews.links["Open result"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["Result fixture"].waitForExistence(timeout: 10))
+        XCTAssertTrue(picker.exists, "When disabled, the off-list site keeps the platform bar")
+        app.buttons["browser.action.home"].firstMatch.tap()
         XCTAssertTrue(query.waitForExistence(timeout: 5)); app.buttons["search.actions"].tap()
         XCTAssertTrue(homeToggle.waitForExistence(timeout: 5)); XCTAssertEqual(homeToggle.value as? String, "0", "Home and browser menus share one preference")
     }

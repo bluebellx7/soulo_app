@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "દેખાવ, હોમ, બ્રાઉઝિંગ, ગોપનીયતા, ટૂલબાર અને ઍપ આઇકન.";
 "reset_platform_scope_description" = "મૂળ પ્લેટફોર્મ પાછાં લાવે છે અને તમે ઉમેરેલાં પ્લેટફોર્મ અને જૂથો દૂર કરે છે.";
 "Retry Download" = "ડાઉનલોડ ફરી અજમાવો";
+"Move cursor" = "કર્સર ખસેડો";
+"Hide keyboard" = "કીબોર્ડ છુપાવો";
+"Couldn’t verify the playback history file." = "પ્લેબૅક ઇતિહાસની ફાઇલ ચકાસી શકાઈ નથી.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloudમાં પ્લેબૅક ઇતિહાસનાં સંસ્કરણો મેળ ખાતાં નથી. કોઈ ફાઇલ પર ફરી લખવામાં આવ્યું નથી.";

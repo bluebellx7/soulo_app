@@ -88,7 +88,7 @@ final class SettingsNavigationUITests: XCTestCase {
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(moved.frame.minY, searchField.frame.maxY)
         let centerY = searchField.frame.midY
-        let customize = app.buttons["Customize Home Toolbar"].firstMatch
+        let customize = app.buttons["home.toolbar.customize"].firstMatch
         func reopenToolbar() {
             moved.press(forDuration: 0.7)
             XCTAssertTrue(customize.waitForExistence(timeout: 5)); customize.tap()
@@ -216,9 +216,15 @@ final class SettingsNavigationUITests: XCTestCase {
         }
         none.tap()
         checkSelection("无")
+        let compactHeight = menu.frame.height
         menu.tap()
         app.buttons["强制刷新"].firstMatch.tap()
         checkSelection("强制刷新")
+        XCTAssertLessThanOrEqual(menu.frame.height, compactHeight + 22, "The hint should not push the selected action into a separate row")
+        let forceReload = XCTAttachment(screenshot: app.screenshot())
+        forceReload.name = "page-pull-force-reload"
+        forceReload.lifetime = .keepAlways
+        add(forceReload)
         menu.tap()
         app.buttons["刷新"].firstMatch.tap()
         checkSelection("刷新")
@@ -954,6 +960,57 @@ final class SettingsNavigationUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "unified-toolbar-independent-home-layout"; shot.lifetime = .keepAlways; add(shot)
     }
 
+    func testMoreLayoutPreviewResizesEditsAndRestoresHiddenSlots() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
+        configure(app, enabled: false, fromSettings: true)
+        app.launchArguments += ["-browser_more_menu_layout", "3x4", "-browser_more_menu_extra_actions", "()"]
+        app.launch(); defer { app.terminate() }
+        let entry = app.buttons["home.toolbar.0"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10)); entry.tap()
+        let search = revealSearch(in: app)
+        XCTAssertTrue(search.waitForExistence(timeout: 5)); search.tap(); search.typeText("Toolbars")
+        let settings = app.buttons["settings.toolbar"].firstMatch
+        let more = app.segmentedControls["browser-toolbar.section"].buttons.element(boundBy: 2)
+        func showMore() {
+            XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
+            XCTAssertTrue(more.waitForExistence(timeout: 5)); more.tap()
+        }
+        func slot(_ index: Int) -> XCUIElement { app.buttons["browser-toolbar.more-slot.\(index)"] }
+        func select(_ rows: Int, _ columns: Int) {
+            let layout = app.buttons["browser-toolbar.more-layout"].firstMatch
+            XCTAssertTrue(layout.waitForExistence(timeout: 5), app.debugDescription)
+            layout.tap()
+            let option = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                "browser-toolbar.layout.\(rows)x\(columns)", "\(rows) rows × \(columns) columns")).firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 4), app.debugDescription)
+            option.tap()
+            XCTAssertTrue(slot(rows * columns - 1).waitForExistence(timeout: 4))
+            XCTAssertFalse(slot(rows * columns).exists)
+            XCTAssertEqual(slot(0).frame.minX, slot(columns).frame.minX, accuracy: 1)
+            XCTAssertGreaterThan(slot(columns).frame.minY, slot(0).frame.minY)
+        }
+        showMore()
+        XCTAssertTrue(slot(11).waitForExistence(timeout: 5))
+        XCTAssertFalse(slot(12).exists)
+        for (rows, columns) in [(4, 4), (4, 5), (5, 4), (5, 5)] { select(rows, columns) }
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "more-editor-5x5"; shot.lifetime = .keepAlways; add(shot)
+        slot(24).tap()
+        let home = app.buttons["browser-toolbar.action.home"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5)); home.tap()
+        XCTAssertTrue(slot(24).label.contains("Home Screen"))
+        select(3, 4)
+        XCTAssertTrue(slot(11).isSelected)
+        app.buttons["browser-toolbar.save"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["toolbar.saved"].firstMatch.waitForExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        showMore()
+        XCTAssertFalse(slot(12).exists)
+        select(5, 5)
+        XCTAssertTrue(slot(24).label.contains("Home Screen"))
+    }
+
     func testMorePanelEditorKeepsLastSlotSafeAcrossSectionSwitches() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
@@ -1445,22 +1502,25 @@ final class SettingsNavigationUITests: XCTestCase {
             openVisibility()
             restoreHeadings()
         }
-        for heading in [title, subtitle] {
+        for (index, heading) in [title, subtitle].enumerated() {
             XCTAssertTrue(heading.waitForExistence(timeout: 5), app.debugDescription)
             heading.tap()
-            let input = app.alerts.textFields.firstMatch
+            let input = app.textFields["home-toolbar.heading.input"]
             XCTAssertTrue(input.waitForExistence(timeout: 5))
-            let currentText = try XCTUnwrap(input.value as? String)
-            input.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-            input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentText.count))
-            let alert = app.alerts.firstMatch
-            let save = alert.buttons["Save"]
+            let hint = app.staticTexts["home-toolbar.heading.hint"]
+            XCTAssertTrue(hint.label.contains("Toolbars › Home › Show/Hide"), hint.label)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "heading-editor-\(index)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            let clear = app.buttons["home-toolbar.heading.clear"]
+            clear.tap()
+            XCTAssertTrue(clear.waitForNonExistence(timeout: 2))
+            let save = app.buttons["home-toolbar.heading.done"]
             XCTAssertTrue(save.isHittable, app.debugDescription)
-            save.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
-            if !alert.waitForNonExistence(timeout: 2) {
-                save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            }
-            XCTAssertTrue(alert.waitForNonExistence(timeout: 5), app.debugDescription)
+            save.tap()
+            XCTAssertTrue(input.waitForNonExistence(timeout: 5), app.debugDescription)
             XCTAssertTrue(heading.waitForNonExistence(timeout: 5), app.debugDescription)
         }
 

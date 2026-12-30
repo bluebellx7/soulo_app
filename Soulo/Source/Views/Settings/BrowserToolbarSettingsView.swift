@@ -18,10 +18,9 @@ struct BrowserToolbarSettingsView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var homeService = HomeToolbarConfigurationService.shared
     @ObservedObject private var customizations = CustomizationLibrary.shared
-    @State private var draftHomeActions = Array(repeating: HomeToolbarAction.none, count: HomeToolbarConfigurationService.slotCount)
+    @State private var draftHomeActions = HomeToolbarConfigurationService.resolve(nil)
     @State private var draftHomeLayout = HomeToolbarLayout()
     @State private var draftSharedHomeVisibility: [HomePageElement: Bool] = [:]
     @State private var draftHomeDisplay = HomeDisplayDraft()
@@ -40,9 +39,28 @@ struct BrowserToolbarSettingsView: View {
     @State private var draftActions = BrowserToolbarConfigurationService.defaultActions
     @State private var draftLeadingAction = BrowserToolbarConfigurationService.defaultLeadingAction
     @State private var draftAddressAction = BrowserToolbarConfigurationService.defaultAddressAction
-    @State private var draftMoreActions = BrowserToolbarConfigurationService.defaultMoreActions
+    @State private var draftMoreMenu = BrowserMoreMenu()
+    @State private var draftAutomaticVideo = BrowserToolbarConfigurationService.defaultAutomaticVideo
+    @State private var draftAutomaticMini = BrowserToolbarConfigurationService.defaultAutomaticMini
     @State private var draftSize = BrowserToolbarConfigurationService.defaultSize
+    @State private var showsPreviewHelp = false
+    // Keep the four outer buttons' persisted indices and the existing accessibility IDs.
+    private enum AddressSlot: Int, CaseIterable {
+        case leading = 5, automatic = 6, trailing = 4
+    }
+
+    @State private var automaticExample: BrowserToolbarAction = .reload
     @State private var selectedToolbarSlot = 0
+    private var editingAutomatic: Bool { selectedToolbarSlot == AddressSlot.automatic.rawValue }
+    private var draftControls: BrowserAddressControls {
+        BrowserAddressControls(actions: draftActions, leading: draftLeadingAction, trailing: draftAddressAction,
+                               more: service.moreMenu, automaticVideo: draftAutomaticVideo)
+    }
+    private var previewAutomaticActions: [BrowserToolbarAction] {
+        let showTools = editingAutomatic && automaticExample != .reload
+        return draftControls.automaticActions(hasVideo: showTools, offersTranslation: showTools)
+    }
+
     @State private var selectedMoreSlot = 0
     @State private var saveFeedback: SaveFeedback?
     @State private var showRestoreConfirmation = false
@@ -69,8 +87,8 @@ struct BrowserToolbarSettingsView: View {
                                           sharedVisibility: $draftSharedHomeVisibility, displayDraft: $draftHomeDisplay,
                                           startsAtVisibility: startsAtHomeVisibility)
                             .tag(Section.home)
-                        editorPage(isMore: false).tag(Section.browsing)
-                        editorPage(isMore: true).tag(Section.more)
+                        browsingEditorPage.tag(Section.browsing)
+                        moreEditorPage.tag(Section.more)
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
                     .overlay(alignment: .bottom) {
@@ -108,7 +126,9 @@ struct BrowserToolbarSettingsView: View {
             draftAddressAction = service.addressAction
             draftLeadingAction = service.leadingAction
             draftSize = service.size
-            draftMoreActions = service.moreActions
+            draftAutomaticVideo = service.automaticVideo
+            draftAutomaticMini = service.automaticMini
+            draftMoreMenu = service.moreMenu
             selectedToolbarSlot = 0
             selectedMoreSlot = 0
         }
@@ -194,63 +214,201 @@ struct BrowserToolbarSettingsView: View {
         .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder private func editorPage(isMore: Bool) -> some View {
-        if horizontalSizeClass == .compact {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    editorPreview(isMore: isMore, compact: false)
-                    actionEditor(isMore: isMore)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 16)
-            }
-            .accessibilityIdentifier(isMore ? "browser-toolbar.more-actions" : "browser-toolbar.browsing-actions")
-        } else {
-            regularEditorPage(isMore: isMore)
-        }
-    }
-
-    private func regularEditorPage(isMore: Bool) -> some View {
+    private var browsingEditorPage: some View {
         GeometryReader { geometry in
-            let compact = geometry.size.height < 350
+            let pinsPreview = geometry.size.height >= 280
             VStack(alignment: .leading, spacing: 12) {
-                if geometry.size.height >= 180 {
-                    editorPreview(isMore: isMore, compact: compact)
+                if pinsPreview {
+                    browsingPreview(compact: geometry.size.height < 350)
                         .padding(.horizontal, 20)
                         .padding(.top, 12)
                 }
-                ScrollView {
-                    actionEditor(isMore: isMore)
+                ScrollViewReader { reader in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if !pinsPreview { browsingPreview(compact: true) }
+                            Group {
+                                if editingAutomatic { automaticSettings }
+                                else { actionEditor(isMore: false) }
+                            }
+                            .id("browser-toolbar.editor")
+                        }
                         .padding(.horizontal, 20)
                         .padding(.top, 4)
                         .padding(.bottom, 16)
+                    }
+                    .accessibilityIdentifier("browser-toolbar.browsing-actions")
+                    .onCompatibleChange(of: selectedToolbarSlot) { _, slot in
+                        // The pinned preview stays tappable even deep in the action list.
+                        if pinsPreview && slot == AddressSlot.automatic.rawValue {
+                            reader.scrollTo("browser-toolbar.editor", anchor: .top)
+                        }
+                    }
                 }
-                .accessibilityIdentifier(isMore ? "browser-toolbar.more-actions" : "browser-toolbar.browsing-actions")
             }
         }
     }
 
-    private func editorPreview(isMore: Bool, compact: Bool) -> some View {
+    private func browsingPreview(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if !compact {
-                Text(isMore ? ToolText.text("toolbar_more_panel") : LanguageManager.shared.localizedString("toolbar_preview"))
-                    .font(.headline)
+                HStack(spacing: 4) {
+                    Text(LanguageManager.shared.localizedString("toolbar_preview")).font(.headline)
+                    Button { showsPreviewHelp = true } label: {
+                        Image(systemName: "info.circle").font(.subheadline)
+                            .frame(width: 32, height: 28).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(LanguageManager.shared.localizedString("toolbar_customize_hint"))
+                    .alert(LanguageManager.shared.localizedString("toolbar_preview"), isPresented: $showsPreviewHelp) {
+                        Button(ToolText.text("done"), role: .cancel) {}
+                    } message: {
+                        Text(LanguageManager.shared.localizedString("toolbar_customize_hint"))
+                    }
+                }
             }
-            if isMore {
-                morePreview(compact: compact)
+            toolbarPreview
+            slotPicker
+        }
+    }
+
+    private var moreEditorPage: some View {
+        GeometryReader { geometry in
+            // Unpin on short windows or while typing so the replacement list
+            // stays reachable without remounting its focused search field.
+            let pinsPreview = geometry.size.height >= CGFloat(draftMoreMenu.layout.rows) * 64 + 280
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: pinsPreview ? [.sectionHeaders] : []) {
+                    SwiftUI.Section {
+                        actionEditor(isMore: true).padding(.bottom, 16)
+                    } header: {
+                        VStack(spacing: 8) {
+                            HStack {
+                                Text(ToolText.text("toolbar_more_panel")).font(.headline)
+                                Spacer(minLength: 8)
+                                moreLayoutMenu
+                            }
+                            morePreview
+                        }
+                        .padding(.bottom, 12)
+                        .background(Color(uiColor: .systemGroupedBackground))
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .accessibilityIdentifier("browser-toolbar.more-actions")
+        }
+    }
+
+    private var moreLayoutMenu: some View {
+        Menu {
+            Picker(ToolText.text("toolbar_more_panel"), selection: Binding(
+                get: { draftMoreMenu.layout },
+                set: { layout in
+                    guard draftMoreMenu.layout != layout else { return }
+                    draftMoreMenu.resize(to: layout)
+                    selectedMoreSlot = min(selectedMoreSlot, layout.capacity - 1)
+                    saveFeedback = nil
+                    HapticsManager.selection()
+                }
+            )) {
+                ForEach(BrowserMoreMenuLayout.allCases, id: \.self) { layout in
+                    Text(layout.title).tag(layout)
+                        .accessibilityIdentifier("browser-toolbar.layout." + layout.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Text(draftMoreMenu.layout.title).font(.subheadline.weight(.medium))
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(Color.themePrimary)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Color.themePrimary.opacity(0.1), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("browser-toolbar.more-layout")
+    }
+
+    private var automaticSettings: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Picker(ToolText.text("auto"), selection: $automaticExample) {
+                Text(ToolText.text("browser_pull_refresh")).tag(BrowserToolbarAction.reload)
+                ForEach(BrowserAddressControls.pairedActions) { action in
+                    Text(action.compactTitle).tag(action)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("browser-toolbar.automatic-example")
+            if automaticExample == .pageVideo {
+                videoSettings
             } else {
-                toolbarPreview
-                slotPicker
+                VStack(alignment: .leading, spacing: 10) {
+                    if automaticExample == .reload {
+                        automaticSettingLabel("browser_pull_refresh", icon: BrowserToolbarAction.reload.systemImage, color: .themePrimary)
+                        automaticHint("toolbar_auto_reload_hint", BrowserToolbarAction.reload.localizedTitle)
+                            .accessibilityIdentifier("browser-toolbar.reload-hint")
+                    } else {
+                        automaticSettingLabel("toolbar_short_translate", icon: BrowserAddressControls.translationSymbol, color: .teal)
+                        automaticHint("toolbar_auto_translation_hint")
+                            .accessibilityIdentifier("browser-toolbar.translation-hint")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
+        }
+    }
+
+    private func automaticHint(_ key: String, _ arguments: CVarArg...) -> some View {
+        let text = ToolText.text(key)
+        return Text(arguments.isEmpty ? text : String(format: text, arguments: arguments))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var videoSettings: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Toggle(isOn: $draftAutomaticVideo) {
+                automaticSettingLabel("toolbar_auto_video", icon: BrowserToolbarAction.pageVideo.systemImage, color: .themePrimary)
+            }
+            .accessibilityIdentifier("browser-toolbar.auto-video")
+            .padding(.top, 14)
+            automaticHint("toolbar_auto_video_hint")
+                .padding(.top, 6).padding(.bottom, 14)
+            Divider()
+            Toggle(isOn: $draftAutomaticMini) {
+                automaticSettingLabel("toolbar_auto_mini", icon: "pip.enter", color: .indigo)
+            }
+            .accessibilityIdentifier("browser-toolbar.auto-mini")
+            .padding(.top, 14)
+            automaticHint("toolbar_auto_mini_hint")
+                .padding(.top, 6).padding(.bottom, 14)
+        }
+        .tint(Color.themePrimary)
+        .padding(.horizontal, 14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func automaticSettingLabel(_ title: String, icon: String, color: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(color)
+                .frame(width: 30, height: 30)
+                .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            Text(ToolText.text(title)).font(.body)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func actionEditor(isMore: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if !isMore {
-                Text(LanguageManager.shared.localizedString("toolbar_customize_hint"))
-                    .font(.footnote).foregroundStyle(.secondary)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 16) {
                         toolbarPresets.fixedSize(horizontal: true, vertical: false)
@@ -337,8 +495,9 @@ struct BrowserToolbarSettingsView: View {
                 case .home: saveHomeDraft()
                 case .browsing:
                     service.save(actions: draftActions, addressAction: draftAddressAction,
-                                 leadingAction: draftLeadingAction, size: draftSize)
-                case .more: service.saveMoreActions(draftMoreActions)
+                                 leadingAction: draftLeadingAction, size: draftSize, automaticVideo: draftAutomaticVideo,
+                                 automaticMini: draftAutomaticMini)
+                case .more: service.saveMoreMenu(draftMoreMenu)
                 }
                 saveFeedback = SaveFeedback(section: selection)
                 AppAccessibility.announce(saveMessage)
@@ -398,7 +557,7 @@ struct BrowserToolbarSettingsView: View {
         switch selection {
         case .home:
             draftHomeDisplay = HomeDisplayDraft()
-            draftHomeActions = Array(repeating: .none, count: HomeToolbarConfigurationService.slotCount)
+            draftHomeActions = HomeToolbarConfigurationService.resolve(nil)
             draftHomeLayout = HomeToolbarLayout()
             draftSharedHomeVisibility = Dictionary(uniqueKeysWithValues: HomePageElement.allCases.compactMap { element in
                 element.sharedPreferenceKey.map { _ in (element, element.defaultVisibility) }
@@ -410,33 +569,26 @@ struct BrowserToolbarSettingsView: View {
             draftAddressAction = service.addressAction
             draftLeadingAction = service.leadingAction
             draftSize = service.size
+            draftAutomaticVideo = service.automaticVideo
+            draftAutomaticMini = service.automaticMini
             selectedToolbarSlot = 0
         case .more:
             service.resetMoreActions()
-            draftMoreActions = service.moreActions
+            draftMoreMenu = service.moreMenu
             selectedMoreSlot = 0
         }
         HapticsManager.selection()
     }
 
-    private func morePreview(compact: Bool) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 4), spacing: 4) {
-            ForEach(draftMoreActions.indices, id: \.self) { index in
-                let action = draftMoreActions[index]
+    private var morePreview: some View {
+        let menu = draftMoreMenu
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: menu.layout.columns)
+        return LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(menu.visibleActions.indices, id: \.self) { index in
+                let action = menu.slots[index]
                 Button { selectedMoreSlot = index; HapticsManager.selection() } label: {
-                    Group {
-                        if compact {
-                            Group {
-                                if action == .siteInformation { BrowserChromeSymbol.icon(action.systemImage, size: 15) }
-                                else { Image(systemName: action.systemImage).font(.subheadline) }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 32)
-                        } else {
-                            BrowserMoreShortcutLabel(symbol: action.systemImage, title: action.localizedTitle,
-                                tabCount: action == .tabs ? 2 : nil)
-                        }
-                    }
-                        .contentShape(Rectangle())
+                    BrowserMoreShortcutLabel(symbol: action.systemImage, title: action.compactTitle,
+                                             tabCount: action == .tabs ? 2 : nil)
                         .background(selectedMoreSlot == index ? Color.themePrimary.opacity(0.1) : .clear,
                                     in: RoundedRectangle(cornerRadius: 10))
                         .overlay {
@@ -446,10 +598,11 @@ struct BrowserToolbarSettingsView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("browser-toolbar.more-slot.\(index)")
                 .accessibilityLabel(String(format: ToolText.text("home_toolbar_slot"), index + 1) + ", " + action.localizedTitle)
+                .accessibilityAddTraits(selectedMoreSlot == index ? .isSelected : [])
             }
         }
-        .padding(compact ? 6 : 10)
-        .frame(maxWidth: 336)
+        .padding(10)
+        .frame(maxWidth: menu.layout.panelWidth + 16)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
         .overlay { RoundedRectangle(cornerRadius: 26).stroke(Color.primary.opacity(0.08), lineWidth: 0.5) }
         .frame(maxWidth: .infinity)
@@ -458,7 +611,35 @@ struct BrowserToolbarSettingsView: View {
     private var draftContentScale: CGFloat { BrowserChromeLayout.toolbarContentScale(scale: draftSize) }
 
     private var toolbarPreview: some View {
-        HStack(spacing: 4) {
+        // A second example icon and a large toolbar can leave no room for the host
+        // on compact screens. Fit the whole preview without changing the saved size.
+        let inset: CGFloat = 8
+        let sideButtons = CGFloat(draftActions.filter { $0 != .none }.count)
+        let outside = sideButtons * (BrowserChromeLayout.toolbarButtonWidth(scale: draftSize) + BrowserChromeLayout.toolbarItemSpacing)
+        let inside = 2 * previewAddressButtonWidth + CGFloat(previewAutomaticActions.count) * previewAutomaticButtonWidth
+        let minimum = outside + inside + 2 * inset + AppControlMetrics.minimumHitSize
+        return GeometryReader { bounds in
+            let layoutWidth = max(bounds.size.width, minimum)
+            previewButtons
+                .padding(.horizontal, inset)
+                .frame(width: layoutWidth)
+                .scaleEffect(bounds.size.width / layoutWidth)
+                .frame(width: bounds.size.width, height: bounds.size.height)
+        }
+        .frame(height: BrowserChromeLayout.toolbarHitHeight(scale: draftSize))
+        .padding(.vertical, 9)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+        }
+    }
+
+    private var previewAddressButtonWidth: CGFloat { min(BrowserChromeLayout.toolbarPillHeight(scale: draftSize), 32) }
+    private var previewAutomaticButtonWidth: CGFloat { BrowserChromeLayout.addressSlotWidth }
+
+    private var previewButtons: some View {
+        HStack(spacing: BrowserChromeLayout.toolbarItemSpacing) {
             if toolbarAction(at: 0) != .none {
                 previewAction(toolbarAction(at: 0), slot: 0)
             }
@@ -467,35 +648,30 @@ struct BrowserToolbarSettingsView: View {
             }
 
             HStack(spacing: 0) {
+                addressPreviewButton(.leading)
                 Button {
-                    selectedToolbarSlot = 5; HapticsManager.selection()
+                    selectToolbarSlot(AddressSlot.trailing.rawValue)
                 } label: {
-                    BrowserChromeSymbol.icon(draftLeadingAction.systemImage, size: (draftLeadingAction == .siteInformation ? 15 : 11) * draftContentScale)
-                        .frame(width: 30 * draftContentScale, height: 36 * draftSize)
-                        .foregroundStyle(selectedToolbarSlot == 5 ? Color.themePrimary : .secondary)
-                        .background(selectedToolbarSlot == 5 ? Color.themePrimary.opacity(0.12) : .clear, in: Capsule())
+                    Text(CustomMarketConfiguration.productionWebsite.host ?? AppConstants.appName)
+                        .font(.system(size: 12 * draftContentScale, weight: .medium))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: BrowserChromeLayout.toolbarPillHeight(scale: draftSize))
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel(draftLeadingAction.localizedTitle)
-                .accessibilityIdentifier("browser-toolbar.leading-preview")
-                Button {
-                    selectedToolbarSlot = 4; HapticsManager.selection()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("soulo.dkluge.com").font(.system(size: 12 * draftContentScale, weight: .medium)).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if draftAddressAction != .none {
-                            BrowserChromeSymbol.icon(draftAddressAction.systemImage, size: 11 * draftContentScale)
-                        }
-                    }
-                    .padding(.trailing, 10).frame(maxWidth: .infinity, minHeight: 36 * draftSize)
-                    .contentShape(Capsule())
+                .accessibilityHidden(true)
+                .layoutPriority(-1)
+                Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 0.5, height: 16)
+                ForEach(previewAutomaticActions) { action in
+                    automaticPreviewButton(action, selected: editingAutomatic && automaticExample == action)
                 }
-                .accessibilityLabel(draftAddressAction.localizedTitle)
+                addressPreviewButton(.trailing)
             }
             .buttonStyle(.plain)
             .background(.thinMaterial, in: Capsule())
+            .layoutPriority(-1)
             .overlay {
-                Capsule().stroke([4, 5].contains(selectedToolbarSlot) ? Color.themePrimary : Color.primary.opacity(0.08), lineWidth: [4, 5].contains(selectedToolbarSlot) ? 2 : 0.5)
+                Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                    .allowsHitTesting(false)
             }
 
             if toolbarAction(at: 2) != .none {
@@ -505,50 +681,108 @@ struct BrowserToolbarSettingsView: View {
                 previewAction(toolbarAction(at: 3), slot: 3)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 9)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+    }
+
+    private func automaticPreviewButton(_ action: BrowserToolbarAction, selected: Bool) -> some View {
+        Button {
+            automaticExample = action
+            if !editingAutomatic { selectToolbarSlot(AddressSlot.automatic.rawValue) }
+        } label: {
+            Image(systemName: action == .translate ? BrowserAddressControls.translationSymbol : action.systemImage)
+                .font(.system(size: (action == .pageVideo ? 15 : 12) * draftContentScale, weight: .medium))
+                .frame(width: previewAutomaticButtonWidth, height: previewAutomaticButtonWidth)
+                .foregroundStyle(selected ? Color.themePrimary : Color.secondary)
+                .background { selectionRing(selected) }
+                .frame(height: BrowserChromeLayout.toolbarPillHeight(scale: draftSize))
+                .contentShape(Rectangle())
         }
+        .accessibilityIdentifier("browser-toolbar.automatic-preview." + action.rawValue)
+        .accessibilityLabel(action.localizedTitle)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func highlightsPreview(_ action: BrowserToolbarAction, slot: Int) -> Bool {
+        selectedToolbarSlot == slot || (editingAutomatic && automaticExample != .reload && automaticExample == action)
+    }
+
+    private func addressPreviewButton(_ position: AddressSlot) -> some View {
+        let slot = position.rawValue
+        let action = toolbarAction(at: slot)
+        let selected = highlightsPreview(action, slot: slot)
+        let side = BrowserChromeLayout.toolbarPillHeight(scale: draftSize)
+        return Button {
+            selectToolbarSlot(slot)
+        } label: {
+            BrowserChromeSymbol.icon(action.systemImage, size: (action == .siteInformation ? 15 : 12) * draftContentScale)
+                .foregroundStyle(selected ? Color.themePrimary : action == .none ? Color.secondary : Color.primary)
+                .frame(width: previewAddressButtonWidth, height: side)
+                .background { selectionRing(selected, inset: 2) }
+                .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(action.localizedTitle)
+        .accessibilityIdentifier(position == .leading ? "browser-toolbar.leading-preview" : "browser-toolbar.trailing-preview")
+    }
+
+    private func selectionRing(_ selected: Bool, inset: CGFloat = 0) -> some View {
+        Circle()
+            .fill(Color.themePrimary.opacity(0.13))
+            .overlay { Circle().strokeBorder(Color.themePrimary, lineWidth: 1.5) }
+            .padding(inset)
+            .opacity(selected ? 1 : 0)
+            .allowsHitTesting(false)
     }
 
     /// Keeps every configurable position reachable even after its visible action
     /// has been removed from the live preview and browser toolbar.
     private var slotPicker: some View {
-        HStack(spacing: 8) {
-            ForEach(0..<6, id: \.self) { index in
+        HStack(spacing: 6) {
+            // Keep the stored slot IDs, but follow the preview across the address field.
+            ForEach([0, 1] + AddressSlot.allCases.map(\.rawValue) + [2, 3], id: \.self) { index in
+                let isAddress = AddressSlot(rawValue: index) != nil
+                let automatic = index == AddressSlot.automatic.rawValue
+                let action = toolbarAction(at: index)
+                let selected = selectedToolbarSlot == index
                 Button {
-                    selectedToolbarSlot = index
-                    HapticsManager.selection()
+                    selectToolbarSlot(index)
                 } label: {
-                    BrowserChromeSymbol.icon(index == 5 ? BrowserToolbarAction.siteInformation.systemImage : index == 4 ? "link" : "\(index + 1).circle", size: 13)
+                    Group {
+                        if automatic {
+                            ViewThatFits(in: .horizontal) {
+                                Text(ToolText.text("auto")).font(.caption.weight(.semibold)).fixedSize().padding(.horizontal, 4)
+                                Image(systemName: "sparkles").font(.subheadline)
+                            }
+                        } else {
+                            BrowserChromeSymbol.icon(isAddress ? action.systemImage : "\(index + 1).circle", size: 14)
+                        }
+                    }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 30)
-                        .foregroundStyle(selectedToolbarSlot == index ? Color.themePrimary : .secondary)
-                        .background(
-                            selectedToolbarSlot == index
-                                ? Color.themePrimary.opacity(0.12)
-                                : Color.primary.opacity(0.045),
-                            in: Capsule()
-                        )
+                        .frame(height: 32)
+                        .foregroundStyle(selected ? Color.white : Color.secondary)
+                        .background(selected ? Color.themePrimary : Color.primary.opacity(0.045), in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("browser-toolbar.slot.\(index)")
-                .accessibilityLabel(
-                    index == 5 ? LanguageManager.shared.localizedString("site_information") : index == 4
-                        ? LanguageManager.shared.localizedString("browser_edit_address")
-                        : "\(LanguageManager.shared.localizedString("toolbar_replace_action")) \(index + 1)"
-                )
+                .accessibilityLabel(automatic ? ToolText.text("auto") : isAddress ? action.localizedTitle :
+                    "\(LanguageManager.shared.localizedString("toolbar_replace_action")) \(index + 1)")
             }
         }
     }
 
-    private func previewAction(_ action: BrowserToolbarAction, slot: Int) -> some View {
-        Button {
+    private func selectToolbarSlot(_ slot: Int) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
             selectedToolbarSlot = slot
-            HapticsManager.selection()
+        }
+        HapticsManager.selection()
+    }
+
+    private func previewAction(_ action: BrowserToolbarAction, slot: Int) -> some View {
+        let highlighted = highlightsPreview(action, slot: slot)
+        return Button {
+            selectToolbarSlot(slot)
         } label: {
             ZStack {
                 if action != .none {
@@ -556,20 +790,16 @@ struct BrowserToolbarSettingsView: View {
                     else { BrowserChromeSymbol.icon(action.systemImage, size: AppControlMetrics.iconSize * draftContentScale) }
                 }
             }
-                .frame(width: AppControlMetrics.iconDiameter * draftSize, height: AppControlMetrics.iconDiameter * draftSize)
-                .background(
-                    selectedToolbarSlot == slot
-                        ? Color.themePrimary.opacity(0.16)
-                        : action == .none ? Color.clear : Color.primary.opacity(0.06),
-                    in: Circle()
-                )
-                .overlay {
-                    Circle().stroke(selectedToolbarSlot == slot ? Color.themePrimary : .clear, lineWidth: 1.5)
-                }
-                .frame(width: AppControlMetrics.minimumHitSize, height: BrowserChromeLayout.toolbarHitHeight(scale: draftSize))
+                .frame(width: BrowserChromeLayout.toolbarButtonDiameter(scale: draftSize), height: BrowserChromeLayout.toolbarButtonDiameter(scale: draftSize))
+                .foregroundStyle(highlighted ? Color.themePrimary : Color.primary)
+                .background(Color.primary.opacity(highlighted ? 0 : 0.06), in: Circle())
+                .background { selectionRing(highlighted) }
+                .browserToolbarButtonSlot(scale: draftSize)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(action.localizedTitle)
+        .accessibilityAddTraits(selectedToolbarSlot == slot ? .isSelected : [])
         .accessibilityIdentifier("browser-toolbar.preview-slot.\(slot)")
     }
 
@@ -577,11 +807,11 @@ struct BrowserToolbarSettingsView: View {
         let isSelected = selectedAction(isMore: isMore) == action
         return Button {
             if isMore {
-                guard draftMoreActions.indices.contains(selectedMoreSlot) else { return }
-                draftMoreActions[selectedMoreSlot] = action
-            } else if selectedToolbarSlot == 5 {
+                draftMoreMenu.replace(at: selectedMoreSlot, with: action)
+                saveFeedback = nil
+            } else if selectedToolbarSlot == AddressSlot.leading.rawValue {
                 draftLeadingAction = action
-            } else if selectedToolbarSlot == 4 {
+            } else if selectedToolbarSlot == AddressSlot.trailing.rawValue {
                 draftAddressAction = action
             } else {
                 guard draftActions.indices.contains(selectedToolbarSlot) else { return }
@@ -589,10 +819,11 @@ struct BrowserToolbarSettingsView: View {
             }
             HapticsManager.selection()
         } label: {
-            ToolbarActionChoiceLabel(symbol: action.systemImage, title: action.localizedTitle, isSelected: isSelected,
+            ToolbarActionChoiceLabel(symbol: action.systemImage, title: action.compactTitle, isSelected: isSelected,
                 tabCount: action == .tabs ? 2 : nil)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(action.localizedTitle)
         .accessibilityIdentifier(selection == (isMore ? .more : .browsing) ? "browser-toolbar.action.\(action.rawValue)" : "browser-toolbar.inactive-action.\(action.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .overlay(alignment: .topTrailing) {
@@ -617,15 +848,18 @@ struct BrowserToolbarSettingsView: View {
 
     private func selectedAction(isMore: Bool) -> BrowserToolbarAction {
         if isMore {
-            return draftMoreActions.indices.contains(selectedMoreSlot) ? draftMoreActions[selectedMoreSlot] : .none
+            return draftMoreMenu.visibleActions.indices.contains(selectedMoreSlot) ? draftMoreMenu.slots[selectedMoreSlot] : .none
         }
-        if selectedToolbarSlot == 5 { return draftLeadingAction }
-        if selectedToolbarSlot == 4 { return draftAddressAction }
         return toolbarAction(at: selectedToolbarSlot)
     }
 
     private func toolbarAction(at index: Int) -> BrowserToolbarAction {
-        draftActions.indices.contains(index) ? draftActions[index] : .none
+        switch AddressSlot(rawValue: index) {
+        case .automatic: return automaticExample
+        case .leading: return draftLeadingAction
+        case .trailing: return draftAddressAction
+        case nil: return draftActions.indices.contains(index) ? draftActions[index] : .none
+        }
     }
 
     private func availableActions(isMore: Bool) -> [BrowserToolbarAction] {
@@ -635,10 +869,10 @@ struct BrowserToolbarSettingsView: View {
         candidates.insert(.webPiP, at: 7)
         let visibleActions = candidates.filter {
             !BrowserToolbarConfigurationService.temporarilyUnavailableActions.contains($0)
-                && (search.isEmpty || $0.localizedTitle.localizedCaseInsensitiveContains(search))
+                && $0.matchesToolbarSearch(search)
         }
         if isMore { return visibleActions.filter { $0 != .more } }
-        if selectedToolbarSlot == 4 || selectedToolbarSlot == 5 {
+        if AddressSlot(rawValue: selectedToolbarSlot) != nil {
             return visibleActions.filter { ![.more, .tabs].contains($0) }
         }
         return visibleActions
@@ -652,6 +886,7 @@ private extension BrowserToolbarAction {
         case .tabs: FeatureText.text("tab_swipe_illustrated_hint")
         case .blockImages: ToolText.text("browser_image_free_desc")
         case .keepScreenAwake: ToolText.text("screen_keep_awake_desc")
+        case .pageVideo: ToolText.text("toolbar_auto_video_hint")
         case .videoTools: ToolText.text("video_show_tools_desc")
         case .wifiTransfer: ToolText.text("start_transfer") + "\n" + ToolText.text("wifi_hint")
         case .privateBrowsing: AppLocalization.string("privacy_incognito_desc")
@@ -724,8 +959,18 @@ struct ToolbarActionChoiceLabel: View {
     }
 }
 
+extension BrowserMoreMenuLayout {
+    var panelWidth: CGFloat { columns == 5 ? 380 : 320 }
+
+    @MainActor var title: String {
+        String(format: ToolText.text("toolbar_more_dimensions"), rows, columns)
+    }
+}
+
 /// Shared by the live More panel and its editor, including icon and caption metrics.
 struct BrowserMoreShortcutLabel: View {
+    static let minimumHeight: CGFloat = 57
+    static let fontSize: CGFloat = 10
     let symbol: String
     let title: String
     var tabCount: Int?
@@ -738,13 +983,13 @@ struct BrowserMoreShortcutLabel: View {
                 else { BrowserChromeSymbol.icon(symbol, size: 19, weight: .regular) }
             }
             .foregroundStyle(tint).frame(height: 23)
-            Text(title).font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.center).allowsTightening(true)
+            Text(title).font(.system(size: Self.fontSize, weight: .medium))
+                .foregroundStyle(.primary).lineLimit(1).allowsTightening(true)
                 .frame(maxWidth: .infinity)
         }
         // Keep the icon row aligned when a translated caption needs a second line.
         .padding(.top, 8)
-        .frame(maxWidth: .infinity, minHeight: 57, alignment: .top)
+        .frame(maxWidth: .infinity, minHeight: Self.minimumHeight, alignment: .top)
         .contentShape(Rectangle())
     }
 }

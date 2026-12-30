@@ -204,7 +204,28 @@ final class BrowsingRefinementTests: XCTestCase {
         XCTAssertTrue(ReviewPromptPolicy.consumeIfEligible(defaults: defaults, now: date.addingTimeInterval(ReviewPromptPolicy.delay)))
         XCTAssertFalse(ReviewPromptPolicy.consumeIfEligible(defaults: defaults, now: date.addingTimeInterval(ReviewPromptPolicy.delay * 2)))
     }
-    func testMiniPlayerStartsAtTopWhileVideoSizeIsUnknown() {
+    func testMiniVideoCornersUseFingerAndSafeAreaAndCancelOutside() {
+        XCTAssertEqual(MiniVideoDropZones.Corner.allCases, [.topLeft, .topRight])
+        for frame in [CGRect(x: 0, y: 62, width: 402, height: 778), CGRect(x: 62, y: 0, width: 750, height: 380)] {
+            let zones = MiniVideoDropZones(safeFrame: frame)
+            let drag = CGSize(width: -120, height: 180)
+            for corner in MiniVideoDropZones.Corner.allCases {
+                let finger = zones.center(of: corner)
+                XCTAssertEqual(zones.target(at: finger, translation: drag), corner)
+                XCTAssertEqual(corner.closes, finger.x < frame.midX && finger.y < frame.midY)
+                XCTAssertNil(zones.target(at: finger, translation: CGSize(width: 6, height: 12)))
+            }
+            for x in [frame.minX, frame.minX + 42, frame.maxX - 42, frame.maxX] {
+                XCTAssertNil(zones.target(at: CGPoint(x: x, y: frame.maxY - 42), translation: drag))
+                XCTAssertNil(zones.target(at: CGPoint(x: x, y: frame.maxY), translation: drag))
+            }
+            XCTAssertNil(zones.target(at: CGPoint(x: frame.midX, y: frame.midY), translation: drag))
+            XCTAssertNil(zones.target(at: CGPoint(x: frame.midX, y: 0), translation: drag))
+            XCTAssertEqual(zones.target(at: .zero, translation: drag), .topLeft)
+        }
+    }
+
+    func testMiniPlayerStartsInsideSafeAreaWhileVideoSizeIsUnknown() {
         let initial = MiniPlayerDocking.videoHeight(width: 400, availableHeight: 850, landscape: nil)
         XCTAssertEqual(initial, 225)
         XCTAssertEqual(MiniPlayerDocking.videoHeight(width: 400, availableHeight: 850, landscape: true), initial)
@@ -213,12 +234,37 @@ final class BrowsingRefinementTests: XCTestCase {
         for origin: CGFloat in [0, 62] {
             for height: CGFloat in [initial, 400] {
                 let bottom = MiniPlayerDocking.verticalPosition(offset: nil, height: 850, videoHeight: height, originY: origin)
-                XCTAssertEqual(origin + bottom - height, 0)
+                XCTAssertEqual(bottom - height, 0)
                 let dragged = MiniPlayerDocking.verticalPosition(offset: nil, height: 850, videoHeight: height, originY: origin, translation: 70)
                 XCTAssertEqual(dragged - bottom, 70)
             }
         }
         XCTAssertEqual(MiniPlayerDocking.verticalPosition(offset: nil, height: 850), 710)
+    }
+
+    func testAutomaticMiniAnchorsToTheVideoUntilMoved() {
+        func layout(_ top: CGFloat, _ placement: MiniVideoLayout.Placement? = nil) -> MiniVideoLayout {
+            MiniVideoLayout(size: CGSize(width: 402, height: 778), originY: 62, safeTop: 0, landscape: true,
+                            placement: placement, offset: nil, initialTop: top)
+        }
+        let player = layout(140)
+        XCTAssertEqual(player.start.minY, 78, accuracy: 0.01)
+        XCTAssertEqual(layout(-50).start.minY, 0)
+        XCTAssertLessThanOrEqual(layout(900).start.maxY, 678)
+        let moved = player.moved(by: CGSize(width: 0, height: 100))
+        XCTAssertEqual(layout(300, player.placement(for: moved)).start.minY, moved.minY, accuracy: 0.01)
+    }
+
+    func testMiniVideoClearanceKeepsStatusBarAndKeyboardClear() {
+        let placement = MiniVideoLayout.Placement(size: CGSize(width: 390, height: 220), x: 0.5, y: 1)
+        let layout = MiniVideoLayout(size: CGSize(width: 390, height: 780), originY: 59, safeTop: 0,
+                                     landscape: true, placement: placement, offset: nil, bottomLimit: 233)
+        XCTAssertGreaterThanOrEqual(layout.start.minY, 0)
+        XCTAssertLessThanOrEqual(layout.start.maxY + 59, 233)
+        XCTAssertEqual(layout.start.width / layout.start.height, 390.0 / 220, accuracy: 0.001)
+        let regular = MiniVideoLayout(size: CGSize(width: 390, height: 780), originY: 59, safeTop: 0,
+                                      landscape: true, placement: placement, offset: nil)
+        XCTAssertEqual(regular.start.size, placement.size)
     }
 
     func testMiniVideoResizeAndMoveUseSeparateAnchors() {
@@ -243,7 +289,8 @@ final class BrowsingRefinementTests: XCTestCase {
     func testMiniVideoResizeKeepsControlsReachableAcrossInsetsAndRotation() {
         let phone = MiniVideoLayout(size: CGSize(width: 390, height: 780), originY: 59, safeTop: 0,
                                     landscape: true, placement: nil, offset: nil)
-        XCTAssertEqual(phone.start.minY, -59)
+        XCTAssertEqual(phone.start.minY, 0)
+        XCTAssertEqual(phone.moved(by: CGSize(width: 0, height: -100)).minY, -59)
         let smallest = phone.resized(by: CGSize(width: -2000, height: -2000))
         XCTAssertEqual(smallest, CGRect(x: 0, y: 0, width: 164, height: 96))
         XCTAssertEqual(phone.resized(by: CGSize(width: -120, height: 0)).height, phone.start.height)

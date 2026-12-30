@@ -172,7 +172,8 @@ struct CloudDataSection: View {
         }
         .tint(Color.themePrimary)
         Section {
-            toggle(.playback, "play.rectangle.fill", "web_video_history", AppLocalization.string("cloud_playback_hint"))
+            toggle(.playback, "play.rectangle.fill", "web_video_history",
+                   data.playbackFailure?.message ?? AppLocalization.string("cloud_playback_hint"))
             toggle(.searches, "magnifyingglass", "search_history")
             toggle(.visits, "clock.fill", "cloud_visits", clearVisits ? AppLocalization.string("cloud_visits_paused") : nil)
                 .disabled(clearVisits)

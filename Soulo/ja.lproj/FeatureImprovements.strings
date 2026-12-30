@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "外観、ホーム、ブラウズ、プライバシー、ツールバー、アプリアイコン。";
 "reset_platform_scope_description" = "標準のプラットフォームに戻し、追加したプラットフォームとグループを削除します。";
 "Retry Download" = "ダウンロードを再試行";
+"Move cursor" = "カーソルを移動";
+"Hide keyboard" = "キーボードを閉じる";
+"Couldn’t verify the playback history file." = "再生履歴ファイルを検証できませんでした。";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloudの再生履歴にバージョンの競合があります。ファイルは上書きされていません。";

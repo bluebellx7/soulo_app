@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "ظاہری شکل، ہوم، براؤزنگ، رازداری، ٹول بار اور ایپ آئیکن۔";
 "reset_platform_scope_description" = "ڈیفالٹ پلیٹ فارم بحال ہوں گے اور آپ کے شامل کردہ پلیٹ فارم اور گروپ ہٹ جائیں گے۔";
 "Retry Download" = "ڈاؤن لوڈ کی دوبارہ کوشش کریں";
+"Move cursor" = "کرسر منتقل کریں";
+"Hide keyboard" = "کی بورڈ چھپائیں";
+"Couldn’t verify the playback history file." = "پلے بیک کی سرگزشت کی فائل کی تصدیق نہیں ہو سکی۔";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud میں پلے بیک کی سرگزشت کے نسخے مختلف ہیں۔ کسی فائل کو اوور رائٹ نہیں کیا گیا۔";

@@ -1,2 +1,3 @@
-• Đã sửa lỗi đôi khi không mở được menu Thêm sau khi thoát chế độ xem video toàn màn hình.
-• Trên trang chủ tùy chỉnh, thanh tìm kiếm giờ đây di chuyển mượt mà hơn đến vị trí phía trên bàn phím.
+• Ô tìm kiếm nay có phím tắt để nhập địa chỉ web, thanh trượt di chuyển con trỏ và nút ẩn bàn phím.
+• Kéo thanh phát video rồi thả tay để chuyển đến thời điểm đã chọn. Vuốt lên để hủy.
+• Cải thiện khả năng tương thích với một số tiện ích mở rộng của trình duyệt.

@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Darstellung, Startseite, Surfen, Datenschutz, Symbolleiste und App-Symbol.";
 "reset_platform_scope_description" = "Setzt die Plattformen zurück und entfernt selbst hinzugefügte Plattformen und Gruppen.";
 "Retry Download" = "Download erneut versuchen";
+"Move cursor" = "Cursor bewegen";
+"Hide keyboard" = "Tastatur ausblenden";
+"Couldn’t verify the playback history file." = "Die Datei mit dem Wiedergabeverlauf konnte nicht geprüft werden.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "In iCloud gibt es widersprüchliche Versionen des Wiedergabeverlaufs. Keine Datei wurde überschrieben.";

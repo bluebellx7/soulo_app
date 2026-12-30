@@ -5,6 +5,7 @@ import UIKit
 struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
     var items: [BookmarkListEntry]
     var foreground: Color
+    var appearance = QuickLinkAppearance()
     var onOpen: (BookmarkListEntry) -> Void
     var onReorder: ([UUID]) -> Void
     var onAdd: (() -> Void)? = nil
@@ -12,12 +13,40 @@ struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
 
     var onMenu: ((BookmarkListEntry, CGRect) -> Void)? = nil
 
+    // The editable grid and the sheet must agree on the row count, including the Add cell.
+    private struct Metrics {
+        static let gap: CGFloat = 10
+        static let inset: CGFloat = 16
+        let cell: CGSize
+        let columns: Int
+
+        init(width: CGFloat, appearance: QuickLinkAppearance) {
+            let font = UIFont.preferredFont(forTextStyle: .caption2)
+            let usable = max(1, width - 2 * Self.inset)
+            let labelWidth = appearance.showsNames ? font.pointSize * 4 : 0
+            let minimum = max(44, appearance.tileWidth, labelWidth)
+            columns = max(1, Int((usable + Self.gap) / (minimum + Self.gap)))
+            cell = CGSize(width: max(1, floor((usable + Self.gap) / CGFloat(columns) - Self.gap)),
+                          height: max(44, appearance.iconSize + (appearance.showsNames ? ceil(font.lineHeight) + 8 : 0)))
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: UICollectionViewController, context: Context) -> CGSize? {
+        guard onAdd != nil, let width = proposal.width, width.isFinite else { return nil }
+        let metrics = Metrics(width: width, appearance: appearance)
+        let rows = CGFloat(min(3, items.count / metrics.columns + 1))
+        return CGSize(width: width, height: 2 * Metrics.inset + rows * metrics.cell.height + (rows - 1) * Metrics.gap)
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIViewController(context: Context) -> UICollectionViewController {
         let layout = UICollectionViewFlowLayout()
         layout.minimumLineSpacing = 16; layout.minimumInteritemSpacing = 12
         if onAdd != nil {
-            layout.sectionInset = UIEdgeInsets(top: 12, left: 16, bottom: 24, right: 16)
+            layout.minimumLineSpacing = Metrics.gap
+            layout.minimumInteritemSpacing = Metrics.gap
+            layout.sectionInset = UIEdgeInsets(top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
+            layout.itemSize = CGSize(width: 44, height: 44)
         }
         let controller = UICollectionViewController(collectionViewLayout: layout)
         controller.installsStandardGestureForInteractiveMovement = false
@@ -34,9 +63,9 @@ struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ controller: UICollectionViewController, context: Context) {
         let view: UICollectionView = controller.collectionView
-        let oldColor = context.coordinator.owner.foreground
+        let old = context.coordinator.owner
         context.coordinator.owner = self
-        guard items != context.coordinator.items || oldColor != foreground else { return }
+        guard items != context.coordinator.items || old.foreground != foreground || old.appearance != appearance else { return }
         context.coordinator.cancelMovement(in: view)
         context.coordinator.items = items
         view.reloadData(); view.collectionViewLayout.invalidateLayout()
@@ -60,22 +89,25 @@ struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
             let managing = owner.onAdd != nil
             let item = items.indices.contains(indexPath.item) ? items[indexPath.item] : nil
             let foreground = owner.foreground
+            let appearance = owner.appearance
             cell.contentConfiguration = UIHostingConfiguration {
-                VStack(spacing: managing ? 9 : 8) {
+                VStack(spacing: managing ? 6 : 8) {
                     if let item {
-                        BookmarkFaviconView(urlString: item.urlString, size: managing ? 52 : 28, fillsTile: managing)
-                            .frame(width: managing ? 52 : 40, height: managing ? 52 : 40)
+                        BookmarkFaviconView(urlString: item.urlString, size: appearance.iconSize, fillsTile: managing, title: item.title)
+                            .frame(width: managing ? appearance.iconSize : 40, height: managing ? appearance.iconSize : 40)
                     } else {
                         Image(systemName: "plus")
-                            .font(.title2.weight(.medium))
+                            .font(.system(size: appearance.iconSize * 0.58, weight: .medium))
                             .foregroundStyle(Color.themePrimary)
-                            .frame(width: 52, height: 52)
-                            .background(Color.themePrimary.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                            .frame(width: appearance.iconSize, height: appearance.iconSize)
+                            .background(Color.themePrimary.opacity(0.1), in: RoundedRectangle(cornerRadius: appearance.iconSize / 4))
                     }
-                    Text(item?.title ?? ToolText.text("cross_domain_add"))
-                        .font(managing ? .caption.weight(.medium) : .system(size: 11, weight: .medium))
-                        .foregroundStyle(item == nil ? Color.themePrimary : foreground)
-                        .lineLimit(1)
+                    if appearance.showsNames {
+                        Text(item?.title ?? ToolText.text("cross_domain_add"))
+                            .font(managing ? .caption2.weight(.medium) : .system(size: 11, weight: .medium))
+                            .foregroundStyle(item == nil ? Color.themePrimary : foreground)
+                            .lineLimit(1)
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }.margins(.all, 0)
@@ -114,13 +146,9 @@ struct BookmarkQuickLinkGrid: UIViewControllerRepresentable {
         }
         func collectionView(_ view: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
             if owner.onAdd != nil {
-                let width = view.bounds.width - 32
-                let accessible = view.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-                let columns = max(2, floor((width + 12) / (accessible ? 150 : 82)))
-                return CGSize(width: max(1, floor((width + 12) / columns - 12)),
-                              height: 68 + UIFont.preferredFont(forTextStyle: .caption1).lineHeight)
+                return Metrics(width: view.bounds.width, appearance: owner.appearance).cell
             }
-            return CGSize(width: max(1, floor((view.bounds.width - 36) / 4)), height: 64)
+            return CGSize(width: max(1, floor((view.bounds.width - 36) / 4)), height: owner.appearance.newTabHeight)
         }
         func collectionView(_ view: UICollectionView, didSelectItemAt indexPath: IndexPath) {
             view.deselectItem(at: indexPath, animated: false)

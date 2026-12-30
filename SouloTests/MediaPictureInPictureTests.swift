@@ -153,15 +153,77 @@ final class MediaPictureInPictureTests: XCTestCase {
 
     @MainActor private final class Controller: MediaPiPController {
         weak var delegate: AVPictureInPictureControllerDelegate?
+        var canStartPictureInPictureAutomaticallyFromInline = false
         var isPictureInPicturePossible = false
         var isPictureInPictureActive = false
         var changed: (@MainActor () -> Void)?
         var starts = 0
         func startPictureInPicture() { starts += 1 }
-        func stopPictureInPicture() {}
+        var stops = 0
+        func stopPictureInPicture() { stops += 1 }
         func observePossibility(_ changed: @escaping @MainActor () -> Void) -> NSKeyValueObservation? {
             self.changed = changed
             return nil
+        }
+    }
+
+    func testAutoPiPOnlyArmedForPlayingMiniPlayerAndNeverStartsManually() async throws {
+        let controller = Controller()
+        let pip = MediaPictureInPicture(supported: true) { _ in controller }
+        try await withCompactSurface(pip) { surface in
+            XCTAssertFalse(pip.automaticStartEnabled)
+            pip.configureMiniPlayer(playing: true, decoder: nil)
+            XCTAssertTrue(pip.automaticStartEnabled)
+            XCTAssertEqual(controller.starts, 0)
+            pip.configureMiniPlayer(playing: false, decoder: nil)
+            XCTAssertFalse(pip.automaticStartEnabled)
+            pip.configureMiniPlayer(playing: true, decoder: nil)
+            let primary = UUID()
+            XCTAssertTrue(pip.attach(id: primary, primary: true, fullscreen: true) === surface)
+            XCTAssertFalse(pip.automaticStartEnabled)
+            pip.detach(id: primary)
+            XCTAssertFalse(controller.canStartPictureInPictureAutomaticallyFromInline)
+        }
+    }
+
+    func testEarlyForegroundReturnAndAutomaticStartFailureCanRetry() async throws {
+        let source = Controller()
+        let pip = MediaPictureInPicture(supported: true) { _ in source }
+        try await withCompactSurface(pip) { surface in
+            let player = surface.playerLayer.player
+            pip.configureMiniPlayer(playing: true, decoder: nil)
+            pip.willStart(source)
+            XCTAssertTrue(pip.automatic)
+            XCTAssertTrue(pip.keepsPlaybackInBackground)
+            pip.returnToMiniPlayer()
+            pip.failedToStart(source, error: URLError(.cancelled))
+            XCTAssertNil(pip.errorMessage)
+            XCTAssertFalse(pip.automatic)
+            XCTAssertFalse(pip.keepsPlaybackInBackground)
+            XCTAssertTrue(pip.automaticStartEnabled)
+            pip.willStart(source)
+            pip.returnToMiniPlayer()
+            pip.didStart(source)
+            XCTAssertEqual(source.stops, 1)
+            pip.didStop(source)
+            XCTAssertFalse(pip.active)
+            XCTAssertFalse(pip.automatic)
+            XCTAssertTrue(pip.automaticStartEnabled)
+            XCTAssertTrue(pip.surface?.playerLayer.player === player)
+            pip.willStart(source)
+            pip.didStart(source)
+            XCTAssertTrue(pip.active)
+            pip.returnToMiniPlayer()
+            pip.returnToMiniPlayer()
+            XCTAssertEqual(source.stops, 2, "A foreground notification can be delivered more than once")
+            pip.didStop(source)
+            pip.requestStart()
+            pip.willStart(source)
+            pip.didStart(source)
+            XCTAssertFalse(pip.automatic)
+            pip.returnToMiniPlayer()
+            XCTAssertEqual(source.stops, 2, "Manual PiP remains active")
+            pip.didStop(source)
         }
     }
 
@@ -214,10 +276,13 @@ final class MediaPictureInPictureTests: XCTestCase {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.keyWindow, window = UIWindow(windowScene: scene)
-        let id = UUID(), player = AVPlayer(url: file)
+        let id = UUID(), player = AVPlayer()
         let surface = try XCTUnwrap(pip.attach(id: id, primary: false))
         defer {
-            player.pause(); pip.stop(); pip.detach(id: id)
+            player.pause()
+            pip.stop()
+            pip.detach(id: id)
+            player.replaceCurrentItem(with: nil)
             window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible()
         }
         window.rootViewController = UIViewController()
@@ -227,15 +292,19 @@ final class MediaPictureInPictureTests: XCTestCase {
         surface.frame = CGRect(x: 12, y: 100, width: 48, height: 38)
         surface.layoutIfNeeded()
         player.isMuted = true
+        player.replaceCurrentItem(with: AVPlayerItem(url: file))
         player.play()
         for _ in 0..<100 where !surface.playerLayer.isReadyForDisplay {
             try await Task.sleep(for: .milliseconds(50))
         }
-        XCTAssertTrue(surface.playerLayer.isReadyForDisplay)
+        guard surface.playerLayer.isReadyForDisplay else {
+            XCTFail("Video did not render, mounted=\(surface.window === window), status=\(player.status.rawValue), rate=\(player.rate), error=\(String(describing: player.currentItem?.error))")
+            return
+        }
         try await test(surface)
     }
 
-    func testFirstPictureInPictureRequestFromCompactMiniPlayer() async throws {
+    private func withNativeMiniPlayer(_ body: (MediaSession, MediaPictureInPicture.Surface) async throws -> Void) async throws {
         let session = MediaSession.shared, pip = session.pictureInPicture
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -244,7 +313,7 @@ final class MediaPictureInPictureTests: XCTestCase {
         session.stop()
         session.loop = true
         defer {
-            session.stop(); session.loop = oldLoop
+            session.setBackgrounded(false); session.stop(); session.loop = oldLoop
             window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible()
         }
         window.rootViewController = UIHostingController(rootView: MediaMiniPlayer())
@@ -257,20 +326,49 @@ final class MediaPictureInPictureTests: XCTestCase {
         let thumbnail = try XCTUnwrap(pip.surface)
         XCTAssertEqual(thumbnail.bounds.size, CGSize(width: 48, height: 38))
         XCTAssertTrue(thumbnail.playerLayer.isReadyForDisplay)
+        try await body(session, thumbnail)
+    }
+
+    func testNativeMiniPlayerKeepsThePlayingItemAcrossBackgroundTransitions() async throws {
+        try await withNativeMiniPlayer { session, thumbnail in
+            let item = try XCTUnwrap(session.player.currentItem)
+            XCTAssertNil(session.soulo)
+            for _ in 0..<2 {
+                let before = session.player.currentTime().seconds
+                session.setBackgrounded(true)
+                XCTAssertTrue(session.isPlaybackRequested)
+                try await Task.sleep(for: .milliseconds(300))
+                session.setBackgrounded(false)
+                XCTAssertTrue(session.showsMiniPlayer)
+                XCTAssertTrue(session.pictureInPicture.surface === thumbnail)
+                XCTAssertTrue(thumbnail.playerLayer.player === session.player)
+                XCTAssertTrue(session.player.currentItem === item)
+                XCTAssertGreaterThan(session.player.currentTime().seconds, before)
+            }
+        }
+    }
+
+    func testFirstPictureInPictureRequestFromCompactMiniPlayer() async throws {
+        let pip = MediaSession.shared.pictureInPicture
         try XCTSkipUnless(pip.supported, "System Picture in Picture is unavailable")
-        pip.requestStart()
-        for _ in 0..<100 {
-            if pip.active || pip.errorMessage != nil { break }
-            try await Task.sleep(for: .milliseconds(50))
+        try await withNativeMiniPlayer { session, thumbnail in
+            pip.requestStart()
+            for _ in 0..<100 {
+                if pip.active || pip.errorMessage != nil { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertFalse(pip.automatic)
+            session.setBackgrounded(true)
+            session.setBackgrounded(false)
+            XCTAssertTrue(pip.active, "First compact PiP request failed: \(pip.errorMessage ?? "pending"), possible=\(pip.possible), bounds=\(thumbnail.bounds), ready=\(thumbnail.playerLayer.isReadyForDisplay), rate=\(session.player.rate)")
+            // Let AVKit finish the stop transition before tearing down the scene.
+            session.stop()
+            for _ in 0..<100 where pip.surface != nil {
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            XCTAssertNil(pip.surface)
+            XCTAssertFalse(session.expanded)
         }
-        XCTAssertTrue(pip.active, "First compact PiP request failed: \(pip.errorMessage ?? "pending"), possible=\(pip.possible), bounds=\(thumbnail.bounds), ready=\(thumbnail.playerLayer.isReadyForDisplay), rate=\(session.player.rate)")
-        // Let AVKit finish the stop transition before tearing down the scene.
-        session.stop()
-        for _ in 0..<100 where pip.surface != nil {
-            try await Task.sleep(for: .milliseconds(30))
-        }
-        XCTAssertNil(pip.surface)
-        XCTAssertFalse(session.expanded)
     }
 
     func testNativeVideoStartsPictureInPictureFromPrimaryAndMiniSurfaces() async throws {

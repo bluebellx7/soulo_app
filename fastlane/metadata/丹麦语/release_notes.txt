@@ -1,2 +1,3 @@
-• Rettet en fejl, der nogle gange forhindrede menuen Mere i at åbne, når du forlod fuld skærm efter en video.
-• På tilpassede startsider glider søgefeltet nu mere jævnt på plads over tastaturet.
+• Søgefeltet har nu genveje til webadresser, en skyder til at flytte markøren og en knap til at skjule tastaturet.
+• Træk i videoens tidslinje, og slip for at gå til det valgte sted. Skub op for at annullere.
+• Kompatibiliteten med flere browserudvidelser er forbedret.

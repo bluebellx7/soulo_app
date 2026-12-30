@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "المظهر والصفحة الرئيسية والتصفح والخصوصية وشريط الأدوات وأيقونة التطبيق.";
 "reset_platform_scope_description" = "تعود المنصات إلى الإعدادات الافتراضية. تُزال المنصات والمجموعات التي أضفتها.";
 "Retry Download" = "إعادة محاولة التنزيل";
+"Move cursor" = "تحريك المؤشر";
+"Hide keyboard" = "إخفاء لوحة المفاتيح";
+"Couldn’t verify the playback history file." = "تعذّر التحقق من ملف سجل التشغيل.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "توجد نسخ متعارضة من سجل التشغيل في iCloud. لم يُستبدل أي ملف.";

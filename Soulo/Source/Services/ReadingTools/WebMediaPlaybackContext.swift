@@ -13,6 +13,20 @@ final class WebMediaPlaybackContext {
     private var selectedPage: URL?
     var selectedSourceID: String?
     var startsInMiniPlayer = false
+    let initialMiniTop: CGFloat?
+
+    // Take a single window-space snapshot. The web view may start below the
+    // browser bars or extend underneath them. Scrolling the source page later
+    // must never move the floating player.
+    static func pageTop(in webView: WKWebView?) -> CGFloat? {
+        guard let webView, let window = webView.window else { return nil }
+        let covered = (webView.navigationDelegate as? WebViewRepresentable.Coordinator)?.snapshotCoveredTop
+            ?? webView.scrollView.adjustedContentInset.top
+        let top = webView.convert(webView.bounds, to: window).minY + covered
+        return max(window.safeAreaInsets.top, top)
+    }
+
+    weak var automaticMiniSource: WebMediaSession?
     var initialVideoLandscape: Bool?
     var miniStartupFailure: (@MainActor () async -> Void)?
 
@@ -30,10 +44,11 @@ final class WebMediaPlaybackContext {
     weak var sourceWebView: WKWebView?
 
     init(resource: WebMediaResource, pageURL: URL?, sourceWebView: WKWebView?, episodeList: WebEpisodeList?,
-         historyEntry: WebVideoHistoryEntry? = nil) {
+         historyEntry: WebVideoHistoryEntry? = nil, initialMiniTop: CGFloat? = nil) {
         self.resource = resource
         self.pageURL = pageURL
         self.sourceWebView = sourceWebView
+        self.initialMiniTop = initialMiniTop ?? Self.pageTop(in: sourceWebView)
         self.episodeList = episodeList
         episodePageURL = episodeList?.pageURL ?? sourceWebView?.url ?? pageURL
         episodeActionScope = episodeList?.actionScope

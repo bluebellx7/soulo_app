@@ -1,0 +1,256 @@
+[
+  {
+    "host": "vip.lz-cdn14.com",
+    "directory": "/20220615/1599_93cf5a94",
+    "mediaPlaylist": "1200k/hls/index.m3u8",
+    "fragments": [
+      "006846d8fc90233116.ts",
+      "006846d8fc90233117.ts",
+      "006846d8fc90233118.ts",
+      "006846d8fc90233119.ts",
+      "006846d8fc90233120.ts",
+      "006846d8fc90233121.ts",
+      "006846d8fc90233122.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261126/15941_5717711e",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "8a0ffaba01a05ffd2ae202ecc56eb515.ts",
+      "2c371c1a220c036f577cf38c037df4cd.ts",
+      "29d6cc7d788765b66f483647d8a44115.ts",
+      "4aaa6869106761b188baad8dc395d017.ts",
+      "90197cf7818e067c1d44e701783b6227.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261126/15940_53fdb13a",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "23df597f52042c9c679a2e78910d06b6.ts",
+      "0b10c7ccbd6ed91be26f5b49cafca818.ts",
+      "a79150a55a4b22f3747facddabb4fbc9.ts",
+      "9ee1a4e6740a07b77d7fb12357449aa4.ts",
+      "3510c26b314398abed26ba35644e801c.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261126/15945_b750c583",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "96b5e3380ee52799c70995e87378c346.ts",
+      "be466bed5e8ed2a8ee1d6ac9c13053e6.ts",
+      "27491519c57dca71a50922c81d63bf8b.ts",
+      "f4a97f616e8ddee26f604bd89d55404d.ts",
+      "c425e5b0f280c47b93a7ff79828faae5.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261126/15947_bc02850c",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "eebd9909509785d815f2690c03b3bdda.ts",
+      "845d064dc6c292b0f4e5210337cc58aa.ts",
+      "5d57ff19c909c3d3f20c74817e220c5a.ts",
+      "3373b5b6a1baaa5889315a5ed59e6257.ts",
+      "e6c44fde8c13bd8ccd59a06df494f3de.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261126/15948_c9cd5d2b",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "0956acdad5b2525ccaf9514e4e29cf04.ts",
+      "3af2f53db44d2c65f71b1710ba030a3f.ts",
+      "1a0e38ddb911b8de80c4d3eff95ebff9.ts",
+      "a8de88d790c98287c68305ca3f2887dc.ts",
+      "3e048256cad56be29bc9b2f8ad46f9ac.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261126/15949_afab9e14",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "e0bc9e3ad0839a52cbd5de069a466fad.ts",
+      "67a5926603c43b09557672cea03bb850.ts",
+      "21061963d87bd191c72dbb161960c5ce.ts",
+      "c1cff0a0f198895e88e73c7612eefe87.ts",
+      "3fbe5917ea7587eb732a27974df2a069.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261127/16055_258b55f3",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "1c9c666b0de05d0bcb53127fae285572.ts",
+      "f56cfa16fd12f57e179eabf9b09002f3.ts",
+      "186e2e01a3a41d80c040fca9abf6d404.ts",
+      "001357c52ace75f48b3cb2c9331f6f31.ts",
+      "82d19ef57f5f9326cfdff7a64ff9e045.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261127/16054_bb226d51",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "289cacd0bd7b6d94666abb8ac8bba296.ts",
+      "903e9e811b91cce208dfd8869571991b.ts",
+      "4d749703715466bbaed3ff402c17475a.ts",
+      "156db008b31d9d989cf13843c31c8ea1.ts",
+      "495e2113b02f86120fc99a1eb4831464.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261128/16171_d7812894",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "3fba3367c74979c31f1f21fe40539b90.ts",
+      "077afbef68e8220d8fbe3ffa6a1710e5.ts",
+      "e8b92d29a1206e3ca91cdd3ef77fa677.ts",
+      "f6254cbb5898a7a6be96458cd29ae6d4.ts",
+      "8451d747fd76707464ffae49998fcffd.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261128/16170_a1cae678",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "375f19d7fc2d511c01cb3068af75e7d8.ts",
+      "1bdb41aa9272a664a872c02f6bb5a667.ts",
+      "ed3afab6b1ddf1de1271e9e3025f21a8.ts",
+      "13fb14a7d66e6462d3b56dc41c4668e2.ts",
+      "d8a4a6d4f2570c3dc2af728c2540c21e.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261129/16270_023b39a7",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "934d3b05bb45e79ee136af8c6891ea3c.ts",
+      "299ef41948e497142a947a5901805e5f.ts",
+      "b8be2df313219fd8aadcf9fca450377a.ts",
+      "653fee40a6fd794fac5a5fc5a0d2078d.ts",
+      "5cd9074bf1420321de4c6e5a08fb2bba.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261129/16269_eec47207",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "dbe8d87bab0570bdb2dc94c54208c65c.ts",
+      "0e6f7be8be85c830b69d23c6d803263a.ts",
+      "8ff28a940e86da0eb0ed779b97f3a3cb.ts",
+      "2ec6ae8f757c82d9300233489bbdb3ac.ts",
+      "f3b31f1863679554408188efc04a8ef7.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261130/16411_3f402b66",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "f2651aba0b0404d2df05a36a20886012.ts",
+      "ce9e10cacedb149fb84476687dfaee1f.ts",
+      "7544581370c8806fa3190caa7ee9c730.ts",
+      "e8f95d9b588ca78c0366e118a279c3ba.ts",
+      "64ec425fa5dd5f1feb4a26eb89e7a260.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261201/16526_23b502dd",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "ca84918d1db0683aeb2a4ce2155a0465.ts",
+      "99fee76cc82bac741d42f8dc0bf880df.ts",
+      "9adea46c2ee56d349747f815e25da371.ts",
+      "3cb3d3c7f1fa2d18ab52f9622103c132.ts",
+      "56c80ad05bfc91cb555a7a3cb10397b9.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261202/16652_8d9538d1",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "1ec375ff53f0b0e9f5b229f69bef929c.ts",
+      "a9ef745394674dcb2db8c964baa83d58.ts",
+      "53ab3df1fb927c58afb5a54ba8f754d8.ts",
+      "f22a0521c77026f65549659485f3b26f.ts",
+      "d1bf9f887dd07d1cd8b18cf9a4893493.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261203/16742_3c26e811",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "92b8e3c800ce9eda80e818e3f0ad75e7.ts",
+      "848274e679744926ab822e3f81a3f15d.ts",
+      "f5e2b5b1093aa400c79d0cff1564b4b7.ts",
+      "4bf94dc2a3423505a8b3a75ea692f2d7.ts",
+      "12da455bcdd254c31428a2f5be0134c6.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261204/16866_180a2a0c",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "bd05245caf1a80f79177734d1ac8f859.ts",
+      "61d5c0bc29f3ded92f1b16f60b06fb89.ts",
+      "1516a02f5ec10b19368bc90f8ab03b2d.ts",
+      "a00ae615278d61c57fd1045d3d7d9099.ts",
+      "672a050fffca1b6150ec46e07f3283e7.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261204/16929_4b31cbd7",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "b131be1686231113819463b1406772aa.ts",
+      "7c812919ca883cd2b2d27ac5dbdfbf05.ts",
+      "a6c3b08cb6bbb1ca5bc70828107cab1e.ts",
+      "5ca0fd0371bcf7c055ab7b54c73762bd.ts",
+      "a55e8e0e730921dcd2ec9ba419131008.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261204/16932_f9cc05c3",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "50343ce8427d0985f9162f92226a102c.ts",
+      "4696039825b3c1aca3e47281294cadd8.ts",
+      "f2cd0f266f130271f7ba776f141fbd3d.ts",
+      "608c9c1fb34517928b683889c53cf712.ts",
+      "8dda9f70a6fe50bf46cb7c8d76bd0c3a.ts"
+    ]
+  },
+  {
+    "host": "vip.dytt-kan.com",
+    "directory": "/20261204/16933_afac0bdc",
+    "mediaPlaylist": "3000k/hls/mixed.m3u8",
+    "fragments": [
+      "34e788f3019a6e7ba4b1467193ef5cd7.ts",
+      "fb54ffa31afb130c5f98e9a64f792bb9.ts",
+      "605a21ceb1c973082f89280178e16400.ts",
+      "ff7eb10017981d9829e9963c6f2bba97.ts",
+      "6818d0caa476d902dc19fe9977943ff8.ts"
+    ]
+  }
+]

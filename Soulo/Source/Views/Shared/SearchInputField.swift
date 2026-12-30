@@ -9,6 +9,8 @@ struct SearchInputField: UIViewRepresentable {
     let fontSize: CGFloat
     let textColor: UIColor
     let placeholderColor: UIColor
+    var accessoryAppearance: UIUserInterfaceStyle = .unspecified
+    var onAccessoryFrame: ((CGRect) -> Void)?
     var focusRequest = 0
     var wantsFocus = true
     var onFocusChanged: (Bool) -> Void = { _ in }
@@ -29,6 +31,14 @@ struct SearchInputField: UIViewRepresentable {
         field.autocapitalizationType = .none
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let bar = SearchKeyboardBar(field: field)
+        if onAccessoryFrame != nil {
+            bar.onFrameSettled = { [weak coordinator = context.coordinator] frame in
+                coordinator?.parent.onAccessoryFrame?(frame)
+            }
+        }
+        bar.overrideUserInterfaceStyle = accessoryAppearance
+        field.inputAccessoryView = bar
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
         field.compositionChanged = { [weak coordinator = context.coordinator] field in coordinator?.changed(field) }
@@ -45,10 +55,14 @@ struct SearchInputField: UIViewRepresentable {
             field.text = input.text
             coordinator.replacement = input.edit.replacement
             coordinator.isReplacing = false
+            (field.inputAccessoryView as? SearchKeyboardBar)?.refresh()
         }
         // Updating keyboard traits or attributedText during composition can
         // terminate the input method's session. Appearance changes stay separate.
         if field.textColor != textColor { field.textColor = textColor }
+        if field.inputAccessoryView?.overrideUserInterfaceStyle != accessoryAppearance {
+            field.inputAccessoryView?.overrideUserInterfaceStyle = accessoryAppearance
+        }
         if field.font?.pointSize != fontSize { field.font = .systemFont(ofSize: fontSize) }
         if field.placeholder != placeholder || coordinator.placeholderColor != placeholderColor {
             field.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: placeholderColor])
@@ -107,6 +121,7 @@ struct SearchInputField: UIViewRepresentable {
 
         @objc func changed(_ field: UITextField) {
             guard !isReplacing else { return }
+            (field.inputAccessoryView as? SearchKeyboardBar)?.refresh()
             parent.input.receiveEdit(field.text ?? "", isComposing: field.markedTextRange != nil)
         }
         func textFieldDidChangeSelection(_ textField: UITextField) { changed(textField) }

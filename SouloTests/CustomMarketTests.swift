@@ -456,6 +456,29 @@ final class CustomMarketInstallerTests: XCTestCase {
         XCTAssertEqual(library.savedCopies.map(\.name), ["My home"])
     }
 
+    func testOrbitLayoutSurvivesOnlyAnInPlaceUpdateOfTheOfficialWork() throws {
+        let orbitID = "888e8d93-0f83-4bb8-8b7a-6e901a481ec0"
+        func install(_ version: Int, id: String) throws -> CustomizationHTML {
+            let source = "<h1>Orbit</h1><!-- \(version) -->"
+            let package = MarketPackage(module: .home, minSouloVersion: "1.2.37", html: source)
+            let detail = MarketWorkDetail(id: id, module: .home, name: "星屿桌面", summary: "", authorName: "QA",
+                version: version, minSouloVersion: "1.2.37", host: "",
+                packageSha256: try package.canonicalSHA256(), package: package)
+            try installer.install(detail, into: .region(.international))
+            return try XCTUnwrap(library.layouts[.home]?.html)
+        }
+        let prior = try install(4, id: orbitID)
+        let state = #"{"note":"Local","order":{"0":["date","l0"]}}"#
+        try library.saveTemplateState(state, for: prior, module: .home)
+        let next = try install(5, id: orbitID)
+        XCTAssertEqual(library.templateState(for: next, module: .home), state)
+        let other = try install(6, id: workID)
+        XCTAssertNil(library.templateState(for: other, module: .home))
+        try library.saveTemplateState(state, for: other, module: .home)
+        let switched = try install(7, id: orbitID)
+        XCTAssertNil(library.templateState(for: switched, module: .home))
+    }
+
     func testHomeUpdateCarriesTemplateLinksOnlyWithinTheActiveWork() throws {
         let scope = SearchGroupScope.region(.international)
         func install(_ version: Int, id: String = workID) throws -> CustomizationHTML {

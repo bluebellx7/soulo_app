@@ -5,6 +5,43 @@ import WebKit
 
 final class TabManagerTests: XCTestCase {
     @MainActor
+    func testScriptCloseRequiresNativeConfirmationAndPreservesNewTabsAndOtherWindows() throws {
+        let defaults = UserDefaults.standard
+        let privacy = AppConstants.StorageKeys.isIncognito
+        let previous = defaults.object(forKey: privacy)
+        let key = "script-close-" + UUID().uuidString
+        defaults.set(false, forKey: privacy)
+        defer {
+            defaults.set(previous, forKey: privacy)
+            defaults.removeObject(forKey: key)
+            defaults.removeObject(forKey: key + "-second")
+        }
+        let manager = TabManager(storageKey: key)
+        let other = TabManager(storageKey: key + "-second")
+        let otherIDs = other.tabs.map(\.id)
+        let source = try XCTUnwrap(manager.activeTab?.webViewModel)
+        let scriptID = UUID()
+        let command = UserScriptMenuCommand(id: "confirm", scriptID: scriptID, scriptName: "Fixture",
+            title: AppLocalization.string("tab_close_all"), action: .closeNormalTabs)
+        XCTAssertNil(manager.scriptCloseRequest(for: command, from: source))
+        source.registerUserScriptMenuCommand(id: command.id, scriptID: scriptID, scriptName: command.scriptName,
+                                             title: "untrusted caption", action: .closeNormalTabs)
+        _ = manager.createTab(switchTo: false)
+        let request = try XCTUnwrap(manager.scriptCloseRequest(for: command, from: source))
+        XCTAssertNil(other.scriptCloseRequest(for: command, from: source))
+        source.executeUserScriptMenuCommand(command)
+        XCTAssertEqual(manager.tabs.count, 2)
+        let later = manager.createTab(switchTo: false)
+        defaults.set(true, forKey: privacy)
+        manager.confirmScriptClose(request, from: source)
+        XCTAssertEqual(manager.tabs.count, 3)
+        defaults.set(false, forKey: privacy)
+        manager.confirmScriptClose(request, from: source)
+        XCTAssertEqual(manager.tabs.map(\.id), [later.id])
+        XCTAssertEqual(other.tabs.map(\.id), otherIDs)
+    }
+
+    @MainActor
     func testTabPinSurvivesRelaunchAndRestoringAClosedTab() throws {
         let key = "pinned-tabs-" + UUID().uuidString
         let previousPrivacy = UserDefaults.standard.object(forKey: "is_incognito")
@@ -1249,6 +1286,66 @@ final class PlatformDataStoreTests: XCTestCase {
         let url = try XCTUnwrap(quark.searchURL(for: "黑夜传说"))
         XCTAssertEqual(url.host, "quark.sm.cn")
         XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value, "黑夜传说")
+    }
+
+    func testMetasoIsEnabledInChinaAndUsesDirectSearch() throws {
+        let defaults = PlatformDataStore.defaultPlatforms()
+        let matches = defaults.filter { $0.name == "platform_metaso" }
+        XCTAssertEqual(matches.count, 1)
+        let platform = try XCTUnwrap(matches.first)
+        XCTAssertEqual(platform.region, .china)
+        XCTAssertTrue(platform.isBuiltIn && platform.isVisible)
+        XCTAssertFalse(platform.isCustom || platform.requiresLogin)
+        XCTAssertEqual(platform.interactionType, .urlSearch)
+        XCTAssertNotNil(UIImage(named: platform.iconName))
+        XCTAssertEqual(platform.homePageURL?.absoluteString, "https://metaso.cn/")
+        let query = "秘塔 AI & C++ #1?🙂"
+        let url = try XCTUnwrap(platform.searchURL(for: query))
+        XCTAssertEqual(url.host, "metaso.cn")
+        XCTAssertEqual(url.path, "/")
+        XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                       [URLQueryItem(name: "q", value: query)])
+        XCTAssertFalse(url.absoluteString.contains("+"))
+    }
+
+    func testMetasoUpgradeKeepsOrderAndRespectsLaterChanges() throws {
+        let store = PlatformDataStore.shared
+        var previous = PlatformDataStore.defaultPlatforms().filter { $0.name != "platform_metaso" }
+        previous.swapAt(0, 1)
+        previous[0].sortOrder = 0
+        previous[1].sortOrder = 1
+        previous[1].isVisible = false
+        let china = previous.filter { $0.region == .china }
+        UserDefaults.standard.set(try JSONEncoder().encode(previous), forKey: "platform_config")
+        UserDefaults.standard.set(47, forKey: "platform_config_version")
+        store.reloadFromDefaults()
+        let upgraded = store.platforms(for: .china)
+        XCTAssertEqual(upgraded.dropLast().map(\.id), china.map(\.id))
+        XCTAssertEqual(upgraded.dropLast().map(\.isVisible), china.map(\.isVisible))
+        let metaso = try XCTUnwrap(upgraded.last)
+        XCTAssertEqual(metaso.name, "platform_metaso")
+        XCTAssertTrue(metaso.isVisible)
+        store.toggleVisibility(for: metaso.id)
+        store.reloadFromDefaults()
+        XCTAssertEqual(store.platforms.filter { $0.name == "platform_metaso" }.map(\.isVisible), [false])
+        store.deletePlatform(id: metaso.id)
+        store.reloadFromDefaults()
+        XCTAssertEqual(store.platforms(for: .china).map(\.id), china.map(\.id))
+    }
+
+    func testMetasoUpgradePreservesEquivalentHiddenCustomEntry() throws {
+        let store = PlatformDataStore.shared
+        var previous = PlatformDataStore.defaultPlatforms().filter { $0.name != "platform_metaso" }
+        let custom = SearchPlatform(id: UUID(), name: "My search", iconName: "icon_custom",
+            searchURLTemplate: "https://metaso.cn?q=%@", homeURL: "https://metaso.cn/",
+            region: .china, isBuiltIn: false, isVisible: false, sortOrder: 99, usageCount: 3, isCustom: true)
+        previous.append(custom)
+        UserDefaults.standard.set(try JSONEncoder().encode(previous), forKey: "platform_config")
+        UserDefaults.standard.set(47, forKey: "platform_config_version")
+        store.reloadFromDefaults()
+        let entries = store.platforms(for: .china).filter { $0.homePageURL?.host == "metaso.cn" }
+        XCTAssertEqual(entries.map(\.id), [custom.id])
+        XCTAssertEqual(entries.first?.isVisible, false)
     }
 
     func testQuarkUpgradePreservesUserOrderAndManualVisibility() throws {

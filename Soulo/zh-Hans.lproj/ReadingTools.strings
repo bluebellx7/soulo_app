@@ -477,6 +477,7 @@
 "home_toolbar_visibility_search" = "搜索框";
 "home_toolbar_visibility_search_hint" = "在首页上下滑动可打开搜索框。";
 "home_toolbar_visibility_recovery" = "长按首页空白处可打开更多菜单。";
+"home_heading_clear_hint" = "清空并保存后将隐藏，可在「%@」中重新开启。";
 "home_toolbar_search" = "查找页面";
 
 "group_default_search" = "默认搜索";
@@ -574,6 +575,7 @@
 "gesture_title" = "双指手势";
 "gesture_hint" = "双指同向左右滑动，提示跟随手指移动，回滑可取消。单指导航和捏合缩放保持不变。";
 "gesture_swipe_right" = "向右滑动";
+"gesture_address_bar_hint" = "从地址栏上滑，向左或向右滑动可切换操作。松手执行，滑回地址栏取消。";
 "gesture_address_bar_swipe_up" = "地址栏上滑";
 "gesture_swipe_left" = "向左滑动";
 "gesture_show_toolbar" = "显示工具栏";
@@ -671,6 +673,55 @@
 /* Platform picker and toolbar panels */
 "toolbar_platforms" = "平台";
 "toolbar_more_panel" = "更多面板";
+"toolbar_more_dimensions" = "%d 行 × %d 列";
+"toolbar_short_none" = "空白";
+"toolbar_short_home" = "首页";
+"toolbar_short_back" = "返回";
+"toolbar_short_forward" = "前进";
+"toolbar_short_tabs" = "标签页";
+"toolbar_short_newTab" = "新标签页";
+"toolbar_short_platforms" = "平台";
+"toolbar_short_siteInformation" = "网站信息";
+"toolbar_short_share" = "分享";
+"toolbar_short_bookmark" = "收藏";
+"toolbar_short_copyLink" = "复制链接";
+"toolbar_short_fullscreen" = "全屏";
+"toolbar_short_desktopMode" = "桌面模式";
+"toolbar_short_darkMode" = "深色模式";
+"toolbar_short_blockImages" = "无图模式";
+"toolbar_short_keepScreenAwake" = "屏幕常亮";
+"toolbar_short_videoTools" = "视频工具";
+"toolbar_short_settings" = "设置";
+"toolbar_short_extensions" = "脚本与扩展";
+"toolbar_short_library" = "资料库";
+"toolbar_short_reload" = "重新加载";
+"toolbar_short_hideToolbar" = "隐藏工具栏";
+"toolbar_short_screenshot" = "保存网页";
+"toolbar_short_webPiP" = "网页画中画";
+"toolbar_short_translate" = "翻译";
+"toolbar_short_readerMode" = "阅读模式";
+"toolbar_short_resources" = "网页资源";
+"toolbar_short_files" = "文件";
+"toolbar_short_downloads" = "下载";
+"toolbar_short_wifiTransfer" = "无线互传";
+"toolbar_short_adBlock" = "广告过滤";
+"toolbar_short_extensionGrid" = "扩展";
+"toolbar_short_findInPage" = "页内查找";
+"toolbar_short_pageZoom" = "缩放";
+"toolbar_short_mediaSpeed" = "倍速";
+"toolbar_short_episodes" = "选集";
+"toolbar_short_safariCompatibility" = "兼容模式";
+"toolbar_short_openDefaultBrowser" = "外部打开";
+"toolbar_short_history" = "历史";
+"toolbar_short_playbackHistory" = "播放历史";
+"toolbar_short_restoreTab" = "恢复标签页";
+"toolbar_short_privateBrowsing" = "无痕浏览";
+"toolbar_short_editAddress" = "编辑网址";
+"toolbar_short_restoreToolbar" = "显示工具栏";
+"toolbar_short_saved" = "已收藏";
+"toolbar_short_copied" = "已复制";
+"toolbar_short_exit" = "退出全屏";
+"toolbar_short_stop" = "停止";
 "show_platform_bar" = "显示平台栏";
 "toolbar_restore" = "恢复默认";
 "platform_bar_hidden_hint" = "“%1$@”按钮可在“%2$@”中添加，平台栏隐藏后仍可快速切换平台和分组。";
@@ -724,6 +775,7 @@
 "manual_settings_backups" = "手动备份";
 "create_settings_backup" = "创建";
 "toolbar_settings" = "工具栏";
+"toolbar_menu_settings" = "工具栏设置";
 "toolbar_section_home" = "首页";
 
 /* Manual backup controls */
@@ -778,3 +830,15 @@
 "tab_page_cache_desc" = "空闲时在本机保存普通标签页，断网时可阅读。关闭标签页或此开关会清除副本，不影响手动保存的网页。";
 "tab_page_offline" = "离线副本";
 "tab_page_recent" = "最近访问";
+"toolbar_short_pageVideo" = "视频";
+"toolbar_auto_video" = "自动显示视频按钮";
+"toolbar_auto_video_hint" = "检测到视频时，刷新键变为视频按钮。轻点可小窗播放，长按可刷新或查看更多操作。已固定视频按钮时不重复显示。";
+"toolbar_auto_mini_hint" = "识别到主视频后自动打开小窗，并暂停网页内的播放。";
+"toolbar_auto_reload_hint" = "轻点即可刷新网页。如果这里显示翻译或视频图标，长按图标，选择「%@」即可刷新。";
+"toolbar_auto_translation_hint" = "网页语言与 App 不同时，翻译会替换刷新键，也可与视频并排显示。长按任一图标可刷新。已固定的按钮不会重复显示。";
+"toolbar_choose_video" = "选择视频";
+"toolbar_auto_mini" = "进入网页自动小窗播放";
+"quick_links_size" = "图标大小";
+"quick_links_names" = "显示名称";
+"extension_grant_requested" = "允许扩展请求的权限";
+"extension_new_tab_use" = "用作新标签页";

@@ -1,2 +1,3 @@
-• Corrigimos uma falha que às vezes impedia a abertura do menu Mais ao sair de um vídeo em tela cheia.
-• Nas páginas iniciais personalizadas, a barra de pesquisa agora se move com mais fluidez até ficar acima do teclado.
+• O campo de busca ganhou atalhos para endereços da web, um controle para mover o cursor e um botão para ocultar o teclado.
+• Arraste a barra do vídeo e solte para ir até o ponto escolhido. Deslize para cima para cancelar.
+• Melhoramos a compatibilidade com algumas extensões do navegador.

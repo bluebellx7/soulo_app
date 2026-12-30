@@ -4,6 +4,46 @@ import SwiftUI
 
 @MainActor
 final class HomeToolbarConfigurationTests: XCTestCase {
+    func testQuickLinkAppearanceSizingAndHiddenNames() {
+        XCTAssertEqual(QuickLinkAppearance(size: 500).iconSize, 24)
+        XCTAssertEqual(QuickLinkAppearance(size: -1).iconSize, 24)
+        XCTAssertEqual(QuickLinkAppearance(size: 20).iconSize, 20)
+        XCTAssertEqual(QuickLinkAppearance().newTabGridHeight(count: 9), 224)
+        let large = QuickLinkAppearance(size: 40, showsNames: false)
+        XCTAssertGreaterThan(large.tileWidth, large.iconSize)
+        XCTAssertEqual(large.newTabGridHeight(count: 9), 164)
+        XCTAssertEqual(large.newTabGridHeight(count: 0), 0)
+    }
+
+    func testQuickLinkIconIsCenteredWithinItsMenuTarget() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+        for size in [QuickLinkAppearance.sizes.lowerBound, QuickLinkAppearance.standard, QuickLinkAppearance.sizes.upperBound] {
+            for (title, names) in [("设置", true), ("A long bookmark name", true), ("", false)] {
+                let style = QuickLinkAppearance(size: size, showsNames: names)
+                let icon = UIView()
+                let target = UIView()
+                let tile = HomeBookmarkTile(title: title, lightWallpaper: false, appearance: style) {
+                    HomeLinkProbe(view: icon).frame(width: style.iconSize, height: style.iconSize)
+                }
+                .background(HomeLinkProbe(view: target))
+                let host = UIHostingController(rootView: tile)
+                window.rootViewController = host
+                window.makeKeyAndVisible()
+                host.view.layoutIfNeeded()
+                await Task.yield()
+                XCTAssertNotNil(target.window)
+                let frame = icon.convert(icon.bounds, to: target)
+                XCTAssertEqual(target.bounds.width, style.tileWidth, accuracy: 0.5)
+                XCTAssertEqual(frame.width, style.iconSize, accuracy: 0.5)
+                XCTAssertEqual(frame.midX, target.bounds.midX, accuracy: 0.5)
+                if !names { XCTAssertEqual(frame.midY, target.bounds.midY, accuracy: 0.5) }
+            }
+        }
+    }
+
     func testHomeLinksWrapIntoAlignedColumnsAtCompactAndWideWidths() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -75,19 +115,22 @@ final class HomeToolbarConfigurationTests: XCTestCase {
         XCTAssertFalse(service.layout.shows(.subtitle, in: service.actions))
     }
 
-    func testRecentSearchesAndDynamicIslandShareTheirDisabledCloudDefaults() throws {
+    func testHomeDisplayDefaultsMatchCustomizationAndCloudSettings() throws {
         let settings = [
             HomePageElement.recentSearchesKey: HomePageElement.recentSearches.defaultVisibility,
-            HomePageElement.wrapQuickLinksKey: false,
+            HomePageElement.wrapQuickLinksKey: QuickLinkAppearance.defaultWrap,
             LiveActivityService.enabledKey: LiveActivityService.defaultEnabled
         ]
-        XCTAssertTrue(settings.values.allSatisfy { !$0 })
+        XCTAssertFalse(HomePageElement.recentSearches.defaultVisibility)
+        XCTAssertFalse(LiveActivityService.defaultEnabled)
+        XCTAssertTrue(QuickLinkAppearance.defaultWrap)
+        XCTAssertTrue(CustomizationHTMLData().wrapQuickLinks)
 
         let stock = try CloudSettingsSyncEngine.seed(settings, writerID: "stock", date: .now)
         XCTAssertTrue(stock.records.isEmpty)
 
-        let optedIn = try CloudSettingsSyncEngine.seed(settings.mapValues { _ in true }, writerID: "opted-in", date: .now)
-        XCTAssertEqual(Set(optedIn.records.keys), Set(settings.keys.map { "setting." + $0 }))
+        let customized = try CloudSettingsSyncEngine.seed(settings.mapValues { !$0 }, writerID: "customized", date: .now)
+        XCTAssertEqual(Set(customized.records.keys), Set(settings.keys.map { "setting." + $0 }))
     }
 
     func testIndependentVisibilityRetainsOlderPreferencesAndSharesExistingKeys() throws {
@@ -152,14 +195,21 @@ final class HomeToolbarConfigurationTests: XCTestCase {
         XCTAssertNotNil(decoded["setting." + HomeToolbarConfigurationService.layoutKey])
     }
 
-    func testHiddenByDefaultAndFiveSlotsPersistAcrossReload() {
+    func testFactoryLayoutAndFiveSlotsPersistAcrossReload() {
         let name = "HomeToolbarTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         let service = HomeToolbarConfigurationService(defaults: defaults, slotLimit: 5)
-        XCTAssertFalse(service.isVisible)
-        XCTAssertTrue(service.showsButtonBackground)
-        XCTAssertEqual(service.actions, Array(repeating: .none, count: 5))
+        XCTAssertTrue(service.isVisible)
+        XCTAssertFalse(service.showsButtonBackground)
+        XCTAssertEqual(service.actions, [.tabs, .bookmarks, .refreshWallpaper, .downloads, .settings])
+        XCTAssertEqual(service.layout, HomeToolbarLayout())
+        XCTAssertTrue(HomePageElement.bookmarks.sharedVisibility(in: defaults))
+        for element in HomePageElement.allCases {
+            XCTAssertEqual(service.layout.shows(element, in: service.actions), element.defaultVisibility)
+        }
+        XCTAssertNil(defaults.object(forKey: HomeToolbarConfigurationService.storageKey))
+        XCTAssertEqual(HomeToolbarConfigurationService.resolve(nil, slotLimit: 8), service.actions + [.none, .none, .none])
         service.save([.downloads, .files, .bookmarks, .history, .wallpaper], showsButtonBackground: true)
         let restored = HomeToolbarConfigurationService(defaults: defaults, slotLimit: 5)
         XCTAssertTrue(restored.isVisible)

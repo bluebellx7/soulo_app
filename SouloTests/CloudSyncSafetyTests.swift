@@ -205,6 +205,157 @@ final class CloudSyncSafetyTests: XCTestCase {
         XCTAssertEqual(WebTranslationRules.read(b), [:])
     }
 
+    func testRecentSearchesStayHiddenWhenOldSettingsArriveAfterUpgrade() throws {
+        let key = HomePageElement.recentSearchesKey
+        for legacy in [true, false] {
+            let local = defaults(), remote = defaults(), cloud = TestCloudSettingsStore()
+            // Older builds stored the switch itself, without an edit timestamp.
+            local.set(false, forKey: key)
+            let first = service(local, cloud: cloud, id: "phone")
+            first.setEnabled(true)
+            first.flushUpload()
+            first.setEnabled(false)
+            remote.set(true, forKey: key)
+            remote.set("Shared title", forKey: "home_title")
+            if legacy {
+                cloud.dictionaryRepresentation[CloudSyncService.legacyPayloadKey] =
+                    try CloudSettingsPayloadCodec.encode(defaults: remote, keys: CloudSyncService.syncedKeys, date: early)
+            } else {
+                let baseline = try CloudSettingsSyncEngine.seed(CloudSettingsSyncEngine.snapshot(remote), writerID: "tablet", date: early)
+                cloud.dictionaryRepresentation[CloudSyncService.journalPrefix + "tablet"] =
+                    try CloudSettingsSyncEngine.encodeJournal(baseline)
+            }
+            let updated = service(local, cloud: cloud, id: "phone")
+            updated.setEnabled(true)
+            updated.processRemoteChanges()
+            XCTAssertEqual(local.object(forKey: key) as? Bool, false, "Legacy snapshot: \(legacy)")
+            XCTAssertEqual(local.string(forKey: "home_title"), "Shared title")
+            XCTAssertFalse(updated.hasSyncIssue)
+        }
+    }
+
+    func testRecentSearchesDefaultOffUntilAnExplicitOptInSyncs() throws {
+        let key = HomePageElement.recentSearchesKey
+        let fresh = defaults(), other = defaults(), cloud = TestCloudSettingsStore()
+        let baseline = try CloudSettingsSyncEngine.seed([key: true], writerID: "old", date: early)
+        cloud.dictionaryRepresentation[CloudSyncService.journalPrefix + "old"] = try CloudSettingsSyncEngine.encodeJournal(baseline)
+        let receiver = service(fresh, cloud: cloud, id: "fresh")
+        receiver.setEnabled(true)
+        XCTAssertNil(fresh.object(forKey: key))
+        XCTAssertNil(fresh.object(forKey: HomePageElement.recentSearchesEditKey))
+        XCTAssertFalse(HomePageElement.recentSearches.defaultVisibility)
+
+        let toolbar = HomeToolbarConfigurationService(defaults: other)
+        toolbar.save(toolbar.actions, sharedVisibility: [.recentSearches: true])
+        let sender = service(other, cloud: cloud, id: "tablet")
+        sender.setEnabled(true)
+        sender.flushUpload()
+        receiver.processRemoteChanges()
+        XCTAssertTrue(fresh.bool(forKey: key))
+        XCTAssertNil(CloudSettingsSyncEngine.snapshot(other)[HomePageElement.recentSearchesEditKey])
+        XCTAssertNil(fresh.object(forKey: HomePageElement.recentSearchesEditKey))
+    }
+
+    func testLegacyHomeOptOutDoesNotBecomeANewCloudEditOnUpgrade() throws {
+        let key = HomePageElement.recentSearchesKey
+        let local = defaults(), cloud = TestCloudSettingsStore()
+        local.set(false, forKey: key)
+        let old = try CloudSettingsSyncEngine.propertyList(["value": true])
+        let peerKey = CloudSyncService.journalPrefix + "tablet"
+        func publish(_ date: Date) throws {
+            let record = CloudSettingsRecord(value: old, isExplicit: true, modifiedAt: date, sequence: 1)
+            let journal = CloudSettingsJournal(writerID: "tablet", records: ["setting." + key: record])
+            cloud.dictionaryRepresentation[peerKey] = try CloudSettingsSyncEngine.encodeJournal(journal)
+        }
+        try publish(early)
+        let first = service(local, cloud: cloud, id: "phone")
+        first.setEnabled(true)
+        XCTAssertFalse(local.bool(forKey: key))
+        first.flushUpload()
+        let data = try XCTUnwrap(cloud.dictionaryRepresentation[CloudSyncService.journalPrefix + "phone"] as? Data)
+        let uploaded = try CloudSettingsSyncEngine.decodeJournal(data, expectedWriter: "phone")
+        XCTAssertNil(uploaded.records["setting." + key])
+        first.setEnabled(false)
+
+        let next = CloudSyncService(defaults: local, store: cloud, backups: backupStore(), writerID: "phone",
+                                    now: { self.later.addingTimeInterval(100) }, reload: {})
+        try publish(later.addingTimeInterval(20))
+        next.setEnabled(true)
+        XCTAssertTrue(local.bool(forKey: key), "A restart must not move the original opt-out forward")
+    }
+
+    func testRestartDoesNotRedateAnOfflineHomeSearchEdit() throws {
+        let key = HomePageElement.recentSearchesKey
+        let local = defaults(), cloud = TestCloudSettingsStore()
+        let original = service(local, cloud: cloud, id: "phone")
+        original.setEnabled(true)
+        original.flushUpload()
+        original.setEnabled(false)
+
+        let toolbar = HomeToolbarConfigurationService(defaults: local)
+        toolbar.save(toolbar.actions, sharedVisibility: [.recentSearches: false])
+        let edit = try XCTUnwrap(local.dictionary(forKey: HomePageElement.recentSearchesEditKey)?["date"] as? Date)
+        let record = CloudSettingsRecord(value: try CloudSettingsSyncEngine.propertyList(["value": true]),
+            isExplicit: true, modifiedAt: edit.addingTimeInterval(10), sequence: 1)
+        let peer = CloudSettingsJournal(writerID: "tablet", records: ["setting." + key: record])
+        cloud.dictionaryRepresentation[CloudSyncService.journalPrefix + "tablet"] = try CloudSettingsSyncEngine.encodeJournal(peer)
+        let restarted = CloudSyncService(defaults: local, store: cloud, backups: backupStore(), writerID: "phone",
+                                         now: { edit.addingTimeInterval(100) }, reload: {})
+        restarted.setEnabled(true)
+        XCTAssertTrue(local.bool(forKey: key), "The tablet was edited after the phone, before sync resumed")
+    }
+
+    func testHomeSearchStaysHiddenWhenLatestPeerIsUnavailableAtLaunch() throws {
+        let key = HomePageElement.recentSearchesKey
+        let local = defaults(), cloud = TestCloudSettingsStore()
+        let phone = service(local, cloud: cloud, id: "phone")
+        phone.setEnabled(true)
+        local.set(true, forKey: key)
+        phone.processLocalChanges()
+        phone.flushUpload()
+
+        let peerKey = CloudSyncService.journalPrefix + "tablet"
+        let hidden = CloudSettingsRecord(value: try CloudSettingsSyncEngine.propertyList(["value": false]),
+            isExplicit: true, modifiedAt: later.addingTimeInterval(10), sequence: 1)
+        let peer = CloudSettingsJournal(writerID: "tablet", records: ["setting." + key: hidden])
+        cloud.dictionaryRepresentation[peerKey] = try CloudSettingsSyncEngine.encodeJournal(peer)
+        phone.processRemoteChanges()
+        XCTAssertFalse(local.bool(forKey: key))
+        phone.setEnabled(false)
+
+        cloud.dictionaryRepresentation.removeValue(forKey: peerKey)
+        let updated = service(local, cloud: cloud, id: "phone")
+        updated.setEnabled(true)
+        XCTAssertFalse(local.bool(forKey: key), "The phone's older opt-in must not override the last applied opt-out")
+    }
+
+    func testRecentSearchesSurviveLostSyncHistoryAndFollowLaterEdits() throws {
+        let key = HomePageElement.recentSearchesKey
+        let local = defaults(), cloud = TestCloudSettingsStore()
+        let toolbar = HomeToolbarConfigurationService(defaults: local)
+        toolbar.save(toolbar.actions, sharedVisibility: [.recentSearches: false])
+        var remote = CloudSettingsJournal(writerID: "tablet", records: [:])
+        let remoteKey = CloudSyncService.journalPrefix + "tablet"
+        let enabled = try CloudSettingsSyncEngine.propertyList(["value": true])
+        func publish(_ date: Date) throws {
+            remote.records["setting." + key] = CloudSettingsRecord(value: enabled, isExplicit: true, modifiedAt: date, sequence: 1)
+            cloud.dictionaryRepresentation[remoteKey] = try CloudSettingsSyncEngine.encodeJournal(remote)
+        }
+        try publish(early)
+        let sync = service(local, cloud: cloud, id: "phone")
+        sync.setEnabled(true)
+        XCTAssertEqual(local.object(forKey: key) as? Bool, false)
+        sync.flushUpload()
+        try publish(Date().addingTimeInterval(120))
+        sync.processRemoteChanges()
+        XCTAssertEqual(local.object(forKey: key) as? Bool, true)
+        XCTAssertFalse(sync.hasSyncIssue)
+        sync.setEnabled(false)
+        let restarted = service(local, cloud: cloud, id: "phone")
+        restarted.setEnabled(true)
+        XCTAssertTrue(local.bool(forKey: key))
+    }
+
     func testDifferentSettingsEditedConcurrentlyConvergeWithoutWholeSnapshotReplacement() throws {
         let a = defaults(), b = defaults(), cloud = TestCloudSettingsStore()
         a.set("Soulo", forKey: "home_title"); a.set("dark", forKey: "appearance")
@@ -278,9 +429,13 @@ final class CloudSyncSafetyTests: XCTestCase {
     func testFreshFactoryPreferencesNeverBecomeCloudChanges() throws {
         let local = defaults()
         local.set("Soulo", forKey: "home_title")
+        local.set(BrowserToolbarConfigurationService.defaultAutomaticVideo, forKey: BrowserToolbarConfigurationService.automaticVideoKey)
+        local.set(BrowserToolbarConfigurationService.defaultAutomaticMini, forKey: BrowserToolbarConfigurationService.automaticMiniKey)
         local.set("dark", forKey: "appearance")
-        local.set(false, forKey: "show_bookmarks_on_home")
+        local.set(HomePageElement.bookmarks.defaultVisibility, forKey: HomePageElement.bookmarksKey)
         local.set(false, forKey: HomeToolbarConfigurationService.backgroundKey)
+        local.set(HomeToolbarLayout().propertyList, forKey: HomeToolbarConfigurationService.layoutKey)
+        local.set(HomeToolbarConfigurationService.resolve(nil).map(\.rawValue), forKey: HomeToolbarConfigurationService.storageKey)
         try setPlatforms(PlatformDataStore.defaultPlatforms(), in: local)
         local.set(try JSONEncoder().encode(AdBlockSubscriptionService.defaultSubscriptions()), forKey: "soulo_ad_block_subscriptions")
         let journal = try CloudSettingsSyncEngine.seed(CloudSettingsSyncEngine.snapshot(local), writerID: "fresh", date: later)
@@ -568,6 +723,174 @@ final class CloudSyncSafetyTests: XCTestCase {
         let other = defaults(), receiver = service(other, cloud: cloud, id: "b")
         receiver.setEnabled(true)
         XCTAssertEqual(other.string(forKey: "home_title"), "Offline edit")
+    }
+
+    func testNewToolbarKeysDoNotBreakOlderCloudReadersOrDuplicateValues() throws {
+        let video = BrowserToolbarConfigurationService.automaticVideoKey
+        let mini = BrowserToolbarConfigurationService.automaticMiniKey
+        let values: [String: Any] = [
+            video: true, mini: true, "home_title": "Phone", "ad_block_enabled": false,
+            QuickLinkAppearance.iconSizeKey: 36, QuickLinkAppearance.showsNamesKey: false,
+            BrowserToolbarConfigurationService.moreLayoutKey: BrowserMoreMenuLayout.fiveByFive.rawValue,
+            BrowserToolbarConfigurationService.moreExtraActionsKey: [BrowserToolbarAction.translate.rawValue]
+        ]
+        let original = try CloudSettingsSyncEngine.seed(values, writerID: "test", date: early)
+        let data = try CloudSettingsSyncEngine.encodeJournal(original)
+        var wire = try JSONDecoder().decode(CloudSettingsJournal.self, from: data)
+        XCTAssertEqual(Set(wire.records.keys), ["setting.home_title", "setting.ad_block_enabled"])
+        XCTAssertEqual(wire.toolbarRecords?.count, CloudSyncService.toolbarPreferenceKeys.count)
+        let decoded = try CloudSettingsSyncEngine.decodeJournal(data, expectedWriter: "test")
+        XCTAssertEqual(decoded.records, original.records)
+        let key = "setting." + mini
+        wire.records[key] = try XCTUnwrap(wire.toolbarRecords?[key])
+        XCTAssertThrowsError(try CloudSettingsSyncEngine.decodeJournal(JSONEncoder().encode(wire), expectedWriter: "test"))
+        wire.toolbarRecords = nil
+        let previousFormat = try CloudSettingsSyncEngine.decodeJournal(JSONEncoder().encode(wire), expectedWriter: "test")
+        XCTAssertEqual(previousFormat.records[key], original.records[key])
+    }
+
+    func testUpgradeDoesNotRedateOldDeviceOnlyVideoPreferences() throws {
+        let cloud = TestCloudSettingsStore(), local = defaults()
+        let video = BrowserToolbarConfigurationService.automaticVideoKey
+        let mini = BrowserToolbarConfigurationService.automaticMiniKey
+        let legacy = CloudSettingsJournal(writerID: "old", records: [:])
+        local.set(try JSONEncoder().encode(legacy), forKey: "soulo.settings.local.journal.v3")
+        local.set(try CloudSettingsSyncEngine.propertyList([:]), forKey: "soulo.settings.local.snapshot.v3")
+        local.set(true, forKey: video)
+        local.set(true, forKey: mini)
+        var edit = CloudSettingsJournal(writerID: "other", records: [:])
+        _ = try CloudSettingsSyncEngine.recordEdits(from: [mini: true], to: [mini: false], in: &edit, date: early)
+        cloud.dictionaryRepresentation[CloudSyncService.journalPrefix + "other"] = try CloudSettingsSyncEngine.encodeJournal(edit)
+        let sync = service(local, cloud: cloud, id: "old")
+        sync.setEnabled(true)
+        sync.flushBeforeBackground()
+        let toolbar = BrowserToolbarConfigurationService(defaults: local)
+        XCTAssertTrue(toolbar.automaticVideo)
+        XCTAssertFalse(toolbar.automaticMini)
+        let oldData = try XCTUnwrap(local.data(forKey: "soulo.settings.local.journal.v3"))
+        let saved = try CloudSettingsSyncEngine.decodeJournal(oldData, expectedWriter: "old")
+        XCTAssertFalse(try XCTUnwrap(saved.records["setting." + video]).isExplicit)
+        XCTAssertFalse(try XCTUnwrap(saved.records["setting." + mini]).isExplicit)
+    }
+
+    func testAutomaticVideoAndMiniPreferencesSyncIndependentlyAfterReinstall() throws {
+        let cloud = TestCloudSettingsStore(), pad = defaults(), phone = defaults(), fresh = defaults()
+        let first = CloudSyncService(defaults: pad, store: cloud, backups: backupStore(),
+                                     writerID: "tablet", now: { self.early }, reload: {})
+        first.setEnabled(true)
+        let video = BrowserToolbarConfigurationService.automaticVideoKey
+        let mini = BrowserToolbarConfigurationService.automaticMiniKey
+        pad.set(false, forKey: video)
+        pad.set(true, forKey: mini)
+        first.flushBeforeBackground()
+        let second = service(phone, cloud: cloud, id: "phone")
+        second.setEnabled(true)
+        let toolbar = BrowserToolbarConfigurationService(defaults: phone)
+        XCTAssertFalse(toolbar.automaticVideo)
+        XCTAssertTrue(toolbar.automaticMini)
+        phone.set(false, forKey: mini)
+        second.flushBeforeBackground()
+        let latest = cloud.dictionaryRepresentation
+        let third = service(fresh, cloud: cloud, id: "fresh")
+        third.setEnabled(true)
+        let current = BrowserToolbarConfigurationService(defaults: fresh)
+        XCTAssertFalse(current.automaticVideo)
+        XCTAssertFalse(current.automaticMini)
+        let key = CloudSyncService.journalPrefix + "phone"
+        XCTAssertNotNil(latest[key])
+        cloud.dictionaryRepresentation.removeValue(forKey: key)
+        third.processRemoteChanges()
+        current.reloadFromDefaults()
+        XCTAssertFalse(current.automaticVideo)
+        XCTAssertFalse(current.automaticMini)
+    }
+
+    func testReinstallKeepsLatestPerSettingAcrossPartialDownloadsAndRestart() throws {
+        let cloud = TestCloudSettingsStore(), phone = defaults(), pad = defaults(), fresh = defaults()
+        let title = "home_title", block = "ad_block_enabled", links = HomePageElement.bookmarksKey
+        let first = CloudSyncService(defaults: pad, store: cloud, backups: backupStore(),
+                                     writerID: "tablet", now: { self.early }, reload: {})
+        first.setEnabled(true)
+        pad.set("Tablet", forKey: title)
+        pad.set(false, forKey: block)
+        pad.set(false, forKey: links)
+        first.flushBeforeBackground()
+        let second = service(phone, cloud: cloud, id: "phone")
+        second.setEnabled(true)
+        XCTAssertEqual(phone.string(forKey: title), "Tablet")
+        XCTAssertFalse(phone.bool(forKey: block))
+        phone.set("Phone", forKey: title)
+        phone.set(true, forKey: block) // An explicit return to the default still wins.
+        second.flushBeforeBackground()
+        let key = CloudSyncService.journalPrefix + "phone"
+        let latest = try XCTUnwrap(cloud.dictionaryRepresentation[key] as? Data)
+        let third = service(fresh, cloud: cloud, id: "reinstalled")
+        third.setEnabled(true)
+        third.flushUpload()
+        XCTAssertEqual(fresh.string(forKey: title), "Phone")
+        XCTAssertTrue(fresh.bool(forKey: block))
+        XCTAssertFalse(HomePageElement.bookmarks.sharedVisibility(in: fresh))
+        let own = try XCTUnwrap(cloud.dictionaryRepresentation[CloudSyncService.journalPrefix + "reinstalled"] as? Data)
+        XCTAssertTrue(try CloudSettingsSyncEngine.decodeJournal(own, expectedWriter: "reinstalled").records.isEmpty)
+        cloud.dictionaryRepresentation.removeValue(forKey: key)
+        third.processRemoteChanges()
+        XCTAssertEqual(fresh.string(forKey: title), "Phone")
+        third.setEnabled(false)
+        let fourth = service(fresh, cloud: cloud, id: "reinstalled")
+        fourth.setEnabled(true)
+        XCTAssertEqual(fresh.string(forKey: title), "Phone")
+        XCTAssertTrue(fresh.bool(forKey: block))
+        cloud.dictionaryRepresentation[key] = latest
+        var newer = try CloudSettingsSyncEngine.decodeJournal(latest, expectedWriter: "phone")
+        _ = try CloudSettingsSyncEngine.recordEdits(from: [title: "Phone"], to: [title: "Newest"],
+                                                    in: &newer, date: later.addingTimeInterval(1))
+        cloud.dictionaryRepresentation[key] = try CloudSettingsSyncEngine.encodeJournal(newer)
+        fourth.processRemoteChanges()
+        XCTAssertEqual(fresh.string(forKey: title), "Newest")
+        cloud.dictionaryRepresentation[key] = latest
+        fourth.processRemoteChanges()
+        XCTAssertEqual(fresh.string(forKey: title), "Newest")
+        fourth.stopForAccountChange()
+        fourth.setEnabled(true)
+        XCTAssertEqual(fresh.string(forKey: title), "Phone")
+    }
+
+    func testEqualValueReceiptProtectsAgainstLateStalePeerAndTombstones() throws {
+        let cloud = TestCloudSettingsStore(), local = defaults()
+        let sync = service(local, cloud: cloud, id: "new")
+        sync.setEnabled(true)
+        func deliver(_ writer: String, _ date: Date, value: String?) throws {
+            let record = CloudSettingsRecord(value: try value.map { try CloudSettingsSyncEngine.propertyList(["value": $0]) },
+                                             isExplicit: true, modifiedAt: date, sequence: 1)
+            let incoming = CloudSettingsJournal(writerID: writer, records: ["setting.home_title": record])
+            cloud.dictionaryRepresentation = [CloudSyncService.journalPrefix + writer: try CloudSettingsSyncEngine.encodeJournal(incoming)]
+            sync.processRemoteChanges()
+        }
+        try deliver("newest", later, value: nil)
+        try deliver("stale", early, value: "Previous")
+        XCTAssertNil(local.object(forKey: "home_title"))
+        try deliver("changed", later.addingTimeInterval(2), value: "Updated")
+        XCTAssertEqual(local.string(forKey: "home_title"), "Updated")
+    }
+
+    func testNewerCopyOfOwnJournalIsNeverReplacedByDelayedUpload() throws {
+        let local = defaults(), cloud = TestCloudSettingsStore()
+        let service = service(local, cloud: cloud, id: "restored")
+        service.setEnabled(true)
+        local.set("Local edit", forKey: "home_title")
+        service.processLocalChanges()
+        var peer = CloudSettingsJournal(writerID: "restored", records: [:])
+        _ = try CloudSettingsSyncEngine.recordEdits(from: [:], to: ["ad_block_enabled": false],
+                                                    in: &peer, date: later.addingTimeInterval(1))
+        let key = CloudSyncService.journalPrefix + "restored"
+        cloud.dictionaryRepresentation[key] = try CloudSettingsSyncEngine.encodeJournal(peer)
+        service.flushUpload()
+        service.flushUpload()
+        let bytes = try XCTUnwrap(cloud.dictionaryRepresentation[key] as? Data)
+        let saved = try CloudSettingsSyncEngine.decodeJournal(bytes, expectedWriter: "restored")
+        XCTAssertEqual(Set(saved.records.keys), ["setting.ad_block_enabled", "setting.home_title"])
+        XCTAssertEqual(local.object(forKey: "ad_block_enabled") as? Bool, false)
+        XCTAssertEqual(local.string(forKey: "home_title"), "Local edit")
     }
 
     func testDisableCancelsQueuedUpload() async throws {

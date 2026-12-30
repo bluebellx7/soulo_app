@@ -1,0 +1,816 @@
+{
+  "c64630960ebb326fa89875da337e8b530982f1befc05da17b16af9d5dc8605e8": {
+    "prepareDesktopTools": {
+      "action": "elementHider",
+      "files": [
+        "src.js"
+      ],
+      "fingerprint": "6200584b42135febadd372823aed4e4a00ea83e61baade71ab8a25e2ef89f711"
+    }
+  },
+  "bf3a525711212e7c421bf831fef4fd1eda1ad6c745a758d738328b8d8bb86827": {
+    "prepareDesktopTools": {
+      "action": "searchShortcut",
+      "files": [
+        "script.js"
+      ],
+      "fingerprint": "be8450cc279221755db5650ed1b4dc587262c6e2f1c7dbdea70ff8cacea9096c"
+    }
+  },
+  "04ec62760e42baef0ce584d5f746df1618fb538bb9a252e683b96b1a9ced1aea": {
+    "prepareDesktopTools": {
+      "action": "equalizer",
+      "files": [
+        "lib/config.js",
+        "lib/common.js",
+        "lib/runtime.js"
+      ],
+      "fingerprint": "5a3fbbdbe045f071b7e57042f5f59f0dec0c7bef52d47383b0f0e78ddd2d865e"
+    }
+  },
+  "0481b0c58d0e3604fd546d51d3461b05ee0e1dfb46a9e4f71fc6b66e7e6d95a9": {
+    "prepareDesktopTools": {
+      "action": "popupBlocker",
+      "files": [
+        "config.js",
+        "worker.js",
+        "data/inject/block/isolated.js"
+      ],
+      "fingerprint": "b189b46ec46aab4e4fad948ed28ec12ceb6625b1d1c4312bafd22d0e18243b94"
+    }
+  },
+  "28f07176257e2a60469b5f5d8094d3830d01758543bd5505c3a0415f590e1c50": {
+    "prepareDesktopTools": {
+      "action": "googleTranslatePopup",
+      "files": [
+        "worker.js",
+        "data/options/index.js"
+      ],
+      "fingerprint": "860f0c354ccafae7afa1f4871abd4b32cb3035d67790b54434ece77492cd11e1"
+    }
+  },
+  "fbbced185773e4f7492b2ec80608dc969409190eb5d7919d7a1a509a9cfade50": {
+    "prepareDesktopTools": {
+      "action": "unchecker",
+      "files": [
+        "uncheck.js",
+        "clickall.js"
+      ],
+      "fingerprint": "5213dd7196fa162443321018e28800de717e54652bedd01dd9bdebd9b6e03fc8"
+    }
+  },
+  "0bc433bf081a43b7db3cbd5b3adc9c51080989d173e79ac76adcf47d48636196": {
+    "prepareDesktopTools": {
+      "action": "gmailTime",
+      "files": [
+        "options.html",
+        "options.js"
+      ],
+      "fingerprint": "3e56d7bcacb2b3b1fdccf9994143eba3b572ee171c130ef9768df6814ad853c2"
+    }
+  },
+  "00cf08e1c40b288c60dc1b515f0cd1597b3dce4113ce813f925134294f25adc2": {
+    "prepareDesktopTools": {
+      "action": "fullscreenMaps",
+      "files": [
+        "background.js",
+        "jquery.js",
+        "bing only hide.js",
+        "bing only show.js",
+        "google mymaps hide.js",
+        "google mymaps show.js",
+        "google new hide.js",
+        "google new show.js",
+        "openstreet only hide.js",
+        "openstreet only show.js"
+      ],
+      "fingerprint": "a4f9a9c08cb67aadbd81c6e9fed2555fc295ebf86eca8ac81ce9cebb54b47e95"
+    }
+  },
+  "8ac3aad60fef89209fa044c057201c644c84e97ce4f85e64589630269edf6dbc": {
+    "prepareDesktopTools": {
+      "action": "windowed",
+      "files": [
+        "Content.js",
+        "Popup/Popup.js",
+        "Popup/Popup.html",
+        "Background/BackgroundModule.js",
+        "Vendor/browser-polyfill.min.js",
+        "script_to_insert_directly_into_page.js"
+      ],
+      "fingerprint": "8c365ba1ddaaa8a290feb81b0d6a4de40ae9e64ca49744bc88cf4a845fbcbce2"
+    }
+  },
+  "015de1735eff505b6908779e6550e5cba7bda9d112111eabf24dce7d71545265": {
+    "prepareDesktopTools": {
+      "action": "darkMode",
+      "files": [
+        "lib/resources/dark.update.js"
+      ],
+      "fingerprint": "79b32b26bdd32836019222970c20090701d928d1dd56e5cbc8e73d8f560267f2"
+    }
+  },
+  "15561b484c8d7b7a2490b26cc7f39e264f2ba25f56a232d7033d76cc205f4fd9": {
+    "prepareDesktopTools": {
+      "action": "searchURLFixup",
+      "files": [
+        "linkfix.js"
+      ],
+      "fingerprint": "a12e00e030da3e17a872f4d412f9ffb2be45454632ba288c9900764622ecda3d"
+    }
+  },
+  "04af166f0e38bafc412113d3614d2f03fb32e5e868d99669143db942df9c68f8": {
+    "prepareDesktopTools": {
+      "action": "promotedPinHider",
+      "files": [
+        "jquery-3.0.0.min.js",
+        "background.js"
+      ],
+      "fingerprint": "46b6abb6b3ae990c22a659636bf4b45fa9d54b443a457e580e36d59037d7e0ec"
+    }
+  },
+  "9da8a17529d31f0ac224bb6ef5d9ea2de6d3dc209db1dc83a752c47ac7efbe35": {
+    "prepareDesktopTools": {
+      "action": "menuAndPrint",
+      "files": [
+        "scripts/background.js",
+        "scripts/options.js"
+      ],
+      "fingerprint": "728991f0a683d8172217ed57df1ba757db97244dbc343a47f6c6987b276bcda1"
+    }
+  },
+  "9c428ed398e82c1d60f371d30ed62360a7344562b5bcbc108a7fd929147f2d1a": {
+    "prepareDesktopTools": {
+      "action": "menuAndPrint",
+      "files": [
+        "scripts/background.js",
+        "scripts/options.js"
+      ],
+      "fingerprint": "94db8227628c6e54c9ee3aef9f152230255b46dcc740b4585541a283926606ff"
+    }
+  },
+  "e32e357e50a099b1d388ef473800baefadf9b5ff152a52e754a0549dbf91b6eb": {
+    "prepareDesktopTools": {
+      "action": "recap",
+      "files": [
+        "utils/toolbar_button.js",
+        "service_worker.js"
+      ],
+      "fingerprint": "a6952dcad44497a18782562c8169117a98dec4630c077a23234c68684277632f"
+    }
+  },
+  "227b1421e462f3e88f594e894bd2dc7c2a3775e98a9552df3c930f540130c93f": {
+    "prepareDesktopTools": {
+      "action": "ecosia",
+      "files": [
+        "background.js"
+      ],
+      "fingerprint": "f556f9090032806b0f62dc6e38c322fd80236c2327b2cae18635c3bae79b6dc7"
+    }
+  },
+  "22e9a8018b207c11f8fc67c236ef5be86dbc29612813f6515c292cc3da699b71": {
+    "prepareDesktopTools": {
+      "action": "imagesQuicky",
+      "files": [
+        "background.js",
+        "popup/popup.js",
+        "lib/actions.js",
+        "lib/gallery.js"
+      ],
+      "fingerprint": "1c55a812b96a76c6e431ab3cd88448f70e06216fd499020b6de919af5892def9"
+    }
+  },
+  "68eff98e1b7da98fabbc7f80c5118a544b41d3e327a599c4f750bcdc4b5a7a34": {
+    "prepareDesktopTools": {
+      "action": "googleImageView",
+      "files": [
+        "js/content_script.js",
+        "js/jquery.min.js"
+      ],
+      "fingerprint": "435d5322455508844b0f424a7f5a566a31120cc414041ceeefb814f9c9726f5c"
+    }
+  },
+  "1a75e00fd60852a52c88013846abbe6c9f53e5fbb0a3009282a96b5a1fe4421f": {
+    "prepareDesktopTools": {
+      "action": "betterImageViewer",
+      "files": [
+        "betterimageviewer.js",
+        "betterimageviewer.css"
+      ],
+      "fingerprint": "9f05224c062b9850c7d738f261763159e8202b8702bd7edf803107b6bf9f396e"
+    }
+  },
+  "e522f2a634854d7b138f3795aae8a7d670ec7d2e6bf67830710b7e3e724645d5": {
+    "prepareDesktopTools": {
+      "action": "strava",
+      "files": [
+        "src/bg/main.mjs",
+        "src/ext/proxy.js",
+        "src/bg/proxy.js",
+        "src/common/proxy.js"
+      ],
+      "fingerprint": "a030352c89a6eac5a07784b4c9ff7f154b5ced14cbf57b45a8e59ff85b8360b3"
+    }
+  },
+  "8a3ce4f6d5eced380287ac504d01464a69173a8d24e6dca51d739483f961447f": {
+    "prepareDesktopTools": {
+      "action": "commentBlocker",
+      "files": [
+        "init.js",
+        "core/ui-bridge.js",
+        "core/utils.js",
+        "core/storage.js"
+      ],
+      "fingerprint": "237dc4397a9a3e16b6fecc5ac2ec1f6017813335418002b6813400b6fe81c99e"
+    }
+  },
+  "64eb3661623896ef7289b2633fe719ab58d0743cf2b2686af8832067c310b5bb": {
+    "prepareDesktopTools": {
+      "action": "vimeo",
+      "files": [
+        "vimeo.content.js"
+      ],
+      "fingerprint": "22a18d29924c0931c21ff35c162d191aedf46c426f1ce91c54aa80eb3c96f2c3"
+    }
+  },
+  "fc4b05bc6b374aeefee85a503e13d035d725c714e29c415e810402b40a2f8444": {
+    "prepareDesktopTools": {
+      "action": "zipReader",
+      "files": [
+        "lib/config.js",
+        "lib/common.js",
+        "data/interface/index.js",
+        "data/interface/index.html"
+      ],
+      "fingerprint": "91662f83c627b85966632f1c471f3702ac852f9a24178bc73e71a78c99d370ff"
+    }
+  },
+  "b78df0269e3b7d48122c3f873e17340ffc56d31bfef547cb8c8009a7311996d5": {
+    "prepareDesktopTools": {
+      "action": "bookmarkDial",
+      "files": [
+        "content-scripts/bookmark-dial.html",
+        "content-scripts/bookmark-dial.js",
+        "background.js"
+      ],
+      "fingerprint": "74992bbdbdaed93a1fd252db29f3ab6a23672c7534aa167f30a6c8f97fa51060"
+    }
+  },
+  "8ded511e55da795aee83283986a49696384c708021182207cdbb03a69ab54dbf": {
+    "prepareDesktopTools": {
+      "action": "newTabOverride",
+      "files": [
+        "js/core/background.js",
+        "html/options.html",
+        "html/newtab.html",
+        "js/core/options_page.js",
+        "js/core/newtab.js"
+      ],
+      "fingerprint": "6ab2f6db6a96eed973fc24443b883f45739022d06ed5d7f58e687013d0e9b2a1"
+    }
+  },
+  "b7b5a95bb1cd62e34a5b930710a6d11239cd26cd5a5060f910dce5612fade70f": {
+    "prepareDesktopTools": {
+      "action": "emojiCheatsheet",
+      "files": [
+        "popup.html",
+        "popup.js"
+      ],
+      "fingerprint": "fcc0212bc414ba06f0897b507e1157a40e2428f17b33db1f1b12054bc2a51124"
+    }
+  },
+  "ad9b5b8fa3fca4ae07baa5e3c5f56f5864d806ddfb7c1ca053d3896ab125508f": {
+    "prepareDesktopTools": {
+      "action": "colorPicker",
+      "files": [
+        "app.html",
+        "scripts/app.js",
+        "scripts/palette.js",
+        "css/custom.css"
+      ],
+      "fingerprint": "85ca7060eed0a2ad6d54ddb9fc342abdf86bcda6ecbda2a9d09463e9c4f14830"
+    }
+  },
+  "455152a3efd2850a865082ffeb9bcefef4e2d882077e80a5a98aa2b721e90cee": {
+    "prepareDesktopTools": {
+      "action": "mp3",
+      "files": [
+        "background.js",
+        "data/popup/popup.html",
+        "data/popup/popup.js"
+      ],
+      "fingerprint": "d98f335b8399afaea92090b4e4bea46f51590f536e402bf31ca7e7e2d96effb1"
+    }
+  },
+  "896c4a5701784560e18ca8c69daa06fcecf6954516f7c04aea066bb976fa46ad": {
+    "prepareDesktopTools": {
+      "action": "showHTML",
+      "files": [
+        "background.js",
+        "showHTML.js"
+      ],
+      "fingerprint": "effb3591c6bc968484deea855b8a506a551678b76144878a54249abcd1e43f9b"
+    }
+  },
+  "e24a137c786631edddd38f7f2b5e0503abf8502e63a01cef1b096d618f7bdd86": {
+    "prepareDesktopTools": {
+      "action": "myNotes",
+      "files": [
+        "mynotes.html",
+        "java.js",
+        "style.css"
+      ],
+      "fingerprint": "8e97cf29cd5395c97525613ca0c3fece15e8c03638c0db6eeb882bc5c0fd8ad1"
+    }
+  },
+  "bd96f8b4c13afec8580b9b0d98756d9dcc11eb29febeb07d17ade3f5b4b8353f": {
+    "prepareDesktopTools": {
+      "action": "notepad",
+      "files": [
+        "index.html",
+        "main.js",
+        "Browser_Notepad.js"
+      ],
+      "fingerprint": "cea720211f581d35248c6e0f82bd804e4b17aa402277a0f54cb19c1965a1a046"
+    },
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "Browser_Notepad.js",
+        "index.html",
+        "main.js"
+      ],
+      "fingerprint": "5e3d75f335621dba29009180420efc615503c45946a588b3003942706779d474"
+    }
+  },
+  "0e3bc068adf1682e714cbe4ec57abffaf65b78c39fe8de2dbf4a812a4d17d05e": {
+    "prepareDesktopTools": {
+      "action": "webToPDF",
+      "files": [
+        "popup/download.js",
+        "popup/download.html",
+        "content_scripts/regenerate.js"
+      ],
+      "fingerprint": "64a5b89b3d5e836e3dd57df468949c22132c3f7035ba9a7f65afe01f1ebc8932"
+    }
+  },
+  "443fdf719f6fb63dfcf34f42fd946ac5ec7c56a7b4061544ae077b1cd1b530e1": {
+    "prepareDesktopTools": {
+      "action": "torrentDownload",
+      "files": [
+        "popup.js",
+        "popup.html",
+        "js/list_torrent.js",
+        "js/remove_modal.js"
+      ],
+      "fingerprint": "dcebaf3432ed759c7db9c9f8966fea1a2bb0225e42d6e91d46159fdb032c17fe"
+    }
+  },
+  "7dd5c2bb36fe68838cc61d1f3189d1df5474208e2ff083f38bf275c63976369a": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "main.js",
+        "weasel.html",
+        "weasel.js"
+      ],
+      "fingerprint": "dfad5c7ed5437b358c4978d6ecb0ea0441cb68f4e26109ddab35eea2d1830159"
+    }
+  },
+  "274bbdfc67ce75925d0bdf09127ae34da8ee6da844fc552f4a16827f8a4489a2": {
+    "prepareFirefoxBackground": {
+      "action": "countTabs",
+      "files": [
+        "background.js"
+      ],
+      "fingerprint": "54e5cc6801e0a41c229d679224924ef3919139309a0941b8c4926a6a350a08cb"
+    }
+  },
+  "a78c6fcffd979873493a1a3f232a83cc9c8fccfb32124c55ff5b6eec271ed088": {
+    "prepareFirefoxBackground": {
+      "action": "specialCharacters",
+      "files": [
+        "background.js",
+        "popup/index.html",
+        "popup/script.js"
+      ],
+      "fingerprint": "894b49e464ac9d2fa50efa3c23efb920256bdb962c7e1222b83f62c403eff9ed"
+    }
+  },
+  "e914bd139c32f8bc9953f5e570b7829da4b50bb4dc47dfdcfc91325d3cc168af": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "open.js"
+      ],
+      "fingerprint": "4b8090544c8e2a04110435ff957b2ad8a51c0ae8fcb6e5f67cbfe5b88a059b05"
+    }
+  },
+  "7a9ba0aecd10a784bda94d81fb00deab42a67b9e3f1d0c7ac72b1156e11ce2c5": {
+    "prepareFirefoxBackground": {
+      "action": "iTab",
+      "files": [
+        "background.js",
+        "newtab.html",
+        "popup.html",
+        "content-scripts/content.js"
+      ],
+      "fingerprint": "af1ae586a19246842655f4ed415c39711195c7f31d3367ed10ac17cf679fcca5"
+    }
+  },
+  "1d21ae9714a2593e438044c027ffa40d7c3854afbdf5b2aa603c3a1f5fe0a79e": {
+    "prepareFirefoxBackground": {
+      "action": "pasteLinks",
+      "files": [
+        "background.js",
+        "options.html",
+        "options.js"
+      ],
+      "fingerprint": "9bdd09c100e16b889250a751eb8906795fe984858b5eaec9ade4cc06f85dfa5d"
+    }
+  },
+  "671e50da32819719de3ecf7fd66019c10443122c5472abf2249d6b21795d6946": {
+    "prepareFirefoxBackground": {
+      "action": "sharePage",
+      "files": [
+        "js/background.js",
+        "options.html",
+        "js/options.js"
+      ],
+      "fingerprint": "af66bde4fb2fc86338d77d3c55094abaf76c84a7cdf409bd28f2c5dd43046140"
+    }
+  },
+  "b73283c6471647ff5f208dd2df926ff9a7d09236116c151b5fa97e033fb1d89a": {
+    "prepareFirefoxBackground": {
+      "action": "linkedImages",
+      "files": [
+        "background-script.js",
+        "content-script.js",
+        "options.html"
+      ],
+      "fingerprint": "714dbb5347de429618269e425704f1199ff107bbd9546f6f5b94bc486b2b3362"
+    }
+  },
+  "606842f7929069900dd6b51c9c3ad3080c4afe57f47187a67b9f3d63fbb44b30": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background-script.js"
+      ],
+      "fingerprint": "77f92b99352eacef826e4346f3e7dc70259f7e6bac5aec03410da9800eaf58c6"
+    }
+  },
+  "72406d932cc04141c39a94614723477d664133ba1ed45cc4687f1726ac491d3e": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js",
+        "tabs.html",
+        "script.js"
+      ],
+      "fingerprint": "65736f2c5ddf039021f5491a8dce0a33742bd796a75a38781e58e75bde364688"
+    }
+  },
+  "be4a56a229a4dc87aa5016846df18560ce931e05ea1c4cccbc79511aeb7fcdcd": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js"
+      ],
+      "fingerprint": "e517add22ec38d1421806f2f6203762baaea160d6d513a2610f24e7ef500c7a3"
+    }
+  },
+  "1912986d9235e70e2d746c883ddf705a412af1b0e8b488e9df36d6dc581e30d7": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js"
+      ],
+      "fingerprint": "5f381159379773c95914260a7c9cbaab966c860800e3e9bd71878fd0ed12cd11"
+    }
+  },
+  "7fc59174afc9ea43db2a0c7c8c4976331588b1eb901433b2b5f1692972ff65de": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js"
+      ],
+      "fingerprint": "e2adcd6b8ff67dc7a14a2b1ade50a50870c1dc0c94a733b8f2a21b88a74bfa2d"
+    }
+  },
+  "3a855ad8460a2d692e3236e34589576f5cacf08bc30dfd7efd2414de8f85fb7f": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js",
+        "popup/settings.html",
+        "popup/settings.js",
+        "element-blocker.js"
+      ],
+      "fingerprint": "6f9c150aed7de6c88757a432707588fdd021b0e461fa1b2a73d081be51935d53"
+    }
+  },
+  "b70073579eee651a40b2517960d40f6bf13574182fbfb6ca278ccf1a7846f698": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "storage-clear.js",
+        "popup.html",
+        "script.js"
+      ],
+      "fingerprint": "d10fa07c0d4aa20d166e3704c8c8dde4adec324c4f81c67f06c5c50f0fe94ae4"
+    }
+  },
+  "9bb0b67b7f837d76c6caf698d3a73b94959001b1ebc4b8137958374e8ac2197e": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "data/trigger.js",
+        "data/performanceBookmarklet.ff.js"
+      ],
+      "fingerprint": "db5f471eb9e25c901032999dd28a788b84e6e32ab6b1af6f4d1a6a4f4aeb2c8c"
+    }
+  },
+  "84f4640f41a664ab0c3631ec29f2a72ab1746f973038d52b0ffe1c4befb6ee8a": {
+    "prepareFirefoxBackground": {
+      "action": "measure",
+      "files": [
+        "background.js",
+        "script.js",
+        "inject.js"
+      ],
+      "fingerprint": "1f200647edbfd8da93dbbdfca98bb2dfd5deac10b9c2e466f2794f0e64afeffa"
+    }
+  },
+  "d3dcc852e1ea78c9825a933520e69618090d0c69bd40c1dd23409736d6ff0ccc": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js",
+        "video-maximizer.js"
+      ],
+      "fingerprint": "c7287307e80bb435684a7fbecc338f79c4125e0c4c33a216b6e157bb59fd95b5"
+    }
+  },
+  "aafac454ce83db2ebd600655b568647ccf3800a7335adc185ae6daac6892a0b4": {
+    "prepareFirefoxBackground": {
+      "action": "reload",
+      "files": [
+        "reload.js"
+      ],
+      "fingerprint": "9e82dcf9fdd6e837499f1893b30f2afc0c3ff6edc0aacbbc7ad3e07e0d010a57"
+    }
+  },
+  "05362f53abbe7201c87a5b694f8c8f0158b608bfa31fd175ee199be71dcd608b": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js",
+        "preferences.html",
+        "preferences.js"
+      ],
+      "fingerprint": "b2e4bfefd33eaa6046e5e596aaa8de794825df5e816a3efa50dca8e52e2b4419"
+    }
+  },
+  "0ca283bc137baf0f3ef4741d767c9ca05e57aeb03988a24e4d03fc868022f7c1": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js",
+        "content.js",
+        "style.css",
+        "icon.png",
+        "icon-active.png"
+      ],
+      "fingerprint": "9a07013202ba9dbffa74cd4a66a5dea9bd1cbc2f2378883d22b5a18395c70395"
+    }
+  },
+  "5ee26d087653200daa65a4b17c0192d1e16bddec86e767214b90fcf270942ca0": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js",
+        "button.svg",
+        "icon.svg",
+        "popup.js",
+        "content.js"
+      ],
+      "fingerprint": "92f7566080d36973febf0441d5ee3dca199b40868ebbd9fb72619f9d3d331927"
+    }
+  },
+  "d6ebe78c1e5b0db4f9bac52becf46064cc8051db2b6d70cd621722e517cec884": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "utils/polyfill.js",
+        "deps/browscap.js",
+        "deps/public-suffix-list/dist/psl.js",
+        "utils/config.js",
+        "utils/matching-engine.js",
+        "utils/uaparser.js",
+        "utils/index.js",
+        "background/main.js"
+      ],
+      "fingerprint": "52cc42a0009aff058afac3b6ff2a39640a13d417d738f087f195032dc68d18d3"
+    }
+  },
+  "2fcbf951b5098d0f4d73cced608a7eb5ac2b42c2c1347833cd96ba516b659216": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background/background.js"
+      ],
+      "fingerprint": "4df96a20c9165126e8b185eda1bf7ae4f5cf7740fbae87110c603a860f9e37b5"
+    }
+  },
+  "25f635df81f286ede394d3bb4ec1261d5e99256df31344a0fc864d166ab779b1": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "eventPage.html",
+        "eventPage.js"
+      ],
+      "fingerprint": "6e67f81b9f527766246bfb48426449f3757d9d7b9300a9ebce86866ad963d772"
+    }
+  },
+  "1d22118db313471f0ca88cac1ca03b73dcc72bd15e52a6b5af921d6aae35bf92": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "distJs/constants.js",
+        "distJs/helper.js",
+        "html/js/storageReplacer.js",
+        "util.js",
+        "background.js",
+        "misc.js"
+      ],
+      "fingerprint": "e90bab9d988a0c4131e6d17e69fd0657d473336afa65c8821b16ba060b4378d7"
+    }
+  },
+  "5d0cdc5adaf09207dc3bfbf57a0d186fbd406011c446e3b1fcd4fb9ff7ac6702": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js",
+        "viewer/index.html",
+        "viewer/index.js"
+      ],
+      "fingerprint": "4602b508f7ff7d9e194e4ebfae8a5c71793a69fe606d2c7fb33d2552b06a4540"
+    }
+  },
+  "f255e13fc68c617ccf29cd0eadf732e26cb1b965adbb4ff866d90cd8f77836a6": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js"
+      ],
+      "fingerprint": "b398e0f94263bc90271d9a2885d2f5562d93c933f8f102ca4c8b36edc19b4d14"
+    }
+  },
+  "2cec69d815e0839ad39af202f7e792ed9d4125ba6933c3f15d39a9c7d50472f1": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "background.js"
+      ],
+      "fingerprint": "0386d6d2da92e1dbcd2d3ce147a8c6ab87179ad2080f1d02b0b6e4fa1266c395"
+    }
+  },
+  "5947b2d177243a6848048f1ba0c1698900586de4a53094187feb22b776c1da1b": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "worker.js"
+      ],
+      "fingerprint": "5b79795447c1f14117ed5e87f4c29296fddc950ea3c1811b5716324d19a17157"
+    }
+  },
+  "071e3414c33714e584d17306521929fcdb990cb61633692f20ca9d642ff6c91d": {
+    "prepareFirefoxBackground": {
+      "action": "eventPage",
+      "files": [
+        "src/core/bg/background.html",
+        "lib/web-stream.js",
+        "lib/chrome-browser-polyfill.js",
+        "lib/single-file-extension-background.js",
+        "lib/single-file.js"
+      ],
+      "fingerprint": "a36a5ef5f8d66717eae93a60aabf8c0a6c2f287c126923edba6e00b341f2a888"
+    }
+  },
+  "3f6fe1e1ec9904844ba4e0ed7482f3a08c7481a7c626943c91e3f755e9c59ec9": {
+    "prepareDesktopTools": {
+      "action": "faviconCustomizer",
+      "files": [
+        "background.js",
+        "options.js",
+        "change-favicon.js",
+        "options.html"
+      ],
+      "fingerprint": "5c0286400c8661e9218ecca89bd9a596bbe9c244fa10c529a68c807c33a331a8"
+    }
+  },
+  "aa4585fceba19387ea86672b6dd1a18f2f5ab439c2ffe0a1bfc30baee84cf05d": {
+    "prepareDesktopTools": {
+      "action": "videoDownloaderPopup",
+      "files": [
+        "popup.js",
+        "content.js",
+        "background.js",
+        "popup.html"
+      ],
+      "fingerprint": "27da173e7eb8fdc107997a6b92b43e59c29300d541206b06bdaa70764097e2ac"
+    }
+  },
+  "4ed9f1474a8d09679b440fc27935dd1c1ce66519d85e9c48bb75416f899a8d07": {
+    "prepareDesktopTools": {
+      "action": "imageDownloader",
+      "files": [
+        "worker.js",
+        "data/ui/index.js",
+        "data/inject/core/index.js",
+        "data/gallery/index.js"
+      ],
+      "fingerprint": "e1af9fe42cbc8369d0f0a3c22bbbcc1322b15c8cfab1fe7334582ea624d5735e"
+    }
+  },
+  "5038a10f8edf32fb444153d19d869a1dfab94d7cd13b0b3480e455d8091837e8": {
+    "prepareDesktopTools": {
+      "action": "videoSpeed",
+      "files": [
+        "includes/load.js"
+      ],
+      "fingerprint": "ed8828bd7141407a58ffa933e5ee687bd7ecd5349bbf052c28fb223ebb463155"
+    }
+  },
+  "29c10becadfbf0a3b7f7993318c62c508333e8ab134143b05b14c4d8d8eb56d0": {
+    "prepareDesktopTools": {
+      "action": "darkReader",
+      "files": [
+        "ui/popup/index.js"
+      ],
+      "fingerprint": "d167ba1986c0af226d7dc2f746c44bfedde986a82aee0300dea5cde24c405fe4"
+    }
+  },
+  "6e7f4ddd0d2f82708caedfc40b37c90fc59566955f6806b8cd06a84e54604228": {
+    "prepareDesktopTools": {
+      "action": "noFollow",
+      "files": [
+        "cross.js"
+      ],
+      "fingerprint": "a75a859adc0caedeb2a871fdd340a0d61e361f403cec08278ec2a889c2a95655"
+    }
+  },
+  "695b5c8e04fa021a868a710c60b93d069e34079cd5fa5125e249e78adc77cdaa": {
+    "prepareDesktopTools": {
+      "action": "searchPlus",
+      "files": [
+        "options/options.js",
+        "G-Search-Plus.js"
+      ],
+      "fingerprint": "0df0bb3106810fa5b8e27922fcec76a0d966eb835c7ff008a3c6b1aa7a1360af"
+    }
+  },
+  "3de82119c58773159a56efda934565ae848e21ac2d589519931623f6c279164c": {
+    "prepareDesktopTools": {
+      "action": "subredditColors",
+      "files": [
+        "main.js",
+        "popup/popup.js"
+      ],
+      "fingerprint": "879156ab0f9e69a5ab96f73b3b6aa4ceda10fc234def2b4636dc96d8a130d081"
+    }
+  },
+  "138bc2594807af40fb2aaa101a4503f87ddc950ac207cfa5d58fd37d5d4823d7": {
+    "prepareDesktopTools": {
+      "action": "bugzilla",
+      "files": [
+        "js/bugzilla.js",
+        "js/bugzilla-misc.js",
+        "js/bugzilla-comments.js"
+      ],
+      "fingerprint": "964182e2ab5cf646ed42ac6b02747f3e7e32b64b7747dc263f7d68f6e078fbd1"
+    }
+  },
+  "3cbd38312087c13cb814d89bf06322729386714248bec6adcc05f78bbe686917": {
+    "prepareDesktopTools": {
+      "action": "csvReader",
+      "files": [
+        "popup.js",
+        "content.js"
+      ],
+      "fingerprint": "bf6bc7bcb91409438ac82ab0eb969d445c20b57e24ac14ddc5c318a50dd66b6b"
+    }
+  },
+  "9b174f35c427d78da8a868ad78f73066608c181caba245cfd7bc090273722856": {
+    "prepareDesktopTools": {
+      "action": "rssDetector",
+      "files": [
+        "scripts/detector_bg.js",
+        "scripts/detector_popup.js",
+        "scripts/detector_scan.js"
+      ],
+      "fingerprint": "b2bace5c7451db22713eab1d9f23d68a815e0dd0d7a3bcd716139762b7441890"
+    }
+  }
+}

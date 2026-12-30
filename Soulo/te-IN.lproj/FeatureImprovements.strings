@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "రూపం, హోమ్, బ్రౌజింగ్, గోప్యత, టూల్‌బార్లు, యాప్ చిహ్నం.";
 "reset_platform_scope_description" = "డిఫాల్ట్ ప్లాట్‌ఫారమ్‌లను పునరుద్ధరించి మీరు జోడించిన ప్లాట్‌ఫారమ్‌లు, సమూహాలను తొలగిస్తుంది.";
 "Retry Download" = "డౌన్‌లోడ్ చేయడానికి మళ్లీ ప్రయత్నించండి";
+"Move cursor" = "కర్సర్‌ను జరపండి";
+"Hide keyboard" = "కీబోర్డ్‌ను దాచు";
+"Couldn’t verify the playback history file." = "ప్లేబ్యాక్ చరిత్ర ఫైల్‌ను ధృవీకరించలేకపోయాం.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloudలో ప్లేబ్యాక్ చరిత్ర వెర్షన్‌లు సరిపోలడం లేదు. ఏ ఫైల్ కూడా ఓవర్‌రైట్ కాలేదు.";

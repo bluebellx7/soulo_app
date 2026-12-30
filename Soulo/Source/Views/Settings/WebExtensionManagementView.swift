@@ -55,16 +55,25 @@ struct WebExtensionReviewView: View {
     var onInstalled: (WebExtensionRecord) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var access: WebExtensionAccess
+    @State private var useForNewTabs: Bool
     @State private var isInstalling = false
     @State private var errorMessage: String?
 
     init(preview: WebExtensionInstallPreview, actionKey: String? = nil,
-         pinsInstallAction: Bool = false, onInstalled: @escaping (WebExtensionRecord) -> Void) {
+         pinsInstallAction: Bool = false, grantOptionalAccess: Bool = true,
+         onInstalled: @escaping (WebExtensionRecord) -> Void) {
         self.preview = preview
         self.actionKey = actionKey
         self.pinsInstallAction = pinsInstallAction
         self.onInstalled = onInstalled
-        _access = State(initialValue: preview.access)
+        _access = State(initialValue: grantOptionalAccess ? preview.reviewAccess : preview.access)
+        _useForNewTabs = State(initialValue: preview.offersNewTab && preview.replacingID == nil
+            && BrowserExtensionService.shared.newTabExtensionID == nil && !Self.hasCustomNewTab)
+    }
+
+    private static var hasCustomNewTab: Bool {
+        UserDefaults.standard.bool(forKey: BrowserInitialPreferences.newTabsUseHomeKey)
+            || CustomizationLibrary.shared.layouts[.newTab] != nil
     }
 
     var body: some View {
@@ -76,6 +85,13 @@ struct WebExtensionReviewView: View {
                         Label(host, systemImage: "globe").font(.caption).foregroundStyle(.secondary)
                     }
                 } footer: { Text(AppLocalization.string("extension_review_access")) }
+                if preview.offersNewTab && preview.replacingID == nil && !Self.hasCustomNewTab {
+                    Section {
+                        Toggle(isOn: $useForNewTabs) {
+                            Label(ToolText.text("extension_new_tab_use"), systemImage: "plus.square")
+                        }.accessibilityIdentifier("extensions.review-new-tab")
+                    }
+                }
                 if preview.supportsPrivateBrowsing {
                     Section {
                         Toggle(AppLocalization.string("extension_run_in_private"), isOn: Binding(
@@ -147,7 +163,11 @@ struct WebExtensionReviewView: View {
         Task { @MainActor in
             defer { isInstalling = false }
             do {
-                let record = try await BrowserExtensionService.shared.installWebExtension(preview, access: access)
+                let service = BrowserExtensionService.shared
+                let record = try await service.installWebExtension(preview, access: access)
+                if useForNewTabs, preview.offersNewTab, preview.replacingID == nil, !Self.hasCustomNewTab {
+                    service.setNewTabExtension(record.id, enabled: true)
+                }
                 onInstalled(record)
                 dismiss()
             } catch { errorMessage = error.localizedDescription }

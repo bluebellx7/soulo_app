@@ -161,7 +161,7 @@ enum CustomizationHTMLFetchService {
         request.httpMethod = method
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/json, text/plain;q=0.9, */*;q=0.5", forHTTPHeaderField: "Accept")
-        request.setValue("Soulo/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue(AppConstants.appUserAgent, forHTTPHeaderField: "User-Agent")
         if let headers = req.headers {
             for (rawKey, rawValue) in headers.prefix(24) {
                 let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)

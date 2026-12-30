@@ -1,2 +1,3 @@
-• Naprawiono błąd, przez który po wyjściu z pełnoekranowego trybu wideo czasami nie można było otworzyć menu Więcej.
-• Na własnych stronach początkowych pasek wyszukiwania płynniej przesuwa się nad klawiaturę.
+• Pole wyszukiwania ma teraz skróty do wpisywania adresów, suwak do przesuwania kursora i przycisk ukrywania klawiatury.
+• Przesuń palcem po pasku odtwarzania filmu i unieś palec, aby przejść do wybranego miejsca. Przesuń w górę, aby anulować.
+• Poprawiliśmy zgodność z kilkoma rozszerzeniami przeglądarki.

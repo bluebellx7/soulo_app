@@ -97,9 +97,14 @@ enum LocalHLSMedia {
         guard info.isSymbolicLink != true else { throw ReadingToolError.unsafePath }
         if info.isDirectory != true { return url }
         let root = url.standardizedFileURL.resolvingSymlinksInPath()
+        return try playlist(in: root, remainingWrappers: 4)
+    }
+
+    private static func playlist(in root: URL, remainingWrappers: Int) throws -> URL {
+        let children = try FileManager.default.contentsOfDirectory(at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey], options: .skipsHiddenFiles)
         let preferred = ["master.m3u8", "index.m3u8", "playlist.m3u8", "main.m3u8"].map { root.appendingPathComponent($0) }
-        let candidates = preferred + (try FileManager.default.contentsOfDirectory(at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: .skipsHiddenFiles))
+        let candidates = preferred + children
             .filter { $0.pathExtension.lowercased() == "m3u8" }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         for candidate in candidates {
@@ -111,6 +116,16 @@ enum LocalHLSMedia {
             if let prefix, String(decoding: prefix, as: UTF8.self)
                 .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
                 .hasPrefix("#EXTM3U") { return candidate }
+        }
+        // ZIP extraction can wrap one .hls package in another. Never pick a
+        // random episode from several, follow links or walk a whole file tree.
+        let entries = children.filter { $0.lastPathComponent != "__MACOSX" }
+        if remainingWrappers > 0, entries.count == 1, let child = entries.first,
+           extensions.contains(child.pathExtension.lowercased()),
+           let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+           values.isDirectory == true, values.isSymbolicLink != true,
+           child.resolvingSymlinksInPath().path.hasPrefix(root.path + "/") {
+            return try playlist(in: child, remainingWrappers: remainingWrappers - 1)
         }
         throw StreamingMediaDownloadError.unavailable
     }

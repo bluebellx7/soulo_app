@@ -2,6 +2,7 @@ import XCTest
 import AVFoundation
 import AVKit
 import SwiftUI
+import Combine
 import WebKit
 import UniformTypeIdentifiers
 @testable import Soulo
@@ -158,9 +159,16 @@ final class IncrementalFeatureTests: XCTestCase {
                       "Cover the browser until portrait layout is restored")
         try await wait { root.presentedViewController == nil }
         try await wait { dismissalDirection != nil }
+        if let cover = window.subviews.first(where: { $0.accessibilityIdentifier == "media.fullscreen.source-cover" }) {
+            XCTAssertTrue(root.view.accessibilityElementsHidden)
+            XCTAssertTrue(window.accessibilityElementsHidden)
+            XCTAssertTrue(cover.isUserInteractionEnabled)
+        }
         XCTAssertEqual(dismissalDirection?.isLandscape, true, "Restore portrait after dismissing the video")
         await VideoOrientation.waitForRestoration(in: scene)
         XCTAssertEqual(scene.interfaceOrientation, .portrait)
+        XCTAssertFalse(root.view.accessibilityElementsHidden)
+        XCTAssertFalse(window.accessibilityElementsHidden)
         XCTAssertFalse(window.subviews.contains { $0.accessibilityIdentifier == "media.fullscreen.source-cover" })
     }
 
@@ -587,24 +595,390 @@ final class IncrementalFeatureTests: XCTestCase {
         XCTAssertEqual(session.player.rate, 0, "Closing PiP in the background must not leave video audio playing")
     }
 
+    @MainActor func testScrubLoadingAndFrameHaveIdenticalBounds() throws {
+        let source = try XCTUnwrap(ImageRenderer(content: Color.blue.frame(width: 160, height: 90)).cgImage)
+        for width: CGFloat in [56, 100, 152] {
+            let waiting = VideoScrubThumbnail(image: nil, progress: 4.0 / 7, width: width, mirrored: false)
+            let loaded = VideoScrubThumbnail(image: source, progress: 1, width: width, mirrored: false)
+            let loader = ImageRenderer(content: waiting)
+            loader.scale = 3
+            let final = ImageRenderer(content: loaded)
+            final.scale = 3
+            let placeholder = try XCTUnwrap(loader.cgImage)
+            let result = try XCTUnwrap(final.cgImage)
+            XCTAssertEqual(placeholder.width, result.width)
+            XCTAssertEqual(placeholder.height, result.height)
+            XCTAssertEqual(placeholder.width, Int(width * 3))
+            XCTAssertEqual(Double(placeholder.height), Double(placeholder.width) * 9 / 16, accuracy: 1)
+            let attachment = XCTAttachment(image: UIImage(cgImage: placeholder))
+            attachment.name = "Scrub loading \(Int(width))"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
     @MainActor func testTimelinePreviewGeneratesSmallFrameAndClearsOnRelease() async throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
         let preview = VideoScrubImages()
         defer { preview.stop() }
+        let start = CACurrentMediaTime()
         preview.start(asset: asset, time: 0, duration: duration)
+        XCTAssertTrue(preview.isLoading)
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        var showedIndicator = false
+        let visibility = preview.objectWillChange.sink {
+            if preview.showsLoadingIndicator { showedIndicator = true }
+        }
         for step in 1...30 { preview.move(to: duration * Double(step) / 60, duration: duration) }
-        for _ in 0..<100 where preview.image == nil { try await Task.sleep(for: .milliseconds(50)) }
-        let frame = try XCTUnwrap(preview.image)
+        let frame = try await waitForScrubFrame(preview, since: start)
+        visibility.cancel()
+        if CACurrentMediaTime() - start < 0.15 {
+            XCTAssertFalse(showedIndicator, "Fast frames must bypass the loading UI")
+        }
+        XCTAssertFalse(preview.showsLoadingIndicator)
         XCTAssertLessThanOrEqual(frame.width, 360)
         XCTAssertLessThanOrEqual(frame.height, 270)
         preview.move(to: duration, duration: duration)
         preview.stop()
         try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(preview.showsLoadingIndicator)
         XCTAssertNil(preview.image, "A late image must not outlive the drag")
         preview.start(asset: nil, time: 1, duration: duration)
+        XCTAssertFalse(preview.isLoading)
         XCTAssertNil(preview.image)
+    }
+
+    @MainActor func testRepeatedScrubReusesFrameOnlyForSamePlayback() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let asset = AVURLAsset(url: url)
+        let cache = VideoScrubImages.FrameCache()
+        let generation = UUID()
+        let first = VideoScrubImages()
+        first.start(asset: asset, time: 0.6, duration: 4, cache: cache, generation: generation)
+        let frame = try await waitForScrubFrame(first, since: CACurrentMediaTime())
+        first.stop()
+        XCTAssertNil(first.image)
+        let second = VideoScrubImages()
+        defer { second.stop() }
+        second.start(asset: asset, time: 0.6, duration: 4, cache: cache, generation: generation)
+        XCTAssertTrue(second.image === frame)
+        XCTAssertFalse(second.isLoading)
+        second.start(asset: asset, time: 0.6, duration: 4, cache: cache, generation: UUID())
+        XCTAssertNil(second.image)
+        XCTAssertTrue(second.isLoading)
+    }
+
+    @MainActor func testScrubLoadingStopsForUnavailableVideo() async throws {
+        let server = try DownloadPlaybackHTTPFixture(files: ["/held.m3u8": Data("#EXTM3U".utf8)], heldPaths: ["/held.m3u8"])
+        let root = try await server.start()
+        defer { server.stop() }
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        let asset = AVURLAsset(url: root.appendingPathComponent("held.m3u8"))
+        let started = ContinuousClock.now
+        preview.start(asset: asset, time: 2, duration: 8)
+        XCTAssertTrue(preview.isLoading)
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        let queued = preview.progress
+        XCTAssertGreaterThan(queued, 0)
+        try await wait { !server.receivedRequests.isEmpty }
+        try await wait { preview.showsLoadingIndicator }
+        XCTAssertGreaterThanOrEqual(started.duration(to: .now), .milliseconds(150))
+        XCTAssertGreaterThan(preview.progress, queued)
+        XCTAssertLessThan(preview.progress, 1)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(4))
+        while preview.isLoading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        server.releaseDownloads()
+        XCTAssertFalse(preview.isLoading)
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        XCTAssertEqual(preview.progress, 0)
+        XCTAssertNil(preview.image)
+    }
+
+    @MainActor func testScrubCancelsInFlightRemoteFrameOnReplacement() async throws {
+        let local = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "playback-h264-aac", withExtension: "mp4", subdirectory: "ReadingFixtures"))
+        let server = try DownloadPlaybackHTTPFixture(files: ["/slow.mp4": try Data(contentsOf: local)], heldPaths: ["/slow.mp4"])
+        let root = try await server.start()
+        defer { server.stop() }
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(asset: AVURLAsset(url: root.appendingPathComponent("slow.mp4")), time: 0.5, duration: 8)
+        XCTAssertTrue(preview.isLoading)
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        let queued = preview.progress
+        try await wait { !server.receivedRequests.isEmpty }
+        try await wait { preview.showsLoadingIndicator }
+        XCTAssertTrue(preview.isLoading)
+        XCTAssertGreaterThan(preview.progress, queued)
+        preview.move(to: 6, duration: 8)
+        XCTAssertTrue(preview.showsLoadingIndicator, "Retargeting while waiting must not blink the ring")
+        XCTAssertEqual(preview.progress, queued, "Changing target discards the previous request's progress")
+        preview.start(asset: AVURLAsset(url: local), time: 5, duration: 8)
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        XCTAssertEqual(preview.progress, queued)
+        server.releaseDownloads()
+        try await wait { preview.image != nil }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(try XCTUnwrap(preview.imageTime), 5, accuracy: 0.25)
+        XCTAssertEqual(preview.progress, 1)
+        preview.stop()
+        XCTAssertEqual(preview.progress, 0)
+        XCTAssertNil(preview.image)
+    }
+
+    @MainActor func testScrubDefersLoadingUntilRapidMovementSettles() async throws {
+        let server = try DownloadPlaybackHTTPFixture(files: ["/held.m3u8": Data("#EXTM3U".utf8)], heldPaths: ["/held.m3u8"])
+        let root = try await server.start()
+        defer { server.stop() }
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(asset: AVURLAsset(url: root.appendingPathComponent("held.m3u8")), time: 0, duration: 120)
+        for step in 1...12 {
+            preview.move(to: Double(step * 4), duration: 120)
+            try await Task.sleep(for: .milliseconds(25))
+            XCTAssertFalse(preview.showsLoadingIndicator)
+        }
+        XCTAssertTrue(preview.isLoading)
+        try await wait { preview.showsLoadingIndicator }
+        XCTAssertNil(preview.displayImage)
+        XCTAssertLessThan(preview.progress, 1)
+        preview.stop()
+        server.releaseDownloads()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        XCTAssertNil(preview.displayImage)
+    }
+
+    @MainActor func testScrubExtendedFormatsWithoutMovingPlayback() async throws {
+        for (name, ext) in [("playback-h264-aac", "mkv"), ("playback-vp9-opus", "webm"), ("playback-hevc-hev1", "mp4")] {
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext, subdirectory: "ReadingFixtures"))
+            let playback = ExtendedPlaybackDecoder(url: url, context: nil, hls: false)
+            defer { playback.stop(retaining: nil) }
+            let preview = VideoScrubImages()
+            defer { preview.stop() }
+            preview.start(asset: nil, time: 0.6, duration: 5, extended: playback)
+            try await checkScrubFrames(preview, duration: 5, target: 3.7, minimumStages: 2)
+            XCTAssertLessThan(playback.currentTime, 0.2)
+            XCTAssertFalse(playback.isPlaying)
+        }
+    }
+
+    private func scrubHLSFiles() throws -> [String: Data] {
+        var files: [String: Data] = [:]
+        var playlist = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+        for part in 0..<4 {
+            let segment = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment\(part)", withExtension: "ts",
+                                                                  subdirectory: "ReadingFixtures/HLSFragments"))
+            files["/segment\(part).ts"] = try Data(contentsOf: segment)
+            playlist += "#EXTINF:2.022,\nsegment\(part).ts\n"
+        }
+        files["/video.m3u8"] = Data((playlist + "#EXT-X-ENDLIST\n").utf8)
+        return files
+    }
+
+    @MainActor func testScrubBridgedHLSKeepsPlaybackAndCachedSegment() async throws {
+        let cache = ["Cache-Control": "private, max-age=300"]
+        let server = try DownloadPlaybackHTTPFixture(files: scrubHLSFiles(),
+            responseHeaders: ["/video.m3u8": cache, "/segment0.ts": cache])
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("video.m3u8")
+        let media = WebMediaResource(kind: .video, url: url, title: "Preview", posterURL: nil, delivery: .hls)
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let opening = try await WebVideoOpening.read(context, delivery: .hls, position: 0)
+        let prepared = await HLSPlaybackBridge.playbackAsset(for: media, context: context, cacheForPlayback: true,
+                                                             detectsAdRanges: false, opening: opening)
+        let asset = try XCTUnwrap(prepared)
+        XCTAssertTrue(HLSPlaybackBridge.usesLocalBridge(asset))
+        let hasPreviewPlaylist = await HLSPlaybackBridge.hasIFramePlaylist(asset)
+        XCTAssertEqual(hasPreviewPlaylist, false)
+        let item = AVPlayerItem(asset: asset)
+        let playback = AVPlayer(playerItem: item)
+        defer { playback.replaceCurrentItem(with: nil) }
+        try await wait { item.status == .readyToPlay }
+        let before = item.currentTime().seconds
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(asset: item.asset, time: 0.6, duration: 8)
+        try await checkScrubFrames(preview, duration: 8, target: 6.8, minimumStages: 5)
+        XCTAssertEqual(item.currentTime().seconds, before, accuracy: 0.05)
+        XCTAssertEqual(playback.rate, 0)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/video.m3u8" }.count, 1)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/segment0.ts" }.count, 1)
+    }
+
+    @MainActor func testBridgedScrubReadsOnlyTargetSegmentWhenOpeningIsSlow() async throws {
+        let server = try DownloadPlaybackHTTPFixture(files: scrubHLSFiles(), heldPaths: ["/segment0.ts"])
+        let root = try await server.start()
+        defer { server.releaseDownloads(); server.stop() }
+        let url = root.appendingPathComponent("video.m3u8")
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let media = WebMediaResource(kind: .video, url: url, title: "Preview", posterURL: nil, delivery: .hls)
+        let prepared = await HLSPlaybackBridge.playbackAsset(for: media, context: context, cacheForPlayback: true,
+                                                             detectsAdRanges: false, opening: nil)
+        let asset = try XCTUnwrap(prepared)
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(asset: asset, time: 6.8, duration: 8)
+        _ = try await waitForScrubFrame(preview, since: CACurrentMediaTime())
+        XCTAssertEqual(try XCTUnwrap(preview.imageTime), 6.8, accuracy: 0.5)
+        XCTAssertEqual(server.receivedRequests.map(\.path).filter { $0.hasSuffix(".ts") }, ["/segment3.ts"])
+    }
+
+    @MainActor func testRapidScrubSkipsStalledPreviewAndShowsLatestTarget() async throws {
+        let server = try DownloadPlaybackHTTPFixture(files: scrubHLSFiles(), heldPaths: ["/segment0.ts", "/segment3.ts"])
+        let root = try await server.start()
+        defer { server.releaseDownloads(); server.stop() }
+        let url = root.appendingPathComponent("video.m3u8")
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let media = WebMediaResource(kind: .video, url: url, title: "Preview", posterURL: nil, delivery: .hls)
+        let prepared = await HLSPlaybackBridge.playbackAsset(for: media, context: context, cacheForPlayback: true,
+                                                             detectsAdRanges: false, opening: nil)
+        let asset = try XCTUnwrap(prepared)
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(asset: asset, time: 6.8, duration: 8)
+        try await wait { server.receivedRequests.contains { $0.path == "/segment3.ts" } }
+        for step in 1...30 {
+            preview.move(to: 4.6 * Double(step) / 30, duration: 8)
+        }
+        _ = try await waitForScrubFrame(preview, since: CACurrentMediaTime())
+        XCTAssertEqual(try XCTUnwrap(preview.imageTime), 4.6, accuracy: 0.5)
+        XCTAssertFalse(server.receivedRequests.contains { $0.path == "/segment0.ts" })
+    }
+
+    @MainActor func testSlowHLSScrubWaitsForFrameWithoutMovingPlayback() async throws {
+        let server = try DownloadPlaybackHTTPFixture(files: scrubHLSFiles(), heldPaths: ["/segment3.ts"])
+        let root = try await server.start()
+        defer { server.stop() }
+        let asset = AVURLAsset(url: root.appendingPathComponent("video.m3u8"))
+        let item = AVPlayerItem(asset: asset)
+        let player = AVPlayer(playerItem: item)
+        defer { player.replaceCurrentItem(with: nil) }
+        try await wait { item.status == .readyToPlay }
+        let before = item.currentTime().seconds
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(asset: asset, time: 6.8, duration: 8)
+        try await wait { server.receivedRequests.contains { $0.path == "/segment3.ts" } }
+        try await Task.sleep(for: .milliseconds(2600))
+        XCTAssertTrue(preview.showsLoadingIndicator)
+        XCTAssertEqual(item.currentTime().seconds, before, accuracy: 0.05)
+        server.releaseDownloads()
+        _ = try await waitForScrubFrame(preview, since: CACurrentMediaTime())
+        XCTAssertEqual(try XCTUnwrap(preview.imageTime), 6.8, accuracy: 0.5)
+        XCTAssertEqual(item.currentTime().seconds, before, accuracy: 0.05)
+        XCTAssertEqual(player.rate, 0)
+    }
+
+    @MainActor func testHLSPreviewDoesNotStartPlaybackPrefetch() async throws {
+        let server = try DownloadPlaybackHTTPFixture(files: scrubHLSFiles())
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("video.m3u8")
+        let context = await VideoPlaybackRequestContext.load(url: url, pageURL: root, webView: nil)
+        let media = WebMediaResource(kind: .video, url: url, title: "Preview", posterURL: nil, delivery: .hls)
+        let prepared = await HLSPlaybackBridge.playbackAsset(for: media, context: context, cacheForPlayback: true,
+                                                             detectsAdRanges: false, opening: nil)
+        let asset = try XCTUnwrap(prepared)
+        let preview = HLSPlaybackBridge.scrubAsset(for: asset)
+        XCTAssertNotEqual(asset.url, preview.url)
+        let (data, _) = try await URLSession.shared.data(from: preview.url)
+        let segments = String(decoding: data, as: UTF8.self).split(separator: "\n").filter { $0.hasSuffix(".ts") }
+        let name = String(try XCTUnwrap(segments.first))
+        let (bytes, _) = try await URLSession.shared.data(from: preview.url.deletingLastPathComponent().appendingPathComponent(name))
+        XCTAssertEqual(bytes, try scrubHLSFiles()["/segment0.ts"])
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(server.receivedRequests.contains { $0.path == "/segment1.ts" })
+        let segment = await HLSPlaybackBridge.previewSegment(preview, at: 4.6)
+        XCTAssertEqual(try XCTUnwrap(segment?.start), 4.044, accuracy: 0.001)
+        let third = String(try XCTUnwrap(segments.dropFirst(2).first))
+        let (warmed, _) = try await URLSession.shared.data(from: preview.url.deletingLastPathComponent().appendingPathComponent(third))
+        XCTAssertEqual(warmed, try scrubHLSFiles()["/segment2.ts"])
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/segment2.ts" }.count, 1)
+        XCTAssertFalse(server.receivedRequests.contains { $0.path == "/segment3.ts" })
+        _ = try await URLSession.shared.data(from: asset.url.deletingLastPathComponent().appendingPathComponent(name))
+        try await wait { server.receivedRequests.contains { $0.path == "/segment1.ts" } }
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/segment0.ts" }.count, 1)
+        withExtendedLifetime((asset, preview)) {}
+    }
+
+    @MainActor func testScrubHLSWithoutIFramePlaylist() async throws {
+        let files = try scrubHLSFiles()
+        let server = try DownloadPlaybackHTTPFixture(files: files)
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(asset: AVURLAsset(url: root.appendingPathComponent("video.m3u8")), time: 0.6, duration: 8)
+        try await checkScrubFrames(preview, duration: 8, target: 6.8, minimumStages: 5)
+        XCTAssertTrue(server.receivedRequests.contains { $0.path == "/segment3.ts" })
+    }
+
+    @MainActor private func waitForScrubFrame(_ preview: VideoScrubImages, since start: Double) async throws -> CGImage {
+        while preview.image == nil && CACurrentMediaTime() - start < 5 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let frame = try XCTUnwrap(preview.image)
+        XCTAssertFalse(preview.isLoading)
+        XCTAssertEqual(preview.progress, 1)
+        print("SCRUB_FRAME_MS|\(Int((CACurrentMediaTime() - start) * 1000))")
+        return frame
+    }
+
+    @MainActor private func checkScrubFrames(_ preview: VideoScrubImages, duration: Double, target: Double, minimumStages: Int) async throws {
+        var start = CACurrentMediaTime()
+        func pixels(at time: Double) async throws -> Data {
+            let frame = try await waitForScrubFrame(preview, since: start)
+            XCTAssertEqual(try XCTUnwrap(preview.imageTime), time, accuracy: 0.3)
+            XCTAssertLessThanOrEqual(frame.width, 360)
+            XCTAssertLessThanOrEqual(frame.height, 270)
+            let space = CGColorSpaceCreateDeviceGray()
+            let context = try XCTUnwrap(CGContext(data: nil, width: 32, height: 18, bitsPerComponent: 8, bytesPerRow: 32,
+                                                  space: space, bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(frame, in: CGRect(x: 0, y: 0, width: 32, height: 18))
+            let data = Data(bytes: try XCTUnwrap(context.data), count: 32 * 18)
+            XCTAssertTrue(data.contains { $0 > 50 }, "Must show video, not an empty renderer")
+            return data
+        }
+        XCTAssertTrue(preview.isLoading)
+        var stages: [CGFloat] = []
+        let observation = preview.objectWillChange.sink { stages.append(preview.progress) }
+        let first = try await pixels(at: 0.6)
+        observation.cancel()
+        XCTAssertEqual(stages, stages.sorted())
+        XCTAssertGreaterThanOrEqual(Set(stages).count, minimumStages)
+        XCTAssertTrue(stages.allSatisfy { $0 > 0 && $0 < 1 }, "Only an available frame should complete the ring")
+        let initial = try XCTUnwrap(preview.image)
+        start = CACurrentMediaTime()
+        for step in 1...30 { preview.move(to: target * Double(step) / 30, duration: duration) }
+        XCTAssertNil(preview.image, "Do not keep a stale preview under the new time")
+        let second = try await pixels(at: target)
+        XCTAssertNotEqual(first, second)
+        start = CACurrentMediaTime()
+        preview.move(to: 1.6, duration: duration)
+        let back = try await pixels(at: 1.6)
+        XCTAssertNotEqual(second, back)
+        preview.move(to: 0.6, duration: duration)
+        XCTAssertTrue(preview.image === initial, "A recently visited frame is available synchronously")
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        XCTAssertEqual(preview.progress, 1)
+        XCTAssertFalse(preview.isLoading)
+        preview.move(to: 3.1, duration: duration)
+        XCTAssertTrue(preview.isLoading)
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        preview.stop()
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertFalse(preview.showsLoadingIndicator)
+        XCTAssertNil(preview.image)
+        XCTAssertNil(preview.imageTime)
+        XCTAssertFalse(preview.isLoading)
+        XCTAssertEqual(preview.progress, 0)
     }
 
     @MainActor func testUnknownDurationNeverShowsACompletedTimeline() async throws {
@@ -700,6 +1074,10 @@ final class IncrementalFeatureTests: XCTestCase {
         XCTAssertEqual(track.bounds.height, 3)
         XCTAssertNil(controls.scrub.time)
         XCTAssertTrue(seeks.isEmpty, "A cancelled drag must not seek")
+        slider.value = 12
+        slider.sendActions(for: .valueChanged)
+        slider.sendActions(for: .touchUpOutside)
+        XCTAssertTrue(seeks.isEmpty, "Late events after cancellation must not seek")
         root.rootView = VideoPlaybackTimeline(elapsed: 3.2, duration: 20,
             identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction, scrub: controls.scrub)
         try await Task.sleep(for: .milliseconds(100))
@@ -715,6 +1093,9 @@ final class IncrementalFeatureTests: XCTestCase {
             identifier: "timeline.qa", seek: { seeks.append($0) }, interactionChanged: controls.interaction, scrub: controls.scrub)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(slider.value, slider.minimumValue + 7.5 * scale, accuracy: 0.01, "A completed drag must resume following the playback clock")
+        slider.accessibilityIncrement()
+        XCTAssertEqual(seeks.count, 2, "VoiceOver adjusts once without a touch release")
+        XCTAssertGreaterThan(try XCTUnwrap(seeks.last), 7.5)
     }
 
     @MainActor func testSharedControlsDuringPreparationKeepTheLatestPlaybackIntentInBothModes() async throws {
@@ -780,6 +1161,26 @@ final class IncrementalFeatureTests: XCTestCase {
                 } else { XCTAssertGreaterThan(actual, 2.2, "Check the actual decoder clock: \(scenario)") }
             }
         }
+    }
+
+    @MainActor func testBoostDoesNotShowControlsOrBecomeADragDuringBuffering() {
+        let controls = VideoControlsVisibility()
+        defer { controls.cancel() }
+        controls.update(enabled: true, playing: true, buffering: false, voiceOver: false)
+        controls.beginVideoTouch()
+        controls.setSpeedHold(true)
+        controls.interaction(true)
+        controls.update(enabled: true, playing: false, buffering: true, voiceOver: false)
+        XCTAssertFalse(controls.visible)
+        controls.interaction(false)
+        controls.update(enabled: true, playing: true, buffering: false, voiceOver: false)
+        controls.setSpeedHold(false)
+        XCTAssertFalse(controls.visible)
+        XCTAssertTrue(controls.speedHoldConsumedTouch)
+        controls.beginVideoTouch()
+        XCTAssertFalse(controls.speedHoldConsumedTouch)
+        controls.toggle()
+        XCTAssertTrue(controls.visible)
     }
 
     @MainActor func testControlsAutoHideByDefaultAndWaitForInteraction() async throws {

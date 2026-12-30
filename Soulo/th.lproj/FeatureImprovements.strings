@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "รูปลักษณ์ หน้าแรก การท่องเว็บ ความเป็นส่วนตัว แถบเครื่องมือ และไอคอนแอป";
 "reset_platform_scope_description" = "คืนค่าแพลตฟอร์มเริ่มต้นและนำแพลตฟอร์มกับกลุ่มที่คุณเพิ่มไว้ออก";
 "Retry Download" = "ลองดาวน์โหลดอีกครั้ง";
+"Move cursor" = "เลื่อนเคอร์เซอร์";
+"Hide keyboard" = "ซ่อนแป้นพิมพ์";
+"Couldn’t verify the playback history file." = "ไม่สามารถตรวจสอบไฟล์ประวัติการเล่นได้";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "ประวัติการเล่นใน iCloud มีหลายเวอร์ชันที่ขัดแย้งกัน ไม่มีการเขียนทับไฟล์ใดๆ";

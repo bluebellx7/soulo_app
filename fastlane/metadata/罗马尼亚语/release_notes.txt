@@ -1,2 +1,3 @@
-• Am remediat o problemă care uneori împiedica deschiderea meniului Mai multe după ieșirea din modul video pe tot ecranul.
-• Pe paginile de pornire personalizate, bara de căutare se deplasează acum mai lin deasupra tastaturii.
+• Câmpul de căutare are acum scurtături pentru adrese web, un glisor pentru deplasarea cursorului și un buton pentru ascunderea tastaturii.
+• Trage pe bara de redare a videoclipului și ridică degetul pentru a sări la momentul ales. Glisează în sus pentru a anula.
+• Am îmbunătățit compatibilitatea cu mai multe extensii de browser.

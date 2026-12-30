@@ -5,6 +5,7 @@ import WebKit
 import zlib
 import JavaScriptCore
 import CryptoKit
+import Security
 
 /// Converts store packages into a private resource directory and installs a
 /// small compatibility layer before an extension's own background code runs.
@@ -18,10 +19,62 @@ enum WebExtensionPackagePreparer {
     static var nativeBindingsSourceForTesting: String { nativeBindingsJavaScript() }
     static var mediaLayoutSourceForTesting: String { ExtensionMediaLayoutScript.javaScript }
 
+    /// Some published manifests and locale files contain line comments. Keep the strict JSON
+    /// fast path and the original bytes used for publisher fingerprints.
+    private static func parsePackageJSON(_ data: Data) -> (object: [String: Any], normalized: Bool)? {
+        if let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            return (object, false)
+        }
+        guard data.range(of: Data("//".utf8)) != nil else { return nil }
+        // Replace comments with whitespace so separated tokens cannot be
+        // concatenated into a different value. Never strip URL or string data.
+        var bytes = Array(data)
+        var index = 0
+        var quoted = false
+        while index < bytes.count {
+            if quoted && bytes[index] == 0x5c { // escaped byte
+                index += 2
+            } else if bytes[index] == 0x22 {
+                quoted.toggle()
+                index += 1
+            } else if !quoted, bytes[index] == 0x2f, index + 1 < bytes.count, bytes[index + 1] == 0x2f {
+                while index < bytes.count, bytes[index] != 0x0a, bytes[index] != 0x0d {
+                    bytes[index] = 0x20
+                    index += 1
+                }
+            } else {
+                index += 1
+            }
+        }
+        guard let object = (try? JSONSerialization.jsonObject(with: Data(bytes))) as? [String: Any] else { return nil }
+        return (object, true)
+    }
+
+    // Run once in the prepared install copy. A single broken translation can
+    // leave the popup entirely blank even when the default locale is valid.
+    private static func prepareMessageCatalogs(in root: URL) throws {
+        let locales = root.appendingPathComponent("_locales", isDirectory: true)
+        guard let folders = try? FileManager.default.contentsOfDirectory(
+            at: locales, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        ) else { return }
+        let marker = Data("//".utf8)
+        for folder in folders {
+            try Task.checkCancellation()
+            let file = folder.appendingPathComponent("messages.json")
+            guard let properties = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  properties.isRegularFile == true, let bytes = properties.fileSize, bytes <= 512 * 1024,
+                  let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+                  data.range(of: marker) != nil,
+                  let parsed = parsePackageJSON(data), parsed.normalized else { continue }
+            try JSONSerialization.data(withJSONObject: parsed.object, options: [.sortedKeys])
+                .write(to: file, options: .atomic)
+        }
+    }
+
     static func containsWebExtensionManifest(inZIP fileURL: URL) -> Bool {
         guard let archive = try? Data(contentsOf: fileURL, options: .alwaysMapped),
               let data = try? SafeZIPExtractor.rootManifest(in: archive),
-              let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let manifest = parsePackageJSON(data)?.object,
               let manifestVersion = manifest["manifest_version"] as? Int,
               [2, 3].contains(manifestVersion),
               let name = manifest["name"] as? String, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -40,7 +93,6 @@ enum WebExtensionPackagePreparer {
         if #available(iOS 18.4, *) {
             try WebExtensionIdentity.install(in: root, id: id, storeIdentifier: storeIdentifier)
         }
-        try WebExtensionFloccusLayout.prepare(in: root, manifest: manifest)
     }
 
     static func prepare(sourceURL: URL, in installDirectory: URL, reusingInstalledResources: Bool = false,
@@ -98,12 +150,41 @@ enum WebExtensionPackagePreparer {
         try validateResourceTree(in: resourceDirectory)
         let manifestURL = resourceDirectory.appendingPathComponent("manifest.json")
         guard let manifestData = try? Data(contentsOf: manifestURL),
-              var manifest = (try? JSONSerialization.jsonObject(with: manifestData)) as? [String: Any]
+              let parsed = parsePackageJSON(manifestData)
         else {
             throw WebExtensionInstallationFailure(stage: .manifest, underlying: BrowserExtensionError.invalidExtension)
         }
+        var manifest = parsed.object
+        if !reusingInstalledResources, manifest["default_locale"] is String {
+            try prepareMessageCatalogs(in: resourceDirectory)
+        }
+        // Some Firefox packagers serialize optional defaults as empty
+        // containers. WebKit diagnoses them even though they declare nothing.
+        if let scripts = manifest["content_scripts"] as? [Any], scripts.isEmpty {
+            manifest.removeValue(forKey: "content_scripts")
+        }
+        if manifest["manifest_version"] as? Int == 3,
+           let policy = manifest["content_security_policy"] as? [String: Any], policy.isEmpty {
+            manifest.removeValue(forKey: "content_security_policy")
+        }
+        narrowSearchHostGlobs(in: &manifest)
+        selectPackagedEventPage(in: resourceDirectory, manifest: &manifest)
         try requireBackgroundFiles(in: manifest, root: resourceDirectory)
-        let originalManifest = manifest
+        let manifestKey = reviewedManifestKey(manifestData, version: manifest["version"] as? String)
+        let review = manifestKey.flatMap { reviewedPrograms[$0] }
+        try prepareFirefoxBackground(in: resourceDirectory, manifest: &manifest,
+                                     rule: review?.prepareFirefoxBackground, key: manifestKey)
+        try prepareSearchProvider(in: resourceDirectory, manifest: &manifest)
+        if let rule = review?.prepareDesktopTools, let manifestKey,
+           try rule.matches(in: resourceDirectory, manifestKey: manifestKey) {
+            try prepareDesktopTools(in: resourceDirectory, rule: rule, manifest: &manifest)
+        }
+        if manifestKey == searchByImageManifest {
+            try prepareSearchByImage(in: resourceDirectory)
+        }
+        try prepareCookieList(in: resourceDirectory, manifestData: manifestData)
+        removeEmptyActionShortcut(from: &manifest)
+        try prepareCircleSettings(in: resourceDirectory, manifest: manifest)
         if !reusingInstalledResources { manifest.removeValue(forKey: requiredWebRequestKey) }
 
         // Earlier builds hosted all module backgrounds as pages. Restore the
@@ -118,7 +199,18 @@ enum WebExtensionPackagePreparer {
         // A declarative Chrome panel can use the same native presentation as
         // extension popups on iPhone. Preserve any publisher-supplied popup.
         let panelFallbackMarker = resourceDirectory.appendingPathComponent("__soulo_synthesized_panel_popup")
-        if let panel = manifest["side_panel"] as? [String: Any],
+        // SingleFile uses the toolbar click to save. Assigning its optional
+        // task list as a popup suppresses action.onClicked in WebKit.
+        if usesSingleFileSaveAction(in: resourceDirectory, manifest: manifest) {
+            try prepareSingleFileControllerHook(in: resourceDirectory)
+            if reusingInstalledResources, FileManager.default.fileExists(atPath: panelFallbackMarker.path),
+               var action = manifest["action"] as? [String: Any],
+               action["default_popup"] as? String == "src/ui/pages/panel.html" {
+                action.removeValue(forKey: "default_popup")
+                manifest["action"] = action
+                try FileManager.default.removeItem(at: panelFallbackMarker)
+            }
+        } else if let panel = manifest["side_panel"] as? [String: Any],
            let path = panel["default_path"] as? String,
            var action = manifest["action"] as? [String: Any],
            (action["default_popup"] as? String)?.isEmpty != false,
@@ -180,6 +272,7 @@ enum WebExtensionPackagePreparer {
         ])
         _ = try WebExtensionTYTYAdapter.prepare(in: resourceDirectory, manifest: &manifest)
         var needsUTF8EventPage = false
+        var usesFloccusPage = false
         var adaptedTampermonkey = false
         if let background = manifest["background"] as? [String: Any],
            let worker = background["service_worker"] as? String,
@@ -192,24 +285,21 @@ enum WebExtensionPackagePreparer {
                 // These bundled workers exceed the classic retry parser's size
                 // limit. Keep the publisher's script and the normal permission gate.
                 manifest["background"] = ["scripts": [WebExtensionAdGuardAdapter.entry], "persistent": false]
+            } else if let page = try await publisherEventPage(in: resourceDirectory, worker: original, manifest: manifest) {
+                manifest["background"] = ["scripts": page.scripts, "persistent": false]
+                needsUTF8EventPage = page.utf8
+                usesFloccusPage = page.isFloccus
             } else if let scripts = verifiedEventPageScripts(in: resourceDirectory, worker: original, manifest: manifest)
                 ?? WebExtensionQuickSnipAdapter.eventPageScripts(worker: original, manifest: manifest) {
                 if scripts.last == "abp-background.js" { try prepareAdBlockBackground(in: original) }
-                let isAdblockPlus = manifest["version"] as? String == "4.54.0" && scripts == ["polyfill.js", "background.js"]
+                let isAdblockPlus = scripts == ["polyfill.js", "background.js"]
                 if isAdblockPlus { try prepareAdblockPlusBackground(in: original) }
-                let isCatCatch = scripts.last == "js/background.js" && manifest["name"] as? String == "__MSG_catCatch__"
-                if isCatCatch, var commands = manifest["commands"] as? [String: Any],
-                   (commands["_execute_action"] as? [String: Any])?.isEmpty == true {
-                    // The empty Chrome shortcut has no binding. Keep the action and all named shortcuts.
-                    commands.removeValue(forKey: "_execute_action")
-                    manifest["commands"] = commands
-                }
                 manifest["background"] = ["scripts": scripts, "persistent": false]
                 // Declare the publisher's UTF-8 encoding in the event page.
                 // https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-charset
-                needsUTF8EventPage = scripts.last == "dist/js/background-script.js"
+                needsUTF8EventPage = scripts == ["background/index.js"]
                     || scripts.last == "src/service_worker.js" || scripts.last == "abp-background.js"
-                    || scripts.last == "backgrounds/delivery.bundle.js" || isAdblockPlus || isCatCatch
+                    || scripts.last == "backgrounds/delivery.bundle.js" || isAdblockPlus
             } else {
                 adaptedTampermonkey = try WebExtensionTampermonkeyAdapter.prepare(
                     worker: original, root: resourceDirectory, manifest: &manifest, allowsUserScripts: allowsUserScripts
@@ -233,6 +323,9 @@ enum WebExtensionPackagePreparer {
         } else if (manifest["background"] as? [String: Any])?["scripts"] as? [String] == [bitwardenEventPageScript] {
             needsUTF8EventPage = true
         }
+        // Check the final list too. A valid entry point does not imply that
+        // every file in an event page is present.
+        try requireBackgroundFiles(in: manifest, root: resourceDirectory)
         try WebExtensionScriptCatAdapter.prepare(in: resourceDirectory, manifest: &manifest)
         try prepareLinerStartup(in: resourceDirectory, manifest: manifest)
         try prepareCatCatch(in: resourceDirectory, manifest: manifest)
@@ -280,7 +373,7 @@ enum WebExtensionPackagePreparer {
             try prepareUTF8BackgroundPage(in: resourceDirectory, manifest: &manifest, force: needsUTF8EventPage)
             // Plain packages need no manifest rewrite. Preserve their original
             // bytes while still persisting actual worker/port migrations.
-            if !(manifest as NSDictionary).isEqual(originalManifest as NSDictionary) {
+            if parsed.normalized || !(manifest as NSDictionary).isEqual(parsed.object as NSDictionary) {
                 try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
                     .write(to: manifestURL, options: .atomic)
             }
@@ -361,6 +454,16 @@ enum WebExtensionPackagePreparer {
 
         if needsDownloads { try installBlobBackground(nativeBindings, in: resourceDirectory, manifest: &manifest) }
         try prepareUTF8BackgroundPage(in: resourceDirectory, manifest: &manifest, force: needsUTF8EventPage)
+        // UI resources are independent of the worker graph and the identity permission.
+        if usesFloccusPage || WebExtensionFloccusAdapter.isPrepared(in: resourceDirectory, manifest: manifest) {
+            var pages = Set(optionPageReferences(in: manifest))
+            if let popup = (manifest["action"] as? [String: Any])?["default_popup"] as? String,
+               !popup.isEmpty { pages.insert(popup) }
+            for reference in pages {
+                let file = try resourceURL(reference, in: resourceDirectory)
+                try WebExtensionFloccusAdapter.prepareLayout(in: resourceDirectory, file: file)
+            }
+        }
         let updatedManifest = try JSONSerialization.data(
             withJSONObject: manifest,
             options: [.prettyPrinted, .sortedKeys]
@@ -420,8 +523,8 @@ enum WebExtensionPackagePreparer {
     private static func prepareVerifiedEventPageRetry(in root: URL, worker: URL, entry: String,
                                                        manifest: [String: Any]) throws -> String? {
         guard manifest["manifest_version"] as? Int == 3 else { return nil }
-        switch (entry, manifest["version"] as? String) {
-        case ("main_compiled.js", "2.0.18"):
+        switch entry {
+        case "main_compiled.js":
             // Google Translate only uses Clients to look for its own offscreen
             // document. Query the same permission-checked host from the event page.
             guard (manifest["permissions"] as? [String])?.contains("offscreen") == true,
@@ -436,7 +539,7 @@ enum WebExtensionPackagePreparer {
                                    with: "function hasDocument(){return chrome.offscreen.hasDocument()}\n",
                                    to: root.appendingPathComponent(name))
             return name
-        case ("background/index.js", "4.9.135"):
+        case "background/index.js":
             // Dark Reader's local variable named caches is not the Worker CacheStorage API.
             guard let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
                   SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()
@@ -448,7 +551,7 @@ enum WebExtensionPackagePreparer {
 
     private static func prepareBitwardenEventPage(in root: URL, worker: URL, entry: String,
                                                    manifest: [String: Any]) throws -> String? {
-        guard entry == "background.js", manifest["version"] as? String == "2026.11.0",
+        guard entry == "background.js",
               (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup/index.html",
               let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
               SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()
@@ -487,8 +590,7 @@ enum WebExtensionPackagePreparer {
     }
 
     private static func prepareBitwardenPopup(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["version"] as? String == "2026.11.0",
-              (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup/index.html" else { return }
+        guard (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup/index.html" else { return }
         let file = root.appendingPathComponent("popup/main.js")
         guard let data = try? Data(contentsOf: file, options: .mappedIfSafe),
               SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
@@ -509,20 +611,19 @@ enum WebExtensionPackagePreparer {
     private static let bitwardenEventPageScript = "__soulo_bitwarden_background.js"
 
     // Accept the publisher worker and the prepared copy on subsequent loads.
-    private static let onePasswordWorkerHashes: [String: Set<String>] = [
-        "8.12.48.25": ["9e47f906215f6bede6c1b90f50ae314d5c3eb1912726e104b3da8eaa3ee0898a",
-                       "61db4fc02ab5d415dc6127b054ff4cf81d24da9d1f1697f524ef31e85c7a8f8b"],
-        "8.12.50.20": ["d5e17d26b69234404f52948072a362b50f320956cf3a056cf0112f5781ab07a9",
-                       "8a694a4dd7083a54dfe5f52337df0f9639b9b8458e042023e572a9170875d6ed"]
+    private static let onePasswordWorkerHashes: Set<String> = [
+        "9e47f906215f6bede6c1b90f50ae314d5c3eb1912726e104b3da8eaa3ee0898a",
+        "61db4fc02ab5d415dc6127b054ff4cf81d24da9d1f1697f524ef31e85c7a8f8b",
+        "d5e17d26b69234404f52948072a362b50f320956cf3a056cf0112f5781ab07a9",
+        "8a694a4dd7083a54dfe5f52337df0f9639b9b8458e042023e572a9170875d6ed",
     ]
 
     private static func prefersOnePasswordWorker(_ worker: URL, manifest: [String: Any]) -> Bool {
-        guard let version = manifest["version"] as? String, let hashes = onePasswordWorkerHashes[version],
-              worker.lastPathComponent == "background.js",
+        guard worker.lastPathComponent == "background.js",
               (manifest["action"] as? [String: Any])?["default_popup"] as? String == "popup/index.html",
               let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe) else { return false }
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        return hashes.contains(digest)
+        return onePasswordWorkerHashes.contains(digest)
     }
 
     private static func prepareOnePasswordSetup(in root: URL, manifest: [String: Any]) throws {
@@ -675,7 +776,7 @@ enum WebExtensionPackagePreparer {
     """#
 
     private static func repairImageyePopupSelection(worker: URL, manifest: [String: Any]) throws {
-        guard manifest["version"] as? String == "7.5.7", worker.lastPathComponent == "background.js",
+        guard worker.lastPathComponent == "background.js",
               let source = try? Data(contentsOf: worker), source.count == 37_080,
               SHA256.hash(data: source).map({ String(format: "%02x", $0) }).joined()
                 == "9dfd9af7109cdd31646eeb24217966918430cad3b00a19af6fce2953e48ddaaf"
@@ -692,35 +793,91 @@ enum WebExtensionPackagePreparer {
     }
 
     // Edge and Chrome publish distinct builds with the same menu code.
-    private static let immersiveTranslateEdgeHashes = [
-        "1.36.5": "ae94191e6f30414395083a3ec91432b03b816ed16a90c2d7b3471d22fb87227e"
-    ]
-    private static let immersiveTranslateWorkers: [String: (digest: String, menu: String, replacement: String)] = [
-        "1.35.2": ("652a90851f272f89b696ba7c042a8ff9bfac858167c11e9273e60f5423ca7755",
-                   #"zb=T$()?["action"]:["browser_action","page_action"]"#, #"zb=["action"]"#),
-        "1.36.5": ("b5110ffed8adcf4fdb437c62558577b26d4ecd3110861d964c631473e0e91f8d",
-                   #"K5=_ce()?["action"]:["browser_action","page_action"]"#, #"K5=["action"]"#)
-    ]
+    private static let immersiveTranslateWorkers: [String: (menu: String, replacement: String)] = {
+        let recent = (#"K5=_ce()?["action"]:["browser_action","page_action"]"#, #"K5=["action"]"#)
+        return [
+            "652a90851f272f89b696ba7c042a8ff9bfac858167c11e9273e60f5423ca7755":
+                (#"zb=T$()?["action"]:["browser_action","page_action"]"#, #"zb=["action"]"#),
+            "b5110ffed8adcf4fdb437c62558577b26d4ecd3110861d964c631473e0e91f8d": recent,
+            "ae94191e6f30414395083a3ec91432b03b816ed16a90c2d7b3471d22fb87227e": recent
+        ]
+    }()
+
+    /// Resolve a publisher's static imports, never evaluate the worker to
+    /// discover them. Keep this separate from digest-gated source edits.
+    private static func publisherEventPage(in root: URL, worker: URL, manifest: [String: Any]) async throws
+        -> (scripts: [String], utf8: Bool, isFloccus: Bool)? {
+        guard manifest["manifest_version"] as? Int == 3 else { return nil }
+        let base = root.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        guard worker.path.hasPrefix(base) else { throw BrowserExtensionError.invalidExtension }
+        let entry = String(worker.path.dropFirst(base.count))
+        let mode: String
+        if WebExtensionFloccusAdapter.matches(manifest, worker: worker) {
+            mode = "floccus"
+        } else if manifest["name"] as? String == "TWP - Translate Web Pages" {
+            mode = "loader-only"
+        } else if manifest["name"] as? String == "__MSG_catCatch__" {
+            mode = "cat-catch"
+        } else { return nil }
+
+        func failure(_ path: String) -> WebExtensionInstallationFailure {
+            .init(stage: .background(path), underlying: BrowserExtensionError.invalidExtension)
+        }
+        let source = try String(contentsOf: worker, encoding: .utf8)
+        let parser = try await WebExtensionSourceAnalyzer(function: WebExtensionClassicImports.javaScript)
+        let imports = try await parser.analyze(source, as: [String].self, mode: mode)
+        guard let imports, !imports.isEmpty, imports.count <= 128 else {
+            // Floccus silently loses sync replies on the native worker path.
+            if mode == "floccus" { throw failure(entry + " · importScripts") }
+            return nil
+        }
+        var scripts: [String] = []
+        var seen: Set<String> = [entry]
+        let directory = String(entry.prefix(upTo: entry.lastIndex(of: "/").map { entry.index(after: $0) } ?? entry.startIndex))
+        for path in imports {
+            let reference = path.hasPrefix("/") ? String(path.dropFirst()) : directory + path
+            let url = try resourceURL(reference, in: root)
+            let relative = String(url.path.dropFirst(base.count))
+            guard url.pathExtension == "js", !url.lastPathComponent.hasPrefix("__soulo_"),
+                  seen.insert(relative).inserted else { throw failure(entry + " · importScripts") }
+            do {
+                let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard info.isRegularFile == true, (info.fileSize ?? 0) > 0 else { throw failure(relative) }
+                if mode == "floccus" {
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    guard data.range(of: Data(WebExtensionFloccusAdapter.chunkMarker.utf8)) != nil,
+                          data.range(of: Data("importScripts".utf8)) == nil else { throw failure(relative) }
+                }
+            } catch {
+                throw WebExtensionInstallationFailure(stage: .background(relative), underlying: error)
+            }
+            scripts.append(relative)
+        }
+        if mode == "loader-only" {
+            for script in scripts { try prepareTranslateWebPagesMenus(at: resourceURL(script, in: root)) }
+        } else {
+            scripts.append(entry)
+        }
+        return (scripts, mode != "loader-only", mode == "floccus")
+    }
 
     private static func verifiedEventPageScripts(in root: URL, worker: URL, manifest: [String: Any]) -> [String]? {
         guard let permissions = manifest["permissions"] as? [String] else { return nil }
         let scripts: [String]
-        let expectedHash: String
-        var alternateHash: String?
         var loader: String?
-        switch manifest["version"] as? String {
-        case "1.0.8" where manifest["name"] as? String == "__MSG_extension_lite_name__":
+        // Avoid reading unrelated workers. A matching filename alone never enables an adapter.
+        guard ["service-worker.js", "background.js", "backgrounds.js", "abp-background.js", "index.js", "service_worker.js"]
+                .contains(worker.lastPathComponent),
+              let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe), !bytes.isEmpty else { return nil }
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        switch digest {
+        case "e5e56a6968592a1f8b38d243674503ff3e2bc95c9d7126f6a753bde10b0b9264" where manifest["name"] as? String == "__MSG_extension_lite_name__":
             // Stay exchanges script lists through window CustomEvents.
             scripts = ["service/service-worker.js"]
-            expectedHash = "e5e56a6968592a1f8b38d243674503ff3e2bc95c9d7126f6a753bde10b0b9264"
-        case let version? where manifest["name"] as? String == "__MSG_brandName__" && immersiveTranslateWorkers[version] != nil:
-            guard #available(iOS 27, *), manifest["manifest_version"] as? Int == 3,
-                  let worker = immersiveTranslateWorkers[version] else { return nil }
+        case _ where manifest["name"] as? String == "__MSG_brandName__" && immersiveTranslateWorkers[digest] != nil:
+            guard #available(iOS 27, *), manifest["manifest_version"] as? Int == 3 else { return nil }
             scripts = ["background.js"]
-            expectedHash = worker.digest
-            alternateHash = immersiveTranslateEdgeHashes[version]
-        case let version? where ["7.18.69", "7.18.71"].contains(version)
-            && manifest["name"] as? String == "__MSG_appName__" && manifest["short_name"] as? String == "Liner":
+        case "b14736e16a61e5b7301d5c465b60fe617c0b472b8c32d123ef72e2c998f0402c" where manifest["name"] as? String == "__MSG_appName__" && manifest["short_name"] as? String == "Liner":
             // This loader only imports scripts. Its first, optional import is
             // absent in the store package. Leave custom distributions alone.
             guard !FileManager.default.fileExists(atPath: root.appendingPathComponent("backgrounds/secrets.js").path) else { return nil }
@@ -730,55 +887,58 @@ enum WebExtensionPackagePreparer {
             scripts = ["constant", "migration", "utils", "adRelayBudget", "nanoAvailabilityProbe",
                        "endpoints", "quickAnswer", "youtubeSummary", "chatApis", "amplitude",
                        "messageHandlerSync", "helper", "handler", "delivery.bundle"].map { "backgrounds/" + $0 + ".js" }
-            expectedHash = "b14736e16a61e5b7301d5c465b60fe617c0b472b8c32d123ef72e2c998f0402c"
-        case "2.7.4" where manifest["name"] as? String == "__MSG_catCatch__":
-            // The publisher supports an event page: init.js defines G, so the
-            // worker-only importScripts branch is skipped. Load the same dependencies in order.
-            scripts = ["js/polyfill.js", "js/function.js", "js/templates.js", "js/init.js", "js/background.js"]
-            expectedHash = catCatchWorkerHash
-        case "6.56.0" where permissions.contains("declarativeNetRequestWithHostAccess"):
+        case "3943d2335b67d1e1ec9e0634cf7c17a49c11a8a5326d45dab96bf8ed009de108" where permissions.contains("declarativeNetRequestWithHostAccess"):
             // AdBlock loads these classic dependencies before its bundled
             // background. The guarded importScripts block skips them in an
             // event page, where WebKit loads the same files in order.
             // https://chromewebstore.google.com/detail/gighmmpiobklfepjocnamgkkbiglidom
             scripts = ["polyfill.js", "ext/common.js", "ext/background.js", "abp-background.js"]
-            expectedHash = "3943d2335b67d1e1ec9e0634cf7c17a49c11a8a5326d45dab96bf8ed009de108"
-        case "4.52.0" where permissions.contains("declarativeNetRequestWithHostAccess"):
+        case "313fab898ae9977d770b2fbad9b682d3ae80067ca72c047089433cc044308dc7" where permissions.contains("declarativeNetRequestWithHostAccess"):
             // Adblock Plus loses popup messages after its worker idles on iOS 18.
             scripts = ["background.js"]
-            expectedHash = "313fab898ae9977d770b2fbad9b682d3ae80067ca72c047089433cc044308dc7"
-        case "4.54.0" where permissions.contains("declarativeNetRequestWithHostAccess"):
+        case "cc19b46d6b2eb5cc3e91f77ea948c194ebcce701eec28f145078e044084db159" where permissions.contains("declarativeNetRequestWithHostAccess"):
             // The bundle already guards its classic import. Load that same
             // dependency first when WebKit hosts the background as a page.
             // https://chromewebstore.google.com/detail/cfhdojbkjhnklbpkdaibdccddilifddb
             scripts = ["polyfill.js", "background.js"]
-            expectedHash = "cc19b46d6b2eb5cc3e91f77ea948c194ebcce701eec28f145078e044084db159"
-        case "4.0.4" where permissions.contains("offscreen") && permissions.contains("downloads"):
+        case "09b0602ddbc3881a5abcb749f3357c44a36713b7bf87f5c4f5fe90a3e74b24ff" where permissions.contains("offscreen") && permissions.contains("downloads"):
             // FetchV's worker misses native video requests in a browser tab.
             // Its original listeners handle the same requests in an event page.
             scripts = ["background.js"]
-            expectedHash = "09b0602ddbc3881a5abcb749f3357c44a36713b7bf87f5c4f5fe90a3e74b24ff"
-        case "5.14.0" where permissions.contains("bookmarks"):
-            // Floccus already supports runtime messaging from an event page.
-            // Its four webpack chunks are loaded in publisher order.
-            scripts = ["8161.js", "7633.js", "3252.js", "5610.js", "background-script.js"].map { "dist/js/" + $0 }
-            expectedHash = "f4657695de0d2c5ea2662980036d3047397684a3f41aabe48955f3ae426e70be"
-        case "1.5.2" where manifest["name"] as? String == "__MSG_scriptcat__"
+        case "1da78c3e595041dc26b8bce72e443d03b7a9c67c3f40ef49057c8b1962918c5d" where manifest["name"] as? String == "Dark Reader":
+            // This bundle uses extension alarms and storage, no worker-only
+            // APIs. Its worker can drop popup replies while restoring state.
+            scripts = ["background/index.js"]
+        case WebExtensionScriptCatAdapter.workerHash where manifest["name"] as? String == "__MSG_scriptcat__"
                 || (permissions.contains("userScripts") && permissions.contains("offscreen")):
             // The same verified script ships as a worker and as a Firefox
             // event script. Both need explicit UTF-8 when hosted in a page.
             // https://microsoftedge.microsoft.com/addons/detail/scriptcat/liilgpjgabokdklappibcjfablkpcekh
             scripts = ["src/service_worker.js"]
-            expectedHash = WebExtensionScriptCatAdapter.workerHash
         default:
             return nil
         }
-        guard let entry = loader ?? scripts.last, worker.path == root.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent(entry).path,
-              let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
-              !bytes.isEmpty else { return nil }
-        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        guard digest == expectedHash || digest == alternateHash else { return nil }
+        guard let entry = loader ?? scripts.last,
+              worker.path == root.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent(entry).path else { return nil }
         return scripts
+    }
+
+    private static func prepareTranslateWebPagesMenus(at url: URL) throws {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
+            == "572f9f7bf1d78592db9da7e613d5a4922cdfa2c8b8c34bf3eb5c761dd438a155" else { return }
+        // WebKit rejects the entire context menu when it contains FTP.
+        let source = String(decoding: data, as: UTF8.self)
+        // This MV3 package already has equivalent action entries. Avoid
+        // registering duplicates when WebKit rejects page_action.
+        let updated = source
+            .replacingOccurrences(of: #", "ftp://*/*""#, with: "")
+            .replacingOccurrences(of: #", "page_action""#, with: "")
+            .replacingOccurrences(
+                of: #"chrome\.contextMenus\.create\(\{\s*id: "pageAction-(?:showPopup|translate-pdf)",[^{}]+contexts: \["page_action"\]\s*\}\);"#,
+                with: "", options: .regularExpression
+            )
+        try Data(updated.utf8).write(to: url, options: .atomic)
     }
 
     private static func prepareLinerStartup(in root: URL, manifest: [String: Any]) throws {
@@ -831,7 +991,7 @@ enum WebExtensionPackagePreparer {
     }
 
     private static func prepareNextAITranslatorPorts(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["name"] as? String == "NextAI Translator", manifest["version"] as? String == "0.6.55",
+        guard manifest["name"] as? String == "NextAI Translator",
               manifest["manifest_version"] as? Int == 3 else { return }
         // The two release bundles have the same fetch listener. Only wrap the
         // reply channel for this listener, leaving other ports and requests alone.
@@ -882,7 +1042,6 @@ enum WebExtensionPackagePreparer {
         // WebKit rejects the entire MV3 menu if it includes a legacy action
         // context. Use the bundle's existing MV3 path, including on upgrade.
         guard manifest["name"] as? String == "__MSG_brandName__",
-              let version = manifest["version"] as? String, let worker = immersiveTranslateWorkers[version],
               manifest["manifest_version"] as? Int == 3,
               let scripts = (manifest["background"] as? [String: Any])?["scripts"] as? [String],
               scripts.last == "background.js",
@@ -890,7 +1049,7 @@ enum WebExtensionPackagePreparer {
               let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
               !bytes.isEmpty else { return }
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        guard digest == worker.digest || digest == immersiveTranslateEdgeHashes[version],
+        guard let worker = immersiveTranslateWorkers[digest],
               let range = bytes.range(of: Data(worker.menu.utf8)) else { return }
         // The implicit background page relies on the file's UTF-8 BOM.
         try writePatchedScript(bytes, replacing: range, with: worker.replacement, to: url)
@@ -898,7 +1057,6 @@ enum WebExtensionPackagePreparer {
 
     private static func prepareUBOLiteFrameStyles(in root: URL, manifest: [String: Any]) throws {
         guard manifest["name"] as? String == "uBO Lite", manifest["short_name"] as? String == "uBO Lite",
-              manifest["version"] as? String == "2026.1214.1444",
               let helper = try? resourceURL("js/scripting/css-procedural-api.js", in: root),
               FileManager.default.isReadableFile(atPath: helper.path) else { return }
         // WKWebExtension uses webkit-extension: here. insertCSS targeting only
@@ -919,16 +1077,25 @@ enum WebExtensionPackagePreparer {
 
     private static let catCatchWorkerHash = "20b0810a110e2781d7385651debdf97b2a4da94fd368e59bfcca44b1980ccc7f"
 
+    // The event page collects optional fields (including nested header
+    // values) as undefined. Make a JSON snapshot of just the new record;
+    // never re-encode the entire media list on each storage.session write.
+    static let catCatchCacheEntry = "cacheData[info.tabId].push(JSON.parse(JSON.stringify(info)));"
+
     private static func prepareCatCatch(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["name"] as? String == "__MSG_catCatch__", manifest["version"] as? String == "2.7.4" else { return }
+        guard manifest["name"] as? String == "__MSG_catCatch__" else { return }
         // This empty Chromium worker keepalive starts a frame lookup for every
         // tab transition in our event page. No media handling depends on it.
         if let background = manifest["background"] as? [String: Any], background["service_worker"] == nil,
            let file = try? resourceURL("js/background.js", in: root),
            let bytes = try? Data(contentsOf: file),
-           SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == catCatchWorkerHash,
-           let emptyListener = bytes.range(of: Data("chrome.webNavigation.onHistoryStateUpdated.addListener(function () { return; });".utf8)) {
-            try writePatchedScript(bytes, replacing: emptyListener, with: "", to: file)
+           // Store original and the previous event-page adaptation.
+           [catCatchWorkerHash, "e41208d315c51d08e035735c8e4e777b1ce752a906b8cb9e02b3425c385e841e"].contains(
+               SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined()),
+           let source = String(data: bytes, encoding: .utf8) {
+            let updated = source.replacingOccurrences(of: "chrome.webNavigation.onHistoryStateUpdated.addListener(function () { return; });", with: "")
+                .replacingOccurrences(of: "cacheData[info.tabId].push(info);", with: catCatchCacheEntry)
+            try Data(updated.utf8).write(to: file, options: .atomic)
         }
         // No favicon is normal. Keep the publisher's placeholder and late
         // update, but don't request a packaged image literally named "undefined".
@@ -1009,7 +1176,7 @@ enum WebExtensionPackagePreparer {
     // Chrome and Edge ship identical modules in 1.13.0, but Chrome requests
     // host access at runtime. Leave the manifest and existing grants intact.
     private static func prepareCookieEditor(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["name"] as? String == "Cookie-Editor", manifest["version"] as? String == "1.13.0",
+        guard manifest["name"] as? String == "Cookie-Editor",
               (manifest["action"] as? [String: Any])?["default_popup"] as? String == "interface/popup/cookie-list.html"
         else { return }
 
@@ -1290,7 +1457,7 @@ enum WebExtensionPackagePreparer {
     """#
 
     private static func prepareMobileStoreScripts(in root: URL, manifest: inout [String: Any]) throws {
-        guard let name = manifest["name"] as? String, let version = manifest["version"] as? String else { return }
+        guard let name = manifest["name"] as? String else { return }
         func verified(_ path: String, _ digest: String) -> (URL, String)? {
             guard let url = try? resourceURL(path, in: root),
                   let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
@@ -1298,8 +1465,8 @@ enum WebExtensionPackagePreparer {
                   let source = String(data: bytes, encoding: .utf8) else { return nil }
             return (url, source)
         }
-        switch (name, version) {
-        case ("__MSG_extensionName__", "3.0.5") where manifest["short_name"] as? String == "nextpage":
+        switch name {
+        case "__MSG_extensionName__" where manifest["short_name"] as? String == "nextpage":
             // NextPage reuses the first document's URL for every relative link,
             // including links back to the same page. Only adapt the known scripts.
             if let (file, source) = verified("src/contentScript.js",
@@ -1353,25 +1520,25 @@ enum WebExtensionPackagePreparer {
                                                           with: "(\(nextPageBaiduSearch))(page)")
                 try Data(updated.utf8).write(to: file, options: .atomic)
             }
-        case ("__MSG_extension_lite_name__", "1.0.8"):
+        case "__MSG_extension_lite_name__":
             // Stay's file parser and content script both declare t at document_start.
             guard let (url, source) = verified("source/downloader/file/parse.file.js",
                 "cc33e64053525e0e1cce1e84d67cfa03a985527aaf9efea467d3c40d90848d4b") else { return }
             try Data("(function(){\n\(source)\n}).call(globalThis);".utf8).write(to: url, options: .atomic)
-        case ("__MSG_manifest_name__", "10.6.17"):
+        case "__MSG_manifest_name__":
             // Ghostery can query a tab while its first document is still unavailable.
             guard let (url, source) = verified("background/adblocker/ancestors.js",
                 "f3eeeb0a2b55366f71ec377b3205980a015053580cdc4e1d5464cdad5369bb9b") else { return }
             let updated = source.replacingOccurrences(of: "this.sync(tab.id, frames.map(",
                                                       with: "if (!Array.isArray(frames)) return; this.sync(tab.id, frames.map(")
             try Data(updated.utf8).write(to: url, options: .atomic)
-        case ("Raindrop.io", "6.8.7"):
+        case "Raindrop.io":
             guard var commands = manifest["commands"] as? [String: Any],
                   (commands["_execute_action"] as? [String: Any])?.isEmpty == true,
                   verified("background.js", "77b2e27b65ee8d742eab78a89eac29acc637ae0c575db5226f0c3d3af82b7c55") != nil else { return }
             commands.removeValue(forKey: "_execute_action")
             manifest["commands"] = commands
-        case ("__MSG_extensionName__", "3.7.1"):
+        case "__MSG_extensionName__":
             // I don't care about cookies refreshes whitelist rule 1 concurrently
             // with installing the full ruleset. WebKit can reject the whole batch.
             guard let (url, source) = verified("data/background.js",
@@ -1393,7 +1560,7 @@ enum WebExtensionPackagePreparer {
     }
 
     private static func prepareLiveCaptions(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["version"] as? String == "5.6.0.0", manifest["name"] as? String == "__MSG_appName__",
+        guard manifest["name"] as? String == "__MSG_appName__",
               (manifest["side_panel"] as? [String: Any])?["default_path"] as? String == "static/sidepanel.html",
               let worker = try? resourceURL("service-worker.js", in: root) else { return }
         // The setup tab also checks pin state before registering its buttons.
@@ -1420,17 +1587,16 @@ enum WebExtensionPackagePreparer {
     }
 
     private static func prepareKeepaCookieChanges(in root: URL, manifest: [String: Any]) throws {
-        let hashes = [
-            "5.80": "6c2e6d1b0792b41d5d6f058dc78bf4ff96800bd881511300aedfbfbe6e83f825",
-            "5.81": "2c844c16aa91ac68e878ec18a8bbb1eb2b97cb7ee80ea9f56b4b3aa92810457e"
+        let hashes: Set<String> = [
+            "6c2e6d1b0792b41d5d6f058dc78bf4ff96800bd881511300aedfbfbe6e83f825",
+            "2c844c16aa91ac68e878ec18a8bbb1eb2b97cb7ee80ea9f56b4b3aa92810457e"
         ]
-        guard let version = manifest["version"] as? String, let expected = hashes[version],
-              manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx" else { return }
+        guard manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx" else { return }
         guard let worker = try? resourceURL("keepa.js", in: root),
               let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
               var source = String(data: bytes, encoding: .utf8) else { return }
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        guard digest == expected,
+        guard hashes.contains(digest),
               let opener = source.range(of: "  chrome.cookies.onChanged.addListener(b => {\n"),
               let closer = source.range(of: "\n  });", range: opener.upperBound..<source.endIndex) else { return }
 
@@ -1461,7 +1627,7 @@ enum WebExtensionPackagePreparer {
     }
 
     private static func prepareGrammarly(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["version"] as? String == "14.1354.0" else { return }
+        guard FileManager.default.fileExists(atPath: root.appendingPathComponent("src/js/Grammarly-bg.js").path) else { return }
         try prepareGrammarlyPopupRetry(in: root)
         let worker = root.appendingPathComponent("src/js/Grammarly-bg.js")
         guard let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe),
@@ -1648,6 +1814,11 @@ enum WebExtensionPackagePreparer {
       // Client Hints. WebKit has no Chromium brand to report.
       const navigator=globalThis.navigator;
       const inExtension=globalThis.location?.protocol==='webkit-extension:';
+      // Page scripts (including a new-tab override) do not run in a content
+      // script's world. Install the same fallback there before the publisher.
+      if(inExtension && typeof document!=='undefined'){
+        \#(idleCallbacks)
+      }
       if(inExtension&&navigator&&!navigator.userAgentData){
         const ua=navigator.userAgent||'';
         const mobile=/\b(iPhone|iPad|iPod)\b/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
@@ -1740,8 +1911,12 @@ enum WebExtensionPackagePreparer {
         // storage area as empty and preserve WebKit's implementation when present.
         // https://developer.chrome.com/docs/extensions/reference/api/storage#property-managed
         const storage=namespace.storage;
-        if(inExtension&&storage&&!storage.managed&&typeof runtime?.getManifest==='function'&&
-           typeof runtime.getManifest()?.storage?.managed_schema==='string'){
+        const declared=inExtension?runtime?.getManifest?.():null;
+        const geckoID=declared?.browser_specific_settings?.gecko?.id??declared?.applications?.gecko?.id;
+        const needsFirefoxBindings=geckoID==='{2e5ff8c8-32fe-46d0-9fc8-6b8986621f3c}'||geckoID==='firefox@tampermonkey.net';
+        // These Firefox builds read policy without a Chromium managed_schema.
+        if(storage&&!storage.managed&&(typeof declared?.storage?.managed_schema==='string'||
+            (needsFirefoxBindings&&declared.permissions?.includes('storage')))){
           const listeners=new Set();
           const onChanged=Object.freeze({
             addListener(listener){if(typeof listener!=='function')throw new TypeError('Expected a storage change listener.');listeners.add(listener)},
@@ -1756,6 +1931,20 @@ enum WebExtensionPackagePreparer {
             return Promise.resolve(values);
           }
           try{Object.defineProperty(storage,'managed',{configurable:true,value:Object.freeze({get,onChanged})})}catch(_){}
+        }
+        // These extensions ask for the host version on startup.
+        // Do not advertise a Firefox API to packages that use it for detection.
+        if((needsFirefoxBindings||geckoID==='Maps_Assist___Custom_Web_Search_VeyzPDMlKh@mapsassist.com'||
+            geckoID==='{91aa5abe-9de4-4347-b7b5-322c38dd9271}'|| // Clippings
+            geckoID==='move_tabs_hotkeys@jmmerz.github')&&typeof runtime.getBrowserInfo!=='function'){
+          const getBrowserInfo=callback=>{
+            const info={name:'Soulo',vendor:'DKluge',
+            version:"\#(javaScriptString(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"))",
+            buildID:"\#(javaScriptString(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"))"};
+            if(typeof callback==='function'){Promise.resolve(info).then(callback);return}
+            return Promise.resolve(info);
+          };
+          try{Object.defineProperty(runtime,'getBrowserInfo',{configurable:true,value:getBrowserInfo})}catch(_){}
         }
         if(inExtension&&typeof runtime?.getManifest==='function'&&typeof runtime?.getURL==='function'&&typeof namespace.management?.getSelf!=='function'){
           const localize=value=>{
@@ -1805,6 +1994,28 @@ enum WebExtensionPackagePreparer {
           for(const action of [namespace.action,namespace.browserAction,namespace.pageAction]){
             wrapTabEvent(action,'onClicked',0);
           }
+        }
+        // SimpRead passes an exact page address to tabs.query. WebKit match
+        // patterns reject explicit ports. Keep all other filters and only
+        // return visible tabs whose full URL (including the port) is identical.
+        if(declared?.homepage_url==='https://simpread.pro'&&namespace.tabs?.query&&!namespace.tabs.query.__souloExactPort){
+          const tabs=namespace.tabs, original=tabs.query;
+          const exactPort=function(...args){
+            const url=args[0]?.url;
+            if(typeof url!=='string'||!/^https?:\/\/[^\s\/@*?#]+:\d+\//i.test(url)||url.includes('*')||
+               args.length>2||(args.length===2&&typeof args[1]!=='function')){
+              return Reflect.apply(original,tabs,args);
+            }
+            let page;
+            try{page=new URL(url)}catch(_){return Reflect.apply(original,tabs,args)}
+            if(!page.port)return Reflect.apply(original,tabs,args);
+            const query={...args[0],url:page.protocol+'//'+page.hostname+'/*'};
+            const matching=values=>Array.isArray(values)?values.filter(tab=>tab?.url===page.href):values;
+            if(args.length===2)return original.call(tabs,query,values=>args[1](matching(values)));
+            return original.call(tabs,query).then(matching);
+          };
+          Object.defineProperty(exactPort,'__souloExactPort',{value:true});
+          try{Object.defineProperty(tabs,'query',{configurable:true,writable:true,value:exactPort})}catch(_){}
         }
         const windows=namespace.windows,tabs=namespace.tabs;
         // Simple Gesture's batch-close confirmation still uses the legacy CSS API.
@@ -1942,6 +2153,9 @@ enum WebExtensionPackagePreparer {
           TRUSTED_CONTEXTS:'TRUSTED_CONTEXTS',TRUSTED_AND_UNTRUSTED_CONTEXTS:'TRUSTED_AND_UNTRUSTED_CONTEXTS'
         });
         const rules=namespace.declarativeNetRequest;
+        // WebKit methods require their native receiver. Chromium packages
+        // commonly destructure runtime.getManifest before registering events.
+        if(inExtension&&!rules)wrapMethod(runtime,'getManifest',(original,owner)=>original.bind(owner));
         if(rules){
           // Ruleset managers compare these lists to the publisher's own IDs.
           // Hide the local-resource guard from those lists and keep it enabled.
@@ -2351,8 +2565,64 @@ enum WebExtensionPackagePreparer {
     })();
     """#
 
+    // Infinity sizes the whole search control from desktop viewport ratios,
+    // producing a 16pt field on a phone. Its shadow DOM inherits these variables.
+    private static let compactNewTabStyles = #"""
+    (()=>{
+      if (typeof document === 'undefined' || location.protocol !== 'webkit-extension:') return;
+      const runtime = globalThis.browser?.runtime || globalThis.chrome?.runtime;
+      const page = runtime?.getManifest?.()?.chrome_url_overrides?.newtab;
+      if (!page || location.pathname !== new URL(runtime.getURL(page)).pathname) return;
+      async function fitSearch() {
+        await customElements.whenDefined('newtab-main');
+        const main = document.querySelector('newtab-main');
+        if (!main) return;
+        await main?.updateComplete;
+        await customElements.whenDefined('newtab-search');
+        const search = main?.shadowRoot?.querySelector('newtab-search');
+        await search?.updateComplete;
+        const root = search?.shadowRoot;
+        if (!root || root.querySelector('style[data-soulo-compact]')) return;
+        const style = document.createElement('style');
+        style.dataset.souloCompact = '';
+        style.textContent = `
+          @media (max-width: 600px) and (min-height: 460px) {
+            .newtab-search {
+              --search-height: 44px;
+              --search-width: min(84vw, 460px);
+              --search-ratio: 0.75;
+              max-width: 88vw;
+            }
+            .search-type {
+              margin: 0 0 10px;
+              justify-content: space-evenly;
+              overflow-x: auto;
+              scrollbar-width: none;
+            }
+            .search-type .search-type-item {
+              white-space: nowrap;
+              padding: 6px 8px;
+              margin: 0;
+              font-size: 14px;
+              font-weight: 500;
+              text-shadow: 0 1px 4px #0008;
+            }
+            .search-type .search-type-item:not(.active) { opacity: .85; }
+            .search-card-input { font-size: 16px; }
+          }`;
+        root.appendChild(style);
+      }
+      const apply = () => fitSearch().catch(()=>{});
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',apply,{once:true});
+      else apply();
+    })();
+    """#
+
     private static func installNativeBindings(_ nativeBindings: String, in root: URL, manifest: inout [String: Any]) throws {
-        try Data((nativeBindings + WebExtensionFastStreamSourceAdapter.source(in: root)).utf8).write(to: root.appendingPathComponent(nativeBindingsFilename), options: .atomic)
+        let overrides = manifest["chrome_url_overrides"] as? [String: Any]
+        let newTabStyle = (overrides?["newtab"] as? String)?.isEmpty == false ? compactNewTabStyles : ""
+        let source = nativeBindings + WebExtensionFastStreamSourceAdapter.source(in: root) + "\n" + newTabStyle
+        try Data(source.utf8).write(to: root.appendingPathComponent(nativeBindingsFilename), options: .atomic)
         try Data("globalThis.__souloFrameDocumentRequested=true;globalThis.__souloInstallExtensionFrameDocument?.();".utf8)
             .write(to: root.appendingPathComponent(ExtensionFrameMessagingScript.documentFilename), options: .atomic)
         let declaresDebugger = (manifest["permissions"] as? [String])?.contains("debugger") == true
@@ -2531,6 +2801,2159 @@ enum WebExtensionPackagePreparer {
         let target = base.appendingPathComponent(String(path)).resolvingSymlinksInPath().standardizedFileURL
         guard target.path.hasPrefix(base.path + "/") else { throw BrowserExtensionError.invalidExtension }
         return target
+    }
+
+    // Circle uses the same entry point on articles and on its own settings
+    // page. Include WKWebExtension's scheme in its internal page check.
+    private static func prepareCircleSettings(in root: URL, manifest: [String: Any]) throws {
+        guard manifest["homepage_url"] as? String == "https://circlereader.com",
+              manifest["options_page"] as? String == "view/index.html" ||
+                (manifest["options_ui"] as? [String: Any])?["page"] as? String == "view/index.html" else { return }
+        let fingerprints = [
+            "app.js": ["ad7a7f89f72828b2edb29addb475a3d86d3601c39e7f0ca48c7b1eda7ca0f63c",
+                       "45a59945337573ea12adb44e0956bbbbd2831498873beeb5da2f087ab6db2bf4"],
+            "controller/setting.js": ["6f259a2ba5bc0150bb5354f8f5d74695f384cd8e8237d82ee1cbebf07b44a2fe"]
+        ]
+        for (path, allowed) in fingerprints {
+            guard let file = try? resourceURL(path, in: root),
+                  let data = try? Data(contentsOf: file, options: .mappedIfSafe), data.count < 600_000,
+                  allowed.contains(SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()),
+                  let range = data.range(of: Data(#"e.startsWith("safari-web-extension")"#.utf8)) else { continue }
+            try writePatchedScript(data, replacing: range,
+                with: #"e.startsWith("safari-web-extension")||e.startsWith("webkit-extension://")"#, to: file)
+        }
+    }
+
+    private static func usesSingleFileSaveAction(in root: URL, manifest: [String: Any]) -> Bool {
+        guard manifest["name"] as? String == "SingleFile",
+              manifest["manifest_version"] as? Int == 3,
+              (manifest["side_panel"] as? [String: Any])?["default_path"] as? String == "src/ui/pages/panel.html",
+              let url = try? resourceURL("lib/single-file-extension-background.js", in: root),
+              let worker = try? Data(contentsOf: url, options: .mappedIfSafe), worker.count < 2_000_000 else { return false }
+        return SHA256.hash(data: worker).map({ String(format: "%02x", $0) }).joined()
+            == "1d20017ecd8fe3e8908ba687aa736dde0009ab7ac27844a7686dc6680c8b4ef4"
+    }
+
+    // The Chromium build imports this hook in a document without a service
+    // worker controller on WebKit. Keep the hook on hosts where it exists.
+    private static func prepareSingleFileControllerHook(in root: URL) throws {
+        guard let url = try? resourceURL("src/core/bg/page-orphan-hack.js", in: root),
+              let source = try? Data(contentsOf: url), source.count < 512,
+              SHA256.hash(data: source).map({ String(format: "%02x", $0) }).joined()
+                == "3fe220e07c252291e2aea22c5a9d19bb7a66f85d027201d3e27dca3d8ce1ca12" else { return }
+        try (Data("if (navigator.serviceWorker) {\n".utf8) + source + Data("\n}\n".utf8)).write(to: url, options: .atomic)
+    }
+
+    // WKWebView can reject tabs.sendMessage from a nested extension frame
+    // and terminate its process. Use this build's own worker routes. Keep its
+    // parent verification and the collector's sender/frame checks intact.
+    private static func prepareImageDownloader(in root: URL, files: [String], manifest: inout [String: Any]) throws {
+        // WebKit service workers cannot create object URLs. Use a nonpersistent
+        // document for this classic worker so the ZIP owner starts the download.
+        manifest["background"] = ["scripts": ["worker.js"], "persistent": false]
+        for path in files {
+            let file = try resourceURL(path, in: root)
+            var script = try String(contentsOf: file, encoding: .utf8)
+            switch path {
+            case "worker.js":
+                script = script.replacingOccurrences(of: "if (navigator.userAgent.includes('Firefox')) {",
+                    with: "if (sender.tab && request.cmd === 'download-image') {")
+                script += "\n" + imageCollectorRelay + "\n" + imageArchiveReceiver
+            case "data/inject/core/index.js":
+                // An embedded extension frame cannot call tabs.sendMessage directly.
+                script = script.replacingOccurrences(of: "if (origin === 'worker') {",
+                    with: "if (origin === 'worker' || message.cmd === 'stop-collector' || message.cmd === 'download-image') {")
+                    .replacingOccurrences(of: "type: navigator.userAgent.includes('Firefox') ? 'datauri' : 'blob'", with: "type: 'datauri'")
+                    .replacingOccurrences(of: "if (chrome.downloads) {", with: "if (chrome.downloads && !options.url.startsWith('data:')) {")
+                guard let start = script.range(of: "url = URL.createObjectURL(blob);"),
+                      let end = script.range(of: "if (signal && signal.aborted)", range: start.upperBound..<script.endIndex)
+                else { throw BrowserExtensionError.invalidExtension }
+                script.replaceSubrange(start.lowerBound..<end.lowerBound, with: "const id=await souloSaveZip(blob,request,signal);\n")
+                script = script.replacingOccurrences(of: "URL.revokeObjectURL(r.url);", with: "if(r.url)URL.revokeObjectURL(r.url);")
+                script += "\n" + imageArchiveSender
+            case "data/ui/index.js":
+                // Keep gallery commands on the original listener. Only collector
+                // notifications use a tab-scoped port, never a page postMessage.
+                script = script.replacingOccurrences(of: "if (chrome.tabs && chrome.tabs.sendMessage) {",
+                    with: "if (typeof showDirectoryPicker === 'function' && chrome.tabs && chrome.tabs.sendMessage) {")
+                    .replacingOccurrences(of: "chrome.runtime.onMessage.addListener((request, sender, response) => {",
+                                          with: "const souloReceive=(request, sender, response) => {")
+                    .replacingOccurrences(of: "});\n\n// construct ZIP filename",
+                                          with: "};\nchrome.runtime.onMessage.addListener(souloReceive);\n" + imagePanelPort + "\n// construct ZIP filename")
+            default:
+                script = script.replacingOccurrences(of: "if (chrome.tabs && chrome.tabs.sendMessage) {",
+                    with: "if (window === window.top && chrome.tabs && chrome.tabs.sendMessage) {")
+            }
+            try Data(script.utf8).write(to: file, options: .atomic)
+        }
+    }
+
+    static let imageCollectorRelay = #"""
+    const souloPanels=new Map();
+    chrome.runtime.onConnect.addListener(port=>{
+      const id=port.sender?.tab?.id;
+      if(port.name!=='soulo-panel'||!Number.isInteger(id))return;
+      souloPanels.set(id,port);
+      port.onDisconnect.addListener(()=>{if(souloPanels.get(id)===port)souloPanels.delete(id)});
+    });
+    chrome.runtime.onMessage.addListener((request,sender)=>{
+      if(!['progress','links','new-frame','images','alternative-image-may-work','state','save-state'].includes(request?.cmd))return;
+      const id=sender.tab?.id,port=souloPanels.get(id);
+      if(!port)return;
+      try{port.postMessage({request,id,frameId:sender.frameId})}
+      catch(_){if(souloPanels.get(id)===port)souloPanels.delete(id)}
+    });
+    """#
+
+    static let imagePanelPort = #"""
+    const souloPanel=chrome.runtime.connect({name:'soulo-panel'});
+    souloPanel.onMessage.addListener(({request,id,frameId})=>{
+      if(id===tabId)souloReceive(request,{tab:{id},frameId});
+    });
+    """#
+
+    // Pass at most 256 KiB per message, awaiting the exact byte offset before
+    // sending another slice. The receiver chooses the MIME type and owns the URL.
+    static let imageArchiveReceiver = #"""
+    chrome.runtime.onConnect.addListener(port=>{
+      if(port.name!=='soulo-zip'||!Number.isInteger(port.sender?.tab?.id))return;
+      const parts=[];
+      let size=0,done=false;
+      port.onDisconnect.addListener(()=>{done=true;parts.length=0});
+      port.onMessage.addListener(async msg=>{
+        if(done)return;
+        try{
+          if(typeof msg.part==='string'&&msg.part.length<=349528){
+            const raw=atob(msg.part);
+            if(!raw.length||raw.length>262144)throw Error('Invalid ZIP chunk');
+            const bytes=new Uint8Array(raw.length);
+            for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+            parts.push(bytes);
+            size+=bytes.length;
+            port.postMessage({offset:size});
+            return;
+          }
+          if(!size||size!==msg.size||typeof msg.filename!=='string')throw Error('Invalid ZIP transfer');
+          done=true;
+          const url=URL.createObjectURL(new Blob(parts,{type:'application/zip'}));
+          parts.length=0;
+          try{
+            const id=await chrome.downloads.download({url,filename:msg.filename,conflictAction:'uniquify',saveAs:!!msg.saveAs});
+            port.postMessage({id});
+          }finally{URL.revokeObjectURL(url)}
+        }catch(e){done=true;parts.length=0;try{port.postMessage({error:String(e)})}catch(_){}}
+      });
+    });
+    """#
+
+    static let imageArchiveSender = #"""
+    function souloSaveZip(blob,request,signal){
+      return new Promise((resolve,reject)=>{
+        const port=chrome.runtime.connect({name:'soulo-zip'});
+        let done=false,offset=0;
+        const finish=(err,id)=>{
+          if(done)return;
+          done=true;
+          signal?.removeEventListener('abort',cancel);
+          try{port.disconnect()}catch(_){}
+          if(err)reject(err);else resolve(id);
+        };
+        const cancel=()=>finish(abortError());
+        port.onDisconnect.addListener(()=>finish(Error('ZIP transfer disconnected')));
+        signal?.addEventListener('abort',cancel,{once:true});
+        const next=async msg=>{
+          if(done)return;
+          if(msg.error)return finish(Error(msg.error));
+          if(Number.isSafeInteger(msg.id))return finish(null,msg.id);
+          if(msg.offset!==offset)return finish(Error('Incomplete ZIP transfer'));
+          try{
+            if(offset===blob.size){
+              port.postMessage({size:offset,filename:request.filename,saveAs:!!request.saveAs});
+              return;
+            }
+            const bytes=new Uint8Array(await blob.slice(offset,offset+262144).arrayBuffer());
+            let raw='';
+            for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+            offset+=bytes.length;
+            if(!done)port.postMessage({part:btoa(raw)});
+          }catch(e){finish(e)}
+        };
+        port.onMessage.addListener(next);
+        if(signal?.aborted)cancel();else next({offset:0});
+      });
+    }
+    """#
+
+    // Firefox permits an empty action shortcut for later keyboard customization.
+    // WebKit rejects it. Keep every binding that has a key or description.
+    static func removeEmptyActionShortcut(from manifest: inout [String: Any]) {
+        guard var commands = manifest["commands"] as? [String: Any] else { return }
+        let key = manifest["manifest_version"] as? Int == 3 ? "_execute_action" : "_execute_browser_action"
+        guard let shortcut = commands[key] as? [String: Any], shortcut.isEmpty else { return }
+        commands.removeValue(forKey: key)
+        if commands.isEmpty { manifest.removeValue(forKey: "commands") }
+        else { manifest["commands"] = commands }
+    }
+
+    // WebKit may deliver an empty reply while the background is waking.
+    // Retry only the popup's read, never a toggle or a developer edit.
+    static let darkReaderPopupRequest = #"""
+    return new Promise((resolve, reject) => {
+        const request = (attempt) => chrome.runtime.sendMessage({type, data}, (reply) => {
+            const failure = chrome.runtime.lastError?.message;
+            if (reply == null) {
+                // Cold launches can overlap the first popup request. Keep the
+                // warm path immediate and cap the total retry delay at 1.55 s.
+                if (type === MessageTypeUItoBG.GET_DATA && attempt < 5) {
+                    setTimeout(() => request(attempt + 1), 50 * (1 << attempt));
+                } else {
+                    reject(new Error(failure || "No background response"));
+                }
+            } else if (reply.error) {
+                reject(reply.error);
+            } else {
+                resolve(reply.data);
+            }
+        });
+        request(0);
+    });
+    """#
+
+    private static func prepareCookieList(in root: URL, manifestData: Data) throws {
+        guard SHA256.hash(data: manifestData).map({ String(format: "%02x", $0) }).joined()
+                == "196493de0b1484f4bb23c35fbde27b173c5377d987c1c3e590915b45d0103f6f" else { return }
+        let file = try resourceURL("cookies.js", in: root)
+        guard let data = try? Data(contentsOf: file),
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined()
+                == "154b06a5aec99cc62c89783e886c56fa8af4435cddc423a6c9f1e2d3d5e64e72" else { return }
+        // xcookie 1.3 refers to a removed list when a page has no cookies.
+        // Only render text. No permission or clipboard access is added.
+        let script = String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "var parent = cookieList.parentNode;", with: """
+                var parent = document.body;
+                document.querySelectorAll('button,textarea').forEach(el => el.disabled = true);
+                """)
+            .replacingOccurrences(of: "document.getElementById(\"output\").innerHTML=", with: "document.getElementById('output').value=")
+        try Data(script.utf8).write(to: file, options: .atomic)
+    }
+
+    // Scripts below must also match, even on metadata-only releases.
+    private static let searchByImageManifest = "d76c9a3ceee36d7a8109b73c8e9676883f7658d585d4672ffea0780aa898a58e"
+
+    private static func prepareSearchByImage(in root: URL) throws {
+        // WebKit reports the active website as the owner of the action popup.
+        // Closing it with tabs.remove would discard the image the user selected.
+        // Embedded extension views must use the publisher's frame messaging
+        // path. Calling tabs.getCurrent there can terminate the web process.
+        let scripts = [
+            "engines/sogou": "8ab4d9d94533559949383c1445d590f95f486ddbc7c72e95fd1e8cb465fe2fa2",
+            "background": "e19c0181fd6fcd152e6f0a606d6edae182c3e578d507f29909d233012f641594",
+            "action": "4eb81621ee143d11deb376ebccf348d0373b3dd0b25d26cc7ce794590a1a3326",
+            "capture": "3c5224cb93c492ffbd74ddcc26ff28ff5b10df0105eb665c2fa2686a32db0383",
+            "confirm": "5eb78ad4531ab7193e353594f4cd35b23d8f4f0c4b9af22fb458daa1d1a1a4a0",
+            "overlay": "dacb4c3406fce2bb960f8527af040721e768d50576e50541c4b92a9bbe6b8069",
+            "select": "14a329c6dc9255ec9e45104d188c12338ea2c5c1a806c182a34a17bb4a1ae8bc"
+        ]
+        var writes: [(URL, Data)] = []
+        for (view, digest) in scripts {
+            let file = try resourceURL("src/\(view)/script.js", in: root)
+            guard let data = try? Data(contentsOf: file),
+                  SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == digest else { return }
+            let original = String(decoding: data, as: UTF8.self)
+            let updated: String
+            switch view {
+            case "engines/sogou":
+                // The desktop search form now exposes the upload control directly.
+                updated = original.replacingOccurrences(
+                    of: #"await(0,t.Fr)()||(await(0,t.cy)("a#cameraIco",{timeout:12e4})).click();"#,
+                    with: #"if(location.origin!=="https://pic.sogou.com"||location.pathname!=="/")return;"#
+                )
+            case "action":
+                updated = original.replacingOccurrences(of: "const e=await O.tabs.getCurrent();!await(0,B.kL)({tab:e})||this.$env.isSafari||this.$env.isSamsung?window.close():O.tabs.remove(e.id)", with: "window.close()")
+            case "background":
+                // WebKit can accept a redirect out of the setup document
+                // without ever committing it. Use a regular tab instead. Run
+                // the original engine setup against its ID before navigating.
+                let setupStart = "if(\"setupTab\"===e.id)return "
+                let setupEnd = "(t.tab.id,e.data);"
+                guard let start = original.range(of: setupStart),
+                      let end = original.range(of: setupEnd, range: start.upperBound..<original.endIndex)
+                else { return }
+                let setup = original[start.upperBound..<end.lowerBound]
+                let marker = "const g={tabUrl:u?(0,dn.bY)(u):l,keepHistory:!1};"
+                updated = original.replacingOccurrences(of: marker, with: """
+                    if(!u && l.startsWith('https://')){
+                        const create=dn.aI;
+                        if(!d.steps.length)return create({url:l,index:t.sourceTabIndex,active:s});
+                        const tab=await create({url:'about:blank',index:t.sourceTabIndex,active:s,getTab:true});
+                        if(!Number.isInteger(tab?.id))throw new Error('Missing search tab');
+                        await (\(setup))(tab.id,d);
+                        return hi.tabs.update(tab.id,{url:l});
+                    }
+                    \(marker)
+                    """)
+                    .replacingOccurrences(of: #"image:{target:"https://pic.sogou.com/",isExec:!0}"#,
+                                          with: #"image:{target:"https://pic.sogou.com/#soulo-image-upload",isExec:!0}"#)
+            default:
+                updated = original.replacingOccurrences(of: "if(this.$env.isFirefox)", with: "if(window!==window.top||this.$env.isFirefox)")
+            }
+            guard updated != original else { return }
+            writes.append((file, Data(updated.utf8)))
+        }
+        for (file, data) in writes { try data.write(to: file, options: .atomic) }
+    }
+
+    private static func prepareDarkReaderPopup(in root: URL) throws {
+        let file = try resourceURL("ui/popup/index.js", in: root)
+        let data = try Data(contentsOf: file)
+        var source = String(decoding: data, as: UTF8.self)
+        guard let start = source.range(of: "async sendRequest(type, data) {"),
+              let end = source.range(of: "async firefoxSendRequestWithResponse", range: start.upperBound..<source.endIndex)
+        else { return }
+        source.replaceSubrange(start.upperBound..<end.lowerBound, with: "\n" + darkReaderPopupRequest + "\n}\n")
+        try Data(source.utf8).write(to: file, options: .atomic)
+    }
+
+    private static func prepareNoFollow(in root: URL) throws {
+        let file = try resourceURL("cross.js", in: root)
+        let data = try Data(contentsOf: file)
+        // Toolbar popups and embedded settings have no owning tab. Never
+        // substitute the active website's tab when the extension closes.
+        let updated = String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "await browser.tabs.remove(tab.id);",
+                                  with: "if (tab?.id != null) await browser.tabs.remove(tab.id); else window.close();")
+            .replacingOccurrences(of: "$.openShortcuts = function() {",
+                                  with: "if (browser.commands?.openShortcutSettings) $.openShortcuts = function() {")
+        try Data(updated.utf8).write(to: file, options: .atomic)
+    }
+
+    // Simple Youtube Video Speed Controller 1.0 uses array indices when
+    // removing IDs based on fractional rates. Clean up only its own buttons.
+    private static func repairVideoSpeedControls(in root: URL) throws {
+        let url = try resourceURL("includes/load.js", in: root)
+        let script = try Data(contentsOf: url, options: .mappedIfSafe)
+        let source = String(decoding: script, as: UTF8.self)
+        guard let start = source.range(of: "var observer =") else { throw BrowserExtensionError.invalidExtension }
+        // Keep the publisher's choices. Scope to the visible player and
+        // reattach after navigation without leaving a permanent DOM observer.
+        let updated = String(source[..<start.lowerBound]) + """
+        (() => {
+          let timer;
+          const observer = new MutationObserver(attach);
+          function stop() { clearTimeout(timer); observer.disconnect(); }
+          function attach() {
+            const menu = document.querySelector('#menu-container #menu #top-level-buttons, #top-level-buttons-computed, ytm-slim-video-action-bar-renderer');
+            if (!menu || !document.querySelector('video')) return;
+            stop();
+            if (menu.querySelector('[data-soulo-speed-list]')) return;
+            const list = document.createElement('span');
+            list.dataset.souloSpeedList = '';
+            list.style.cssText = 'display:flex;overflow-x:auto;align-items:center;max-width:100%;flex-shrink:0';
+            for (const [rate, label] of speedList) {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.textContent = label;
+              button.style.cssText = 'background:transparent;color:inherit;border:0;font:600 14px system-ui;min-height:44px;min-width:44px';
+              button.onclick = () => {
+                const videos = Array.from(document.querySelectorAll('video')).filter(v => v.getClientRects().length);
+                const video = videos.find(v => !v.paused) || videos[0];
+                if (video) video.playbackRate = rate;
+              };
+              list.append(button);
+            }
+            menu.append(list);
+          }
+          function refresh() {
+            stop();
+            observer.observe(document, {childList:true, subtree:true});
+            timer = setTimeout(stop, 12000);
+            attach();
+          }
+          for (const event of ['yt-page-data-updated','yt-navigate-finish','pageshow']) window.addEventListener(event, refresh);
+          window.addEventListener('pagehide', stop);
+          refresh();
+        })();
+        """
+        try Data(updated.utf8).write(to: url, options: .atomic)
+    }
+
+    private static func prepareVideoDownloaderPopup(in root: URL) throws {
+        let popup = try resourceURL("popup.js", in: root)
+        let content = try resourceURL("content.js", in: root)
+        // Each row is hidden until its HEAD request finishes. The response
+        // handler used the message field's spelling instead of the XHR field.
+        let script = try String(contentsOf: popup, encoding: .utf8)
+            .replacingOccurrences(of: "showItem(this.idcontrol)", with: "showItem(this.idControl)")
+            .replacingOccurrences(of: "if (this.status >= 400) {", with: "this.ob.status = this.status; if (this.status >= 400) {")
+            .replacingOccurrences(of: #"curElement.innerText = "Download " + mb + "MB";"#,
+                                  with: #"curElement.innerText = "Download " + (mb ? mb + " MB" : Math.ceil(bytes / 1024) + " KB");"#)
+            .replacingOccurrences(of: #"else if ("- _()".indexOf(curchar) >= 0)"#,
+                                  with: #"else if ("- _()".includes(curchar) || /[\p{L}\p{N}]/u.test(curchar))"#)
+            .replacingOccurrences(of: #"txt += "." + GetFileExtension(item);"#,
+                                  with: #"txt = (txt.trim() || "video") + "." + GetFileExtension(item);"#)
+        // Resolve against the actual base, including ports and protocol-relative
+        // sources. Dropping the port also created a second, unreachable entry.
+        var scanner = try String(contentsOf: content, encoding: .utf8)
+        guard let start = scanner.range(of: #"if (sTxt.indexOf("http://") == 0"#),
+              let end = scanner.range(of: "continue;", range: start.upperBound..<scanner.endIndex) else { return }
+        scanner.replaceSubrange(start.lowerBound..<end.lowerBound, with: #"""
+            const raw = sTxt.replace(/\\\//g, "/").replace(/&amp;/g, "&");
+            if (/^(?:https?:\/\/|\/|\.\.?\/)/i.test(raw)) {
+                try {
+                    const resolved = new URL(raw, document.baseURI);
+                    if (/^https?:$/.test(resolved.protocol) && !resolved.username && !resolved.password)
+                        return {mp4: resolved.href, start: idx1};
+                } catch {}
+            }
+            """#)
+        try Data(scanner.utf8).write(to: content, options: .atomic)
+        try Data(script.utf8).write(to: popup, options: .atomic)
+    }
+
+    private static let pagePDFAction = #"""
+    const button = document.querySelector('#popup-content .download');
+    const zh = chrome.i18n.getUILanguage().startsWith('zh');
+    const label = zh ? '预览 PDF' : 'Preview PDF';
+    button.textContent = label;
+    button.setAttribute('role', 'button');
+    button.tabIndex = 0;
+    button.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') {event.preventDefault();button.click()}
+    };
+    button.onclick = () => {
+      if (button.getAttribute('aria-busy') === 'true') return;
+      if (typeof chrome.runtime.sendNativeMessage !== 'function') {
+        button.textContent = zh ? '请检查扩展权限' : 'Check extension permissions';
+        return;
+      }
+      button.setAttribute('aria-busy','true');
+      button.textContent = zh ? '正在生成…' : 'Preparing…';
+      chrome.runtime.sendNativeMessage("com.dkluge.Soulo.WebExtensionCompatibility",
+        {souloCompatibility:1,api:"previewPagePDF"}, result => {
+          const ok = !chrome.runtime.lastError && result?.presented;
+          button.setAttribute('aria-busy','false');
+          button.textContent = ok ? label : result?.permissionDenied
+            ? (zh ? '请检查扩展权限' : 'Check extension permissions')
+            : (zh ? '请在网页加载完成后重试' : 'Wait for the page to load and try again');
+        });
+    };
+    """#
+
+    // Do not rely on a package's self-reported display name for the native action.
+    fileprivate static func hasPagePDFAction(in root: URL?) -> Bool {
+        guard let root, let file = try? resourceURL("popup/download.js", in: root),
+              (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == pagePDFAction.utf8.count,
+              let script = try? Data(contentsOf: file) else { return false }
+        return script.elementsEqual(pagePDFAction.utf8)
+    }
+
+    private static let googleImageButton = #"""
+    (() => {
+      if (!/^(?:(?:www|images)\.)?google\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})$/i.test(location.hostname)) return;
+      if (!/^\/(?:search|imgres|images|webhp)\/?$/.test(location.pathname)) return;
+      const selector = '.irc_c.immersive-container';
+      const pending = new Set();
+      let frame = 0;
+      function update(panel) {
+        const first = panel.querySelector('.irc_but_r tr td:first-child');
+        const src = panel.querySelector('.irc_mimg .irc_mi')?.getAttribute('src');
+        let cell = panel.querySelector('[data-soulo-image-link]');
+        if (!first || !src || !URL.canParse(src, document.baseURI)) { cell?.remove(); return; }
+        const url = new URL(src, document.baseURI);
+        if (!['https:', 'http:'].includes(url.protocol)) { cell?.remove(); return; }
+        if (cell && cell.previousElementSibling !== first) { cell.remove(); cell = null; }
+        if (!cell) {
+          cell = document.createElement('td');
+          cell.dataset.souloImageLink = '';
+          cell.className = 'view_image_button';
+          const link = document.createElement('a');
+          link.className = 'irc_lth';
+          link.textContent = 'Image';
+          cell.append(link);
+          first.after(cell);
+        }
+        const link = cell.querySelector('a');
+        if (link && link.href !== url.href) link.href = url.href;
+      }
+      function queue(panel) {
+        if (!panel) return;
+        pending.add(panel);
+        if (!frame) frame = requestAnimationFrame(() => {
+          frame = 0;
+          for (const item of pending) if (item.isConnected) update(item);
+          pending.clear();
+        });
+      }
+      document.querySelectorAll(selector).forEach(queue);
+      new MutationObserver(changes => {
+        for (const change of changes) {
+          queue(change.target.closest?.(selector));
+          for (const node of change.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches(selector)) queue(node);
+            else node.querySelectorAll(selector).forEach(queue);
+          }
+        }
+      }).observe(document.documentElement, {subtree:true, childList:true, attributes:true, attributeFilter:['src']});
+    })();
+    """#
+
+    private static func prepareImagesQuicky(in root: URL) throws {
+        let worker = try resourceURL("background.js", in: root)
+        let script = try String(contentsOf: worker, encoding: .utf8)
+            // Reconcile each real tab below. A global disable also masks explicit tab
+            // overrides on some WebKit builds.
+            .replacingOccurrences(of: "await browser.action.disable(); // global default; tabs override it", with: "")
+            .replacingOccurrences(of: "browser.menus.", with: "menu.")
+            .replacingOccurrences(of: "const MENU_ROOT =", with: """
+            const menu = browser.menus || browser.contextMenus;
+            const MENU_ROOT =
+            """)
+            .replacingOccurrences(of: "(tabId, changeInfo) => updateAction(tabId, changeInfo.url),", with: """
+            (tabId, changeInfo, tab) => {
+              if (changeInfo.url || changeInfo.status === 'complete') {
+                const url = changeInfo.url || tab?.url;
+                if (url) updateAction(tabId, url);
+              }
+            },
+            """)
+            .replacingOccurrences(of: "{ properties: ['url'] },", with: "")
+            .replacingOccurrences(of: "menu.onShown.addListener", with: "menu.onShown?.addListener")
+            .replacingOccurrences(of: "menu.refresh();", with: "menu.refresh?.();")
+            .replacingOccurrences(of: "  createMenus();", with: "  if (menu.onShown) createMenus();")
+        // WebKit has no Firefox onShown event. Reconcile the menu on activation and
+        // committed navigation, including a worker waking after the initial URL event.
+        let fallback = """
+        if (!menu.onShown) {
+          let generation = 0, visible;
+          async function syncGalleryMenu() {
+            const key = ++generation;
+            const [tab] = await browser.tabs.query({active:true, currentWindow:true});
+            if (key !== generation) return;
+            if (tab?.id != null && tab.url) updateAction(tab.id, tab.url);
+            const show = isGallery(tab?.url);
+            if (visible === show) return;
+            visible = show;
+            if (show) createMenus();
+            else menu.removeAll();
+          }
+          browser.tabs.onActivated.addListener(syncGalleryMenu);
+          browser.tabs.onUpdated.addListener((id, info, tab) => {
+            if (tab?.active && (info.url || info.status === 'complete')) syncGalleryMenu();
+          });
+          syncGalleryMenu();
+        }
+        """
+        let popup = try resourceURL("popup/popup.js", in: root)
+        let page = try String(contentsOf: popup, encoding: .utf8)
+            .replacingOccurrences(of: "browser.tabs.onZoomChange.addListener", with: "browser.tabs.onZoomChange?.addListener")
+            .replacingOccurrences(of: "  runAction(action);", with: """
+              runAction(action).then(async () => {
+                if (action.startsWith('zoom-') && !browser.tabs.onZoomChange && currentTab) {
+                  const tab = currentTab;
+                  const zoom = await browser.tabs.getZoom(tab.id);
+                  if (tab === currentTab) showZoom(zoom);
+                }
+              });
+            """)
+        try Data((script + "\n" + fallback).utf8).write(to: worker, options: .atomic)
+        try Data(page.utf8).write(to: popup, options: .atomic)
+    }
+
+    // Windowed only opens a port to ping the page and ask it to re-read site preferences.
+    // Use a one-shot request and require the acknowledgement from the actual content script.
+    private static func prepareWindowed(in root: URL) throws {
+        let popup = try resourceURL("Popup/Popup.html", in: root)
+        // Popup.js already imports the bundled polyfill through Vendor/Browser.js.
+        let page = try String(contentsOf: popup, encoding: .utf8)
+            .replacingOccurrences(of: #"<script src="../Javascript/browser-polyfill.min.js"></script>"#, with: "")
+        try Data(page.utf8).write(to: popup, options: .atomic)
+
+        let content = try resourceURL("Content.js", in: root)
+        var code = try String(contentsOf: content, encoding: .utf8)
+        // The developer self-check fetches the very same script a second time on every
+        // page. Leave the original script element and its page event handling in place.
+        if let start = code.range(of: "//// This is just for myself as debugging"),
+           let end = code.range(of: "const send_event =", range: start.upperBound..<code.endIndex) {
+            code.removeSubrange(start.lowerBound..<end.lowerBound)
+        }
+        code += """
+        ;
+        browser.runtime.onMessage.addListener((message, sender, reply) => {
+          if (message?.type !== 'windowed:sync') return;
+          check_disabled_state();
+          reply({type:'I_exists_ping'});
+        });
+        """
+        try Data(code.utf8).write(to: content, options: .atomic)
+        for name in ["Popup/Popup.js", "Background/BackgroundModule.js"] {
+            let file = try resourceURL(name, in: root)
+            var source = try String(contentsOf: file, encoding: .utf8)
+            if let start = source.range(of: "current_port_promises[tabId] = new Promise("),
+               let end = source.range(of: "return await current_port_promises[tabId];", range: start.upperBound..<source.endIndex) {
+                source.replaceSubrange(start.lowerBound..<end.lowerBound, with: """
+                current_port_promises[tabId] = browser.tabs.sendMessage(tabId, {type:'windowed:sync'})
+                  .then(message => message?.type === 'I_exists_ping', () => false);
+                """)
+            }
+            source = source.replacingOccurrences(of: "let port = browser.tabs.connect(tabId);",
+                                                 with: "await ping_content_script(tabId);")
+            try Data(source.utf8).write(to: file, options: .atomic)
+        }
+    }
+
+    private static let promotedPinFilter = #"""
+    (() => {
+      const selector = 'div[data-grid-item="true"]', changed = new Set(), previous = new WeakMap();
+      let scheduled = false;
+      const flush = () => {
+        scheduled = false;
+        for (const item of changed) {
+          if (item.matches(selector) && item.textContent.includes('Promoted')) {
+            if (!previous.has(item)) previous.set(item, item.style.display);
+            if (item.style.display !== 'none') item.style.display = 'none';
+          } else if (previous.has(item)) {
+            if (item.style.display === 'none') item.style.display = previous.get(item);
+            previous.delete(item);
+          }
+        }
+        changed.clear();
+      };
+      const queue = item => {
+        if (!item) return;
+        changed.add(item);
+        if (!scheduled) { scheduled = true; requestAnimationFrame(flush); }
+      };
+      const added = node => {
+        if (node.nodeType !== 1) return;
+        if (node.matches(selector)) queue(node);
+        node.querySelectorAll(selector).forEach(queue);
+      };
+      added(document.documentElement);
+      new MutationObserver(records => {
+        for (const record of records) {
+          const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+          if (el && previous.has(el)) queue(el);
+          queue(el?.closest(selector));
+          record.addedNodes.forEach(added);
+        }
+      }).observe(document.documentElement, {
+        childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['data-grid-item']
+      });
+    })();
+    """#
+
+    // Only the unique top-level version value may change. All other manifest
+    // bytes (including permissions and entry points) and every reviewed file
+    // must still match the packaged review. Ambiguous manifests opt out.
+    static func reviewedManifestKey(_ data: Data, version: String?) -> String? {
+        guard let version, !version.isEmpty, let text = String(data: data, encoding: .utf8),
+              let pattern = versionField else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = pattern.firstMatch(in: text, range: range),
+              let value = Range(match.range(at: 1), in: text), text[value] == version,
+              pattern.firstMatch(in: text, range: NSRange(value.upperBound..., in: text)) == nil else { return nil }
+        var normalized = text
+        normalized.removeSubrange(value)
+        return SHA256.hash(data: Data(normalized.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static let versionField = try? NSRegularExpression(pattern: #""version"\s*:\s*"([a-zA-Z0-9._+-]+)""#)
+    private struct ReviewedProgram: Decodable {
+        let prepareDesktopTools: Rule?
+        let prepareFirefoxBackground: Rule?
+    }
+    private static let reviewedPrograms: [String: ReviewedProgram] = {
+        guard let url = Bundle.main.url(forResource: "extension-reviews", withExtension: "json", subdirectory: "UserScripts"),
+              let bytes = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: ReviewedProgram].self, from: bytes)) ?? [:]
+    }()
+
+    private struct Rule: Decodable {
+        let action: String
+        let files: [String]
+        let fingerprint: String
+
+        func matches(in root: URL, manifestKey: String) throws -> Bool {
+            guard !files.isEmpty, manifestKey.utf8.count == 64, manifestKey.allSatisfy(\.isHexDigit) else { return false }
+            var hashes = Data()
+            var offset = manifestKey.startIndex
+            while offset < manifestKey.endIndex {
+                let end = manifestKey.index(offset, offsetBy: 2)
+                guard let byte = UInt8(manifestKey[offset..<end], radix: 16) else { return false }
+                hashes.append(byte)
+                offset = end
+            }
+            for path in files {
+                let url = try WebExtensionPackagePreparer.resourceURL(path, in: root)
+                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
+                hashes.append(contentsOf: SHA256.hash(data: data))
+            }
+            return SHA256.hash(data: hashes).map { String(format: "%02x", $0) }.joined() == fingerprint
+        }
+    }
+
+    // WebKit can ignore static include_globs. Restrict injection before any
+    // publisher JS or CSS runs. Only replace a full web match and a single
+    // known whole-host glob. Keep narrower matches and existing exclusions.
+    private static func narrowSearchHostGlobs(in manifest: inout [String: Any]) {
+        guard var scripts = manifest["content_scripts"] as? [[String: Any]],
+              scripts.contains(where: { $0["include_globs"] != nil }) else { return }
+        let suffixes = """
+        ad ae am as at az ba be bf bg bi bj bs by ca cat cd cf cg ch ci cl cm cn co.ao co.bw co.ck co.cr
+        co.id co.il co.in co.jp co.ke co.kr co.ls co.ma co.mz co.nz co.th co.tz co.ug co.uk co.uz co.ve
+        co.vi co.za co.zm co.zw com com.af com.ag com.ai com.ar com.au com.bd com.bh com.bn com.bo com.br
+        com.bz com.co com.cu com.cy com.do com.ec com.eg com.et com.fj com.gh com.gi com.gt com.hk com.jm
+        com.kh com.kw com.lb com.ly com.mt com.mx com.my com.na com.nf com.ng com.ni com.np com.om com.pa
+        com.pe com.ph com.pk com.pr com.py com.qa com.sa com.sb com.sg com.sl com.sv com.tj com.tr com.tw
+        com.ua com.uy com.vc com.vn cv cz de dj dk dm dz ee es fi fm fr ga ge gg gl gm gp gr gy hn hr ht hu
+        ie im iq is it je jo kg ki kz la li lk lt lu lv md me mg mk ml mn ms mu mv mw ne nl no nr nu pl pn
+        ps pt ro rs ru rw sc se sh si sk sm sn so st td tg tk tl tm tn to tt vg vu ws
+        """.split(whereSeparator: { $0.isWhitespace })
+        for index in scripts.indices {
+            guard scripts[index]["matches"] as? [String] == ["*://*/*"],
+                  let globs = scripts[index]["include_globs"] as? [String], globs.count == 1,
+                  let glob = globs.first, glob == "*://www.google.*/*" || glob == "*://*.google.*/*" else { continue }
+            let wildcard = glob == "*://*.google.*/*"
+            if wildcard {
+                // A match pattern's *. also covers the bare domain. A glob's *. does not.
+                var excluded = scripts[index]["exclude_matches"] as? [String] ?? []
+                excluded += suffixes.map { "*://google.\($0)/*" }
+                scripts[index]["exclude_matches"] = excluded
+            }
+            scripts[index]["matches"] = suffixes.map { "*://\(wildcard ? "*" : "www").google.\($0)/*" }
+            scripts[index].removeValue(forKey: "include_globs")
+        }
+        manifest["content_scripts"] = scripts
+    }
+
+    private static func prepareDesktopTools(in root: URL, rule: Rule, manifest: inout [String: Any]) throws {
+        switch rule.action {
+        case "faviconCustomizer": try prepareFaviconCustomizer(in: root, files: rule.files)
+        case "videoDownloaderPopup": try prepareVideoDownloaderPopup(in: root)
+        case "imageDownloader": try prepareImageDownloader(in: root, files: rule.files, manifest: &manifest)
+        case "videoSpeed": try repairVideoSpeedControls(in: root)
+        case "darkReader": try prepareDarkReaderPopup(in: root)
+        case "noFollow": try prepareNoFollow(in: root)
+        case "searchPlus":
+            let options = try resourceURL("options/options.js", in: root)
+            let form = try String(contentsOf: options, encoding: .utf8)
+                .replacingOccurrences(of: #"browser.storage.sync.get(["settings"], function(value) {"#,
+                                      with: #"browser.storage.sync.get(["settings"]).then(function(value) {"#)
+                .replacingOccurrences(of: "if (value.settings.length == 0)", with: "if (!Array.isArray(value.settings) || !value.settings.length)")
+                .replacingOccurrences(of: "form.parentElement.insertBefore(form, form.previousElementSibling);",
+                                      with: "if (form.previousElementSibling?.matches('.form')) form.parentElement.insertBefore(form, form.previousElementSibling);")
+                .replacingOccurrences(of: "form.parentElement.insertBefore(form, form.nextElementSibling.nextElementSibling);",
+                                      with: "if (form.nextElementSibling?.matches('.form')) form.parentElement.insertBefore(form, form.nextElementSibling.nextElementSibling);")
+            try Data(form.utf8).write(to: options, options: .atomic)
+            let script = try resourceURL("G-Search-Plus.js", in: root)
+            let menu = try String(contentsOf: script, encoding: .utf8)
+                .replacingOccurrences(of: #"document.querySelector("textarea").value;"#,
+                                      with: #"document.querySelector('textarea, input[name="q"]')?.value; if (!searchWord || !Array.isArray(settings)) return;"#)
+                .replacingOccurrences(of: #"menu.querySelectorAll("g-menu-item")[1].cloneNode(true);"#,
+                                      with: #"menu.querySelector("g-menu-item:has(a)")?.cloneNode(true); if (!menuItem) return;"#)
+                .replacingOccurrences(of: #"menuItem.querySelector("div").replaceChild(newLink, oldLink);"#, with: "oldLink.replaceWith(newLink);")
+            try Data(menu.utf8).write(to: script, options: .atomic)
+        case "subredditColors":
+            for path in rule.files {
+                let file = try resourceURL(path, in: root)
+                let updated = try String(contentsOf: file, encoding: .utf8)
+                    .replacingOccurrences(of: "item.index.forEach(", with: "(Array.isArray(item.index) ? item.index : []).forEach(")
+                    // Old Reddit also serves pages without a discussion list.
+                    .replacingOccurrences(of: "siteTable.insertBefore(tooltip, siteTable.firstChild);",
+                                          with: "if (siteTable) siteTable.insertBefore(tooltip, siteTable.firstChild);")
+                    .replacingOccurrences(of: "setInterval(mainLoop, 100);",
+                                          with: "if (siteTable) setInterval(mainLoop, 100);")
+                    .replacingOccurrences(of: "function makeNRMTnode(parsed) {", with: """
+                    function makeNRMTnode(parsed) {
+                        if (!Array.isArray(parsed?.children) || !parsed.children[0]?.data?.author) return;
+                    """)
+                    .replacingOccurrences(of: "const mostFrequented = sortable[sortable.length - 1][0];",
+                                          with: "if (!sortable.length) return; const mostFrequented = sortable.at(-1)[0];")
+                try Data(updated.utf8).write(to: file, options: .atomic)
+            }
+        case "rssDetector":
+            // Soulo already exposes the popup in the extension menu. WebKit
+            // supports per-tab icons but not Firefox's pageAction.show.
+            let background = try resourceURL("scripts/detector_bg.js", in: root)
+            let notifications = try String(contentsOf: background, encoding: .utf8)
+                .replacingOccurrences(of: "chrome.pageAction.show(tab.id);", with: "chrome.pageAction.show?.(tab.id);")
+            try Data(notifications.utf8).write(to: background, options: .atomic)
+            let popup = try resourceURL("scripts/detector_popup.js", in: root)
+            let buttons = try String(contentsOf: popup, encoding: .utf8)
+                .replacingOccurrences(of: "if (message.action == 'response-list')",
+                                      with: "if (message?.action === 'response-list' && Array.isArray(message.value))")
+                .replacingOccurrences(of: "tmp.innerHTML = '• <span>' + data.title + '</span>';", with: """
+                const title = d.createElement('span');
+                title.textContent = data.title;
+                tmp.append('• ', title);
+                """)
+            try Data(buttons.utf8).write(to: popup, options: .atomic)
+        case "csvReader":
+            // With no receiver, WebKit can resolve sendMessage with undefined.
+            // The publisher injects the reader only on rejection, leaving its
+            // stylesheet active with no table. Require the real ping response.
+            let popup = try resourceURL("popup.js", in: root)
+            let script = try String(contentsOf: popup, encoding: .utf8)
+                .replacingOccurrences(of: "try{await chrome.tabs.sendMessage(e,{command:`ping`})}catch{",
+                                      with: "let reply;try{reply=await chrome.tabs.sendMessage(e,{command:`ping`})}catch{}if(!reply?.pong){")
+            try Data(script.utf8).write(to: popup, options: .atomic)
+        case "bugzilla":
+            // WebKit has no Firefox wrappedJSObject. Require both the publisher's
+            // include globs and Bugzilla markup without crossing the isolated world.
+            guard let programs = manifest["content_scripts"] as? [[String: Any]],
+                  let globs = programs.first?["include_globs"] as? [String], !globs.isEmpty,
+                  globs.allSatisfy({ $0.hasPrefix("*") && $0.hasSuffix("*") && $0.count > 2 }) else { return }
+            let patterns = globs.map { String($0.dropFirst().dropLast()) }
+            let markers = String(decoding: try JSONEncoder().encode(patterns), as: UTF8.self)
+            let file = try resourceURL("js/bugzilla.js", in: root)
+            let page = #"(\#(markers).some(token => location.href.includes(token)) && document.querySelector('.bz_comment_text,#bugzilla-body,#bugzilla-body-page,body.skin-Mozilla .comment-text'))"#
+            let updated = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: "window.wrappedJSObject.BUGZILLA", with: page)
+                .replacingOccurrences(of: "var notifyElt = getNotifyElt(prefMenu);", with: "if (!prefMenu) return; var notifyElt = getNotifyElt(prefMenu);")
+            try Data(updated.utf8).write(to: file, options: .atomic)
+            // Anonymous and read-only pages omit product and component fields.
+            // Skip only unavailable links so the rest of the preferences still run.
+            let misc = try resourceURL("js/bugzilla-misc.js", in: root)
+            let links = try String(contentsOf: misc, encoding: .utf8)
+                .replacingOccurrences(of: "if (!settings.relatedbug) {", with: """
+                if (!settings.relatedbug ||
+                    !document.querySelector('#product option[selected], #field_container_product') ||
+                    (!document.querySelector('#component option[selected]') &&
+                     !document.querySelector('#field_container_component')?.firstChild)) {
+                """)
+                .replacingOccurrences(of: "if (!settings.browseComponent) {", with: """
+                if (!settings.browseComponent || !document.querySelector('#product option[selected]') ||
+                    !document.querySelector('#component option[selected]')) {
+                """)
+                .replacingOccurrences(of: "while (td.nodeName.toLowerCase() != 'td') {",
+                                      with: "if (!td.closest('td')) return; while (td.nodeName.toLowerCase() != 'td') {")
+            try Data(links.utf8).write(to: misc, options: .atomic)
+            // Anonymous comments must not prevent later comments from receiving
+            // reporter/assignee labels. A read-only field may omit its value.
+            let comments = try resourceURL("js/bugzilla-comments.js", in: root)
+            let labels = try String(contentsOf: comments, encoding: .utf8)
+                .replacingOccurrences(of: "reporter = field.nextElementSibling.querySelector('.vcard .fn').",
+                                      with: "reporter = field.nextElementSibling?.querySelector('.vcard .fn')?.")
+                .replacingOccurrences(of: "var commenter = comment.parentNode.querySelector('.vcard .fn');",
+                                      with: "const commenter = comment.parentNode?.querySelector('.vcard .fn'); if (!commenter) return;")
+            try Data(labels.utf8).write(to: comments, options: .atomic)
+        case "elementHider":
+            // iPad hardware keyboards and WebKit can report the key with a zero
+            // legacy keyCode. Hover may also be empty and hidden elements can detach.
+            let file = try resourceURL("src.js", in: root)
+            let code = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: "if (e.keyCode == 90)", with: "if (e.keyCode === 90 || e.key === 'z' || e.key === 'Z')")
+                .replacingOccurrences(of: "addHighlight(n.item(n.length - 1));", with: "if (n.length) addHighlight(n.item(n.length - 1));")
+                .replacingOccurrences(of: "toshow.classList.remove", with: "toshow?.classList.remove")
+            try Data(code.utf8).write(to: file, options: .atomic)
+        case "searchShortcut":
+            // Only rewrite the reviewed script. New results pages may have a
+            // named input instead of a textarea, or no search field at all.
+            guard let path = rule.files.first else { return }
+            let file = try resourceURL(path, in: root)
+            var source = try String(contentsOf: file, encoding: .utf8)
+            guard let start = source.range(of: "element = document.querySelector('textarea');"),
+                  let end = source.range(of: "if (element) {", range: start.upperBound..<source.endIndex) else { return }
+            source.replaceSubrange(start.lowerBound..<end.upperBound, with: """
+            const element = document.querySelector('textarea[name="q"]:enabled, input[name="q"]:enabled:not([type="hidden"])')
+                || document.querySelector('#gs_lc0 input:enabled:not([type="hidden"]), #gs_lc0 textarea:enabled');
+                if (element && typeof element.select === 'function') {
+            """)
+            try Data(source.utf8).write(to: file, options: .atomic)
+        case "equalizer":
+            // A tab update can arrive before the first-run equalizer settings are stored.
+            let file = try resourceURL("lib/config.js", in: root)
+            let code = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: #""update": function (eq, loc) {"#,
+                                      with: #""update": function (eq = config.setting.EQ, loc) {"#)
+            try Data(code.utf8).write(to: file, options: .atomic)
+        case "popupBlocker":
+            // A dynamic registration may run twice in one isolated world. Keep
+            // a single request queue there, also used by the worker's frame callbacks.
+            let worker = try resourceURL("worker.js", in: root)
+            let isolated = try resourceURL("data/inject/block/isolated.js", in: root)
+            let config = try String(contentsOf: resourceURL("config.js", in: root), encoding: .utf8)
+            let injected = try String(contentsOf: isolated, encoding: .utf8)
+                .replacingOccurrences(of: "const scope = {};", with: "const scope = globalThis.__souloPopupScope = {};")
+            let script = """
+            (() => {
+              'use strict';
+              if (Object.hasOwn(globalThis, '__souloPopupScope')) return;
+              \(config)
+              \(injected)
+            })();
+            """
+            let code = try String(contentsOf: worker, encoding: .utf8)
+                .replacingOccurrences(of: "['/config.js', '/data/inject/block/isolated.js']", with: "['/data/inject/block/isolated.js']")
+                .replacingOccurrences(of: "scope.requests", with: "globalThis.__souloPopupScope.requests")
+                .replacingOccurrences(of: "scope.container", with: "globalThis.__souloPopupScope.container")
+            try Data(script.utf8).write(to: isolated, options: .atomic)
+            try Data(code.utf8).write(to: worker, options: .atomic)
+        case "googleTranslatePopup":
+            // On the first save, storage emits all fields, including the implicit
+            // defaults used to create the original menus. Only apply actual changes.
+            let file = try resourceURL("data/options/index.js", in: root)
+            let code = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: "chrome.storage.onChanged.addListener(prefs => {", with: """
+                chrome.storage.onChanged.addListener((prefs, area) => {
+                  if (area !== 'local') return;
+                  const changed = (key, initial) => {
+                    const item = prefs[key];
+                    if (!item) return false;
+                    const before = item.oldValue ?? initial;
+                    const after = item.newValue ?? initial;
+                    return before !== after && {newValue:after};
+                  };
+                """)
+                .replacingOccurrences(of: "const mouse = prefs['use-pointer'];", with: "const mouse = changed('use-pointer', true);")
+                .replacingOccurrences(of: "const google = prefs['google-page'];", with: "const google = changed('google-page', true);")
+                .replacingOccurrences(of: "const bing = prefs['bing-page'];", with: "const bing = changed('bing-page', false);")
+            try Data(code.utf8).write(to: file, options: .atomic)
+        case "unchecker":
+            // WebKit reports many updates for a single document. Reset the action
+            // only when the next navigation starts, not after an in-page click.
+            let file = try resourceURL("uncheck.js", in: root)
+            let code = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: "initializebrowserAction(tab, true)",
+                                      with: "if (changeInfo.status === 'loading' && tab.url) initializebrowserAction(tab, true)")
+            try Data(code.utf8).write(to: file, options: .atomic)
+        case "gmailTime":
+            // Saving or resetting should not navigate away while sync storage is being written.
+            let html = try resourceURL("options.html", in: root)
+            let markup = try String(contentsOf: html, encoding: .utf8)
+                .replacingOccurrences(of: #"<button id="reset">"#, with: #"<button id="reset" type="button">"#)
+            let file = try resourceURL("options.js", in: root)
+            let code = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: "function tab_switcher(e){", with: "function tab_switcher(e){e.preventDefault();")
+                .replacingOccurrences(of: #"document.getElementById("save").addEventListener("click",options_save)"#,
+                                      with: #"document.getElementById("save").form.addEventListener("submit",e=>{e.preventDefault();options_save()})"#)
+            try Data(markup.utf8).write(to: html, options: .atomic)
+            try Data(code.utf8).write(to: file, options: .atomic)
+        case "fullscreenMaps":
+            // There is no pageAction.show in WebKit. The extension already loads
+            // jQuery on its declared map sites. Run the same packaged effects there,
+            // keeping the toggle in that document instead of racing tab storage.
+            let background = try resourceURL("background.js", in: root)
+            let source = try String(contentsOf: background, encoding: .utf8)
+            guard let start = source.range(of: "var checkPage = function"),
+                  let end = source.range(of: "chrome.tabs.onUpdated") else { return }
+            let match = source[start.lowerBound..<end.lowerBound]
+            let script = """
+            \(match)
+            const supported = tab => {
+              if (!tab.url || !URL.canParse(tab.url)) return false;
+              const host = new URL(tab.url).hostname;
+              const patterns = chrome.runtime.getManifest().content_scripts[0].matches;
+              return patterns.some(pattern => pattern.split('/')[2] === host)
+                && ['openstreet', 'google', 'bing'].includes(checkPage(tab)?.provider);
+            };
+            chrome.tabs.onUpdated.addListener((id, change, tab) => {
+              if (!change.url && change.status !== 'complete') return;
+              if (supported(tab)) chrome.browserAction.enable(id);
+              else chrome.browserAction.disable(id);
+            });
+            chrome.browserAction.onClicked.addListener(tab => {
+              if (!supported(tab)) return;
+              chrome.tabs.sendMessage(tab.id, {toggleMap:true}, {frameId:0}, reply => {
+                if (chrome.runtime.lastError || !reply) return;
+                chrome.browserAction.setIcon({tabId:tab.id, path:reply.hidden ? 'icons/icon_grn_19.png' : 'icons/icon_gry_19.png'});
+              });
+            });
+            """
+            let effects = try ["bing only", "google mymaps", "google new", "openstreet only"].map { provider in
+                let hide = try String(contentsOf: resourceURL(provider + " hide.js", in: root), encoding: .utf8)
+                var show = try String(contentsOf: resourceURL(provider + " show.js", in: root), encoding: .utf8)
+                if provider == "openstreet only" { show += "\n$('#map-ui').fadeIn('fast');" }
+                return "'\(provider)': [() => {\n\(hide)\n}, () => {\n\(show)\n}]"
+            }
+            let file = try resourceURL("jquery.js", in: root)
+            let client = try String(contentsOf: file, encoding: .utf8) + "\n" + """
+            ;(() => {
+              \(match)
+              const effects = {\(effects.joined(separator: ",\n"))};
+              let hidden = false;
+              chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+                if (!msg?.toggleMap || sender.id !== chrome.runtime.id) return;
+                const map = checkPage({url:location.href});
+                const pair = map && effects[map.provider+' '+map.version];
+                if (!pair) return;
+                pair[hidden ? 1 : 0]();
+                hidden = !hidden;
+                reply({hidden});
+              });
+            })();
+            """
+            manifest["browser_action"] = manifest.removeValue(forKey: "page_action")
+            try Data(client.utf8).write(to: file, options: .atomic)
+            try Data(script.utf8).write(to: background, options: .atomic)
+        case "windowed":
+            try prepareWindowed(in: root)
+        case "darkMode":
+            // A literal address including a port is not a valid WebExtension match pattern.
+            // The parent already supplied that tab. Do not broaden the query to other origins.
+            let file = try resourceURL("lib/resources/dark.update.js", in: root)
+            let code = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: "app.tab.query.all(options, function (tabs) {", with: """
+                const query = tab?.id != null && tab.url && options?.url === tab.url
+                  ? (filter, done) => done([tab])
+                  : (filter, done) => app.tab.query.all(filter, done);
+                query(options, function (tabs) {
+                """)
+            try Data(code.utf8).write(to: file, options: .atomic)
+        case "searchURLFixup":
+            // WebKit can match the path without the query. Keep the exact original hosts,
+            // and require the search query in the script before touching a result.
+            guard var groups = manifest["content_scripts"] as? [[String: Any]], groups.count == 1,
+                  let patterns = groups[0]["matches"] as? [String] else { return }
+            groups[0]["matches"] = patterns + patterns.map { $0.replacingOccurrences(of: "/search?*", with: "/search") }
+            manifest["content_scripts"] = groups
+            let file = try resourceURL("linkfix.js", in: root)
+            let code = """
+            (() => {
+              if (location.pathname !== '/search' || !location.search) return;
+              for (const a of document.links) {
+                if (a.origin !== location.origin || a.pathname !== '/url') continue;
+                const target = new URLSearchParams(a.search).get('q');
+                if (!target || !URL.canParse(target)) continue;
+                const url = new URL(target);
+                if (url.protocol === 'https:' || url.protocol === 'http:') a.href = url.href;
+              }
+            })();
+            """
+            try Data(code.utf8).write(to: file, options: .atomic)
+        case "promotedPinHider":
+            // Reconcile only changed pins instead of scanning the entire feed every 1 ms.
+            guard var groups = manifest["content_scripts"] as? [[String: Any]], groups.count == 1 else { return }
+            groups[0]["js"] = ["background.js"]
+            manifest["content_scripts"] = groups
+            let file = try resourceURL("background.js", in: root)
+            try Data(promotedPinFilter.utf8).write(to: file, options: .atomic)
+        case "menuAndPrint":
+            // Print and Proper Menubar open settings in a standalone WebKit view. Return the
+            // extension's own permissions on the originating channel, without a tab or broadcast.
+            let worker = try resourceURL("scripts/background.js", in: root)
+            let background = try String(contentsOf: worker, encoding: .utf8)
+                .replacingOccurrences(of: "function request(request, sender){", with: "function request(request, sender, sendResponse){")
+                .replacingOccurrences(of: #"chrome.tabs.sendMessage(sender.tab.id, {text: "receiveallpermissions", value: result});"#,
+                                      with: #"sendResponse({text: "receiveallpermissions", value: result});"#)
+            let page = try resourceURL("scripts/options.js", in: root)
+            let options = try String(contentsOf: page, encoding: .utf8)
+                .replacingOccurrences(of: "chrome.runtime.onMessage.addListener(function(msg){",
+                                      with: "const renderInstalledPermissions = (function(msg){")
+                .replacingOccurrences(of: #"chrome.runtime.sendMessage({name: "getallpermissions"});"#,
+                                      with: #"chrome.runtime.sendMessage({name: "getallpermissions"}, msg => { if (msg) renderInstalledPermissions(msg); });"#)
+            try Data(background.utf8).write(to: worker, options: .atomic)
+            try Data(options.utf8).write(to: page, options: .atomic)
+        case "recap":
+            // During first launch the options write is asynchronous. The original save
+            // routine updates the toolbar again once the defaults are in storage.
+            let toolbar = try resourceURL("utils/toolbar_button.js", in: root)
+            let source = try String(contentsOf: toolbar, encoding: .utf8)
+                .replacingOccurrences(of: "setDefaultOptions({});", with: "return setDefaultOptions({});")
+            let worker = try resourceURL("service_worker.js", in: root)
+            let script = try String(contentsOf: worker, encoding: .utf8)
+                .replacingOccurrences(of: "items.options['dismiss_news_badge'] = true;",
+                                      with: "if (!items.options) return; items.options['dismiss_news_badge'] = true;")
+            try Data(source.utf8).write(to: toolbar, options: .atomic)
+            try Data(script.utf8).write(to: worker, options: .atomic)
+        case "ecosia":
+            let worker = try resourceURL("background.js", in: root)
+            let source = try String(contentsOf: worker, encoding: .utf8)
+                .replacingOccurrences(of: "{menus:a,tabs:i,", with: "{menus:a=browser.contextMenus,tabs:i,")
+            try Data(source.utf8).write(to: worker, options: .atomic)
+        case "imagesQuicky":
+            try prepareImagesQuicky(in: root)
+        case "googleImageView":
+            // This version polls the entire document every millisecond and starts a
+            // new interval on each click. Only reconcile image panels when they change.
+            guard var groups = manifest["content_scripts"] as? [[String: Any]], groups.count == 1 else { return }
+            groups[0]["js"] = ["js/content_script.js"]
+            manifest["content_scripts"] = groups
+            let file = try resourceURL("js/content_script.js", in: root)
+            try Data(googleImageButton.utf8).write(to: file, options: .atomic)
+        case "betterImageViewer":
+            // An image response is an HTMLDocument in WebKit. Require both the raster
+            // MIME type and the generated image, never an HTML article or SVG document.
+            let file = try resourceURL("betterimageviewer.js", in: root)
+            let source = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: "document.toString() == '[object ImageDocument]'", with: """
+                /^image\\/(png|jpeg|gif|webp|avif|bmp|tiff|heic)$/i.test(document.contentType) &&
+                    document.body?.firstElementChild instanceof HTMLImageElement &&
+                    document.body.firstElementChild.src === location.href
+                """)
+            let styles = try resourceURL("betterimageviewer.css", in: root)
+            let css = try String(contentsOf: styles, encoding: .utf8) + """
+            \n@media (hover:none) {
+              body { margin:0; overflow:auto; }
+              body > img:first-child { max-width:none !important; max-height:none !important; }
+              #toolbar { top:auto; bottom:env(safe-area-inset-bottom,0px); width:100%; height:52px;
+                flex-direction:row; opacity:1; overflow-x:auto; background:rgba(24,24,26,.8); z-index:2; }
+              #toolbar > button { flex:0 0 44px; height:44px; background-size:30px 30px;
+                background-repeat:no-repeat; background-position:center; margin:0; }
+            }
+            """
+            try Data(source.utf8).write(to: file, options: .atomic)
+            try Data(css.utf8).write(to: styles, options: .atomic)
+        case "strava":
+            // Reject unknown calls with the request's own ID. A late/duplicate reply
+            // must not consume another port's pending callback after reconnection.
+            for path in ["src/bg/proxy.js", "src/common/proxy.js", "src/ext/proxy.js"] {
+                let file = try resourceURL(path, in: root)
+                let source = try String(contentsOf: file, encoding: .utf8)
+                    .replacingOccurrences(of: "ns._wrapError(new Error('Invalid proxy call:",
+                                          with: "ns._wrapError(data.pid, new Error('Invalid proxy call:")
+                    .replacingOccurrences(of: "const resolve = inflight.get(msg.pid);", with: """
+                    if (bgPort !== activeBGPort || !inflight.has(msg?.pid)) return;
+                                const resolve = inflight.get(msg.pid);
+                    """)
+                try Data(source.utf8).write(to: file, options: .atomic)
+            }
+        case "commentBlocker":
+            // This build already saves session state on each change and tab close.
+            // A provisional tab can have an empty URL before the first navigation.
+            let bridge = try resourceURL("core/ui-bridge.js", in: root)
+            let source = try String(contentsOf: bridge, encoding: .utf8)
+                .replacingOccurrences(of: "browser.runtime.onSuspend.addListener", with: "browser.runtime.onSuspend?.addListener")
+                .replacingOccurrences(of: "const host = new URL(t.url).hostname", with: """
+                if (!Utils.urlEligible(t.url)) return false
+                        const host = new URL(t.url).hostname
+                """)
+                .replacingOccurrences(of: "browser.action.setBadgeTextColor(", with: "browser.action.setBadgeTextColor?.(")
+            let utils = try resourceURL("core/utils.js", in: root)
+            let helpers = try String(contentsOf: utils, encoding: .utf8)
+                .replacingOccurrences(of: "const parsedUrl = new URL(url)", with: """
+                if (!URL.canParse(url)) return false
+                    const parsedUrl = new URL(url)
+                """)
+            let storage = try resourceURL("core/storage.js", in: root)
+            let data = try String(contentsOf: storage, encoding: .utf8)
+                .replacingOccurrences(of: "(await Storage.get(this._rootKey))[this._rootKey]",
+                                      with: "(await Storage.get(this._rootKey))[this._rootKey] ?? this._cache")
+            try Data(source.utf8).write(to: bridge, options: .atomic)
+            try Data(helpers.utf8).write(to: utils, options: .atomic)
+            try Data(data.utf8).write(to: storage, options: .atomic)
+        case "vimeo":
+            // document_end may run after Vimeo's last mutation. Inspect the mounted player once.
+            let file = try resourceURL("vimeo.content.js", in: root)
+            let source = try String(contentsOf: file, encoding: .utf8)
+                .replacingOccurrences(of: "if ( $player ) {", with: "if ( $player ) {\n    tryToInitPlayer(0, $player);")
+            try Data(source.utf8).write(to: file, options: .atomic)
+        case "zipReader":
+            // Use the existing tab path instead of a separate 1080x700 desktop window.
+            let config = try resourceURL("lib/config.js", in: root)
+            let source = try String(contentsOf: config, encoding: .utf8)
+                .replacingOccurrences(of: #""context": "win""#, with: #""context": "tab""#)
+            try Data(source.utf8).write(to: config, options: .atomic)
+        case "bookmarkDial":
+            try prepareBookmarkDial(in: root)
+        case "newTabOverride":
+            try prepareNewTabOverride(in: root)
+        case "emojiCheatsheet":
+            try prepareEmojiSearch(in: root)
+        case "colorPicker":
+            try prepareColorPalette(in: root)
+        case "mp3":
+            // A normal extension tab keeps the encoder alive during file selection.
+            // No desktop window geometry or additional permissions are needed.
+            let script = #"""
+            chrome.browserAction.onClicked.addListener(() => {
+              chrome.tabs.create({url: chrome.runtime.getURL("data/popup/popup.html"), active: true});
+            });
+            """#
+            try Data(script.utf8).write(to: resourceURL("background.js", in: root), options: .atomic)
+            let page = try resourceURL("data/popup/popup.html", in: root)
+            let html = try String(contentsOf: page, encoding: .utf8)
+                .replacingOccurrences(of: #"accept="audio""#, with: #"accept="audio/*""#)
+            let popup = try resourceURL("data/popup/popup.js", in: root)
+            let listener = "document.getElementById('selectfiles').addEventListener('change', handleselectfiles, false);"
+            let source = try String(contentsOf: popup, encoding: .utf8).replacingOccurrences(of: listener, with: "")
+            try Data(html.utf8).write(to: page, options: .atomic)
+            try Data((source + "\n" + listener).utf8).write(to: popup, options: .atomic)
+        case "showHTML":
+            try prepareElementInfo(in: root)
+        case "myNotes":
+            try prepareMyNotes(in: root)
+        case "notepad":
+            try prepareBrowserNotepad(in: root)
+        case "webToPDF":
+            // The native PDF stays in Soulo's preview. Only the user can save or share it.
+            try Data(pagePDFAction.utf8).write(to: resourceURL("popup/download.js", in: root), options: .atomic)
+            manifest["permissions"] = ["activeTab", "nativeMessaging"]
+        case "torrentDownload":
+            let html = try resourceURL("popup.html", in: root)
+            let page = try String(contentsOf: html, encoding: .utf8)
+                .replacingOccurrences(of: "<head>", with: #"<head><meta charset="utf-8">"#)
+            let popup = try resourceURL("popup.js", in: root)
+            let script = try String(contentsOf: popup, encoding: .utf8)
+                .replacingOccurrences(of: "itemTitle.innerHTML = title;", with: "itemTitle.textContent = title;")
+                .replacingOccurrences(of: "links = links[0];", with: "links = links?.[0];")
+            let collector = try resourceURL("js/list_torrent.js", in: root)
+            let source = try String(contentsOf: collector, encoding: .utf8)
+                .replacingOccurrences(of: "var linkDecode = decodeURIComponent(magnetLink);",
+                                      with: #"magnetLink = magnetLink.replace(/&amp;/g, "&");"#)
+                .replacingOccurrences(of: "var titleLink = nameRegex.exec(magnetLink);",
+                                      with: "var titleLink = new URLSearchParams(magnetLink.slice(8)).get('dn');")
+                .replacingOccurrences(of: "titleLink && titleLink[1] ? titleLink[1] :", with: "titleLink ||")
+            try Data(source.utf8).write(to: collector, options: .atomic)
+            try Data(page.utf8).write(to: html, options: .atomic)
+            try Data(script.utf8).write(to: popup, options: .atomic)
+        default: break
+        }
+    }
+
+    private static func prepareBookmarkDial(in root: URL) throws {
+        let file = try resourceURL("content-scripts/bookmark-dial.js", in: root)
+        // WebKit can load newtab before the install event sets defaults. Keep
+        // the folder choice explicit, including if a folder was removed.
+        let prompt = #"""
+        let updateGeneration = 0;
+        async function __updateDial() {
+          const generation = ++updateGeneration;
+          let items = [];
+          if (bookmarkFolder) {
+            try { items = await browser.bookmarks.getChildren(bookmarkFolder); }
+            catch { items = []; }
+          }
+          if (generation !== updateGeneration) return;
+          bookmarks = items.filter(item => item.url && !item.url.startsWith('place:'));
+          __replaceBookmarkList();
+          document.getElementById('choose-folder')?.remove();
+          if (!bookmarks.length) {
+            const button = document.createElement('button');
+            button.id = 'choose-folder';
+            button.textContent = browser.i18n.getUILanguage().startsWith('zh') ? '选择书签文件夹' : 'Choose bookmark folder';
+            button.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);border:0;border-radius:24px;padding:14px 22px;color:white;background:#1266db;font:16px system-ui';
+            button.addEventListener('click', () => browser.tabs.create({url:browser.runtime.getURL('options/options.html')}));
+            document.body.appendChild(button);
+            return;
+          }
+          __makeBookmarkListSortable();
+          __makeDeleteLinksClickable();
+          __makeLayout();
+        }
+        """#
+        var script = try String(contentsOf: file, encoding: .utf8)
+        guard let start = script.range(of: "function __updateDial() {"),
+              let end = script.range(of: "let debounceTimeout;", range: start.upperBound..<script.endIndex) else { return }
+        script.replaceSubrange(start.lowerBound..<end.lowerBound, with: prompt + "\n")
+        script = script.replacingOccurrences(of: "background-image: url(${backgroundImageURL});",
+                                             with: #"background-image: ${backgroundImageURL ? 'url(' + JSON.stringify(backgroundImageURL) + ')' : 'none'};"#)
+            .replacingOccurrences(of: "backgroundColor = result[OPTION_BACKGROUND_COLOR];",
+                                  with: "backgroundColor = result[OPTION_BACKGROUND_COLOR] || '#000000';")
+            .replacingOccurrences(of: "backgroundSize = result[OPTION_BACKGROUND_SIZE];",
+                                  with: "backgroundSize = result[OPTION_BACKGROUND_SIZE] || 'auto';")
+            .replacingOccurrences(of: "if (!bookmarks) {",
+                                  with: "if (!bookmarks?.length || window.innerWidth <= LIST_MARGIN || window.innerHeight <= LIST_MARGIN) {")
+        try Data(script.utf8).write(to: file, options: .atomic)
+    }
+
+    private static func prepareNewTabOverride(in root: URL) throws {
+        // Desktop listeners must not prevent toolbar and settings handlers
+        // from registering. Remove unavailable controls from the tab preferences.
+        let background = try resourceURL("js/core/background.js", in: root)
+        let source = try String(contentsOf: background, encoding: .utf8)
+            .replacingOccurrences(of: "browser.omnibox.", with: "browser.omnibox?.")
+            .replacingOccurrences(of: "browser.sessions.onChanged.", with: "browser.sessions?.onChanged?.")
+            .replacingOccurrences(of: "browser.menus.create(", with: "browser.menus?.create?.(")
+            .replacingOccurrences(of: "Background.#pendingClosedNewTabs.push(",
+                                  with: "if (browser.sessions?.onChanged) Background.#pendingClosedNewTabs.push(")
+        let options = try resourceURL("js/core/options_page.js", in: root)
+        let settings = try String(contentsOf: options, encoding: .utf8)
+            .replacingOccurrences(of: "browser.browserSettings.newTabPosition.get({})",
+                                  with: "browser.browserSettings?.newTabPosition?.get({})")
+            .replacingOccurrences(of: "browser.contextualIdentities.query({}).catch(() => [])",
+                                  with: "browser.contextualIdentities?.query({}).catch(() => []) ?? []")
+            .replacingOccurrences(of: "browser.tabGroups.query({}).catch(() => [])",
+                                  with: "browser.tabGroups?.query({}).catch(() => []) ?? []")
+            .replacingOccurrences(of: "browser.runtime.getBrowserInfo()", with: "browser.runtime.getBrowserInfo?.() ?? {}")
+            .replacingOccurrences(of: "OptionsPage.#$elements.$tabPosition.querySelector(",
+                                  with: """
+                                  if (!browser.browserSettings?.homepageOverride) document.querySelector('#type [value="homepage"]').disabled = true;
+                                  if (!tabPosition) document.getElementById('tab-position-option').hidden = true;
+                                  else OptionsPage.#$elements.$tabPosition.querySelector(
+                                  """)
+        let page = try resourceURL("js/core/newtab.js", in: root)
+        let script = try String(contentsOf: page, encoding: .utf8)
+            .replacingOccurrences(of: "void browser.history.deleteUrl(", with: "void browser.history?.deleteUrl?.(")
+            .replacingOccurrences(of: "case 'homepage':", with: """
+            case 'homepage':
+                    if (!browser.browserSettings?.homepageOverride) {
+                      await NewTab.#openNewTabPage('', false, tab, true);
+                      break;
+                    }
+            """)
+        try Data(source.utf8).write(to: background, options: .atomic)
+        try Data(settings.utf8).write(to: options, options: .atomic)
+        try Data(script.utf8).write(to: page, options: .atomic)
+    }
+
+    private static func prepareEmojiSearch(in root: URL) throws {
+        let file = try resourceURL("popup.js", in: root)
+        var script = try String(contentsOf: file, encoding: .utf8)
+        guard let start = script.range(of: "let lastVal;"),
+              let end = script.range(of: "}());", range: start.upperBound..<script.endIndex) else { return }
+        // Touch keyboards and paste do not reliably emit keyup. Coalesce both paths
+        // and leave the recent list untouched when rendering search results.
+        script.replaceSubrange(start.lowerBound..<end.lowerBound, with: #"""
+        let timer, lastVal, composing = false;
+        function schedule(event) {
+          clearTimeout(timer);
+          if (composing || event.isComposing) return;
+          setActiveGroup(searchInput);
+          const query = searchInput.value.trim().toLowerCase();
+          if (query === lastVal) return;
+          timer = setTimeout(() => {
+            if (query !== searchInput.value.trim().toLowerCase()) return;
+            const items = document.createDocumentFragment();
+            for (const emoji of emojis) {
+              if (!emoji.name.includes(query) && !emoji.tags.some(tag => tag.includes(query))) continue;
+              appendItem(items, emoji);
+              if (items.childElementCount >= MAX_SEARCH_RESULTS) break;
+            }
+            searchContainer.replaceChildren(items);
+            lastVal = query;
+          }, 100);
+        }
+        searchInput.addEventListener("compositionstart", () => { composing = true; clearTimeout(timer); });
+        searchInput.addEventListener("compositionend", event => { composing = false; schedule(event); });
+        searchInput.addEventListener("input", schedule);
+        searchInput.addEventListener("keyup", schedule);
+        """#)
+        try Data(script.utf8).write(to: file, options: .atomic)
+    }
+
+    private static func prepareColorPalette(in root: URL) throws {
+        let page = try resourceURL("app.html", in: root)
+        let js = try resourceURL("scripts/app.js", in: root)
+        let css = try resourceURL("css/custom.css", in: root)
+        let html = try String(contentsOf: page, encoding: .utf8).components(separatedBy: .newlines)
+            .filter { !$0.contains("maxcdn.bootstrapcdn.com") && !$0.contains(">SOON<") }
+            .joined(separator: "\n")
+        var script = try String(contentsOf: js, encoding: .utf8)
+        // The publisher binds another copy listener on every palette or format
+        // change. Bind once per swatch and always use the current color value.
+        guard let start = script.range(of: "colors[x].addEventListener('click'"),
+              let end = script.range(of: "});", range: start.upperBound..<script.endIndex) else { return }
+        script.replaceSubrange(start.lowerBound..<end.upperBound, with: #"colors[x].setAttribute("aria-label", colors[x].name);"#)
+        script += #"""
+
+        for (const tile of colors) {
+          tile.tabIndex = 0;
+          tile.setAttribute("role", "button");
+          tile.addEventListener("click", () => {
+            clipInput.value = tile.name;
+            clipInput.select();
+            document.execCommand("copy");
+          });
+          tile.addEventListener("keydown", event => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            if (!event.repeat) tile.click();
+          });
+        }
+        """#
+        // Keep the format menu positioned inside the popup without a CDN stylesheet.
+        let styles = try String(contentsOf: css, encoding: .utf8) + """
+
+        body { font-family: system-ui; height: min(400px, 100vh); }
+        .navbar { display: flex; align-items: center; justify-content: space-between; position: relative; padding: 0 12px; }
+        .clip { width: 78%; min-width: 0; font-size: 16px; }
+        .format img { object-fit: contain; max-height: 44px; }
+        .menu { right: 8px; top: 94%; width: min(200px, 94%); height: auto; overflow: hidden; z-index: 1; }
+        .menu .menu-btn { display: block; height: 44px; line-height: 44px; cursor: pointer; }
+        .menu-bottom { height: 44px; }
+        .menu-bottom .menu-btn { border-bottom: 0; }
+        """
+        try Data(html.utf8).write(to: page, options: .atomic)
+        try Data(script.utf8).write(to: js, options: .atomic)
+        try Data(styles.utf8).write(to: css, options: .atomic)
+    }
+
+    private static func prepareElementInfo(in root: URL) throws {
+        let file = try resourceURL("showHTML.js", in: root)
+        let source = try String(contentsOf: file, encoding: .utf8)
+        guard let start = source.range(of: "function setTheme()"),
+              let end = source.range(of: "function addHover()") else { return }
+        // Keep the publisher's positioning, size and theme controls. Replace
+        // its per-element listener stack (which assumes a parent mouseenter)
+        // with one inspector for touch, pointer, and dynamically added nodes.
+        let script = """
+        (() => {
+          if (globalThis.__souloElementInfoClose) { globalThis.__souloElementInfoClose(); return; }
+          if (!document.body) return;
+          const controller = new AbortController();
+          const pane = document.createElement('div');
+          pane.id = 'showHTMLwDiv';
+          const wStyle = pane.style;
+          wStyle.cssText = 'position:fixed;left:0;width:100%;z-index:999998;box-sizing:border-box;font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:25vh';
+          let theme, textSize, wrapperPos = 'top', bgVar;
+          \(source[start.lowerBound..<end.lowerBound])
+          function render() { setTheme(); setTextSize(); setPos(); wStyle.height='auto'; }
+          render();
+          (browser.storage.sync ?? browser.storage.local).get(null).then(settings => {
+            theme=settings.theme; textSize=settings.textSize;
+            wrapperPos=settings.divLoc==='bottom' ? 'bottom' : 'top';
+            wStyle.top=wStyle.bottom=''; render();
+          }).catch(() => {});
+          function show(el) {
+            if (!(el instanceof Element) || pane.contains(el)) return;
+            pane.textContent = 'Element: <'+el.tagName+'>    ID: '+el.id+'    Class(es): '+(el.getAttribute('class')||'');
+          }
+          const options = {capture:true,passive:true,signal:controller.signal};
+          document.addEventListener('mouseenter',e=>show(e.target),options);
+          document.addEventListener('pointerup',e=>show(e.target),options);
+          pane.addEventListener('click',togglePos,{signal:controller.signal});
+          document.body.prepend(pane);
+          show(document.body);
+          globalThis.__souloElementInfoClose = () => {
+            controller.abort(); pane.remove(); delete globalThis.__souloElementInfoClose;
+          };
+        })();
+        """
+        try Data(script.utf8).write(to: file, options: .atomic)
+    }
+
+    private static func prepareMyNotes(in root: URL) throws {
+        let page = try resourceURL("mynotes.html", in: root)
+        let css = try resourceURL("style.css", in: root)
+        let file = try resourceURL("java.js", in: root)
+        let html = try String(contentsOf: page, encoding: .utf8)
+            .replacingOccurrences(of: #"<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"/>"#, with: "")
+        let style = try String(contentsOf: css, encoding: .utf8) + """
+
+        body { margin: 0; overflow: auto; }
+        .editor, #mnotes { box-sizing: border-box; width: 100%; resize: none; }
+        .editor { height: auto; padding: 8px; overflow: hidden; }
+        #mnotes { height: 50vh; min-height: 140px; max-height: 440px; overflow-wrap: anywhere; }
+        .toolbar { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+        .tool-items { font: 17px system-ui; min-height: 40px; border-radius: 8px; }
+        #bold { font-weight: bold; } #italic { font-style: italic; }
+        #underline { text-decoration: underline; } #cut { text-decoration: line-through; }
+        @media (min-width: 560px) { .toolbar { grid-template-columns: repeat(10,minmax(0,1fr)); } }
+        """
+        var script = try String(contentsOf: file, encoding: .utf8)
+        guard let link = script.range(of: "function linkk()"),
+              let cut = script.range(of: "function cutt()"), link.upperBound < cut.lowerBound,
+              let paste = script.range(of: "function handlePaste (e)"), cut.upperBound < paste.lowerBound else { return }
+        // The editor used keyup and a remote font. Input also fires for IME
+        // commits and paste. Keep selection intact when pressing a tool.
+        script.removeSubrange(paste.lowerBound...)
+        script.replaceSubrange(link.lowerBound..<cut.lowerBound, with: #"""
+            function insertLink(value) {
+                const raw = value?.trim();
+                if (!raw) return false;
+                let url;
+                try { url = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); }
+                catch { return false; }
+                if (!['https:','http:'].includes(url.protocol)) return false;
+                const link = document.createElement('a');
+                link.href = url.href;
+                link.textContent = window.getSelection()?.toString() || raw;
+                document.execCommand('insertHTML',false,link.outerHTML);
+                return true;
+            }
+            function linkk() { insertLink(prompt('URL')); }
+            MyNotes.addEventListener('paste', e => {
+                const text = e.clipboardData?.getData('text/plain');
+                if (!text) return;
+                e.preventDefault();
+                if (!/^(https?:\/\/|www\.)\S+$/i.test(text) || !insertLink(text))
+                    document.execCommand('insertText',false,text);
+            });
+            const labels = {underline:'U',italic:'I',bold:'B',link:'↗',cut:'S',
+                            left:'⇤',center:'↔',right:'⇥',undo:'↶',redo:'↷'};
+            document.querySelectorAll('.toolbar button').forEach(button => {
+                button.textContent = labels[button.id] || button.title;
+                button.setAttribute('aria-label',button.title);
+                button.addEventListener('mousedown', e => e.preventDefault());
+            });
+
+            """#)
+        script = script.replacingOccurrences(of: "MyNotes.addEventListener('keyup'", with: "MyNotes.addEventListener('input'")
+        try Data(html.utf8).write(to: page, options: .atomic)
+        try Data(style.utf8).write(to: css, options: .atomic)
+        try Data(script.utf8).write(to: file, options: .atomic)
+    }
+
+    private static func prepareBrowserNotepad(in root: URL) throws {
+        let file = try resourceURL("main.js", in: root)
+        var source = try String(contentsOf: file, encoding: .utf8)
+        guard let start = source.range(of: "var documentText = localStorage.getItem('Content');"),
+              let end = source.range(of: "functions.addColorBoxes(", range: start.upperBound..<source.endIndex),
+              let unload = source.range(of: "windowObject.addEventListener('unload'"),
+              let tail = source.range(of: "});", range: unload.upperBound..<source.endIndex) else { return }
+        // WebKit can suspend a tab without an unload event. Save while editing
+        // and flush on hide. Keep the original storage key and outer div format.
+        source.removeSubrange(unload.lowerBound..<tail.upperBound)
+        source.replaceSubrange(start.lowerBound..<end.lowerBound, with: #"""
+            const area = writeAreaDiv;
+            const status = document.createElement('div');
+            status.setAttribute('role','status');
+            area.before(status);
+            const warn = () => {
+                status.textContent = navigator.language.startsWith('zh')
+                  ? '笔记未保存，请复制后再关闭' : 'Note not saved. Copy the text before closing.';
+            };
+            try {
+                const saved = localStorage.getItem('Content');
+                if (saved) {
+                    // Previous notes may contain pasted markup. Restore only
+                    // the editor's text and formatting, never live resources.
+                    const fragment = document.createElement('template');
+                    fragment.innerHTML = saved;
+                    const root = fragment.content.querySelector('#writeArea');
+                    if (root) {
+                        for (const el of root.querySelectorAll('*')) {
+                            if (!['B','I','U','STRONG','EM','FONT','BR','P','DIV','SPAN'].includes(el.tagName)) {
+                                el.replaceWith(document.createTextNode(el.textContent));
+                                continue;
+                            }
+                            const props = ['font-weight','font-style','text-decoration-line','font-size','font-family','color'];
+                            const styles = props.map(key => [key,el.style.getPropertyValue(key)]);
+                            for (const attr of [...el.attributes]) {
+                                if (el.tagName !== 'FONT' || !['color','face','size'].includes(attr.name))
+                                    el.removeAttribute(attr.name);
+                            }
+                            for (const [key,val] of styles) if (val) el.style.setProperty(key,val);
+                        }
+                        area.replaceChildren();
+                        while (root.firstChild) area.appendChild(root.firstChild);
+                    }
+                } else area.textContent = '';
+            } catch { warn(); }
+            let timer, dirty = false;
+            function save() {
+                clearTimeout(timer);
+                if (!dirty) return;
+                try {
+                    localStorage.setItem('Content',area.outerHTML);
+                    dirty = false;
+                    status.textContent = '';
+                } catch { warn(); }
+            }
+            area.addEventListener('input', () => {
+                dirty = true;
+                clearTimeout(timer);
+                timer = setTimeout(save,180);
+            });
+            area.addEventListener('blur',save);
+            window.addEventListener('pagehide',save);
+            document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+            """#)
+        try Data(source.utf8).write(to: file, options: .atomic)
+    }
+
+    private static func prepareFaviconCustomizer(in root: URL, files: [String]) throws {
+        for file in files where file.hasSuffix(".js") {
+            let url = try resourceURL(file, in: root)
+            let script = try String(contentsOf: url, encoding: .utf8)
+                .replacingOccurrences(of: "results[SETTINGS_KEY];", with: "results[SETTINGS_KEY] ?? [];")
+                .replacingOccurrences(of: "tab.url.startsWith(item.origin)", with: "tab?.url?.startsWith(item.origin)")
+                .replacingOccurrences(of: "tab.title.indexOf", with: "(tab.title || '').indexOf")
+                .replacingOccurrences(of: "browser.tabs.executeScript({", with: "browser.tabs.executeScript(tabId, {")
+                .replacingOccurrences(of: "sender.id === 'favicon-customizer@muffinresearch.co.uk'",
+                                      with: "!!sender.id && sender.id === browser.runtime.id")
+            try Data(script.utf8).write(to: url, options: .atomic)
+        }
+    }
+
+    // Firefox MV2 defaults to a persistent page. Only use WebKit event pages
+    // for reviewed builds. Fingerprint the original manifest and each background
+    // resource in load order, before adding bindings to the private install copy.
+    private static func prepareFirefoxBackground(in root: URL, manifest: inout [String: Any],
+                                                 rule: Rule?, key: String?) throws {
+        guard manifest["manifest_version"] as? Int == 2,
+              var background = manifest["background"] as? [String: Any] else { return }
+        // A generator may leave an empty MV2 scripts list. There is no
+        // background program to run or suspend. Never discard a page/worker.
+        if Set(background.keys).isSubset(of: ["scripts", "persistent"]),
+           let scripts = background["scripts"] as? [String], scripts.isEmpty {
+            manifest.removeValue(forKey: "background")
+            return
+        }
+        guard background["persistent"] as? Bool != false else { return }
+        // Older signed Firefox builds can omit gecko.id. In the empty-ID
+        // cases below both the original manifest and scripts must still match.
+        let settings = (manifest["browser_specific_settings"] ?? manifest["applications"]) as? [String: Any]
+        let gecko = settings?["gecko"] as? [String: Any]
+        let id = gecko?["id"] as? String ?? ""
+        guard let rule, let key, try rule.matches(in: root, manifestKey: key) else { return }
+        let files = rule.files
+        let actionFix = rule.action
+        if actionFix == "countTabs" {
+            // Installation can precede the attachment of the initial tab to the
+            // extension controller. Refresh on activation and completed loads.
+            let url = try resourceURL(files[0], in: root)
+            let original = try String(contentsOf: url, encoding: .utf8)
+            let script = original.replacingOccurrences(of: "setTimeout(function () {", with: """
+                clearTimeout(countTabs.pending);
+                countTabs.pending = setTimeout(function () {
+                """)
+            try Data((script + """
+
+                browser.tabs.onActivated.addListener(countTabs);
+                browser.tabs.onUpdated.addListener((id, change) => {
+                  if (change.status === 'complete') countTabs();
+                });
+                """).utf8).write(to: url, options: .atomic)
+        }
+        if actionFix == "specialCharacters" {
+            // The only background statement clears the popup's saved scroll
+            // position. Its own popup already handles an absent initial value.
+            manifest.removeValue(forKey: "background")
+            return
+        }
+        if actionFix == "iTab" {
+            // The default new tab belongs to the user. Opening a second
+            // desktop from onInstalled competes with Soulo's new-tab action.
+            // Keep the publisher's startup, storage and alarm handlers.
+            let url = try resourceURL(files[0], in: root)
+            let script = try String(contentsOf: url, encoding: .utf8)
+                .replacingOccurrences(
+                    of: #"navigator.userAgent.includes("Firefox")?chrome.tabs.create({url:"index.html"}):chrome.tabs.create({url:"chrome://newtab"})"#,
+                    with: "void 0"
+                )
+                .replacingOccurrences(of: "chrome.action.", with: "chrome.browserAction.")
+            try Data(script.utf8).write(to: url, options: .atomic)
+        }
+        if actionFix == "pasteLinks" {
+            // A suspended background has no focused paste target. Run the
+            // publisher's parser and preferences in a user-opened action page.
+            let source = try String(contentsOf: resourceURL(files[0], in: root), encoding: .utf8)
+            guard let start = source.range(of: "const editableArea ="),
+                  let end = source.range(of: "})();", options: .backwards),
+                  start.lowerBound < end.lowerBound else { return }
+            let script = String(source[..<start.lowerBound]) + pasteLinksAction + "\n" + String(source[end.lowerBound...])
+            try writeMobileAction(in: root, script: script, manifest: &manifest)
+            // Keep the fields available to the publisher's preference code,
+            // but don't offer discarded tabs or custom schemes on iOS.
+            let options = try resourceURL("options.html", in: root)
+            let html = try String(contentsOf: options, encoding: .utf8)
+                .replacingOccurrences(of: "</head>", with: """
+                    <style>.form-row:has(#discardNewTabs),.form-row:has(#additionalSchemes){display:none}</style></head>
+                    """)
+            try Data(html.utf8).write(to: options, options: .atomic)
+            manifest["permissions"] = ["storage"]
+            manifest.removeValue(forKey: "background")
+            return
+        }
+        if actionFix == "sharePage" {
+            // Read the tab and preference on each click. Do not open the
+            // publisher welcome tab or register desktop-only menu contexts.
+            let url = try resourceURL(files[0], in: root)
+            let source = try String(contentsOf: url, encoding: .utf8)
+            guard let firstRun = source.range(of: "// first run") else { return }
+            let script = String(source[..<firstRun.lowerBound])
+                .replacingOccurrences(of: #""image", "tab", "tools_menu""#, with: #""image""#)
+                .replacingOccurrences(of: "browser.menus.", with: "(browser.menus || browser.contextMenus)?.")
+            try Data(script.utf8).write(to: url, options: .atomic)
+        }
+        if actionFix == "linkedImages" {
+            guard files.count >= 2 else { return }
+            let url = try resourceURL(files[0], in: root)
+            let source = try String(contentsOf: url, encoding: .utf8)
+            guard let start = source.range(of: "browser.menus.onClicked") else { return }
+            let menus = source[..<start.lowerBound]
+                .replacingOccurrences(of: "browser.menus.", with: "(browser.menus || browser.contextMenus)?.")
+            try Data((menus + "\n" + linkedImageMessages).utf8).write(to: url, options: .atomic)
+            let collector = try resourceURL(files[1], in: root)
+            let content = try String(contentsOf: collector, encoding: .utf8)
+                .replacingOccurrences(of: "list.push(elm.src)", with: "list.push(elm.currentSrc || elm.src)")
+                .replacingOccurrences(of: "if(elm.href.match(", with: "if(elm.pathname?.match(")
+            try Data(content.utf8).write(to: collector, options: .atomic)
+            try writeMobileAction(in: root, script: linkedImageAction, manifest: &manifest)
+        }
+        if actionFix == "measure" {
+            // This build also declares an unrelated, remote-configured link
+            // rewriter. Measurement only needs the tab the user tapped.
+            manifest.removeValue(forKey: "content_scripts")
+            manifest["permissions"] = ["activeTab"]
+            let script = try resourceURL("background.js", in: root)
+            let source = try String(contentsOf: script, encoding: .utf8)
+            try Data(source.replacingOccurrences(of: "tab.Id", with: "tab.id").utf8).write(to: script, options: .atomic)
+
+            let tool = try resourceURL("script.js", in: root)
+            let original = try String(contentsOf: tool, encoding: .utf8)
+            // Keep the original drawing code. Bind one set of handlers to the
+            // overlay, including a cancellation path for interrupted touches.
+            guard let start = original.range(of: "  letsGo =") else { throw BrowserExtensionError.invalidExtension }
+            var body = original[..<start.lowerBound].split(separator: "\n", omittingEmptySubsequences: false)
+                .filter { !$0.contains(".addEventListener('mouse") }.joined(separator: "\n")
+            body += """
+              const previous = document.getElementById("tslOverlay");
+              if (previous) { previous.remove(); return; }
+              manipulators.init();
+              const overlay = manipulators.overlay;
+              overlay.style.touchAction = "none";
+              overlay.style.userSelect = "none";
+              overlay.tabIndex = -1;
+              overlay.focus({preventScroll: true});
+              overlay.addEventListener("keydown", e => {
+                if (e.key === "Escape") manipulators.destroy();
+              });
+              overlay.addEventListener("pointerdown", e => {
+                if (!e.isPrimary || e.button !== 0) return;
+                e.preventDefault();
+                if (e.isTrusted) overlay.setPointerCapture(e.pointerId);
+                x2 = e.clientX;
+                y2 = e.clientY;
+                manipulators.mDown(e);
+              });
+              overlay.addEventListener("pointermove", e => {
+                if (e.isPrimary && drawIt) manipulators.mMove(e);
+              });
+              overlay.addEventListener("pointerup", e => {
+                if (!e.isPrimary || !drawIt) return;
+                manipulators.mMove(e);
+                manipulators.mUp(e);
+              });
+              for (const event of ["lostpointercapture", "pointercancel"]) {
+                overlay.addEventListener(event, e => { if (e.isPrimary) manipulators.mUp(e); });
+              }
+            })();
+            """
+            try Data(body.utf8).write(to: tool, options: .atomic)
+        }
+        if actionFix == "reload" {
+            // WebKit can send the action without Firefox's modifier object.
+            let script = try resourceURL("reload.js", in: root)
+            let source = try String(contentsOf: script, encoding: .utf8)
+            let updated = source.replacingOccurrences(of: "typeof(onClickData !== \"undefined\")", with: "onClickData")
+                .replacingOccurrences(of: "onClickData.modifiers.includes", with: "onClickData.modifiers?.includes")
+            try Data(updated.utf8).write(to: script, options: .atomic)
+        }
+        if id == certificateViewerID {
+            try prepareCertificateViewer(in: root, manifest: &manifest)
+            return
+        }
+        if id == "user-agent-switcher@ninetailed.ninja" {
+            try prepareUserAgentSwitcher(in: root, manifest: &manifest)
+        }
+        if id == "weautopagerize@wantora.github.io" {
+            try prepareAutoPagerize(in: root, manifest: &manifest)
+        }
+        if id == "{600b5fd4-9981-44e7-94d5-028ea5971f08}" {
+            // Use the actual stylesheet in the current document as the state.
+            // A single background flag gets out of sync on tab switches,
+            // page reloads and event page suspensions.
+            let content = try resourceURL("content.js", in: root)
+            let source = try String(contentsOf: content, encoding: .utf8)
+            let updated = source.replacingOccurrences(of: "if (message.command === \"activate\") {", with: """
+            if (message.command !== "toggle") return;
+              if (!injectedStylesheet?.isConnected) injectedStylesheet = null;
+              if (!injectedStylesheet) {
+            """).replacingOccurrences(of: "else if (message.command === \"deactivate\")", with: "else")
+                .replacingOccurrences(of: "\n});", with: "\n  return Promise.resolve(!!injectedStylesheet?.isConnected);\n});")
+            try Data(updated.utf8).write(to: content, options: .atomic)
+            let script = """
+            browser.browserAction.onClicked.addListener(async ({id: tabId}) => {
+              const active = await browser.tabs.sendMessage(tabId, {command: 'toggle'}, {frameId: 0}).catch(() => null);
+              if (typeof active !== 'boolean') return;
+              await browser.browserAction.setIcon({tabId, path: active ? 'icon-active.png' : 'icon.png'});
+            });
+            browser.tabs.onUpdated.addListener((tabId, change) => {
+              if (change.status === 'loading') browser.browserAction.setIcon({tabId, path: 'icon.png'});
+            });
+            """
+            try Data(script.utf8).write(to: resourceURL("background.js", in: root), options: .atomic)
+        }
+        if id == "default-zoom@jamielinux.com" {
+            // Match the native toolbar's limits in the form as well as the
+            // event page. Present old off-step settings at their actual zoom.
+            let page = try resourceURL("preferences.html", in: root)
+            let form = try String(contentsOf: page, encoding: .utf8)
+                .replacingOccurrences(of: "<code>300</code></strong>.", with: "<code>200</code></strong> in steps of 5.")
+                .replacingOccurrences(of: #"step="1" min="30" max="300""#, with: #"required step="5" min="30" max="200""#)
+            try Data(form.utf8).write(to: page, options: .atomic)
+            let normalize = """
+            function souloZoomPercent(value) {
+              const n = Number(value);
+              return Number.isFinite(n) && n >= 30 && n <= 300 ? Math.min(200, Math.round(n / 5) * 5) : 100;
+            }
+
+            """
+            let preferences = try resourceURL("preferences.js", in: root)
+            let options = try String(contentsOf: preferences, encoding: .utf8)
+                .replacingOccurrences(of: "result.defaultZoom || defaultZoom", with: "souloZoomPercent(result.defaultZoom)")
+            try Data((normalize + options).utf8).write(to: preferences, options: .atomic)
+            let script = try resourceURL("background.js", in: root)
+            let original = try String(contentsOf: script, encoding: .utf8)
+            // onCreated can run before either the saved zoom or the site's
+            // own preference has loaded. Use the publisher's conditional
+            // setZoom on completed navigation, including after worker wake.
+            let updated = original
+                .replacingOccurrences(of: "gettingDefaultZoom.then", with: "const ready = gettingDefaultZoom.then")
+                .replacingOccurrences(of: "defaultZoom = parsedZoom / 100;", with: "defaultZoom = souloZoomPercent(parsedZoom) / 100;")
+                .replacingOccurrences(of: "if (changeInfo.status) {", with: "if (changeInfo.status === 'complete') {")
+                .replacingOccurrences(of: "  defaultZoom = parseFloat(newSettings.defaultZoom.newValue) / 100;",
+                                      with: "  if (newSettings.defaultZoom) defaultZoom = souloZoomPercent(newSettings.defaultZoom.newValue) / 100;")
+                .replacingOccurrences(of: """
+                browser.tabs.onCreated.addListener((tab) => {
+                  browser.tabs.setZoom(tab.id, defaultZoom);
+                });
+
+                browser.tabs.onUpdated.addListener(setZoom);
+                """, with: "browser.tabs.onUpdated.addListener((id, change) => ready.then(() => setZoom(id, change)));")
+            try Data((normalize + updated).utf8).write(to: script, options: .atomic)
+        }
+        background["persistent"] = false
+        manifest["background"] = background
+    }
+
+    // iOS ignores Firefox search-provider declarations. Give declarative
+    // providers an explicit action without changing the user's search engine,
+    // sending keystrokes to suggestions, or taking over another action.
+    private static func prepareSearchProvider(in root: URL, manifest: inout [String: Any]) throws {
+        guard let overrides = manifest["chrome_settings_overrides"] as? [String: Any],
+              let provider = overrides["search_provider"] as? [String: Any],
+              let version = manifest["manifest_version"] as? Int, [2, 3].contains(version),
+              let name = provider["name"] as? String, !name.isEmpty, !name.contains("__MSG_"),
+              var template = provider["search_url"] as? String,
+              provider["search_url_post_params"] == nil,
+              (provider["encoding"] as? String ?? "UTF-8").uppercased() == "UTF-8" else { return }
+        let metadata: Set<String> = ["name", "short_name", "version", "manifest_version", "description", "icons",
+                                     "developer", "author", "applications", "browser_specific_settings", "homepage_url",
+                                     "chrome_settings_overrides", "web_accessible_resources", "permissions"]
+        guard overrides.count == 1, metadata.isSuperset(of: manifest.keys) else { return }
+        if let params = provider["search_url_get_params"] as? String, !params.isEmpty {
+            guard !template.contains("#") else { return }
+            template += (template.contains("?") ? "&" : "?") + params
+        }
+        let pieces = template.components(separatedBy: "{searchTerms}")
+        guard pieces.count == 2, pieces[0].contains("?") || pieces[0].contains("#"),
+              !template.contains("__MSG_"), !template.contains("\\"),
+              !pieces.joined().contains(where: { "{}".contains($0) || $0.isWhitespace }),
+              let address = URLComponents(string: pieces.joined(separator: "query")),
+              address.scheme == "https", let host = address.host, !host.isEmpty,
+              address.user == nil, address.password == nil, address.port == nil,
+              !FileManager.default.fileExists(atPath: root.appendingPathComponent("__soulo_action.html").path),
+              !FileManager.default.fileExists(atPath: root.appendingPathComponent("__soulo_action.js").path) else { return }
+        let encoded = try JSONSerialization.data(withJSONObject: [name, template])
+        let script = #"""
+        (() => {
+          const [name, template] = \#(String(decoding: encoded, as: UTF8.self));
+          const destination = new URL(template.replace('{searchTerms}', 'query'));
+          const zh = browser.i18n.getUILanguage().startsWith('zh');
+          const label = document.createElement('label'), site = document.createElement('small');
+          const form = document.createElement('form'), field = document.createElement('input');
+          const submit = document.createElement('button'), status = document.createElement('output');
+          label.textContent = name;
+          label.htmlFor = field.id = 'query';
+          label.style.cssText = 'font-weight:600;overflow-wrap:anywhere';
+          site.textContent = destination.hostname;
+          site.style.cssText = 'opacity:.72;overflow-wrap:anywhere;margin-top:-6px';
+          form.style.cssText = 'display:flex;gap:8px';
+          field.type = 'search';
+          field.enterKeyHint = 'search';
+          field.autocomplete = 'off';
+          field.required = true;
+          field.style.cssText = 'font:inherit;min-width:0;flex:1;border:0;border-radius:14px;padding:0 12px;background:#80808020';
+          submit.textContent = field.placeholder = zh ? '搜索' : 'Search';
+          submit.disabled = true;
+          status.setAttribute('role','status');
+          form.append(field, submit);
+          document.body.append(label, site, form, status);
+          let busy = false;
+          field.addEventListener('input', () => {
+            submit.disabled = busy || !field.value.trim();
+            status.textContent = '';
+          });
+          form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const query = field.value.trim();
+            if (!query || busy) return;
+            busy = submit.disabled = true;
+            try {
+              const url = new URL(template.replace('{searchTerms}', encodeURIComponent(query)));
+              if (url.origin !== destination.origin) throw new Error();
+              await browser.tabs.create({url:url.href, active:true});
+              window.close();
+            } catch {
+              status.textContent = zh ? '无法打开，请重试' : 'Could not open. Try again.';
+            } finally {
+              busy = false;
+              submit.disabled = !field.value.trim();
+            }
+          });
+        })();
+        """#
+        try writeMobileAction(in: root, script: script, manifest: &manifest)
+    }
+
+    private static func writeMobileAction(in root: URL, script: String, manifest: inout [String: Any]) throws {
+        let html = """
+        <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+        :root{color-scheme:light dark;font:16px -apple-system,sans-serif}
+        body{width:min(310px,calc(100vw - 28px));margin:14px;display:grid;gap:10px}
+        button,textarea{font:inherit;min-height:44px;border:0;border-radius:14px;padding:10px 14px}
+        button{background:#1266db;color:white}button+button{background:#80808024;color:inherit}
+        textarea{resize:vertical;background:#8080801a;min-height:112px;box-sizing:border-box;width:100%}
+        button:disabled{opacity:.45}output{font-size:14px}output:empty{display:none}
+        </style><body><script src="__soulo_action.js"></script></body>
+        """
+        try Data(html.utf8).write(to: root.appendingPathComponent("__soulo_action.html"), options: .atomic)
+        try Data(script.utf8).write(to: root.appendingPathComponent("__soulo_action.js"), options: .atomic)
+        let key = manifest["manifest_version"] as? Int == 3 ? "action" : "browser_action"
+        var action = manifest[key] as? [String: Any] ?? [:]
+        action["default_popup"] = "__soulo_action.html"
+        manifest[key] = action
+    }
+
+    private static let pasteLinksAction = #"""
+    const zh = browser.i18n.getUILanguage().startsWith('zh');
+    const field = document.createElement('textarea'), open = document.createElement('button'), status = document.createElement('output');
+    field.placeholder = zh ? '粘贴网址，每行一个' : 'Paste links, one per line';
+    field.setAttribute('aria-label',field.placeholder);
+    field.autocapitalize='off'; field.spellcheck=false;
+    open.textContent = zh ? '打开链接' : 'Open links';
+    document.body.append(field, open, status);
+    const webLink = url => { try { return /^https?:$/i.test(new URL(url).protocol); } catch { return false; } };
+    let useHTML = false;
+    lib_Prefs.get(['supportHTMLLink']).then(prefs => { useHTML = prefs.supportHTMLLink; });
+    field.addEventListener('paste', event => {
+      const html = event.clipboardData?.getData('text/html');
+      if (!useHTML || !html || field.value) return;
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      const links = Array.from(tpl.content.querySelectorAll('a[href],area[href]'), a=>a.getAttribute('href')).filter(webLink);
+      if (!links.length) return;
+      event.preventDefault();
+      // Never open hidden anchors without showing their URLs for review.
+      const text = event.clipboardData.getData('text/plain');
+      field.value = [text, ...links.filter(link => !text.includes(link))].join('\n').trim();
+    });
+    open.onclick = async () => {
+      open.disabled = true;
+      try {
+        const prefs = await lib_Prefs.get(['switchToNewTabs','heuristicMode','additionalSchemes','removeURLDup']);
+        const urls = urlListParser(field.value, prefs);
+        if (!urls.length && prefs.heuristicMode) urls.push(parseURLHeuristic(field.value));
+        let links = urls.filter(webLink);
+        if (prefs.removeURLDup) links = [...new Set(links)];
+        if (!links.length) { status.textContent = zh ? '请输入有效的网址' : 'Enter a valid link'; return; }
+        for (const [i,url] of links.entries()) await browser.tabs.create({url,active:prefs.switchToNewTabs && i===links.length-1});
+        window.close();
+      } catch { status.textContent=zh ? '打开失败，请检查网址' : 'Could not open links'; }
+      finally { open.disabled=false; }
+    };
+    """#
+
+    private static let linkedImageMessages = #"""
+    async function collectImages(mode, tab) {
+      if (!tab) [tab] = await browser.tabs.query({currentWindow:true,active:true});
+      const {list} = await browser.tabs.sendMessage(tab.id,{greeting:mode});
+      const urls = [...new Set(list)].filter(url => /^https?:\/\//i.test(url));
+      let saved = 0;
+      for (const url of urls) {
+        try { await chrome.downloads.download({url,conflictAction:'uniquify'}); saved++; } catch {}
+      }
+      return {count:urls.length,saved};
+    }
+    (browser.menus || browser.contextMenus)?.onClicked.addListener((info,tab) => {
+      const mode = info.menuItemId==='downloadDisp' ? 'disp' : info.menuItemId==='downloadLink' ? 'link' : null;
+      if (mode) return collectImages(mode,tab).catch(() => {});
+    });
+    browser.runtime.onMessage.addListener((request, sender) => {
+      if (sender.id !== browser.runtime.id || sender.url !== browser.runtime.getURL('__soulo_action.html') ||
+          !['link','disp'].includes(request?.collect)) return;
+      return collectImages(request.collect);
+    });
+    """#
+
+    private static let linkedImageAction = #"""
+    const zh = browser.i18n.getUILanguage().startsWith('zh');
+    const status = document.createElement('output');
+    for (const [mode,label] of [['disp',zh?'下载页面图片':'Download page images'],['link',zh?'下载链接中的图片':'Download linked images']]) {
+      const button = document.createElement('button');
+      button.id=mode; button.textContent=label;
+      button.onclick = async () => {
+        const buttons = document.querySelectorAll('button');
+        buttons.forEach(b=>b.disabled=true);
+        try {
+          const {saved,count} = await browser.runtime.sendMessage({collect:mode});
+          status.textContent = count ? (zh?'已提交 ':'Queued ')+saved+'/'+count : (zh?'未找到图片':'No images found');
+        } catch { status.textContent = zh?'请刷新网页后重试':'Reload the page and try again'; }
+        finally { buttons.forEach(b=>b.disabled=false); }
+      };
+      document.body.append(button);
+    }
+    document.body.append(status);
+    """#
+
+    // Only weAutoPagerize's tabDisable flag needs Firefox sessions. Keep it
+    // private to this extension and browser session, including across event
+    // page suspensions. Never persist browsing addresses in local storage.
+    static let autoPagerTabState = #"""
+    const souloPagerTabs = (() => {
+      if (browser.sessions?.getTabValue && browser.sessions?.setTabValue) return browser.sessions;
+      const area = browser.storage.session;
+      const key = id => 'weAutoPagerize.tabDisable.' + id;
+      browser.tabs.onRemoved.addListener(id => area.remove(key(id)));
+      return {
+        async getTabValue(id) { const k = key(id); return (await area.get(k))[k]; },
+        setTabValue(id, _, value) {
+          return value === 'true' ? area.set({[key(id)]: value}) : area.remove(key(id));
+        }
+      };
+    })();
+    """#
+
+    private static func prepareAutoPagerize(in root: URL, manifest: inout [String: Any]) throws {
+        let script = try resourceURL("background.js", in: root)
+        let source = try String(contentsOf: script, encoding: .utf8)
+        // Register the listener before reading the bundled rules. Otherwise
+        // the first getData on a cold event page is lost.
+        let updated = source
+            .replacingOccurrences(of: "await Promise.all([siteinfoManager.init(), excludeList.init()]);",
+                                  with: "const ready = Promise.all([siteinfoManager.init(), excludeList.init()]);")
+            .replacingOccurrences(of: "if (message) {", with: "await ready; if (message) {")
+            // The bundled 2.4 MB rule set is already on disk. Only cache
+            // custom rule feeds, which the publisher updates incrementally.
+            .replacingOccurrences(of: "await Prefs_default.set({ siteinfoData });",
+                                  with: "if (siteinfoURL) await Prefs_default.set({ siteinfoData });")
+            .replacingOccurrences(of: "browser.sessions.", with: "souloPagerTabs.")
+            .replacingOccurrences(of: "browser.menus.onShown.addListener", with: """
+            if (!browser.menus.onShown) {
+                  const refresh = async tabId => {
+                    const revision = ++lastMenuInstanceId;
+                    const checked = await souloPagerTabs.getTabValue(tabId, "tabDisable") === "true";
+                    if (revision === lastMenuInstanceId) browser.menus.update("tabDisableMenu", {checked});
+                  };
+                  browser.tabs.onActivated.addListener(({tabId}) => refresh(tabId));
+                  const [active] = await browser.tabs.query({active: true, currentWindow: true});
+                  if (active && !lastMenuInstanceId) await refresh(active.id);
+                  return;
+                }
+                browser.menus.onShown.addListener
+            """)
+            .replacingOccurrences(of: "browser.menus.onHidden.addListener", with: "browser.menus.onHidden?.addListener")
+            .replacingOccurrences(of: "browser.menus.refresh()", with: "browser.menus.refresh?.()")
+            .replacingOccurrences(of: #"`button.svg#${state}`"#, with: #"`__soulo_pager_${state}.svg`"#)
+        try Data((autoPagerTabState + "\n" + updated).utf8).write(to: script, options: .atomic)
+
+        // WKWebExtension resolves icon paths as files, including the fragment.
+        // Materialize the publisher's SVG states as separate resources.
+        let icon = try String(contentsOf: resourceURL("button.svg", in: root), encoding: .utf8)
+        for state in ["default", "disable", "enable", "loading", "error"] {
+            let image = icon.replacingOccurrences(of: "#\(state):target", with: "#\(state)")
+                .replacingOccurrences(of: "#\(state):not(:target)", with: "#\(state):not(#\(state))")
+            try Data(image.utf8).write(to: resourceURL("__soulo_pager_\(state).svg", in: root), options: .atomic)
+        }
+        var action = manifest["browser_action"] as? [String: Any] ?? [:]
+        action["default_icon"] = "icon.svg"
+        manifest["browser_action"] = action
+    }
+
+    // This build only changes the User-Agent header. Translate the user's
+    // choices to extension-owned session rules, scoped to granted hosts. Do not
+    // expose a blocking webRequest API or change WKWebView's global settings.
+    private static func prepareUserAgentSwitcher(in root: URL, manifest: inout [String: Any]) throws {
+        let file = try resourceURL("background/main.js", in: root)
+        var source = try String(contentsOf: file, encoding: .utf8)
+        guard let start = source.range(of: "browser.webRequest.onBeforeSendHeaders.addListener("),
+              let end = source.range(of: ");", range: start.upperBound..<source.endIndex),
+              var permissions = manifest["permissions"] as? [String] else { throw BrowserExtensionError.invalidExtension }
+        source.removeSubrange(start.lowerBound..<end.upperBound)
+        source = source.replacingOccurrences(of: "browser.webRequest.onBeforeSendHeaders.removeListener(requestListener);", with: "")
+            .replacingOccurrences(of: "browser.webRequest.handlerBehaviorChanged().catch(console.error);",
+                                  with: "await souloApplyUserAgent();")
+        try Data((userAgentSessionRules + "\n" + source).utf8).write(to: file, options: .atomic)
+        permissions.removeAll { $0 == "webRequest" || $0 == "webRequestBlocking" }
+        permissions.append("declarativeNetRequestWithHostAccess")
+        manifest["permissions"] = permissions
+    }
+
+    static let userAgentSessionRules = #"""
+    'use strict';
+    let souloAgentUpdate=Promise.resolve();
+    function souloApplyUserAgent(){
+      const apply=async()=>{
+        const api=browser.declarativeNetRequest;
+        const removeRuleIds=(await api.getSessionRules()).map(rule=>rule.id);
+        const addRules=[];
+        function add(value,condition,priority){
+          // WebKit excludes main-frame navigations when types are omitted.
+          condition.resourceTypes=['main_frame','sub_frame','xmlhttprequest','script','stylesheet','image','media','font','other'];
+          const valid=typeof value==='string'&&/^[\x20-\x7e]{1,4096}$/.test(value);
+          if(!valid&&priority===1)return;
+          const action=valid?{type:'modifyHeaders',requestHeaders:[{header:'User-Agent',operation:'set',value}]}:{type:'allow'};
+          addRules.push({id:addRules.length+1,priority,action,condition});
+        }
+        for(const scheme of ['http','https'])add(options.current,{urlFilter:'|'+scheme+'://'},1);
+        const overrides=Array.from(matchingEngine.enumerateCachedItems());
+        let priority=overrides.length+1;
+        for(const {pattern,content} of overrides){
+          const scheme=pattern.minimalProtocol,host=pattern.hostname,port=pattern.minimalPort;
+          if(!['http','https'].includes(scheme)||typeof host!=='string'||!host||
+             !/^[a-zA-Z0-9.-]+$/.test(host)||(port!==null&&(!Number.isInteger(port)||port<1||port>65535)))continue;
+          const suffix=host+(port?':'+port:'')+'/';
+          add(content.userAgent,{urlFilter:'|'+scheme+'://'+suffix},priority);
+          if(pattern.isWildcard){
+            add(content.userAgent,{urlFilter:'|'+scheme+'://*.'+suffix,requestDomains:[host]},priority);
+          }
+          priority--;
+        }
+        if(!addRules.length&&!removeRuleIds.length)return;
+        try{await api.updateSessionRules({removeRuleIds,addRules})}
+        catch(error){
+          // Never leave the previous identity active after an invalid change.
+          if(removeRuleIds.length)await api.updateSessionRules({removeRuleIds});
+          throw error;
+        }
+      };
+      souloAgentUpdate=souloAgentUpdate.catch(()=>{}).then(apply);
+      return souloAgentUpdate;
+    }
+    """#
+
+    static let certificateViewerID = "a2fff151f5ad0ef63cbd7e454e8907c1fa9cc32008f489178775570374f408a7@pokeinthe.io"
+
+    // WebKit has no Firefox request-ID/security-info lookup. Ask for the visible
+    // page's certificate on demand, using the publisher's viewer and DER parser.
+    // Don't reload existing tabs or keep a cross-tab certificate cache.
+    private static func prepareCertificateViewer(in root: URL, manifest: inout [String: Any]) throws {
+        let url = try resourceURL("viewer/index.js", in: root)
+        let bytes = try Data(contentsOf: url)
+        let call = #"chrome.runtime.sendMessage({action:"getSecurityInfo",tabId:e},async e=>{"#
+        guard let range = bytes.range(of: Data(call.utf8)) else { return }
+        let replacement = #"""
+        chrome.runtime.sendNativeMessage("com.dkluge.Soulo.WebExtensionCompatibility",
+          {souloCompatibility:1,api:"activeTabCertificate"},async response=>{
+            const e=response?.chain?.length ? {certificates:response.chain.map(b64=>({
+              rawDER:Array.from(atob(b64),c=>c.charCodeAt(0))
+            }))} : undefined;
+            if(!e){document.body.textContent=chrome.i18n.getUILanguage().startsWith("zh")
+              ?"请在已授权的 HTTPS 网页加载完成后查看证书。"
+              :"Open a permitted HTTPS page and wait for it to finish loading.";return}
+        """#
+        try writePatchedScript(bytes, replacing: range, with: replacement, to: url)
+        manifest.removeValue(forKey: "background")
+        manifest.removeValue(forKey: "page_action")
+        manifest["browser_action"] = ["default_title": "Certainly Something", "default_popup": "viewer/index.html",
+                                      "default_icon": "icons/secure.svg"]
+        manifest["options_ui"] = ["page": "viewer/upload.html", "open_in_tab": true]
+        manifest["permissions"] = ["https://*/*", "tabs", "webRequest", "nativeMessaging"]
+    }
+
+    // Some Firefox MV3 packages ship their event scripts but leave the
+    // Chromium-only worker in the manifest. Only select an explicit alternative
+    // when the local worker is absent. Validate every script in the usual path.
+    private static func selectPackagedEventPage(in root: URL, manifest: inout [String: Any]) {
+        guard manifest["manifest_version"] as? Int == 3,
+              let settings = manifest["browser_specific_settings"] as? [String: Any],
+              settings["gecko"] is [String: Any],
+              var background = manifest["background"] as? [String: Any],
+              Set(background.keys) == ["scripts", "service_worker"],
+              let scripts = background["scripts"] as? [String], !scripts.isEmpty,
+              let worker = background["service_worker"] as? String,
+              !worker.contains("__soulo"), worker.hasSuffix(".js"),
+              let url = try? resourceURL(worker, in: root),
+              !FileManager.default.fileExists(atPath: url.path) else { return }
+        background.removeValue(forKey: "service_worker")
+        manifest["background"] = background
     }
 
     private static func requireBackgroundFiles(in manifest: [String: Any], root: URL) throws {
@@ -2917,6 +5340,9 @@ enum WebExtensionPackagePreparer {
         }
       }
       const notifications = chrome.notifications || {};
+      setIfMissing(notifications, 'TemplateType', Object.freeze({
+        BASIC:'basic', IMAGE:'image', LIST:'list', PROGRESS:'progress'
+      }));
       setIfMissing(notifications, 'onClicked', nativeEvent('notifications', 'onClicked'));
       setIfMissing(notifications, 'onButtonClicked', event());
       setIfMissing(notifications, 'onClosed', event());
@@ -4308,6 +6734,45 @@ final class WebExtensionCompatibilityHost {
               (values["souloCompatibility"] as? Int) == 1,
               let api = values["api"] as? String else { return false }
         switch api {
+        case "previewPagePDF":
+            guard context.isLoaded, let webView, !webView.isLoading,
+                  let url = webView.url, ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+                  context.webExtension.manifest["name"] as? String == "WebToPDF",
+                  WebExtensionPackagePreparer.hasPagePDFAction(in: resourceURL) else {
+                replyHandler(["presented": false], nil)
+                return true
+            }
+            guard access?.blocks(url) != true, hasPermission("activeTab", context: context, access: access) else {
+                replyHandler(["presented": false, "permissionDenied": true], nil)
+                return true
+            }
+            WebExtensionPopupPresenter.previewPagePDF(for: context, webView: webView, url: url) { shown in
+                replyHandler(["presented": shown], nil)
+            }
+            return true
+        case "activeTabCertificate":
+            // No caller-selected URL, request ID or tab. Only expose public
+            // certificate bytes from the visible page, never a trust verdict.
+            let applications = context.webExtension.manifest["applications"] as? [String: Any]
+            let gecko = applications?["gecko"] as? [String: Any]
+            guard gecko?["id"] as? String == WebExtensionPackagePreparer.certificateViewerID,
+                  context.isLoaded, hasPermission("tabs", context: context, access: access),
+                  hasPermission("webRequest", context: context, access: access),
+                  let webView, !webView.isLoading, let url = webView.url,
+                  url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
+                  access?.blocks(url) != true, context.hasAccess(to: url),
+                  let trust = webView.serverTrust,
+                  let certificates = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+                  (1...16).contains(certificates.count) else {
+                replyHandler(["chain": [String]()], nil)
+                return true
+            }
+            let chain = certificates.map { SecCertificateCopyData($0) as Data }
+            guard chain.reduce(0, { $0 + $1.count }) <= 512 * 1024 else {
+                replyHandler(["chain": [String]()], nil)
+                return true
+            }
+            replyHandler(["chain": chain.map { $0.base64EncodedString() }], nil)
         case "identity":
             guard hasPermission("identity", context: context, access: access),
                   let id = UUID(uuidString: context.uniqueIdentifier) else {
@@ -5890,6 +8355,48 @@ private enum WebExtensionClassicImports {
             }
             const guardedEntry=mode==='guarded-entry', guardedDependency=mode==='guarded-dependency';
             let statements=program.body;
+            if(mode==='loader-only'&&!statements.every(s=>s.type==='EmptyStatement'||s.directive||call(s)))return null;
+            if(mode==='cat-catch'){
+              const guard=statements.find(s=>!s.directive&&s.type!=='EmptyStatement');
+              if(!guard||!guardedCall(guard)||guard.test.left.argument.name!=='G')return null;
+            }
+            if(mode==='floccus'){
+              // The worker imports chunks only outside a document. In a
+              // document Floccus instead listens via runtime.onMessage.
+              const guard=statements.find(s=>!s.directive&&s.type!=='EmptyStatement');
+              const test=guard?.test, left=test?.left, right=test?.right;
+              if(guard?.type!=='IfStatement'||guard.alternate||guard.consequent.type!=='BlockStatement'||
+                 test?.operator!=='&&'||!['!=','!=='].includes(left?.operator)||left.left.value!=='undefined'||
+                 left.right.operator!=='typeof'||left.right.argument.name!=='self'||
+                 right?.operator!=='in'||right.left.value!=='importScripts'||right.right.name!=='self')return null;
+              for(const statement of guard.consequent.body){
+                if(statement.type==='EmptyStatement')continue;
+                const node=statement.type==='ExpressionStatement'&&statement.expression;
+                if(node?.type!=='CallExpression'||node.optional||node.callee.type!=='MemberExpression'||
+                   node.callee.optional||node.callee.computed||node.callee.object.name!=='self'||
+                   node.callee.property.name!=='importScripts'||!node.arguments.length)return null;
+                for(const arg of node.arguments){
+                  const path=literal(arg);
+                  if(typeof path!=='string'||!/^(?:\.\/)?(?:[\w-]+\/)*[\w-][\w.-]*\.js$/.test(path))return null;
+                  imports.push(path);
+                }
+              }
+              let webpack=false, messages=false, unlocked=false;
+              for(const s of statements){
+                if(s===guard)continue;
+                for(const node of descendants(s)){
+                  if(node.type==='ImportExpression'||node.name==='importScripts'||literal(node)==='importScripts'||
+                     ['skipWaiting','registration','caches','oninstall','onactivate','onfetch'].includes(node.name))return null;
+                  if(node.type==='CallExpression'&&(node.callee.name==='addEventListener'||node.callee.property?.name==='addEventListener')&&
+                     !['online','offline','message'].includes(node.arguments[0]?.value))return null;
+                  if(node.type==='MemberExpression'&&node.property.name==='webpackChunkfloccus')webpack=true;
+                  if(node.type==='CallExpression'&&node.callee.property?.name==='addListener'&&
+                     node.callee.object?.property?.name==='onMessage'&&node.callee.object.object?.property?.name==='runtime')messages=true;
+                  if(node.type==='MethodDefinition'&&node.key.name==='getUnlocked')unlocked=true;
+                }
+              }
+              return webpack&&messages&&unlocked ? imports : null;
+            }
             if(guardedEntry){
               const prefix=statements.find(statement=>!statement.directive&&statement.type!=='EmptyStatement'&&!diagnostic(statement,'log'));
               if(!guardedTryCall(prefix))return null;
@@ -6029,7 +8536,7 @@ enum WebExtensionAdGuardAdapter {
               manifest["options_page"] as? String == "pages/options.html",
               (manifest["action"] as? [String: Any])?["default_popup"] as? String == "pages/popup.html",
               let version = manifest["version"] as? String,
-              version.range(of: #"^5\.(?:5\.4|6\.[23])\.[0-9]+\z"#, options: .regularExpression) != nil,
+              version == "5.6.4.25" || version.range(of: #"^5\.(?:5\.4|6\.[23])\.[0-9]+\z"#, options: .regularExpression) != nil,
               let rules = manifest["declarative_net_request"] as? [String: Any],
               let resources = rules["rule_resources"] as? [[String: Any]] else { return false }
         return resources.contains { $0["id"] as? String == "ruleset_2" }
@@ -6159,7 +8666,7 @@ enum WebExtensionScriptCatAdapter {
     """#
 
     static func prepare(in root: URL, manifest: inout [String: Any]) throws {
-        guard manifest["version"] as? String == "1.5.2", manifest["manifest_version"] as? Int == 3,
+        guard manifest["manifest_version"] as? Int == 3,
               manifest["name"] as? String == "__MSG_scriptcat__"
                 || manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx" else { return }
         let worker = root.appendingPathComponent("src/service_worker.js")
@@ -6197,8 +8704,7 @@ enum WebExtensionScriptCatAdapter {
 
 private enum WebExtensionViolentmonkeyAdapter {
     static func prepare(in root: URL, manifest: [String: Any], generatedScripts: [String]) throws {
-        guard manifest["version"] as? String == "2.50.0",
-              let updateURL = manifest["update_url"] as? String,
+        guard let updateURL = manifest["update_url"] as? String,
               ["https://edge.microsoft.com/extensionwebstorebase/v1/crx",
                "https://clients2.google.com/service/update2/crx"].contains(updateURL),
               !FileManager.default.fileExists(atPath: root.appendingPathComponent("get-data.js").path)
@@ -6277,8 +8783,7 @@ private enum WebExtensionViolentmonkeyAdapter {
 // https://microsoftedge.microsoft.com/addons/detail/simple-gesture/hfhdokhgdkcaebhjdblfgafnimchimkd
 private enum WebExtensionSimpleGestureAdapter {
     static func prepare(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["version"] as? String == "8.0",
-              manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
+        guard manifest["update_url"] as? String == "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
         else { return }
 
         let content = root.appendingPathComponent("content.js")
@@ -6676,17 +9181,38 @@ enum WebExtensionFastStreamSourceAdapter {
     """#
 }
 
-private enum WebExtensionFloccusLayout {
-    static func prepare(in root: URL, manifest: [String: Any]) throws {
-        guard manifest["version"] as? String == "5.14.0",
-              let options = manifest["options_ui"] as? [String: Any],
-              options["page"] as? String == "dist/html/options.html",
-              let worker = try? Data(contentsOf: root.appendingPathComponent("dist/js/background-script.js")),
-              SHA256.hash(data: worker).map({ String(format: "%02x", $0) }).joined()
-                == "f4657695de0d2c5ea2662980036d3047397684a3f41aabe48955f3ae426e70be" else { return }
-        let file = root.appendingPathComponent("dist/html/options.html")
-        var html = try String(contentsOf: file, encoding: .utf8)
-        let name = "__soulo_floccus_layout.css"
+private enum WebExtensionFloccusAdapter {
+    // Only the publisher's guarded worker and matching webpack chunks may
+    // become a document background. No assumption about UI paths or version.
+    static let chunkMarker = "webpackChunkfloccus"
+    static let stylesheetName = "__soulo_floccus_layout.css"
+
+    private static func supportsBookmarks(_ manifest: [String: Any]) -> Bool {
+        let permissions = Set(manifest["permissions"] as? [String] ?? [])
+        return manifest["manifest_version"] as? Int == 3 && permissions.isSuperset(of: ["bookmarks", "storage"])
+    }
+
+    static func matches(_ manifest: [String: Any], worker: URL) -> Bool {
+        guard supportsBookmarks(manifest) else { return false }
+        // A localized manifest need not use the publisher's English title.
+        if manifest["name"] as? String == "floccus bookmarks sync" { return true }
+        guard let bytes = try? Data(contentsOf: worker, options: .mappedIfSafe) else { return false }
+        return bytes.range(of: Data(chunkMarker.utf8)) != nil
+    }
+
+    static func isPrepared(in root: URL, manifest: [String: Any]) -> Bool {
+        guard supportsBookmarks(manifest),
+              (manifest["background"] as? [String: Any])?["page"] as? String != nil else { return false }
+        return manifest["name"] as? String == "floccus bookmarks sync"
+            || FileManager.default.fileExists(atPath: root.appendingPathComponent(stylesheetName).path)
+    }
+
+    static func prepareLayout(in root: URL, file: URL) throws {
+        guard ["html", "htm"].contains(file.pathExtension.lowercased()),
+              var html = try? String(contentsOf: file, encoding: .utf8),
+              html.range(of: #"<div\b[^>]*\bid\s*=\s*["']app["']"#, options: [.caseInsensitive, .regularExpression]) != nil,
+              html.range(of: "</head>", options: .caseInsensitive) != nil else { return }
+        let name = stylesheetName
         let stylesheet = root.appendingPathComponent(name)
         let css = Data("""
         html { height: auto; min-height: 100%; overflow-y: auto !important; scroll-behavior: auto; }
@@ -6706,11 +9232,137 @@ private enum WebExtensionFloccusLayout {
         @media (max-width: 520px) {
             #app .v-stepper__content { padding: 16px 14px; }
         }
+        #app .v-card:has(.account-card__footer) {
+            --surface: #f0f4fa; --ink: #31465e; --accent: #1268cb;
+            --line: rgba(84, 109, 142, .17); --error: #b23239;
+            border: 1px solid var(--line); border-radius: 18px; box-shadow: none;
+        }
+        #app .theme--dark.v-card:has(.account-card__footer) {
+            --surface: #2c3541; --ink: #e1ecfa; --accent: #2577d4; --error: #ffa7a2;
+        }
+        #app .account-card__header {
+            flex-direction: row !important; align-items: center; gap: 6px; overflow-wrap: anywhere;
+        }
+        #app .account-card__header > .col { min-width: 0; }
+        #app .account-card__statusColumn { flex: 0 0 auto; width: auto; max-width: 45%; }
+        #app .account-card__statusColumn > div.pa-3 { padding: 4px 0 !important; font-weight: 500 !important; }
+        #app .v-card:has(.account-card__footer) .v-alert {
+            border-radius: 12px; margin-bottom: 4px; padding: 10px 12px !important; overflow-wrap: anywhere;
+        }
+        #app .v-card:has(.account-card__footer) .v-alert.error--text {
+            color: var(--error) !important; border: 0; background: rgba(226,63,71,.08) !important;
+        }
+        #app .v-alert__content:has(> .v-btn.float-end) {
+            display: flex; flex-wrap: wrap; align-items: stretch; column-gap: 6px; min-width: 0;
+        }
+        #app .v-alert__content:has(> .v-btn.float-end)::before {
+            content: ""; order: 1; flex: 0 0 100%; margin-top: 4px;
+        }
+        #app .v-alert__content > .v-btn.float-end {
+            order: 2; flex: 1 1 auto; float: none !important; padding: 6px 8px; margin: 6px 0 0 !important;
+            min-width: 0; max-width: 100%; height: auto; min-height: 36px;
+            border-radius: 9px; box-shadow: none; text-transform: none; font-size: 12px; letter-spacing: normal;
+        }
+        #app .v-alert__content > .v-btn.float-end.error {
+            background: rgba(215,54,62,.09) !important; color: var(--error) !important;
+        }
+        #app .account-card__footer {
+            display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.85fr); gap: 8px;
+            padding-top: 4px;
+        }
+        #app .account-card__footer .account-card__actions {
+            display: grid !important; grid-template-columns: 1fr 1fr 1.35fr; gap: 8px;
+        }
+        #app .account-card__footer .v-btn {
+            width: 100%; min-width: 0; margin: 0 !important; padding: 6px 4px;
+            min-height: 44px; height: auto; border-radius: 12px;
+            background: var(--surface); color: var(--ink); box-shadow: none;
+            font-size: 14px; letter-spacing: normal; text-transform: none;
+        }
+        #app .account-card__footer .v-btn.primary:not(.v-btn--disabled) {
+            color: white; background: var(--accent) !important;
+        }
+        #app .account-card__footer .v-btn__content, #app .v-alert__content > .float-end .v-btn__content {
+            white-space: normal; overflow-wrap: anywhere; min-width: 0; line-height: 1.3;
+        }
+        #app .account-card__options .v-icon { margin-inline-end: 4px; }
+        @media (max-width: 330px) {
+            #app .account-card__footer { grid-template-columns: 1fr; }
+        }
+        #soulo-floccus-log {
+            color-scheme: light dark; color: CanvasText; background: Canvas; width: min(92vw,680px);
+            border: 0; border-radius: 18px; padding: 14px; max-height: 86dvh; overflow: hidden;
+        }
+        #soulo-floccus-log::backdrop { background: rgba(10,26,50,.36); }
+        #soulo-floccus-log header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        #soulo-floccus-log strong { flex: 1; overflow-wrap: anywhere; }
+        #soulo-floccus-log button { padding: 10px; border-radius: 12px; color: #fff; background: #1268cb; }
+        #soulo-floccus-log pre {
+            max-height: 63dvh; overflow: auto; margin: 10px 0 0;
+            user-select: text; -webkit-user-select: text; white-space: pre-wrap;
+            overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, monospace; overscroll-behavior: contain;
+        }
         """.utf8)
         if (try? Data(contentsOf: stylesheet)) != css { try css.write(to: stylesheet, options: .atomic) }
+        let scriptName = "__soulo_floccus_log.js"
+        let scriptURL = root.appendingPathComponent(scriptName)
+        let script = Data(#"""
+        (() => {
+          // Floccus revokes the Blob immediately after anchor.click(). Read it here,
+          // while the owning document is still alive, without navigating another tab.
+          const label = (key, fallback) => chrome.i18n.getMessage(key) || fallback;
+          document.addEventListener('click', async event => {
+            const link = event.target.closest?.('a[download]');
+            if (!link || !/\.log$/i.test(link.download) ||
+                !link.href.startsWith('blob:' + chrome.runtime.getURL(''))) return;
+            event.preventDefault();
+            const response = fetch(link.href);
+            document.getElementById('soulo-floccus-log')?.close();
+            const panel = document.createElement('dialog'), bar = document.createElement('header');
+            const title = document.createElement('strong'), text = document.createElement('pre');
+            const done = document.createElement('button');
+            panel.id = 'soulo-floccus-log';
+            title.textContent = label('LabelDebuglogs','Debug logs');
+            panel.setAttribute('aria-label', title.textContent);
+            done.textContent = label('LabelDone','Done');
+            done.onclick = () => panel.close();
+            panel.onclose = () => panel.remove();
+            text.textContent = '…';
+            text.tabIndex = 0;
+            bar.append(title, done);
+            panel.append(bar, text);
+            document.body.append(panel);
+            panel.showModal();
+            try {
+              const result = await response;
+              if (!result.ok) throw new Error();
+              const blob = await result.blob();
+              const tail = 256 * 1024;
+              text.textContent = (blob.size > tail ? '…\n' : '') +
+                (await blob.slice(-tail).text() || '—');
+              const files = [new File([blob],link.download,{type:'text/plain'})];
+              if (!navigator.canShare?.({files})) return;
+              const share = document.createElement('button');
+              share.textContent = label('LabelShareitem','Share');
+              share.onclick = async () => {
+                try { await navigator.share({files}); }
+                catch (error) { if (error.name !== 'AbortError') share.disabled = true; }
+              };
+              done.before(share);
+            } catch {
+              text.textContent = label('StatusError','Error');
+              panel.dataset.failed = 'true';
+            }
+          }, true);
+        })();
+        """#.utf8)
+        if (try? Data(contentsOf: scriptURL)) != script { try script.write(to: scriptURL, options: .atomic) }
         let original = html
         if !html.contains(name), let head = html.range(of: "</head>", options: .caseInsensitive) {
             html.insert(contentsOf: "<link rel=\"stylesheet\" href=\"/\(name)\">\n", at: head.lowerBound)
+        }
+        if !html.contains(scriptName), let head = html.range(of: "</head>", options: .caseInsensitive) {
+            html.insert(contentsOf: "<script src=\"/\(scriptName)\" defer></script>\n", at: head.lowerBound)
         }
         if !html.contains("data-soulo-native-scroll"), let opening = html.range(of: "<html>", options: .caseInsensitive) {
             html.replaceSubrange(opening, with: "<html data-soulo-native-scroll>")

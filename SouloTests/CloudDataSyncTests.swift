@@ -414,6 +414,121 @@ final class CloudDataSyncTests: XCTestCase {
         XCTAssertEqual(CloudIdentity.hash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
 
+    func testPlaybackWaitsForMetadataOnlyPeerBeforeMerging() async throws {
+        let folder = root.appendingPathComponent("cloud")
+        let disk = CloudDataDisk(provider: { (folder, "same") })
+        let peerURL = folder.appendingPathComponent(b + CloudDataKind.playback.suffix)
+        let video = WebVideoHistory(directory: root.appendingPathComponent("sender"))
+        let url = URL(string: "https://test.example/video.mp4")!
+        let resource = WebMediaResource(kind: .video, url: url, title: "video", posterURL: nil, delivery: .direct)
+        XCTAssertNotNil(video.record(resource: resource, page: url, episode: nil, elapsed: 15, duration: 90))
+        let reader = try await disk.makeLocal(kind: .playback, writer: a, entries: [], photoFiles: [:], movies: video.records)
+        XCTAssertEqual(reader.records.count, 1)
+        do {
+            _ = try await disk.plan(reader, account: "same", metadata: [peerURL], removals: [:])
+            XCTFail("A missing peer must block publication until the next scan")
+        } catch CloudDataError.incomplete { }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+
+        let placeholder = folder.appendingPathComponent("." + peerURL.lastPathComponent + ".icloud")
+        try Data().write(to: placeholder)
+        do {
+            _ = try await disk.plan(reader, account: "same", metadata: [], removals: [:])
+            XCTFail("A placeholder must also block publication")
+        } catch CloudDataError.incomplete { }
+        try FileManager.default.removeItem(at: placeholder)
+        XCTAssertNotNil(video.record(resource: resource, page: url, episode: nil, elapsed: 31, duration: 90))
+        let writer = try await disk.makeLocal(kind: .playback, writer: b, entries: [], photoFiles: [:], movies: video.records)
+        let upload = try await disk.plan(writer, account: "same", metadata: [], removals: [:])
+        try await disk.commit(upload)
+        let result = try await disk.plan(reader, account: "same", metadata: [peerURL], removals: [:])
+        XCTAssertEqual(result.changes.count, 1)
+        guard case .playback(let item) = result.changes.values.first?.value else { return XCTFail("Missing peer progress") }
+        XCTAssertEqual(item.elapsed, 31)
+    }
+
+    func testPlaybackAwaitsUploadAndExplainsFailuresWithoutLeakingPaths() async throws {
+        let folder = root.appendingPathComponent("cloud")
+        let db = try LibraryStore(inMemory: true)
+        let video = WebVideoHistory(directory: root.appendingPathComponent("sender"))
+        let url = URL(string: "https://test.example/secret.mp4")!
+        let resource = WebMediaResource(kind: .video, url: url, title: "video", posterURL: nil, delivery: .direct)
+        XCTAssertNotNil(video.record(resource: resource, page: url, episode: nil, elapsed: 15, duration: 90))
+        let quota = CocoaError.ubiquitousFileNotUploadedDueToQuota.rawValue
+        let service = CloudDataSync(defaults: defaults(), locationProvider: { (folder, "same") }, uploadStatus: { file in
+            let directory = file.deletingLastPathComponent()
+            if FileManager.default.fileExists(atPath: directory.appendingPathComponent("full").path) {
+                throw NSError(domain: NSCocoaErrorDomain, code: quota,
+                              userInfo: [NSLocalizedDescriptionKey: url.absoluteString, NSFilePathErrorKey: file.path])
+            }
+            return FileManager.default.fileExists(atPath: directory.appendingPathComponent("uploaded").path)
+        }, video: video)
+        service.attach(db.container)
+        service.setEnabled(true, for: .playback)
+        await service.synchronizeNow()
+        XCTAssertEqual(service.phases[.playback], .uploading)
+        XCTAssertNil(service.lastCompleted)
+        XCTAssertFalse(service.issues.contains(.playback))
+        let full = folder.appendingPathComponent("full")
+        try Data().write(to: full)
+        await service.synchronizeNow()
+        XCTAssertEqual(service.phases[.playback], .failed)
+        XCTAssertEqual(service.playbackFailure, .system(NSCocoaErrorDomain, quota))
+        let message = try XCTUnwrap(service.playbackFailure?.message)
+        XCTAssertFalse(message.contains("secret"))
+        XCTAssertFalse(message.contains(folder.path))
+        try FileManager.default.removeItem(at: full)
+        try Data().write(to: folder.appendingPathComponent("uploaded"))
+        await service.synchronizeNow()
+        XCTAssertEqual(service.phases[.playback], .complete)
+        XCTAssertNil(service.playbackFailure)
+        XCTAssertFalse(service.issues.contains(.playback))
+
+        let badPeer = folder.appendingPathComponent(b + CloudDataKind.playback.suffix)
+        let bytes = Data([1, 2, 3])
+        try bytes.write(to: badPeer)
+        let before = video.records
+        await service.synchronizeNow()
+        XCTAssertEqual(service.phases[.playback], .failed)
+        XCTAssertEqual(service.playbackFailure, .invalid)
+        XCTAssertEqual(video.records, before)
+        XCTAssertEqual(try Data(contentsOf: badPeer), bytes)
+        service.setEnabled(false, for: .playback)
+        XCTAssertNil(service.playbackFailure)
+    }
+
+    func testPlaybackArchiveRoundTripsThroughTwoIsolatedStores() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SOULO_QA_PLAYBACK_DIRECTORY"] else {
+            throw XCTSkip("Requires a local playback history fixture")
+        }
+        // Keep the input read-only. Neither replica uses the device's iCloud container.
+        let source = URL(fileURLWithPath: path, isDirectory: true)
+        let files = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" && UUID(uuidString: $0.deletingPathExtension().lastPathComponent) != nil }
+        XCTAssertFalse(files.isEmpty)
+        let first = root.appendingPathComponent("sender")
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+        for file in files { try FileManager.default.copyItem(at: file, to: first.appendingPathComponent(file.lastPathComponent)) }
+        let second = root.appendingPathComponent("receiver")
+        let va = WebVideoHistory(directory: first), vb = WebVideoHistory(directory: second)
+        XCTAssertEqual(va.records.count, files.count)
+        let expected = Set(va.records.values.compactMap { $0.portableCopy?.cloudKey })
+        XCTAssertFalse(expected.isEmpty)
+        let aDB = try LibraryStore(inMemory: true), bDB = try LibraryStore(inMemory: true)
+        let one = make(aDB, defaults(), video: va), two = make(bDB, defaults(), video: vb)
+        one.setEnabled(true, for: .playback)
+        two.setEnabled(true, for: .playback)
+        for replica in [one, two, one, two] {
+            await replica.synchronizeNow()
+            XCTAssertEqual(replica.phases[.playback], .complete)
+            XCTAssertFalse(replica.issues.contains(.playback))
+        }
+        let restored = WebVideoHistory(directory: second)
+        XCTAssertTrue(Set(restored.records.values.map(\.cloudKey)) == expected)
+        XCTAssertEqual(restored.records.count, expected.count)
+        XCTAssertEqual(va.records.count, files.count)
+    }
+
     func testPlaybackUsesLatestEvenAfterSeekBackAndKeepsLocalURL() async throws {
         let aDB = try LibraryStore(inMemory: true), bDB = try LibraryStore(inMemory: true)
         let va = WebVideoHistory(directory: root.appendingPathComponent("a"))

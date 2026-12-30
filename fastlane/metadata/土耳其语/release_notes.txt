@@ -1,2 +1,3 @@
-• Videoyu tam ekranda izledikten sonra tam ekran modundan çıkıldığında Daha Fazla menüsünün bazen açılmamasına yol açan sorun giderildi.
-• Özel ana sayfalarda arama çubuğu artık klavyenin üzerindeki yerine daha akıcı bir şekilde kayıyor.
+• Arama alanına web adresi kısayolları, imleci hareket ettiren bir kaydırıcı ve klavyeyi gizleme düğmesi eklendi.
+• Videoda istediğiniz ana gitmek için oynatma çubuğunu sürükleyip bırakın. İptal etmek için yukarı kaydırın.
+• Bazı tarayıcı uzantılarıyla uyumluluk iyileştirildi.

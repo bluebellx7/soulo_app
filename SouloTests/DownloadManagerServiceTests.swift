@@ -441,6 +441,28 @@ final class DownloadManagerServiceTests: XCTestCase {
         ), "Podcast Episode.mp3")
     }
 
+    func testPlaceholderExtensionIsReplacedOnlyForIdentifiedMedia() throws {
+        let url = try XCTUnwrap(URL(string: "https://cdn.example.org/clip.DAT?mime=video%2Fmp4"))
+        let video = WebMediaResource(kind: .video, url: url, title: "", posterURL: nil)
+        XCTAssertEqual(video.suggestedFilename, "clip.mp4")
+        XCTAssertEqual(WebDownloadFilename.media(video, requested: nil, pageTitle: nil), "clip.mp4")
+        XCTAssertEqual(WebDownloadFilename.media(video, requested: "clip.DAT", pageTitle: "Reel"), "Reel.mp4")
+        XCTAssertEqual(WebDownloadFilename.media(video, requested: "notes.dat", pageTitle: nil), "notes.dat")
+        let titled = WebMediaResource(kind: .video, url: url, title: "clip.DAT", posterURL: nil)
+        XCTAssertEqual(WebDownloadFilename.media(titled, requested: nil, pageTitle: nil), "clip.mp4")
+        let menu = WebContextResource(dictionary: ["kind": "video", "url": url.absoluteString, "filename": "clip.DAT"])
+        XCTAssertEqual(menu?.suggestedFilename, "clip.mp4")
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                       headerFields: ["Content-Type": "video/mp4"])
+        XCTAssertEqual(WebDownloadFilename.native(suggested: "clip.DAT", pageTitle: nil, response: response), "clip.mp4")
+        XCTAssertEqual(WebDownloadFilename.native(suggested: "download.dat", pageTitle: "Reel", response: response), "Reel.mp4")
+        XCTAssertEqual(WebDownloadFilename.native(suggested: "index.dat", pageTitle: nil), "index.dat")
+        let data = WebContextResource(dictionary: ["kind": "file", "url": url.absoluteString])
+        XCTAssertEqual(data?.suggestedFilename, "clip.DAT")
+        let unknown = WebMediaResource(kind: .video, url: try XCTUnwrap(URL(string: "https://cdn.example.org/test.dat?mime=application%2Foctet-stream")), title: "", posterURL: nil)
+        XCTAssertEqual(unknown.suggestedFilename, "test.mp4")
+    }
+
     func testNativeDownloadsUsePageTitleOnlyForGenericServerNames() {
         let url = URL(string: "https://example.com/download")!
         let ordinary = HTTPURLResponse(

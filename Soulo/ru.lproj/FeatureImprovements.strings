@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Оформление, главная страница, просмотр, конфиденциальность, панели и значок приложения.";
 "reset_platform_scope_description" = "Восстанавливает стандартные платформы и удаляет добавленные платформы и группы.";
 "Retry Download" = "Повторить загрузку";
+"Move cursor" = "Переместить курсор";
+"Hide keyboard" = "Скрыть клавиатуру";
+"Couldn’t verify the playback history file." = "Не удалось проверить файл истории воспроизведения.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Конфликт версий истории воспроизведения в iCloud. Файлы не перезаписаны.";

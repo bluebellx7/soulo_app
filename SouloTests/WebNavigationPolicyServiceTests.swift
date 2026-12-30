@@ -156,8 +156,12 @@ final class WebNavigationPolicyServiceTests: XCTestCase {
         let original = try XCTUnwrap(URLComponents(url: package.downloadURL, resolvingAgainstBaseURL: false)?.queryItems)
         let retry = try XCTUnwrap(package.chromeCompatibilityRetryURL)
         let updated = try XCTUnwrap(URLComponents(url: retry, resolvingAgainstBaseURL: false)?.queryItems)
-        XCTAssertEqual(original.first(where: { $0.name == "prodversion" })?.value, "131.0.0.0")
-        XCTAssertEqual(updated.first(where: { $0.name == "prodversion" })?.value, "143.0.0.0")
+        let versions = WebExtensionStoreLinkResolver.chromeProductVersions
+        let primary = try XCTUnwrap(original.first(where: { $0.name == "prodversion" })?.value)
+        let fallback = try XCTUnwrap(updated.first(where: { $0.name == "prodversion" })?.value)
+        XCTAssertEqual(primary, versions.first)
+        XCTAssertEqual(fallback, versions.dropFirst().first)
+        XCTAssertNotEqual(primary, fallback)
         XCTAssertEqual(updated.filter { $0.name != "prodversion" }, original.filter { $0.name != "prodversion" })
     }
 

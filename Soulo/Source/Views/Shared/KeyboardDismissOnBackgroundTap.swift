@@ -93,6 +93,9 @@ final class BackgroundKeyboardDismissGesture: UITapGestureRecognizer, UIGestureR
 
     func preservesFocus(at point: CGPoint, touchedView: UIView) -> Bool {
         guard let window = ownerWindow, let presentation = presentationRoot(for: touchedView) else { return false }
+        // Alert actions are not always UIControls. Resigning their text field
+        // can move the alert before UIKit commits the tapped action.
+        if presentation is UIAlertController { return true }
         return editorAccessories.allObjects.contains {
             $0.window === window && $0.convert($0.bounds, to: window).contains(point)
                 && presentationRoot(for: $0) === presentation

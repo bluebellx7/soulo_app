@@ -60,7 +60,7 @@ struct BrowserTabBar: View {
                     .accessibilityLabel(LanguageManager.shared.localizedString("settings"))
                     .accessibilityIdentifier("browser.top-tab-options")
                     .compatiblePopover(isPresented: $showTabOptions, attachmentAnchor: .rect(.bounds), arrowEdge: .top,
-                        usesAppAppearance: true) {
+                        usesAppAppearance: true, fitsContentHeight: true, animatesFromAnchor: true) {
                         BrowserTabOptionsPanel(tabManager: tabManager, dismissWhenHidingBar: true, onHidingTabBar: onHidingTabBar,
                             onDismiss: { showTabOptions = false }, onNewTab: onNewTab)
                             .compatiblePopoverAdaptation()
@@ -203,11 +203,13 @@ struct TabZoomSurface: UIViewRepresentable {
     let zoom: TabOverviewZoom
     var model: WebViewModel? = nil
     var radius: CGFloat = 0
+    var isGrid = false
 
     final class Surface: UIView {
         weak var model: WebViewModel?
         weak var zoom: TabOverviewZoom?
         var radius: CGFloat = 0
+        var isGrid = false
 
         override var bounds: CGRect {
             didSet {
@@ -227,6 +229,7 @@ struct TabZoomSurface: UIViewRepresentable {
         view.zoom = zoom
         view.model = model
         view.radius = radius
+        view.isGrid = isGrid
         if let model {
             zoom.cards.setObject(view, forKey: model)
         } else {
@@ -334,12 +337,15 @@ final class TabOverviewZoom {
             bitmap = UIView()
             bitmap.backgroundColor = model.pageEdgePalette?.top.first.map { UIColor($0.color) } ?? .secondarySystemBackground
         }
+        let fillsCard = TabPreviewLayout.fillsCard(snapshot: imageSize, card: card.size)
         guard page.width > 1, page.height > 1, canvas.bounds.intersects(page),
-              TabPreviewLayout.fillsCard(snapshot: imageSize, card: card.size) else { return }
+              fillsCard || marker.isGrid else { return }
 
+        // Grid cards may be wider than tall, even for a portrait page. Match
+        // the fitted SwiftUI preview at both ends instead of skipping the zoom.
         let clip = UIView()
         let inDeck = marker.radius > 20 && imageSize.height > imageSize.width && UIDevice.current.userInterfaceIdiom == .phone
-        if inDeck {
+        if inDeck || !fillsCard {
             let top = model.pageEdgePalette?.top.first
             clip.backgroundColor = top.map { UIColor($0.color) } ?? .systemBackground
         }
@@ -356,9 +362,13 @@ final class TabOverviewZoom {
             let frame = onCard ? card : page
             clip.frame = frame
             clip.layer.cornerRadius = onCard ? marker.radius * card.width / max(1, marker.bounds.width) : 0
-            bitmap.frame = onCard && inDeck
-                ? TabDeckLayout.previewRect(imageSize, in: frame.size)
-                : TabPreviewLayout.bitmapRect(snapshot: imageSize, container: frame.size, isCard: onCard)
+            if onCard && !fillsCard {
+                bitmap.frame = TabPreviewLayout.fittedRect(snapshot: imageSize, card: frame.size)
+            } else if onCard && inDeck {
+                bitmap.frame = TabDeckLayout.previewRect(imageSize, in: frame.size)
+            } else {
+                bitmap.frame = TabPreviewLayout.bitmapRect(snapshot: imageSize, container: frame.size, isCard: onCard)
+            }
         }
         UIView.performWithoutAnimation { place(onCard: !opening) }
         let animator = UIViewPropertyAnimator(duration: Self.duration, dampingRatio: Self.damping) {
@@ -402,6 +412,10 @@ struct TabSwitcherOverlay: View {
     @State private var search = ""
     // This lifetime spans filter and grouping changes, unlike a carousel
     // or a recycled card. Only the first presentation unfolds the stack.
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @AppStorage(AppConstants.StorageKeys.extendPageBackground) private var extendPage = BrowserInitialPreferences.extendPageBackground
+    @Environment(\.colorScheme) private var appScheme
     @State private var deckPresented = false
     @State private var deckFocus: UUID?
     @State private var resultsFocus: UUID?
@@ -452,7 +466,7 @@ struct TabSwitcherOverlay: View {
         }
         .task {
             guard !deckPresented else { return }
-            if reduceMotion || UIDevice.current.userInterfaceIdiom != .phone {
+            if reduceMotion || (!showsDomainGroups && UIDevice.current.userInterfaceIdiom != .phone) {
                 deckPresented = true
                 return
             }
@@ -489,6 +503,7 @@ struct TabSwitcherOverlay: View {
                         .foregroundStyle(.primary).frame(maxHeight: .infinity)
                 } else if showsDomainGroups && !tabManager.tabs.isEmpty {
                     TabSwitcherDomainGroups(tabManager: tabManager, tabs: orderedTabs, viewportSize: size,
+                        presented: deckPresented || reduceMotion || filtering,
                         onSelect: selectTab, onClose: closeTab,
                         onDismiss: { dismiss() })
                         .padding(.top, 8)
@@ -524,9 +539,13 @@ struct TabSwitcherOverlay: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                bottomDock(width: size.width)
-                    .padding(.vertical, 12)
+                bottomDock
+                    .environment(\.colorScheme, dockScheme)
+                    .padding(.top, 8)
             }
+            // The browser chrome measures its lift from the window edge too.
+            // Let the keyboard continue to move the dock during a tab search.
+            .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 
@@ -580,7 +599,7 @@ struct TabSwitcherOverlay: View {
         let isPrivate = tabManager.isPrivateBrowsingSession
         return iconButton(isPrivate ? "eye.slash.fill" : "eye.slash",
                           label: isPrivate ? "privacy_exit_incognito" : "privacy_enter_incognito",
-                          foreground: isPrivate ? .themePrimary : .white.opacity(0.9)) {
+                          foreground: isPrivate ? .themePrimary : .primary.opacity(0.85)) {
             isSearchFocused = false
             onSwitchPrivacyMode(!isPrivate)
         }
@@ -606,11 +625,14 @@ struct TabSwitcherOverlay: View {
         .accessibilityIdentifier("tabs.pin-filter")
     }
 
-    private func bottomDock(width: CGFloat) -> some View {
-        let padding: CGFloat = 14
-        let buttonCount: CGFloat = tabManager.recentlyClosed.isEmpty ? 5 : 6
-        let spacing = min(14, max(0, (width - 2 * padding - 44 * buttonCount) / (buttonCount - 1)))
-        return HStack(spacing: spacing) {
+    private var dockScheme: ColorScheme {
+        if extendPage, let scheme = tabManager.activeWebViewModel?.pageEdgePalette?.bottomScheme { return scheme }
+        return appScheme
+    }
+
+    private var bottomDock: some View {
+        let lift = UIDevice.current.userInterfaceIdiom == .phone ? BrowserChromeLayout.phoneToolbarLift : 0
+        return HStack(spacing: BrowserChromeLayout.buttonGap) {
             privacyModeButton
 
             if let closed = tabManager.recentlyClosed.first {
@@ -636,18 +658,10 @@ struct TabSwitcherOverlay: View {
                 onGoHome()
             }
 
-            Button { showTabOptions = true } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.34), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 0.5))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(LanguageManager.shared.localizedString("show_more"))
+            iconButton("ellipsis", label: "show_more") { showTabOptions = true }
             .accessibilityIdentifier("tabs.options")
-            .compatiblePopover(isPresented: $showTabOptions, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+            .compatiblePopover(isPresented: $showTabOptions, arrowEdge: .bottom, usesAppAppearance: true,
+                               fitsContentHeight: true, animatesFromAnchor: true) {
                 tabOptionsPanel
                     .background(MoreMenuDismissalObserver(onDismiss: finishMenuDismissal))
                     .compatiblePopoverAdaptation()
@@ -657,7 +671,8 @@ struct TabSwitcherOverlay: View {
                 dismiss()
             }
         }
-        .padding(.horizontal, padding)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.bottom, BrowserChromeLayout.bottomSpacing + lift)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tabs.dock")
     }
@@ -678,7 +693,7 @@ struct TabSwitcherOverlay: View {
         let nextID = closedID == tabManager.activeTab?.id ? orderedTabs.first(where: { $0.id != closedID })?.id : nil
         HapticsManager.light()
         withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82)) {
-            tabManager.closeTab(at: index, nextActiveTabID: nextID)
+            tabManager.closeTab(at: index, nextActiveTabID: nextID, offersUndo: true)
         }
     }
 
@@ -728,16 +743,21 @@ struct TabSwitcherOverlay: View {
     private func iconButton(
         _ systemName: String,
         label: String,
-        foreground: Color = .white.opacity(0.9),
+        foreground: Color = .primary.opacity(0.85),
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let diameter = BrowserChromeLayout.tabDockDiameter
+        return Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(foreground)
-                .frame(width: 44, height: 44)
-                .background(.black.opacity(0.34), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 0.5))
+                .frame(width: diameter, height: diameter)
+                .background {
+                    Color.clear
+                        .browserToolbarButtonGlass(tint: tabManager.isPrivateBrowsingSession ? .teal.opacity(0.14) : nil)
+                        .opacity(reduceTransparency || contrast == .increased ? 1 : 0.84)
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(LanguageManager.shared.localizedString(label))
@@ -813,6 +833,7 @@ private struct TabSwitcherDomainGroups: View {
     @ObservedObject var tabManager: TabManager
     let tabs: [BrowserTab]
     let viewportSize: CGSize
+    let presented: Bool
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
     let onDismiss: () -> Void
@@ -842,7 +863,7 @@ private struct TabSwitcherDomainGroups: View {
                     ForEach(groups) { group in
                         TabDomainGroupRow(
                             group: group, tabManager: tabManager,
-                            positions: positions,
+                            positions: positions, presented: presented,
                             cardWidth: cardWidth, columnCount: columns, previewHeight: previewHeight,
                             viewportSize: viewportSize,
                             onSelect: onSelect, onClose: onClose,
@@ -888,6 +909,7 @@ private struct TabDomainGroupRow: View {
     let group: TabOverviewDomainGroup
     @ObservedObject var tabManager: TabManager
     let positions: [UUID: Int]
+    let presented: Bool
     let cardWidth: CGFloat
     let columnCount: Int
     let previewHeight: CGFloat
@@ -979,9 +1001,13 @@ private struct TabDomainGroupRow: View {
             if !isCollapsed {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(cardWidth), spacing: 12, alignment: .top), count: columnCount), alignment: .leading, spacing: 14) {
                     ForEach(group.tabs) { tab in
+                        // The current card is the stable target for TabOverviewZoom.
+                        // Only surrounding cards unfold with the grid.
+                        let expanded = presented || tab.id == tabManager.activeTab?.id
                         TabOverviewCard(
                             webViewModel: tab.webViewModel,
                             keyword: tab.keyword,
+                            suspendedURL: tab.suspendedURL,
                             isActive: tab.id == tabManager.activeTab?.id,
                             position: positions[tab.id] ?? 1,
                             total: tabManager.tabCount,
@@ -993,6 +1019,9 @@ private struct TabDomainGroupRow: View {
                             onTogglePin: tabManager.isPrivateBrowsingSession ? nil : { tabManager.togglePin(for: tab.id) }
                         )
                         .frame(width: cardWidth)
+                        .scaleEffect(expanded ? 1 : 0.84, anchor: .bottom)
+                        .offset(y: expanded ? 0 : previewHeight * 0.24)
+                        .opacity(expanded ? 1 : 0)
                         .modifier(GroupedTabSwipeToClose(width: cardWidth) {
                             select(tab.id, action: onClose)
                         })
@@ -1773,6 +1802,12 @@ private struct TabOverviewCard: View {
     @AppStorage("is_incognito") private var isIncognito = false
     @ScaledMetric(relativeTo: .caption) private var compactTitleHeight: CGFloat = 30
     @State private var previewID = UUID()
+    @State private var didReadPreview = false
+
+    private var waitingForPreview: Bool {
+        !didReadPreview && webViewModel.snapshot == nil && webViewModel.errorMessage == nil
+            && (webViewModel.currentURL != nil || suspendedURL != nil)
+    }
 
     private var displayTitle: String {
         let title = webViewModel.pageTitle
@@ -1885,13 +1920,20 @@ private struct TabOverviewCard: View {
         }
         .onAppear { webViewModel.showOverviewCard(previewID) }
         .task(id: "\(webViewModel.snapshotRevision)-\(viewportSize.width)-\(viewportSize.height)") {
-            // Fast drags and the position slider can pass many cards. Let
-            // transient cards leave before queueing their image reads.
-            do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+            // Queue the first screen before the entrance animation. Keep the
+            // debounce for transient cards passed by the position scrubber.
+            if !isActive && position > (compactPreviewHeight == nil ? 5 : 9) {
+                do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+            }
             await webViewModel.prepareOverviewSnapshot(viewport: viewportSize,
                 maximumPixelSize: compactPreviewHeight == nil ? 1600 : 512)
+            if !Task.isCancelled { didReadPreview = true }
         }
-        .onDisappear { webViewModel.hideOverviewCard(previewID, isActive: isActive) }
+        .onDisappear {
+            didReadPreview = false
+            webViewModel.hideOverviewCard(previewID, isActive: isActive,
+                keepForQuickReopen: !isActive && deckHeight != nil && position == 2)
+        }
     }
 
     private var pinTitleKey: String { isPinned ? "tab_unpin_one" : "tab_pin_one" }
@@ -1967,7 +2009,7 @@ private struct TabOverviewCard: View {
     private var previewSurface: some View {
         let radius: CGFloat = deckHeight.map { min(44, $0 * 0.075) } ?? (compactPreviewHeight == nil ? 18 : 12)
         return RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(Color(UIColor.secondarySystemBackground))
+            .fill(webViewModel.pageEdgePalette?.top.first?.color ?? Color(UIColor.secondarySystemBackground))
             // The card owns the aspect ratio. Snapshot dimensions must never
             // participate in layout because WKWebView can briefly report a
             // transitional viewport while the switcher is opening.
@@ -1979,15 +2021,16 @@ private struct TabOverviewCard: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .opacity(waitingForPreview ? 0 : 1)
             .overlay {
-                if compactPreviewHeight != nil || (isActive && deckHeight == nil) {
+                if !waitingForPreview && (compactPreviewHeight != nil || (isActive && deckHeight == nil)) {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(.white.opacity(isActive ? 0.28 : 0.12), lineWidth: isActive ? 0.75 : 0.5)
                 }
             }
             .background {
                 if let zoom {
-                    TabZoomSurface(zoom: zoom, model: webViewModel, radius: radius)
+                    TabZoomSurface(zoom: zoom, model: webViewModel, radius: radius, isGrid: compactPreviewHeight != nil)
                         .allowsHitTesting(false)
                 }
             }
@@ -2017,8 +2060,8 @@ private struct TabOverviewCard: View {
                 TabSnapshotPreview(image: snapshot, isOverviewCard: true)
             }
         } else {
-            Rectangle()
-                .fill(Color(UIColor.tertiarySystemFill).opacity(0.5))
+            Color(uiColor: .secondarySystemBackground)
+                .overlay(Color(uiColor: .tertiarySystemFill).opacity(0.5))
                 .overlay {
                     if webViewModel.currentURL == nil {
                         Image(systemName: "plus")
@@ -2051,15 +2094,21 @@ private struct TabOverviewCard: View {
 /// The same count symbol appears in the toolbar and the More panel.
 struct TabCountSymbol: View {
     let count: Int
+    private static let maximumExactCount = 99
+    static func label(for count: Int) -> String {
+        count > maximumExactCount ? "\(maximumExactCount)+" : String(count)
+    }
+    private var overflow: Bool { count > Self.maximumExactCount }
     var outlineOpacity = 1.0
     var numberOpacity = 1.0
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(lineWidth: 1.5).frame(width: count > 99 ? 22 : 18, height: 18)
+                .stroke(lineWidth: 1.5).frame(width: overflow ? 22 : 18, height: 18)
                 .opacity(outlineOpacity)
-            Text(count > 99 ? "99+" : "\(count)")
-                .font(.system(size: count > 99 ? 8.5 : 10, weight: .bold, design: .rounded))
+            Text(Self.label(for: count))
+                .lineLimit(1)
+                .font(.system(size: overflow ? 8.5 : 10, weight: .bold, design: .rounded))
                 .opacity(numberOpacity)
         }.frame(width: 23, height: 23)
         .accessibilityHidden(true)
@@ -2079,10 +2128,11 @@ struct TabCountBadge: View {
             TabCountSymbol(count: count, outlineOpacity: 0.72, numberOpacity: 0.86)
             .scaleEffect(BrowserChromeLayout.toolbarContentScale(scale: scale))
             .foregroundStyle(Color.primary)
-            .frame(width: AppControlMetrics.iconDiameter * scale, height: AppControlMetrics.iconDiameter * scale)
+            .frame(width: BrowserChromeLayout.toolbarButtonDiameter(scale: scale), height: BrowserChromeLayout.toolbarButtonDiameter(scale: scale))
             .contentShape(Circle())
             .browserToolbarButtonGlass(tint: glassTint)
-            .frame(width: AppControlMetrics.minimumHitSize, height: BrowserChromeLayout.toolbarHitHeight(scale: scale))
+            .browserToolbarButtonSlot(scale: scale)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("\(count) \(LanguageManager.shared.localizedString("tab_tabs"))")
         .accessibilityIdentifier("browser.tabs")
@@ -2154,6 +2204,13 @@ enum TabPreviewLayout {
         let scale = isCard ? max(widthScale, container.height / snapshot.height) : widthScale
         let width = snapshot.width * scale
         return CGRect(x: (container.width - width) / 2, y: 0, width: width, height: snapshot.height * scale)
+    }
+
+    static func fittedRect(snapshot: CGSize, card: CGSize) -> CGRect {
+        guard snapshot.width > 0, snapshot.height > 0, card.width > 0, card.height > 0 else { return .zero }
+        let scale = min(card.width / snapshot.width, card.height / snapshot.height)
+        let width = snapshot.width * scale, height = snapshot.height * scale
+        return CGRect(x: (card.width - width) / 2, y: (card.height - height) / 2, width: width, height: height)
     }
 
     static func fillsCard(snapshot: CGSize, card: CGSize) -> Bool {

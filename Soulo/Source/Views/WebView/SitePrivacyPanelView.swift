@@ -96,33 +96,38 @@ struct SiteInformationPopoverView: View {
                 .accessibilityLabel(ToolText.text("browser_back"))
                 .accessibilityIdentifier("browser.moreMenu.siteInformation.back")
             }
-            connectionCard
-            browserDisplayControls
-            protectionControls
+            // A new tab has privacy controls, but no origin to inspect or configure.
+            if !host.isEmpty {
+                connectionCard
+                browserDisplayControls
+                protectionControls
+            }
 
             HStack(spacing: 10) {
-                Button(action: onMarkAdvertisement) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "viewfinder")
-                        Text(ToolText.text("manual_ad_mark"))
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                        Spacer(minLength: 0)
-                        Text(markedAdCount.formatted())
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
+                if !host.isEmpty {
+                    Button(action: onMarkAdvertisement) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "viewfinder")
+                            Text(ToolText.text("manual_ad_mark"))
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                            Spacer(minLength: 0)
+                            Text(markedAdCount.formatted())
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .sitePanelCard(cornerRadius: 12)
                     }
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-                    .sitePanelCard(cornerRadius: 12)
+                    .buttonStyle(.plain)
+                    .disabled(!webViewModel.canMarkAdvertisement)
+                    .accessibilityIdentifier("browser.markAdvertisement")
+                    .accessibilityLabel(ToolText.text("manual_ad_mark"))
+                    .accessibilityValue(markedAdCount.formatted())
                 }
-                .buttonStyle(.plain)
-                .disabled(!webViewModel.canMarkAdvertisement)
-                .accessibilityIdentifier("browser.markAdvertisement")
-                .accessibilityLabel(ToolText.text("manual_ad_mark"))
-                .accessibilityValue(markedAdCount.formatted())
 
                 Button(action: onPrivacySettings) {
                     HStack(spacing: 6) {

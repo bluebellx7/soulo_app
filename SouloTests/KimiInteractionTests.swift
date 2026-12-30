@@ -36,6 +36,24 @@ final class KimiInteractionTests: XCTestCase {
         XCTAssertEqual(sends as? Int, 1)
         XCTAssertEqual(plugins as? Int, 0)
     }
+    func testRenamedKimiControlsStayWithinTheEditorForm() async throws {
+        let (web, window) = try await fixture()
+        defer { web.stopLoading(); window.isHidden = true }
+        _ = try await web.evaluateJavaScript("""
+        document.querySelector('.chat-input-editor').hidden = true;
+        document.body.insertAdjacentHTML('beforeend', `
+          <form><div role="textbox" contenteditable="true" style="height:50px"></div>
+          <button type="button" onclick="window.plugins++">Plugins</button>
+          <button type="button" aria-label="发送消息" onclick="window.sends++">→</button></form>`);
+        """)
+        _ = try await web.evaluateJavaScript(AIPlatformInteractionService.kimiChatScript(query: "测试"))
+        try await Task.sleep(for: .seconds(2))
+        let sends = try await web.evaluateJavaScript("window.sends")
+        let plugins = try await web.evaluateJavaScript("window.plugins")
+        XCTAssertEqual(sends as? Int, 1)
+        XCTAssertEqual(plugins as? Int, 0)
+    }
+
     func testKimiHonorsDisabledSendAndCancelsPendingInteraction() async throws {
         let (web, window) = try await fixture(disabled: true); defer { web.stopLoading(); window.isHidden = true }
         _ = try await web.evaluateJavaScript(AIPlatformInteractionService.kimiChatScript(query: "test"))

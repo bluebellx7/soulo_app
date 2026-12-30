@@ -1,2 +1,3 @@
-• Memperbaiki masalah yang terkadang membuat menu Lainnya tidak bisa dibuka setelah keluar dari mode video layar penuh.
-• Di halaman beranda yang disesuaikan, bilah pencarian kini bergerak lebih mulus ke atas papan ketik.
+• Kolom pencarian kini dilengkapi pintasan alamat web, penggeser kursor, dan tombol untuk menyembunyikan papan ketik.
+• Seret bilah pemutaran video dan lepaskan untuk beralih ke bagian yang dipilih. Usap ke atas untuk membatalkan.
+• Kompatibilitas dengan beberapa ekstensi peramban telah ditingkatkan.

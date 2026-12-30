@@ -6,10 +6,12 @@ import ImageIO
 import SwiftUI
 
 struct UserScriptMenuCommand: Identifiable, Equatable {
+    enum Action: String { case closeNormalTabs }
     let id: String
     let scriptID: UUID
     let scriptName: String
     let title: String
+    var action: Action? = nil
 }
 
 struct FollowLinkTranslation: Equatable {
@@ -31,6 +33,23 @@ struct WebRegionTranslationRequest: Equatable, Identifiable {
     let url: URL
     let target: Locale.Language
     let sourceHint: Locale.Language?
+}
+
+/// The token is meaningful only in the WebKit frame that reported it.
+struct ToolbarPageVideo: Identifiable {
+    let frameID: String
+    let frame: WKFrameInfo
+    let token: String
+    let title: String
+    let duration: Int
+    let rate: Double
+    let playing: Bool
+    let visible: Bool
+    let autoMini: Bool
+    let topInViewportWidths: Double?
+
+    var id: String { frameID + ":" + token }
+    var priority: Int { (playing ? 2 : 0) + (visible ? 1 : 0) }
 }
 
 struct WebVideoPlaybackRequest: Identifiable {
@@ -140,6 +159,39 @@ final class WebViewModel: ObservableObject {
     @Published private(set) var videoHoldSpeed: Double?
     private var videoHoldSpeedToken: String?
     private var videoHoldSpeedDismissal: Task<Void, Never>?
+    @Published private(set) var toolbarVideos: [ToolbarPageVideo] = []
+    @Published var selectedToolbarVideoID: String?
+    var toolbarVideo: ToolbarPageVideo? {
+        toolbarVideos.first { $0.id == selectedToolbarVideoID } ?? toolbarVideos.first
+    }
+    var hasToolbarVideo: Bool { !toolbarVideos.isEmpty || configuredVideo != nil }
+
+    func updateToolbarVideos(frameID: String, frame: WKFrameInfo, items: [[String: Any]]) {
+        guard !frameID.isEmpty, frameID.count <= 80 else { return }
+        var seen = Set<String>()
+        let fresh = items.prefix(24).compactMap { row -> ToolbarPageVideo? in
+            guard let token = row["token"] as? String, !token.isEmpty, token.count <= 80,
+                  seen.insert(token).inserted else { return nil }
+            let rate = row["rate"] as? Double ?? 1
+            return ToolbarPageVideo(frameID: frameID, frame: frame, token: token,
+                title: String(((row["title"] as? String) ?? "").prefix(100)),
+                duration: max(0, row["duration"] as? Int ?? 0), rate: rate,
+                playing: row["playing"] as? Bool == true, visible: row["visible"] as? Bool == true,
+                autoMini: row["autoMini"] as? Bool == true, topInViewportWidths: row["top"] as? Double)
+        }
+        let others = toolbarVideos.filter { $0.frameID != frameID }
+        if fresh.isEmpty && others.count == toolbarVideos.count { return }
+        toolbarVideos = Array((fresh + others).sorted { $0.priority > $1.priority }.prefix(48))
+        if let id = selectedToolbarVideoID, !toolbarVideos.contains(where: { $0.id == id }) {
+            selectedToolbarVideoID = nil
+        }
+    }
+
+    func clearToolbarVideos() {
+        if !toolbarVideos.isEmpty { toolbarVideos.removeAll() }
+        if selectedToolbarVideoID != nil { selectedToolbarVideoID = nil }
+    }
+
     @Published var configuredVideo: WebMediaResource?
     @Published var configuredVideoPreloaded = false
     @Published var configuredVideoUsesInlineControl = false
@@ -261,6 +313,7 @@ final class WebViewModel: ObservableObject {
     private var snapshotReadRequest: TabSnapshotReadRequest?
     private var restoringSnapshotURL: URL?
     private var overviewCards: Set<UUID> = []
+    private var delayedPreviewRelease: Task<Void, Never>?
     private var isCapturingSnapshot = false
     private var snapshotNeedsRefresh = false
     private var snapshotWaitsForScreenUpdates = false
@@ -320,6 +373,7 @@ final class WebViewModel: ObservableObject {
     var webView: WKWebView? {
         didSet {
             guard oldValue !== webView else { return }
+            clearToolbarVideos()
             committedWebDocuments = 0
             finishTabSwitch()
             (oldValue as? AccessibleWebView)?.onPageDownloadsFinished = nil
@@ -408,6 +462,83 @@ final class WebViewModel: ObservableObject {
 
     // MARK: - Navigation
 
+    // The web view already owns the history. Keep only a bounded set of
+    // return points for the active search, never a browser per platform.
+    private struct SearchStop {
+        let engine: UUID
+        let request: URL
+        var item: WKBackForwardListItem?
+        var offset: CGFloat
+    }
+    private var searchStops: [SearchStop] = []
+    private var stopSearchID: UUID?
+    private var pendingReadingOffset: (url: URL, offset: CGFloat)?
+    private var readingRestore: Task<Void, Never>?
+
+    var readingOffset: CGFloat {
+        guard let scroll = webView?.scrollView else { return 0 }
+        return max(0, scroll.contentOffset.y + scroll.adjustedContentInset.top)
+    }
+
+    func rememberReadingOffset(_ offset: CGFloat, for url: URL) {
+        readingRestore?.cancel()
+        pendingReadingOffset = offset.isFinite && offset > 1 ? (url, offset) : nil
+    }
+
+    func restoreReadingOffset(in view: WKWebView) {
+        guard let target = pendingReadingOffset else { return }
+        pendingReadingOffset = nil
+        guard view.url == target.url else { return }
+        readingRestore = Task { @MainActor [weak view, weak self] in
+            for wait in [0, 60, 140, 300, 500] {
+                do { try await Task.sleep(for: .milliseconds(wait)) } catch { return }
+                guard let self, let view, self.webView === view, view.url == target.url else { return }
+                let scroll = view.scrollView
+                guard !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating else { return }
+                let maxY = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+                let y = target.offset - scroll.adjustedContentInset.top
+                if maxY >= y || wait == 500 {
+                    if maxY > -scroll.adjustedContentInset.top {
+                        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: min(y, maxY)), animated: false)
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    func loadPlatformResult(_ url: URL, engine: UUID, searchID: UUID) {
+        if stopSearchID != searchID {
+            searchStops.removeAll()
+            stopSearchID = searchID
+        }
+        if !searchStops.isEmpty, let webView, !webView.isLoading,
+           let current = webView.backForwardList.currentItem,
+           let last = searchStops.last,
+           current === last.item || current.url == last.request || current.initialURL == last.request {
+            searchStops[searchStops.count - 1].item = current
+            searchStops[searchStops.count - 1].offset = readingOffset
+        }
+        let index = searchStops.firstIndex { $0.engine == engine && $0.request == url }
+        let saved = index.map { searchStops.remove(at: $0) }
+        if searchStops.count >= 8 { searchStops.removeFirst() }
+        searchStops.append(saved ?? SearchStop(engine: engine, request: url, item: nil, offset: 0))
+        rememberReadingOffset(0, for: url)
+        if let item = saved?.item, let webView,
+           webView.backForwardList.backList.contains(where: { $0 === item }) ||
+           webView.backForwardList.forwardList.contains(where: { $0 === item }) {
+            resolveDomainNavigationConfirmation(allowed: false)
+            prepareBackwardNavigation(in: webView)
+            historyTransition.cancel()
+            if webView.go(to: item) != nil {
+                rememberReadingOffset(saved?.offset ?? 0, for: item.url)
+                return
+            }
+        }
+        loadURL(url)
+        if let saved, saved.item?.url == url { rememberReadingOffset(saved.offset, for: url) }
+    }
+
     func loadURL(
         _ url: URL,
         cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy,
@@ -431,6 +562,8 @@ final class WebViewModel: ObservableObject {
     func loadRequest(_ request: URLRequest, keepSnapshotUntilLoaded: Bool = false,
                      restoreOfflineCopy: Bool = false, mediaHandoff: WebMediaPlaybackHandoff? = nil) {
         guard let url = request.url else { return }
+        readingRestore?.cancel()
+        pendingReadingOffset = nil
         retainedInteractionState = nil
         retainedInteractionURL = nil
         finishHistoryRestoration()
@@ -552,11 +685,21 @@ final class WebViewModel: ObservableObject {
             if usesPrivateBrowsing { privatePageZooms[host] = normalized }
             else { zoomStore.set(result, for: currentURL) }
         }
-        pageZoom = normalized
-        if let webView {
-            applyPageZoom(to: webView)
-        }
+        applyTabZoom(normalized)
         HapticsManager.light()
+    }
+
+    /// A WebExtension can set the current tab's zoom on every navigation.
+    /// Keep automatic changes out of saved site preferences and haptics.
+    func setExtensionPageZoom(_ value: CGFloat) {
+        guard value > 0, let result = WebsiteZoomStore.normalized(Double(value)),
+              CGFloat(result) != pageZoom else { return }
+        applyTabZoom(CGFloat(result))
+    }
+
+    private func applyTabZoom(_ value: CGFloat) {
+        pageZoom = value
+        if let webView { applyPageZoom(to: webView) }
     }
 
     private var usesPrivateBrowsing: Bool {
@@ -946,13 +1089,15 @@ final class WebViewModel: ObservableObject {
         id: String,
         scriptID: UUID,
         scriptName: String,
-        title: String
+        title: String,
+        action: UserScriptMenuCommand.Action? = nil
     ) {
         let command = UserScriptMenuCommand(
             id: id,
             scriptID: scriptID,
             scriptName: scriptName,
-            title: title
+            title: action == .closeNormalTabs ? AppLocalization.string("tab_close_all") : title,
+            action: action
         )
         if let index = registeredScriptCommands.firstIndex(where: {
             $0.id == id && $0.scriptID == scriptID
@@ -989,11 +1134,15 @@ final class WebViewModel: ObservableObject {
         }
     }
 
+    func isRegisteredScriptCommand(_ command: UserScriptMenuCommand) -> Bool {
+        registeredScriptCommands.contains(command)
+    }
+
     func executeUserScriptMenuCommand(_ command: UserScriptMenuCommand) {
-        guard let webView else { return }
+        guard command.action == nil, let webView else { return }
         let exact = registeredScriptCommands.first { $0.id == command.id && $0.scriptID == command.scriptID }
         let refreshed = registeredScriptCommands.filter { $0.scriptID == command.scriptID && $0.title == command.title }
-        guard let active = exact ?? (refreshed.count == 1 ? refreshed.first : nil) else { return }
+        guard let active = exact ?? (refreshed.count == 1 ? refreshed.first : nil), active.action == nil else { return }
         webView.evaluateJavaScript(
             "window.__souloDispatchUserScriptMenuCommand?.('\(active.id.escapedForJS)')",
             completionHandler: nil
@@ -1569,6 +1718,7 @@ final class WebViewModel: ObservableObject {
         let request = TabSnapshotReadRequest()
         snapshotReadRequest = request
         defer {
+            request.finishRead()
             if snapshotReadRequest === request {
                 snapshotReadRequest = nil
                 isLoadingSnapshot = false
@@ -1620,18 +1770,38 @@ final class WebViewModel: ObservableObject {
     // e.g. during rotation or a change in layout direction. Only the final
     // departing card can cancel their shared read or evict the preview.
     func showOverviewCard(_ id: UUID) {
+        delayedPreviewRelease?.cancel()
+        delayedPreviewRelease = nil
         overviewCards.insert(id)
     }
 
-    func hideOverviewCard(_ id: UUID, isActive: Bool) {
+    func hideOverviewCard(_ id: UUID, isActive: Bool, keepForQuickReopen: Bool = false) {
         guard overviewCards.remove(id) != nil, overviewCards.isEmpty,
               tabSwitchID == nil, !showSnapshotWhileRestoring else { return }
         if isActive, webView?.window != nil { return }
         if mediaSession.isActive, restoringSnapshotURL != nil || tabPage.restoring { return }
+        // The iPhone deck opens on the previous tab. Reuse just this decoded
+        // preview for a quick reopen. Never prolong a private preview or a read.
+        if keepForQuickReopen, let snapshot, isPrivateBrowserTab == false {
+            let generation = snapshotGeneration
+            let revision = snapshotRevision
+            delayedPreviewRelease = Task { @MainActor [weak self, weak snapshot] in
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard !Task.isCancelled, let self, self.snapshotGeneration == generation,
+                      self.snapshotRevision == revision, let snapshot, self.snapshot === snapshot, self.overviewCards.isEmpty,
+                      !self.showSnapshotWhileRestoring, self.tabSwitchID == nil,
+                      self.restoringSnapshotURL == nil, !self.tabPage.restoring,
+                      self.webView?.window == nil else { return }
+                self.releaseSnapshotMemory()
+            }
+            return
+        }
         releaseSnapshotMemory()
     }
 
     func releaseSnapshotMemory() {
+        delayedPreviewRelease?.cancel()
+        delayedPreviewRelease = nil
         guard snapshot != nil || isLoadingSnapshot || isCapturingSnapshot else { return }
         snapshotReadRequest?.cancel(); snapshotReadRequest = nil
         restoringSnapshotURL = nil
@@ -1719,6 +1889,11 @@ final class WebViewModel: ObservableObject {
     /// refresh after rotation without activating or reloading suspended tabs.
     func prepareOverviewSnapshot(viewport: CGSize, maximumPixelSize: Int = 2048) async {
         await loadSnapshotIfNeeded(maximumPixelSize: maximumPixelSize)
+        // A layout change can join another card's read. Do not show a cache
+        // miss until that request has actually finished.
+        if snapshot == nil, let pending = snapshotReadRequest {
+            await pending.waitForRead()
+        }
         guard UIDevice.current.userInterfaceIdiom == .pad, !Task.isCancelled else { return }
         overviewSnapshotViewport = viewport
         guard errorMessage != nil || webView?.window != nil else { return }
@@ -1906,6 +2081,8 @@ final class WebViewModel: ObservableObject {
     }
 
     func deletePersistedSnapshot() {
+        delayedPreviewRelease?.cancel()
+        delayedPreviewRelease = nil
         Self.snapshotOwners.remove(self)
         privateWebsiteDataStore = nil
         snapshotReadRequest?.cancel(); snapshotReadRequest = nil
@@ -1925,6 +2102,8 @@ final class WebViewModel: ObservableObject {
     /// A cache clear invalidates queued reads and captures, while leaving the
     /// tab eligible to save a new preview after its next explicit capture.
     func clearSnapshotCache() {
+        delayedPreviewRelease?.cancel()
+        delayedPreviewRelease = nil
         snapshotReadRequest?.cancel(); snapshotReadRequest = nil
         restoringSnapshotURL = nil
         cancelScheduledSnapshot()
@@ -2053,6 +2232,14 @@ final class WebViewModel: ObservableObject {
 
 /// Bound decoded memory while providing Retina pixels for 720-point iPad cards.
 private final class TabSnapshotReadRequest: @unchecked Sendable {
+    @MainActor private var readers: [CheckedContinuation<Void, Never>] = []
+    @MainActor func waitForRead() async {
+        await withCheckedContinuation { readers.append($0) }
+    }
+    @MainActor func finishRead() {
+        for reader in readers { reader.resume() }
+        readers.removeAll()
+    }
     private let lock = NSLock()
     private var cancelled = false
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }

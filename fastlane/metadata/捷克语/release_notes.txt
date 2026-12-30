@@ -1,2 +1,3 @@
-• Opravili jsme chybu, která někdy bránila otevření nabídky Další po ukončení přehrávání videa na celé obrazovce.
-• Na vlastních domovských stránkách se vyhledávací pole nyní plynuleji přesouvá nad klávesnici.
+• Vyhledávací pole má nově zkratky pro webové adresy, posuvník pro pohyb kurzoru a tlačítko pro skrytí klávesnice.
+• Táhněte po časové ose videa a zvednutím prstu přejděte na vybrané místo. Přejetím nahoru akci zrušíte.
+• Vylepšili jsme kompatibilitu s několika rozšířeními prohlížeče.

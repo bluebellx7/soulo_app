@@ -32,6 +32,7 @@ struct PresentationSearchField: UIViewRepresentable {
         field.autocapitalizationType = .none
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.inputAccessoryView = SearchKeyboardBar(field: field)
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
         return field
@@ -42,6 +43,7 @@ struct PresentationSearchField: UIViewRepresentable {
         context.coordinator.parent = self
         if field.text != text, field.markedTextRange == nil || shouldFocus {
             field.text = text
+            (field.inputAccessoryView as? SearchKeyboardBar)?.refresh()
         }
         if shouldFocus {
             DispatchQueue.main.async { [weak field] in
@@ -73,7 +75,10 @@ struct PresentationSearchField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: PresentationSearchField
         init(parent: PresentationSearchField) { self.parent = parent }
-        @objc func changed(_ field: UITextField) { parent.text = field.text ?? "" }
+        @objc func changed(_ field: UITextField) {
+            (field.inputAccessoryView as? SearchKeyboardBar)?.refresh()
+            parent.text = field.text ?? ""
+        }
         func textFieldDidBeginEditing(_ textField: UITextField) {
             parent.onFocusChanged(true)
             DispatchQueue.main.async { (textField as? Field)?.selectInitialText() }

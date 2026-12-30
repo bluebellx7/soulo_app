@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Giao diện, trang chủ, duyệt web, quyền riêng tư, thanh công cụ và biểu tượng ứng dụng.";
 "reset_platform_scope_description" = "Khôi phục nền tảng mặc định và xóa các nền tảng, nhóm bạn đã thêm.";
 "Retry Download" = "Thử tải lại";
+"Move cursor" = "Di chuyển con trỏ";
+"Hide keyboard" = "Ẩn bàn phím";
+"Couldn’t verify the playback history file." = "Không thể xác minh tệp lịch sử phát.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Các phiên bản lịch sử phát trên iCloud xung đột với nhau. Không có tệp nào bị ghi đè.";

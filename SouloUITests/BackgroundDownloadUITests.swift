@@ -77,7 +77,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         await fulfillment(of: [XCTNSPredicateExpectation(predicate: progressIsVisible, object: nil)], timeout: 5)
         XCTAssertTrue(status.frame.intersects(compactToolbar.frame))
         XCTAssertGreaterThan(status.frame.midX, compactToolbar.frame.midX)
-        XCTAssertEqual(status.frame.midY, compactToolbar.frame.minY + (compactToolbar.frame.height - 32) / 2, accuracy: 1)
+        XCTAssertEqual(status.frame.midY, compactToolbar.frame.minY + (compactToolbar.frame.height - 24) / 2, accuracy: 1)
         XCTAssertLessThan(status.frame.height, compactToolbar.frame.height)
         let compactScreenshot = XCTAttachment(screenshot: app.screenshot())
         compactScreenshot.name = "Download progress on the collapsed toolbar"

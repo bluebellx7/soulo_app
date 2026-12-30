@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Wygląd, strona główna, przeglądanie, prywatność, paski narzędzi i ikona aplikacji.";
 "reset_platform_scope_description" = "Przywraca domyślne platformy i usuwa dodane platformy i grupy.";
 "Retry Download" = "Ponów pobieranie";
+"Move cursor" = "Przesuń kursor";
+"Hide keyboard" = "Ukryj klawiaturę";
+"Couldn’t verify the playback history file." = "Nie udało się zweryfikować pliku historii odtwarzania.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "W iCloud występuje konflikt wersji historii odtwarzania. Nie nadpisano żadnego pliku.";

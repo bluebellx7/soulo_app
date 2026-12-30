@@ -4,6 +4,138 @@ import SwiftUI
 @testable import Soulo
 
 final class CustomizationTests: XCTestCase {
+    #if targetEnvironment(simulator)
+    @MainActor func testOrbitHomeTemplate() async throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("examples/home/orbit.html"), encoding: .utf8)
+        XCTAssertLessThan(source.utf8.count, 64 * 1024)
+        let html = try CustomizationHTML.parse(source)
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let fixture = """
+        window.failures = [];
+        addEventListener('error', e => { if(e.message) window.failures.push(e.message) });
+        const db = new Map();
+        Object.defineProperty(window,'localStorage',{configurable:true,value:{
+          getItem:key=>db.get(key)??null,setItem:(k,v)=>db.set(k,v)
+        }});
+        const events = window.orbitEvents = [];
+        const context = {
+          actions:['quickLinks','tabs','platforms','settings','extensions','wallpaper'],
+          searchControls:{
+            scopeID:'region:china',scopes:[{id:'region:china',title:'中国'},{id:'region:international',title:'国际'}],
+            platforms:[],labels:{platforms:'搜索平台',private:'隐私',scan:'扫码',manage:'平台管理',settings:'设置'}
+          },
+          quickLinks:[{title:'Test',url:'https://example.org'},{title:'Invalid',url:'javascript:alert(1)'}]
+        };
+        window.Soulo={getContext:()=>context,icon:()=>'',perform:id=>events.push(id),
+          selectSearchScope:id=>events.push(id),search:q=>events.push('query:'+q),voiceSearch:()=>events.push('voice')};
+        // This WKWebView is intentionally offscreen. Exercise the template's foreground updates.
+        Object.defineProperty(document,'hidden',{configurable:true,value:false});
+        window.fetch=async url=>({
+          ok:true,
+          text:async()=>url.includes('weibotop')
+            ? 'self.__next_f.push('+JSON.stringify([1,'4:'+JSON.stringify({id:'current-hotlist',
+                time:new Date().toISOString(),data:[{name:"Weibo A",hotindex:38124}]
+              })])+')</script>'
+            : 's-data:'+JSON.stringify({data:{cards:[{content:[{word:'Baidu A'}]}]}})+'-->',
+          json:async()=>url.includes('position')?{code:'TestCity'}:url.includes('iesdouyin')
+            ? {active_time:new Date(Date.now()+28800000).toISOString().slice(0,19),
+               word_list:[{word:'Douyin '+ ++window.sample,hot_value:31000}]}
+            : {station:{city:'成都'},weather:{temperature:0},publish_time:new Date(Date.now()+28800000).toISOString().slice(0,16)}
+        });
+        window.sample=0;
+        """
+        config.userContentController.addUserScript(WKUserScript(source: fixture, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: CustomizationHTMLSearch.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+        defer { view.stopLoading() }
+        let document = html.document.replacingOccurrences(of: "img-src https:", with: "img-src")
+        view.loadHTMLString(document, baseURL: nil)
+        for _ in 0..<80 {
+            if (try? await view.evaluateJavaScript("!!document.querySelector('#grid .slot')")) as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let dataChecks = try await view.callAsyncJavaScript("""
+          const get = id => document.getElementById(id);
+          const results = [get('rail').hidden, get('hotItems').textContent.includes('Baidu A')];
+          get('toggle').click();
+          results.push(!get('rail').hidden && get('toggle').getAttribute('aria-expanded') === 'true');
+          results.push(get('rail').clientWidth <= 52);
+          get('groups').children[1].click();
+          results.push(!get('rail').hidden);
+          get('groups').children[0].click();
+          get('fold').click();
+          results.push(get('rail').hidden);
+          const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+          for (const [index, word] of [[1,'Weibo A'], [2,'Douyin 1'], [3,'Douyin 2'], [1,'Weibo A']]) {
+            get('hotNav').children[index]?.click();
+            await settle();
+            results.push(get('hotItems').textContent.includes(word));
+          }
+          const node = get('grid').firstElementChild;
+          document.dispatchEvent(new Event('soulo:contextchange'));
+          results.push(get('grid').firstElementChild===node);
+          node.click();
+          Array.from(get('panel').querySelectorAll('button')).find(b=>b.textContent==='按网络查天气')?.click();
+          await settle();
+          results.push(get('temp').textContent==='0°' && get('station').textContent==='成都');
+          get('close').click();
+          return results;
+        """, arguments: [:], in: nil, contentWorld: .page) as? [Bool]
+        XCTAssertEqual(dataChecks, Array(repeating: true, count: 12))
+        let result = try await view.evaluateJavaScript("""
+        (() => {
+          const get = id => document.getElementById(id);
+          if (!get('clock').textContent || !get('grid').querySelector('a[href="https://example.org/"]')
+              || get('grid').querySelector('a[href^="javascript:"]')) return false;
+          if(document.querySelector('a[href*="itab.link"],.profile') || get('tabs').hidden) return false;
+          get('tabs').click();
+          get('engines').click();
+          const panel=get('soulo-inline-search');
+          if(!panel||panel.hidden||orbitEvents.length!==1)return false;
+          panel.querySelectorAll('.sl-scope')[1].click();
+          get('engines').click();
+          panel.lastElementChild.click();
+          get('voice').click();
+          get('query').value='  Soulo  ';
+          get('query').form.requestSubmit();
+          for(const id of ['platforms','quickLinks','extensions','settings']){
+            get('prefs').click();
+            get('panel').querySelector('[data-soulo-action="'+id+'"]').click();
+            if(get('sheet').open)return false;
+          }
+          const site=get('grid').querySelector('[data-id="l0"]');
+          site.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+          if(!get('quick').open || !get('quick').textContent.includes('编辑图标'))return false;
+          get('quick').querySelector('button').click();
+          if(get('quick').open||!get('sheet').open||!get('panel').querySelector('input[type=url]'))return false;
+          get('close').click();
+          get('grid').querySelector('[data-id="wallpaper"]').click();
+          if(get('art').dataset.skin!=='wall')return false;
+          get('grid').querySelector('[data-id="memo"]').click();
+          get('panel').querySelector('textarea').value='Test note';
+          get('panel').querySelector('.ok').click();
+          if(get('excerpt').textContent!=='Test note')return false;
+          get('simple').click();
+          if(get('grid').clientWidth)return false;
+          get('simple').click();
+          get('groups').children[1].click();
+          get('grid').querySelector('[data-id="add"]').click();
+          get('panel').querySelector('button').click();
+          get('panel').querySelector('[type=url]').value='example.com';
+          get('panel').querySelector('.ok').click();
+          return !!get('grid').querySelector('a[href="https://example.com/"]') &&
+            document.documentElement.scrollWidth <= innerWidth && !window.failures.length;
+        })()
+        """) as? Bool
+        XCTAssertEqual(result, true)
+        let actions = try await view.evaluateJavaScript("window.orbitEvents") as? [String]
+        XCTAssertEqual(actions, ["tabs", "region:international", "platforms", "voice", "query:Soulo",
+                                 "platforms", "quickLinks", "extensions", "settings", "wallpaper"])
+    }
+    #endif
+
     @MainActor func testQuickLinkContextExcludesOrdinaryBookmarksAndUsesManagedOrder() throws {
         let store = try LibraryStore(inMemory: true)
         let context = store.mainContext
@@ -396,7 +528,7 @@ final class CustomizationTests: XCTestCase {
         }
         let folder = URL(fileURLWithPath: root, isDirectory: true)
         let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: folder.appendingPathComponent("catalog.json")))
-        XCTAssertEqual(Dictionary(grouping: entries, by: \.module).mapValues(\.count), ["home": 11, "newTab": 8, "widget": 8])
+        XCTAssertEqual(Dictionary(grouping: entries, by: \.module).mapValues(\.count), ["home": 12, "newTab": 8, "widget": 11])
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -507,6 +639,13 @@ final class CustomizationTests: XCTestCase {
 
             let html = try CustomizationHTML.parse(try XCTUnwrap(String(data: data, encoding: .utf8)))
             let module: CustomizationModule = entry.module == "home" ? .home : .newTab
+            // Orbit manages its own groups and layout. Exercise its native actions separately.
+            if entry.file == "home/orbit.html" {
+                XCTAssertEqual(module, .home)
+                XCTAssertTrue(html.usesInlineSearchControls)
+                XCTAssertTrue(html.usesWallpaper)
+                continue
+            }
             // Soulo owns its layout controls and has a separate legacy bridge test above.
             if entry.file == "home/soulo.html" {
                 XCTAssertTrue(html.isBuiltInHomeTemplate)

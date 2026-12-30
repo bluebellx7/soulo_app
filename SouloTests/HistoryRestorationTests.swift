@@ -63,7 +63,8 @@ final class HistoryRestorationTests: XCTestCase {
         <script>
         addEventListener('pageshow', () => {
           if (!sessionStorage.visited) return;
-          document.body.style.height='600px';
+          // Exercise a nonzero, temporary scroll limit in both orientations.
+          document.body.style.height=(innerHeight + 180)+'px';
           document.getElementById('video').style.display='none';
           scrollTo(0, 0);
           setTimeout(() => {

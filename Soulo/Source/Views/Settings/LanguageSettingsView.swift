@@ -58,6 +58,7 @@ struct LanguageSettingsView: View {
         }
         .navigationTitle(LanguageManager.shared.localizedString("settings_language"))
         .navigationBarTitleDisplayMode(.inline)
+        .background { SettingsSearchActivity() }
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: LanguageManager.shared.localizedString("search"))
     }

@@ -516,6 +516,52 @@ final class LibraryPagingUITests: XCTestCase {
         }
     }
 
+    func testQuickLinkAppearancePreview() throws {
+        let app = launch(extra: ["-restore_last_page_on_launch", "NO", "-app_language", "zh-Hans"])
+        defer { app.terminate() }
+        try open("bookmarks", app: app)
+        app.buttons["favorites.manage"].tap()
+        app.buttons["favorites.quick-links"].firstMatch.tap()
+        let names = app.switches["quick-links.names"].firstMatch
+        XCTAssertTrue(names.waitForExistence(timeout: 5))
+        let original = names.value as? String
+        let slider = app.descendants(matching: .any)["quick-links.size"].firstMatch
+        XCTAssertTrue(slider.exists)
+        let toggle = names.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        toggle.tap()
+        XCTAssertNotEqual(names.value as? String, original)
+        toggle.tap()
+        XCTAssertEqual(names.value as? String, original)
+        let current = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' pt'")).firstMatch
+        let size = try XCTUnwrap(Double(current.label.split(separator: " ").first.map(String.init) ?? ""))
+        let target = size == 40 ? 20 : 40
+        slider.coordinate(withNormalizedOffset: CGVector(dx: target == 20 ? 0.01 : 0.99, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["\(target) pt"].waitForExistence(timeout: 3))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "quick-appearance"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let items = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'quick-links.item.'"))
+        let order = items.allElementsBoundByIndex.map(\.identifier)
+        let wrap = app.switches["quick-links.wrap"].firstMatch
+        if wrap.value as? String == "1" {
+            wrap.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
+        XCTAssertEqual(wrap.value as? String, "0")
+        let reset = app.buttons["quick-links.reset"].firstMatch
+        XCTAssertTrue(reset.isHittable)
+        reset.tap()
+        XCTAssertTrue(app.staticTexts["24 pt"].waitForExistence(timeout: 3))
+        XCTAssertEqual(names.value as? String, "1")
+        XCTAssertEqual(wrap.value as? String, "1")
+        XCTAssertEqual(items.allElementsBoundByIndex.map(\.identifier), order)
+        let restored = XCTAttachment(screenshot: app.screenshot())
+        restored.name = "quick-links-restored"
+        restored.lifetime = .keepAlways
+        add(restored)
+        slider.coordinate(withNormalizedOffset: CGVector(dx: (size - 20) / 20, dy: 0.5)).tap()
+    }
+
     func testManualQuickLinkStaysOutsideBookmarks() throws {
         let app = launch(appearance: "dark", extra: ["-restore_last_page_on_launch", "NO", "-is_incognito", "NO",
                                                     "-show_bookmarks_on_home", "YES"])

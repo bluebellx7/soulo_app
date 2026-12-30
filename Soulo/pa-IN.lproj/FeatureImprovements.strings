@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "ਦਿੱਖ, ਹੋਮ, ਬ੍ਰਾਊਜ਼ਿੰਗ, ਪਰਦੇਦਾਰੀ, ਟੂਲਬਾਰ ਅਤੇ ਐਪ ਆਈਕਨ।";
 "reset_platform_scope_description" = "ਮੂਲ ਪਲੇਟਫਾਰਮ ਵਾਪਸ ਲਿਆਵੇਗਾ ਅਤੇ ਤੁਹਾਡੇ ਜੋੜੇ ਪਲੇਟਫਾਰਮ ਤੇ ਗਰੁੱਪ ਹਟਾਵੇਗਾ।";
 "Retry Download" = "ਡਾਊਨਲੋਡ ਦੀ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ";
+"Move cursor" = "ਕਰਸਰ ਹਿਲਾਓ";
+"Hide keyboard" = "ਕੀਬੋਰਡ ਲੁਕਾਓ";
+"Couldn’t verify the playback history file." = "ਪਲੇਬੈਕ ਇਤਿਹਾਸ ਦੀ ਫ਼ਾਈਲ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋ ਸਕੀ।";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud ਵਿੱਚ ਪਲੇਬੈਕ ਇਤਿਹਾਸ ਦੇ ਸੰਸਕਰਨ ਮੇਲ ਨਹੀਂ ਖਾਂਦੇ। ਕੋਈ ਫ਼ਾਈਲ ਓਵਰਰਾਈਟ ਨਹੀਂ ਕੀਤੀ ਗਈ।";

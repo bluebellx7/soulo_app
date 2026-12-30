@@ -22,7 +22,7 @@ final class BackgroundPrivacyShield: NSObject {
     @objc private func hideContent(_ notification: Notification) {
         guard let scene = notification.object as? UIWindowScene,
               UserDefaults.standard.bool(forKey: Self.preference) else { return }
-        for window in scene.windows where !window.isHidden && window.windowLevel == .normal {
+        for window in scene.windows where !window.isHidden && (window.windowLevel == .normal || window is MiniVideoWindow) {
             if let overlay = overlays.object(forKey: window) {
                 window.bringSubviewToFront(overlay)
                 continue
@@ -33,7 +33,13 @@ final class BackgroundPrivacyShield: NSObject {
             cover.backgroundColor = .secondarySystemBackground
             cover.isUserInteractionEnabled = true
             cover.isAccessibilityElement = false
-            cover.image = Self.blurredPreview(of: window)
+            if let mini = window as? MiniVideoWindow {
+                // The transparent window sits above the main window's blurred snapshot.
+                guard let region = mini.playerRegion else { continue }
+                cover.frame = region.convert(region.bounds, to: window)
+            } else {
+                cover.image = Self.blurredPreview(of: window)
+            }
             window.addSubview(cover)
             overlays.setObject(cover, forKey: window)
         }

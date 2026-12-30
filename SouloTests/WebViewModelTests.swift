@@ -675,8 +675,42 @@ final class WebViewModelTests: XCTestCase {
                 isActiveTab: true,
                 isFullscreen: false
             ),
-            56
+            60
         )
+    }
+
+    func testToolbarSizeLeavesExtremesAndGrowsAtEveryStep() {
+        XCTAssertEqual(BrowserChromeLayout.toolbarButtonDiameter(scale: 1), 37.4, accuracy: 0.01)
+        XCTAssertEqual(BrowserChromeLayout.toolbarPillHeight(scale: 1), 44, accuracy: 0.01)
+        XCTAssertEqual(BrowserChromeLayout.toolbarSurfaceScale(scale: 0.85), 0.85)
+        XCTAssertEqual(BrowserChromeLayout.toolbarSurfaceScale(scale: 1.30), 1.30)
+        var lastDiameter: CGFloat = 0
+        for percent in stride(from: 85, through: 130, by: 5) {
+            let diameter = BrowserChromeLayout.toolbarButtonDiameter(scale: CGFloat(percent) / 100)
+            XCTAssertGreaterThan(diameter, lastDiameter)
+            let width = BrowserChromeLayout.toolbarButtonWidth(scale: CGFloat(percent) / 100)
+            XCTAssertGreaterThanOrEqual(width, AppControlMetrics.minimumHitSize)
+            let gap = width + BrowserChromeLayout.toolbarItemSpacing - diameter
+            if percent >= 100 { XCTAssertEqual(gap, 10.6, accuracy: 0.01) }
+            XCTAssertLessThanOrEqual(4 * (width + BrowserChromeLayout.toolbarItemSpacing) + 120
+                                     + 2 * (BrowserChromeLayout.toolbarSidePadding + BrowserChromeLayout.toolbarOuterPadding), 375)
+            lastDiameter = diameter
+        }
+    }
+
+    func testFixedTabDockFitsWithRestoreButtonOnNarrowScreens() {
+        XCTAssertEqual(BrowserChromeLayout.tabDockDiameter, 44)
+        XCTAssertLessThanOrEqual(6 * BrowserChromeLayout.tabDockDiameter + 5 * BrowserChromeLayout.buttonGap, 320)
+    }
+
+    func testCompactAddressKeepsFixedGlassAndTouchAreaAcrossToolbarSizes() {
+        for percent in stride(from: 85, through: 130, by: 5) {
+            let scale = CGFloat(percent) / 100
+            XCTAssertEqual(BrowserChromeLayout.toolbarPillHeight(scale: scale, compact: true), 24)
+            XCTAssertEqual(BrowserChromeLayout.toolbarHitHeight(scale: scale, compact: true), 44)
+            XCTAssertEqual(BrowserChromeLayout.addressActionHeight(scale: scale),
+                           32 * BrowserChromeLayout.toolbarSurfaceScale(scale: scale), accuracy: 0.01)
+        }
     }
 
     func testBrowserToolbarContentOnlyScalesBelowDefaultSize() {
@@ -684,8 +718,8 @@ final class WebViewModelTests: XCTestCase {
         let defaultSize = BrowserToolbarConfigurationService.defaultSize
 
         XCTAssertEqual(BrowserChromeLayout.toolbarContentScale(scale: sizes.lowerBound), sizes.lowerBound)
-        XCTAssertEqual(BrowserChromeLayout.toolbarContentScale(scale: defaultSize), defaultSize)
-        XCTAssertEqual(BrowserChromeLayout.toolbarContentScale(scale: sizes.upperBound), defaultSize)
+        XCTAssertEqual(BrowserChromeLayout.toolbarContentScale(scale: defaultSize), 1.1)
+        XCTAssertEqual(BrowserChromeLayout.toolbarContentScale(scale: sizes.upperBound), 1.1)
         XCTAssertLessThan(
             BrowserChromeLayout.toolbarHitHeight(scale: defaultSize),
             BrowserChromeLayout.toolbarHitHeight(scale: sizes.upperBound)

@@ -1,2 +1,3 @@
-• Korjattu virhe, joka toisinaan esti Lisää-valikon avaamisen videon koko näytön tilasta poistumisen jälkeen.
-• Mukautetuilla aloitussivuilla hakupalkki siirtyy nyt sulavammin näppäimistön yläpuolelle.
+• Hakukentässä on nyt pikanäppäimiä verkko-osoitteille, liukusäädin kohdistimen siirtämiseen ja painike näppäimistön piilottamiseen.
+• Vedä videon aikajanaa ja siirry haluamaasi kohtaan nostamalla sormi. Peru pyyhkäisemällä ylös.
+• Useiden selainlaajennusten yhteensopivuutta on parannettu.

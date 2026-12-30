@@ -43,7 +43,7 @@ struct BrowserGestureSettingsView: View {
     @AppStorage(BrowserSwipePreferences.leftKey) private var left = BrowserSwipeDirection.left.defaultAction.rawValue
     @AppStorage(BrowserSwipePreferences.menuKey) private var menuValue = BrowserSwipePreferences.defaultMenuValue
     @AppStorage(BrowserSwipePreferences.noHistoryKey) private var noHistoryAction = BrowserSwipeAction.closeTab.rawValue
-    @AppStorage(BrowserSwipePreferences.addressUpKey) private var addressUp = BrowserSwipePreferences.defaultAddressUp.rawValue
+    private var addressSwipes = AddressSwipeSettings()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var preview: BrowserSwipeRequest?
     @State private var showsFeedbackSettings = false
@@ -78,12 +78,18 @@ struct BrowserGestureSettingsView: View {
             }
 
             Section {
-                addressSwipeRow
+                AddressSwipeStrip { slot in addressSwipePicker(slot) }
+                    .padding(.vertical, 4)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
+            } header: {
+                Text(ToolText.text("gesture_address_bar_swipe_up"))
+            } footer: {
+                Text(ToolText.text("gesture_address_bar_hint"))
             }
 
             Section {
                 actionRow(.right, symbol: "arrow.right.to.line", value: $noHistoryAction,
-                          choices: BrowserSwipeAction.allCases.filter { $0 != .back }, identifier: "noHistory")
+                          choices: BrowserSwipeAction.pageChoices.filter { $0 != .back }, identifier: "noHistory")
             } header: { Text(ToolText.text("gesture_no_history")) }
               footer: { Text(ToolText.text("gesture_no_history_hint")) }
 
@@ -176,32 +182,42 @@ struct BrowserGestureSettingsView: View {
 
     private func directionRow(_ direction: BrowserSwipeDirection, value: Binding<String>) -> some View {
         actionRow(direction, symbol: direction.symbol, value: value,
-                  choices: BrowserSwipeAction.allCases, identifier: direction.rawValue, twoArrows: true)
+                  choices: BrowserSwipeAction.pageChoices, identifier: direction.rawValue, twoArrows: true)
     }
 
-    private var addressSwipeRow: some View {
-        let title = ToolText.text("gesture_address_bar_swipe_up")
-        let selected = BrowserSwipePreferences.addressUpAction(addressUp)
+    private func addressSwipePicker(_ slot: AddressSwipeSlot) -> some View {
+        let selected = addressSwipes[slot]
+        let identifier = "settings.gestures." + slot.rawValue
         return Menu {
             ForEach(BrowserSwipePreferences.addressUpChoices) { action in
-                Button {
-                    addressUp = action.rawValue
-                } label: {
-                    Label(addressSwipeTitle(action), systemImage: selected == action ? "checkmark" : action.symbol)
+                Button { addressSwipes[slot] = action } label: {
+                    Label(action.addressTitle, systemImage: selected == action ? "checkmark" : action.symbol)
                 }
-                .accessibilityIdentifier("settings.gestures.addressUp.\(action.rawValue)")
+                .accessibilityIdentifier(identifier + "." + action.rawValue)
             }
         } label: {
-            choiceLabel(title: title, value: addressSwipeTitle(selected), symbol: "arrow.up")
+            VStack(spacing: 7) {
+                Image(systemName: slot.symbol)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.themePrimary)
+                    .frame(height: 24)
+                HStack(spacing: 3) {
+                    Text(selected.addressTitle).font(.subheadline.weight(.medium))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(Color.themePrimary.opacity(0.07), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityValue(addressSwipeTitle(selected))
-        .accessibilityIdentifier("settings.gestures.addressUp")
-    }
-
-    private func addressSwipeTitle(_ action: BrowserSwipeAction) -> String {
-        action == .tabs ? FeatureText.text("browser_all_tabs") : action.title
+        .accessibilityLabel(slot.title)
+        .accessibilityValue(selected.addressTitle)
+        .accessibilityIdentifier(identifier)
     }
 
     private func actionRow(_ direction: BrowserSwipeDirection, symbol: String, value: Binding<String>,

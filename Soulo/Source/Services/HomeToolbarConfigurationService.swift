@@ -120,12 +120,38 @@ enum HomeToolbarAction: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+struct QuickLinkAppearance: Equatable {
+    static let iconSizeKey = "home_quick_link_size"
+    static let showsNamesKey = "home_quick_link_names"
+    static let standard = 24
+    static let defaultShowsNames = true
+    static let defaultWrap = true
+    static let sizes = 20...40
+    let iconSize: CGFloat
+    let showsNames: Bool
+
+    init(size: Int = standard, showsNames: Bool = defaultShowsNames) {
+        self.iconSize = CGFloat(Self.sizes.contains(size) ? size : Self.standard)
+        self.showsNames = showsNames
+    }
+
+    var tileWidth: CGFloat { max(38, iconSize + 10) }
+    var newTabHeight: CGFloat { showsNames ? 64 : 44 }
+    func newTabGridHeight(count: Int) -> CGFloat {
+        let rows = CGFloat((count + 3) / 4)
+        return rows * newTabHeight + max(0, rows - 1) * 16
+    }
+}
+
 enum HomePageElement: String, CaseIterable, Identifiable {
     case tabs, menu, title, subtitle, search, bookmarks, recentSearches
 
     static let bookmarksKey = "show_bookmarks_on_home"
     static let wrapQuickLinksKey = "wrap_home_quick_links"
     static let recentSearchesKey = "show_recent_searches_on_home"
+    // Local only. An explicit choice can predate the first iCloud sync or
+    // survive an update that requires rebuilding the settings journal.
+    static let recentSearchesEditKey = "home.recentSearches.localEdit"
 
     var id: String { rawValue }
 
@@ -137,7 +163,17 @@ enum HomePageElement: String, CaseIterable, Identifiable {
         }
     }
 
-    var defaultVisibility: Bool { self != .bookmarks && self != .recentSearches }
+    var defaultVisibility: Bool {
+        switch self {
+        case .tabs, .menu, .recentSearches: false
+        case .title, .subtitle, .search, .bookmarks: true
+        }
+    }
+
+    func sharedVisibility(in defaults: UserDefaults = .standard) -> Bool {
+        guard let key = sharedPreferenceKey, defaults.object(forKey: key) != nil else { return defaultVisibility }
+        return defaults.bool(forKey: key)
+    }
 }
 
 enum HomeHeading: String, CaseIterable, Identifiable {
@@ -156,14 +192,16 @@ struct HomeToolbarLayout: Equatable {
     enum SearchPlacement: String, CaseIterable { case center, bottom }
     static let searchClearance: CGFloat = 8
 
-    var style: Style = .tiles
+    var style: Style = .icons
     var placement: Placement = .bottom
     var alignment: EdgeAlignment = .center
     var searchPlacement: SearchPlacement = .center
     var x: Double = 0.5
     var y: Double = 1
     var hidesTopShortcuts = false
-    private var visibility: [String: Bool] = [:]
+    private var visibility = Dictionary(uniqueKeysWithValues: [HomePageElement.tabs, .menu].map {
+        ($0.rawValue, $0.defaultVisibility)
+    })
 
     var freeToolbarAtBottom: Bool { placement == .free && y >= 0.995 }
 
@@ -178,7 +216,7 @@ struct HomeToolbarLayout: Equatable {
         x = Self.normalized(values?["x"] as? Double, fallback: 0.5)
         y = Self.normalized(values?["y"] as? Double, fallback: 1)
         hidesTopShortcuts = values?["hidesTopShortcuts"] as? Bool ?? false
-        visibility = values?["visibility"] as? [String: Bool] ?? [:]
+        if let values { visibility = values["visibility"] as? [String: Bool] ?? [:] }
         for removed in ["toolbar", "wallpaper", "suggestions", "voice", "groups"] { visibility.removeValue(forKey: removed) }
     }
 
@@ -196,7 +234,8 @@ struct HomeToolbarLayout: Equatable {
             if element == .tabs && actions.contains(.tabs) { return false }
             if element == .menu && actions.contains(.settings) { return false }
         }
-        return element.defaultVisibility
+        // Layouts saved before independent visibility switches used visible top controls.
+        return element == .tabs || element == .menu || element.defaultVisibility
     }
 
     mutating func setVisibility(_ shown: Bool, for element: HomePageElement) {
@@ -271,6 +310,7 @@ final class HomeToolbarConfigurationService: ObservableObject {
     static let storageKey = "home_toolbar_actions"
     static let backgroundKey = "home_toolbar_button_background"
     static let layoutKey = "home_toolbar_layout"
+    static let defaultActions: [HomeToolbarAction] = [.tabs, .bookmarks, .refreshWallpaper, .downloads, .settings]
     static let maximumSlotCount = 8
     static var slotCount: Int { UIDevice.current.userInterfaceIdiom == .pad ? maximumSlotCount : 5 }
     @Published private(set) var actions: [HomeToolbarAction]
@@ -285,8 +325,9 @@ final class HomeToolbarConfigurationService: ObservableObject {
         layout = Self.readLayout(from: defaults)
     }
     static func resolve(_ raw: [String]?, slotLimit: Int? = nil) -> [HomeToolbarAction] {
-        (0..<min(max(slotLimit ?? slotCount, 1), maximumSlotCount)).map { index in
-            guard let raw, raw.indices.contains(index) else { return .none }
+        let raw = raw ?? defaultActions.map(\.rawValue)
+        return (0..<min(max(slotLimit ?? slotCount, 1), maximumSlotCount)).map { index in
+            guard raw.indices.contains(index) else { return .none }
             return HomeToolbarAction(rawValue: raw[index]) ?? .none
         }
     }
@@ -295,8 +336,10 @@ final class HomeToolbarConfigurationService: ObservableObject {
         layout = Self.readLayout(from: defaults)
     }
     private static func readLayout(from defaults: UserDefaults) -> HomeToolbarLayout {
-        let stored = HomeToolbarLayout(defaults.dictionary(forKey: layoutKey), showsButtonBackground:
-            defaults.object(forKey: backgroundKey) == nil || defaults.bool(forKey: backgroundKey))
+        let saved = defaults.dictionary(forKey: layoutKey)
+        let legacy = saved != nil || defaults.object(forKey: storageKey) != nil
+        let background = defaults.object(forKey: backgroundKey) == nil ? legacy : defaults.bool(forKey: backgroundKey)
+        let stored = HomeToolbarLayout(saved ?? (legacy ? [:] : nil), showsButtonBackground: background)
         return hidingEmptyHeadings(in: stored, defaults: defaults)
     }
 
@@ -339,7 +382,11 @@ final class HomeToolbarConfigurationService: ObservableObject {
             defaults.set(showsButtonBackground, forKey: Self.backgroundKey)
         }
         for (element, shown) in sharedVisibility {
-            if let key = element.sharedPreferenceKey { defaults.set(shown, forKey: key) }
+            guard let key = element.sharedPreferenceKey else { continue }
+            defaults.set(shown, forKey: key)
+            if element == .recentSearches {
+                defaults.set(["shown": shown, "date": Date()], forKey: HomePageElement.recentSearchesEditKey)
+            }
         }
     }
     var isVisible: Bool { actions.contains { $0 != .none } }

@@ -11,6 +11,104 @@ struct HomeDisplayDraft {
     var liveActivityEnabled: Bool?
 }
 
+/// Home commits immediately. The toolbar editor keeps the same change in its draft.
+struct HomeHeadingEditor: View {
+    let field: HomeHeading
+    let save: (String) -> Void
+    @State private var text: String
+    @State private var contentHeight: CGFloat = 230
+    @FocusState private var focused: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.layoutDirection) private var direction
+
+    init(field: HomeHeading, initialText: String, save: @escaping (String) -> Void) {
+        self.field = field
+        self.save = save
+        _text = State(initialValue: initialText)
+    }
+
+    private var hint: String {
+        let path = ["toolbar_settings", "toolbar_section_home", "home_toolbar_visibility"]
+            .map { ToolText.text($0) }.joined(separator: direction == .rightToLeft ? " ‹ " : " › ")
+        return String(format: ToolText.text("home_heading_clear_hint"), path)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .frame(width: 44, height: 44)
+                            .background(.secondary.opacity(0.12), in: Circle())
+                    }
+                    .accessibilityLabel(LText("cancel"))
+                    .accessibilityIdentifier("home-toolbar.heading.cancel")
+                    Text(LText(field == .title ? "edit_title" : "edit_subtitle"))
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                    Button { save(text) } label: {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Color.accentColor, in: Circle())
+                    }
+                    .accessibilityLabel(LText("save"))
+                    .accessibilityIdentifier("home-toolbar.heading.done")
+                }
+                .font(.system(size: 17, weight: .semibold))
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 0) {
+                        TextField(ToolText.text("home_toolbar_visibility_" + field.rawValue), text: $text)
+                            .focused($focused)
+                            .submitLabel(.done)
+                            .onSubmit { save(text) }
+                            .padding(.vertical, 14)
+                            .accessibilityIdentifier("home-toolbar.heading.input")
+                        if !text.isEmpty {
+                            Button { text = ""; focused = true } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(LText("clear_all"))
+                            .accessibilityIdentifier("home-toolbar.heading.clear")
+                        }
+                    }
+                    .padding(.leading, 16).padding(.trailing, 4)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16).strokeBorder(.tint.opacity(focused ? 0.45 : 0), lineWidth: 1)
+                    }
+                    Text(hint)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                        .accessibilityIdentifier("home-toolbar.heading.hint")
+                }
+                Button { save(field.defaultText) } label: {
+                    Label(LText("platform_reset_defaults"), systemImage: "arrow.counterclockwise")
+                        .font(.subheadline.weight(.medium))
+                        .frame(minHeight: 44)
+                }
+                .padding(.horizontal, 4)
+                .accessibilityIdentifier("home-toolbar.heading.reset")
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8)
+            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { contentHeight = $0 }
+        }
+        .presentationDetents([.height(contentHeight)])
+        .presentationDragIndicator(.hidden)
+        .compatiblePresentationBackground(.regularMaterial)
+        .appPresentationAppearance()
+        .onAppear { focused = true }
+    }
+}
+
 struct HomeToolbarEditor: View {
     @Binding var draft: [HomeToolbarAction]
     @Binding var layout: HomeToolbarLayout
@@ -33,7 +131,6 @@ struct HomeToolbarEditor: View {
     @AppStorage(HomePageElement.recentSearchesKey) private var showsRecentSearches = HomePageElement.recentSearches.defaultVisibility
     @State private var section: Section
     @State private var headingEditor: HomeHeading?
-    @State private var editingHeadingText = ""
     @State private var choiceSlot: Int?
     @State private var search = ""
     @State private var previewExamplesHeight: CGFloat = 0
@@ -116,32 +213,10 @@ struct HomeToolbarEditor: View {
             QuickLinksManager { sharedVisibility[.bookmarks] = true }
         }
         .sheet(item: $headingEditor) { field in
-            headingEditorSheet(field)
-        }
-    }
-
-    private func headingEditorSheet(_ field: HomeHeading) -> some View {
-        NavigationStack {
-            Form {
-                TextField(field.defaultText, text: $editingHeadingText)
-                    .accessibilityIdentifier("home-toolbar.heading.input")
-                    .onSubmit { finishHeadingEdit(editingHeadingText, for: field) }
-                Button(LText("platform_reset_defaults")) { finishHeadingEdit(field.defaultText, for: field) }
-                    .accessibilityIdentifier("home-toolbar.heading.reset")
-            }
-            .navigationTitle(headingLabel(field))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(LText("cancel")) { headingEditor = nil }
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button(LText("done")) { finishHeadingEdit(editingHeadingText, for: field) }
-                        .accessibilityIdentifier("home-toolbar.heading.done")
-                }
+            HomeHeadingEditor(field: field, initialText: headingText(field)) { text in
+                finishHeadingEdit(text, for: field)
             }
         }
-        .presentationDetents([.medium, .large])
     }
 
     private func finishHeadingEdit(_ text: String, for field: HomeHeading) {
@@ -267,15 +342,19 @@ struct HomeToolbarEditor: View {
     }
 
     private var previewHeading: some View {
-        VStack(spacing: 6) {
-            if shows(.title) && !title.isEmpty {
-                Text(title).font(.system(size: 38, weight: .bold, design: .rounded)).lineLimit(1)
-            }
-            if shows(.subtitle) && !subtitle.isEmpty {
-                Text(subtitle).font(.system(size: 13, weight: .medium)).tracking(1.5).lineLimit(1)
+        let contrast = wallpaper.contrast(in: wallpaperFrame)
+        return WallpaperForegroundRegion(contrast: contrast, fallbackDarkInk: usesDarkInk) { darkInk in
+            VStack(spacing: 6) {
+                if shows(.title) && !title.isEmpty {
+                    Text(title).font(.system(size: 38, weight: .bold, design: .rounded)).lineLimit(1)
+                        .modifier(HomeWallpaperText(darkInk: darkInk, overPhoto: contrast != nil, role: .title))
+                }
+                if shows(.subtitle) && !subtitle.isEmpty {
+                    Text(subtitle).font(.system(size: 13, weight: .medium)).tracking(1.5).lineLimit(1)
+                        .modifier(HomeWallpaperText(darkInk: darkInk, overPhoto: contrast != nil, role: .subtitle))
+                }
             }
         }
-        .foregroundStyle(previewInk)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("home-toolbar.preview.heading")
     }
@@ -374,7 +453,7 @@ struct HomeToolbarEditor: View {
 
     private func strip(_ slots: [Int], metrics: HomeToolbarMetrics, editable: Bool) -> some View {
         WallpaperForegroundRegion(contrast: wallpaper.contrast(in: wallpaperFrame),
-            fallbackDarkInk: wallpaper.source == .solid && usesDarkInk) { darkInk in
+            fallbackDarkInk: usesDarkInk) { darkInk in
             let appearance = HomeToolbarAppearance(lightWallpaper: darkInk, source: wallpaper.source)
             toolbarStrip(slots, metrics: metrics, editable: editable, appearance: appearance)
         }
@@ -720,7 +799,6 @@ struct HomeToolbarEditor: View {
         .overlay(alignment: .topLeading) {
             if let heading {
                 visibilityBadge(LText("edit"), symbol: "pencil") {
-                    editingHeadingText = headingText(heading)
                     headingEditor = heading
                 }
                 .accessibilityLabel(headingLabel(heading))
@@ -836,6 +914,9 @@ private extension HomePageElement {
 
 /// Bundled samples keep this preview useful before the user has saved anything.
 private struct HomePreviewExamples: View {
+    @AppStorage(QuickLinkAppearance.iconSizeKey) private var linkSize = QuickLinkAppearance.standard
+    @AppStorage(QuickLinkAppearance.showsNamesKey) private var linkNames = QuickLinkAppearance.defaultShowsNames
+    private var linkAppearance: QuickLinkAppearance { QuickLinkAppearance(size: linkSize, showsNames: linkNames) }
     let elements: [HomePageElement]
     let lightWallpaper: Bool
     let contrast: WallpaperRegionContrast?
@@ -862,19 +943,21 @@ private struct HomePreviewExamples: View {
     private func example(for element: HomePageElement) -> some View {
         switch element {
         case .bookmarks:
-            HStack(spacing: HomeLandingSpacing.bookmarkSpacing) {
-                ForEach(Self.bookmarks, id: \.icon) { bookmark in
-                    HomeBookmarkTile(title: LanguageManager.shared.localizedString(bookmark.nameKey), lightWallpaper: lightWallpaper) {
-                        Image(bookmark.icon)
-                            .resizable().scaledToFit()
-                            .frame(width: HomeLandingSpacing.bookmarkIconSize, height: HomeLandingSpacing.bookmarkIconSize)
-                            .background(.white.opacity(0.92))
-                            .clipShape(RoundedRectangle(cornerRadius: HomeLandingSpacing.bookmarkIconSize * 0.25, style: .continuous))
-                            .accessibilityHidden(true)
+            WallpaperForegroundRegion(contrast: contrast, fallbackDarkInk: lightWallpaper) { darkInk in
+                HStack(spacing: HomeLandingSpacing.bookmarkSpacing) {
+                    ForEach(Self.bookmarks, id: \.icon) { bookmark in
+                        HomeBookmarkTile(title: LanguageManager.shared.localizedString(bookmark.nameKey), lightWallpaper: darkInk, overPhoto: contrast != nil, appearance: linkAppearance) {
+                            Image(bookmark.icon)
+                                .resizable().scaledToFit()
+                                .frame(width: linkAppearance.iconSize, height: linkAppearance.iconSize)
+                                .background(.white.opacity(0.92))
+                                .clipShape(RoundedRectangle(cornerRadius: linkAppearance.iconSize * 0.25, style: .continuous))
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         case .recentSearches:
             let keywords = ["SwiftUI", LanguageManager.shared.localizedString("settings_wallpaper")]
             SearchSuggestionsView(recentSearches: keywords, horizontalInset: 0, contrast: contrast)
@@ -1010,19 +1093,9 @@ struct HomeToolbarButtonFace: View {
                 ProgressView().tint(appearance.ink)
             } else {
                 glyph.foregroundStyle(appearance.ink)
-                    .background {
-                        if appearance.usesWallpaperContrast {
-                            let edge = glyph.foregroundStyle(appearance.outline.opacity(0.9))
-                            ZStack {
-                                edge.offset(x: -1)
-                                edge.offset(x: 1)
-                                edge.offset(y: -1)
-                                edge.offset(y: 1)
-                            }
-                            .accessibilityHidden(true)
-                            .allowsHitTesting(false)
-                        }
-                    }
+                    .compositingGroup()
+                    .shadow(color: .black.opacity(appearance.lightWallpaper ? 0.16 : 0.50),
+                            radius: 1.8, x: 0, y: 1)
             }
         }
         .font(.system(size: 20, weight: .medium))

@@ -540,6 +540,7 @@ private struct BuiltInAdRulesView: View {
                 .accessibilityIdentifier("builtInRule.\(rule.id)")
             }
         }
+        .background { SettingsSearchActivity() }
         .searchable(text: $search, prompt: ToolText.text("builtin_search"))
         .navigationTitle(ToolText.text("builtin_rules"))
         .navigationBarTitleDisplayMode(.inline)
@@ -712,6 +713,7 @@ private struct ManualAdRulesView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .background { SettingsSearchActivity() }
         .searchable(text: $searchText, prompt: Text(ToolText.text("manual_ad_search")))
         .overlay {
             if service.rules.isEmpty {

@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "מראה, דף הבית, גלישה, פרטיות, סרגלי הכלים וסמל היישום.";
 "reset_platform_scope_description" = "משחזר את פלטפורמות ברירת המחדל ומסיר את הפלטפורמות והקבוצות שהוספת.";
 "Retry Download" = "ניסיון נוסף להוריד";
+"Move cursor" = "הזזת הסמן";
+"Hide keyboard" = "הסתרת המקלדת";
+"Couldn’t verify the playback history file." = "לא ניתן היה לאמת את קובץ היסטוריית ההפעלה.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "קיימת התנגשות בין גרסאות של היסטוריית ההפעלה ב‑iCloud. אף קובץ לא הוחלף.";

@@ -52,6 +52,21 @@ final class AdaptiveWindowTests: XCTestCase {
         }
     }
 
+    // An installed HTML home can replace the native field entirely. Use an
+    // isolated layout and toolbar without changing the current user's home.
+    private func nativeHome() throws -> some View {
+        let name = "native-home-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
+        addTeardownBlock {
+            UserDefaults.standard.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: root)
+        }
+        return HomeView(homeToolbar: HomeToolbarConfigurationService(defaults: defaults),
+                        customization: CustomizationLibrary(root: root))
+            .defaultAppStorage(defaults)
+    }
+
     private func withHomeSearch(_ action: (SearchViewModel, UIWindow) async throws -> Void) async throws {
         let scene = try await activeScene()
         let previous = scene.keyWindow
@@ -59,7 +74,7 @@ final class AdaptiveWindowTests: XCTestCase {
         let key = "input-regression-\(UUID())"
         UserDefaults.standard.set(Data(), forKey: key)
         let tabs = TabManager(storageKey: key)
-        let host = UIHostingController(rootView: AnyView(HomeView()
+        let host = UIHostingController(rootView: AnyView(try nativeHome()
             .environmentObject(search).environmentObject(tabs)
             .environmentObject(LanguageManager.shared).environmentObject(ThemeManager.shared)
             .environmentObject(WallpaperManager.shared).environment(\.managedObjectContext, (try makeLayoutContainer()).mainContext)))
@@ -162,7 +177,7 @@ final class AdaptiveWindowTests: XCTestCase {
         UserDefaults.standard.set(Data(), forKey: storageKey)
         let tabs = TabManager(storageKey: storageKey)
         let container = try makeLayoutContainer()
-        let host = UIHostingController(rootView: AnyView(HomeView()
+        let host = UIHostingController(rootView: AnyView(try nativeHome()
             .environmentObject(search)
             .environmentObject(tabs)
             .environmentObject(LanguageManager.shared)

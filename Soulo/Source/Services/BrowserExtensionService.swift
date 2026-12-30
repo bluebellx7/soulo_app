@@ -1659,9 +1659,13 @@ extension BrowserExtensionService {
             let descriptor = Self.extensionDescriptor(object.manifest)
             let requiredPermissions = Set(descriptor.permissions + object.requestedPermissions.map(\.rawValue)).sorted()
             let optionalPermissions = WebExtensionPackagePreparer.managedOptionalPermissions(in: object.manifest)
-            let permissions = Set(requiredPermissions + optionalPermissions).sorted()
-            let sites = Set(descriptor.sites + object.requestedPermissionMatchPatterns.map(\.string)).sorted()
-            var access = previous.map { webExtensionAccess($0.id) } ?? .requested(permissions: requiredPermissions, sites: sites)
+            let permissions = Set(requiredPermissions + optionalPermissions + object.optionalPermissions.map(\.rawValue)).sorted()
+            let requiredSites = Set(descriptor.sites + object.requestedPermissionMatchPatterns.map(\.string))
+            let sites = requiredSites.union(object.optionalPermissionMatchPatterns.map(\.string)).sorted()
+            var access = previous.map { webExtensionAccess($0.id) }
+                ?? .requested(permissions: requiredPermissions, sites: Array(requiredSites))
+            let overrides = object.manifest["chrome_url_overrides"] as? [String: Any]
+            let offersNewTab = (overrides?["newtab"] as? String)?.isEmpty == false
             let supportsPrivateBrowsing = WebExtensionAccess.supportsPrivateBrowsing(manifest: object.manifest)
             if previous == nil { access.privateBrowsingAllowed = supportsPrivateBrowsing }
             var warnings = object.errors.map(\.localizedDescription)
@@ -1673,7 +1677,7 @@ extension BrowserExtensionService {
                 permissions: permissions, sites: sites, warnings: warnings, identity: identity ?? previous?.packageIdentity,
                 sourceURL: sourceURL?.absoluteString ?? previous?.sourceURL, replacingID: previous?.id,
                 replacingResourceName: previous?.storedResourceName, verifiedStoreIdentifier: verifiedStoreIdentifier, access: access,
-                supportsPrivateBrowsing: supportsPrivateBrowsing)
+                supportsPrivateBrowsing: supportsPrivateBrowsing, offersNewTab: offersNewTab)
             preparedExtensions[token] = preview
             return preview
         } catch {
@@ -1794,9 +1798,24 @@ extension BrowserExtensionService {
               let data = try? Data(contentsOf: checkedResourceURL(id: id, name: record.storedResourceName).appendingPathComponent("manifest.json")),
               let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return ([], [], false) }
         let descriptor = Self.extensionDescriptor(manifest)
-        let optional = includingManagedOptionalPermissions ? WebExtensionPackagePreparer.managedOptionalPermissions(in: manifest) : []
-        return (Set(descriptor.permissions + optional).sorted(), descriptor.sites,
-                WebExtensionAccess.supportsPrivateBrowsing(manifest: manifest))
+        let supportsPrivate = WebExtensionAccess.supportsPrivateBrowsing(manifest: manifest)
+        guard includingManagedOptionalPermissions else { return (descriptor.permissions, descriptor.sites, supportsPrivate) }
+        var permissions = Set(descriptor.permissions + WebExtensionPackagePreparer.managedOptionalPermissions(in: manifest))
+        var sites = Set(descriptor.sites)
+        if #available(iOS 18.4, *) {
+            let declared = manifest["optional_permissions"] as? [String] ?? []
+            let hosts = manifest["optional_host_permissions"] as? [String] ?? []
+            for item in declared + hosts where item == "<all_urls>" || item.contains("://") {
+                if let pattern = try? WKWebExtension.MatchPattern(string: item) { sites.insert(pattern.string) }
+            }
+            if let object = NativeWebExtensionRuntime.shared.controller.extensionContexts.first(where: { $0.uniqueIdentifier == id.uuidString })?.webExtension {
+                permissions.formUnion(object.optionalPermissions.map(\.rawValue))
+            } else if let access = record.access {
+                // A disabled extension has no native context. Keep existing decisions editable.
+                permissions.formUnion(declared.filter { access.permissions[$0] != nil || access.deniedPermissions[$0] != nil })
+            }
+        }
+        return (permissions.sorted(), sites.sorted(), supportsPrivate)
     }
 
     func setWebExtensionAccess(_ access: WebExtensionAccess, id: UUID) throws {
@@ -2415,11 +2434,13 @@ enum UserScriptRuntime {
             try { callback(); return true; }
             catch (error) { console.error(error); return false; }
         };
-        function __souloRegisterMenuCommand(caption, commandFunc) {
+        function __souloRegisterMenuCommand(caption, commandFunc, options) {
             if (typeof commandFunc !== 'function') throw new TypeError('commandFunc must be a function');
             var id = '\#(script.id.uuidString)-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
             __souloGlobalMenuCallbacks[id] = commandFunc;
-            __souloBridge('registerMenuCommand', { id: id, title: String(caption) }).catch(function(error) {
+            var entry = { id: id, title: String(caption) };
+            if (options && options.souloAction === 'closeNormalTabs') entry.souloAction = 'closeNormalTabs';
+            __souloBridge('registerMenuCommand', entry).catch(function(error) {
                 delete __souloGlobalMenuCallbacks[id];
                 console.error(error);
             });
@@ -2533,7 +2554,7 @@ enum UserScriptRuntime {
             }
         };
 
-        \#(allowsRegisterMenu ? "var GM_registerMenuCommand = __souloRegisterMenuCommand; __souloGM.registerMenuCommand = function(caption, commandFunc) { return Promise.resolve(__souloRegisterMenuCommand(caption, commandFunc)); };" : "")
+        \#(allowsRegisterMenu ? "var GM_registerMenuCommand = __souloRegisterMenuCommand; __souloGM.registerMenuCommand = function(caption, commandFunc, options) { return Promise.resolve(__souloRegisterMenuCommand(caption, commandFunc, options)); };" : "")
         \#(allowsUnregisterMenu ? "var GM_unregisterMenuCommand = function(id) { __souloUnregisterMenuCommand(id).catch(console.error); }; __souloGM.unregisterMenuCommand = __souloUnregisterMenuCommand;" : "")
         \#(allowsNotification ? "var GM_notification = function(details, onDone, image, onClick) { __souloNotification(details, onDone, image, onClick).catch(console.error); }; __souloGM.notification = __souloNotification;" : "")
         \#(allowsOpenInTab ? "var GM_openInTab = __souloOpenInTab; __souloGM.openInTab = function(url, options) { return Promise.resolve(__souloOpenInTab(url, options)); };" : "")
@@ -2867,7 +2888,7 @@ enum UserScriptRuntime {
         ]
         let info: [String: Any] = [
             "scriptHandler": "Soulo",
-            "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? AppConstants.appVersion,
+            "version": AppConstants.appVersion,
             "isIncognito": false,
             "script": scriptInfo
         ]
@@ -4877,6 +4898,38 @@ enum WebExtensionPopupPresenter {
     private static var presentedPopupOwner: UUID?
     private static var latestPresentationRequest: UUID?
     private static weak var downloadFolderHost: UIHostingController<WebExtensionDownloadFolderView>?
+    private static var pdfPreviewTask: Task<Void, Never>?
+
+    @available(iOS 18.4, *)
+    static func previewPagePDF(for context: WKWebExtensionContext, webView: WKWebView, url: URL,
+                               completion: @escaping (Bool) -> Void) {
+        guard pdfPreviewTask == nil, let popup = presentedPopup,
+              let descriptor = contextDescriptor(for: context),
+              let document = descriptor["documentUrl"] as? String,
+              URL(string: document)?.path == "/popup/download.html",
+              let token = descriptor["contextId"] as? String,
+              popup.presentedViewController == nil, webView.window != nil else {
+            completion(false)
+            return
+        }
+        // Never forward document data or accept a URL or destination from JS.
+        // Keep the extension open so cancelling the native preview returns to it.
+        pdfPreviewTask = Task { @MainActor [weak popup, weak webView, weak context] in
+            defer { pdfPreviewTask = nil }
+            guard let context, let popup, let webView, webView.url == url,
+                  let pdf = try? await WebPagePDFService.export(from: webView, title: webView.title ?? ""),
+                  !Task.isCancelled, context.isLoaded, webView.window != nil,
+                  !webView.isLoading, webView.url == url, popup === presentedPopup,
+                  popup.presentedViewController == nil,
+                  contextDescriptor(for: context)?["contextId"] as? String == token else {
+                completion(false)
+                return
+            }
+            let preview = UIHostingController(rootView: WebPagePDFPreview(result: pdf))
+            preview.modalPresentationStyle = .pageSheet
+            popup.present(preview, animated: true) { completion(true) }
+        }
+    }
 
     @available(iOS 18.4, *)
     static func contextDescriptor(for context: WKWebExtensionContext) -> [String: Any]? {
@@ -5029,6 +5082,7 @@ enum WebExtensionPopupPresenter {
 
     static func dismissPopup(ownedBy id: UUID, unloading: Bool = false) {
         guard presentedPopupOwner == id, let popup = presentedPopup else { return }
+        pdfPreviewTask?.cancel()
         if unloading { popup.closeContent() }
         popup.close {}
     }
@@ -5049,6 +5103,7 @@ enum WebExtensionPopupPresenter {
 
     fileprivate static func didDismiss(_ popup: UIViewController) {
         guard presentedPopup === popup else { return }
+        pdfPreviewTask?.cancel()
         presentedPopup = nil
         presentedPopupOwner = nil
     }
@@ -5955,14 +6010,16 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
         for context: WKWebExtensionContext,
         completionHandler: @escaping (Error?) -> Void
     ) {
-        guard zoomFactor.isFinite, zoomFactor > 0 else {
+        guard zoomFactor.isFinite, zoomFactor >= 0 else {
             completionHandler(NativeWebExtensionHostError.unsupported("the requested zoom factor"))
             return
         }
+        // tabs.setZoom(0) resets only the current tab, never the saved host preference.
+        let factor = zoomFactor == 0 ? 1 : zoomFactor
         if let model = runtime?.browserTab(for: self)?.webViewModel {
-            model.setPageZoom(CGFloat(zoomFactor))
+            model.setExtensionPageZoom(CGFloat(factor))
         } else {
-            webView?.pageZoom = zoomFactor
+            webView?.pageZoom = factor
         }
         completionHandler(nil)
     }
@@ -6055,7 +6112,17 @@ private final class NativeExtensionTab: NSObject, WKWebExtensionTab {
             return
         }
         if let model = runtime?.browserTab(for: self)?.webViewModel {
-            model.loadURL(url)
+            // Search by Image opens a blank result tab before navigating. Only
+            // the desktop Sogou form on this tab accepts an image upload.
+            if url.absoluteString == "https://pic.sogou.com/#soulo-image-upload", sourceURL?.absoluteString == "about:blank",
+               let uploadURL = URL(string: "https://pic.sogou.com/"),
+               context.webExtension.manifest["homepage_url"] as? String == "https://github.com/dessant/search-by-image",
+               context.webExtension.manifest["version"] as? String == "8.5.4" {
+                model.setDesktopModeEnabled(true, expandsViewport: false)
+                model.loadURL(uploadURL)
+            } else {
+                model.loadURL(url)
+            }
         } else if let webView {
             webView.load(URLRequest(url: url))
         } else {

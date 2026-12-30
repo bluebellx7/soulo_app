@@ -333,6 +333,16 @@ extension DownloadPlaybackSource {
     private let temporaryDirectory: URL?
     private var systemServer: TorrentStreamServer?
     private var startingSystemServer: Task<TorrentStreamServer, Error>?
+    // Only the offline bundle has this listener. A web playback cache can
+    // also have a loopback URL, but still needs its original request policy.
+    func offlinePlaylist(for address: URL) -> URL? {
+        if systemServer?.url == address { return url }
+        // Switching engines can wrap the native source and retain the original
+        // listener in its lease. Match the exact playback URL in that case.
+        guard native.asset.url == address, let source = native.resourceLease as? SouloMediaPlaybackSource,
+              source.systemServer?.url == address else { return nil }
+        return source.url
+    }
 
     private init(url: URL, native: DownloadPlaybackSource, temporaryDirectory: URL? = nil) {
         self.url = url; self.native = native; self.temporaryDirectory = temporaryDirectory
@@ -560,8 +570,10 @@ private actor DecoratedHLSResources {
     private var prefetch: Task<Void, Never>?
     private var prefetchRevision = 0
     private var cacheablePlaylists = Set<String>()
+    private var previewReads = 0
     private var mediaSegments = Set<String>()
     private(set) var preservesEncryptedSegments = false
+    private(set) var hasIFramePlaylist = false
     private var renditions: [String: Rendition] = [:]
     private var segmentRenditions: [String: String] = [:]
     private var activeRendition: String?
@@ -634,6 +646,9 @@ private actor DecoratedHLSResources {
             let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard !lines.contains(where: { $0.hasPrefix("#EXT-X-BYTERANGE:") }) else { return false }
             let base = http.url ?? probe
+            if probe == url {
+                hasIFramePlaylist = lines.contains { $0.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") || $0 == "#EXT-X-I-FRAMES-ONLY" }
+            }
             if let i = lines.firstIndex(where: { $0.hasPrefix("#EXT-X-STREAM-INF:") }), i+1 < lines.count {
                 if forDownload, probe == url, context.manifests[probe] != nil {
                     highestDownloadVariant = lines.indices.compactMap { index -> (URL, Int)? in
@@ -943,7 +958,34 @@ private actor DecoratedHLSResources {
         }
     }
 
-    func file(_ name: String) async throws -> URL? {
+    /// Reuse a single unambiguous VOD segment. A preview must not switch
+    /// renditions, move the playback cursor or start sequential prefetch.
+    func previewSegment(at seconds: Double) async -> (file: URL, start: Double)? {
+        guard !stopped, !Task.isCancelled, !hasIFramePlaylist, !preservesEncryptedSegments,
+              !cacheSuspended, cacheablePlaylists.count <= 1, renditions.count == 1,
+              let rendition = renditions.values.first, rendition.initialization == nil,
+              let (name, ranges) = rendition.ranges.first(where: { $0.value.contains { $0.contains(seconds) } }),
+              let range = ranges.first(where: { $0.contains(seconds) }), range.upperBound - range.lowerBound <= 15,
+              name.hasSuffix(".ts") else { return nil }
+        // One old transfer can still be shared with playback after a change
+        // of target. Leave a slot for the new position, and always allow hits.
+        guard previewReads < 2 || ready[name] != nil else { return nil }
+        previewReads += 1
+        defer { previewReads -= 1 }
+        guard let file = try? await loadedFile(name), !Task.isCancelled, !stopped, file.isFileURL,
+              let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        // A .ts suffix alone doesn't identify the payload. Don't pass a
+        // playlist, HTML or encrypted response to the standalone demuxer.
+        guard let header = try? handle.read(upToCount: 5 * 188), header.count == 5 * 188,
+              (0..<5).allSatisfy({ header[188 * $0] == 0x47 && header[188 * $0 + 3] & 0x30 != 0 }) else { return nil }
+        return (file, range.lowerBound)
+    }
+
+    func file(_ name: String, preview: Bool) async throws -> URL? {
+        // Share bytes and in-flight work, never the playback cursor. A scrub
+        // must not cancel the current prefetch or warm a different rendition.
+        if preview { return try await loadedFile(name) }
         selectRendition(for: name)
         trimFullCacheIfNeeded(keeping: name)
         let segment = fullPlaylist.firstIndex(of: name)
@@ -1199,6 +1241,21 @@ private final class DecoratedHLSLease: @unchecked Sendable {
     static func usesLocalBridge(_ asset: AVURLAsset) -> Bool {
         objc_getAssociatedObject(asset, &leaseKey) != nil
     }
+    static func scrubAsset(for asset: AVURLAsset) -> AVURLAsset {
+        guard let lease = objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease else { return asset }
+        let preview = AVURLAsset(url: lease.server.previewPlaylistURL)
+        objc_setAssociatedObject(preview, &leaseKey, lease, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return preview
+    }
+    /// A direct stream hasn't been inspected. Never fetch a playlist just to probe for thumbnails.
+    static func hasIFramePlaylist(_ asset: AVURLAsset) async -> Bool? {
+        guard let lease = objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease else { return nil }
+        return await lease.resources.hasIFramePlaylist
+    }
+    static func previewSegment(_ asset: AVURLAsset, at seconds: Double) async -> (file: URL, start: Double)? {
+        guard let lease = objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease else { return nil }
+        return await lease.resources.previewSegment(at: seconds)
+    }
     /// Only the validated standalone identity AES-128 playlist uses this path.
     static func usesIdentityEncryption(_ asset: AVURLAsset) async -> Bool {
         guard let lease = objc_getAssociatedObject(asset, &leaseKey) as? DecoratedHLSLease else { return false }
@@ -1323,7 +1380,9 @@ private final class DecoratedHLSLease: @unchecked Sendable {
         do {
             guard try await resources.prepare(url: url) else { await resources.stop(); return nil }
             try Task.checkCancellation()
-            let server = try await TorrentStreamServer.startHLSResources { [weak resources] name in try await resources?.file(name) }
+            let server = try await TorrentStreamServer.startHLSResources { [weak resources] name, preview in
+                try await resources?.file(name, preview: preview)
+            }
             let asset = AVURLAsset(url: server.url)
             let lease = await DecoratedHLSLease(resources: resources, server: server,
                                                canCacheEntireVideo: resources.canCacheEntireVideo, adInspection: resources.adInspection)

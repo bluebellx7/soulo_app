@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Ulkoasu, etusivu, selaus, yksityisyys, työkalupalkit ja sovelluskuvake.";
 "reset_platform_scope_description" = "Palauttaa oletusalustat ja poistaa lisätyt alustat ja ryhmät.";
 "Retry Download" = "Yritä latausta uudelleen";
+"Move cursor" = "Siirrä kohdistinta";
+"Hide keyboard" = "Piilota näppäimistö";
+"Couldn’t verify the playback history file." = "Toistohistoriatiedostoa ei voitu vahvistaa.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloudissa on ristiriitaisia versioita toistohistoriasta. Tiedostoja ei korvattu.";

@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import VideoToolbox
 import WebKit
 
 /// Reuses the site's normal playback in a separate view after a media request
@@ -28,16 +29,20 @@ final class YouTubePlaybackDownload: NSObject, WKNavigationDelegate, WKScriptMes
     private var appIsActive = true
     private var canceled = false
 
+    static func watchPage(for source: URL) -> URL? {
+        guard var url = WebResourceMediaService.youtubeCanonicalURL(for: source)
+            .flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) else { return nil }
+        url.host = "m.youtube.com"
+        return url.url
+    }
+
     init(source: WKWebView, pageURL: URL, duration: Double,
          write: @escaping (String, Int, Data) async throws -> Void,
          restart: @escaping () async throws -> Void,
          progress: @escaping (Double) -> Void) throws {
         guard let videoID = WebResourceMediaService.youtubeVideoID(for: pageURL),
-              var url = WebResourceMediaService.youtubeCanonicalURL(for: pageURL)
-                .flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }),
+              let watchURL = Self.watchPage(for: pageURL),
               duration.isFinite, duration > 0 else { throw StreamingMediaDownloadError.unavailable }
-        url.host = "m.youtube.com"
-        guard let watchURL = url.url else { throw StreamingMediaDownloadError.unavailable }
         self.pageURL = watchURL
         self.videoID = videoID
         self.advertisedDuration = duration
@@ -62,11 +67,13 @@ final class YouTubePlaybackDownload: NSObject, WKNavigationDelegate, WKScriptMes
         ))
     }
 
-    static func captureScript(duration: Double) -> String {
-        captureScript + "(\(duration), \(maximumTailGap), \(maximumTailGapFraction), \(maximumSourceRestarts), \(maximumRestartPlayhead));"
+    static func captureScript(duration: Double, supportsAV1: Bool = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)) -> String {
+        captureScript + "(\(duration), \(maximumTailGap), \(maximumTailGapFraction), \(maximumSourceRestarts), \(maximumRestartPlayhead), \(supportsAV1));"
     }
 
-    func collect(in window: UIWindow) async throws -> Double {
+    typealias PageLoader = @MainActor (WKWebView, URL) -> Void
+
+    func collect(in window: UIWindow, loadPage: PageLoader) async throws -> Double {
         defer { cleanUp() }
         guard window.windowScene != nil else { throw StreamingMediaDownloadError.unavailable }
         if AdBlockSettingsService.filteringEnabled() {
@@ -94,7 +101,7 @@ final class YouTubePlaybackDownload: NSObject, WKNavigationDelegate, WKScriptMes
                 result = continuation
                 lastActivity = .now
                 BrowserStartupTrace.mark("youtube_playback_download_started", detail: "duration=\(advertisedDuration)")
-                webView.load(URLRequest(url: pageURL))
+                loadPage(webView, pageURL)
                 watchdog = Task { [weak self] in
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(1))
@@ -274,11 +281,14 @@ final class YouTubePlaybackDownload: NSObject, WKNavigationDelegate, WKScriptMes
     // Installed only in the replay view. Its format profile describes what the
     // native MP4 exporter can save, while the site's player fetches the data.
     private static let captureScript = #"""
-    ((advertisedDuration, maximumTailGap, maximumTailGapFraction, maximumSourceRestarts, maximumRestartPlayhead) => {
+    ((advertisedDuration, maximumTailGap, maximumTailGapFraction, maximumSourceRestarts, maximumRestartPlayhead, supportsAV1) => {
         const mediaSourceType = window.ManagedMediaSource || window.MediaSource;
         if (!mediaSourceType) return;
         const send = (type, payload = {}) => window.webkit.messageHandlers.souloYouTubePlaybackDownload.postMessage({ type, ...payload });
-        const compatible = mime => /^(?:video\/mp4|audio\/mp4)\b/i.test(String(mime));
+        // A web player may decode AV1 in software even when the system player
+        // can't open the saved movie. Negotiate a compatible replay up front.
+        const compatible = mime => /^(?:video\/mp4|audio\/mp4)\b/i.test(String(mime))
+            && (supportsAV1 || !/\bav01\b/i.test(String(mime)));
         const accepts = mediaSourceType.isTypeSupported;
         const canPlay = HTMLMediaElement.prototype.canPlayType;
         mediaSourceType.isTypeSupported = function (mime) {
@@ -392,6 +402,7 @@ final class YouTubePlaybackDownload: NSObject, WKNavigationDelegate, WKScriptMes
             void queue.catch(() => fail('write_rejected'));
         }
 
+        const normalizedType = mime => String(mime).replace(/\s+/g, '').toLowerCase();
         const addBuffer = mediaSourceType.prototype.addSourceBuffer;
         mediaSourceType.prototype.addSourceBuffer = function (mime) {
             const buffer = Reflect.apply(addBuffer, this, arguments);
@@ -443,7 +454,11 @@ final class YouTubePlaybackDownload: NSObject, WKNavigationDelegate, WKScriptMes
             if (typeof changeType === 'function') {
                 buffer.changeType = function () {
                     const result = Reflect.apply(changeType, this, arguments);
-                    if (tracks.get(kind) === track) fail('format_changed');
+                    // Re-selecting the same MP4 format after a buffering pause
+                    // is valid. Do not mix different codecs in a saved track.
+                    if (tracks.get(kind) === track && normalizedType(arguments[0]) !== normalizedType(mime)) {
+                        fail('format_changed');
+                    }
                     return result;
                 };
             }

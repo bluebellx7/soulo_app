@@ -5,6 +5,9 @@ import UIKit
 @MainActor final class ExtendedPlaybackDecoder: PlaybackDecoder {
     private let videoLayer = AVSampleBufferDisplayLayer()
     private let worker = DecoderWorker()
+    let sourceURL: URL
+    let isHLS: Bool
+    private let options: [String: String]
     private var snapshot = DecoderWorker.Snapshot()
     private var active = true
     private var frameBuffer: CVPixelBuffer?
@@ -13,8 +16,46 @@ import UIKit
     var layer: CALayer { videoLayer }
 
     init(url: URL, context: VideoPlaybackRequestContext?, hls: Bool) {
+        sourceURL = url
+        isHLS = hls
         videoLayer.videoGravity = .resizeAspect
         videoLayer.isOpaque = true
+        options = Self.decoderOptions(url: url, context: context, hls: hls)
+        worker.open(url, options: options) { [weak self] snapshot, frame in
+            guard let self, self.active else { return }
+            if let snapshot { self.snapshot = snapshot }
+            if let frame {
+                if self.videoLayer.status == .failed { self.videoLayer.flush() }
+                if self.videoLayer.isReadyForMoreMediaData {
+                    self.videoLayer.enqueue(frame)
+                    self.frameBuffer = CMSampleBufferGetImageBuffer(frame)
+                    self.decodedFrameCount += 1
+                    if self.decodedFrameCount == 1 { self.onFirstFrame?() }
+                }
+            }
+        }
+    }
+
+    func makeScrubDecoder() -> ExtendedScrubDecoder {
+        ExtendedScrubDecoder(url: sourceURL, options: options)
+    }
+
+    static func localHLSScrubDecoder(url: URL, playlist: URL) -> ExtendedScrubDecoder {
+        ExtendedScrubDecoder(url: url, options: decoderOptions(url: url, context: nil, hls: true),
+                             localPlaylist: playlist)
+    }
+
+    static func transportScrubDecoder(file: URL) -> ExtendedScrubDecoder? {
+        guard file.isFileURL else { return nil }
+        // Preview segments are at most 15 seconds. Decode from the opening
+        // keyframe even when a TS file has no seek index or later keyframe.
+        return ExtendedScrubDecoder(url: file, options: [
+            "demuxer": "lavf", "demuxer-lavf-format": "mpegts", "hr-seek-demuxer-offset": "16",
+            "sub-auto": "no", "audio-file-auto": "no", "access-references": "no"
+        ])
+    }
+
+    private static func decoderOptions(url: URL, context: VideoPlaybackRequestContext?, hls: Bool) -> [String: String] {
         var options: [String: String] = ["tls-verify": "yes"]
         if VideoLoadingStatus.isOnline(url) {
             if let context {
@@ -49,19 +90,7 @@ import UIKit
             // A site's extensionless endpoint may return a playlist as text/plain.
             if hls { options["demuxer-lavf-format"] = "hls" }
         }
-        worker.open(url, options: options) { [weak self] snapshot, frame in
-            guard let self, self.active else { return }
-            if let snapshot { self.snapshot = snapshot }
-            if let frame {
-                if self.videoLayer.status == .failed { self.videoLayer.flush() }
-                if self.videoLayer.isReadyForMoreMediaData {
-                    self.videoLayer.enqueue(frame)
-                    self.frameBuffer = CMSampleBufferGetImageBuffer(frame)
-                    self.decodedFrameCount += 1
-                    if self.decodedFrameCount == 1 { self.onFirstFrame?() }
-                }
-            }
-        }
+        return options
     }
 
     var state: PlaybackDecoderState { snapshot.state }
@@ -69,6 +98,7 @@ import UIKit
     var duration: Double { snapshot.duration }
     var videoSize: CGSize { snapshot.size }
     var hasVideo: Bool? { snapshot.hasVideo }
+    var usesHEVC: Bool { snapshot.usesHEVC }
     var isSeekable: Bool { snapshot.seekable }
     var isPlaying: Bool { state == .playing }
     var loadedRanges: [CMTimeRange] { [] }
@@ -103,6 +133,108 @@ import UIKit
     deinit { worker.stop(retaining: nil) }
 }
 
+/// One muted, paused decoder for a drag. No playback surface, audio session or
+/// history. The caller serializes requests and cancels them on finger-up.
+@MainActor final class ExtendedScrubDecoder {
+    private let worker = DecoderWorker(preview: true)
+    private var response: CheckedContinuation<(CGImage, Double)?, Never>?
+    private var timeout: Task<Void, Never>?
+    private var opened = false
+    private var stopped = false
+
+    private let url: URL
+    private let options: [String: String]
+
+    private let localPlaylist: URL?
+    private var segmentStarts: [Double]?
+
+    fileprivate init(url: URL, options: [String: String], localPlaylist: URL? = nil) {
+        self.url = url
+        self.options = options
+        self.localPlaylist = localPlaylist
+    }
+
+    // MPEG-TS seeks can land at the next segment's first keyframe. Give the
+    // demuxer just enough lead-in to decode from the target segment instead.
+    private nonisolated static func starts(in playlist: URL) -> [Double] {
+        guard playlist.isFileURL, playlist.pathExtension.lowercased() == "m3u8",
+              let handle = try? FileHandle(forReadingFrom: playlist) else { return [] }
+        defer { try? handle.close() }
+        let limit = 2 * 1024 * 1024
+        guard let data = try? handle.read(upToCount: limit + 1), data.count <= limit,
+              let text = String(data: data, encoding: .utf8) else { return [] }
+        var result: [Double] = []
+        var start = 0.0
+        for line in text.split(whereSeparator: \.isNewline) where line.hasPrefix("#EXTINF:") {
+            guard let value = line.dropFirst(8).split(separator: ",").first, let seconds = Double(value),
+                  seconds.isFinite, seconds > 0, seconds <= 600, result.count < 10_000 else { return [] }
+            result.append(start)
+            start += seconds
+        }
+        return result
+    }
+
+    func image(at seconds: Double, onSeek: @escaping @MainActor @Sendable () -> Void) async -> (CGImage, Double)? {
+        guard !stopped, !Task.isCancelled, response == nil else { return nil }
+        if let localPlaylist, segmentStarts == nil {
+            segmentStarts = await Task.detached(priority: .utility) { Self.starts(in: localPlaylist) }.value
+            guard !stopped, !Task.isCancelled, response == nil else { return nil }
+        }
+        let segmentLead = segmentStarts?.last(where: { $0 <= seconds }).map { min(15, seconds - $0 + 0.25) }
+        let lead = min(max(0, seconds - 0.01), segmentLead ?? 10)
+        return await withCheckedContinuation { continuation in
+            response = continuation
+            timeout = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled { self?.stop() }
+            }
+            if opened {
+                onSeek()
+                if options["demuxer-lavf-format"] == "hls" { worker.set("hr-seek-demuxer-offset", String(lead)) }
+                worker.command(["seek", String(seconds), "absolute+exact"])
+                return
+            }
+            opened = true
+            var options = self.options
+            if options["demuxer-lavf-format"] == "hls" {
+                options["hr-seek-demuxer-offset"] = String(lead)
+            }
+            options.merge([
+                "start": String(seconds), "keep-open": "yes", "audio": "no", "ao": "null", "sid": "no",
+                "autoload-files": "no", "sub-auto": "no", "network-timeout": "3",
+                "cache": "no", "demuxer-readahead-secs": "0", "demuxer-max-bytes": "2MiB",
+                "demuxer-max-back-bytes": "0", "vd-lavc-threads": localPlaylist == nil ? "1" : "2",
+            ]) { _, value in value }
+            worker.open(url, options: options, onLoaded: { [weak self] in
+                guard let self, !self.stopped, self.response != nil else { return }
+                onSeek()
+            }) { [weak self] snapshot, frame in
+                guard let self, !self.stopped, let snapshot else { return }
+                guard let frame, let pixel = CMSampleBufferGetImageBuffer(frame),
+                      let image = try? VideoFrameImage.make(from: pixel, maximumDimension: 360).cgImage
+                else { self.stop(); return }
+                self.finish((image, snapshot.time))
+            }
+        }
+    }
+
+    private func finish(_ frame: (CGImage, Double)?) {
+        timeout?.cancel()
+        timeout = nil
+        response?.resume(returning: frame)
+        response = nil
+    }
+
+    func stop() {
+        guard !stopped else { return }
+        stopped = true
+        finish(nil)
+        worker.stop(retaining: nil)
+    }
+
+    deinit { if !stopped { worker.stop(retaining: nil) } }
+}
+
 private final class DecoderWorker: @unchecked Sendable {
     struct Snapshot: Sendable {
         var state: PlaybackDecoderState = .opening
@@ -110,12 +242,14 @@ private final class DecoderWorker: @unchecked Sendable {
         var duration = 0.0
         var size = CGSize.zero
         var hasVideo: Bool? = nil
+        var usesHEVC = false
         var seekable = false
         var networkRate: Int64? = nil
         var tracks: [PlaybackDecoderTrack] = []
     }
     typealias Output = @MainActor @Sendable (Snapshot?, CMSampleBuffer?) -> Void
-    private let queue = DispatchQueue(label: "com.soulo.extended-playback", qos: .userInitiated)
+    private let queue: DispatchQueue
+    private let preview: Bool
     private var handle: OpaquePointer?
     private var renderer: OpaquePointer?
     private var timer: DispatchSourceTimer?
@@ -128,7 +262,14 @@ private final class DecoderWorker: @unchecked Sendable {
     private var nextPoll: ContinuousClock.Instant = .now
     private let pendingFrame = PendingVideoFrame()
 
-    func open(_ url: URL, options: [String: String], output: @escaping Output) {
+    init(preview: Bool = false) {
+        self.preview = preview
+        queue = DispatchQueue(label: preview ? "com.soulo.scrub" : "com.soulo.extended-playback",
+                              qos: preview ? .utility : .userInitiated)
+    }
+
+    func open(_ url: URL, options: [String: String], onLoaded: (@MainActor @Sendable () -> Void)? = nil,
+              output: @escaping Output) {
         queue.async { [self] in
             guard let handle = mpv_create() else {
                 Task { @MainActor in output(Snapshot(state: .failed), nil) }
@@ -166,11 +307,11 @@ private final class DecoderWorker: @unchecked Sendable {
                 Task { @MainActor in output(Snapshot(state: .failed), nil) }
                 return
             }
-            mpv_observe_property(handle, 1, "track-list", MPV_FORMAT_NONE)
+            if !preview { mpv_observe_property(handle, 1, "track-list", MPV_FORMAT_NONE) }
             self.send(["loadfile", url.isFileURL ? url.path : url.absoluteString])
             let timer = DispatchSource.makeTimerSource(queue: self.queue)
-            timer.schedule(deadline: .now(), repeating: .milliseconds(12), leeway: .milliseconds(3))
-            timer.setEventHandler { [weak self] in self?.poll(output) }
+            timer.schedule(deadline: .now(), repeating: .milliseconds(preview ? 24 : 12), leeway: .milliseconds(3))
+            timer.setEventHandler { [weak self] in self?.poll(output, onLoaded: onLoaded) }
             self.timer = timer
             timer.resume()
         }
@@ -186,13 +327,15 @@ private final class DecoderWorker: @unchecked Sendable {
         arguments.withUnsafeMutableBufferPointer { _ = mpv_command_async(handle, 0, $0.baseAddress) }
     }
 
-    private func poll(_ output: @escaping Output) {
+    private func poll(_ output: @escaping Output, onLoaded: (@MainActor @Sendable () -> Void)?) {
         guard let handle else { return }
+        var restarted = false
         while let event = mpv_wait_event(handle, 0)?.pointee, event.event_id != MPV_EVENT_NONE {
             switch event.event_id {
             case MPV_EVENT_FILE_LOADED:
                 loaded = true
                 needsTracks = true
+                if let onLoaded { Task { @MainActor in onLoaded() } }
             case MPV_EVENT_END_FILE:
                 let detail = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee
                 loaded = false
@@ -200,9 +343,26 @@ private final class DecoderWorker: @unchecked Sendable {
                 Task { @MainActor [snapshot] in output(snapshot, nil) }
             case MPV_EVENT_PROPERTY_CHANGE:
                 needsTracks = true
+            case MPV_EVENT_PLAYBACK_RESTART:
+                restarted = true
             default:
                 break
             }
+        }
+        if preview {
+            // A render update can precede seek completion and still show the
+            // previous frame. Only publish the still after playback restarts.
+            guard loaded, let renderer else { return }
+            let updated = mpv_render_context_update(renderer) & UInt64(MPV_RENDER_UPDATE_FRAME.rawValue) != 0
+            guard restarted, let time = number("time-pos"), let width = number("dwidth"), let height = number("dheight") else {
+                if updated { _ = skipFrame(renderer) }
+                return
+            }
+            snapshot.size = CGSize(width: width, height: height)
+            snapshot.time = time
+            let frame = render(renderer)
+            Task { @MainActor [snapshot] in output(snapshot, frame) }
+            return
         }
         if loaded, .now >= nextPoll {
             nextPoll = .now.advanced(by: .milliseconds(100))
@@ -230,12 +390,16 @@ private final class DecoderWorker: @unchecked Sendable {
         needsTracks = false
         let count = min(256, Int(number("track-list/count") ?? 0))
         var foundVideo = false
+        var usesHEVC = false
         var tracks: [PlaybackDecoderTrack] = []
         for index in 0..<count {
             let path = "track-list/\(index)/"
             let type = string(path + "type")
             if type == "video" {
-                if !flag(path + "albumart") { foundVideo = true }
+                if !flag(path + "albumart") {
+                    foundVideo = true
+                    if flag(path + "selected"), string(path + "codec") == "hevc" { usesHEVC = true }
+                }
                 continue
             }
             guard let id = string(path + "id"), type == "audio" || type == "sub" else { continue }
@@ -246,13 +410,14 @@ private final class DecoderWorker: @unchecked Sendable {
                                 selected: flag(path + "selected")))
         }
         if count > 0 { snapshot.hasVideo = foundVideo }
+        snapshot.usesHEVC = usesHEVC
         snapshot.tracks = tracks
     }
 
     private func render(_ renderer: OpaquePointer) -> CMSampleBuffer? {
         let size = snapshot.size
         guard size.width > 0, size.height > 0 else { return nil }
-        let scale = min(1, 1920 / max(size.width, size.height))
+        let scale = preview ? min(1, 360 / size.width, 270 / size.height) : min(1, 1920 / max(size.width, size.height))
         let width = max(2, Int(size.width * scale))
         let height = max(2, Int(size.height * scale))
         let dimensions = CGSize(width: width, height: height)

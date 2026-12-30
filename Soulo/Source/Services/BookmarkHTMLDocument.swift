@@ -87,11 +87,11 @@ enum BookmarkHTML {
                 pendingFolder = folder.id
             } else if let href = value.attrs["href"],
                       let usableURL = bookmarkURLString(href), let url = URL(string: usableURL),
-                      ["https", "http", "ftp"].contains(url.scheme?.lowercased() ?? ""),
+                      ["https", "http", "ftp"].contains(url.scheme?.lowercased() ?? "") || BookmarkService.isDesktopBrowserPage(href),
                       let host = url.host, !host.isEmpty {
                 archive.links.append(.init(folderID: stack.last ?? nil,
                     title: title.isEmpty ? href : title, url: usableURL, dateAdded: date(value.attrs),
-                    isFavorite: value.attrs["data-soulo-favorite"] == "1"))
+                    isFavorite: value.attrs["data-soulo-favorite"] == "1" && !BookmarkService.isDesktopBrowserPage(href)))
             } else { archive.skipped += 1 }
         }
         tokens.enumerateMatches(in: html, range: NSRange(html.startIndex..., in: html)) { match, _, stop in

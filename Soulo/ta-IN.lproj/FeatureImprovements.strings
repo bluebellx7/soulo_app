@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "தோற்றம், முகப்பு, உலாவல், தனியுரிமை, கருவிப்பட்டைகள் மற்றும் செயலியின் ஐகான்.";
 "reset_platform_scope_description" = "இயல்புநிலைத் தளங்களை மீட்டு நீங்கள் சேர்த்த தளங்களையும் குழுக்களையும் நீக்கும்.";
 "Retry Download" = "பதிவிறக்க மீண்டும் முயலவும்";
+"Move cursor" = "கர்சரை நகர்த்து";
+"Hide keyboard" = "விசைப்பலகையை மறை";
+"Couldn’t verify the playback history file." = "பிளேபேக் வரலாற்றுக் கோப்பைச் சரிபார்க்க முடியவில்லை.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud-இல் உள்ள பிளேபேக் வரலாற்றின் பதிப்புகள் முரண்படுகின்றன. எந்தக் கோப்பும் மேலெழுதப்படவில்லை.";

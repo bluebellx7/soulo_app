@@ -34,6 +34,47 @@ enum WebVideoOrientationRuntime {
       function send(action, token, details = {}) {
         try { window.webkit.messageHandlers.souloVideoOrientation.postMessage({action, token, ...details}); } catch (_) {}
       }
+      // Reuse the per-frame video registry even if the floating page controls
+      // are turned off. Never send URLs, cookies or progress ticks to the toolbar.
+      const toolbarFrame = globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36);
+      let toolbarTimer = 0, lastToolbarVideos = '[]';
+      function publishToolbarVideos() {
+        toolbarTimer = 0;
+        const items = [], styles = new Map();
+        for (const video of videos) {
+          if (!video.isConnected || video.error || !(video.currentSrc || video.src || video.srcObject || video.querySelector('source[src]'))) continue;
+          const token = video.getAttribute('data-soulo-media-id');
+          if (!token || token.length > 80) continue;
+          const playing = !video.paused && !video.ended;
+          if (!playing && !visibleVideos.has(video) && items.length >= 24) continue;
+          if (!playing && (video.clientWidth < 100 || video.clientHeight < 70 || !isVisible(video, styles))) continue;
+          const title = (video.getAttribute('aria-label') || video.title || '').trim().slice(0, 100);
+          const rect = visibleVideos.has(video) ? video.getBoundingClientRect() : null;
+          const visible = !!rect && rect.right > 0 && rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
+          const autoMini = visible && rect.width >= 160 && rect.height >= 90 && !(video.muted && video.autoplay)
+            && !video.srcObject && !video.ended && !(video.loop && video.muted) && !isFullscreen(video);
+          const viewport = window.visualViewport;
+          const top = autoMini && window === window.top
+            ? Math.max(0, rect.top - (viewport?.offsetTop || 0)) / Math.max(1, viewport?.width || innerWidth) : null;
+          items.push({token, title, playing, visible, autoMini, top,
+                      duration:Number.isFinite(video.duration) ? Math.floor(video.duration) : 0, rate:video.playbackRate});
+        }
+        items.sort((a,b) => Number(b.playing)-Number(a.playing) || Number(b.visible)-Number(a.visible));
+        const list = items.slice(0, 24), signature = JSON.stringify(list);
+        if (lastToolbarVideos === signature) return;
+        lastToolbarVideos = signature;
+        send('toolbarVideos', toolbarFrame, {items:list});
+      }
+      function scheduleToolbarVideos() {
+        if (!toolbarTimer && (videos.size || lastToolbarVideos !== '[]'))
+          toolbarTimer = setTimeout(publishToolbarVideos, 65);
+      }
+      addEventListener('pagehide', () => {
+        clearTimeout(toolbarTimer); toolbarTimer = 0;
+        if (lastToolbarVideos !== '[]') send('toolbarVideos', toolbarFrame, {items:[]});
+        lastToolbarVideos = '[]';
+      });
+      addEventListener('pageshow', scheduleToolbarVideos);
       function videoLandscape(video) {
         return video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight > 1.1 : null;
       }
@@ -365,6 +406,7 @@ enum WebVideoOrientationRuntime {
         for (const video of videos) if (!video.isConnected) {
           if (pageMini?.video === video) closePageMini();
           intersection.unobserve(video); visibleVideos.delete(video); floatingVideos.delete(video); videos.delete(video);
+          scheduleToolbarVideos();
         }
         for (const [video, button] of controls) {
           if (!video.isConnected) {
@@ -582,6 +624,7 @@ enum WebVideoOrientationRuntime {
             }
           }
         }
+        scheduleToolbarVideos();
         schedule();
       }, {rootMargin:'64px'});
       function add(video) {
@@ -592,6 +635,9 @@ enum WebVideoOrientationRuntime {
           video.addEventListener(event,fullscreenChanged);
         for (const event of ['play','playing','pause','waiting','ended','volumechange']) video.addEventListener(event,nativePlaybackChanged);
         videos.add(video); intersection.observe(video);
+        for (const event of ['loadstart','loadedmetadata','playing','pause','ended','ratechange','emptied','error'])
+          video.addEventListener(event, scheduleToolbarVideos);
+        scheduleToolbarVideos();
         const sourceReady = () => send('sourceReady', video.getAttribute('data-soulo-media-id') || '');
         video.addEventListener('loadedmetadata', sourceReady);
         sourceReady();
@@ -670,7 +716,7 @@ enum WebVideoOrientationRuntime {
       // Web players may cancel touchstart or change layout before WebKit
       // dispatches click. Accept a single, stationary tap on the control itself.
       // Keep click for mouse, keyboard and accessibility activation.
-      function installPlaybackTap(control) {
+      function installVideoActionTap(control) {
         let contact;
         const cancel = () => { contact = null; };
         const moved = point => !contact || !point || point.identifier !== contact.id ||
@@ -762,11 +808,10 @@ enum WebVideoOrientationRuntime {
           if (!event.isTrusted || !video.isConnected) return;
           collapse(); send('settings',button.dataset.souloMediaID);
         };
-        installPlaybackTap(mini);
-        installPlaybackTap(fullscreen);
         const actions = [mini, download, speed, fullscreen, episodes, settings];
         actions.forEach((action,index) => setControlLabel(action,labels[actionLabels[index]]));
         for (const action of actions) {
+          installVideoActionTap(action);
           action.style.setProperty('min-width','20px','important');
           action.setAttribute('data-video-action', ''); showAction(action, false);
           action.addEventListener('pointerdown', () => action.style.setProperty('background','rgba(255,255,255,.14)','important'));
@@ -1004,6 +1049,8 @@ enum WebVideoOrientationRuntime {
         send('prepare',rotation,{landscape:true,native:true,alreadyFullscreen:true});send('begin',rotation);
         return true;
       },refreshInlineAvailability() {
+        lastToolbarVideos = '[]';
+        scheduleToolbarVideos();
         controls.forEach(button => { button.__souloAvailabilityReported = false; });
         schedule();
       },setToolsEnabled(value) {
@@ -1357,6 +1404,8 @@ struct WebMediaPlaybackHandoff {
             navigationPending = false
             navigationWasCancelled = false
             suspensionApplied = false
+            automaticMiniOwner?.automaticMiniSource = nil
+            automaticMiniOwner = nil
             updatePlaybackSuspension()
         }
     }
@@ -1442,8 +1491,24 @@ struct WebMediaPlaybackHandoff {
         updatePlaybackSuspension()
     }
 
+    // Only the original document is paused for an automatic mini player.
+    // Manual playback and other tabs keep their usual media policy.
+    private weak var automaticMiniOwner: WebMediaPlaybackContext?
+
+    func beginAutomaticMiniPlayback(_ owner: WebMediaPlaybackContext) {
+        guard let webView, owner.sourceWebView === webView else { return }
+        automaticMiniOwner = owner
+        updatePlaybackSuspension()
+    }
+
+    func endAutomaticMiniPlayback() {
+        guard let owner = automaticMiniOwner else { return }
+        automaticMiniOwner = nil
+        owner.automaticMiniSource = nil
+        updatePlaybackSuspension()
+    }
+
     /// User navigation leaves media and page-cache lifecycle to WebKit.
-    /// Tab visibility and fullscreen playback own web-view-wide suspension.
     func allowUserNavigation() { navigationWasCancelled = false }
 
     func beginNavigation(to destination: URL, navigationType: WKNavigationType = .other, startsNewRequest: Bool = false) {
@@ -1468,11 +1533,12 @@ struct WebMediaPlaybackHandoff {
 
     private func updatePlaybackSuspension() {
         let fullscreen = !Self.fullscreenOwners.isEmpty
-        let suspended = !isActive || navigationPending || fullscreen
+        let playerOwnsPlayback = fullscreen || automaticMiniOwner != nil
+        let suspended = !isActive || navigationPending || playerOwnsPlayback
         guard let webView, suspensionApplied != suspended else { return }
         // Pause before suspending so WebKit won't resume the original players
         // on dismissal. Suspension also covers cross-origin and future frames.
-        if fullscreen { webView.pauseAllMediaPlayback(completionHandler: {}) }
+        if playerOwnsPlayback { webView.pauseAllMediaPlayback(completionHandler: {}) }
         suspensionApplied = suspended
         BrowserStartupTrace.mark("media_suspension", detail: "suspended=\(suspended) active=\(isActive) navigation=\(navigationPending)")
         // Older WebKit builds can invoke the optional block unconditionally.

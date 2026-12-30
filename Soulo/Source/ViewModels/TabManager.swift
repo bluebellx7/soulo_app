@@ -66,6 +66,7 @@ struct RecentlyClosedTab: Identifiable {
     let keyword: String?
     let platform: SearchPlatform?
     let closedAt: Date
+    var readingOffset: CGFloat = 0
     var isPinned = false
     var browserIdentity: BrowserIdentity = .automatic
 }
@@ -126,6 +127,14 @@ final class TabManager: ObservableObject {
     @Published var activeTabIndex: Int = 0
     @Published var showTabOverview = false
     @Published private(set) var lastTabClosedRevision = 0
+    struct TabFeedback: Identifiable {
+        let id = UUID()
+        let title: String
+        let closedID: UUID?
+        var index = 0
+        var replacement: UUID?
+    }
+    @Published var tabFeedback: TabFeedback?
     @Published var recentlyClosed: [RecentlyClosedTab] = []
     @Published private(set) var overviewGroupNames: [String: String] = [:]
     @Published private(set) var pinnedOverviewGroupIDs: Set<String> = []
@@ -465,12 +474,16 @@ final class TabManager: ObservableObject {
 
     // MARK: - Tab Closing
 
-    func closeTab(at index: Int, animated: Bool = true, nextActiveTabID: UUID? = nil, userInitiated: Bool = true) {
+    func closeTab(at index: Int, animated: Bool = true, nextActiveTabID: UUID? = nil,
+                  userInitiated: Bool = true, offersUndo: Bool = false) {
         guard tabs.indices.contains(index) else { return }
         let wasActive = index == activeTabIndex
         if wasActive { dismissFindInPage() }
         let tab = tabs[index]
-        rememberClosedTabs([tab], userInitiated: userInitiated)
+        let replacingLast = tabs.count == 1
+        if userInitiated || !tab.isEmpty {
+            rememberClosedTabs([tab], userInitiated: userInitiated)
+        }
         tabSuspensions.removeValue(forKey: tab.id)?.cancel()
         tab.webViewModel.releaseWebViewRuntime()
         UserScriptTabStore.shared.remove(tabID: tab.webViewModel.userScriptTabID)
@@ -494,6 +507,12 @@ final class TabManager: ObservableObject {
 
         manageTabLifecycles(recordAccess: wasActive)
         scheduleSaveToDisk()
+        if offersUndo, userInitiated, !isPrivateBrowsingSession, !tab.isEmpty, recentlyClosed.first?.id == tab.id {
+            tabFeedback = TabFeedback(title: tab.displayTitle, closedID: tab.id, index: index,
+                                      replacement: replacingLast ? activeTab?.id : nil)
+        } else if userInitiated, tabFeedback != nil {
+            tabFeedback = nil
+        }
     }
 
     func closeTab(id: UUID, userInitiated: Bool = true) {
@@ -534,6 +553,33 @@ final class TabManager: ObservableObject {
         scheduleSaveToDisk()
     }
 
+    // A menu registration can offer this command, but only the native toolbar
+    // can request confirmation. Neither tab identifiers nor a close API enter JS.
+    struct ScriptCloseRequest: Identifiable {
+        let id = UUID()
+        let command: UserScriptMenuCommand
+        let source: UUID
+        let page: Int
+        let ids: Set<UUID>
+        let syncs: Bool
+    }
+
+    func scriptCloseRequest(for command: UserScriptMenuCommand, from source: WebViewModel) -> ScriptCloseRequest? {
+        guard command.action == .closeNormalTabs, !isPrivateBrowsingSession,
+              !UserDefaults.standard.bool(forKey: AppConstants.StorageKeys.isIncognito),
+              let tab = activeTab, tab.webViewModel === source,
+              source.isRegisteredScriptCommand(command) else { return nil }
+        return ScriptCloseRequest(command: command, source: tab.id, page: source.pageRevision,
+                                  ids: Set(tabs.map(\.id)), syncs: syncsTabClosures)
+    }
+
+    func confirmScriptClose(_ request: ScriptCloseRequest, from source: WebViewModel) {
+        guard let current = scriptCloseRequest(for: request.command, from: source),
+              current.source == request.source, current.page == request.page,
+              current.syncs == request.syncs else { return }
+        closeTabs(ids: request.ids)
+    }
+
     func closeAllTabs(userInitiated: Bool = true) {
         dismissFindInPage()
         rememberClosedTabs(Array(tabs.reversed()), userInitiated: userInitiated)
@@ -547,6 +593,7 @@ final class TabManager: ObservableObject {
     func synchronizePrivacyMode() -> Bool {
         let isPrivate = UserDefaults.standard.bool(forKey: "is_incognito")
         guard isPrivate != isPrivateBrowsingSession else { return false }
+        tabFeedback = nil
         LocalHTMLPreview.discardPrepared()
         if !isPrivateBrowsingSession, !tabs.isEmpty { saveToDisk() }
         dismissFindInPage()
@@ -586,6 +633,7 @@ final class TabManager: ObservableObject {
         discardTabs(inactiveGroup.tabs)
         inactiveGroup = TabGroup()
         clearActiveTabGroup()
+        tabFeedback = nil
         recentlyClosed.removeAll()
         isPrivateBrowsingSession = UserDefaults.standard.bool(forKey: "is_incognito")
         restoreOverviewGroupPreferences()
@@ -623,10 +671,11 @@ final class TabManager: ObservableObject {
 
     private func rememberClosedTabs(_ closing: [BrowserTab], userInitiated: Bool = true) {
         guard !isPrivateBrowsingSession, !UserDefaults.standard.bool(forKey: "is_incognito") else { return }
+        tabFeedback = nil
         if userInitiated { cloudSync?.closedTabs(closing) }
         let closed = closing.map { tab in
             RecentlyClosedTab(id: tab.id, title: tab.displayTitle, url: tab.webViewModel.currentURL ?? tab.suspendedURL,
-                keyword: tab.keyword, platform: tab.platform, closedAt: Date(), isPinned: tab.isPinned,
+                keyword: tab.keyword, platform: tab.platform, closedAt: Date(), readingOffset: tab.webViewModel.readingOffset, isPinned: tab.isPinned,
                 browserIdentity: tab.webViewModel.browserIdentity)
         }
         recentlyClosed = Array((closed + recentlyClosed).prefix(Self.maxRecentlyClosed))
@@ -655,11 +704,43 @@ final class TabManager: ObservableObject {
 
     func restoreClosedTab(_ closed: RecentlyClosedTab) {
         guard !isPrivateBrowsingSession else { return }
+        if tabFeedback?.closedID == closed.id { tabFeedback = nil }
         recentlyClosed.removeAll { $0.id == closed.id }
         let model = WebViewModel()
         model.setBrowserIdentity(closed.browserIdentity)
         let tab = createTab(url: closed.url, keyword: closed.keyword, platform: closed.platform, webViewModel: model)
+        if let url = closed.url { model.rememberReadingOffset(closed.readingOffset, for: url) }
         if closed.isPinned { togglePin(for: tab.id) }
+    }
+
+    @discardableResult
+    func undoTabClosure(_ notice: TabFeedback, searchID: UUID) -> Bool {
+        guard !isPrivateBrowsingSession, notice.id == tabFeedback?.id,
+              let closed = recentlyClosed.first(where: { $0.id == notice.closedID }) else { return false }
+        let removeEmpty = tabs.count == 1 && activeTab?.id == notice.replacement && activeTab?.isEmpty == true
+        restoreClosedTab(closed)
+        if removeEmpty { closeTab(at: 0, animated: false, userInitiated: false) }
+        tabs[activeTabIndex].browserControlSearchID = searchID
+        if notice.index < activeTabIndex {
+            moveTab(from: IndexSet(integer: activeTabIndex), to: notice.index)
+        }
+        showTabOverview = false
+        return true
+    }
+
+    var previousTabID: UUID? {
+        let active = activeTab?.id
+        return recentTabIDs.first { id in id != active && tabs.contains { $0.id == id } }
+            ?? tabs.lazy.filter { $0.id != active && $0.lastAccessedAt > .distantPast }
+                .max { $0.lastAccessedAt < $1.lastAccessedAt }?.id
+    }
+
+    func switchToPreviousVisit(_ id: UUID) {
+        guard id == previousTabID else { return }
+        switchToTab(id: id)
+        if let tab = activeTab, !isPrivateBrowsingSession {
+            tabFeedback = TabFeedback(title: tab.displayTitle, closedID: nil)
+        }
     }
 
     func restoreLastClosedTab() {

@@ -73,6 +73,14 @@ final class TabOverviewLayoutUITests: XCTestCase {
     }
 
     func testPullingUpFromAddressClosesOnlyTheCurrentTab() async throws {
+        try await checkAddressCloseAndRestore(isPrivate: true)
+    }
+
+    func testAddressSwipeReopensLastClosedTab() async throws {
+        try await checkAddressCloseAndRestore(isPrivate: false)
+    }
+
+    private func checkAddressCloseAndRestore(isPrivate: Bool) async throws {
         continueAfterFailure = false
         let server = try DownloadPlaybackHTTPFixture(files: [
             "/first": Data("""
@@ -87,11 +95,11 @@ final class TabOverviewLayoutUITests: XCTestCase {
         ])
         let root = try await server.start(); server.releaseDownloads(); defer { server.stop() }
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
-        app.launchArguments = ["-app_language", "en-US", "-is_incognito", "YES", "-icloud_sync_enabled", "NO",
+        app.launchArguments = ["-app_language", isPrivate ? "en-US" : "zh-Hans", "-is_incognito", isPrivate ? "YES" : "NO", "-icloud_sync_enabled", "NO",
             "-wallpaper_source", "gradient", "-review.requestedOnce", "YES", "-browser_toolbar_hidden", "NO",
             "-keep_fullscreen_browsing", "NO", "-privacy_https_upgrade_enabled", "NO", "-ad_block_enabled", "NO",
             "-ad_block_confirm_cross_domain", "NO", "-browser_link_opening_mode", "website",
-            "-browser.addressBarSwipe.up", "closeTab"]
+            "-browser.addressBarSwipe.up", "closeTab", "-browser.addressBarSwipe.upRight", "restoreTab"]
         app.launch(); defer { app.terminate() }
         app.open(root.appendingPathComponent("first"))
         let link = app.webViews.links["Open second pull tab"]
@@ -126,6 +134,15 @@ final class TabOverviewLayoutUITests: XCTestCase {
         XCTAssertFalse(editor.exists)
         XCTAssertEqual(address.value as? String, root.host)
 
+        let start = address.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 90, dy: -158)),
+                    withVelocity: .slow, thenHoldForDuration: isPrivate ? 0.35 : 1.5)
+        if !isPrivate {
+            XCTAssertTrue(second.waitForExistence(timeout: 10))
+            XCTAssertEqual(address.value as? String, "localhost")
+            return
+        }
+        XCTAssertTrue(first.exists, "A private tab must not restore normal browsing history")
         pull(from: address, distance: 165)
         XCTAssertTrue(first.waitForNonExistence(timeout: 5))
         XCTAssertTrue(address.waitForNonExistence(timeout: 5), "Closing the final tab must return to Home")

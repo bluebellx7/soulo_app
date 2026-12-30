@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Vzhľad, domovská stránka, prehliadanie, súkromie, panely nástrojov a ikona aplikácie.";
 "reset_platform_scope_description" = "Obnoví predvolené platformy a odstráni pridané platformy a skupiny.";
 "Retry Download" = "Skúsiť stiahnutie znova";
+"Move cursor" = "Presunúť kurzor";
+"Hide keyboard" = "Skryť klávesnicu";
+"Couldn’t verify the playback history file." = "Súbor histórie prehrávania sa nepodarilo overiť.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "V iCloude sú konfliktné verzie histórie prehrávania. Žiadny súbor nebol prepísaný.";

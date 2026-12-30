@@ -32,6 +32,69 @@ import XCTest
         return manager
     }
 
+    func testBrowserCloseStaysSilentAndCanStillReopen() throws {
+        let manager = makeManager()
+        let first = manager.createTab(keyword: "first")
+        let second = manager.createTab(keyword: "second")
+        manager.switchToPreviousVisit(first.id)
+        XCTAssertNotNil(manager.tabFeedback)
+        manager.closeTab(id: first.id)
+        XCTAssertNil(manager.tabFeedback)
+        XCTAssertEqual(manager.activeTab?.id, second.id)
+        XCTAssertEqual(manager.recentlyClosed.first?.id, first.id)
+        manager.restoreLastClosedTab()
+        XCTAssertEqual(manager.activeTab?.keyword, "first")
+        XCTAssertTrue(manager.recentlyClosed.isEmpty)
+    }
+
+    func testUndoPreservesPositionAndPinOnlyOnce() throws {
+        let manager = makeManager()
+        let first = manager.createTab(keyword: "first")
+        let middle = manager.createTab(keyword: "middle")
+        manager.togglePin(for: middle.id)
+        let last = manager.createTab(keyword: "last")
+        manager.closeTab(at: try XCTUnwrap(manager.tabs.firstIndex { $0.id == middle.id }), offersUndo: true)
+        let notice = try XCTUnwrap(manager.tabFeedback)
+        XCTAssertTrue(manager.undoTabClosure(notice, searchID: UUID()))
+        XCTAssertEqual(manager.tabs.compactMap(\.keyword), ["first", "middle", "last"])
+        XCTAssertEqual(manager.activeTabIndex, 1)
+        XCTAssertTrue(manager.activeTab?.isPinned == true)
+        XCTAssertFalse(manager.undoTabClosure(notice, searchID: UUID()))
+        XCTAssertEqual(manager.tabs.first?.id, first.id)
+        XCTAssertEqual(manager.tabs.last?.id, last.id)
+    }
+
+    func testUndoLastReplacesOnlyTheUnmodifiedBlankTab() throws {
+        let manager = makeManager()
+        manager.createTab(keyword: "last")
+        manager.closeTab(at: 0, offersUndo: true)
+        let notice = try XCTUnwrap(manager.tabFeedback)
+        XCTAssertTrue(manager.undoTabClosure(notice, searchID: UUID()))
+        XCTAssertEqual(manager.tabs.count, 1)
+        XCTAssertEqual(manager.activeTab?.keyword, "last")
+        XCTAssertTrue(manager.recentlyClosed.isEmpty)
+    }
+
+    func testPreviousTabUsesVisitsAndPrivateModeInvalidatesUndo() throws {
+        let manager = makeManager()
+        let first = manager.createTab(keyword: "first")
+        let second = manager.createTab(keyword: "second")
+        manager.createTab(keyword: "unvisited", switchTo: false)
+        XCTAssertEqual(manager.previousTabID, first.id)
+        manager.switchToPreviousVisit(first.id)
+        XCTAssertEqual(manager.previousTabID, second.id)
+        manager.closeTab(at: try XCTUnwrap(manager.tabs.firstIndex { $0.id == second.id }), offersUndo: true)
+        let notice = try XCTUnwrap(manager.tabFeedback)
+        UserDefaults.standard.set(true, forKey: "is_incognito")
+        XCTAssertTrue(manager.synchronizePrivacyMode())
+        XCTAssertNil(manager.tabFeedback)
+        XCTAssertFalse(manager.undoTabClosure(notice, searchID: UUID()))
+        manager.createTab(keyword: "secret")
+        manager.closeTab(at: manager.activeTabIndex, offersUndo: true)
+        XCTAssertNil(manager.tabFeedback)
+        XCTAssertTrue(manager.recentlyClosed.isEmpty)
+    }
+
     private func group(_ host: String, in manager: TabManager) throws -> TabOverviewDomainGroup {
         try XCTUnwrap(TabOverviewDomainGroup.make(from: manager.tabsForOverview).first { $0.id == "host:" + host })
     }

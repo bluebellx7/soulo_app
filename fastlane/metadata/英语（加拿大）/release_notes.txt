@@ -1,2 +1,3 @@
-• Fixed an issue that could prevent the More menu from opening after you left full-screen video.
-• On custom home pages, the search bar now moves more smoothly into place above the keyboard.
+• The search field now has shortcuts for web addresses, a cursor slider and a button to hide the keyboard.
+• Drag the video timeline and release to jump to a new spot. Slide up to cancel.
+• Improved compatibility with several browser extensions.

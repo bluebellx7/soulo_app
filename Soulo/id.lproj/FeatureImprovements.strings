@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Tampilan, Beranda, penelusuran, privasi, bilah alat, dan ikon aplikasi.";
 "reset_platform_scope_description" = "Memulihkan platform bawaan dan menghapus platform serta grup yang Anda tambahkan.";
 "Retry Download" = "Coba unduh lagi";
+"Move cursor" = "Geser kursor";
+"Hide keyboard" = "Sembunyikan papan ketik";
+"Couldn’t verify the playback history file." = "File riwayat pemutaran tidak dapat diverifikasi.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Versi riwayat pemutaran di iCloud bertentangan. Tidak ada file yang ditimpa.";

@@ -356,6 +356,11 @@ final class HomeToolbarUITests: XCTestCase {
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.isHittable, app.debugDescription)
         search.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let focused = XCTAttachment(screenshot: app.screenshot())
+        focused.name = "language-search"
+        focused.lifetime = .keepAlways
+        add(focused)
         search.typeText("German")
         let german = app.buttons["settings.language.option.de-DE"]
         XCTAssertTrue(german.waitForExistence(timeout: 5), app.debugDescription)
@@ -422,10 +427,15 @@ final class HomeToolbarUITests: XCTestCase {
         openCompactSettings(app)
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5)); search.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let focused = XCTAttachment(screenshot: app.screenshot())
+        focused.name = "settings-search"
+        focused.lifetime = .keepAlways
+        add(focused)
         for character in "Background" { search.typeText(String(character)) }
         XCTAssertEqual(search.value as? String, "Background")
         compactSettingsTap("settings.browsingDisplay", app: app)
-        XCTAssertTrue(app.switches["settings.browsingDisplay.backgroundExtension"].waitForExistence(timeout: 5))
+        compactSettingsReveal(app.switches["settings.browsingDisplay.backgroundExtension"].firstMatch, app: app)
     }
 
     func testFreezingPageColorsIsConditionalAndPersists() {
@@ -474,7 +484,8 @@ final class HomeToolbarUITests: XCTestCase {
         let preview = app.switches["settings.browsingDisplay.longPressPreviews"].firstMatch
         compactSettingsReveal(preview, app: app)
         XCTAssertTrue(preview.label.contains("link or image"))
-        let handle = app.buttons["settings.browsingDisplay.fullscreenHandle"].firstMatch
+        let handle = app.descendants(matching: .any)["settings.browsingDisplay.fullscreenHandle"].firstMatch
+        compactSettingsReveal(handle, app: app)
         let startsAtTop = handle.label.contains("swipe down to exit")
         XCTAssertTrue(startsAtTop || handle.label.contains("swipe up to exit"))
         compactSettingsCapture(app, name: "Browsing gesture descriptions")
@@ -897,6 +908,12 @@ final class HomeToolbarUITests: XCTestCase {
         if closeOthers.exists { closeOthers.tap() }
         else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.18)).tap() }
         app.buttons["tabs.done"].tap()
+        // Opening the next deep link can relaunch the test app. Let the
+        // current session enter the background and save its single tab first.
+        XCTAssertTrue(tabs.waitForExistence(timeout: 5))
+        XCTAssertEqual(tabs.label, "1 Tabs")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5))
         try open("two")
         let options = app.buttons["browser.top-tab-options"]
         XCTAssertTrue(options.waitForExistence(timeout: 5)); options.tap()
@@ -914,8 +931,8 @@ final class HomeToolbarUITests: XCTestCase {
         tabs.tap(); app.buttons["tabs.options"].tap(); app.buttons["tabs.new-tab"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         XCTAssertEqual(tabs.label, "2 Tabs")
         options.tap(); app.buttons["tabs.close-all"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        XCTAssertEqual(tabs.label, "1 Tabs")
-        XCTAssertTrue(app.staticTexts["New Tab"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["home.menu"].waitForExistence(timeout: 5))
+        XCTAssertFalse(tabs.exists)
         XCTAssertFalse(options.exists)
     }
 
@@ -1190,7 +1207,7 @@ final class HomeToolbarUITests: XCTestCase {
     func testWallpaperSettingsSwitchSourcesAndApplyGradient() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
-        app.launchArguments = ["-app_language", "en-US", "-wallpaper_source", "gradient",
+        app.launchArguments = ["-app_language", "en-US", "-wallpaper_source", "gradient", "-appearance", "dark",
             "-wallpaper_gradient_id", "aurora", "-wallpaper_refresh_interval", "0",
             "-icloud_sync_enabled", "NO", "-review.requestedOnce", "YES"]
         app.launch(); defer { app.terminate() }
@@ -1208,15 +1225,20 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertTrue(solid.isSelected)
         let gradient = app.buttons["wallpaper.source.gradient"]
         gradient.tap(); XCTAssertTrue(gradient.isSelected)
-        let forest = app.buttons["wallpaper.gradient.forest"]
-        if !forest.isHittable { app.swipeUp() }
-        XCTAssertTrue(forest.waitForExistence(timeout: 5)); forest.tap()
-        XCTAssertTrue(forest.isSelected)
+        XCTAssertTrue(app.buttons["wallpaper.appearance.dark"].isSelected)
+        let mist = app.buttons["wallpaper.gradient.mist"]
+        if !mist.isHittable { app.swipeUp() }
+        XCTAssertTrue(mist.waitForExistence(timeout: 5)); mist.tap()
+        XCTAssertTrue(mist.isSelected)
+        XCTAssertFalse(app.buttons["wallpaper.gradient.forest"].exists)
+        XCTAssertFalse(app.buttons["wallpaper.gradient.cyber"].exists)
+        let grid = XCTAttachment(screenshot: app.screenshot())
+        grid.name = "wallpaper-gradient-picker"; grid.lifetime = .keepAlways; add(grid)
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "wallpaper-local-source-and-forest-applied"; shot.lifetime = .keepAlways; add(shot)
+        shot.name = "wallpaper-local-source-and-mist-applied"; shot.lifetime = .keepAlways; add(shot)
     }
 
     func testStartupAndForegroundKeepHomeMenuAndSearchResponsive() async throws {
@@ -1289,6 +1311,31 @@ final class HomeToolbarUITests: XCTestCase {
         }
     }
 
+    func testCancelClearingHomeHeadingKeepsTextAndShowsRestorePath() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "com.dkluge.Soulo")
+        app.launchArguments = ["-app_language", "zh-Hans", "-appearance", "light",
+            "-wallpaper_source", "gradient", "-wallpaper_gradient_id_light", "serenity",
+            "-home_title", "Soulo", "-home_toolbar_layout", "{}", "-restore_last_page_on_launch", "NO",
+            "-review.requestedOnce", "YES", "-icloud_sync_enabled", "NO"]
+        app.launch()
+        defer { app.terminate() }
+        let title = app.buttons["home.heading.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        title.tap()
+        let clear = app.buttons["home-toolbar.heading.clear"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["home-toolbar.heading.hint"].label.contains("工具栏 › 首页 › 显示/隐藏"))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "home-heading-editor-zh"
+        shot.lifetime = .keepAlways
+        add(shot)
+        clear.tap()
+        app.buttons["home-toolbar.heading.cancel"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.contains("Soulo"))
+    }
+
     func testHomeTitleRecentSearchAndBookmarkKeepTapAndLongPressActions() async throws {
         continueAfterFailure = false
         let title = "Home press \(UUID().uuidString.prefix(6))"
@@ -1317,16 +1364,26 @@ final class HomeToolbarUITests: XCTestCase {
         let firstBookmark = app.scrollViews["home.bookmarks"].buttons.firstMatch
         XCTAssertTrue(firstBookmark.exists)
         XCTAssertEqual(firstBookmark.frame.minX, app.otherElements["home.search.field"].frame.minX, accuracy: 2)
+        let tileFrame = bookmark.frame
         bookmark.press(forDuration: 1)
         let manage = app.buttons["home.quick-links.manage"].firstMatch
         XCTAssertTrue(manage.waitForExistence(timeout: 4))
+        let menu = app.descendants(matching: .any)["app.longPressMenu"].firstMatch
+        XCTAssertTrue(menu.exists)
+        XCTAssertTrue(menu.frame.maxY <= tileFrame.minY - 8 || menu.frame.minY >= tileFrame.maxY + 8,
+                      "Menu \(menu.frame) must clear the pressed shortcut \(tileFrame)")
         XCTAssertTrue(app.buttons["Remove from Quick Links"].exists)
+        let pressed = XCTAttachment(screenshot: app.screenshot())
+        pressed.name = "home-pressed-link"
+        pressed.lifetime = .keepAlways
+        add(pressed)
         manage.tap()
         XCTAssertTrue(app.buttons["quick-links.done"].waitForExistence(timeout: 5))
         app.buttons["quick-links.done"].tap()
         app.buttons["Home title, Soulo"].tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3))
-        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(app.textFields["home-toolbar.heading.input"].waitForExistence(timeout: 3))
+        app.buttons["home-toolbar.heading.cancel"].tap()
+        XCTAssertTrue(app.buttons["Home title, Soulo"].waitForExistence(timeout: 3))
 
         let field = app.textFields["search.query"].firstMatch
         field.tap(); field.typeText(query + "\n")
@@ -1804,9 +1861,12 @@ final class HomeToolbarUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
         if openInNewTab {
             if section == "history" {
+                let rowFrame = row.frame
                 row.press(forDuration: 0.65)
                 let menu = app.descendants(matching: .any)["app.longPressMenu"].firstMatch
                 XCTAssertTrue(menu.waitForExistence(timeout: 5))
+                XCTAssertTrue(menu.frame.maxY <= rowFrame.minY - 8 || menu.frame.minY >= rowFrame.maxY + 8,
+                              "Menu \(menu.frame) must clear the pressed history row \(rowFrame)")
                 let shot = XCTAttachment(screenshot: menu.screenshot())
                 shot.name = "Web history actions"
                 shot.lifetime = .keepAlways
@@ -2250,6 +2310,17 @@ final class HomeToolbarUITests: XCTestCase {
         middle.press(forDuration: 0.04, thenDragTo: lower)
         XCTAssertTrue(search.waitForExistence(timeout: 5), "A downward swipe should reveal search")
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let key = app.buttons["search.quick.www"].firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        let capsule = app.otherElements["home.search.field"].firstMatch
+        let aligned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            capsule.exists && abs(key.frame.minY - capsule.frame.maxY - 8) <= 3
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [aligned], timeout: 4), .completed)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "revealed-search"
+        shot.lifetime = .keepAlways
+        add(shot)
         search.typeText("Swipe draft")
         let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.28))
         upper.press(forDuration: 0.04, thenDragTo: lower)

@@ -166,20 +166,20 @@ private struct AppStatusNotice: ViewModifier {
 /// One restrained press response for home controls, with no layout changes.
 struct HomePressFeedback: ViewModifier {
     let isPressed: Bool
-    var scale: CGFloat = 0.94
+    var scale: CGFloat = 0.96
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .scaleEffect(isPressed && !reduceMotion ? scale : 1)
             .animation(reduceMotion ? nil : (isPressed
-                ? .easeOut(duration: 0.07)
+                ? .easeOut(duration: 0.065)
                 : .spring(response: 0.22, dampingFraction: 0.8)), value: isPressed)
     }
 }
 
 struct HomePressButtonStyle: ButtonStyle {
-    var scale: CGFloat = 0.94
+    var scale: CGFloat = 0.96
     var enabled = true
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.modifier(HomePressFeedback(isPressed: enabled && configuration.isPressed, scale: scale))
@@ -210,7 +210,8 @@ struct CompactActionButtonStyle: ButtonStyle {
                     : AnyShapeStyle(Color(uiColor: .tertiarySystemFill)))
             }
             .overlay { if !prominent { Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1) } }
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.84 : 1) : 0.4)
+            .modifier(HomePressFeedback(isPressed: isEnabled && configuration.isPressed))
             .contentShape(Capsule())
     }
 }

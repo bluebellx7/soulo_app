@@ -67,29 +67,76 @@ enum WallpaperRefreshInterval: Int, CaseIterable, Codable {
 }
 
 struct GradientPreset: Identifiable {
+    // Relative coordinates keep the same composition on a phone, a tablet and a swatch.
+    struct Glow {
+        let center: CGPoint
+        let radius: CGFloat
+        let gradient: Gradient
+
+        init(_ hex: String, x: CGFloat, y: CGFloat, radius: CGFloat) {
+            center = CGPoint(x: x, y: y)
+            self.radius = radius
+            let color = Color(hex: hex)
+            gradient = Gradient(colors: [color, color.opacity(0.87), color.opacity(0.56),
+                                         color.opacity(0.25), color.opacity(0.06), color.opacity(0)])
+        }
+    }
+
     let id: String
-    let colors: [Color]
-    let startPoint: UnitPoint
-    let endPoint: UnitPoint
+    let base: Gradient
+    let glows: [Glow]
     let isLight: Bool
-    
-    init(id: String, colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint, isLight: Bool = false) {
+
+    private init(_ id: String, top: String, bottom: String, isLight: Bool = false, glows: [Glow]) {
         self.id = id
-        self.colors = colors
-        self.startPoint = startPoint
-        self.endPoint = endPoint
+        base = Gradient(colors: [Color(hex: top), Color(hex: bottom)])
+        self.glows = glows
         self.isLight = isLight
     }
-    
+
     static let presets: [GradientPreset] = [
-        GradientPreset(id: "serenity", colors: [Color(hex: "#F4F5F7"), Color(hex: "#E2E8F0"), Color(hex: "#FFFDF0")], startPoint: .top, endPoint: .bottom, isLight: true),
-        GradientPreset(id: "aurora",   colors: [Color(hex: "#4A3F8A"), Color(hex: "#6B5CA5"), Color(hex: "#3A7CA5")], startPoint: .topLeading, endPoint: .bottomTrailing),
-        GradientPreset(id: "dawn",     colors: [Color(hex: "#2D1B3D"), Color(hex: "#8B3A62"), Color(hex: "#C97B4B")], startPoint: .top, endPoint: .bottom),
-        GradientPreset(id: "deep_sea", colors: [Color(hex: "#0A0E1A"), Color(hex: "#12203A"), Color(hex: "#1A3050")], startPoint: .topLeading, endPoint: .bottomTrailing),
-        GradientPreset(id: "forest",   colors: [Color(hex: "#1A2A1A"), Color(hex: "#2D4A3A"), Color(hex: "#3A5A4A")], startPoint: .top, endPoint: .bottom),
-        GradientPreset(id: "cyber",    colors: [Color(hex: "#1A0A2E"), Color(hex: "#3D1A6E"), Color(hex: "#5B2D8E")], startPoint: .leading, endPoint: .trailing),
-        GradientPreset(id: "minimal",  colors: [Color(hex: "#1A1A2E"), Color(hex: "#2A2A3E"), Color(hex: "#3A3A4E")], startPoint: .topLeading, endPoint: .bottomTrailing),
+        .init("serenity", top: "#E9F2F8", bottom: "#FFF2EB", isLight: true, glows: [
+            .init("#B9DAED", x: 0.06, y: 0.04, radius: 0.75),
+            .init("#FFF5D6", x: 0.92, y: 0.34, radius: 0.74),
+            .init("#F8CDBF", x: 0.15, y: 0.88, radius: 0.73)
+        ]),
+        .init("aurora", top: "#272B61", bottom: "#172F59", glows: [
+            .init("#7662B5", x: 0.12, y: 0.24, radius: 0.75),
+            .init("#3863AD", x: 0.82, y: 0.49, radius: 0.68),
+            .init("#24809A", x: 0.58, y: 0.94, radius: 0.64)
+        ]),
+        .init("dawn", top: "#2D203F", bottom: "#692D43", glows: [
+            .init("#744366", x: 0.83, y: 0.28, radius: 0.74),
+            .init("#AA4867", x: 0.14, y: 0.63, radius: 0.70),
+            .init("#DC804B", x: 0.86, y: 0.91, radius: 0.71)
+        ]),
+        .init("deep_sea", top: "#061629", bottom: "#091831", glows: [
+            .init("#146882", x: 0.88, y: 0.12, radius: 0.78),
+            .init("#18457B", x: 0.05, y: 0.55, radius: 0.68),
+            .init("#103A52", x: 0.74, y: 0.89, radius: 0.58)
+        ]),
+        .init("mist", top: "#FAFAFA", bottom: "#FAFAFA", isLight: true, glows: [
+            .init("#E8EFFD", x: 0.81, y: -0.02, radius: 0.39),
+            .init("#E8EDFD", x: 0.15, y: 0.26, radius: 0.37),
+            .init("#F8F6FC", x: 0.53, y: 0.47, radius: 0.38)
+        ]),
+        .init("minimal", top: "#171A22", bottom: "#16161E", glows: [
+            .init("#454A5B", x: 0.07, y: 0.12, radius: 0.78),
+            .init("#272A35", x: 0.53, y: 0.51, radius: 0.66),
+            .init("#514954", x: 0.98, y: 0.94, radius: 0.83)
+        ])
     ]
+
+    // Resolve old preferences on read, without writing changes back to other devices.
+    static func resolve(_ id: String) -> GradientPreset {
+        let activeID: String
+        switch id {
+        case "forest": activeID = "deep_sea"
+        case "cyber": activeID = "aurora"
+        default: activeID = id
+        }
+        return presets.first { $0.id == activeID } ?? presets[0]
+    }
 }
 
 // Data model for Remote Wallpapers to handle likes/blocks
@@ -166,10 +213,10 @@ enum WallpaperContrast {
             let sampleBounds = visible.insetBy(dx: -blurRadius, dy: -blurRadius)
             return prefersDarkText(in: CGRect(x: (sampleBounds.minX - origin.x) / width,
                 y: (sampleBounds.minY - origin.y) / height, width: sampleBounds.width / width,
-                height: sampleBounds.height / height), overlayAmount: overlayAmount)
+                height: sampleBounds.height / height), overlayAmount: overlayAmount, favorWhite: overlayAmount == 0)
         }
 
-        private func prefersDarkText(in rect: CGRect, overlayAmount: Double) -> Bool {
+        private func prefersDarkText(in rect: CGRect, overlayAmount: Double, favorWhite: Bool = false) -> Bool {
             let side = Self.side
             func cells(_ lower: CGFloat, _ upper: CGFloat) -> Range<Int> {
                 let start = min(side - 1, max(0, Int(floor(lower * CGFloat(side)))))
@@ -178,14 +225,22 @@ enum WallpaperContrast {
             let xs = cells(rect.minX, rect.maxX), ys = cells(rect.minY, rect.maxY)
             let scale = (1 - overlayAmount) / 255
             var sum = 0.0
+            var bright = 0
             for y in ys {
                 for x in xs {
                     let i = (y * side + x) * 4
-                    sum += WallpaperContrast.luminance(red: Double(pixels[i]) * scale,
+                    let value = WallpaperContrast.luminance(red: Double(pixels[i]) * scale,
                         green: Double(pixels[i + 1]) * scale, blue: Double(pixels[i + 2]) * scale)
+                    sum += value
+                    if value > 0.32 { bright += 1 }
                 }
             }
-            return WallpaperContrast.prefersDarkText(luminance: sum / Double(xs.count * ys.count))
+            let count = xs.count * ys.count
+            let mean = sum / Double(count)
+            // A patch of sky or a sunlit object can skew the average of a mixed
+            // photo. Use dark ink only over a consistently bright local area.
+            if favorWhite { return mean > 0.45 && bright * 4 >= count * 3 }
+            return WallpaperContrast.prefersDarkText(luminance: mean)
         }
     }
 

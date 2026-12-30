@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "title": "继续播放",
+  "subtitle": "接着看上次的视频",
+  "palette": "ink",
+  "colors": {
+    "background": "#30234F",
+    "text": "#FFF8FC",
+    "accent": "#FFC69E"
+  },
+  "destination": "playLast",
+  "symbol": "play.circle.fill",
+  "shortcuts": [
+    {
+      "title": "播放历史",
+      "destination": "playbackHistory"
+    },
+    {
+      "title": "下载",
+      "destination": "downloads"
+    },
+    {
+      "title": "文件",
+      "destination": "files"
+    }
+  ]
+}

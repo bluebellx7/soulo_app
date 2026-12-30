@@ -215,5 +215,37 @@
     "workId": "4b97c7e0-3112-4902-bcbf-038d1b915c16",
     "version": 5,
     "authorName": "yv9zpmkbvn"
+  },
+  {
+    "module": "home",
+    "file": "home/orbit.html",
+    "name": "星屿桌面",
+    "summary": "落日与夜色两种主题，也可沿用当前壁纸。长按图标弹出菜单，可编辑、隐藏或调整布局。按住移动即可排序。支持原生搜索、媒体工具、实时热榜和手选城市。点击定位后仅用大致区域查询附近天气。",
+    "workId": "888e8d93-0f83-4bb8-8b7a-6e901a481ec0",
+    "version": 6
+  },
+  {
+    "module": "widget",
+    "file": "widget/continue-watching.json",
+    "name": "继续播放",
+    "summary": "轻点继续上次播放。中号组件另有播放历史、下载和文件入口。",
+    "version": 1,
+    "workId": "0bb2d597-f2ab-4ab0-9580-6afa438ae063"
+  },
+  {
+    "module": "widget",
+    "file": "widget/inspiration.json",
+    "name": "灵感收集",
+    "summary": "打开收藏回看喜欢的网页。中号组件还可扫码、翻查历史或打开文件。",
+    "version": 1,
+    "workId": "ae3bddde-37a8-4972-b675-7b8cbb6b78cf"
+  },
+  {
+    "module": "widget",
+    "file": "widget/launchpad.json",
+    "name": "浏览起点",
+    "summary": "小号组件轻点打开搜索。中号和大号组件可直达搜索、新标签、无痕搜索、历史、收藏、扫码、下载及设置。",
+    "version": 1,
+    "workId": "d23a0f16-ee61-4039-a49d-46adf683c9b3"
   }
 ]

@@ -107,6 +107,21 @@ struct WebExtensionInstallPreview: Identifiable {
     var verifiedStoreIdentifier: String? = nil
     var access: WebExtensionAccess
     var supportsPrivateBrowsing = true
+    var offersNewTab = false
+
+    /// Keep the baseline unchanged for unattended updates and cloud restore.
+    /// Only a new installation initiated in the UI starts with every switch on.
+    var reviewAccess: WebExtensionAccess {
+        guard replacingID == nil else { return access }
+        var selection = access
+        for name in permissions where selection.deniedPermissions[name] == nil {
+            selection.setPermission(name, allowed: true)
+        }
+        for pattern in sites where selection.deniedSites[pattern] == nil {
+            selection.setSite(pattern, allowed: true)
+        }
+        return selection
+    }
 }
 
 enum WebExtensionPackageIdentity {

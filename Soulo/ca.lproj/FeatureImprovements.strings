@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Aparença, inici, navegació, privadesa, barra d’eines i icona.";
 "reset_platform_scope_description" = "Les plataformes tornaran als valors predeterminats. Se suprimiran les plataformes i els grups afegits.";
 "Retry Download" = "Torna a provar la descàrrega";
+"Move cursor" = "Mou el cursor";
+"Hide keyboard" = "Amaga el teclat";
+"Couldn’t verify the playback history file." = "No s’ha pogut verificar el fitxer de l’historial de reproducció.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Hi ha versions en conflicte de l’historial de reproducció a l’iCloud. No s’ha sobreescrit cap fitxer.";

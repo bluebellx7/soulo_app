@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "ରୂପ, ହୋମ୍, ବ୍ରାଉଜିଂ, ଗୋପନୀୟତା, ଟୁଲ୍‌ବାର୍ ଓ ଆପ୍ ଆଇକନ୍।";
 "reset_platform_scope_description" = "ଡିଫଲ୍ଟ ପ୍ଲାଟଫର୍ମ ଫେରାଇବ ଏବଂ ଆପଣ ଯୋଡ଼ିଥିବା ପ୍ଲାଟଫର୍ମ ଓ ଗୋଷ୍ଠୀ ହଟାଇବ।";
 "Retry Download" = "ଡାଉନଲୋଡ୍ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ";
+"Move cursor" = "କର୍ସର ଘୁଞ୍ଚାନ୍ତୁ";
+"Hide keyboard" = "କୀବୋର୍ଡ ଲୁଚାନ୍ତୁ";
+"Couldn’t verify the playback history file." = "ପ୍ଲେବ୍ୟାକ୍ ଇତିହାସ ଫାଇଲ୍ ଯାଞ୍ଚ କରିହେଲା ନାହିଁ।";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud ରେ ପ୍ଲେବ୍ୟାକ୍ ଇତିହାସର ସଂସ୍କରଣଗୁଡ଼ିକ ମେଳ ଖାଉନାହିଁ। କୌଣସି ଫାଇଲ୍ ଓଭରରାଇଟ୍ ହୋଇନାହିଁ।";

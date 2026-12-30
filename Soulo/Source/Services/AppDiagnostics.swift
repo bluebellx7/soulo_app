@@ -137,12 +137,14 @@ struct SouloDiagnostic: Codable, Sendable {
                 }
                 return "extension.7116"
             case "storage":
-                for area in ["local", "sync", "session"] {
+                // Older builds used 7131 for all three areas. Keep those
+                // reports distinct from writes with a known destination.
+                for (area, code) in [("local", "extension.7134"), ("sync", "extension.7135"), ("session", "extension.7136")] {
                     let prefix = "storage.\(area)."
                     guard call.hasPrefix(prefix) else { continue }
                     let method = call.dropFirst(prefix.count)
                     if method.hasPrefix("set().") || method.hasPrefix("remove().") || method.hasPrefix("clear().") {
-                        return "extension.7131"
+                        return code
                     }
                 }
                 return "extension.7117"
@@ -161,7 +163,20 @@ struct SouloDiagnostic: Codable, Sendable {
     // Error 7 has a different meaning in the manifest and context domains.
     static func contextScriptCode(_ error: NSError) -> String? {
         guard #available(iOS 18.4, *), error.domain == WKWebExtensionContext.Error.errorDomain,
-              error.code == 7, let message = error.userInfo[NSLocalizedDescriptionKey] as? String else { return nil }
+              error.code == 7 else { return nil }
+        // A localized description can wrap a more specific API rejection.
+        // Only use an anchored WebKit diagnostic from the reason, never a stack line.
+        let primary = (error.userInfo[NSLocalizedDescriptionKey] as? String).flatMap(contextMessageCode)
+        if primary == nil || primary == "ScriptError",
+           let reason = error.userInfo[NSLocalizedFailureReasonErrorKey] as? String,
+           let code = ExtensionIssue.invalidCall(in: String(reason.prefix(512).prefix { !$0.isNewline })) {
+            return code
+        }
+        return primary
+    }
+
+    private static func contextMessageCode(_ text: String) -> String? {
+        let message = String(text.prefix(512).prefix { !$0.isNewline })
         if message.hasPrefix("Error fetching promotions:") { return ExtensionIssue.promotionFetch }
         if let code = ExtensionIssue.invalidCall(in: message) { return code }
         var prefix = message.prefix(256)

@@ -177,7 +177,7 @@ import SwiftUI
         });
         """, arguments: [:], in: nil, contentWorld: .page) as? Bool
         XCTAssertEqual(backgroundReady, true)
-        _ = try await peer.evaluateJavaScript("location.hash = '#/new'; null")
+        try await openFloccusSetup(peer)
         var scroll: [Double]?
         for _ in 0..<100 {
             scroll = try? await peer.evaluateJavaScript("""
@@ -197,9 +197,13 @@ import SwiftUI
         XCTAssertGreaterThan(viewport[1], viewport[0], "The original setup wizard should overflow its scroll pane")
         XCTAssertGreaterThan(viewport[2], 0, "The setup wizard should be able to reach its final input")
         XCTAssertLessThanOrEqual(viewport[3], viewport[4] + 1)
-        if let server = try? String(contentsOf: documents.appendingPathComponent("floccus-webdav-qa.url"), encoding: .utf8),
-           let url = URL(string: server.trimmingCharacters(in: .whitespacesAndNewlines)),
-           url.host == "127.0.0.1" {
+        let endpoint = try? String(contentsOf: documents.appendingPathComponent("floccus-webdav-qa.url"), encoding: .utf8)
+        let server = endpoint.flatMap { value -> URL? in
+            guard let url = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  url.scheme == "http", url.host == "127.0.0.1" else { return nil }
+            return url
+        }
+        if let url = server {
             try await exerciseFloccusWebDAV(peer: peer, library: library, server: url)
             try await exerciseFloccusSetup(peer: peer, server: url)
         }
@@ -210,17 +214,230 @@ import SwiftUI
         try { await chrome.bookmarks.getTree(); return false; } catch (_) { return true; }
         """, arguments: [:], in: nil, contentWorld: .page) as? Bool
         XCTAssertEqual(denied, true)
+        if let url = server {
+            access.setPermission("bookmarks", allowed: true)
+            try service.setWebExtensionAccess(access, id: record.id)
+            try await exerciseFloccusButtons(peer: peer, library: library, server: url,
+                                             service: service, id: record.id, options: options)
+        }
+    }
+
+    // Exercise the same two WebDAV cards as in the popup. Manual sync must work
+    // even when all automatic modes are off. Never use a real server or library.
+    @available(iOS 18.4, *)
+    private func exerciseFloccusButtons(peer: WKWebView, library: LibraryStore, server: URL,
+                                        service: BrowserExtensionService, id: UUID, options: URL) async throws {
+        let run = UUID().uuidString.lowercased()
+        let folders = ["First", "Second"].map { BookmarkFolderRecord(title: "QA " + $0) }
+        var accounts: [String: [String: Any]] = [:]
+        func add(_ index: Int, prefix: String) throws {
+            let record = BookmarkRecord(title: "Local \(prefix) \(index)", urlString: "https://example.org/\(prefix)-\(index)")
+            record.folderID = folders[index].id
+            library.mainContext.insert(record)
+            try library.mainContext.save()
+        }
+        for i in folders.indices {
+            library.mainContext.insert(folders[i])
+            try add(i, prefix: "manual")
+            accounts["test\(i)"] = [
+                "type": "webdav", "url": server.absoluteString, "username": "qa", "password": "qa",
+                "bookmark_file": "\(run)-\(i)/bookmarks.html", "bookmark_file_type": "html",
+                "localRoot": folders[i].id.uuidString, "strategy": "default", "syncInterval": 60,
+                "allowNetwork": true, "enabled": false, "syncIntervalEnabled": false, "syncOnStartupEnabled": false
+            ]
+        }
+        _ = try await peer.callAsyncJavaScript("""
+        await chrome.storage.local.set({accounts});
+        return true;
+        """, arguments: ["accounts": accounts], in: nil, contentWorld: .page)
+        peer.load(URLRequest(url: options))
+        func waitForCards(in view: WKWebView) async throws {
+            for _ in 0..<160 {
+                if !view.isLoading, (try? await view.evaluateJavaScript(
+                    "document.querySelectorAll('.account-card__actions button.primary').length"
+                )) as? Int == 2 { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTFail("Floccus did not load both WebDAV profiles")
+        }
+        try await waitForCards(in: peer)
+        func read(_ index: Int) async throws -> String {
+            var request = URLRequest(url: server.appendingPathComponent("\(run)-\(index)/bookmarks.html"),
+                                     cachePolicy: .reloadIgnoringLocalCacheData)
+            request.setValue("Basic " + Data("qa:qa".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+            return String(decoding: data, as: UTF8.self)
+        }
+        for i in folders.indices {
+            let result = try await peer.callAsyncJavaScript("""
+            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+            let button;
+            for (let j=0; j<40 && !button; j++) {
+              await pause(100);
+              button = Array.from(document.querySelectorAll('.account-card__actions button.primary'))
+                .find(b => b.closest('.v-card')?.innerText.includes(folder));
+            }
+            if (!button) return 'missing sync button';
+            if (button.disabled) return 'disabled';
+            button.scrollIntoView({block:'center',behavior:'instant'});
+            await pause(250);
+            const box = button.getBoundingClientRect();
+            if (!box.width || !button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))) return 'obscured';
+            let replied = false;
+            const listen = msg => { if (msg.type === 'syncAccountResponse') replied = true; };
+            chrome.runtime.onMessage.addListener(listen);
+            try {
+              button.click();
+              for (let j = 0; j < 100; j++) {
+                await pause(100);
+                const {accounts} = await chrome.storage.local.get('accounts');
+                const a = (typeof accounts === 'string' ? JSON.parse(accounts) : accounts)[profile];
+                if (a.error) return 'WebDAV sync failed';
+                if (replied && a.lastSync && !a.syncing && !a.enabled) return 'synced';
+              }
+              return replied ? 'no saved sync' : 'no reply';
+            } finally { chrome.runtime.onMessage.removeListener(listen); }
+            """, arguments: ["folder": i == 0 ? "QA First" : "QA Second", "profile": "test\(i)"],
+                in: nil, contentWorld: .page) as? String
+            print("Floccus manual button", i, result ?? "no result")
+            XCTAssertEqual(result, "synced")
+            guard result == "synced" else { return }
+            let html = try await read(i)
+            XCTAssertTrue(html.contains("https://example.org/manual-\(i)"))
+            XCTAssertFalse(html.contains("https://example.org/manual-\(1-i)"))
+        }
+        _ = try await peer.callAsyncJavaScript("""
+        const {accounts} = await chrome.storage.local.get('accounts');
+        const data = typeof accounts === 'string' ? JSON.parse(accounts) : accounts;
+        data.test1.enabled = true;
+        await chrome.storage.local.set({accounts:data});
+        return true;
+        """, arguments: [:], in: nil, contentWorld: .page)
+        service.setWebExtensionEnabled(id, enabled: false)
+        service.setWebExtensionEnabled(id, enabled: true)
+        for _ in 0..<200 where service.loadingWebExtensions.contains(id) { try await Task.sleep(for: .milliseconds(50)) }
+        let context = try XCTUnwrap(NativeWebExtensionRuntime.shared.controller.extensionContexts.first { $0.uniqueIdentifier == id.uuidString })
+        let page = WKWebView(frame: peer.frame, configuration: try XCTUnwrap(context.webViewConfiguration))
+        peer.superview?.addSubview(page)
+        defer { page.stopLoading(); page.removeFromSuperview() }
+        page.load(URLRequest(url: context.baseURL.appendingPathComponent("dist/html/options.html")))
+        try await waitForCards(in: page)
+        let persisted = try await page.callAsyncJavaScript("""
+        const {accounts} = await chrome.storage.local.get('accounts');
+        const data = typeof accounts === 'string' ? JSON.parse(accounts) : accounts;
+        return !!data?.test0?.lastSync && !!data?.test1?.lastSync && !data.test0.enabled && data.test1.enabled;
+        """, arguments: [:], in: nil, contentWorld: .page) as? Bool
+        XCTAssertEqual(persisted, true)
+        // The DAV MOVE can finish before the worker saves its account state.
+        // Track the completion so the next synthetic error cannot be overwritten.
+        let completionScript = """
+        const {accounts} = await chrome.storage.local.get('accounts');
+        const data = typeof accounts === 'string' ? JSON.parse(accounts) : accounts;
+        return data.test1.syncing ? null : data.test1.lastSync;
+        """
+        let previousSync = try await page.callAsyncJavaScript(completionScript, arguments: [:], in: nil, contentWorld: .page) as? NSNumber
+        try add(0, prefix: "auto")
+        try await Task.sleep(for: .milliseconds(450))
+        try add(1, prefix: "auto")
+        var synced = false
+        for _ in 0..<22 {
+            try await Task.sleep(for: .seconds(1))
+            guard try await read(1).contains("https://example.org/auto-1"),
+                  let finished = try await page.callAsyncJavaScript(completionScript, arguments: [:], in: nil, contentWorld: .page) as? NSNumber,
+                  finished != previousSync else { continue }
+            synced = true
+            break
+        }
+        let unchanged = try await read(0)
+        print("Floccus re-enable and auto", persisted == true, synced, !unchanged.contains("https://example.org/auto-0"))
+        XCTAssertTrue(synced)
+        XCTAssertFalse(unchanged.contains("https://example.org/auto-0"))
+
+        try await exerciseFloccusLog(in: page, options: options)
+    }
+
+    private func exerciseFloccusLog(in page: WKWebView, options: URL) async throws {
+        // Floccus normally revokes the download URL in the same JS turn.
+        // The log must stay readable here, including after its anchor is removed.
+        let badProfile = try await page.callAsyncJavaScript("""
+        const {accounts} = await chrome.storage.local.get('accounts');
+        const data = typeof accounts === 'string' ? JSON.parse(accounts) : accounts;
+        data.test0.error = 'E019: HTTP status 404. Failed PUT request: Not Found. Check your server configuration and log.';
+        data.test0.lastSync = Date.now();
+        await chrome.storage.local.set({accounts:data});
+        return true;
+        """, arguments: [:], in: nil, contentWorld: .page) as? Bool
+        XCTAssertEqual(badProfile, true)
+        if try await page.evaluateJavaScript("chrome.runtime.getManifest().version") as? String == "5.13.0" {
+            page.frame.size.width = 320
+        }
+        page.load(URLRequest(url: options))
+        for _ in 0..<160 {
+            if !page.isLoading, try await page.evaluateJavaScript("!!document.querySelector('.v-alert button.float-end')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let layout = try await page.callAsyncJavaScript("""
+        const card = document.querySelector('.v-alert button.float-end')?.closest('.v-card');
+        if (!card) return false;
+        card.scrollIntoView({block:'start',behavior:'instant'});
+        await new Promise(resolve => setTimeout(resolve,250));
+        const actions = Array.from(card.querySelectorAll('.account-card__footer .v-btn'));
+        const buttons = [...actions, ...card.querySelectorAll('.v-alert .float-end')];
+        const boxes = buttons.map(b => b.getBoundingClientRect());
+        return buttons.length === 7 && boxes.every((a,idx) =>
+          a.height >= 36 && a.width >= 36 && a.left >= 0 && a.right <= innerWidth + 1 &&
+          boxes.slice(idx+1).every(b => b.x >= a.right || b.right <= a.x || b.y >= a.bottom || b.bottom <= a.y))
+          && boxes[1].top === boxes[3].top;
+        """, arguments: [:], in: nil, contentWorld: .page) as? Bool
+        XCTAssertEqual(layout, true)
+        let snapshot = try await page.takeSnapshot(configuration: nil)
+        let card = XCTAttachment(image: snapshot)
+        card.name = "floccus-actions"
+        card.lifetime = .keepAlways
+        add(card)
+        let shown = try await page.callAsyncJavaScript("""
+        const before = location.href;
+        document.querySelector('.v-alert button.float-end')?.click();
+        for (let i=0; i<100; ++i) {
+          await new Promise(resolve => setTimeout(resolve,50));
+          const dialog = document.querySelector('#soulo-floccus-log[open]');
+          if (!dialog || dialog.querySelector('pre').textContent === '…') continue;
+          const content = dialog.querySelector('pre').textContent;
+          const ok = !dialog.dataset.failed && location.href === before && content.length > 1;
+          dialog.querySelector('button:last-child').click();
+          return ok && !dialog.open;
+        }
+        return false;
+        """, arguments: [:], in: nil, contentWorld: .page) as? Bool
+        XCTAssertEqual(shown, true)
+    }
+
+    // 5.15 offers quick, advanced and import before the full wizard.
+    private func openFloccusSetup(_ peer: WKWebView) async throws {
+        let opened = try await peer.callAsyncJavaScript("""
+        const pause = () => new Promise(resolve => setTimeout(resolve, 50));
+        location.hash = '#/';
+        for (let i = 0; document.querySelector('.v-stepper') && i < 100; i++) await pause();
+        if (document.querySelector('.v-stepper')) return false;
+        location.hash = '#/new';
+        let chosen = false;
+        for (let i = 0; i < 100; ++i) {
+          await pause();
+          if (document.querySelector('.v-stepper')) return true;
+          const advanced = document.querySelector('.options .mdi-tune')?.closest('.v-card');
+          if (!chosen && advanced) { chosen = true; advanced.click(); }
+        }
+        return false;
+        """, arguments: [:], in: nil, contentWorld: .page) as? Bool
+        XCTAssertEqual(opened, true)
     }
 
     private func exerciseFloccusSetup(peer: WKWebView, server: URL) async throws {
         for adapter in ["webdav", "google-drive", "dropbox"] {
+            try await openFloccusSetup(peer)
             let result = try await peer.callAsyncJavaScript("""
             const pause = () => new Promise(resolve => setTimeout(resolve, 50));
-            // Re-enter the wizard so a cloud attempt cannot inherit a prior alert.
-            location.hash = '#/';
-            for (let i = 0; document.querySelector('.v-stepper') && i < 100; i++) await pause();
-            if (document.querySelector('.v-stepper')) throw new Error('Could not close Floccus setup');
-            location.hash = '#/new';
             async function find(index, selector) {
               for (let i = 0; i < 100; i++) {
                 const step = document.querySelectorAll('.v-stepper__content')[index];
@@ -284,14 +501,18 @@ import SwiftUI
         """, arguments: ["accounts": accounts], in: nil, contentWorld: .page)
         func sync(_ profile: String) async throws {
             let result = try await peer.callAsyncJavaScript("""
+            const state = async () => {
+              const {accounts} = await chrome.storage.local.get('accounts');
+              return (typeof accounts === 'string' ? JSON.parse(accounts) : accounts)?.[profile];
+            };
+            const start = (await state())?.lastSync ?? 0;
             return await new Promise(resolve => {
               const listener = async message => {
                 if (message.type !== 'syncAccountResponse') return;
                 clearTimeout(timeout);
                 chrome.runtime.onMessage.removeListener(listener);
-                const storage = await chrome.storage.local.get('accounts');
-                const accounts = typeof storage.accounts === 'string' ? JSON.parse(storage.accounts) : storage.accounts;
-                resolve(accounts?.[profile]?.error || '');
+                const account = await state();
+                resolve(account?.error || (account?.lastSync > start && !account.syncing ? '' : 'No completed sync'));
               };
               const timeout = setTimeout(() => {
                 chrome.runtime.onMessage.removeListener(listener);
@@ -303,6 +524,7 @@ import SwiftUI
             """, arguments: ["profile": profile], in: nil, contentWorld: .page) as? String
             XCTAssertEqual(result, "", "Floccus sync for \(profile)")
         }
+        let browserPages = ["chrome://inspect/#devices", "chrome://bookmarks/"]
         for profile in profiles { try await sync(profile.id) }
         for profile in profiles {
             let remote = server.appendingPathComponent("\(run)-\(profile.id).\(profile.format)")
@@ -318,9 +540,12 @@ import SwiftUI
             let href = "https://example.org/remote-\(profile.id)"
             let isHTML = profile.format == "html"
             let beforeEnd = try XCTUnwrap(content.range(of: isHTML ? "</dl>" : "</xbel>", options: [.backwards, .caseInsensitive]))
-            let entry = isHTML
-                ? "<DT><A HREF=\"\(href)\" ID=\"900001\">Remote \(profile.id)</A>\n"
-                : "<bookmark id=\"900001\" href=\"\(href)\"><title>Remote \(profile.id)</title></bookmark>\n"
+            let entry = ([href] + browserPages).enumerated().map { offset, link in
+                let title = "Remote \(profile.id) \(offset)"
+                return isHTML
+                    ? "<DT><A HREF=\"\(link)\" ID=\"\(900001 + offset)\">\(title)</A>\n"
+                    : "<bookmark id=\"\(900001 + offset)\" href=\"\(link)\"><title>\(title)</title></bookmark>\n"
+            }.joined()
             content.insert(contentsOf: entry, at: beforeEnd.lowerBound)
             var upload = download
             upload.httpMethod = "PUT"
@@ -329,12 +554,62 @@ import SwiftUI
             XCTAssertEqual((writeResponse as? HTTPURLResponse)?.statusCode, 201)
         }
         for profile in profiles { try await sync(profile.id) }
-        let records = try library.mainContext.fetch(BookmarkRecord.request())
+        // Force another upload with a local change. Skipping a failed create
+        // could otherwise look like a successful download and delete the link.
+        let records = try library.mainContext.fetch(BookmarkService.savedRequest())
         for (profile, folder) in zip(profiles, folders) {
-            XCTAssertEqual(Set(records.filter { $0.folderID == folder.id }.map(\.urlString)), [
-                "https://example.org/local-\(profile.id)", "https://example.org/remote-\(profile.id)"
-            ])
+            let local = records.filter { $0.folderID == folder.id }
+            let expected = ["https://example.org/local-\(profile.id)", "https://example.org/remote-\(profile.id)"] + browserPages
+            XCTAssertEqual(local.map(\.urlString).sorted(), expected.sorted())
+            let renamed = try XCTUnwrap(local.first { $0.urlString == browserPages[0] })
+            let newTitle = "Desktop \(profile.id)"
+            renamed.title = newTitle
+            try library.mainContext.save()
+            // The extension disables its sync controller while its onChanged
+            // listener resolves parent folders. Model a subsequent button tap.
+            try await Task.sleep(for: .milliseconds(500))
+            try await sync(profile.id)
+            let remote = server.appendingPathComponent("\(run)-\(profile.id).\(profile.format)")
+            var request = URLRequest(url: remote, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.setValue("Basic " + Data("qa:qa".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
+            let (bytes, response) = try await URLSession.shared.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+            let content = String(decoding: bytes, as: UTF8.self)
+            XCTAssertTrue(content.contains(newTitle))
+            for href in expected {
+                XCTAssertEqual(content.components(separatedBy: href).count, 2, "Missing or duplicated \(href)")
+            }
         }
+    }
+
+    func testExtensionBookmarksKeepBrowserPagesAsDataOnly() throws {
+        let library = try LibraryStore(inMemory: true)
+        let api = WebExtensionBookmarkTree(context: library.mainContext)
+        let created = try XCTUnwrap(api.perform("create", arguments: [
+            ["title": "Inspect", "url": "chrome://inspect/#devices", "parentId": "1"]
+        ]) as? [String: Any])
+        let id = try XCTUnwrap(created["id"] as? String)
+        XCTAssertEqual(created["url"] as? String, "chrome://inspect/#devices")
+        for url in ["chrome://bookmarks/", "edge://settings/profiles?foo=bar#sync"] {
+            _ = try api.perform("update", arguments: [id, ["url": url]])
+            let node = try XCTUnwrap(try api.snapshot().nodes[id])
+            XCTAssertEqual(node.url, url)
+            XCTAssertNil(BrowserNavigationResolver.webURL(for: url))
+            XCTAssertNil(WebsiteFaviconService.iconURL(for: url))
+            XCTAssertFalse(BookmarkService.isQuickLinkURL(url))
+        }
+        let archive = try BookmarkLibraryService.archive(context: library.mainContext)
+        let restored = try BookmarkHTML.parse(BookmarkHTML.encode(archive))
+        XCTAssertEqual(restored.links.map(\.url), ["edge://settings/profiles?foo=bar#sync"])
+        for url in ["javascript:alert(1)", "data:text/plain,x", "file:///tmp/file", "soulo://home",
+                    "chrome-extension://other/id", "chrome://", "chrome://user:secret@bookmarks/",
+                    "chrome://settings:8080", "edge://invalid host/", "chrome://inspect/\n#devices",
+                    "chrome://example.org/", "chrome://a\\b/", "https://user:pass@example.org/"] {
+            XCTAssertThrowsError(try api.perform("create", arguments: [["url": url]]), url)
+            XCTAssertThrowsError(try api.perform("update", arguments: [id, ["url": url]]), url)
+        }
+        let links = try library.mainContext.fetch(BookmarkService.savedRequest())
+        XCTAssertEqual(links.map(\.urlString), ["edge://settings/profiles?foo=bar#sync"])
     }
 
     func testExtensionBookmarksKeepNativeOrderingAndRejectFolderCycles() throws {

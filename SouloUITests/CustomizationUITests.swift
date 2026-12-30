@@ -125,9 +125,8 @@ final class CustomizationUITests: XCTestCase {
         let subtitle = app.buttons["home.heading.subtitle"]
         XCTAssertTrue(subtitle.waitForExistence(timeout: 8), app.debugDescription)
         subtitle.tap()
-        let titleEditor = app.alerts.firstMatch
-        XCTAssertTrue(titleEditor.textFields.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
-        titleEditor.buttons["Cancel"].tap()
+        XCTAssertTrue(app.textFields["home-toolbar.heading.input"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["home-toolbar.heading.cancel"].tap()
         let search = app.textFields["search.query"]
         XCTAssertTrue(search.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertGreaterThanOrEqual(search.frame.minX, app.frame.minX)
@@ -231,7 +230,10 @@ final class CustomizationUITests: XCTestCase {
         for _ in 0..<5 where !addButton.isHittable { app.swipeUp() }
         XCTAssertTrue(addButton.isHittable, app.debugDescription)
         addButton.tap()
-        let target = app.buttons["customization.widget.target.search"].firstMatch
+        // A SwiftUI Menu can expose only the localized title in the system menu.
+        let target = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", "customization.widget.target.search", "Search"
+        )).firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 5), app.debugDescription)
         target.tap()
         app.swipeUp()
@@ -318,7 +320,10 @@ final class CustomizationUITests: XCTestCase {
         XCTAssertTrue(app.images["market.publish.preview-image"].waitForExistence(timeout: 6), app.debugDescription)
         capture("Published example includes wallpaper")
         app.buttons["market.publish.close"].tap()
-        saveCopy(named: "Morning Copy")
+        let suffix = UUID().uuidString.prefix(6)
+        let morning = "Morning Copy \(suffix)"
+        let evening = "Evening Copy \(suffix)"
+        saveCopy(named: morning)
 
         XCTAssertTrue(example.isSelected)
         example.tap()
@@ -330,23 +335,30 @@ final class CustomizationUITests: XCTestCase {
         editor.typeText("<h1>Evening design</h1>")
         app.buttons["customization.source.done"].tap()
         XCTAssertTrue(app.webViews.staticTexts["Evening design"].firstMatch.waitForExistence(timeout: 8))
-        saveCopy(named: "Evening Copy")
+        saveCopy(named: evening)
 
         example.tap()
         XCTAssertTrue(example.isSelected)
         app.buttons["customization.copies"].tap()
-        XCTAssertTrue(app.staticTexts["Morning Copy"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Evening Copy"].exists)
-        let copies = app.buttons.matching(identifier: "customization.copy.apply")
-        XCTAssertEqual(copies.count, 2)
-        app.buttons.matching(identifier: "customization.copy.open").firstMatch.tap()
+        // Named copies persist across runs. Verify the new pair and the applied
+        // state on their own rows, independent of earlier copies or short toasts.
+        let rows = app.cells
+        func row(_ name: String) -> XCUIElement {
+            rows.containing(.staticText, identifier: name).firstMatch
+        }
+        let earlier = row(morning)
+        let latest = row(evening)
+        XCTAssertTrue(earlier.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(earlier.buttons["customization.copy.apply"].exists)
+        XCTAssertTrue(latest.buttons["customization.copy.apply"].exists)
+        latest.buttons["customization.copy.open"].tap()
         XCTAssertTrue(app.webViews.staticTexts["Evening design"].firstMatch.waitForExistence(timeout: 8))
         app.buttons["customization.copies"].tap()
-        copies.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Applied"].waitForExistence(timeout: 7), app.debugDescription)
+        latest.buttons["customization.copy.apply"].tap()
+        XCTAssertTrue(latest.waitForNonExistence(timeout: 5))
         app.buttons["customization.copies"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["customization.copy.applied"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertEqual(copies.count, 1)
+        XCTAssertTrue(latest.descendants(matching: .any)["customization.copy.applied"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(earlier.buttons["customization.copy.apply"].exists)
     }
 
     private func saveCopy(named title: String) {
@@ -354,13 +366,24 @@ final class CustomizationUITests: XCTestCase {
         let prompt = app.alerts["Save a Copy"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 5))
         let name = prompt.textFields.firstMatch
-        name.tap()
-        if let current = name.value as? String, current != "Name" {
-            name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { name.tap() }
+        let current = (name.value as? String) ?? ""
+        let count = current == "Name" ? 0 : current.count
+        // One edit keeps the alert targeted while the initially filled field is cleared.
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count) + title)
+        XCTAssertEqual(name.value as? String, title)
+        // Replacing the prefilled value can move the alert as the software
+        // keyboard returns. Wait for its final frame before locating Save.
+        let keyboard = app.keyboards.firstMatch
+        let save = prompt.buttons["Save"]
+        if keyboard.waitForExistence(timeout: 3) {
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                save.frame.maxY <= keyboard.frame.minY && save.isHittable && save.isEnabled
+            }, object: save)
+            XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 5), .completed)
         }
-        name.typeText(title)
-        prompt.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["Copy saved"].waitForExistence(timeout: 7), app.debugDescription)
+        save.tap()
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 5), prompt.debugDescription)
     }
 
     func testDefaultNewTabExampleRendersInWebKit() {
@@ -369,8 +392,8 @@ final class CustomizationUITests: XCTestCase {
         XCTAssertFalse(app.buttons["customization.landing.studio"].exists)
         let example = app.buttons["customization.example"]
         if !example.isSelected { example.tap() }
-        let emptyState = app.webViews.staticTexts["Press and hold a bookmark, then mark it with a heart to show it here."].firstMatch
-        XCTAssertTrue(emptyState.waitForExistence(timeout: 7), app.debugDescription)
+        let manage = app.webViews.links["Manage Quick Links"].firstMatch
+        XCTAssertTrue(manage.waitForExistence(timeout: 7), app.debugDescription)
         XCTAssertTrue(app.webViews.staticTexts["New Tab"].firstMatch.exists)
         XCTAssertTrue(app.webViews.buttons["Search"].firstMatch.exists)
         capture("Standard new tab rendered as HTML")
@@ -522,10 +545,10 @@ final class CustomizationUITests: XCTestCase {
         let field = app.otherElements["home.search.field"]
         let panel = app.otherElements["home.quick-search.platforms"]
         XCTAssertLessThanOrEqual(panel.frame.maxY, field.frame.minY)
-        // XCUI's key plane can exclude the prediction row.
-        let gap = app.keyboards.firstMatch.frame.minY - field.frame.maxY
-        let predictions: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 55 : 44
-        XCTAssertLessThanOrEqual(min(abs(gap - 8), abs(gap - 8 - predictions)), 8)
+        // Use the accessory rather than the system prediction row as the reference.
+        let shortcut = app.buttons["search.quick.dismiss"].firstMatch
+        XCTAssertTrue(shortcut.isHittable)
+        XCTAssertEqual(shortcut.frame.minY - field.frame.maxY, 8, accuracy: 5)
     }
 
     func testInstalledSouloTemplateControlsAndQuickLink() throws {
@@ -670,6 +693,56 @@ final class CustomizationUITests: XCTestCase {
         XCTAssertTrue(editableFirst.isHittable)
         web.buttons[chineseControls ? "完成" : "Done"].firstMatch.tap()
         XCTAssertTrue(first.waitForExistence(timeout: 4))
+    }
+
+    func testInstalledOrbitHoldsMenuAfterFingerLifts() throws {
+        let web = app.webViews.firstMatch
+        guard web.buttons["桌面设置"].firstMatch.waitForExistence(timeout: 8) else {
+            throw XCTSkip("Requires the Orbit home fixture")
+        }
+        let link = web.links["淘宝"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 4), web.debugDescription)
+        let anchor = link.frame
+        link.press(forDuration: 0.65)
+        let edit = web.buttons["编辑图标"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(edit.isHittable)
+        XCTAssertFalse(edit.frame.intersects(anchor))
+        capture("Orbit shortcut menu")
+        edit.tap()
+        XCTAssertTrue(web.textFields["名称"].firstMatch.waitForExistence(timeout: 4), web.debugDescription)
+    }
+
+    func testInstalledOrbitOpensPlatformMenuAndNativeSettings() throws {
+        let web = app.webViews.firstMatch
+        let prefs = web.buttons["桌面设置"].firstMatch
+        guard prefs.waitForExistence(timeout: 8) else { throw XCTSkip("Requires the Orbit home fixture") }
+        let groups = web.buttons["桌面分组"].firstMatch
+        XCTAssertTrue(groups.waitForExistence(timeout: 3))
+        XCTAssertFalse(web.buttons["收起分组"].firstMatch.exists)
+        groups.tap()
+        XCTAssertTrue(web.buttons["标签页"].firstMatch.waitForExistence(timeout: 3))
+        capture("Orbit sidebar")
+        web.buttons["收起分组"].firstMatch.tap()
+        XCTAssertTrue(web.buttons["收起分组"].firstMatch.waitForNonExistence(timeout: 3))
+        let lens = web.buttons["搜索平台"].firstMatch
+        XCTAssertTrue(lens.isHittable)
+        lens.tap()
+        let manage = web.buttons["Platform Management"].firstMatch
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        capture("Orbit platform menu")
+        manage.tap()
+        XCTAssertTrue(app.navigationBars["Platform Management"].firstMatch.waitForExistence(timeout: 6))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(prefs.waitForExistence(timeout: 8))
+        prefs.tap()
+        let settings = web.buttons["Soulo 设置"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        capture("Orbit preferences")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: 6))
     }
 
     func testInstalledInlineHomeUsesNativeSearch() throws {

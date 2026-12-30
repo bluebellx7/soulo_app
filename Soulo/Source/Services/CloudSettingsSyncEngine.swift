@@ -10,6 +10,7 @@ struct CloudSettingsJournal: Codable {
     // outside records on the wire, and merge them back before reconciliation.
     var translationRecords: [String: CloudSettingsRecord]?
     var pagePullRecord: CloudSettingsRecord?
+    var toolbarRecords: [String: CloudSettingsRecord]?
     // References carry identity only, never stock preferences. Groups can then
     // refer to built-ins without publishing a fresh device's default settings.
     var platformAliases: [String: String] = [:]
@@ -30,6 +31,7 @@ enum CloudSettingsSyncEngine {
     static let retiredKeys: Set<String> = ["show_top_search_bar", "keep_fullscreen_browsing"]
     private static let retiredRecordKeys = Set(retiredKeys.map { "setting." + $0 })
     private static let collections: Set<String> = ["platform_config", "custom_groups", "region_name_overrides", "soulo_ad_block_subscriptions", WebTranslationRules.storageKey]
+    private static let toolbarRecordKeys = Set(CloudSyncService.toolbarPreferenceKeys.map { "setting." + $0 })
     private static let translationPrefix = "translation."
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -148,9 +150,23 @@ enum CloudSettingsSyncEngine {
         return journal
     }
 
+    /// A saved opt-out has the same value as the factory default, so seed()
+    /// intentionally omits it. Only a matching local toolbar edit proves when
+    /// the user acted. Never turn a stock device or an imported backup into an edit.
+    static func homeSearchEdit(_ edit: [String: Any]?, matching local: Values) throws -> CloudSettingsRecord? {
+        guard let shown = edit?["shown"] as? Bool, let date = edit?["date"] as? Date,
+              local[HomePageElement.recentSearchesKey] as? Bool == shown else { return nil }
+        return CloudSettingsRecord(value: try propertyList(["value": shown]),
+            isExplicit: true, modifiedAt: date, sequence: 0)
+    }
+
     static func encodeJournal(_ journal: CloudSettingsJournal) throws -> Data {
         var wire = journal
         wire.pagePullRecord = wire.records.removeValue(forKey: "setting." + BrowserPullAction.preferenceKey)
+        // Keep an empty map to distinguish an upgraded device with no edits
+        // from one whose snapshot predates video preference syncing.
+        wire.toolbarRecords = wire.records.filter { toolbarRecordKeys.contains($0.key) }
+        for key in toolbarRecordKeys { wire.records.removeValue(forKey: key) }
         let translations = wire.records.filter { $0.key.hasPrefix(translationPrefix) }
         if !translations.isEmpty {
             wire.translationRecords = translations
@@ -160,7 +176,8 @@ enum CloudSettingsSyncEngine {
     }
 
     static func recordEdits(from before: Values, to after: Values,
-                            in journal: inout CloudSettingsJournal, date: Date) throws -> Bool {
+                            in journal: inout CloudSettingsJournal, date: Date,
+                            homeSearchEditedAt: Date? = nil) throws -> Bool {
         let old = try flattened(before), new = try flattened(after)
         try rememberPlatformAliases(before, in: &journal)
         try rememberPlatformAliases(after, in: &journal)
@@ -170,10 +187,14 @@ enum CloudSettingsSyncEngine {
             let previousSequence = journal.records.values.map(\.sequence).max() ?? 0
             guard previousSequence < UInt64.max else { throw CocoaError(.coderReadCorrupt) }
             let sequence = previousSequence + 1
-            let latest = journal.records.values.filter(\.isExplicit).map(\.modifiedAt).max() ?? .distantPast
+            // A future or imported timestamp on another setting must never
+            // promote an unrelated offline change.
+            let latest = journal.records[key].flatMap { $0.isExplicit ? $0.modifiedAt : nil } ?? .distantPast
+            // An offline choice was made at save time, not when sync resumed.
+            let savedDate = key == "setting." + HomePageElement.recentSearchesKey ? homeSearchEditedAt : nil
             journal.records[key] = CloudSettingsRecord(
                 value: new[key], isExplicit: true,
-                modifiedAt: max(date, latest), sequence: sequence
+                modifiedAt: savedDate ?? max(date, latest), sequence: sequence
             )
             changed = true
         }
@@ -188,6 +209,11 @@ enum CloudSettingsSyncEngine {
             journal.records[key] = record
         }
         journal.translationRecords = nil
+        for (key, record) in journal.toolbarRecords ?? [:] {
+            guard toolbarRecordKeys.contains(key), journal.records[key] == nil else { throw CocoaError(.coderReadCorrupt) }
+            journal.records[key] = record
+        }
+        journal.toolbarRecords = nil
         if let record = journal.pagePullRecord {
             let key = "setting." + BrowserPullAction.preferenceKey
             guard journal.records[key] == nil else { throw CocoaError(.coderReadCorrupt) }
@@ -207,7 +233,23 @@ enum CloudSettingsSyncEngine {
         return journal
     }
 
-    static func merged(_ journals: [CloudSettingsJournal], onto local: Values) throws -> Values {
+    // A restore can leave a local journal behind its own cloud copy. Recover its
+    // individual records before writing to this installation's key again.
+    static func reconcileWriter(_ local: CloudSettingsJournal, with cloud: CloudSettingsJournal) throws -> CloudSettingsJournal {
+        guard local.writerID == cloud.writerID else { throw CocoaError(.coderReadCorrupt) }
+        var result = local
+        result.platformAliases.merge(cloud.platformAliases) { old, _ in old }
+        for (key, record) in cloud.records {
+            if let old = local.records[key],
+               !preferred(record, writer: cloud.writerID, over: old, writer: local.writerID, key: key) { continue }
+            result.records[key] = record
+        }
+        return result
+    }
+
+    static func merged(_ journals: [CloudSettingsJournal], onto local: Values,
+                       rememberPreferences: (([CloudSettingsJournal]) -> Void)? = nil,
+                       homeSearchHiddenSince: Date? = nil) throws -> Values {
         var winners: [String: (record: CloudSettingsRecord, writer: String)] = [:]
         var aliases: [UUID: String] = [:]
         for journal in journals {
@@ -254,8 +296,15 @@ enum CloudSettingsSyncEngine {
         for (key, winner) in winners.sorted(by: { $0.key < $1.key }) {
             let data = winner.record.value
             if key.hasPrefix("setting.") {
-                if let data, let value = try self.values(data)["value"] { values[String(key.dropFirst(8))] = value }
-                else { values[String(key.dropFirst(8))] = nil }
+                let name = String(key.dropFirst(8))
+                let value = try data.flatMap { try self.values($0)["value"] }
+                if name == HomePageElement.recentSearchesKey, value as? Bool == true, local[name] as? Bool != true {
+                    // A snapshot can contain the former default. Only a deliberate
+                    // edit may expose history on a hidden or unconfigured home.
+                    guard winner.record.isExplicit else { continue }
+                    if let homeSearchHiddenSince, winner.record.modifiedAt <= homeSearchHiddenSince { continue }
+                }
+                values[name] = value
             } else if key.hasPrefix("platform.") {
                 if let data {
                     var object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
@@ -314,6 +363,17 @@ enum CloudSettingsSyncEngine {
         }
         if local["soulo_ad_block_subscriptions"] != nil || winners.keys.contains(where: { $0.hasPrefix("subscription.") }) {
             values["soulo_ad_block_subscriptions"] = try encoder.encode(subscriptions.values.sorted { $0.id < $1.id })
+        }
+        if let rememberPreferences {
+            // Keep just one version per preference, with its original writer and
+            // timestamp, even if it happens to have the same value as this device.
+            var accepted: [String: [String: CloudSettingsRecord]] = [:]
+            for (key, winner) in winners where key.hasPrefix("setting.") || key.hasPrefix("subscription.") {
+                accepted[winner.writer, default: [:]][key] = winner.record
+            }
+            rememberPreferences(accepted.keys.sorted().map {
+                CloudSettingsJournal(writerID: $0, records: accepted[$0] ?? [:])
+            })
         }
         return values
     }
@@ -425,7 +485,8 @@ enum CloudSettingsSyncEngine {
     private static var scalarDefaults: Values {
         ["appearance": "dark", "theme_color": "#007AFF", "app_language": AppConstants.preferredLanguageCode(),
          "dynamic_theme": "midnight", "home_title": "Soulo", "home_subtitle": AppConstants.defaultHomeSubtitle,
-         "show_bookmarks_on_home": false, HomePageElement.wrapQuickLinksKey: false, "show_group_picker_on_home": false,
+         HomePageElement.bookmarksKey: HomePageElement.bookmarks.defaultVisibility, HomePageElement.wrapQuickLinksKey: QuickLinkAppearance.defaultWrap,
+         QuickLinkAppearance.iconSizeKey: QuickLinkAppearance.standard, QuickLinkAppearance.showsNamesKey: QuickLinkAppearance.defaultShowsNames, "show_group_picker_on_home": false,
          HomePageElement.recentSearchesKey: HomePageElement.recentSearches.defaultVisibility,
          "auto_hide_platform_bar": false, "show_top_tab_bar": BrowserInitialPreferences.showsTopTabBarByDefault,
          PlatformBarPreferences.homeQuickSearchKey: false,
@@ -439,14 +500,24 @@ enum CloudSettingsSyncEngine {
          BrowserSwipePreferences.enabledKey: BrowserSwipePreferences.enabledByDefault, BrowserSwipePreferences.rightKey: "closeTab",
          BrowserSwipePreferences.executionKey: BrowserSwipeExecution.release.rawValue,
          BrowserSwipePreferences.addressUpKey: BrowserSwipePreferences.defaultAddressUp.rawValue,
+         AddressSwipeSlot.left.key: AddressSwipeSlot.left.defaultAction.rawValue,
+         AddressSwipeSlot.right.key: AddressSwipeSlot.right.defaultAction.rawValue,
          BrowserPullAction.preferenceKey: BrowserPullAction.reload.rawValue,
          AppFeedbackPreferences.hapticsKey: true, AppFeedbackPreferences.soundKey: false,
          BrowserSwipePreferences.leftKey: "tabs", BrowserSwipePreferences.menuKey: BrowserSwipePreferences.defaultMenuValue,
          BrowserSwipePreferences.noHistoryKey: BrowserSwipeAction.closeTab.rawValue,
          WebsiteZoomStore.enabledKey: true, WebsiteZoomStore.sitesKey: [String: Double](),
-         HomeToolbarConfigurationService.backgroundKey: false,
-         "home_toolbar_actions": Array(repeating: HomeToolbarAction.none.rawValue, count: HomeToolbarConfigurationService.slotCount), "group_default_search_engines": Data(),
-         "browser_toolbar_actions": ["home", "back", "tabs", "more"], "browser_toolbar_address_action": "darkMode",
+         HomeToolbarConfigurationService.backgroundKey: HomeToolbarLayout().style != .icons,
+         HomeToolbarConfigurationService.layoutKey: HomeToolbarLayout().propertyList,
+         HomeToolbarConfigurationService.storageKey: HomeToolbarConfigurationService.resolve(nil).map(\.rawValue), "group_default_search_engines": Data(),
+         BrowserToolbarConfigurationService.actionsKey: BrowserToolbarConfigurationService.defaultActions.map(\.rawValue),
+         BrowserToolbarConfigurationService.leadingActionKey: BrowserToolbarConfigurationService.defaultLeadingAction.rawValue,
+         BrowserToolbarConfigurationService.addressActionKey: BrowserToolbarConfigurationService.defaultAddressAction.rawValue,
+         BrowserToolbarConfigurationService.moreActionsKey: BrowserToolbarConfigurationService.defaultMoreActions.map(\.rawValue),
+         BrowserToolbarConfigurationService.moreLayoutKey: BrowserMoreMenuLayout.threeByFour.rawValue,
+         BrowserToolbarConfigurationService.moreExtraActionsKey: [String](),
+         BrowserToolbarConfigurationService.automaticVideoKey: BrowserToolbarConfigurationService.defaultAutomaticVideo,
+         BrowserToolbarConfigurationService.automaticMiniKey: BrowserToolbarConfigurationService.defaultAutomaticMini,
          "ad_block_enabled": true, LiveActivityService.enabledKey: LiveActivityService.defaultEnabled,
          VideoScreenAwakeService.preferenceKey: false,
          VideoPlaybackPreferences.showsToolsKey: true,

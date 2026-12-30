@@ -929,7 +929,13 @@ final class ManualAdBlockTests: XCTestCase {
         // asynchronously. Wait for matching hit-test geometry before selection.
         var mountedLayoutReady = false
         for _ in 0..<100 {
-            mountedLayoutReady = try await js("(() => { const e=document.querySelector('oldrandomtile'), r=e.getBoundingClientRect(); return Math.abs(r.bottom-innerHeight)<1 && r.top >= 0; })()", web) as? Bool == true
+            mountedLayoutReady = try await js("""
+            (() => {
+              const e = document.querySelector('oldrandomtile'), r = e.getBoundingClientRect();
+              return Math.abs(r.bottom - innerHeight) < 1 && r.top >= 0
+                && document.elementsFromPoint(r.left + 10, r.top + 10).includes(e);
+            })()
+            """, web) as? Bool == true
             if mountedLayoutReady { break }
             try await Task.sleep(for: .milliseconds(20))
         }

@@ -22,7 +22,7 @@ class PlatformDataStore: ObservableObject {
 
     // MARK: - Persistence
 
-    private let platformVersion = 47 // Increment when cached built-in defaults need migration
+    private let platformVersion = 48 // Increment when cached built-in defaults need migration
     private static let retiredWeChatSearchTemplate = "https://weixin.sogou.com/weixinwap?type=2&ie=utf8&s_from=input&query=%@"
     private static let weChatSearchTemplate = "https://m.sogou.com/iweixin?tab=weixin_vertical&query=%@"
 
@@ -604,6 +604,19 @@ class PlatformDataStore: ObservableObject {
             }
         }
 
+        if version < 48,
+           !platforms.contains(where: { $0.isBuiltIn && $0.name == "platform_metaso" }),
+           var metaso = Self.defaultPlatforms().first(where: { $0.name == "platform_metaso" }) {
+            let china = platforms(for: .china)
+            // Keep an equivalent user-added search, including its name, ID and visibility.
+            if !china.contains(where: {
+                $0.searchURLTemplate == metaso.searchURLTemplate || $0.searchURLTemplate == "https://metaso.cn?q=%@"
+            }) {
+                metaso.isVisible = china.contains(where: \.isVisible)
+                metaso.sortOrder = Int.max // Normalized after migration, behind the user's existing order.
+                platforms.append(metaso)
+            }
+        }
     }
 
     @discardableResult
@@ -720,6 +733,7 @@ class PlatformDataStore: ObservableObject {
         let chinaData: [(String, String, String, String)] = [
             ("platform_baidu",        "icon_baidu",        "https://www.baidu.com/s?wd=%@",                             "https://www.baidu.com"),
             ("platform_quark",        "icon_quark",        "https://quark.sm.cn/s?q=%@&safe=1&by=submit&snum=1",           "https://quark.sm.cn/"),
+            ("platform_metaso",       "icon_metaso",       "https://metaso.cn/?q=%@",                                      "https://metaso.cn/"),
             ("platform_bilibili",     "icon_bilibili",     "https://search.bilibili.com/all?keyword=%@",                "https://www.bilibili.com"),
             ("platform_weibo",        "icon_weibo",        "https://s.weibo.com/weibo?q=%@",                            "https://weibo.com"),
             ("platform_wechat",       "icon_wechat",       weChatSearchTemplate,                                    "https://weixin.sogou.com"),

@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Tap the system Pinyin keys and its candidate bar; typeText("你好") would
@@ -19,6 +20,89 @@ final class HomeSearchInputUITests: XCTestCase {
         // This test explicitly selects Pinyin on entry. Switching keyboards
         // during cleanup can exhaust the test budget waiting for live-page animations.
         app.terminate()
+    }
+
+    #if targetEnvironment(simulator)
+    func testQuickPasteInsertsTextWithoutSubmitting() throws {
+        let board = UIPasteboard.general
+        try XCTSkipUnless(board.numberOfItems == 0, "Keep existing clipboard contents intact")
+        board.setItems([["public.utf8-plain-text": "soulo.example"]], options: [
+            .localOnly: true, .expirationDate: Date().addingTimeInterval(60)
+        ])
+        let revision = board.changeCount
+        defer { if board.changeCount == revision { board.items = [] } }
+        app.launchArguments += ["-restore_last_page_on_launch", "NO", "-show_recent_searches_on_home", "NO"]
+        app.launch()
+        let field = app.textFields["search.query"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap()
+        let paste = app.descendants(matching: .any)["search.quick.paste"].firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        paste.tap()
+        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "soulo.example"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: 4), .completed)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "paste"
+        shot.lifetime = .keepAlways
+        add(shot)
+        if board.changeCount == revision {
+            board.items = []
+            XCTAssertTrue(paste.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["search.quick.www"].isHittable)
+        }
+    }
+    #endif
+
+    func testQuickKeysInsertAtCaretAndDragToEitherEnd() throws {
+        app.launchArguments += ["-restore_last_page_on_launch", "NO", "-show_recent_searches_on_home", "NO"]
+        app.launch()
+        let field = app.textFields["search.query"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        field.tap()
+        let cursor = app.descendants(matching: .any)["search.quick.cursor"].firstMatch
+        let word = app.buttons["search.quick.www"].firstMatch
+        XCTAssertTrue(word.waitForExistence(timeout: 5))
+        let capsule = app.otherElements["home.search.field"].firstMatch
+        func checkDocking() {
+            let aligned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                capsule.exists && word.exists && abs(word.frame.minY - capsule.frame.maxY - 8) <= 3
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [aligned], timeout: 4), .completed)
+        }
+        checkDocking()
+        for token in ["https", ":", "/", "/", "www", ".", "com"] {
+            app.buttons["search.quick." + token].firstMatch.tap()
+        }
+        XCTAssertEqual(field.value as? String, "https://www.com")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Home shortcut keyboard"
+        shot.lifetime = .keepAlways
+        add(shot)
+        cursor.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        app.buttons["search.quick./"].firstMatch.tap()
+        XCTAssertEqual(field.value as? String, "https://www.co/m")
+        let center = cursor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let travel = app.frame.width / 2 - 9
+        center.press(forDuration: 0.12, thenDragTo: center.withOffset(CGVector(dx: -travel, dy: 0)))
+        word.tap()
+        XCTAssertEqual(field.value as? String, "wwwhttps://www.co/m")
+        center.press(forDuration: 0.12, thenDragTo: center.withOffset(CGVector(dx: travel, dy: 0)))
+        app.buttons["search.quick.."].firstMatch.tap()
+        XCTAssertEqual(field.value as? String, "wwwhttps://www.co/m.")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        app.buttons["search.clear"].tap()
+        XCTAssertTrue(word.wait(for: \.isHittable, toEqual: true, timeout: 2))
+        word.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(field.value as? String, "www")
+        app.buttons["search.quick.dismiss"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "www")
+        field.tap()
+        XCTAssertTrue(word.waitForExistence(timeout: 5))
+        checkDocking()
+        XCTAssertEqual(field.value as? String, "www")
     }
 
     func testSystemPinyinCandidateSelectionClearAndSearchKeepWholeWords() throws {
@@ -50,9 +134,9 @@ final class HomeSearchInputUITests: XCTestCase {
 
     private func enterPinyin(_ syllables: String, candidate: String, field: XCUIElement) throws {
         for letter in syllables {
-            let key = app.keys[String(letter)].firstMatch
+            let key = app.keyboards.firstMatch.keys[String(letter)].firstMatch
             XCTAssertTrue(key.waitForExistence(timeout: 5), app.debugDescription)
-            key.tap()
+            key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
         let exact = NSPredicate(format: "label == %@", candidate)
         let keyboardTop = app.keyboards.firstMatch.frame.minY
@@ -76,11 +160,13 @@ final class HomeSearchInputUITests: XCTestCase {
         let predicate = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS[c] %@", "拼音", "Pinyin")
         let button = app.buttons.matching(predicate).firstMatch
         let text = app.staticTexts.matching(predicate).firstMatch
-        if button.waitForExistence(timeout: 3) { button.tap() }
-        else {
-            XCTAssertTrue(text.exists, app.debugDescription)
-            text.tap()
-        }
+        // System input-mode cells can report an invalid activation point.
+        // Touch the visible label and ensure the picker no longer intercepts
+        // the first letter of the syllable.
+        let mode = button.waitForExistence(timeout: 1) ? button : text
+        XCTAssertTrue(mode.waitForExistence(timeout: 3))
+        mode.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(mode.waitForNonExistence(timeout: 3))
     }
 
     private var keyboardSwitcher: XCUIElement {

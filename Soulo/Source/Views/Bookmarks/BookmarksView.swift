@@ -573,6 +573,7 @@ private struct BookmarkBrowser: View {
     }
 
     private func bookmarkRow(_ item: BookmarkListEntry) -> some View {
+        let desktopPage = BookmarkService.isDesktopBrowserPage(item.urlString)
         func remove() {
             guard let record = item.record(in: modelContext) else { return }
             BookmarkService.delete(record, context: modelContext)
@@ -585,7 +586,12 @@ private struct BookmarkBrowser: View {
                 if !selectedIDs.insert(item.id).inserted { selectedIDs.remove(item.id) }
                 return
             }
-            if !editingOrder { openBookmark(item.urlString, target: openTarget) }
+            guard !editingOrder else { return }
+            if desktopPage {
+                editingBookmark = item.record(in: modelContext)
+            } else {
+                openBookmark(item.urlString, target: openTarget)
+            }
         } label: {
             HStack(spacing: 12) {
                 if selecting { Image(systemName: selectedIDs.contains(item.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(Color.themePrimary) }
@@ -598,7 +604,7 @@ private struct BookmarkBrowser: View {
                                 .foregroundStyle(Color.themePrimary)
                                 .accessibilityLabel(LanguageManager.shared.localizedString("ntp_quick_links"))
                         }
-                        Text(URL(string: item.urlString)?.host ?? item.urlString)
+                        Text(desktopPage ? item.urlString : (URL(string: item.urlString)?.host ?? item.urlString))
                             .font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
                     }
                 }
@@ -616,11 +622,13 @@ private struct BookmarkBrowser: View {
         .accessibilityAddTraits(selectedIDs.contains(item.id) ? .isSelected : [])
         .accessibilityIdentifier("favorites.bookmark.\(item.id)")
         .appContextMenu(isEnabled: !selecting && !editingOrder) {
-            BookmarkOpeningMenu(
-                onOpenNew: { openBookmark(item.urlString, target: .newTab) },
-                onOpenPrivate: { openBookmark(item.urlString, target: .privateTab) }
-            )
-            Divider()
+            if !desktopPage {
+                BookmarkOpeningMenu(
+                    onOpenNew: { openBookmark(item.urlString, target: .newTab) },
+                    onOpenPrivate: { openBookmark(item.urlString, target: .privateTab) }
+                )
+                Divider()
+            }
             if item.isFavorite || BookmarkService.isQuickLinkURL(item.urlString) {
                 Button { toggleFavorite(item) } label: {
                     Label(FeatureText.text(item.isFavorite ? "Remove from Quick Links" : "Add to Quick Links"),

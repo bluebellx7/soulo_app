@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import AVKit
 
 final class WebEpisodeAndAdNavigationUITests: XCTestCase {
     @MainActor func testWebsiteElementFullscreenFillsScreenAndHidesSouloVideoTools() async throws {
@@ -444,6 +445,15 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
             reveal(timeline)
             let bar = timeline.frame
             let origin = app.coordinate(withNormalizedOffset: .zero)
+            if !takeover {
+                let beforeCancel = try XCTUnwrap(decoderClock(app))
+                origin.withOffset(CGVector(dx: bar.minX + bar.width * 0.1, dy: bar.midY)).press(forDuration: 0.2,
+                    thenDragTo: origin.withOffset(CGVector(dx: bar.minX + bar.width * 0.85, dy: bar.midY - 96)),
+                    withVelocity: .slow, thenHoldForDuration: 0.15)
+                let continued = try await waitForPlayback(past: beforeCancel)
+                XCTAssertLessThan(continued - beforeCancel, 12, "Swiping up must discard the pending seek")
+                reveal(timeline)
+            }
             origin.withOffset(CGVector(dx: bar.minX + bar.width * 0.1, dy: bar.midY)).press(forDuration: 0.2,
                 thenDragTo: origin.withOffset(CGVector(dx: bar.minX + bar.width * 0.62, dy: bar.midY)))
             let seeked = try await waitForPlayback(past: 20)
@@ -945,7 +955,7 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(incognito: Bool = false, confirmCrossDomain: Bool? = nil, player: String? = nil, filtering: Bool = true, episodeDock: Bool? = nil, grouped: Bool? = nil, tools: Bool? = nil, downloadControls: Bool? = nil, takeover: Bool = false, tracePlayback: Bool = false, pageVideoFixture: Bool = false) -> XCUIApplication {
+    private func launch(incognito: Bool = false, confirmCrossDomain: Bool? = nil, player: String? = nil, filtering: Bool = true, episodeDock: Bool? = nil, grouped: Bool? = nil, tools: Bool? = nil, downloadControls: Bool? = nil, takeover: Bool = false, tracePlayback: Bool = false, pageVideoFixture: Bool = false, holdSpeed: Double? = nil, miniToolbar: Bool = false, chinese: Bool = false, toolbarArguments: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication(bundleIdentifier: SouloUITestApplication.bundleIdentifier)
@@ -957,6 +967,10 @@ final class WebEpisodeAndAdNavigationUITests: XCTestCase {
             app.launchArguments += ["-ad_block_confirm_cross_domain", confirmCrossDomain ? "YES" : "NO"]
         }
         if let player { app.launchArguments += ["-video.defaultPlayer", player] }
+        if chinese { app.launchArguments += ["-app_language", "zh-Hans", "-appearance", "light"] }
+        app.launchArguments += toolbarArguments
+        if miniToolbar { app.launchArguments += ["-browser_toolbar_actions", "(home,settings,tabs,more)"] }
+        if let holdSpeed { app.launchArguments += ["-video.holdSpeed", String(holdSpeed), "-media.rate", "1"] }
         if let tools { app.launchArguments += ["-video.showsWebTools", tools ? "YES" : "NO"] }
         if let downloadControls { app.launchArguments += ["-video.showsWebDownloadControls", downloadControls ? "YES" : "NO"] }
         if let grouped {
@@ -2621,6 +2635,489 @@ extension WebEpisodeAndAdNavigationUITests {
         XCTAssertTrue(app.webViews.staticTexts["Returned from fullscreen"].firstMatch.waitForExistence(timeout: 8))
     }
 
+    @MainActor func testMiniAvoidsAddressEditorAndRestoresSeekPosition() async throws {
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>光影手记</title><style>body{margin:0;font:16px system-ui;color:#252d37;background:#edf1f5}main{padding:25px}</style>
+        <video src="/demo.mp4" playsinline preload="metadata" style="width:100%;height:230px"></video>
+        <main><h1>光影手记</h1>视频测试 · 01:04</main>
+        """
+        let clip = try await longVideoFixtureData()
+        let fixture = try DownloadPlaybackHTTPFixture(files: ["/film.html": Data(html.utf8), "/demo.mp4": clip])
+        let root = try await fixture.start()
+        fixture.releaseDownloads()
+        defer { fixture.stop() }
+        let app = launch(player: "soulo", filtering: false, episodeDock: false, tools: true, chinese: true)
+        defer { app.terminate() }
+        try open(root.appendingPathComponent("film.html"), app: app)
+        func tap(_ item: XCUIElement) {
+            XCTAssertTrue(item.waitForExistence(timeout: 10))
+            item.tap()
+        }
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name; shot.lifetime = .keepAlways; add(shot)
+        }
+        tap(app.webViews.buttons["视频工具"].firstMatch)
+        tap(app.webViews.buttons["小窗播放"].firstMatch)
+        let play = app.buttons["media.mini.play"]
+        XCTAssertTrue(play.wait(for: \.label, toEqual: "暂停", timeout: 10))
+        play.tap()
+        let mover = app.descendants(matching: .any)["media.mini.move-handle"].firstMatch
+        XCTAssertTrue(mover.waitForExistence(timeout: 6))
+        let handle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: mover.frame.midX, dy: mover.frame.midY))
+        handle.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.53)))
+        let oldY = mover.frame.midY
+        tap(app.buttons["browser.edit-address"].firstMatch)
+        let editor = app.textFields["addressEditor.query"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        try await Task.sleep(for: .milliseconds(600))
+        capture("04-clearance")
+        let rail = app.sliders["media.mini.timeline"].firstMatch
+        XCTAssertLessThan(rail.frame.maxY, editor.frame.minY)
+        XCTAssertLessThan(mover.frame.midY, oldY)
+        let start = app.coordinate(withNormalizedOffset: .zero)
+        let outside = editor.frame.minY - 65
+        XCTAssertLessThan(rail.frame.maxY, outside)
+        start.withOffset(CGVector(dx: 18, dy: outside)).tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertEqual(mover.frame.midY, oldY, accuracy: 4)
+        let elapsed = app.staticTexts["media.mini.timeline.elapsed"]
+        let initial = elapsed.label
+        let track = rail.frame
+        let point = start.withOffset(CGVector(dx: track.minX + track.width * 0.52, dy: track.midY))
+        point.press(forDuration: 0.35, thenDragTo: point.withOffset(CGVector(dx: 48, dy: -36)),
+                    withVelocity: .slow, thenHoldForDuration: 1.6)
+        let undo = app.buttons["media.mini.timeline.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 2))
+        capture("06-seek")
+        XCTAssertNotEqual(initial, elapsed.label)
+        undo.tap()
+        XCTAssertTrue(elapsed.wait(for: \.label, toEqual: initial, timeout: 4))
+    }
+
+    @MainActor func testPageVideoToolbarChoosesVideoAndPreservesManualPlayback() async throws {
+        try await exerciseVideoToolbar(placement: "address")
+    }
+
+    @MainActor func testVideoMenuReloadsAndKeepsBothAddressActions() async throws {
+        try await exerciseVideoToolbar(placement: "reload")
+    }
+
+    @MainActor func testPageVideoAutomaticallyOpensOnlyOnce() async throws {
+        try await exerciseVideoToolbar(placement: "auto")
+    }
+
+    @MainActor func testPageVideoDoesNotAutoplayAnAmbiguousGallery() async throws {
+        try await exerciseVideoToolbar(placement: "gallery")
+    }
+
+    @MainActor func testPageVideoPinnedInMoreSupportsHoldAndFullScreen() async throws {
+        try await exerciseVideoToolbar(placement: "more")
+    }
+
+    @MainActor private func exerciseVideoToolbar(placement: String) async throws {
+        let multi = placement == "address" || placement == "gallery"
+        let removeTitle = placement == "reload" ? "Remove videos" : "移除视频"
+        let automatic = placement == "auto" || placement == "gallery"
+        let more = placement == "more"
+        let replayProbe = placement == "auto" ? """
+        <p style="margin-top:95px"><button onclick="retryInline()">网页尝试播放</button></p>
+        <p id="status"></p>
+        <script>
+        const video = document.getElementById('first');
+        const label = document.getElementById('status');
+        function retryInline() {
+          video.muted = true;
+          video.play().catch(() => {});
+          setTimeout(() => { label.textContent = video.paused ? '网页已暂停' : '网页正在播放'; }, 350);
+        }
+        video.addEventListener('playing', () => { label.textContent = '网页正在播放'; });
+        </script>
+        """ : ""
+        let html = """
+        \(placement == "reload" ? "<html lang='en'><script>sessionStorage.opens = Number(sessionStorage.opens || 0) + 1</script>" : "")
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>body{margin:0;background:#f5f5f7;font:16px system-ui;color:#243141}h2,p{padding:0 18px}video{display:block;width:100%;height:210px;background:#172632}</style>
+        <h2>光影手记</h2>
+        \(placement == "reload" ? "<p id='count'></p><script>document.getElementById('count').textContent = 'Page ' + sessionStorage.opens</script>" : "")
+        <video id="first" title="山野之间" src="/clip.mp4" playsinline preload="metadata"></video>
+        <p>01　山野之间</p>
+        \(replayProbe)
+        \(multi ? "<video title='沿海公路' src='/other.mp4' playsinline preload='metadata'></video><p>02　沿海公路</p>" : "")
+        <button onclick="document.querySelectorAll('video').forEach(v=>v.remove())">\(removeTitle)</button>
+        """
+        let clip = try await longVideoFixtureData()
+        let other = try XCTUnwrap(Bundle(for: WebEpisodeAndAdNavigationUITests.self)
+            .url(forResource: "playback-h264-aac", withExtension: "mp4"))
+        let fixture = try DownloadPlaybackHTTPFixture(files: [
+            "/videos.html": Data(html.utf8), "/clip.mp4": clip, "/other.mp4": try Data(contentsOf: other)
+        ])
+        let root = try await fixture.start()
+        fixture.releaseDownloads()
+        defer { fixture.stop() }
+        let app = launch(player: "soulo", filtering: false, episodeDock: false, tools: false, downloadControls: !more,
+            chinese: true, toolbarArguments: ["-browser_toolbar_actions", "(home,back,tabs,more)",
+                "-browser_toolbar_size_scale", placement == "reload" ? "1.3" : "1.0",
+                "-browser_toolbar_auto_video", "YES", "-browser_toolbar_auto_mini", automatic ? "YES" : "NO",
+                "-browser_toolbar_leading_action", "siteInformation", "-browser_toolbar_address_action", "darkMode",
+                "-browser_more_menu_actions", more ? "(pageVideo,back,home)" : "(home,back,forward)"])
+        defer { app.terminate(); XCUIDevice.shared.orientation = .portrait }
+        try open(root.appendingPathComponent("videos.html"), app: app)
+        func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name; shot.lifetime = .keepAlways; add(shot)
+        }
+        let address = button("browser.addressVideo")
+        let mini = button("media.mini.play")
+        if automatic && multi {
+            XCTAssertTrue(address.waitForExistence(timeout: 10))
+            let unexpected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in mini.exists }, object: nil)
+            unexpected.isInverted = true
+            await fulfillment(of: [unexpected], timeout: 2)
+            address.press(forDuration: 0.65)
+            XCTAssertTrue(button("browser.video.choose").waitForExistence(timeout: 4))
+            return
+        }
+        if automatic {
+            XCTAssertTrue(mini.waitForExistence(timeout: 14))
+            let handle = app.descendants(matching: .any)["media.mini.move-handle"].firstMatch
+            XCTAssertTrue(handle.waitForExistence(timeout: 4))
+            XCTAssertGreaterThan(handle.frame.midY, 100, "The automatic mini player should start over the video")
+            let retry = app.webViews.buttons["网页尝试播放"].firstMatch
+            let paused = app.webViews.staticTexts["网页已暂停"].firstMatch
+            XCTAssertTrue(retry.waitForExistence(timeout: 3))
+            retry.tap()
+            XCTAssertTrue(paused.waitForExistence(timeout: 3))
+            let picture = app.otherElements.matching(NSPredicate(format: "identifier IN %@",
+                ["media.mini.video", "media.mini-player"])).firstMatch
+            XCTAssertTrue(picture.exists)
+            let close = button("media.mini.close")
+            // The controls fade out independently of playback during the replay check.
+            // Wait for auto-hide before revealing a fresh set of controls. An
+            // exists query during the fade can otherwise observe a stale button.
+            if close.waitForNonExistence(timeout: 5) {
+                picture.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.62)).tap()
+            }
+            XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 3))
+            XCTAssertEqual(mini.label, "暂停")
+            capture("auto-mini")
+            close.tap()
+            XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(address.isHittable)
+            let duplicate = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in picture.exists }, object: nil)
+            duplicate.isInverted = true
+            await fulfillment(of: [duplicate], timeout: 1.6)
+            XCTAssertTrue(paused.exists)
+            retry.tap()
+            XCTAssertTrue(app.webViews.staticTexts["网页正在播放"].firstMatch.waitForExistence(timeout: 4))
+            XCTAssertFalse(mini.exists)
+            return
+        }
+        if more {
+            XCTAssertTrue(button("browser.more").waitForExistence(timeout: 10))
+            button("browser.more").tap()
+        }
+        let item = more ? button("browser.moreMenu.pageVideo") : address
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        XCTAssertTrue(item.wait(for: \.isEnabled, toEqual: true, timeout: 7))
+        XCTAssertFalse(mini.exists)
+        if more {
+            XCTAssertFalse(address.exists)
+        } else {
+            XCTAssertFalse(button("browser.reload").exists)
+            XCTAssertTrue(button("browser.siteInformation").exists)
+            XCTAssertTrue(button("browser.addressTrailing.darkMode").exists)
+            XCTAssertLessThan(button("browser.siteInformation").frame.midX, address.frame.midX)
+            XCTAssertLessThan(address.frame.midX, button("browser.addressTrailing.darkMode").frame.midX)
+            if placement == "reload" {
+                XCTAssertTrue(app.webViews.staticTexts["Page 1"].firstMatch.waitForExistence(timeout: 4))
+                let translate = button("browser.addressTranslation")
+                XCTAssertTrue(translate.waitForExistence(timeout: 5))
+                XCTAssertTrue(translate.isHittable && address.isHittable)
+                let edit = button("browser.edit-address")
+                XCTAssertTrue(edit.isHittable)
+                XCTAssertGreaterThanOrEqual(edit.frame.width, 44)
+                XCTAssertLessThanOrEqual(edit.frame.maxX, translate.frame.minX + 1)
+                XCTAssertLessThanOrEqual(translate.frame.maxX, address.frame.minX + 1)
+                XCTAssertFalse(button("browser.reload").exists)
+                capture("video-with-translation")
+            } else {
+                XCTAssertFalse(button("browser.addressTranslation").exists)
+                capture("video-button")
+            }
+        }
+        item.press(forDuration: 0.65)
+        XCTAssertTrue(button("browser.video.fullscreen").waitForExistence(timeout: 5))
+        XCTAssertFalse(mini.exists)
+        XCTAssertEqual(button("browser.video.download").exists, !more)
+        XCTAssertTrue(button("browser.video.speed").exists)
+        XCTAssertEqual(button("browser.video.reload").exists, !more)
+        if !more {
+            let reload = button("browser.video.reload")
+            XCTAssertGreaterThan(reload.frame.midY, button("browser.video.settings").frame.midY)
+            XCTAssertLessThan(reload.frame.midY, button("browser.toolbar.customize").frame.midY)
+        }
+        if placement == "reload" {
+            capture("video-refresh-menu")
+            button("browser.video.reload").tap()
+            XCTAssertTrue(app.webViews.staticTexts["Page 2"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertTrue(address.waitForExistence(timeout: 6))
+            XCTAssertFalse(mini.exists)
+            let translate = button("browser.addressTranslation")
+            XCTAssertTrue(translate.waitForExistence(timeout: 5))
+            let slot = address.frame.midX
+            app.webViews.buttons[removeTitle].firstMatch.tap()
+            XCTAssertTrue(address.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(translate.isHittable && !button("browser.reload").exists)
+            XCTAssertEqual(translate.frame.midX, slot, accuracy: 1)
+            capture("toolbar-translation-only")
+            translate.press(forDuration: 0.65)
+            let reload = button("browser.translation.reload")
+            XCTAssertTrue(reload.waitForExistence(timeout: 4))
+            capture("toolbar-translation-menu")
+            reload.tap()
+            XCTAssertTrue(app.webViews.staticTexts["Page 3"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertTrue(address.waitForExistence(timeout: 6))
+            XCTAssertTrue(translate.waitForExistence(timeout: 5))
+            return
+        }
+        if more {
+            button("browser.video.fullscreen").tap()
+            try requireWebFullscreen(app)
+            return
+        }
+        capture("video-menu")
+        button("browser.video.choose").tap()
+        let options = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser.video.pick.'"))
+        XCTAssertEqual(options.count, 2)
+        capture("video-choice")
+        options.element(boundBy: 1).tap()
+        XCTAssertTrue(button("browser.video.choose").label.contains("沿海公路"))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.16)).tap()
+        XCTAssertTrue(button("browser.video.fullscreen").waitForNonExistence(timeout: 4))
+        address.tap()
+        XCTAssertTrue(mini.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["0:08"].firstMatch.waitForExistence(timeout: 4),
+                      "The selected second clip is 8 seconds, the first clip is 64 seconds")
+        button("media.mini.close").tap()
+        XCTAssertTrue(mini.waitForNonExistence(timeout: 4))
+        let previousPosition = address.frame.midX
+        app.webViews.buttons[removeTitle].firstMatch.tap()
+        XCTAssertTrue(address.waitForNonExistence(timeout: 4))
+        let restored = button("browser.reload")
+        XCTAssertTrue(restored.waitForExistence(timeout: 3))
+        XCTAssertEqual(restored.frame.midX, previousPosition, accuracy: 1)
+        capture("toolbar-reload-restored")
+        XCTAssertTrue(button("browser.siteInformation").exists)
+    }
+
+    @MainActor func testMiniVideoOverSettingsAndTabsAndDragToCorners() async throws {
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <video src="/clip.mp4" playsinline preload="metadata" style="width:100%;height:230px"></video>
+        """
+        let clip = try await longVideoFixtureData()
+        let server = try DownloadPlaybackHTTPFixture(files: ["/mini.html": Data(html.utf8), "/clip.mp4": clip])
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        let app = launch(player: "soulo", filtering: false, episodeDock: false, tools: true, miniToolbar: true)
+        defer { app.terminate(); XCUIDevice.shared.orientation = .portrait }
+        try open(root.appendingPathComponent("mini.html"), app: app)
+        func tap(_ id: String) {
+            let button = app.buttons[id].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), id)
+            button.tap()
+        }
+        let play = app.buttons["media.mini.play"]
+        func startMini() {
+            let tools = app.webViews.buttons["Video tools"].firstMatch
+            XCTAssertTrue(tools.waitForExistence(timeout: 12))
+            tools.tap()
+            let mini = app.webViews.buttons["Play in mini player"].firstMatch
+            XCTAssertTrue(mini.waitForExistence(timeout: 5))
+            mini.tap()
+            XCTAssertTrue(play.wait(for: \.label, toEqual: "Pause", timeout: 10))
+            play.tap()
+            XCTAssertTrue(play.wait(for: \.label, toEqual: "Play", timeout: 4))
+        }
+        let mover = app.descendants(matching: .any)["media.mini.move-handle"].firstMatch
+        func move(to target: CGVector) {
+            XCTAssertTrue(mover.waitForExistence(timeout: 5))
+            let handle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: mover.frame.midX, dy: mover.frame.midY))
+            handle.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: target),
+                         withVelocity: .default, thenHoldForDuration: 0.35)
+        }
+        startMini()
+        move(to: CGVector(dx: 0.5, dy: 0.34))
+        let y = mover.frame.midY
+        tap("browser.tabs")
+        XCTAssertTrue(app.buttons["tabs.done"].waitForExistence(timeout: 5))
+        XCTAssertTrue(play.isHittable)
+        move(to: CGVector(dx: 0.5, dy: 0.45))
+        XCTAssertGreaterThan(mover.frame.midY, y + 45)
+        tap("tabs.done")
+        tap("browser.action.settings")
+        XCTAssertTrue(app.buttons["settings.close"].waitForExistence(timeout: 6))
+        XCTAssertTrue(play.isHittable)
+        move(to: CGVector(dx: 0.11, dy: 0.11))
+        XCTAssertTrue(play.waitForNonExistence(timeout: 4))
+        tap("settings.close")
+        startMini()
+        move(to: CGVector(dx: 0.5, dy: 0.34))
+        tap("browser.action.settings")
+        XCTAssertTrue(app.buttons["settings.close"].waitForExistence(timeout: 6))
+        for x: CGFloat in [0.11, 0.89] {
+            move(to: CGVector(dx: x, dy: 0.91))
+            XCTAssertTrue(play.isHittable)
+            XCTAssertGreaterThan(mover.frame.midY, app.frame.midY)
+        }
+        move(to: CGVector(dx: 0.89, dy: 0.11))
+        try requireWebFullscreen(app)
+    }
+
+    @MainActor func testMiniPlayerReturnsFromAutomaticPictureInPicture() async throws {
+        let supportsPiP = AVPictureInPictureController.isPictureInPictureSupported()
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <video src="/clip.mp4" playsinline preload="metadata" style="width:100%;height:230px"></video>
+        """
+        let clip = try await longVideoFixtureData()
+        let server = try DownloadPlaybackHTTPFixture(files: ["/mini.html": Data(html.utf8), "/clip.mp4": clip])
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        for engine in ["system", "soulo"] {
+            let app = launch(player: engine, filtering: false, episodeDock: false, tools: true, tracePlayback: true)
+            defer { app.terminate() }
+            try open(root.appendingPathComponent("mini.html"), app: app)
+            let tools = app.webViews.buttons["Video tools"].firstMatch
+            XCTAssertTrue(tools.waitForExistence(timeout: 15))
+            tools.tap()
+            let mini = app.webViews.buttons["Play in mini player"].firstMatch
+            XCTAssertTrue(mini.waitForExistence(timeout: 5))
+            mini.tap()
+            let picture = app.otherElements.matching(NSPredicate(format: "identifier IN %@",
+                ["media.mini.video", "media.mini-player"])).firstMatch
+            XCTAssertTrue(picture.waitForExistence(timeout: 10))
+            let diagnostic = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'clock='")).firstMatch
+            func clock() -> Double {
+                guard diagnostic.exists, let value = diagnostic.label.split(separator: " ").first else { return -1 }
+                return Double(value.dropFirst("clock=".count)) ?? -1
+            }
+            let ready = NSPredicate { _, _ in clock() > 0.8 && diagnostic.label.contains("autoPiPEnabled=\(supportsPiP)") }
+            await fulfillment(of: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 12)
+            let point = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.62))
+            point.press(forDuration: 0.08, thenDragTo: point.withOffset(CGVector(dx: 0, dy: 90)))
+            let initial = picture.frame
+            for cycle in 1...2 {
+                let before = clock()
+                XCUIDevice.shared.press(.home)
+                XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6))
+                try await Task.sleep(for: .seconds(3))
+                app.activate()
+                let returned = NSPredicate { _, _ in
+                    diagnostic.exists && diagnostic.label.contains("autoPiPStarts=\(supportsPiP ? cycle : 0) pipActive=false")
+                        && diagnostic.label.contains("frameReady=true") && clock() > before + 2
+                }
+                await fulfillment(of: [XCTNSPredicateExpectation(predicate: returned, object: nil)], timeout: 8)
+                XCTAssertTrue(picture.exists)
+                XCTAssertEqual(picture.frame.minY, initial.minY, accuracy: 2)
+                XCTAssertEqual(picture.frame.width, initial.width, accuracy: 2)
+                print("MINI_PIP", engine, cycle, before, diagnostic.label)
+            }
+        }
+    }
+
+    @MainActor func testMiniVideoHoldLocksSpeedAndWindowUntilRelease() async throws {
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <video src="/clip.mp4" playsinline preload="metadata" style="width:100%;height:230px"></video>
+        """
+        let clip = try await longVideoFixtureData()
+        let server = try DownloadPlaybackHTTPFixture(files: ["/mini.html": Data(html.utf8), "/clip.mp4": clip])
+        let root = try await server.start()
+        server.releaseDownloads()
+        defer { server.stop() }
+        for (engine, speed) in [("system", 2.0), ("soulo", 3.0)] {
+            let app = launch(player: engine, filtering: false, episodeDock: false, tools: true, tracePlayback: true, holdSpeed: speed)
+            defer { app.terminate() }
+            try open(root.appendingPathComponent("mini.html"), app: app)
+            let tools = app.webViews.buttons["Video tools"].firstMatch
+            XCTAssertTrue(tools.waitForExistence(timeout: 15))
+            tools.tap()
+            let mini = app.webViews.buttons["Play in mini player"].firstMatch
+            XCTAssertTrue(mini.waitForExistence(timeout: 5))
+            mini.tap()
+            let picture = app.otherElements.matching(NSPredicate(format: "identifier IN %@",
+                ["media.mini.video", "media.mini-player"])).firstMatch
+            XCTAssertTrue(picture.waitForExistence(timeout: 10))
+            let diagnostic = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'clock='")).firstMatch
+            XCTAssertTrue(diagnostic.waitForExistence(timeout: 5), app.debugDescription)
+            func clock() -> Double? {
+                diagnostic.label.split(separator: " ").first.flatMap { Double($0.dropFirst("clock=".count)) }
+            }
+            let ready = NSPredicate { _, _ in (clock() ?? 0) > 0.5 }
+            await fulfillment(of: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 10)
+            let initial = picture.frame
+            let point = app.coordinate(withNormalizedOffset: .zero).withOffset(
+                CGVector(dx: initial.minX + initial.width * 0.14, dy: initial.minY + initial.height * 0.62))
+            // Use the decoder clock, so a cosmetic speed indicator alone cannot pass.
+            func extraTime(_ action: () -> Void) throws -> Double {
+                let before = try XCTUnwrap(clock())
+                let start = ProcessInfo.processInfo.systemUptime
+                action()
+                let after = try XCTUnwrap(clock())
+                let wall = ProcessInfo.processInfo.systemUptime - start
+                print("MINI_HOLD", engine, "video", after - before, "wall", wall)
+                return after - before - wall
+            }
+            let gain = try extraTime { point.press(forDuration: 2.4) }
+            XCTAssertEqual(gain, (speed - 1) * 2, accuracy: 0.9, "Stationary hold at the selected speed: " + engine)
+            XCTAssertEqual(picture.frame.minY, initial.minY, accuracy: 2)
+            // A little thumb drift after the boost starts must not pull the window along.
+            let driftGain = try extraTime {
+                point.press(forDuration: 0.8, thenDragTo: point.withOffset(CGVector(dx: 0, dy: 12)),
+                            withVelocity: .slow, thenHoldForDuration: 1.6)
+            }
+            XCTAssertEqual(driftGain, (speed - 1) * 2, accuracy: 0.9, "Keep boosting through small movements: " + engine)
+            XCTAssertEqual(picture.frame.minY, initial.minY, accuracy: 2, "Small movements must not drag the player")
+            let play = app.buttons["media.mini.play"]
+            XCTAssertFalse(play.exists)
+            XCTAssertFalse(app.buttons["media.mini.fullscreen"].exists)
+            XCTAssertFalse(app.sliders["media.mini.timeline"].exists)
+            let down = point.withOffset(CGVector(dx: 0, dy: 115))
+            let dragGain = try extraTime {
+                point.press(forDuration: 0.08, thenDragTo: down, withVelocity: .default, thenHoldForDuration: 1)
+            }
+            XCTAssertEqual(dragGain, 0, accuracy: 0.8, "Release restores normal speed and dragging cannot boost: " + engine)
+            XCTAssertEqual(picture.frame.minY, initial.minY + 115, accuracy: 5)
+            let locked = try extraTime {
+                down.press(forDuration: 1.4, thenDragTo: point, withVelocity: .default, thenHoldForDuration: 1.2)
+            }
+            XCTAssertGreaterThan(locked, (speed - 1) * 1.7, "Keep boosting until release: " + engine)
+            XCTAssertEqual(picture.frame.minY, initial.minY + 115, accuracy: 5)
+            XCTAssertFalse(play.exists)
+            // Move back outside the top-left close target.
+            down.press(forDuration: 0.08, thenDragTo: point.withOffset(CGVector(dx: initial.width * 0.36, dy: 0)))
+            XCTAssertEqual(picture.frame.minY, initial.minY, accuracy: 5, "A new drag must work immediately")
+            XCTAssertTrue(play.waitForExistence(timeout: 3))
+            XCTAssertEqual(play.label, "Pause")
+            play.tap()
+            XCTAssertTrue(play.wait(for: \.label, toEqual: "Play", timeout: 3))
+            point.press(forDuration: 0.8)
+            XCTAssertEqual(play.label, "Play", "A hold must not resume a paused video")
+            point.tap()
+            XCTAssertTrue(play.waitForNonExistence(timeout: 2))
+            point.doubleTap()
+            XCTAssertTrue(play.waitForExistence(timeout: 2))
+            XCTAssertTrue(play.wait(for: \.label, toEqual: "Pause", timeout: 2))
+        }
+    }
+
     @MainActor func testWebVideoOpensDirectlyInMiniPlayerFromBothTools() async throws {
         let html = """
         <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2637,6 +3134,8 @@ extension WebEpisodeAndAdNavigationUITests {
         try open(root.appendingPathComponent("mini.html"), app: app)
         let heading = app.webViews.staticTexts["Mini player fixture"].firstMatch
         XCTAssertTrue(heading.waitForExistence(timeout: 15))
+        let pageTop = heading.frame.minY
+        XCTAssertGreaterThan(pageTop, app.frame.minY)
         for useMenu in [true, false] {
             let action: XCUIElement
             if useMenu {
@@ -2666,7 +3165,7 @@ extension WebEpisodeAndAdNavigationUITests {
             XCTAssertFalse(app.buttons["media.mkv.fullscreen.close"].exists)
             let picture = app.otherElements.matching(NSPredicate(format: "identifier IN %@",
                 ["media.mini.video", "media.mini-player"])).firstMatch
-            XCTAssertEqual(picture.frame.minY, app.frame.minY, accuracy: 1)
+            XCTAssertEqual(picture.frame.minY, pageTop, accuracy: 2)
             XCTAssertEqual(picture.frame.height, app.frame.width * 9 / 16, accuracy: 1)
             XCTAssertGreaterThanOrEqual(close.frame.minY, picture.frame.minY + 4)
             let shot = XCTAttachment(screenshot: app.screenshot())
@@ -4154,6 +4653,10 @@ extension WebEpisodeAndAdNavigationUITests {
         <script>
           v.src = URL.createObjectURL(new Blob([]));
           window.__INITIAL_STATE__ = {movie:location.origin+'/movie.mp4',preview:location.origin+'/preview.mp4'};
+          // Players can cancel synthesized clicks when handling their own tap-to-pause gesture.
+          document.addEventListener('touchend', event => {
+            if (event.target.closest('[data-video-download]')) event.preventDefault();
+          }, {passive:false});
         </script>
         """
         let server = try DownloadPlaybackHTTPFixture(files: ["/watch.html": Data(html.utf8), "/movie.mp4": bytes],

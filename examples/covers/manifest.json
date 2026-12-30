@@ -295,5 +295,49 @@
     "width": 634,
     "height": 1200,
     "bytes": 88682
+  },
+  {
+    "workId": "0bb2d597-f2ab-4ab0-9580-6afa438ae063",
+    "module": "widget",
+    "name": "继续播放",
+    "sourceFile": "widget/continue-watching.json",
+    "coverFile": "covers/widget-continue-watching.png",
+    "mimeType": "image/png",
+    "width": 420,
+    "height": 470,
+    "bytes": 103384
+  },
+  {
+    "workId": "ae3bddde-37a8-4972-b675-7b8cbb6b78cf",
+    "module": "widget",
+    "name": "灵感收集",
+    "sourceFile": "widget/inspiration.json",
+    "coverFile": "covers/widget-inspiration.png",
+    "mimeType": "image/png",
+    "width": 420,
+    "height": 470,
+    "bytes": 94165
+  },
+  {
+    "workId": "d23a0f16-ee61-4039-a49d-46adf683c9b3",
+    "module": "widget",
+    "name": "浏览起点",
+    "sourceFile": "widget/launchpad.json",
+    "coverFile": "covers/widget-launchpad.png",
+    "mimeType": "image/png",
+    "width": 420,
+    "height": 470,
+    "bytes": 109686
+  },
+  {
+    "workId": "888e8d93-0f83-4bb8-8b7a-6e901a481ec0",
+    "module": "home",
+    "name": "星屿桌面",
+    "sourceFile": "home/orbit.html",
+    "coverFile": "covers/home-orbit.jpg",
+    "mimeType": "image/jpeg",
+    "width": 585,
+    "height": 1266,
+    "bytes": 119635
   }
 ]

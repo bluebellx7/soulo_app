@@ -1,6 +1,7 @@
 import Foundation
 import CoreData
 import CoreSpotlight
+import CryptoKit
 
 /// SwiftUI can ask for a previous row's ID and label after the Core Data
 /// deletion has been saved. Keep only values in the list's diffing snapshot.
@@ -50,6 +51,73 @@ enum BookmarkSort: String, CaseIterable {
 }
 
 struct BookmarkService {
+    private static let starterBookmarksKey = "bookmarks.didCheckStarterLibrary"
+    private static let starterLimit = 6
+
+    // A first-run suggestion is an ordinary editable bookmark. Give matching suggestions
+    // the same identity on different devices so that enabling sync later does not duplicate them.
+    private static func starterID(_ key: String) -> UUID {
+        let digest = SHA256.hash(data: Data(("soulo.bookmark.starter." + key).utf8))
+        var bytes = UUID().uuid
+        withUnsafeMutableBytes(of: &bytes) { $0.copyBytes(from: Array(digest.prefix($0.count))) }
+        bytes.6 = (bytes.6 & 0x0f) | 0x80
+        bytes.8 = (bytes.8 & 0x3f) | 0x80
+        return UUID(uuid: bytes)
+    }
+
+    @MainActor
+    static func starterSites(for region: PlatformRegion) -> [(title: String, address: String)] {
+        let catalog = PlatformDataStore.defaultPlatforms()
+        var choices = catalog.filter { $0.region == region && $0.isVisible }.sorted { $0.sortOrder < $1.sortOrder }
+        if region == .china {
+            let order = ["platform_baidu", "platform_bilibili", "platform_weibo", "platform_douyin", "platform_metaso"]
+            choices = order.compactMap { key in choices.first { $0.name == key } }
+        } else if choices.isEmpty {
+            choices = catalog.filter { $0.region == .international && $0.isVisible }.sorted { $0.sortOrder < $1.sortOrder }
+        }
+        var seen = Set<String>()
+        var sites: [(title: String, address: String)] = []
+        for platform in choices {
+            guard let key = quickLinkKey(platform.homeURL), seen.insert(key).inserted else { continue }
+            let title = AppLocalization.string(platform.name)
+            sites.append((title, platform.homeURL))
+            if sites.count == starterLimit { break }
+        }
+        if region == .china && sites.count < starterLimit {
+            let directory = CustomMarketConfiguration.productionWebsite.deletingLastPathComponent().appendingPathComponent("directory.html")
+            sites.append((AppLocalization.string("more_navigation"), directory.absoluteString))
+        }
+        return sites
+    }
+
+    @MainActor
+    static func seedStarterBookmarksIfNeeded(in context: NSManagedObjectContext, defaults: UserDefaults = .standard) throws {
+        guard !defaults.bool(forKey: starterBookmarksKey), !context.hasChanges else { return }
+        // Never insert into a library awaiting its first cloud download, or repopulate
+        // one that had content when this feature arrived and was later emptied.
+        if !defaults.bool(forKey: BookmarkCloudSyncService.enabledKey),
+           try context.count(for: BookmarkRecord.request()) == 0,
+           try context.count(for: BookmarkFolderRecord.request()) == 0 {
+            let sites = starterSites(for: SearchViewModel.initialRegion(in: defaults))
+            var inserted: [BookmarkRecord] = []
+            for (index, site) in sites.enumerated() {
+                guard let key = quickLinkKey(site.address) else { continue }
+                let bookmark = BookmarkRecord(title: site.title, urlString: site.address, insertInto: context)
+                bookmark.id = starterID(key)
+                bookmark.isFavorite = true
+                bookmark.quickLinkOrder = Int64(index + 1)
+                bookmark.sortOrder = bookmark.quickLinkOrder
+                inserted.append(bookmark)
+            }
+            do { try context.save() }
+            catch {
+                for row in inserted { context.delete(row) }
+                throw error
+            }
+        }
+        defaults.set(true, forKey: starterBookmarksKey)
+    }
+
     static var sortDescriptors: [NSSortDescriptor] { BookmarkSort.manual.descriptors(folders: false) }
 
     // Both kinds of link share the home order, but only saved bookmarks belong
@@ -88,6 +156,20 @@ struct BookmarkService {
         parts.percentEncodedPath = path.isEmpty ? "/" : ""
         guard let alternate = parts.string else { return (address, nil) }
         return (path.isEmpty ? alternate : address, alternate)
+    }
+
+    // Chromium sync includes built-in pages. Preserve their exact address as
+    // bookmark data only. This must not expand navigation or quick-link schemes.
+    static func isDesktopBrowserPage(_ address: String) -> Bool {
+        guard let separator = address.firstIndex(of: ":"),
+              ["chrome", "edge"].contains(address[..<separator].lowercased()),
+              !address.contains(where: { $0.isWhitespace || $0 == "\\" }),
+              !address.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+              let parts = URLComponents(string: address),
+              parts.user == nil, parts.password == nil, parts.port == nil,
+              let host = parts.percentEncodedHost, !host.isEmpty,
+              host.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return false }
+        return true
     }
 
     static func quickLinkKey(_ address: String) -> String? { webAddress(address)?.key }
@@ -247,6 +329,7 @@ struct BookmarkService {
     // MARK: - Add
 
     static func add(title: String, url: String, platformName: String?, context: NSManagedObjectContext) {
+        guard BookmarkRecord.isAvailable(in: context) else { return }
         let item = BookmarkRecord(title: title, urlString: url, platformName: platformName)
         context.insert(item)
         try? context.save()
@@ -336,6 +419,7 @@ struct BookmarkService {
     // MARK: - Fetch All
 
     static func fetchAll(context: NSManagedObjectContext) -> [BookmarkRecord] {
+        guard BookmarkRecord.isAvailable(in: context) else { return [] }
         let descriptor = savedRequest(
             sortBy: [NSSortDescriptor(key: "dateAdded", ascending: false)]
         )
@@ -364,6 +448,7 @@ struct BookmarkService {
     }
 
     private static func savedBookmark(url: String, context: NSManagedObjectContext) throws -> BookmarkRecord? {
+        guard BookmarkRecord.isAvailable(in: context) else { throw CocoaError(.persistentStoreOperation) }
         for address in [url, webAddress(url)?.alternate].compactMap({ $0 }) {
             let request = savedRequest(predicate: NSPredicate(format: "urlString == %@", address))
             request.fetchLimit = 1
@@ -382,8 +467,8 @@ struct BookmarkService {
             catch { context.insert(item); throw error }
             return nil
         }
-        let newItem = BookmarkRecord(title: title, urlString: url, platformName: platformName)
-        context.insert(newItem)
+        // Track initial values even when a child context forwards the insertion to its parent.
+        let newItem = BookmarkRecord(title: title, urlString: url, platformName: platformName, insertInto: context)
         do { try context.save() }
         catch { context.delete(newItem); throw error }
         return newItem

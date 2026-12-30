@@ -298,7 +298,7 @@ struct SearchHistoryContentView: View {
         do {
             let saved = try BookmarkService.create(title: title, address: url.absoluteString, folderID: nil,
                                                    favorite: false, context: modelContext)
-            if UserDefaults.standard.bool(forKey: HomePageElement.bookmarksKey), BookmarkService.isQuickLinkURL(saved.urlString) {
+            if HomePageElement.bookmarks.sharedVisibility(), BookmarkService.isQuickLinkURL(saved.urlString) {
                 quickLinkCandidate = BookmarkListEntry(saved)
             } else {
                 notice = AppLocalization.string("bookmark_added")

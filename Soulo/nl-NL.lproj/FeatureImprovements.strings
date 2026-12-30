@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Weergave, startpagina, browsen, privacy, knoppenbalken en appicoon.";
 "reset_platform_scope_description" = "Herstelt standaardplatformen en verwijdert de toegevoegde platformen en groepen.";
 "Retry Download" = "Download opnieuw proberen";
+"Move cursor" = "Cursor verplaatsen";
+"Hide keyboard" = "Verberg toetsenbord";
+"Couldn’t verify the playback history file." = "Het bestand met de afspeelgeschiedenis kon niet worden gecontroleerd.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Er zijn conflicterende versies van de afspeelgeschiedenis in iCloud. Er zijn geen bestanden overschreven.";

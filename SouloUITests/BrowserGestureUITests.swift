@@ -42,6 +42,29 @@ final class BrowserGestureUITests: XCTestCase {
         XCTAssertTrue(app.webViews.staticTexts[title].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
     }
 
+    func testAddressSwipeAfterShortLiftCanCancelOrCommitOnRelease() throws {
+        let server = try GestureHTTPFixture()
+        defer { server.stop() }
+        let url = try server.start()
+        let app = launch(chinese: true)
+        defer { app.terminate() }
+        app.launchArguments += ["-browser.addressBarSwipe.upLeft", "tabs", "-browser.addressBarSwipe.up", "none"]
+        app.launch()
+        app.open(url)
+        let page = app.webViews.staticTexts[server.firstTitle].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        let address = app.buttons["browser.edit-address"].firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 4))
+        let done = app.buttons["tabs.done"]
+        try swipe(app, right: false, fingers: 1, reverse: true, address: address.frame)
+        XCTAssertFalse(done.exists)
+        XCTAssertTrue(page.exists)
+        try swipe(app, right: false, fingers: 1, address: address.frame)
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+    }
+
     func testTwoFingerHintAppearsWhileHeldAndReleaseClosesTab() throws {
         let fixture = try GestureHTTPFixture(); defer { fixture.stop() }
         let root = try fixture.start()
@@ -207,6 +230,22 @@ final class BrowserGestureUITests: XCTestCase {
         capture(app, "webpage-gestures-two-finger-default-off")
         let addressUp = app.buttons["settings.gestures.addressUp"]
         reveal(addressUp, in: app)
+        let left = app.buttons["settings.gestures.addressUpLeft"]
+        let right = app.buttons["settings.gestures.addressUpRight"]
+        XCTAssertLessThan(left.frame.midX, addressUp.frame.midX)
+        XCTAssertLessThan(addressUp.frame.midX, right.frame.midX)
+        capture(app, "address-swipe-settings")
+        for slot in [left, right] {
+            guard let previous = slot.value as? String else { return XCTFail("Missing address swipe choice") }
+            let (choice, title) = previous == "All Tabs" ? ("none", "None") : ("tabs", "All Tabs")
+            slot.tap()
+            app.buttons[slot.identifier + "." + choice].tap()
+            XCTAssertEqual(slot.value as? String, title)
+            slot.tap()
+            let original = NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", slot.identifier + ".", previous)
+            app.buttons.matching(original).firstMatch.tap()
+            XCTAssertEqual(slot.value as? String, previous)
+        }
         for (choice, title) in [("tabs", "All Tabs"), ("none", "None"), ("closeTab", "Close Tab")] {
             addressUp.tap()
             let item = app.buttons["settings.gestures.addressUp.\(choice)"]
@@ -459,7 +498,7 @@ final class BrowserGestureUITests: XCTestCase {
     // XCTest's public swipe methods only expose one touch. The test runner's
     // event synthesizer sends two real simultaneous touch paths to the app.
     // These runtime calls are confined to the UI test bundle.
-    private func swipe(_ app: XCUIApplication, right: Bool, fingers: Int = 2, fromEdge: Bool = false, reverse: Bool = false, captureWhileHeld: Bool = false, uneven: Bool = false, gestureRect: CGRect? = nil) throws {
+    private func swipe(_ app: XCUIApplication, right: Bool, fingers: Int = 2, fromEdge: Bool = false, reverse: Bool = false, captureWhileHeld: Bool = false, uneven: Bool = false, gestureRect: CGRect? = nil, address: CGRect? = nil) throws {
         let record = try allocate("XCSynthesizedEventRecord")
         let initRecord = NSSelectorFromString("initWithName:interfaceOrientation:")
         let recordInit = unsafeBitCast(try XCTUnwrap(record.method(for: initRecord)),
@@ -471,7 +510,7 @@ final class BrowserGestureUITests: XCTestCase {
         for (index, y) in heights.enumerated() {
             let path = try allocate("XCPointerEventPath")
             let xOffset = gestureRect?.minX ?? 0
-            let start = CGPoint(x: xOffset + (fromEdge ? 2 : width * (right ? 0.27 : 0.73)), y: y)
+            let start = address.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: xOffset + (fromEdge ? 2 : width * (right ? 0.27 : 0.73)), y: y)
             let end = CGPoint(x: xOffset + width * (fromEdge ? 0.95 : right ? 0.73 : 0.27) + (uneven && index == 1 ? -22 : 0), y: y + (uneven ? index == 0 ? 6 : -8 : 0))
             let selector = NSSelectorFromString("initForTouchAtPoint:offset:")
             let initialize = unsafeBitCast(try XCTUnwrap(path.method(for: selector)),
@@ -481,7 +520,12 @@ final class BrowserGestureUITests: XCTestCase {
             let move = unsafeBitCast(try XCTUnwrap(initialized.method(for: moveSelector)),
                 to: (@convention(c) (NSObject, Selector, CGPoint, Double) -> Void).self)
             move(initialized, moveSelector, start, uneven ? 0.1 : 0.05)
-            move(initialized, moveSelector, end, 0.4)
+            if address != nil {
+                move(initialized, moveSelector, CGPoint(x: start.x, y: start.y - 50), 0.2)
+                move(initialized, moveSelector, CGPoint(x: start.x + (right ? 88 : -88), y: start.y - 50), 0.4)
+            } else {
+                move(initialized, moveSelector, end, 0.4)
+            }
             if reverse { move(initialized, moveSelector, start, 0.75) }
             if let gestureRect {
                 move(initialized, moveSelector, CGPoint(x: end.x, y: gestureRect.minY + gestureRect.height * 0.26), 0.67)

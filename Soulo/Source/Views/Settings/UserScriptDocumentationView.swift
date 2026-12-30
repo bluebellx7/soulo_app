@@ -3,7 +3,7 @@ import SwiftUI
 struct UserScriptDocumentationView: View {
     @State private var promptCopied = false
 
-    private static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.18"
+    private static let appVersion = AppConstants.appVersion
 
     private let template = """
     // ==UserScript==

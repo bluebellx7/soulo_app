@@ -110,6 +110,16 @@ final class ReaderExperienceTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(article.html.components(separatedBy: "<p>").count - 1, 2)
     }
 
+    func testUserAgentsFollowInstalledBuildAndSystem() {
+        XCTAssertEqual(AppConstants.appVersion, Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        let os = OperatingSystemVersion(majorVersion: 31, minorVersion: 4, patchVersion: 2)
+        for desktop in [false, true] {
+            let value = AppConstants.userAgent(desktop: desktop, system: os)
+            XCTAssertTrue(value.contains("Version/31.4 "))
+            XCTAssertEqual(value.contains("iPhone OS 31_4"), !desktop)
+        }
+    }
+
     @MainActor func testUserAgentOverrideIsIsolatedValidatedAndReversible() {
         let first = WebViewModel(), second = WebViewModel()
         first.webView = WKWebView(); second.webView = WKWebView()

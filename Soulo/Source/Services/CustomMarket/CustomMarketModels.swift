@@ -558,7 +558,7 @@ enum CustomMarketConfiguration {
     }
 
     static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? AppConstants.appVersion
+        AppConstants.appVersion
     }
 
     /// Dotted-number comparison: 1.2.23 < 1.10.0 and a missing part counts as 0.

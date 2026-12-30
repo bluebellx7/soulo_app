@@ -73,17 +73,66 @@ private struct BrowserEpisodeDock: View {
 
 enum BrowserChromeLayout {
     static let controlHeight: CGFloat = 40
-    static let compactPillHeight: CGFloat = 32
+    static let compactPillHeight: CGFloat = 24
+    static let compactAddressFontSize: CGFloat = 13
+    static let accessoryHeight: CGFloat = 32
     static let bottomSpacing: CGFloat = 16
     static let phoneToolbarLift: CGFloat = 10
+    static let toolbarItemSpacing: CGFloat = 4
+    static let toolbarSidePadding: CGFloat = 10
+    static let toolbarOuterPadding: CGFloat = 4
     static let pageContentClearance: CGFloat = 8
 
-    static func toolbarContentScale(scale: CGFloat) -> CGFloat {
-        min(scale, 1)
+    // Keep the saved percentage and the two end sizes, with a larger 100% baseline.
+    static func toolbarSurfaceScale(scale: CGFloat) -> CGFloat {
+        let range = BrowserToolbarConfigurationService.sizeRange
+        let progress = scale <= 1
+            ? (scale - range.lowerBound) / (1 - range.lowerBound)
+            : (range.upperBound - scale) / (range.upperBound - 1)
+        return scale + 0.10 * max(0, progress)
     }
 
-    static func toolbarHitHeight(scale: CGFloat) -> CGFloat {
-        max(AppControlMetrics.minimumHitSize, controlHeight * scale)
+    static func toolbarContentScale(scale: CGFloat) -> CGFloat {
+        toolbarSurfaceScale(scale: min(scale, 1))
+    }
+
+    static func toolbarButtonDiameter(scale: CGFloat) -> CGFloat {
+        AppControlMetrics.iconDiameter * toolbarSurfaceScale(scale: scale)
+    }
+
+    static let buttonGap = AppControlMetrics.minimumHitSize + toolbarItemSpacing - toolbarButtonDiameter(scale: 1)
+    static let tabDockDiameter: CGFloat = 44
+
+    // Keep the default gap as the glass grows. Small buttons retain their full hit area.
+    static func toolbarButtonWidth(scale: CGFloat) -> CGFloat {
+        max(AppControlMetrics.minimumHitSize, toolbarButtonDiameter(scale: scale) + buttonGap - toolbarItemSpacing)
+    }
+
+    static func toolbarPillHeight(scale: CGFloat, compact: Bool = false) -> CGFloat {
+        compact ? compactPillHeight : controlHeight * toolbarSurfaceScale(scale: scale)
+    }
+
+    // Budget for both automatic actions before language or media detection
+    // finishes. Their tap targets then stay put when one replaces the other.
+    static let addressSlotWidth: CGFloat = 29
+    static let addressDividerWidth: CGFloat = 0.5
+
+    static func addressSlots(width: CGFloat, pinned: Int, canPair: Bool) -> (minimum: CGFloat, button: CGFloat) {
+        let dividers = CGFloat(pinned + 1) * addressDividerWidth
+        let count = CGFloat(pinned + (canPair ? 2 : 1))
+        let minimumButton: CGFloat = 24
+        let minimum = max(120, AppControlMetrics.minimumHitSize + minimumButton * count + dividers)
+        let preferredText = AppControlMetrics.minimumHitSize + 2 * toolbarSidePadding
+        let button = (max(width, minimum) - preferredText - dividers) / count
+        return (minimum, min(addressSlotWidth, max(minimumButton, button)))
+    }
+
+    static func addressActionHeight(scale: CGFloat) -> CGFloat {
+        accessoryHeight * toolbarSurfaceScale(scale: scale)
+    }
+
+    static func toolbarHitHeight(scale: CGFloat, compact: Bool = false) -> CGFloat {
+        max(AppControlMetrics.minimumHitSize, toolbarPillHeight(scale: scale, compact: compact))
     }
 
     static func showsBottomToolbar(
@@ -111,7 +160,7 @@ enum BrowserChromeLayout {
         guard showsBottomToolbar(isActiveTab: isActiveTab, isFullscreen: isFullscreen) else {
             return 0
         }
-        return controlHeight * scale + bottomSpacing + bottomLift
+        return toolbarPillHeight(scale: scale) + bottomSpacing + bottomLift
     }
 
     static func pageBottomClearance(
@@ -134,6 +183,16 @@ enum BrowserChromeLayout {
     ) -> CGFloat {
         guard isActiveTab, isVideoPage || showsBottomToolbar else { return 0 }
         return max(bottomClearance, 0)
+    }
+}
+
+extension View {
+    func browserToolbarButtonSlot(scale: CGFloat) -> some View {
+        let height = BrowserChromeLayout.toolbarHitHeight(scale: scale)
+        // A narrow split view may need some of the extra width for the address controls.
+        return frame(minWidth: AppControlMetrics.minimumHitSize,
+                     maxWidth: BrowserChromeLayout.toolbarButtonWidth(scale: scale),
+                     minHeight: height, maxHeight: height)
     }
 }
 
@@ -217,7 +276,7 @@ private final class ToolbarPageDismissal: ObservableObject {
     @Published var presentation = Presentation()
     @Published var preview: BrowserToolbarTabTransition.Preview?
     var isClosing = false
-    var gaveFeedback = false
+    @Published var track = AddressSwipeTrack()
     var completion: Task<Void, Never>?
 
     func reset() {
@@ -226,7 +285,60 @@ private final class ToolbarPageDismissal: ObservableObject {
         presentation = Presentation()
         preview = nil
         isClosing = false
-        gaveFeedback = false
+        track = AddressSwipeTrack()
+    }
+}
+
+private struct AddressSwipeFeedback: View {
+    @ObservedObject var dismissal: ToolbarPageDismissal
+    let actionAt: (AddressSwipeSlot) -> BrowserSwipeAction
+    let available: (BrowserSwipeAction) -> Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    var body: some View {
+        let track = dismissal.track
+        if track.visible {
+            let unavailable = Set(AddressSwipeSlot.allCases.filter { !available(actionAt($0)) })
+            let active = unavailable.contains(track.slot) ? nil : track.slot
+            let tint: Color = actionAt(track.slot) == .closeTab ? .red : .themePrimary
+            VStack(spacing: 4) {
+                AddressSwipeStrip { slot in
+                    let action = actionAt(slot)
+                    let selected = active == slot
+                    let armed = selected && track.armed
+                    let tile = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    VStack(spacing: 5) {
+                        Image(systemName: action.symbol)
+                            .font(.system(size: 19, weight: .semibold))
+                            .frame(height: 24)
+                            .scaleEffect(armed && !reduceMotion ? 1.1 : 1)
+                        Text(action.addressTitle)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(2).multilineTextAlignment(.center)
+                    }
+                    .foregroundStyle(armed ? .white : selected ? tint : Color.primary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.vertical, verticalSizeClass == .compact ? 5 : 9)
+                    .padding(.horizontal, 4)
+                    .background {
+                        tile.fill(.regularMaterial)
+                            .overlay(tile.fill(tint.opacity(armed ? 1 : selected ? 0.12 : 0)))
+                            .overlay(tile.strokeBorder(selected ? tint.opacity(0.18) : Color.primary.opacity(0.07),
+                                                       lineWidth: 0.8))
+                            .shadow(color: .black.opacity(0.13), radius: 6, y: 2)
+                    }
+                    .padding(.horizontal, 3)
+                    .opacity(unavailable.contains(slot) ? 0.36 : 1)
+                    .accessibilityIdentifier("browser.address-swipe." + slot.rawValue)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                AddressSwipeGuide(active: active, tint: tint, unavailable: unavailable)
+            }
+            .frame(maxWidth: 288)
+            .padding(.horizontal, 10)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: track)
+        }
     }
 }
 
@@ -434,7 +546,7 @@ private struct BrowserToolbarSwipe: UIViewRepresentable {
     var onSwipe: (BrowserToolbarSwipeEvent) -> Void
     var underlyingPage: UIView?
     var addressFrame: CGRect?
-    var onDismissSwipe: ((BrowserToolbarSwipeEvent) -> Void)?
+    var onAddressSwipe: ((BrowserToolbarSwipeEvent, CGFloat) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(onSwipe: onSwipe) }
     func makeUIView(context: Context) -> Marker {
@@ -450,7 +562,7 @@ private struct BrowserToolbarSwipe: UIViewRepresentable {
         context.coordinator.onSwipe = onSwipe
         context.coordinator.underlyingPage = underlyingPage
         context.coordinator.addressFrame = addressFrame
-        context.coordinator.onDismissSwipe = onDismissSwipe
+        context.coordinator.onAddressSwipe = onAddressSwipe
         context.coordinator.attach(to: marker)
     }
     static func dismantleUIView(_ marker: Marker, coordinator: Coordinator) {
@@ -470,10 +582,10 @@ private struct BrowserToolbarSwipe: UIViewRepresentable {
         var onSwipe: (BrowserToolbarSwipeEvent) -> Void
         weak var underlyingPage: UIView?
         var addressFrame: CGRect?
-        var onDismissSwipe: ((BrowserToolbarSwipeEvent) -> Void)?
+        var onAddressSwipe: ((BrowserToolbarSwipeEvent, CGFloat) -> Void)?
         private weak var marker: Marker?
         private var beganInAddress = false
-        private var dismissesPage = false
+        private var usesAddressGesture = false
         private lazy var pan: UIPanGestureRecognizer = {
             let gesture = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
             gesture.name = "SouloBrowserToolbarPan"
@@ -507,8 +619,8 @@ private struct BrowserToolbarSwipe: UIViewRepresentable {
             let velocity = pan.velocity(in: pan.view)
             let translation = pan.translation(in: pan.view)
             let direction = abs(velocity.x) + abs(velocity.y) > 0.01 ? velocity : translation
-            dismissesPage = beganInAddress && onDismissSwipe != nil && -direction.y > abs(direction.x) * 1.3
-            return dismissesPage || abs(direction.x) > abs(direction.y) * 1.3
+            usesAddressGesture = beganInAddress && onAddressSwipe != nil && -direction.y > abs(direction.x) * 1.3
+            return usesAddressGesture || abs(direction.x) > abs(direction.y) * 1.3
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -543,19 +655,17 @@ private struct BrowserToolbarSwipe: UIViewRepresentable {
         @objc private func handlePan(_ pan: UIPanGestureRecognizer) {
             let translation = pan.translation(in: pan.view)
             let velocity = pan.velocity(in: pan.view)
-            let distance = dismissesPage ? -translation.y : translation.x
-            let speed = dismissesPage ? -velocity.y : velocity.x
-            let send = dismissesPage ? onDismissSwipe : onSwipe
+            let distance = usesAddressGesture ? -translation.y : translation.x
+            let speed = usesAddressGesture ? -velocity.y : velocity.x
+            let event: BrowserToolbarSwipeEvent
             switch pan.state {
-            case .began, .changed:
-                send?(.moved(distance))
-            case .ended:
-                send?(.ended(distance, projected: distance + speed * 0.16))
-            case .cancelled, .failed:
-                send?(.cancelled)
-            default:
-                break
+            case .began, .changed: event = .moved(distance)
+            case .ended: event = .ended(distance, projected: distance + speed * 0.16)
+            case .cancelled, .failed: event = .cancelled
+            default: return
             }
+            if usesAddressGesture { onAddressSwipe?(event, translation.x) }
+            else { onSwipe(event) }
         }
     }
 }
@@ -862,7 +972,7 @@ struct WebViewContainer: View {
     @State private var showFullscreenExitHint = false
     @State private var fullscreenControlsPresented = false
     @State private var browserViewportHeight: CGFloat = 0
-    @AppStorage(BrowserSwipePreferences.addressUpKey) private var addressUp = BrowserSwipePreferences.defaultAddressUp.rawValue
+    private var addressSwipes = AddressSwipeSettings()
     // Only the page transform observes the drag distance. Toolbar controls
     // and the web view keep their identities and layout throughout the pan.
     @State private var toolbarPageDismissal = ToolbarPageDismissal()
@@ -1017,7 +1127,7 @@ struct WebViewContainer: View {
                         .overlay {
                             ZStack {
                                 if webViewModel.showsInitialLoading, !webPageCovered, let url = webViewModel.currentURL {
-                                    BrowserInitialLoadingView(url: url,
+                                    BrowserInitialLoadingView(url: url, progress: webViewModel.estimatedProgress,
                                         showsCanvas: !webViewModel.hasPresentedContent,
                                         contentBottomInset: showsBottomToolbar ? max(0, pageBottomClearance - pageViewportBottomInset) : 0)
                                         .padding(.top, obscuredTopInset)
@@ -1107,7 +1217,9 @@ struct WebViewContainer: View {
             if showsBottomToolbar {
                 browserToolbarChrome
                     .environment(\.colorScheme, toolbarScheme)
-                    .frame(height: bottomToolbarHeight, alignment: .top)
+                    // Leave the page inset stable while scrolling. Anchor the collapsed
+                    // hit area independently of the expanded toolbar's size.
+                    .frame(height: isUsingCompactToolbar ? nil : bottomToolbarHeight, alignment: .top)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(50)
             }
@@ -1152,6 +1264,16 @@ struct WebViewContainer: View {
                     onAction: { performSwipeAction($0, request: swipe) })
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: swipe.direction == .right ? -24 : 24)).combined(with: .scale(scale: 0.92)))
                     .zIndex(90)
+            }
+            if isActiveTab, !webPageCovered, tabManager?.showTabOverview != true,
+               webViewModel.hasToolbarVideo {
+                Color.clear.frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .task(id: webViewModel.toolbarVideo?.id ?? webViewModel.configuredVideo?.url.absoluteString) {
+                        guard let web = webViewModel.webView,
+                              let coordinator = web.navigationDelegate as? WebViewRepresentable.Coordinator else { return }
+                        await coordinator.openAutomaticMiniIfNeeded(on: web)
+                    }
             }
             if isActiveTab, !webPageCovered, showsWebVideoTools, webViewModel.configuredVideo != nil,
                !webViewModel.configuredVideoUsesInlineControl,
@@ -1397,6 +1519,7 @@ struct WebViewContainer: View {
         .modifier(VideoOrientationErrorAlert(message: $webViewModel.videoOrientationError))
         .onCompatibleChange(of: isActiveTab) { _, active in
             if !active {
+                toolbarPageDismissal.reset()
                 quickLinkCandidate = nil
                 webPiP.stop()
                 webViewModel.cancelRegionTranslation()
@@ -1473,11 +1596,11 @@ struct WebViewContainer: View {
         }
         .onCompatibleChange(of: tabManager?.showTabOverview) { _, shown in
             guard shown == true else { return }
-            if toolbarPageDismissal.presentation.distance > 0 {
+            if toolbarPageDismissal.track.visible || toolbarPageDismissal.presentation.distance > 0 {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { toolbarPageDismissal.reset() }
             }
         }
-        .onCompatibleChange(of: addressUp) { _, _ in
+        .onCompatibleChange(of: addressSwipes.actions) { _, _ in
             toolbarPageDismissal.reset()
         }
         .onCompatibleChange(of: showTranslationSheet) { _, isPresented in
@@ -1544,6 +1667,9 @@ struct WebViewContainer: View {
         .onCompatibleChange(of: isActiveTab ? webViewModel.currentURL : nil, initial: true) { _, url in
             syncBookmarkState(for: url)
         }
+        .onCompatibleChange(of: ObjectIdentifier(modelContext)) { _, _ in
+            if isActiveTab { syncBookmarkState(for: webViewModel.currentURL) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave, object: modelContext)) { note in
             guard isActiveTab, let url = webViewModel.currentURL,
                   [NSInsertedObjectsKey, NSDeletedObjectsKey, NSUpdatedObjectsKey].contains(where: { key in
@@ -1552,6 +1678,7 @@ struct WebViewContainer: View {
             syncBookmarkState(for: url)
         }
         .onCompatibleChange(of: webViewModel.currentURL) { _, url in
+            if toolbarPageDismissal.track.visible { toolbarPageDismissal.reset() }
             if let selection = webViewModel.regionTranslationRequest, selection.url != url {
                 webViewModel.cancelRegionTranslation()
             }
@@ -2196,9 +2323,9 @@ struct WebViewContainer: View {
                 addressSwipe: addressSwipe, itemProgress: progress,
                 onExpandCompactToolbar: isUsingCompactToolbar ? { toolbarMinimized = false } : nil
             )
-            .frame(maxWidth: 720, minHeight: BrowserChromeLayout.toolbarHitHeight(scale: scale))
+            .frame(maxWidth: 720, minHeight: BrowserChromeLayout.toolbarHitHeight(scale: scale, compact: isUsingCompactToolbar))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isUsingCompactToolbar)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, BrowserChromeLayout.toolbarOuterPadding)
             .backgroundPreferenceValue(BrowserToolbarAddressBounds.self) { address in
                 if !voiceOverEnabled, let onToolbarTabSwipe, tabManager != nil,
                    tabManager?.showTabOverview != true, !showAddressEditor {
@@ -2207,7 +2334,7 @@ struct WebViewContainer: View {
                             onSwipe: onToolbarTabSwipe,
                             underlyingPage: isUsingCompactToolbar ? webViewModel.webView : nil,
                             addressFrame: address.map { proxy[$0] },
-                            onDismissSwipe: canHandleAddressBarSwipe ? handleAddressBarSwipe : nil
+                            onAddressSwipe: canHandleAddressBarSwipe ? handleAddressBarSwipe : nil
                         )
                     }
                     .allowsHitTesting(false)
@@ -2216,32 +2343,59 @@ struct WebViewContainer: View {
         }
         .padding(.bottom, BrowserChromeLayout.bottomSpacing + bottomToolbarLift)
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) {
+            // Keep the choices above the finger at the point of release, including in landscape.
+            let clearance = min(browserViewportHeight * 0.34,
+                                AddressSwipeTrack.commitDistance(viewportHeight: browserViewportHeight) + 56)
+            AddressSwipeFeedback(dismissal: toolbarPageDismissal, actionAt: { addressSwipes[$0] },
+                                 available: canPerformAddressSwipe)
+                .fixedSize(horizontal: false, vertical: true)
+                .alignmentGuide(.top) { $0[.bottom] + clearance }
+                .allowsHitTesting(false)
+        }
     }
 
-    private var addressUpAction: BrowserSwipeAction { BrowserSwipePreferences.addressUpAction(addressUp) }
-
     private var canHandleAddressBarSwipe: Bool {
-        isActiveTab && !isFullscreen && !showAddressEditor && addressUpAction != .none
-            && (!isShowingNewTabPage || addressUpAction == .tabs)
+        isActiveTab && !isFullscreen && !showAddressEditor && addressSwipes.actions.contains { $0 != .none }
             && webViewModel.manualAdSelection == nil && webViewModel.domainNavigationConfirmation == nil
             && tabManager?.activeWebViewModel === webViewModel && tabManager?.showTabOverview != true
     }
 
-    private func handleAddressBarSwipe(_ event: BrowserToolbarSwipeEvent) {
+    private func canPerformAddressSwipe(_ action: BrowserSwipeAction) -> Bool {
+        if isShowingNewTabPage && (action == .closeTab || action == .reload) { return false }
+        return canPerformSwipeAction(action)
+    }
+
+    private func handleAddressBarSwipe(_ event: BrowserToolbarSwipeEvent, horizontal: CGFloat) {
         let dismissal = toolbarPageDismissal
-        guard canHandleAddressBarSwipe, toolbarTabTransition == nil, !dismissal.isClosing,
-              let tabManager, let tabID = tabManager.activeTab?.id else { return }
-        let threshold = min(118, max(72, browserViewportHeight * 0.18))
+        guard !dismissal.isClosing else { return }
+        guard canHandleAddressBarSwipe, toolbarTabTransition == nil,
+              let tabManager, let tabID = tabManager.activeTab?.id else {
+            dismissal.reset()
+            return
+        }
+        var track = dismissal.track
         switch event {
         case .moved(let distance):
             dismissal.completion?.cancel()
             dismissal.completion = nil
-            if distance >= threshold, !dismissal.gaveFeedback {
-                HapticsManager.selection()
-                dismissal.gaveFeedback = true
+            track.update(up: distance, horizontal: horizontal, viewportHeight: browserViewportHeight)
+            let action = addressSwipes[track.slot]
+            let enabled = canPerformAddressSwipe(action)
+            if track != dismissal.track {
+                if enabled && track.armed && (!dismissal.track.armed || track.slot != dismissal.track.slot) {
+                    BrowserSwipeFeedback.selection()
+                }
+                dismissal.track = track
             }
             guard !reduceMotion else { return }
-            if addressUpAction != .tabs, dismissal.preview == nil {
+            guard action == .closeTab && enabled && track.visible else {
+                if dismissal.presentation.distance > 0 {
+                    withAnimation(.easeOut(duration: 0.15)) { dismissal.presentation = .init() }
+                }
+                return
+            }
+            if dismissal.preview == nil {
                 let current = tabManager.activeTabIndex
                 let next = tabManager.tabs.indices.contains(current + 1) ? current + 1 : current - 1
                 if tabManager.tabs.indices.contains(next) {
@@ -2249,22 +2403,30 @@ struct WebViewContainer: View {
                     dismissal.preview = .init(offset: 0, model: tab.webViewModel, title: tab.displayTitle)
                 }
             }
-            dismissal.presentation.distance = max(0, min(distance, browserViewportHeight * 0.7))
+            dismissal.presentation.distance = min(distance, browserViewportHeight * 0.7)
         case .ended(let distance, let projected):
-            let commits = distance >= threshold || (distance >= 46 && projected >= threshold * 1.25)
-            if commits, addressUpAction == .tabs {
-                tabManager.showTabOverview = true
+            track.update(up: distance, horizontal: horizontal, viewportHeight: browserViewportHeight, projected: projected)
+            let action = addressSwipes[track.slot]
+            guard track.armed && canPerformAddressSwipe(action) else {
+                settleToolbarDismissal(tabID: tabID, manager: tabManager)
+                return
+            }
+            if action == .closeTab {
+                settleToolbarDismissal(closingSlot: track.slot, tabID: tabID, manager: tabManager)
             } else {
-                settleToolbarDismissal(closing: commits, tabID: tabID, manager: tabManager)
+                dismissal.reset()
+                executeSwipeAction(action, tabID: tabID)
             }
         case .cancelled:
-            settleToolbarDismissal(closing: false, tabID: tabID, manager: tabManager)
+            settleToolbarDismissal(tabID: tabID, manager: tabManager)
         }
     }
 
-    private func settleToolbarDismissal(closing: Bool, tabID: UUID, manager: TabManager) {
+    private func settleToolbarDismissal(closingSlot: AddressSwipeSlot? = nil, tabID: UUID, manager: TabManager) {
         let dismissal = toolbarPageDismissal
-        if reduceMotion {
+        dismissal.track = .init()
+        let closing = closingSlot != nil
+        if reduceMotion || (!closing && dismissal.presentation.distance == 0) {
             dismissal.reset()
             if closing { manager.closeTab(id: tabID) }
             return
@@ -2279,7 +2441,8 @@ struct WebViewContainer: View {
         }
         dismissal.completion = Task { @MainActor in
             do { try await Task.sleep(for: .seconds(duration)) } catch { return }
-            if closing, manager.activeTab?.id == tabID, canHandleAddressBarSwipe, addressUpAction == .closeTab {
+            if let closingSlot, manager.activeTab?.id == tabID, canHandleAddressBarSwipe,
+               addressSwipes[closingSlot] == .closeTab, canPerformAddressSwipe(.closeTab) {
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { manager.closeTab(id: tabID) }
@@ -2513,6 +2676,7 @@ struct WebViewContainer: View {
         case .back: webViewModel.canGoBack
         case .forward: webViewModel.canGoForward
         case .tabs, .newTab, .closeTab: tabManager?.activeWebViewModel === webViewModel
+        case .restoreTab: tabManager?.isPrivateBrowsingSession == false && tabManager?.recentlyClosed.isEmpty == false
         case .home: onGoHome != nil
         case .none: false
         default: true
@@ -2539,7 +2703,12 @@ struct WebViewContainer: View {
         }
         BrowserSwipeFeedback.executed()
         dismissSwipePanel()
+        executeSwipeAction(action, tabID: tabID)
+    }
+
+    private func executeSwipeAction(_ action: BrowserSwipeAction, tabID: UUID?) {
         switch action {
+        case .restoreTab: tabManager?.restoreLastClosedTab()
         case .closeTab: if let tabID { tabManager?.closeTab(id: tabID) }
         case .tabs: tabManager?.showTabOverview = true
         case .newTab: tabManager?.openNewTab(); searchVM.isSearching = true
@@ -2891,6 +3060,7 @@ struct WebViewContainer: View {
             },
             onDismiss: { showAddressEditor = false }
         )
+        .background { MiniVideoObstruction().allowsHitTesting(false) }
     }
 
     private func presentAddressEditor() {

@@ -5,6 +5,7 @@ import StoreKit
 
 struct SettingsView: View {
     var allowsPullToDismiss = false
+    @State private var activeSearch: UUID?
     private let neutralIconColor = Color(uiColor: .secondaryLabel)
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -24,7 +25,7 @@ struct SettingsView: View {
     @State private var quickClearNotice: String?
 
     private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let version = AppConstants.appVersion
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         return "\(version) (\(build))"
     }
@@ -128,6 +129,7 @@ struct SettingsView: View {
             )) {
                 Button(ToolText.text("done")) { quickClearNotice = nil }
             } message: { Text(quickClearNotice ?? "") }
+            .background { SettingsSearchActivity() }
             .searchable(text: $settingsQuery, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: LanguageManager.shared.localizedString("search"))
             .task { await StorageQuickCleanupService.shared.refreshSize() }
@@ -155,7 +157,7 @@ struct SettingsView: View {
                 }
             }
             .background {
-                SettingsNavigationAppearance(showsBack: !settingsPath.isEmpty, permitsAnimation: !reduceMotion)
+                SettingsNavigationAppearance(showsBack: !settingsPath.isEmpty, searchActive: activeSearch != nil, permitsAnimation: !reduceMotion)
                     .frame(width: 0, height: 0)
             }
             .task(id: scenePhase) {
@@ -165,6 +167,8 @@ struct SettingsView: View {
             }
             // Appearance controlled by UIKit via ThemeManager.applyAppearance()
         }
+        .environment(\.settingsSearchOwner, $activeSearch)
+        .onCompatibleChange(of: settingsPath.count) { _, _ in activeSearch = nil }
     }
 
     private func settingsLink(_ destination: Destination, title: String, icon: String, id: String, description: String? = nil) -> some View {
@@ -353,16 +357,48 @@ private struct SettingsQuickClearRow: View {
     }
 }
 
+private enum SettingsSearchOwnerKey: EnvironmentKey {
+    static let defaultValue: Binding<UUID?> = .constant(nil)
+}
+
+private extension EnvironmentValues {
+    var settingsSearchOwner: Binding<UUID?> {
+        get { self[SettingsSearchOwnerKey.self] }
+        set { self[SettingsSearchOwnerKey.self] = newValue }
+    }
+}
+
+/// Place inside .searchable so an empty, focused search also yields the bar to UIKit.
+struct SettingsSearchActivity: View {
+    @Environment(\.isSearching) private var isSearching
+    @Environment(\.settingsSearchOwner) private var owner
+    @State private var id = UUID()
+
+    var body: some View {
+        Color.clear.allowsHitTesting(false)
+            .onAppear { update(isSearching) }
+            .onCompatibleChange(of: isSearching) { _, active in update(active) }
+            .onDisappear { update(false) }
+    }
+
+    private func update(_ active: Bool) {
+        if active { owner.wrappedValue = id }
+        else if owner.wrappedValue == id { owner.wrappedValue = nil }
+    }
+}
+
 /// Keep one glyph on the navigation bar while UIKit handles taps and the
 /// interactive back gesture. The two strokes change shape in place.
 private struct SettingsNavigationAppearance: UIViewControllerRepresentable {
     let showsBack: Bool
+    let searchActive: Bool
     let permitsAnimation: Bool
     static let placeholder = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 18))
         .image { _ in }.withRenderingMode(.alwaysOriginal)
 
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.glyph.isHidden = searchActive
         controller.permitsAnimation = permitsAnimation
         controller.styleBar()
         controller.setShowsBack(showsBack)
@@ -744,6 +780,45 @@ struct BrowsingDisplaySettingsView: View {
     @AppStorage(WebContextPreviewPreference.key) private var showsLongPressPreviews = WebContextPreviewPreference.defaultValue
     @AppStorage(FullscreenHandleEdge.preferenceKey) private var fullscreenHandleEdge: FullscreenHandleEdge = .bottom
 
+    private var pullHint: String? {
+        guard pullAction != .none else { return nil }
+        return ToolText.text(pullAction == .forceReload ? "browser_pull_force_hint" : "browser_pull_hint")
+    }
+
+    // Keep the hint out of the picker's width calculation. On narrow translations
+    // give the icon column to the text before allowing larger type to wrap.
+    private func pullActionLabel(showIcon: Bool) -> some View {
+        HStack(alignment: pullHint == nil ? .center : .top, spacing: 12) {
+            if showIcon {
+                IconBadge(systemName: "arrow.down.to.line", color: neutralIconColor)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(ToolText.text("browser_pull_down")).foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 5) {
+                        Text(pullAction.title)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(.tint)
+                }
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let pullHint {
+                    Text(pullHint).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.top, pullHint == nil ? 0 : 2)
+        }
+        .padding(.vertical, 2)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in showIcon ? 44 : 0 }
+    }
+
     var body: some View {
         List {
             Section {
@@ -800,18 +875,24 @@ struct BrowsingDisplaySettingsView: View {
                 }
                 .accessibilityIdentifier("settings.browsingDisplay.longPressPreviews")
 
-                Picker(selection: $pullAction) {
-                    ForEach(BrowserPullAction.allCases) { action in
-                        Label(action.title, systemImage: action.symbol).tag(action)
+                Menu {
+                    Picker(ToolText.text("browser_pull_down"), selection: $pullAction) {
+                        ForEach(BrowserPullAction.allCases) { action in
+                            Label(action.title, systemImage: action.symbol).tag(action)
+                        }
                     }
+                    .pickerStyle(.inline)
                 } label: {
-                    SettingsRowLabel(icon: "arrow.down.to.line", color: neutralIconColor,
-                        title: ToolText.text("browser_pull_down"),
-                        description: pullAction == .none ? nil : ToolText.text(
-                            pullAction == .forceReload ? "browser_pull_force_hint" : "browser_pull_hint"))
+                    ViewThatFits(in: .horizontal) {
+                        pullActionLabel(showIcon: true)
+                        pullActionLabel(showIcon: false)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .pickerStyle(.menu)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(ToolText.text("browser_pull_down")))
                 .accessibilityValue(Text(pullAction.title))
+                .accessibilityHint(Text(pullHint ?? ""))
                 .accessibilityIdentifier("settings.browsingDisplay.pullDown")
 
                 Picker(selection: $fullscreenHandleEdge) {

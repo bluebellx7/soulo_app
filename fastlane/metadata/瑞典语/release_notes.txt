@@ -1,2 +1,3 @@
-• Åtgärdade ett fel som ibland gjorde att menyn Mer inte gick att öppna efter att du lämnat helskärmsläget för en video.
-• På anpassade startsidor glider sökfältet nu mjukare på plats ovanför tangentbordet.
+• Sökfältet har nu genvägar för webbadresser, ett reglage för att flytta markören och en knapp för att dölja tangentbordet.
+• Dra längs videons tidslinje och släpp för att hoppa till den valda platsen. Svep uppåt för att avbryta.
+• Kompatibiliteten med flera webbläsartillägg har förbättrats.

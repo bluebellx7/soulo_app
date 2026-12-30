@@ -12,8 +12,9 @@ enum WebDownloadFilename {
         requested: String?,
         pageTitle: String?
     ) -> String {
+        let suggested = resource.suggestedFilename
         if let requested, !requested.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           requested != resource.suggestedFilename {
+           requested != suggested, requested != resource.url.lastPathComponent {
             return requested
         }
         let verifiedTitle = resource.titleIsVerified ? usableTitle(resource.title) : nil
@@ -23,11 +24,11 @@ enum WebDownloadFilename {
             if resource.kind == .video, resource.delivery == .direct, DirectMP4Probe.isImagePath(resource.url) {
                 return "Video.mp4"
             }
-            return requested ?? resource.suggestedFilename
+            return suggested
         }
         let fileExtension: String
         if resource.delivery == .direct {
-            let sourceExtension = (resource.suggestedFilename as NSString).pathExtension.lowercased()
+            let sourceExtension = (suggested as NSString).pathExtension.lowercased()
             let videoExtensions: Set<String> = [
                 "mp4", "m4v", "mov", "webm", "mkv", "avi", "ts", "m2ts", "3gp", "3g2",
                 "ogv", "mpeg", "mpg", "wmv", "flv", "f4v", "vob"
@@ -41,7 +42,8 @@ enum WebDownloadFilename {
         } else {
             fileExtension = "mp4"
         }
-        return titledFilename(title, fileExtension: fileExtension)
+        let stem = (title as NSString).pathExtension.lowercased() == "dat" ? (title as NSString).deletingPathExtension : title
+        return titledFilename(stem, fileExtension: fileExtension)
     }
 
     static func native(
@@ -53,20 +55,27 @@ enum WebDownloadFilename {
            (suggested as NSString).pathExtension.lowercased() != "torrent" {
             return titledFilename((suggested as NSString).deletingPathExtension, fileExtension: "torrent")
         }
+        let originalStem = (suggested as NSString).deletingPathExtension
+        var resolvedName = suggested
+        if (suggested as NSString).pathExtension.lowercased() == "dat",
+           let mime = response?.mimeType?.lowercased(), mime.hasPrefix("video/") || mime.hasPrefix("audio/"),
+           let ext = UTType(mimeType: mime)?.preferredFilenameExtension {
+            resolvedName = titledFilename(originalStem, fileExtension: ext)
+        }
         if let disposition = (response as? HTTPURLResponse)?
             .value(forHTTPHeaderField: "Content-Disposition")?.lowercased(),
            disposition.contains("filename=") || disposition.contains("filename*=") {
-            return suggested
+            return resolvedName
         }
-        let stem = (suggested as NSString).deletingPathExtension.lowercased()
+        let stem = originalStem.lowercased()
         let genericNames: Set<String> = [
             "download", "file", "index", "master", "playlist", "stream",
             "media", "video", "audio", "play", "playback", "videoplayback"
         ]
         guard genericNames.contains(stem), let title = usableTitle(pageTitle) else {
-            return suggested
+            return resolvedName
         }
-        let fileExtension = (suggested as NSString).pathExtension
+        let fileExtension = (resolvedName as NSString).pathExtension
         let inferredExtension = fileExtension.isEmpty
             ? response?.mimeType.flatMap { UTType(mimeType: $0)?.preferredFilenameExtension } ?? ""
             : fileExtension
@@ -248,17 +257,15 @@ final class WebResourceDownloadService {
         }
 
         guard let page else { throw StreamingMediaDownloadError.unavailable }
-        let episode = WebEpisode(title: item.fileName, url: page)
+        let episode = WebEpisode(title: item.fileName, url: item.transport == .streaming ? url : page)
         let resolver = WebEpisodeMediaResolver(episode: episode, sourceView: source)
         defer { resolver.invalidate() }
-        let resource = try await resolver.resolve()
         if item.transport == .streaming {
-            guard resource.delivery == .youtubeSABR,
-                  let resolved = resolver.webView.url.flatMap(WebResourceMediaService.youtubeCanonicalURL(for:)),
-                  resolved == url else { throw StreamingMediaDownloadError.unavailable }
+            let resource = try await resolver.resolveYouTubeRetry()
             _ = try await StreamingMediaDownloadService.shared.downloadYouTubeVideo(resource: resource,
                 preferredFilename: item.fileName, webView: resolver.webView, retryingID: item.id)
         } else {
+            let resource = try await resolver.resolve()
             guard resource.delivery == .separateTracks, resource.url == url,
                   let audio = resource.companionAudioURL else { throw StreamingMediaDownloadError.missingTrack }
             _ = try await StreamingMediaDownloadService.shared.downloadSeparatedTracks(resource: resource,

@@ -23,14 +23,19 @@ struct CloudDataPlan: Sendable {
 
 actor CloudDataDisk {
     typealias Location = @Sendable () -> (root: URL, account: String)?
+    typealias UploadStatus = @Sendable (URL) throws -> Bool
     private let provider: Location?
+    private let uploadStatus: UploadStatus?
     private let files = FileManager.default
     private struct Envelope: Codable {
         let checksum: String
         let payload: Data
     }
 
-    init(provider: Location? = nil) { self.provider = provider }
+    init(provider: Location? = nil, uploadStatus: UploadStatus? = nil) {
+        self.provider = provider
+        self.uploadStatus = uploadStatus
+    }
 
     private func accountToken() -> String? {
         guard case let .ready(scope) = CloudAccount.current() else { return nil }
@@ -106,7 +111,15 @@ actor CloudDataDisk {
     private func read(_ url: URL, kind: CloudDataKind) throws -> (CloudDataJournal, String) {
         let info = try url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey, .ubiquitousItemHasUnresolvedConflictsKey,
                                                       .ubiquitousItemDownloadingErrorKey, .ubiquitousItemUploadingErrorKey])
-        if let error = info.ubiquitousItemDownloadingError ?? info.ubiquitousItemUploadingError { throw error }
+        if let error = info.ubiquitousItemDownloadingError {
+            guard kind == .playback, let status = info.ubiquitousItemDownloadingStatus else { throw error }
+            // A previous failure may remain on the item until a new download is requested.
+            if status != .current {
+                try files.startDownloadingUbiquitousItem(at: url)
+                throw error
+            }
+        }
+        if let error = info.ubiquitousItemUploadingError { throw error }
         if let status = info.ubiquitousItemDownloadingStatus, status != .current {
             try files.startDownloadingUbiquitousItem(at: url)
             throw CloudDataError.incomplete
@@ -165,7 +178,7 @@ actor CloudDataDisk {
             let checksum: String
             do {
                 if placeholders.contains(url), !files.fileExists(atPath: url.path) {
-                    try files.startDownloadingUbiquitousItem(at: url)
+                    if provider == nil { try files.startDownloadingUbiquitousItem(at: url) }
                     throw CloudDataError.incomplete
                 }
                 let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -174,6 +187,14 @@ actor CloudDataDisk {
                 (peer, checksum) = try read(url, kind: kind)
                 guard url.lastPathComponent == peer.writer + kind.suffix, peer.kind == kind else { throw CloudDataError.invalid }
                 if independent { try peer.validate(now: now) }
+            } catch where kind == .playback && Self.isPendingFile(error) {
+                // Metadata can arrive before the file or outlive a removed item.
+                // Re-scan on the next pass. Never merge or publish a partial history.
+                if provider == nil, !placeholders.contains(url) {
+                    do { try files.startDownloadingUbiquitousItem(at: url) }
+                    catch where Self.isPendingFile(error) { }
+                }
+                throw CloudDataError.incomplete
             } catch CloudDataError.incomplete {
                 guard independent, url != destination else { throw CloudDataError.incomplete }
                 downloading = true
@@ -244,12 +265,19 @@ actor CloudDataDisk {
                              destination: destination, expected: expected, upload: upload, account: account)
     }
 
+    private static func isPendingFile(_ error: Error) -> Bool {
+        if let failure = error as? CocoaError {
+            return [.fileNoSuchFile, .fileReadNoSuchFile, .ubiquitousFileUnavailable].contains(failure.code)
+        }
+        return (error as? POSIXError)?.code == .ENOENT
+    }
+
     // A coordinated write only means the file is queued on this device.
-    // Only iCloud's upload flag can mark this writer's inventory uploaded.
     func uploaded(_ plan: CloudDataPlan) throws -> Bool {
-        guard provider == nil, plan.upload != nil || plan.expected != nil else { return true }
+        guard plan.upload != nil || plan.expected != nil else { return true }
         try verify(plan.account)
         let file = URL(fileURLWithPath: plan.destination.path)
+        if provider != nil { return try uploadStatus?(file) ?? true }
         let info = try file.resourceValues(forKeys: [.ubiquitousItemIsUploadedKey, .ubiquitousItemUploadingErrorKey])
         if let error = info.ubiquitousItemUploadingError { throw error }
         return info.ubiquitousItemIsUploaded == true

@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "চেহারা, হোম, ব্রাউজিং, গোপনীয়তা, টুলবার ও অ্যাপ আইকন।";
 "reset_platform_scope_description" = "প্ল্যাটফর্মগুলো ডিফল্টে ফিরবে। আপনার যোগ করা প্ল্যাটফর্ম ও গ্রুপ সরানো হবে।";
 "Retry Download" = "আবার ডাউনলোডের চেষ্টা করুন";
+"Move cursor" = "কার্সর সরান";
+"Hide keyboard" = "কিবোর্ড লুকান";
+"Couldn’t verify the playback history file." = "প্লেব্যাক ইতিহাসের ফাইল যাচাই করা যায়নি।";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud-এ প্লেব্যাক ইতিহাসের একাধিক সংস্করণে অমিল আছে। কোনো ফাইল ওভাররাইট করা হয়নি।";

@@ -1439,7 +1439,7 @@ struct BrowserDownloadControl: View {
                                 .fixedSize()
                         }
                         .padding(.horizontal, 8)
-                        .frame(height: BrowserChromeLayout.compactPillHeight)
+                        .frame(height: BrowserChromeLayout.accessoryHeight)
                         .browserToolbarCapsuleGlass(tint: tint)
                         .frame(minWidth: AppControlMetrics.minimumHitSize, minHeight: AppControlMetrics.minimumHitSize)
                         .contentShape(Rectangle())

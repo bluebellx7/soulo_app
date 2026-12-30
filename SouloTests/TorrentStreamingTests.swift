@@ -283,6 +283,27 @@ final class TorrentStreamingTests: XCTestCase {
         XCTAssertGreaterThan(playback.duration, 6)
     }
 
+    func testPortableHLSArchiveOpensOnlyASingleNestedPackage() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("HLSArchiveQA-\(UUID())")
+        let package = root.appendingPathComponent("Video.hls")
+        let nested = package.appendingPathComponent("Episode.hls")
+        try manager.createDirectory(at: nested, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: package.appendingPathComponent("__MACOSX"), withIntermediateDirectories: true)
+        let index = nested.appendingPathComponent("index.m3u8")
+        try "#EXTM3U\n#EXT-X-ENDLIST\n".write(to: index, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try LocalHLSMedia.playlistURL(for: package).resolvingSymlinksInPath(), index.resolvingSymlinksInPath())
+        let second = package.appendingPathComponent("Other.hls")
+        try manager.copyItem(at: nested, to: second)
+        XCTAssertThrowsError(try LocalHLSMedia.playlistURL(for: package))
+        try manager.removeItem(at: second)
+        let outside = root.appendingPathComponent("Outside.hls")
+        try manager.moveItem(at: nested, to: outside)
+        try manager.createSymbolicLink(at: nested, withDestinationURL: outside)
+        XCTAssertThrowsError(try LocalHLSMedia.playlistURL(for: package))
+    }
+
     func testPortableHLSPackageNeverSelectsAnExternalSymlink() throws {
         let manager = FileManager.default, root = manager.temporaryDirectory.appendingPathComponent("HLSLinksQA-\(UUID())")
         let package = root.appendingPathComponent("Video.hls"), external = root.appendingPathComponent("outside.m3u8")

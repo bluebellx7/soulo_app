@@ -41,7 +41,7 @@ struct CustomizationHTMLData: Codable, Equatable {
 
     var bookmarks: [BookmarkItem] = []
     var quickLinks: [BookmarkItem] = []
-    var wrapQuickLinks = false
+    var wrapQuickLinks = QuickLinkAppearance.defaultWrap
 
     // Only expose pinned web links, in the user's order. The native new tab
     // may fall back to ordinary bookmarks, which are a separate collection.

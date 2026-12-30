@@ -127,7 +127,9 @@ window.soulo = {
         const colors = { paper: ['#f6f1e7', '#29251f'], light: ['#fff', '#202124'], dark: ['#171918', '#d8ddd9'] }
         const [bg, fg] = colors[theme] || colors.paper
         document.body.style.background = bg; document.body.style.color = fg
-        view.renderer?.setStyles(`:root { color-scheme: ${theme === 'dark' ? 'dark' : 'light'} } body { background: ${bg} !important; color: ${fg} !important; font-family: ${family} !important; font-size: ${size}px !important; line-height: ${line} !important; padding: 12px 0 !important; } :root body :is(p, div, span, li, blockquote, td, h1, h2, h3, h4, h5, h6) { font-family: ${family} !important; line-height: ${line} !important; } :root body :is(p, div, li, blockquote, td) { font-size: inherit !important; } img { max-width:100%; height:auto } p { overflow-wrap:anywhere; text-align:justify }`)
+        // Set the exact reading size once. WebKit otherwise enlarges long
+        // paragraphs independently of their parent in narrow chapter frames.
+        view.renderer?.setStyles(`:root { -webkit-text-size-adjust: 100% !important; color-scheme: ${theme === 'dark' ? 'dark' : 'light'} } body { background: ${bg} !important; color: ${fg} !important; font-family: ${family} !important; font-size: ${size}px !important; line-height: ${line} !important; padding: 12px 0 !important; } :root body :is(p, div, span, li, blockquote, td, h1, h2, h3, h4, h5, h6) { font-family: ${family} !important; line-height: ${line} !important; } :root body :is(p, div, li, blockquote, td) { font-size: inherit !important; } img { max-width:100%; height:auto } p { overflow-wrap:anywhere; text-align:justify }`)
     },
     async search(query) {
         try {

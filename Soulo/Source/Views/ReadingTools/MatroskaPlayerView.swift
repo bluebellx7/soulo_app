@@ -48,6 +48,13 @@ import UniformTypeIdentifiers
     // Reuse the authorized asset, including its loader, headers and local cache.
     var scrubPreviewAsset: AVAsset? {
         if let decoder = player as? AVPlaybackDecoder { return decoder.captionItem.asset }
+        if let decoder = player as? ExtendedPlaybackDecoder {
+            guard decoder.isHLS else { return nil }
+            if let asset = preparedPlaybackSource?.native.asset, asset.url == decoder.sourceURL { return asset }
+            // Offline HLS can be served through a playback-scoped loopback URL.
+            guard preparedPlaybackSource?.url.isFileURL == true else { return nil }
+            return AVURLAsset(url: decoder.sourceURL)
+        }
         if let source = resourceLease as? SouloMediaPlaybackSource { return source.native.asset }
         guard let sourceURL, sourceURL.isFileURL else { return nil }
         return AVURLAsset(url: sourceURL)
@@ -239,13 +246,15 @@ import UniformTypeIdentifiers
                 self.installDecoder(ExtendedPlaybackDecoder(url: url, context: requestContext, hls: hls))
             }
         }
-        observe(url: url, context: requestContext, hls: hls, online: onlineVideo, audioOnly: audioOnly, cacheTransfer: cacheTransfer)
+        observe(url: url, context: requestContext, hls: hls, online: onlineVideo, audioOnly: audioOnly,
+                expectsVideo: resource?.kind == .video && !audioOnly, cacheTransfer: cacheTransfer)
     }
 
     private func observe(url: URL, context: VideoPlaybackRequestContext?, hls: Bool,
-                         online: Bool, audioOnly: Bool, cacheTransfer: VideoPlaybackTransfer?) {
+                         online: Bool, audioOnly: Bool, expectsVideo: Bool, cacheTransfer: VideoPlaybackTransfer?) {
         updates = Task { [weak self] in
             var startup = VideoStartupWatch()
+            var audioOnlySince: Double?
             var progress = VideoProgressWatch()
             var transfer = VideoTransferMeter()
             var nextSample: ContinuousClock.Instant = .now
@@ -253,14 +262,18 @@ import UniformTypeIdentifiers
                 guard let self else { return }
                 let player = self.player
                 player?.update()
-                if !audioOnly, let hasVideo = player?.hasVideo, self.hasVideo != hasVideo { self.hasVideo = hasVideo }
+                // AVFoundation may expose only the audio PID of HEVC in TS.
+                // Keep the video surface mounted until the fallback can render.
+                let hasVideo = player?.hasVideo
+                let missingVideo = expectsVideo && player is AVPlaybackDecoder && hasVideo == false
+                if !audioOnly, !missingVideo, let hasVideo, self.hasVideo != hasVideo { self.hasVideo = hasVideo }
                 if self.videoLandscape == nil, let size = player?.videoSize,
                    let landscape = MediaSession.fullscreenLandscape(for: size) { self.videoLandscape = landscape }
                 let frameReady = (player?.decodedFrameCount ?? 0) > 0
                 let clock = VideoPlaybackTime.normalized(player?.currentTime ?? 0)
-                let warning = startup.update(now: Date.timeIntervalSinceReferenceDate,
-                    requested: self.wantsPlayback && self.surface?.window != nil && UIApplication.shared.applicationState == .active,
-                    ready: frameReady || (!self.hasVideo && clock > 0.1))
+                let requested = self.wantsPlayback && self.surface?.window != nil && UIApplication.shared.applicationState == .active
+                let warning = startup.update(now: Date.timeIntervalSinceReferenceDate, requested: requested,
+                    ready: frameReady || (!self.hasVideo && !missingVideo && clock > 0.1))
                 let message = warning ? ToolText.text("media_start_timeout") : nil
                 if self.startupWarning != message { self.startupWarning = message }
                 // Probing a remote asset can wait for its first response. Count
@@ -282,9 +295,18 @@ import UniformTypeIdentifiers
                 if let pending = self.pendingSeek, !pending.isPending(actual: actual) { self.pendingSeek = nil }
                 let elapsed = self.pendingStart?.seconds ?? self.pendingSeek?.target ?? actual
                 if self.elapsed != elapsed { self.elapsed = elapsed }
-                if player is AVPlaybackDecoder, failed || (warning && self.hasVideo && playing && actual > 1 && !frameReady) {
-                    if self.pendingStart == nil, actual > 0 {
-                        self.pendingStart = (actual, self.wantsPlayback, true)
+                // Give an adaptive stream time to publish its video track. Only
+                // advancing playback counts, not buffering, a seek or a pause.
+                let checkingVideo = requested && playing && !frameReady && self.pendingSeek == nil
+                    && self.pendingStart == nil && !MediaSession.shared.isVideoAudioMode
+                if missingVideo, checkingVideo {
+                    audioOnlySince = min(audioOnlySince ?? actual, actual)
+                } else { audioOnlySince = nil }
+                let audioWithoutVideo = audioOnlySince.map { actual - $0 >= 0.6 } ?? false
+                let stalledVideo = warning && checkingVideo && self.hasVideo && actual > 1
+                if player is AVPlaybackDecoder, failed || audioWithoutVideo || stalledVideo {
+                    if self.pendingStart == nil, elapsed > 0 {
+                        self.pendingStart = (elapsed, self.wantsPlayback, true)
                     }
                     self.systemDecoderFailed = true
                     MediaSession.shared.updateSouloSystemAvailability(false, for: self)

@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Appearance, Home, browsing, privacy, toolbars, and the app icon.";
 "reset_platform_scope_description" = "Restores default platforms and removes the platforms and groups you added.";
 "Retry Download" = "Retry Download";
+"Move cursor" = "Move cursor";
+"Hide keyboard" = "Hide keyboard";
+"Couldn’t verify the playback history file." = "Couldn’t verify the playback history file.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Conflicting versions of playback history in iCloud. No file was overwritten.";

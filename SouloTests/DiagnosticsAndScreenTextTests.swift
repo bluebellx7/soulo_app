@@ -111,6 +111,21 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: content), custom)
     }
 
+    @MainActor func testCatCatchSessionEntryDropsOnlyUndefinedFieldsAndUsesSnapshot() throws {
+        let js = try XCTUnwrap(JSContext())
+        js.evaluateScript(#"""
+        const cacheData = {42: []};
+        const info = {tabId: 42, size: 0, isRegex: false, type: undefined, favIconUrl: undefined,
+                      requestHeaders: {referer: 'fixture', cookie: undefined}};
+        \#(WebExtensionPackagePreparer.catCatchCacheEntry)
+        info.requestHeaders.referer = 'later';
+        const entry = cacheData[42][0];
+        """#)
+        XCTAssertNil(js.exception)
+        XCTAssertTrue(js.evaluateScript("!('type' in entry) && !('favIconUrl' in entry) && !('cookie' in entry.requestHeaders)")?.toBool() == true)
+        XCTAssertTrue(js.evaluateScript("entry.size === 0 && entry.isRegex === false && entry.requestHeaders.referer === 'fixture'")?.toBool() == true)
+    }
+
     @MainActor func testCatCatchHeartbeatStopsOnPageHideAndResumesOnce() throws {
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript(#"""
@@ -399,8 +414,9 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
         let tracker = ExtensionDiagnosticTracker(manifestIssues: [])
         let cases = [("runtime.sendMessage", 7132), ("port.postMessage", 7132), ("runtime.connect", 7112), ("tabs.query", 7113),
                      ("declarativeNetRequest.updateDynamicRules", 7114), ("userScripts.register", 7115),
-                     ("action.setIcon", 7116), ("storage.local.get", 7117), ("storage.local.set", 7131),
-                     ("storage.session.clear", 7131), ("chrome.storage.sync.remove", 7131),
+                     ("action.setIcon", 7116), ("storage.local.get", 7117), ("storage.local.set", 7134),
+                     ("storage.session.clear", 7136), ("chrome.storage.sync.remove", 7135),
+                     ("storage.managed.set", 7117), ("storage.local.setAccessLevel", 7117),
                      ("webRequest.onCompleted.addListener", 7118), ("permissions.contains", 7120),
                      ("chrome.cookies.get", 7123), ("browser.alarms.create", 7124), ("downloads.download", 7125),
                      ("offscreen.createDocument", 7126), ("i18n.getMessage", 7127),
@@ -443,7 +459,7 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
                 XCTAssertEqual(SouloDiagnostic.contextScriptCode(error), "extension.\(code)")
             }
         }
-        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("TypeError: Invalid call to browser.storage.local.set(). private")), "extension.7131")
+        XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("TypeError: Invalid call to browser.storage.local.set(). private")), "extension.7134")
         XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Error: Invalid call to storage.local.get(). storage.local.set().")), "extension.7117")
         XCTAssertNil(SouloDiagnostic.contextScriptCode(issue("Log: Invalid call to webNavigation.getFrame(). Tab not found.")))
         XCTAssertEqual(SouloDiagnostic.contextScriptCode(issue("Promise rejected: TypeError: Load failed")), "NetworkError")
@@ -458,6 +474,25 @@ final class DiagnosticsAndScreenTextTests: XCTestCase {
             let error = issue("TypeError: undefined is not an object (evaluating '\(name).private.token')")
             XCTAssertEqual(SouloDiagnostic.contextScriptCode(error), name == "custom" ? "extension.7109" : "extension.7119")
         }
+    }
+
+    func testContextFailureReasonOnlyRefinesGenericErrorsWithAnchoredAPICalls() throws {
+        guard #available(iOS 18.4, *) else { throw XCTSkip("Requires WebExtension support") }
+        func classify(_ message: String?, _ reason: String, code: Int = 7) -> String? {
+            var info = [NSLocalizedFailureReasonErrorKey: reason]
+            info[NSLocalizedDescriptionKey] = message
+            let error = NSError(domain: "WKWebExtensionContextErrorDomain", code: code, userInfo: info)
+            return SouloDiagnostic.contextScriptCode(error)
+        }
+        let reason = "Invalid call to browser.storage.sync.set(). private-value"
+        XCTAssertEqual(classify(nil, reason), "extension.7135")
+        XCTAssertEqual(classify("Error: Script failed", reason), "extension.7135")
+        XCTAssertEqual(classify("TypeError: Load failed", reason), "NetworkError")
+        XCTAssertEqual(classify("Invalid call to storage.session.remove().", reason), "extension.7136")
+        XCTAssertNil(classify("未知错误", "Log: " + reason))
+        XCTAssertNil(classify("未知错误", reason, code: 6))
+        XCTAssertNil(classify("未知错误\nReferenceError: private", "Details\n" + reason))
+        XCTAssertEqual(classify("TypeError: value\nis not a function", reason), "TypeError")
     }
 
     @MainActor func testNativePortDiagnosticsDistinguishPermissionsWithoutCollectingMessages() throws {

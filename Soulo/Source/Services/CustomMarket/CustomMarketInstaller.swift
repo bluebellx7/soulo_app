@@ -692,16 +692,17 @@ struct CustomMarketInstaller {
         let current = state(for: work)
         if case .installed = current { return .alreadyInstalled }
         let wasUpdate = records[work.id] != nil
-        // Local shortcuts are keyed by the document. Only carry them across an
+        // Local shortcuts and Orbit layouts are keyed by the document. Only carry them across an
         // in-place update of the same verified work, never a local edit or a switch.
         if mod == .home, case .updateAvailable = current,
            let installed = records[work.id], installed.revokedAt == nil,
            installed.activeSourceSHA256 != nil, installed.packageSha256 != nil, work.packageSha256?.isEmpty == false,
-           let previous = library.layouts[mod]?.html, previous.isBuiltInHomeTemplate,
-           let next = layout.html, next.isBuiltInHomeTemplate,
+           let previous = library.layouts[mod]?.html, let next = layout.html,
+           (previous.isBuiltInHomeTemplate && next.isBuiltInHomeTemplate)
+            || work.id == "888e8d93-0f83-4bb8-8b7a-6e901a481ec0", // Official Orbit work, including notes and layout
            library.templateState(for: next, module: mod) == nil,
-           let links = library.templateState(for: previous, module: mod) {
-            try library.saveTemplateState(links, for: next, module: mod)
+           let savedState = library.templateState(for: previous, module: mod) {
+            try library.saveTemplateState(savedState, for: next, module: mod)
         }
         try library.apply(layout, for: mod, preservingDraft: true)
         records[work.id] = .init(module: work.module, version: work.version, name: work.name,

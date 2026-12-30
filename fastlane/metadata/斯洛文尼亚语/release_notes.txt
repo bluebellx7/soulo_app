@@ -1,2 +1,3 @@
-• Odpravili smo napako, zaradi katere se meni Več včasih ni odprl po izhodu iz celozaslonskega predvajanja videoposnetka.
-• Na prilagojenih domačih straneh se iskalna vrstica zdaj bolj tekoče premakne nad tipkovnico.
+• Iskalno polje ima nove bližnjice za spletne naslove, drsnik za premikanje kazalke in gumb za skrivanje tipkovnice.
+• Povlecite po časovnici videa in dvignite prst za skok na izbrano mesto. Za preklic podrsajte navzgor.
+• Izboljšali smo združljivost z nekaterimi razširitvami brskalnika.

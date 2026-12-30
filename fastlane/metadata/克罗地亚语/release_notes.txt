@@ -1,2 +1,3 @@
-• Ispravljena je pogreška zbog koje se izbornik Više ponekad nije mogao otvoriti nakon izlaska iz prikaza videozapisa preko cijelog zaslona.
-• Na prilagođenim početnim stranicama traka za pretraživanje sada se glađe pomiče na mjesto iznad tipkovnice.
+• Polje za pretraživanje sada ima prečace za web-adrese, klizač za pomicanje pokazivača i gumb za skrivanje tipkovnice.
+• Povucite prstom po vremenskoj traci videozapisa i otpustite za skok na odabrano mjesto. Za odustajanje povucite prema gore.
+• Poboljšana je kompatibilnost s nekoliko proširenja preglednika.

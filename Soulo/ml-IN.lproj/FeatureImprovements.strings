@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "രൂപം, ഹോം, ബ്രൗസിങ്, സ്വകാര്യത, ടൂൾബാറുകൾ, ആപ്പ് ഐക്കൺ.";
 "reset_platform_scope_description" = "ഡിഫോൾട്ട് പ്ലാറ്റ്‌ഫോമുകൾ പുനഃസ്ഥാപിക്കുകയും നിങ്ങൾ ചേർത്ത പ്ലാറ്റ്‌ഫോമുകളും ഗ്രൂപ്പുകളും നീക്കം ചെയ്യുകയും ചെയ്യും.";
 "Retry Download" = "ഡൗൺലോഡ് വീണ്ടും ശ്രമിക്കുക";
+"Move cursor" = "കഴ്‌സർ നീക്കുക";
+"Hide keyboard" = "കീബോർഡ് മറയ്ക്കുക";
+"Couldn’t verify the playback history file." = "പ്ലേബാക്ക് ചരിത്ര ഫയൽ പരിശോധിക്കാനായില്ല.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud-ലെ പ്ലേബാക്ക് ചരിത്രത്തിന്റെ പതിപ്പുകൾ തമ്മിൽ പൊരുത്തമില്ല. ഫയലുകളൊന്നും തിരുത്തിയെഴുതിയിട്ടില്ല.";

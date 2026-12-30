@@ -1,1 +1,1 @@
-Mobilneten olvasol? Tiltsd le a képeket az adatforgalom csökkentéséhez, és válaszd ki, mi történjen, ha az oldal tetején lefelé húzol.
+Egy koppintással beírhatod a https, www vagy com szöveget. Hosszú webcímek szerkesztésekor a billentyűzet feletti csúszkával mozgathatod a kurzort.

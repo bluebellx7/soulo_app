@@ -40,6 +40,17 @@ final class KeyboardDismissalTests: XCTestCase {
         XCTAssertFalse(AppKeyboardDismissal.acceptsBackgroundTap(on: nil))
     }
 
+    func testNativeAlertKeepsControlOfItsKeyboardDuringActionTaps() {
+        let window = UIWindow()
+        let gesture = AppKeyboardDismissal.install(on: window)
+        let prompt = UIAlertController(title: "Name", message: nil, preferredStyle: .alert)
+        prompt.addTextField()
+        prompt.addAction(UIAlertAction(title: "Save", style: .default))
+        XCTAssertTrue(gesture.preservesFocus(at: .zero, touchedView: prompt.view))
+        let ordinary = UIViewController()
+        XCTAssertFalse(gesture.preservesFocus(at: .zero, touchedView: ordinary.view))
+    }
+
     func testWindowTapDoesNotCancelOrDelayPageAndButtonTouches() throws {
         let window = UIWindow()
         AppKeyboardDismissal.install(on: window)

@@ -343,6 +343,40 @@ import Vision
         XCTAssertNil(model.snapshot, "Explicit eviction must still override a handoff")
     }
 
+    func testQuickReopenReusesPublicPreviewButNeverDefersPrivacyOrMemoryEviction() async throws {
+        let id = UUID()
+        let model = WebViewModel()
+        model.configureSnapshotPersistence(id: id, isPrivate: false)
+        defer { model.deletePersistedSnapshot() }
+        let preview = UIImage()
+        model.snapshot = preview
+        let first = UUID(), second = UUID()
+        model.showOverviewCard(first)
+        model.hideOverviewCard(first, isActive: false, keepForQuickReopen: true)
+        XCTAssertTrue(model.snapshot === preview)
+        model.showOverviewCard(second)
+        let dismissed = WebViewModel()
+        dismissed.configureSnapshotPersistence(id: UUID(), isPrivate: false)
+        defer { dismissed.deletePersistedSnapshot() }
+        dismissed.snapshot = preview
+        dismissed.showOverviewCard(first)
+        dismissed.hideOverviewCard(first, isActive: false, keepForQuickReopen: true)
+        try await Task.sleep(for: .milliseconds(2150))
+        XCTAssertNil(dismissed.snapshot)
+        XCTAssertTrue(model.snapshot === preview, "The previous card must not evict the new one")
+        model.hideOverviewCard(second, isActive: false, keepForQuickReopen: true)
+        model.releaseSnapshotMemory()
+        XCTAssertNil(model.snapshot)
+
+        let privateModel = WebViewModel()
+        privateModel.configureSnapshotPersistence(id: UUID(), isPrivate: true)
+        defer { privateModel.deletePersistedSnapshot() }
+        privateModel.snapshot = preview
+        privateModel.showOverviewCard(first)
+        privateModel.hideOverviewCard(first, isActive: false, keepForQuickReopen: true)
+        XCTAssertNil(privateModel.snapshot)
+    }
+
     func testSnapshotLoadsOnDemandAndCanBeEvictedWithoutLosingDiskPreview() async throws {
         let wasPrivate = UserDefaults.standard.object(forKey: "is_incognito")
         UserDefaults.standard.set(false, forKey: "is_incognito")
@@ -996,6 +1030,16 @@ extension TabOverviewLifecycleTests {
         XCTAssertTrue(TabPreviewLayout.fillsCard(snapshot: CGSize(width: 300, height: 500), card: card))
         XCTAssertFalse(TabPreviewLayout.fillsCard(snapshot: CGSize(width: 500, height: 300), card: card))
         XCTAssertFalse(TabPreviewLayout.fillsCard(snapshot: .zero, card: card))
+    }
+
+    func testGridZoomMatchesFittedCardWhenPageAndGridHaveDifferentOrientations() {
+        XCTAssertEqual(TabPreviewLayout.fittedRect(snapshot: CGSize(width: 300, height: 600),
+                                                   card: CGSize(width: 156, height: 120)),
+                       CGRect(x: 48, y: 0, width: 60, height: 120))
+        XCTAssertEqual(TabPreviewLayout.fittedRect(snapshot: CGSize(width: 600, height: 300),
+                                                   card: CGSize(width: 100, height: 132)),
+                       CGRect(x: 0, y: 41, width: 100, height: 50))
+        XCTAssertEqual(TabPreviewLayout.fittedRect(snapshot: .zero, card: .zero), .zero)
     }
 
     func testTrimmedTabPreviewDoesNotEnlargePageDuringHandoff() {

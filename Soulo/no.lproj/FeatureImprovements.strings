@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Utseende, hjem, surfing, personvern, verktøylinjer og appsymbol.";
 "reset_platform_scope_description" = "Gjenoppretter standardplattformer og fjerner plattformer og grupper du har lagt til.";
 "Retry Download" = "Prøv nedlastingen på nytt";
+"Move cursor" = "Flytt markøren";
+"Hide keyboard" = "Skjul tastaturet";
+"Couldn’t verify the playback history file." = "Filen med avspillingsloggen kunne ikke verifiseres.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Det er motstridende versjoner av avspillingsloggen i iCloud. Ingen filer ble overskrevet.";

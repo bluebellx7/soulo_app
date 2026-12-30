@@ -29,11 +29,16 @@ final class SettingsAndCertificateTests: XCTestCase {
             UIApplication.shared.shortcutItems = previousItems
         }
         let desired: [AppQuickAction] = [.files, .bookmarks, .downloads, .history]
+        // A custom home reserves one system slot for recovery. It must
+        // never overwrite the fourth action in the saved order.
+        let visible: [AppQuickAction] = CustomizationLibrary.shared.layouts[.home] == nil
+            ? desired : [.restoreHome, .files, .bookmarks, .downloads]
         AppQuickActionService.shared.saveOrder(desired)
         XCTAssertEqual(defaults.stringArray(forKey: AppQuickAction.orderKey), desired.map(\.rawValue))
         AppQuickActionService.shared.configureShortcuts()
-        XCTAssertEqual(UIApplication.shared.shortcutItems?.map(\.type), desired.map(\.rawValue))
-        XCTAssertEqual(UIApplication.shared.shortcutItems?.map(\.localizedTitle), desired.map(\.title))
+        XCTAssertEqual(UIApplication.shared.shortcutItems?.map(\.type), visible.map(\.rawValue))
+        XCTAssertEqual(UIApplication.shared.shortcutItems?.map(\.localizedTitle), visible.map(\.title))
+        XCTAssertEqual(defaults.stringArray(forKey: AppQuickAction.orderKey), desired.map(\.rawValue))
     }
 
     private func fixture() throws -> Data {

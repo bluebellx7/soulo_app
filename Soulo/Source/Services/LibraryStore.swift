@@ -224,6 +224,17 @@ protocol LibraryRecord: NSManagedObject, Identifiable where ID == UUID {
 }
 
 extension LibraryRecord {
+    /// A browser callback can outlive the SwiftUI environment that supplied
+    /// its context. Resolving a missing entity raises an Objective-C exception,
+    /// which Swift's try? cannot catch.
+    static func isAvailable(in context: NSManagedObjectContext) -> Bool {
+        var root = context
+        while let parent = root.parent { root = parent }
+        guard let coordinator = root.persistentStoreCoordinator,
+              let entity = coordinator.managedObjectModel.entitiesByName[entityName] else { return false }
+        return entity.managedObjectClassName == NSStringFromClass(Self.self)
+    }
+
     static func request(predicate: NSPredicate? = nil, sortBy: [NSSortDescriptor] = []) -> NSFetchRequest<Self> {
         let request = NSFetchRequest<Self>(entityName: entityName)
         request.predicate = predicate
@@ -261,8 +272,9 @@ final class SearchHistoryRecord: NSManagedObject, LibraryRecord {
         super.didTurnIntoFault()
     }
 
-    convenience init(keyword: String, platformID: UUID? = nil, timestamp: Date = Date(), visitedURLString: String? = nil) {
-        self.init(entity: LibraryStore.model.entitiesByName[Self.entityName]!, insertInto: nil)
+    convenience init(keyword: String, platformID: UUID? = nil, timestamp: Date = Date(),
+                     visitedURLString: String? = nil, insertInto context: NSManagedObjectContext? = nil) {
+        self.init(entity: LibraryStore.model.entitiesByName[Self.entityName]!, insertInto: context)
         id = UUID()
         self.keyword = keyword
         self.platformID = platformID
@@ -288,8 +300,9 @@ final class BookmarkRecord: NSManagedObject, LibraryRecord {
     @NSManaged var isQuickLinkOnly: Bool
     @NSManaged var sortOrder: Int64
 
-    convenience init(title: String, urlString: String, platformName: String? = nil) {
-        self.init(entity: LibraryStore.model.entitiesByName[Self.entityName]!, insertInto: nil)
+    convenience init(title: String, urlString: String, platformName: String? = nil,
+                     insertInto context: NSManagedObjectContext? = nil) {
+        self.init(entity: LibraryStore.model.entitiesByName[Self.entityName]!, insertInto: context)
         id = UUID()
         self.title = title
         self.urlString = urlString

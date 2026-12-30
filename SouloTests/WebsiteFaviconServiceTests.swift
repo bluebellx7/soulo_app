@@ -89,6 +89,62 @@ final class WebsiteFaviconServiceTests: XCTestCase {
         previous?.makeKey()
     }
 
+    func testQuickLinksHaveCachedIconsOnFirstRenderWithoutNetworking() async throws {
+        let library = try LibraryStore(inMemory: true)
+        let service = WebsiteFaviconService(session: session, cache: cache)
+        FaviconTestProtocol.handler = { request in
+            XCTFail("Launch must not visit bookmarked sites")
+            request.respond(data: Data(), status: 404)
+        }
+        let pages = (0..<26).map { "https://site\($0).example/article?q=private" }
+        let keys = try pages.map { try XCTUnwrap(WebsiteFaviconService.iconURL(for: $0)) }
+        for index in pages.indices.reversed() {
+            let bookmark = BookmarkRecord(title: "Bookmark", urlString: pages[index])
+            library.mainContext.insert(bookmark)
+            bookmark.isFavorite = index != 25
+            bookmark.quickLinkOrder = Int64(index)
+            guard index != 4 else { continue }
+            let date = Date().timeIntervalSince1970 - (index == 2 ? 8 * 86400 : 0)
+            let key = keys[index]
+            let response = try XCTUnwrap(HTTPURLResponse(url: key, statusCode: 200, httpVersion: nil, headerFields: [
+                "X-Soulo-Icon-Date": String(date),
+                "X-Soulo-Icon-Version": index == 3 ? "obsolete" : WebsiteFaviconService.cacheVersion
+            ]))
+            cache.storeCachedResponse(CachedURLResponse(response: response, data: png), for: URLRequest(url: key))
+        }
+        try library.mainContext.save()
+        service.prepareQuickLinkIcons(in: library.container)
+        for _ in 0..<150 where service.cachedIcon(for: keys[23]) == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(service.cachedIcon(for: keys[23]))
+        for index in [2, 3, 4, 24, 25] { XCTAssertNil(service.cachedIcon(for: keys[index])) }
+        // ImageRenderer never mounts the asynchronous view task.
+        let renderer = ImageRenderer(content: BookmarkFaviconView(urlString: pages[0], fillsTile: true, service: service))
+        let center = pixel(try XCTUnwrap(renderer.uiImage), x: 32, y: 32)
+        XCTAssertGreaterThan(Int(center[2]) - Int(center[0]), 120)
+        XCTAssertNotNil(service.quickLinkPreview(for: keys[2]), "Keep the last good image while refreshing")
+        XCTAssertNil(service.quickLinkPreview(for: keys[3]), "Reject obsolete cache formats")
+        let preview = ImageRenderer(content: BookmarkFaviconView(urlString: pages[2], fillsTile: true, service: service))
+        let stale = pixel(try XCTUnwrap(preview.uiImage), x: 32, y: 32)
+        XCTAssertGreaterThan(Int(stale[2]) - Int(stale[0]), 120)
+        await service.clear()
+        XCTAssertNil(service.cachedIcon(for: keys[0]))
+        XCTAssertNil(service.quickLinkPreview(for: keys[2]))
+    }
+
+    func testQuickLinksNeverHaveTransparentFirstFrameEvenWithoutCache() throws {
+        let service = WebsiteFaviconService(session: session, cache: cache)
+        // ImageRenderer never runs .task. This catches a blank tile before
+        // URLCache or a slow network has had a chance to respond.
+        for url in ["https://www.baidu.com/s", "https://uncached.example", "about:blank"] {
+            let view = BookmarkFaviconView(urlString: url, fillsTile: true, service: service, title: "示例")
+            let image = try XCTUnwrap(ImageRenderer(content: view).uiImage)
+            XCTAssertGreaterThan(pixel(image, x: 12, y: 12)[3], 220, url)
+            XCTAssertGreaterThan(pixel(image, x: 32, y: 32)[3], 220, url)
+        }
+    }
+
     func testCacheKeyIgnoresPagePathQueryAndDefaultPortButPreservesOrigin() {
         let key = WebsiteFaviconService.iconURL(for: "HTTPS://Example.com:443/article?private=query#part")
         XCTAssertEqual(key?.absoluteString, "https://example.com/favicon.ico")

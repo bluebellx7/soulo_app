@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "ಗೋಚರತೆ, ಮುಖಪುಟ, ಬ್ರೌಸಿಂಗ್, ಗೌಪ್ಯತೆ, ಟೂಲ್‌ಬಾರ್ ಮತ್ತು ಆ್ಯಪ್ ಐಕಾನ್.";
 "reset_platform_scope_description" = "ಡೀಫಾಲ್ಟ್ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ಗಳನ್ನು ಮರುಸ್ಥಾಪಿಸಿ ನೀವು ಸೇರಿಸಿದ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ಗುಂಪುಗಳನ್ನು ತೆಗೆದುಹಾಕುತ್ತದೆ.";
 "Retry Download" = "ಡೌನ್‌ಲೋಡ್ ಮಾಡಲು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ";
+"Move cursor" = "ಕರ್ಸರ್ ಸರಿಸಿ";
+"Hide keyboard" = "ಕೀಬೋರ್ಡ್ ಮರೆಮಾಡಿ";
+"Couldn’t verify the playback history file." = "ಪ್ಲೇಬ್ಯಾಕ್ ಇತಿಹಾಸದ ಫೈಲ್ ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "iCloud ನಲ್ಲಿ ಪ್ಲೇಬ್ಯಾಕ್ ಇತಿಹಾಸದ ಆವೃತ್ತಿಗಳು ಹೊಂದಿಕೆಯಾಗುತ್ತಿಲ್ಲ. ಯಾವುದೇ ಫೈಲ್ ಅನ್ನು ತಿದ್ದಿ ಬರೆಯಲಾಗಿಲ್ಲ.";

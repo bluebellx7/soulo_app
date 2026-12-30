@@ -1,5 +1,127 @@
 import SwiftUI
 
+struct AddressSwipeSettings: DynamicProperty {
+    @AppStorage(AddressSwipeSlot.left.key) private var left = AddressSwipeSlot.left.defaultAction.rawValue
+    @AppStorage(AddressSwipeSlot.up.key) private var up = AddressSwipeSlot.up.defaultAction.rawValue
+    @AppStorage(AddressSwipeSlot.right.key) private var right = AddressSwipeSlot.right.defaultAction.rawValue
+
+    subscript(_ slot: AddressSwipeSlot) -> BrowserSwipeAction {
+        get {
+            switch slot {
+            case .left: slot.resolve(left)
+            case .up: slot.resolve(up)
+            case .right: slot.resolve(right)
+            }
+        }
+        nonmutating set {
+            switch slot {
+            case .left: left = newValue.rawValue
+            case .up: up = newValue.rawValue
+            case .right: right = newValue.rawValue
+            }
+        }
+    }
+
+    var actions: [BrowserSwipeAction] { AddressSwipeSlot.allCases.map { self[$0] } }
+}
+
+/// Keep physical left/right consistent with the gesture, including in RTL.
+struct AddressSwipeStrip<Content: View>: View {
+    @Environment(\.layoutDirection) private var direction
+    @ViewBuilder let content: (AddressSwipeSlot) -> Content
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            ForEach(AddressSwipeSlot.allCases) { slot in
+                content(slot)
+                    .environment(\.layoutDirection, direction)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// A single touch origin shows why the user must lift first, then turn. The
+/// animation is local to the guide and only runs while the hint is on screen.
+struct AddressSwipeGuide: View {
+    let active: AddressSwipeSlot?
+    let tint: Color
+    let unavailable: Set<AddressSwipeSlot>
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var started = Date()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion)) { timeline in
+            let elapsed = max(0, timeline.date.timeIntervalSince(started))
+            let phase = CGFloat(elapsed.truncatingRemainder(dividingBy: 1.35) / 1.35)
+            Canvas { context, size in
+                let origin = CGPoint(x: size.width / 2, y: size.height - 8)
+                for slot in AddressSwipeSlot.allCases where slot != active {
+                    draw(slot, from: origin, size: size, phase: phase, in: &context)
+                }
+                if let active { draw(active, from: origin, size: size, phase: phase, in: &context) }
+                let color = active == nil ? Color.secondary : tint
+                let dot = CGRect(x: origin.x - 3.5, y: origin.y - 3.5, width: 7, height: 7)
+                context.fill(Path(ellipseIn: dot.insetBy(dx: -1.5, dy: -1.5)), with: .color(Color(uiColor: .systemBackground)))
+                context.fill(Path(ellipseIn: dot.insetBy(dx: -4, dy: -4)), with: .color(color.opacity(0.15)))
+                context.fill(Path(ellipseIn: dot), with: .color(color))
+            }
+        }
+        .frame(height: verticalSizeClass == .compact ? 36 : 48)
+        .accessibilityHidden(true)
+    }
+
+    private func draw(_ slot: AddressSwipeSlot, from origin: CGPoint, size: CGSize,
+                      phase: CGFloat, in context: inout GraphicsContext) {
+        let selected = active == slot
+        let disabled = unavailable.contains(slot)
+        let color = selected ? tint : Color.primary
+        let moving = !reduceMotion && !disabled
+        // Ease the heads outward as the light reaches them, then settle back.
+        let pulse = moving ? pow(sin(.pi * min(1, phase / 0.9)), 2) : 0
+        let side: CGFloat = slot == .up ? 0 : slot == .left ? -1 : 1
+        let tip = CGPoint(x: origin.x + side * (size.width / 3 + 5 * pulse),
+                          y: slot == .up ? 7 - 3 * pulse : size.height * 0.38)
+        var path = Path()
+        path.move(to: CGPoint(x: origin.x + side * 3, y: origin.y - 5))
+        if slot == .up {
+            path.addLine(to: tip)
+        } else {
+            path.addCurve(to: tip, control1: CGPoint(x: origin.x + side * 15, y: tip.y),
+                          control2: CGPoint(x: origin.x + side * 30, y: tip.y))
+        }
+        let stroke = StrokeStyle(lineWidth: selected ? 2.6 : 2, lineCap: .round, lineJoin: .round)
+        // Keep the guide readable directly over page content without covering the space between arrows.
+        var outline = stroke
+        outline.lineWidth += 2
+        let contrast = Color(uiColor: .systemBackground).opacity(disabled ? 0.35 : 0.82)
+        context.stroke(path, with: .color(contrast), style: outline)
+        context.stroke(path, with: .color(color.opacity(disabled ? 0.12 : selected ? 0.68 : 0.36)), style: stroke)
+        if moving {
+            let head = min(1, phase * 2)
+            let tail = max(0, min(1, phase * 2 - 0.46))
+            if tail < head {
+                context.stroke(path.trimmedPath(from: tail, to: head),
+                               with: .color(color.opacity(selected ? 1 : 0.48)), style: stroke)
+            }
+        }
+
+        let wing: CGFloat = selected ? 5.5 : 5
+        var arrow = Path()
+        arrow.move(to: CGPoint(x: tip.x - wing, y: tip.y + wing))
+        arrow.addLine(to: tip)
+        arrow.addLine(to: CGPoint(x: tip.x + wing, y: tip.y + wing))
+        if side != 0 {
+            let rotation = CGAffineTransform(translationX: tip.x, y: tip.y)
+                .rotated(by: side * .pi / 2).translatedBy(x: -tip.x, y: -tip.y)
+            arrow = arrow.applying(rotation)
+        }
+        context.stroke(arrow, with: .color(contrast), style: outline)
+        context.stroke(arrow, with: .color(color.opacity(disabled ? 0.2 : selected ? 1 : 0.72)), style: stroke)
+    }
+}
+
 /// Only this small view observes touch samples. The webpage stays interactive
 /// around the hint, and no dimming layer or full-screen panel is presented.
 struct BrowserSwipeHint: View {

@@ -65,9 +65,10 @@ final class HomeColdStartUITests: XCTestCase {
         tabs.tap()
         let card=app.descendants(matching:.any).matching(identifier:"tabs.card.placeholder").firstMatch
         XCTAssertTrue(card.waitForExistence(timeout:5))
-        // The card is one accessible item with a named close action. Exercise
-        // the real visible X hit target rather than its select/open action.
-        card.coordinate(withNormalizedOffset:CGVector(dx:1,dy:0)).withOffset(CGVector(dx:-26,dy:22)).tap()
+        // The deck dismisses a card by swiping up. Tapping the top right of
+        // the card opens it, just like tapping anywhere else on its preview.
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).press(forDuration: 0.05,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)))
         XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:hidden,object:options)],timeout:5),.completed)
         XCTAssertTrue(tabs.isHittable, "Closing the last tab must return to Home")
         let image=XCTAttachment(screenshot:app.screenshot());image.name="last-tab-returns-home";image.lifetime = .keepAlways;add(image)

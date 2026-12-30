@@ -13,7 +13,11 @@ struct WallpaperSettingsView: View {
     @AppStorage("wallpaper_collapsed_sections") private var collapsedSections = ""
     
     @Environment(\.colorScheme) private var colorScheme
-    @State private var editingAppearance: WallpaperAppearance = .light
+    @Environment(\.appPresentationColorScheme) private var appScheme
+    @State private var selectedAppearance: WallpaperAppearance?
+    private var editingAppearance: WallpaperAppearance {
+        selectedAppearance ?? WallpaperAppearance(appScheme ?? colorScheme)
+    }
     @State private var removingPhoto: WallpaperAppearance?
     @State private var removalRevision = 0
     @State private var photoPreviews: [WallpaperAppearance: UIImage] = [:]
@@ -43,7 +47,6 @@ struct WallpaperSettingsView: View {
         }
         .navigationTitle(LText(showsFavoritesOnly ? "wallpaper_favorites" : "settings_wallpaper"))
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { editingAppearance = WallpaperAppearance(colorScheme) }
         .task(id: wallpaperManager.source) { if !showsFavoritesOnly { await wallpaperManager.ensureCandidatesLoaded() } }
         .task(id: "\(wallpaperManager.source.rawValue)-\(wallpaperManager.customPhotoRevision)") {
             guard !showsFavoritesOnly else { return }
@@ -510,7 +513,7 @@ struct WallpaperSettingsView: View {
             HStack(spacing: 12) {
                 ForEach(WallpaperAppearance.allCases) { appearance in
                     Button {
-                        editingAppearance = appearance
+                        selectedAppearance = appearance
                         selectedPhoto = nil
                         HapticsManager.selection()
                     } label: {
@@ -552,11 +555,20 @@ struct WallpaperSettingsView: View {
                     let selected = wallpaperManager.gradientID(for: editingAppearance) == preset.id
                     Button { wallpaperManager.setGradient(preset.id, for: editingAppearance); HapticsManager.light() } label: {
                         ZStack {
-                            LinearGradient(colors: preset.colors, startPoint: preset.startPoint, endPoint: preset.endPoint)
-                                .frame(height: 80).clipShape(RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Color.themePrimary : .clear, lineWidth: 3))
-                            if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(.white).font(.headline) }
+                            let shape = RoundedRectangle(cornerRadius: 12)
+                            WallpaperSourceSample(source: .gradient, appearance: editingAppearance, image: nil,
+                                gradient: preset, solidColor: "", overlayOpacity: 0, blurRadius: 0,
+                                grainAmount: wallpaperManager.grainAmount)
+                                .frame(height: 80)
+                                .clipShape(shape)
+                                .overlay { shape.strokeBorder(selected ? Color.themePrimary : Color.primary.opacity(0.12),
+                                                              lineWidth: selected ? 3 : 0.5) }
+                            if selected {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(preset.isLight ? Color.themePrimary : .white).font(.headline)
+                            }
                         }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("wallpaper.gradient.\(preset.id)")
@@ -772,7 +784,7 @@ struct WallpaperSourceSample: View {
                 case .solid:
                     Color(hex: solidColor)
                 case .gradient:
-                    DynamicGradientView(colors: gradient.colors, isPaused: true)
+                    DynamicGradientView(preset: gradient, isPaused: true)
                     WallpaperReadabilityScrim(source: source, appearance: appearance, isLight: gradient.isLight, scale: scale)
                 default:
                     if let image {

@@ -87,11 +87,43 @@ extension CloudHistory {
     }
 }
 
+/// Store only a category or an OS error code. File errors can contain private
+/// URLs, device-specific paths and descriptions supplied by the provider.
+enum PlaybackSyncFailure: Equatable {
+    case invalid, conflict, system(String, Int), other(Int)
+
+    init(_ error: Error) {
+        switch error {
+        case CloudDataError.invalid, is DecodingError: self = .invalid
+        case CloudDataError.conflict: self = .conflict
+        case CloudDataError.unavailable:
+            self = .system(NSCocoaErrorDomain, CocoaError.ubiquitousFileUbiquityServerNotAvailable.rawValue)
+        default:
+            let failure = error as NSError
+            switch failure.domain {
+            case NSCocoaErrorDomain, NSURLErrorDomain, NSPOSIXErrorDomain:
+                self = .system(failure.domain, failure.code)
+            default: self = .other(failure.code)
+            }
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .invalid: return FeatureText.text("Couldn’t verify the playback history file.")
+        case .conflict: return FeatureText.text("Conflicting versions of playback history in iCloud. No file was overwritten.")
+        case let .system(domain, code): return NSError(domain: domain, code: code).localizedDescription
+        case let .other(code): return "iCloud (\(code))"
+        }
+    }
+}
+
 @MainActor
 final class CloudDataSync: NSObject, ObservableObject {
     static let shared = CloudDataSync()
     @Published private(set) var enabled: Set<CloudDataKind> = []
     @Published private(set) var issues: Set<CloudDataKind> = []
+    @Published private(set) var playbackFailure: PlaybackSyncFailure?
     @Published private(set) var busy = false
     @Published private(set) var extensions: [CloudExtension] = []
     @Published private(set) var packages: [CloudExtension] = []
@@ -149,6 +181,7 @@ final class CloudDataSync: NSObject, ObservableObject {
     private var monitoredExitPolicy = false
 
     init(defaults: UserDefaults = .standard, locationProvider: CloudDataDisk.Location? = nil,
+         uploadStatus: CloudDataDisk.UploadStatus? = nil,
          accountCheck: (() -> CloudAccount)? = nil,
          video: WebVideoHistory? = nil, wallpaper: WallpaperManager? = nil, extensions: BrowserExtensionService? = nil,
          previewExtension: @escaping CloudExtension.PreviewLoader = { try await $0.prepareCloudPreview(service: $1, automatic: true) }) {
@@ -159,7 +192,7 @@ final class CloudDataSync: NSObject, ObservableObject {
         testWallpapers = wallpaper
         testExtensions = extensions
         usesCloud = locationProvider == nil
-        disk = CloudDataDisk(provider: locationProvider)
+        disk = CloudDataDisk(provider: locationProvider, uploadStatus: uploadStatus)
         let key = "soulo.data.installation"
         let id = defaults.string(forKey: key) ?? UUID().uuidString
         defaults.set(id, forKey: key)
@@ -246,6 +279,7 @@ final class CloudDataSync: NSObject, ObservableObject {
             enabled = updated
             resetTasks()
             issues.formIntersection(enabled)
+            if removed.contains(.playback) { playbackFailure = nil }
             phases = phases.filter { active.contains($0.key) }
             uploadedInventories.formIntersection(active)
             if !enabled.contains(.extensions) { extensions = []; extensionRows = [] }
@@ -317,6 +351,7 @@ final class CloudDataSync: NSObject, ObservableObject {
                 installFailures = [:]
                 photos = []
                 phases = [:]
+                playbackFailure = nil
                 uploadedInventories = []
                 lastCompleted = nil
                 updateObservers()
@@ -630,6 +665,10 @@ final class CloudDataSync: NSObject, ObservableObject {
                 for kind in CloudDataKind.allCases where kinds.contains(kind) && active.contains(kind) {
                     try Task.checkCancellation()
                     phases[kind] = .checking
+                    if kind == .playback {
+                        playbackFailure = nil
+                        issues.remove(kind)
+                    }
                     do {
                         let candidates = try await exchange(kind, in: container, account: location.account)
                         try Task.checkCancellation()
@@ -644,6 +683,7 @@ final class CloudDataSync: NSObject, ObservableObject {
                         issues.remove(kind)
                     } catch {
                         try Task.checkCancellation()
+                        if kind == .playback { playbackFailure = PlaybackSyncFailure(error) }
                         issues.insert(kind)
                         phases[kind] = .failed
                     }
@@ -657,6 +697,7 @@ final class CloudDataSync: NSObject, ObservableObject {
             } catch is CancellationError { }
             catch {
                 guard !Task.isCancelled, verifyAccount() else { return }
+                if kinds.contains(.playback) { playbackFailure = PlaybackSyncFailure(error) }
                 issues.formUnion(kinds)
                 for kind in kinds { phases[kind] = .failed }
             }
@@ -934,12 +975,14 @@ final class CloudDataSync: NSObject, ObservableObject {
         guard active.contains(kind), revision == revisions[kind, default: 0] else { pending.insert(kind); return nil }
         try await disk.commit(plan)
         try Task.checkCancellation()
-        if kind == .extensions || kind == .packages || kind == .tabs {
+        if kind == .extensions || kind == .packages || kind == .tabs || kind == .playback {
             let uploaded = try await disk.uploaded(plan)
             try Task.checkCancellation()
             guard revision == revisions[kind, default: 0] else { pending.insert(kind); return nil }
-            if uploaded { uploadedInventories.insert(kind) }
-            else { uploadedInventories.remove(kind) }
+            if kind != .playback {
+                if uploaded { uploadedInventories.insert(kind) }
+                else { uploadedInventories.remove(kind) }
+            }
             if plan.failedPeer { phases[kind] = .failed }
             else if plan.downloading { phases[kind] = .downloading }
             else if !uploaded { phases[kind] = .uploading }

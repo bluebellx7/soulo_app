@@ -794,7 +794,7 @@ struct SearchResultsView: View {
         )
         .accessibilityHint(languageManager.localizedString("accessibility_group_picker_hint"))
         .compatiblePopover(isPresented: $showGroupPicker, attachmentAnchor: .rect(.bounds), arrowEdge: .top,
-            usesAppAppearance: true) {
+            usesAppAppearance: true, animatesFromAnchor: true) {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -1089,7 +1089,7 @@ struct SearchResultsView: View {
             }
         case .urlSearch:
             if let url = platform.searchURL(for: keyword) {
-                webVM.loadURL(url)
+                webVM.loadPlatformResult(url, engine: platform.id, searchID: searchVM.searchID)
             }
         }
     }

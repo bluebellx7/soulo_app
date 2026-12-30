@@ -1,2 +1,3 @@
-• Après la sortie du mode plein écran d’une vidéo, le menu Plus pouvait ne plus s’ouvrir. Ce problème a été corrigé.
-• Sur les pages d’accueil personnalisées, la barre de recherche se déplace plus naturellement au-dessus du clavier.
+• Le champ de recherche propose des raccourcis pour les adresses web, un curseur de navigation dans le texte et un bouton pour masquer le clavier.
+• Faites glisser la barre de lecture de la vidéo et relâchez pour changer de position. Glissez vers le haut pour annuler.
+• La compatibilité avec plusieurs extensions de navigateur a été améliorée.

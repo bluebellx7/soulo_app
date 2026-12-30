@@ -9,7 +9,10 @@ struct NewTabPageView: View {
     @State private var managingQuickLinks = false
     @State private var pressedLink: BookmarkListEntry?
     @State private var pressedLinkFrame = CGRect.zero
-    @AppStorage(HomePageElement.wrapQuickLinksKey) private var wrapQuickLinks = false
+    @AppStorage(QuickLinkAppearance.iconSizeKey) private var linkSize = QuickLinkAppearance.standard
+    @AppStorage(QuickLinkAppearance.showsNamesKey) private var linkNames = QuickLinkAppearance.defaultShowsNames
+    private var linkAppearance: QuickLinkAppearance { QuickLinkAppearance(size: linkSize, showsNames: linkNames) }
+    @AppStorage(HomePageElement.wrapQuickLinksKey) private var wrapQuickLinks = QuickLinkAppearance.defaultWrap
     @State private var editingBookmark: BookmarkRecord?
     @State private var deletingBookmark: BookmarkRecord?
     @State private var notice: String?
@@ -326,7 +329,7 @@ struct NewTabPageView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 .background(cardFillColor, in: RoundedRectangle(cornerRadius: 18))
             }
-            BookmarkQuickLinkGrid(items: quickLinkBookmarks.compactMap(BookmarkListEntry.init), foreground: primaryTextColor,
+            BookmarkQuickLinkGrid(items: quickLinkBookmarks.compactMap(BookmarkListEntry.init), foreground: primaryTextColor, appearance: linkAppearance,
                 onOpen: { if let url = URL(string: $0.urlString) { HapticsManager.light(); onNavigate(url) } },
                 onReorder: reorderBookmarks, onMenu: { entry, frame in
                     pressedLinkFrame = frame
@@ -344,7 +347,7 @@ struct NewTabPageView: View {
                         .allowsHitTesting(false)
                 }
                 .allowsHitTesting(previewLayout == nil)
-                .frame(height: CGFloat((quickLinkBookmarks.count + 3) / 4) * 64 + (quickLinkBookmarks.count > 4 ? 16 : 0))
+                .frame(height: linkAppearance.newTabGridHeight(count: quickLinkBookmarks.count))
 
         }
     }

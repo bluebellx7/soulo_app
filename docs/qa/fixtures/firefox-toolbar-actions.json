@@ -1,0 +1,168 @@
+[
+  {
+    "id": "967",
+    "filename": "967.xpi",
+    "expected": "Reload Without Cache",
+    "fixtureHTML": "<title>Sample</title><body><p>Reload</p><script>sessionStorage.setItem('nr',Number(sessionStorage.getItem('nr')||0)+1)</script></body>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "assertion": "return !!(Number(sessionStorage.getItem('nr'))>1);",
+    "pollAssertion": true,
+    "followUpActionChecks": [
+      "return Number(sessionStorage.getItem('nr'))>=3",
+      "return Number(sessionStorage.getItem('nr'))>=4"
+    ],
+    "sha256": "b5810559fff1a82e09dd6c0add6df762060690e912d86e7da140b2e16463a8e3"
+  },
+  {
+    "id": "1182",
+    "filename": "1182.xpi",
+    "expected": "Reload button",
+    "fixtureHTML": "<title>Sample</title><body><p>Reload</p><script>sessionStorage.setItem('nr',Number(sessionStorage.getItem('nr')||0)+1)</script></body>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "assertion": "return !!(Number(sessionStorage.getItem('nr'))>1);",
+    "pollAssertion": true,
+    "followUpActionChecks": [
+      "return Number(sessionStorage.getItem('nr'))>=3",
+      "return Number(sessionStorage.getItem('nr'))>=4"
+    ],
+    "sha256": "93ae4d9740157ca27e003b55db28c052518c39137cb2c4c3d10c8e63022d9fd7"
+  },
+  {
+    "id": "1397",
+    "filename": "1397.xpi",
+    "expected": "Save All Tab URLs",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "openedPath": "/tabs.html",
+    "openedAssertion": "return {passed:!!document.querySelector('pre')?.textContent.includes('127.0.0.1'),len:document.querySelector('pre')?.textContent.length}",
+    "sha256": "d0bdeb50761ce59eb7f8aeaf3b14cffc94937561400f69e815a7c9c9a5736808"
+  },
+  {
+    "id": "1462",
+    "filename": "1462.xpi",
+    "expected": "Browser Notepad",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "openedPath": "/index.html",
+    "openedAssertion": "const w=document.querySelector('#writeArea');if(!w)return false;w.focus();w.textContent='Soulo sample';w.dispatchEvent(new InputEvent('input',{bubbles:true}));return w.isContentEditable && w.textContent==='Soulo sample' && !!document.querySelector('#boldButton')",
+    "sha256": "5423810696c406a06eea83783a4cbf0a873fd059c07fb24abdc14fb900631db0"
+  },
+  {
+    "id": "1547",
+    "filename": "1547.xpi",
+    "expected": "Launch Gmail",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "openedPath": "",
+    "openedHTTPSHost": "mail.google.com",
+    "sha256": "e51cd6b4705748a5b2e37abb280a9ad3f72ef07dca72bfa511c8014604de3bd4"
+  },
+  {
+    "id": "283",
+    "filename": "283.xpi",
+    "expected": "Open Google Keep in a new tab",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "openedPath": "",
+    "openedHTTPSHost": "keep.google.com",
+    "sha256": "e500f486edd8ac028dc5eb615de5450aebe799e60bee0ba1e930d142c319d7a8"
+  },
+  {
+    "id": "911",
+    "filename": "911.xpi",
+    "expected": "Open Google Contacts with toolbar button",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "openedPath": "/contacts/u/0",
+    "openedHTTPSHost": "www.google.com",
+    "sha256": "4aa52d089710f272a2a2418578afe3c3d64da10942caac8f889546a7fe042ed5"
+  },
+  {
+    "id": "349",
+    "filename": "349.xpi",
+    "expected": "Element Blocker",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "popup",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "assertion": "return !!(document.querySelector('.element-blocker-overlay') && document.querySelector('.element-blocker-hover'));",
+    "pollAssertion": true,
+    "useToolbarPopup": true,
+    "assertInBrowser": true,
+    "interaction": "await new Promise(r=>setTimeout(r,350));document.querySelector('#block-new-element').click();return true",
+    "sha256": "121d6b53fe3c81ab9527272def5fd39e14d4eee51fda1941a216ff8a18b50d34"
+  },
+  {
+    "id": "1079",
+    "filename": "1079.xpi",
+    "expected": "Darker Jupyter",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "popup",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "assertion": "return !!(document.querySelector('#toggle') && document.querySelector('#detect').textContent.includes('not detected'));",
+    "pollAssertion": true,
+    "useToolbarPopup": true,
+    "sha256": "a643e3431d3eed768232eb26aad3f03d88ff5ca8e2b9ec041f66d4f0d0d1dadc"
+  },
+  {
+    "id": "1003",
+    "filename": "1003.xpi",
+    "expected": "Performance-Analyser",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "assertion": "return !!(document.querySelector('iframe#perfbook-iframe'));",
+    "pollAssertion": true,
+    "sha256": "851c98e1f96f91aaed9c177d2557979bd9550d8b080e5171c1e125ca92c14b98"
+  },
+  {
+    "id": "1441",
+    "filename": "1441.xpi",
+    "expected": "衡量元素",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "assertion": "const area=document.getElementById('tslOverlay');if(!area)return false;\nconst drag=(event,x,y)=>area.dispatchEvent(new PointerEvent(event,{isPrimary:true,pointerType:'touch',pointerId:29,clientX:x,clientY:y,bubbles:true,cancelable:true}));\ndrag('pointerdown',99,81);drag('pointermove',18,12);drag('pointerup',18,12);\nlet text=()=>[document.querySelector('#tslUpperLabel')?.textContent,document.querySelector('#tslLowerLabel')?.textContent].join(' ');\nif(text()!=='81px 69px')return false;\ndrag('pointerdown',55,100);drag('pointermove',98,172);drag('pointercancel',98,172);drag('pointermove',202,203);\nreturn text()==='43px 72px'",
+    "pollAssertion": true,
+    "followUpActionChecks": [
+      "return !document.getElementById('tslOverlay')",
+      "const area=document.getElementById('tslOverlay');if(!area)return false;\nconst drag=(event,x,y)=>area.dispatchEvent(new PointerEvent(event,{isPrimary:true,pointerType:'touch',pointerId:29,clientX:x,clientY:y,bubbles:true,cancelable:true}));\ndrag('pointerdown',99,81);drag('pointermove',18,12);drag('pointerup',18,12);\nlet text=()=>[document.querySelector('#tslUpperLabel')?.textContent,document.querySelector('#tslLowerLabel')?.textContent].join(' ');\nif(text()!=='81px 69px')return false;\ndrag('pointerdown',55,100);drag('pointermove',98,172);drag('pointercancel',98,172);drag('pointermove',202,203);\nreturn text()==='43px 72px'",
+      "return !document.getElementById('tslOverlay')"
+    ],
+    "sha256": "b907f9df83ecb4260735dcfb7c2960bab3ee25298825d7c8ecb492a1ad15fcff"
+  },
+  {
+    "id": "521",
+    "filename": "521.xpi",
+    "expected": "windowed-fullscreen-video",
+    "fixtureHTML": "<!doctype html><html><head><title>Soulo audit</title></head><body><h1 id=top>Reading</h1><div id=frame><video width=210 height=140></video></div></body></html>",
+    "surface": "browser",
+    "invokeAction": true,
+    "actionWaitSeconds": 4,
+    "assertion": "return !!(document.body.style.overflow==='hidden' && document.querySelector('video').style.width==='100%');",
+    "pollAssertion": true,
+    "followUpActionChecks": [
+      "return document.body.style.overflow==='' && !!document.querySelector('#frame video')",
+      "return document.body.style.overflow==='hidden' && document.querySelector('video').style.width==='100%'",
+      "return document.body.style.overflow==='' && !!document.querySelector('#frame video')"
+    ],
+    "sha256": "7cb97b7ece8b41c34995d7bc7557de062d2ef662def30e7f2625bb447ca9f748"
+  }
+]

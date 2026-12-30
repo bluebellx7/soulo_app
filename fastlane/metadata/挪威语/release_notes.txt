@@ -1,2 +1,3 @@
-• Rettet en feil som av og til hindret Mer-menyen i å åpnes etter at du gikk ut av fullskjermvisning av en video.
-• På tilpassede startsider glir søkefeltet nå jevnere på plass over tastaturet.
+• Søkefeltet har fått snarveier for nettadresser, en glidebryter for markøren og en knapp for å skjule tastaturet.
+• Dra på tidslinjen i videoen og slipp for å hoppe til ønsket sted. Sveip opp for å avbryte.
+• Flere nettleserutvidelser fungerer nå bedre med Soulo.

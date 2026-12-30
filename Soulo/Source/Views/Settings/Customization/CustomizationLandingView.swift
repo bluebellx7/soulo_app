@@ -205,7 +205,7 @@ final class CustomizationCopyThumbnailRenderer: NSObject, WKNavigationDelegate {
         let source = document.replacingOccurrences(of: charset, with: charset + policy,
                                                    range: document.range(of: charset))
         let timeout = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
             self?.webView.stopLoading()
             self?.finish(false)
         }

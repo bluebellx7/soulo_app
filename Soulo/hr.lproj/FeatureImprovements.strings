@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Izgled, početna stranica, pregledavanje, privatnost, alatne trake i ikona aplikacije.";
 "reset_platform_scope_description" = "Vraća zadane platforme i uklanja platforme i grupe koje ste dodali.";
 "Retry Download" = "Ponovi preuzimanje";
+"Move cursor" = "Pomakni pokazivač";
+"Hide keyboard" = "Sakrij tipkovnicu";
+"Couldn’t verify the playback history file." = "Nije moguće provjeriti datoteku povijesti reprodukcije.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Na iCloudu postoje sukobljene verzije povijesti reprodukcije. Nijedna datoteka nije prebrisana.";

@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import SwiftUI
 @testable import Soulo
 
 @MainActor
@@ -268,6 +269,252 @@ final class BrowserPlatformToolbarTests: XCTestCase {
         let restored = BrowserToolbarConfigurationService(defaults: d)
         XCTAssertEqual(restored.actions, service.actions)
         XCTAssertEqual(restored.moreActions, BrowserToolbarConfigurationService.defaultMoreActions)
+    }
+
+    func testQuickMenuMeasuresLongestRowAndWrapsAtAvailableWidth() {
+        func measure(_ labels: [String], width: CGFloat = 370, typeSize: DynamicTypeSize = .large) -> CGSize {
+            let host = UIHostingController(rootView: BrowserQuickMenu {
+                ForEach(labels, id: \.self) { label in
+                    BrowserQuickMenuRow(label, symbol: "slider.horizontal.3", id: label) {}
+                }
+            }.dynamicTypeSize(typeSize))
+            return host.sizeThatFits(in: CGSize(width: width, height: 900))
+        }
+
+        let short = measure(["工具栏设置"])
+        let long = measure(["在新标签页中打开此链接"])
+        let both = measure(["工具栏设置", "在新标签页中打开此链接"])
+        XCTAssertLessThan(short.width, long.width)
+        XCTAssertEqual(both.width, long.width, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(both.height, short.height + 44)
+        let narrow = measure(["在新标签页中打开此链接"], width: 200, typeSize: .accessibility1)
+        XCTAssertLessThanOrEqual(narrow.width, 200)
+        XCTAssertGreaterThan(narrow.height, long.height)
+    }
+
+    func testAutomaticButtonsReserveEditableAddressSpaceWhenEnlarged() {
+        for pinned in 0...2 {
+            for pair in [true, false] {
+                for width in [CGFloat(120), 128, 150, 190, 420] {
+                    let (minimum, button) = BrowserChromeLayout.addressSlots(width: width, pinned: pinned, canPair: pair)
+                    let dividers = CGFloat(pinned + 1) * BrowserChromeLayout.addressDividerWidth
+                    let available = max(width, minimum) - dividers - CGFloat(pinned + (pair ? 2 : 1)) * button
+                    XCTAssertGreaterThanOrEqual(available, AppControlMetrics.minimumHitSize)
+                    XCTAssertTrue((24...BrowserChromeLayout.addressSlotWidth).contains(button))
+                    let outside = 4 * (AppControlMetrics.minimumHitSize + BrowserChromeLayout.toolbarItemSpacing)
+                        + 2 * (BrowserChromeLayout.toolbarSidePadding + BrowserChromeLayout.toolbarOuterPadding)
+                    XCTAssertLessThanOrEqual(minimum + outside, 375)
+                }
+            }
+        }
+    }
+
+    func testAddressTranslationCanCoexistWithVideoAndHonorsPinnedTranslation() throws {
+        let service = BrowserToolbarConfigurationService(defaults: try defaults())
+        for location in 0...3 {
+            service.save(actions: [location == 0 ? .translate : .home, .back, .tabs, .more],
+                         addressAction: location == 1 ? .translate : .library,
+                         leadingAction: location == 2 ? .translate : .siteInformation, automaticVideo: true)
+            XCTAssertEqual(service.addressControls.translationPinned, location != 3)
+            XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: true),
+                           location == 3 ? [.translate, .pageVideo] : [.pageVideo])
+            XCTAssertEqual(service.addressControls.automaticActions(hasVideo: false, offersTranslation: true),
+                           location == 3 ? [.translate] : [.reload])
+            XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.pageVideo])
+            XCTAssertEqual(service.addressControls.automaticActions(hasVideo: false, offersTranslation: false), [.reload])
+        }
+    }
+
+    func testTranslationStillReplacesReloadWhenAutomaticVideoIsOffOrPinned() throws {
+        let service = BrowserToolbarConfigurationService(defaults: try defaults())
+        for pinned in [false, true] {
+            service.save(actions: [.home, .back, .tabs, .more], addressAction: pinned ? .pageVideo : .library,
+                         automaticVideo: pinned)
+            XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: true), [.translate])
+            XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.reload])
+        }
+    }
+
+    func testAutomaticVideoPreferencesUseStoredBooleanRepresentationsBeforeDefaults() throws {
+        let store = try defaults()
+        let video = BrowserToolbarConfigurationService.automaticVideoKey
+        let mini = BrowserToolbarConfigurationService.automaticMiniKey
+        store.set("NO", forKey: video)
+        store.set("YES", forKey: mini)
+        let service = BrowserToolbarConfigurationService(defaults: store)
+        XCTAssertFalse(service.automaticVideo)
+        XCTAssertTrue(service.automaticMini)
+        store.set(true, forKey: video)
+        store.set(false, forKey: mini)
+        service.reloadFromDefaults()
+        XCTAssertTrue(service.automaticVideo)
+        XCTAssertFalse(service.automaticMini)
+        store.set(false, forKey: video)
+        store.set(true, forKey: mini)
+        service.reloadFromDefaults()
+        XCTAssertFalse(service.automaticVideo)
+        XCTAssertTrue(service.automaticMini)
+        store.removeObject(forKey: video)
+        store.removeObject(forKey: mini)
+        service.reloadFromDefaults()
+        XCTAssertEqual(service.automaticVideo, BrowserToolbarConfigurationService.defaultAutomaticVideo)
+        XCTAssertEqual(service.automaticMini, BrowserToolbarConfigurationService.defaultAutomaticMini)
+    }
+
+    func testPageVideoReplacesOnlyReloadAndHonorsPlacementAndReset() throws {
+        let store = try defaults()
+        let service = BrowserToolbarConfigurationService(defaults: store)
+        XCTAssertFalse(service.automaticVideo)
+        XCTAssertFalse(service.automaticMini)
+        XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.reload])
+        XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: true), [.translate])
+        service.save(actions: service.actions, addressAction: service.addressAction, automaticVideo: true)
+        XCTAssertTrue(BrowserToolbarConfigurationService(defaults: store).automaticVideo)
+        XCTAssertEqual(service.addressControls.automaticActions(hasVideo: false, offersTranslation: false), [.reload])
+        XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.pageVideo])
+        for slot in [BrowserToolbarAction.pageVideo, .library, .none] {
+            service.save(actions: [.home, .back, .tabs, .more], addressAction: .reload, leadingAction: slot)
+            XCTAssertEqual(service.leadingAction, slot)
+            XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false),
+                           slot == .pageVideo ? [.reload] : [.pageVideo])
+        }
+        service.save(actions: [.pageVideo, .back, .tabs, .more], addressAction: .reload, leadingAction: .siteInformation)
+        XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.reload])
+        service.save(actions: [], addressAction: .pageVideo)
+        XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.reload])
+        service.reset()
+        XCTAssertFalse(service.automaticVideo)
+        service.save(actions: service.actions, addressAction: service.addressAction, automaticVideo: true)
+        var menu = BrowserMoreMenu(layout: .fiveByFive)
+        menu.replace(at: 23, with: .pageVideo)
+        service.saveMoreMenu(menu)
+        XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.reload])
+        menu.resize(to: .threeByFour)
+        service.saveMoreMenu(menu)
+        XCTAssertEqual(service.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.pageVideo])
+        service.save(actions: [], addressAction: .reload, automaticVideo: false, automaticMini: true)
+        let restored = BrowserToolbarConfigurationService(defaults: store)
+        XCTAssertTrue(restored.automaticMini)
+        XCTAssertEqual(restored.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.reload])
+        restored.reset()
+        XCTAssertFalse(restored.automaticMini)
+        XCTAssertFalse(restored.automaticVideo)
+        XCTAssertEqual(restored.addressControls.automaticActions(hasVideo: true, offersTranslation: false), [.reload])
+    }
+
+    func testMoreMenuCaptionsFitFiveColumnsInAllLanguages() {
+        let actions = BrowserToolbarAction.allCases.filter {
+            $0 != .more && !BrowserToolbarConfigurationService.temporarilyUnavailableActions.contains($0)
+        }
+        let keys = actions.map(\.rawValue) + ["copied", "saved", "exit", "stop", "restoreToolbar"]
+        let font = UIFont.systemFont(ofSize: BrowserMoreShortcutLabel.fontSize, weight: .medium)
+        // 375 pt screen, 20 pt margins, 10 pt panel insets, four 2 pt gaps.
+        let columnWidth: CGFloat = floor((375.0 - 40 - 20 - 8) / 5)
+        for language in AppConstants.supportedLanguages {
+            let bundle = LocalizedResourceBundles.selected(language.code, preferred: false)
+            for name in keys {
+                let key = "toolbar_short_" + name
+                let caption = bundle.localizedString(forKey: key, value: key, table: "ReadingTools")
+                let message = "\(language.code) \(key) = \(caption)"
+                XCTAssertNotEqual(caption, key, message)
+                XCTAssertFalse(caption.isEmpty || caption.contains(where: \.isNewline), message)
+                let width = (caption as NSString).size(withAttributes: [.font: font]).width
+                XCTAssertLessThanOrEqual(width, columnWidth, message)
+            }
+        }
+    }
+
+    func testMoreMenuKeepsFullNamesAndSearchesBothCaptions() {
+        for action in [BrowserToolbarAction.webPiP, .screenshot, .mediaSpeed, .resources] {
+            XCTAssertTrue(action.matchesToolbarSearch(action.localizedTitle))
+            XCTAssertTrue(action.matchesToolbarSearch(action.compactTitle))
+            XCTAssertFalse(action.matchesToolbarSearch("not-a-toolbar-caption"))
+        }
+        XCTAssertEqual(ToolText.text("toolbar_short_webPiP", language: "en-US"), "Web PiP")
+        XCTAssertEqual(ToolText.text("toolbar_short_mediaSpeed", language: "zh-Hans"), "倍速")
+    }
+
+    func testMoreMenuLayoutsKeepOriginalOrderAndHiddenSlotsAcrossSaves() throws {
+        let d = try defaults()
+        d.set(["downloads", "none", "translate"], forKey: BrowserToolbarConfigurationService.moreActionsKey)
+        let service = BrowserToolbarConfigurationService(defaults: d)
+        let original = service.moreActions
+        XCTAssertEqual(original.count, 12)
+        XCTAssertEqual(service.moreMenu.layout, .threeByFour)
+        XCTAssertNil(d.object(forKey: BrowserToolbarConfigurationService.moreLayoutKey))
+        XCTAssertEqual(BrowserMoreMenuLayout.allCases.map(\.capacity), [12, 16, 20, 20, 25])
+        var menu = service.moreMenu
+        for layout in BrowserMoreMenuLayout.allCases {
+            menu.resize(to: layout)
+            XCTAssertEqual(menu.visibleActions.count, layout.rows * layout.columns)
+            XCTAssertEqual(Array(menu.visibleActions.prefix(12)), original)
+            XCTAssertEqual(Set(menu.visibleActions).count, layout.capacity)
+            XCTAssertEqual(service.moreActions, original, "A preview must not persist unsaved changes")
+        }
+        menu.replace(at: 24, with: .wifiTransfer)
+        menu.replace(at: 13, with: .none)
+        menu.resize(to: .fourByFive)
+        let twenty = menu.visibleActions
+        menu.resize(to: .fiveByFour)
+        XCTAssertEqual(menu.visibleActions, twenty)
+        menu.resize(to: .threeByFour)
+        menu.replace(at: 24, with: .settings)
+        service.saveMoreMenu(menu)
+        service.reset()
+        let restored = BrowserToolbarConfigurationService(defaults: d)
+        XCTAssertEqual(restored.moreActions, original)
+        var enlarged = restored.moreMenu
+        enlarged.resize(to: .fiveByFive)
+        XCTAssertEqual(enlarged.visibleActions[24], .wifiTransfer)
+        XCTAssertEqual(enlarged.visibleActions[13], .none)
+        restored.saveMoreMenu(enlarged)
+        restored.reloadFromDefaults()
+        XCTAssertEqual(restored.moreMenu.layout, .fiveByFive)
+        XCTAssertEqual(restored.moreActions.count, 25)
+        restored.resetMoreActions()
+        restored.reloadFromDefaults()
+        XCTAssertEqual(restored.moreMenu.layout, .threeByFour)
+        XCTAssertEqual(restored.moreMenu.slots, BrowserToolbarConfigurationService.defaultMoreActions)
+    }
+
+    func testMorePanelKeepsInteriorGapsAndTrimsOnlyUnusedTail() {
+        var menu = BrowserMoreMenu(layout: .fiveByFive, slots: Array(repeating: .none, count: 25))
+        XCTAssertTrue(menu.panelActions.isEmpty)
+        menu.replace(at: 6, with: .downloads)
+        menu.replace(at: 24, with: .history)
+        XCTAssertEqual(menu.panelActions.count, 25)
+        XCTAssertEqual(menu.panelActions[6], .downloads)
+        menu.resize(to: .threeByFour)
+        XCTAssertEqual(menu.panelActions.count, 7)
+        XCTAssertEqual(menu.panelActions.last, .downloads)
+        XCTAssertEqual(menu.visibleActions.count, 12)
+    }
+
+    func testMoreLayoutSyncAndLegacyEditsKeepAdditionalActions() throws {
+        let source = try defaults(), target = try defaults()
+        let service = BrowserToolbarConfigurationService(defaults: source)
+        var menu = service.moreMenu
+        menu.resize(to: .fiveByFour)
+        menu.replace(at: 19, with: .files)
+        service.saveMoreMenu(menu)
+        let values = CloudSettingsSyncEngine.snapshot(source)
+        _ = try CloudSettingsSyncEngine.flattened(values)
+        XCTAssertEqual(values[BrowserToolbarConfigurationService.moreLayoutKey] as? String, "5x4")
+        XCTAssertEqual((values[BrowserToolbarConfigurationService.moreActionsKey] as? [String])?.count, 12)
+        let keys = CloudSyncService.syncedKeys
+        let payload = try CloudSettingsPayloadCodec.encode(defaults: source, keys: keys)
+        try CloudSettingsPayloadCodec.apply(payload, defaults: target, allowedKeys: Set(keys))
+        target.set(["downloads"], forKey: BrowserToolbarConfigurationService.moreActionsKey)
+        let synced = BrowserToolbarConfigurationService(defaults: target)
+        XCTAssertEqual(synced.moreMenu.layout, .fiveByFour)
+        XCTAssertEqual(synced.moreActions.first, .downloads)
+        XCTAssertEqual(synced.moreActions.last, .files)
+        target.set("9x9", forKey: BrowserToolbarConfigurationService.moreLayoutKey)
+        target.set(Array(repeating: "more", count: 100), forKey: BrowserToolbarConfigurationService.moreExtraActionsKey)
+        synced.reloadFromDefaults()
+        XCTAssertEqual(synced.moreActions.count, 12)
+        XCTAssertEqual(synced.moreMenu.slots.count, 25)
+        XCTAssertFalse(synced.moreMenu.slots.contains(.more))
     }
 
     func testCorruptAndHiddenMoreSlotsHaveSafeStableFallbacks() throws {

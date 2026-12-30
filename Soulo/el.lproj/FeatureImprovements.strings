@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Εμφάνιση, αρχική σελίδα, περιήγηση, απόρρητο, γραμμή εργαλείων και εικονίδιο.";
 "reset_platform_scope_description" = "Επαναφέρει τις προεπιλεγμένες πλατφόρμες και αφαιρεί τις πλατφόρμες και τις ομάδες που προσθέσατε.";
 "Retry Download" = "Επανάληψη λήψης";
+"Move cursor" = "Μετακίνηση δρομέα";
+"Hide keyboard" = "Απόκρυψη πληκτρολογίου";
+"Couldn’t verify the playback history file." = "Δεν ήταν δυνατή η επαλήθευση του αρχείου ιστορικού αναπαραγωγής.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "Υπάρχει διένεξη εκδόσεων του ιστορικού αναπαραγωγής στο iCloud. Δεν αντικαταστάθηκε κανένα αρχείο.";

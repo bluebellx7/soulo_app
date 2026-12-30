@@ -98,6 +98,9 @@ final class CloudSyncService: NSObject, ObservableObject {
     static let journalPrefix = "soulo_settings_v3."
     static let legacyPayloadKey = "soulo_settings_payload_v2"
     private static let localJournalKey = "soulo.settings.local.journal.v3"
+    // Local only. A partial KVS download must not roll preferences back to
+    // a previous device's settings. Never include this cache in a cloud upload.
+    private static let acceptedPreferencesKey = "soulo.settings.acceptedPreferences.v3"
     private static let localSnapshotKey = "soulo.settings.local.snapshot.v3"
     private let defaults: UserDefaults
     private let accountMonitor: CloudDataSync?
@@ -118,6 +121,18 @@ final class CloudSyncService: NSObject, ObservableObject {
     @Published private(set) var hasSyncIssue = false
     @Published private(set) var backupRevision = 0
 
+    // New toolbar preferences are carried separately from the original v3 keys.
+    // Older versions validate every key in records and would reject the whole journal.
+    static let videoPreferenceKeys = [
+        BrowserToolbarConfigurationService.automaticVideoKey,
+        BrowserToolbarConfigurationService.automaticMiniKey
+    ]
+    static let toolbarPreferenceKeys = videoPreferenceKeys + [
+        QuickLinkAppearance.iconSizeKey, QuickLinkAppearance.showsNamesKey,
+        BrowserToolbarConfigurationService.moreLayoutKey,
+        BrowserToolbarConfigurationService.moreExtraActionsKey
+    ]
+
     /// Intentionally excludes history, bookmarks, cache, cookies, downloads,
     /// private-browsing state, tab state, wallpaper images, and usage statistics.
     static let syncedKeys: [String] = [
@@ -127,10 +142,10 @@ final class CloudSyncService: NSObject, ObservableObject {
         "dynamic_theme",
         "home_title",
         "home_subtitle",
-        "show_bookmarks_on_home",
+        HomePageElement.bookmarksKey,
         HomePageElement.wrapQuickLinksKey,
         "show_group_picker_on_home", // Keep older backups and synced clients readable.
-        "show_recent_searches_on_home",
+        HomePageElement.recentSearchesKey,
         "auto_hide_platform_bar", "show_top_tab_bar",
         PlatformBarPreferences.homeQuickSearchKey,
         PlatformBarPreferences.neverHideHostsKey,
@@ -152,12 +167,13 @@ final class CloudSyncService: NSObject, ObservableObject {
         BrowserSwipePreferences.menuKey,
         BrowserSwipePreferences.noHistoryKey,
         BrowserSwipePreferences.executionKey,
-        BrowserSwipePreferences.addressUpKey, BrowserPullAction.preferenceKey,
+        BrowserSwipePreferences.addressUpKey, AddressSwipeSlot.left.key, AddressSwipeSlot.right.key,
+        BrowserPullAction.preferenceKey,
         AppFeedbackPreferences.hapticsKey,
         AppFeedbackPreferences.soundKey,
         WebsiteZoomStore.enabledKey,
         WebsiteZoomStore.sitesKey,
-        "browser_toolbar_actions",
+        BrowserToolbarConfigurationService.actionsKey,
         BrowserToolbarConfigurationService.moreActionsKey,
         BrowserToolbarConfigurationService.leadingActionKey,
         PlatformBarPreferences.visibilityKey,
@@ -165,7 +181,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         HomeToolbarConfigurationService.backgroundKey,
         HomeToolbarConfigurationService.layoutKey,
         GroupDefaultSearchService.storageKey,
-        "browser_toolbar_address_action",
+        BrowserToolbarConfigurationService.addressActionKey,
         "ad_block_enabled",
         LiveActivityService.enabledKey,
         VideoScreenAwakeService.preferenceKey,
@@ -208,10 +224,11 @@ final class CloudSyncService: NSObject, ObservableObject {
         "platform_config",
         "custom_groups",
         "region_name_overrides", WebTranslationRules.storageKey
-    ] + SiteOptimizationRules.all.map(\.preferenceKey)
+    ] + toolbarPreferenceKeys + SiteOptimizationRules.all.map(\.preferenceKey)
 
     // Preferences that are intentionally local and excluded from portable backups.
     private static let devicePreferenceKeys = [
+        HomePageElement.recentSearchesEditKey,
         BookmarkCloudSyncService.enabledKey,
         WebExtensionStoreInstallService.automaticUpdatesKey,
         AppConstants.StorageKeys.browserToolbarHidden,
@@ -272,24 +289,45 @@ final class CloudSyncService: NSObject, ObservableObject {
         do {
             lastObserved = CloudSettingsSyncEngine.snapshot(defaults)
             try backups.save(lastObserved, initial: true, date: now())
-            if let data = defaults.data(forKey: Self.localJournalKey) {
-                let saved = try JSONDecoder().decode(CloudSettingsJournal.self, from: data)
-                if saved.writerID == writerID {
-                    journal = try CloudSettingsSyncEngine.decodeJournal(data, expectedWriter: writerID)
-                    if let snapshot = defaults.data(forKey: Self.localSnapshotKey), var next = journal {
-                        let before = try CloudSettingsSyncEngine.values(snapshot)
-                        if try CloudSettingsSyncEngine.recordEdits(from: before, to: lastObserved, in: &next, date: now()) {
-                            try backups.saveDaily(before, date: now())
-                            journal = next
-                        }
+            let edit = defaults.dictionary(forKey: HomePageElement.recentSearchesEditKey)
+            let searchEdit = try CloudSettingsSyncEngine.homeSearchEdit(edit, matching: lastObserved)
+            var next: CloudSettingsJournal
+            let data = defaults.data(forKey: Self.localJournalKey)
+            let stored = try data.map { try JSONDecoder().decode(CloudSettingsJournal.self, from: $0) }
+            if let data, let stored, stored.writerID == writerID {
+                next = try CloudSettingsSyncEngine.decodeJournal(data, expectedWriter: writerID)
+                if let snapshot = defaults.data(forKey: Self.localSnapshotKey) {
+                    var before = try CloudSettingsSyncEngine.values(snapshot)
+                    if stored.toolbarRecords == nil {
+                        // These switches used to be device-only. On first upgrade their
+                        // mere presence isn't evidence of an edit made today.
+                        let existing = lastObserved.filter { Self.videoPreferenceKeys.contains($0.key) && before[$0.key] == nil }
+                        let baseline = try CloudSettingsSyncEngine.seed(existing, writerID: writerID, date: now())
+                        next.records.merge(baseline.records) { prior, _ in prior }
+                        before.merge(existing) { prior, _ in prior }
                     }
-                } else {
-                    journal = try CloudSettingsSyncEngine.seed(lastObserved, writerID: writerID, date: now())
+                    if try CloudSettingsSyncEngine.recordEdits(from: before, to: lastObserved, in: &next,
+                            date: now(), homeSearchEditedAt: searchEdit?.modifiedAt) {
+                        try backups.saveDaily(before, date: now())
+                    }
                 }
             } else {
-                journal = try CloudSettingsSyncEngine.seed(lastObserved, writerID: writerID, date: now())
+                next = try CloudSettingsSyncEngine.seed(lastObserved, writerID: writerID, date: now())
             }
+            let searchKey = "setting." + HomePageElement.recentSearchesKey
+            let previous = next.records[searchKey]
+            let previousValue = try previous?.value.flatMap { try CloudSettingsSyncEngine.values($0)["value"] as? Bool }
+            if let searchEdit, previous?.isExplicit != true || (previous?.modifiedAt ?? .distantPast) < searchEdit.modifiedAt {
+                next.records[searchKey] = searchEdit
+            } else if edit == nil, lastObserved[HomePageElement.recentSearchesKey] as? Bool == false,
+                      previous?.isExplicit != true || previousValue == true {
+                // Pre-upgrade opt-out with no edit history. Protect it once,
+                // locally, without publishing a fabricated change to peers.
+                defaults.set(["protectedSince": now()], forKey: HomePageElement.recentSearchesEditKey)
+            }
+            journal = next
             try backups.saveDaily(lastObserved, date: now())
+            try persistJournal()
             isStarted = true
             remoteObserver = NotificationCenter.default.addObserver(
                 forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil, queue: .main
@@ -359,7 +397,14 @@ final class CloudSyncService: NSObject, ObservableObject {
         guard (local as NSDictionary).isEqual(to: lastObserved) || CloudSettingsSyncEngine.equal(lastObserved, local),
               let journal else { return }
         do {
-            var journals = [journal]
+            var own = journal
+            var journals: [CloudSettingsJournal] = []
+            if let data = defaults.data(forKey: Self.acceptedPreferencesKey) {
+                let cached = try PropertyListDecoder().decode([String: Data].self, from: data)
+                for (writer, bytes) in cached where writer != writerID {
+                    journals.append(try CloudSettingsSyncEngine.decodeJournal(bytes, expectedWriter: writer))
+                }
+            }
             let cloud = store.dictionaryRepresentation
             if let data = cloud[Self.legacyPayloadKey] as? Data {
                 let payload = try JSONDecoder().decode(CloudSettingsPayload.self, from: data)
@@ -372,9 +417,23 @@ final class CloudSyncService: NSObject, ObservableObject {
             }
             for (key, value) in cloud where key.hasPrefix(Self.journalPrefix) {
                 guard let data = value as? Data else { throw CocoaError(.coderReadCorrupt) }
-                journals.append(try CloudSettingsSyncEngine.decodeJournal(data, expectedWriter: String(key.dropFirst(Self.journalPrefix.count))))
+                let peer = try CloudSettingsSyncEngine.decodeJournal(data, expectedWriter: String(key.dropFirst(Self.journalPrefix.count)))
+                if peer.writerID == writerID {
+                    own = try CloudSettingsSyncEngine.reconcileWriter(own, with: peer)
+                } else {
+                    journals.append(peer)
+                }
             }
-            var merged = try CloudSettingsSyncEngine.merged(journals, onto: local)
+            journals.append(own)
+            let edit = defaults.dictionary(forKey: HomePageElement.recentSearchesEditKey)
+            var accepted: [CloudSettingsJournal] = []
+            var merged = try CloudSettingsSyncEngine.merged(journals, onto: local,
+                rememberPreferences: { accepted = $0 }, homeSearchHiddenSince: edit?["protectedSince"] as? Date)
+            var remote: [String: Data] = [:]
+            for peer in accepted where peer.writerID != writerID {
+                remote[peer.writerID] = try CloudSettingsSyncEngine.encodeJournal(peer)
+            }
+            let cached = try PropertyListEncoder().encode(remote)
             // The settings journal and photo files arrive independently. Do not
             // activate an empty source while its image is still on another device.
             if defaults === UserDefaults.standard, reload == nil {
@@ -388,11 +447,26 @@ final class CloudSyncService: NSObject, ObservableObject {
                     merged["wallpaper_only_favorites"] = local["wallpaper_only_favorites"]
                 }
             }
-            guard !CloudSettingsSyncEngine.equal(local, merged) else { return }
-            // A daily recovery copy must exist before applying cloud settings.
-            try backups.saveDaily(local, date: now())
+            let changed = !CloudSettingsSyncEngine.equal(local, merged)
+            if changed { try backups.saveDaily(local, date: now()) }
+            if own.records != journal.records || own.platformAliases != journal.platformAliases {
+                self.journal = own
+                try persistJournal()
+            }
+            if defaults.data(forKey: Self.acceptedPreferencesKey) != cached {
+                defaults.set(cached, forKey: Self.acceptedPreferencesKey)
+            }
+            guard changed else { return }
             isApplyingRemote = true
             defer { isApplyingRemote = false }
+            // A peer's journal may be missing at the next launch. Remember its
+            // winning opt-out locally, without re-publishing it as our own edit.
+            let preference = HomePageElement.recentSearchesKey
+            if local[preference] as? Bool == true, merged[preference] as? Bool != true,
+               let hiddenAt = journals.compactMap({ $0.records["setting." + preference] })
+                    .filter(\.isExplicit).map(\.modifiedAt).max() {
+                defaults.set(["protectedSince": hiddenAt], forKey: HomePageElement.recentSearchesEditKey)
+            }
             CloudSettingsSyncEngine.write(merged, to: defaults)
             if let reload { reload() } else { reloadRuntimeSettings() }
             lastObserved = CloudSettingsSyncEngine.snapshot(defaults)
@@ -406,6 +480,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         journal = nil
         defaults.removeObject(forKey: Self.localJournalKey)
         defaults.removeObject(forKey: Self.localSnapshotKey)
+        defaults.removeObject(forKey: Self.acceptedPreferencesKey)
     }
 
     func refresh() {
@@ -471,6 +546,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         isApplyingRemote = true
         defer { isApplyingRemote = false }
         let subscriptionsBefore = defaults.data(forKey: "soulo_ad_block_subscriptions")
+        defaults.removeObject(forKey: HomePageElement.recentSearchesEditKey)
         CloudSettingsSyncEngine.write(restored, to: defaults)
         if let reload { reload() }
         else { reloadRuntimeSettings(reloadSubscriptionRules: subscriptionsBefore != defaults.data(forKey: "soulo_ad_block_subscriptions")) }
@@ -511,6 +587,7 @@ final class CloudSyncService: NSObject, ObservableObject {
         journal = nil
         defaults.removeObject(forKey: Self.localJournalKey)
         defaults.removeObject(forKey: Self.localSnapshotKey)
+        defaults.removeObject(forKey: Self.acceptedPreferencesKey)
         if scope.contains(.app) {
             for key in Self.devicePreferenceKeys { defaults.removeObject(forKey: key) }
             for key in Self.syncedKeys where !Self.platformPreferenceKeys.contains(key) {
@@ -558,6 +635,12 @@ final class CloudSyncService: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
     }
 
+    func flushBeforeBackground() {
+        guard isEnabled, isStarted else { return }
+        processLocalChanges()
+        if pendingUpload != nil { flushUpload() }
+    }
+
     func flushUpload() {
         cancelUpload()
         guard isEnabled, isStarted, !isApplyingRemote, let journal, accountMonitor?.verifyAccount() != false else { return }
@@ -565,7 +648,21 @@ final class CloudSyncService: NSObject, ObservableObject {
             let data = try CloudSettingsSyncEngine.encodeJournal(journal)
             let key = Self.journalPrefix + writerID
             let cloud = store.dictionaryRepresentation
-            if (cloud[key] as? Data) == data { return }
+            if let stored = cloud[key] {
+                guard let bytes = stored as? Data else { throw CocoaError(.coderReadCorrupt) }
+                if bytes == data { return }
+                let prior = try CloudSettingsSyncEngine.decodeJournal(bytes, expectedWriter: writerID)
+                let combined = try CloudSettingsSyncEngine.reconcileWriter(journal, with: prior)
+                guard combined.records == journal.records, combined.platformAliases == journal.platformAliases else {
+                    // A newer copy arrived after the last notification. Reconcile
+                    // first. A failed reconciliation must leave the cloud intact.
+                    processRemoteChanges()
+                    if self.journal?.records == combined.records, self.journal?.platformAliases == combined.platformAliases {
+                        scheduleUpload()
+                    }
+                    return
+                }
+            }
             let total = cloud.filter { $0.key != key }.values.reduce(0) { sum, value in
                 sum + ((value as? Data)?.count ?? (try? PropertyListSerialization.data(fromPropertyList: ["value": value], format: .binary, options: 0).count) ?? 0)
             }

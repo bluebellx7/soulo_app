@@ -1,6 +1,6 @@
 # Soulo 模板
 
-[自定义市场](https://soulo.dkluge.com/custom-market.html) 中的模板在此维护，包括 11 个首页（含 yv9zpmkbvn 投稿的 Soulo）、8 个新标签页和 8 个小组件。`catalog.json` 记录源文件、模块、名称、正式作品 ID 和已上架版本。更新已上架模板时使用原作品 ID，以便设备上的安装记录能识别新版本。
+[自定义市场](https://soulo.dkluge.com/custom-market.html) 中的模板在此维护，包括 12 个首页（含 yv9zpmkbvn 投稿的 Soulo）、8 个新标签页和 11 个小组件。`catalog.json` 记录源文件、模块、名称、正式作品 ID 和已上架版本。更新已上架模板时使用原作品 ID，以便设备上的安装记录能识别新版本。
 
 - 首页和新标签页为可编辑的单文件 HTML。搜索与快捷入口调用 Soulo，便笺、计时和待办使用本机存储。
 - 小组件为 WidgetKit 使用的 JSON。配置沿用现有市场协议，图标、主入口和中号快捷入口由 Soulo 渲染。
@@ -19,6 +19,10 @@
 首页和新标签页可以在用户点击时调用 `Soulo.perform("playLast")`。如果要兼容旧版本，先用 `Soulo.getContext().actions.includes("playLast")` 判断，未支持时可打开 `playbackHistory`。模板只能发起播放，无法读取上次的标题、进度或媒体地址。
 
 已使用 `data-soulo-search-controls` 的模板，可在点击事件中调用 `Soulo.searchOnPlatform("天气", "baidu")`。传入空字符串会打开该平台的搜索框，例如 `Soulo.searchOnPlatform("", "wechat")`。只接受当前分组里已显示的平台。自定义平台请使用 `Soulo.getContext().searchControls.platforms` 返回的 `id`，避免写死本机 UUID。
+
+## 新增的桌面小组件
+
+从 Soulo 1.2.39 起可安装这三款。继续播放打开上次播放的视频。灵感收集以收藏为主入口。浏览起点在中号和大号中提供八个独立入口，小号点按统一打开搜索。三款都不请求外部数据。
 
 ## 快捷入口小组件
 
@@ -91,3 +95,19 @@ document.querySelector('#manage').addEventListener('click', () => {
 | 浏览工具栏与网页画中画配置 | `browserToolbar` | `settings` |
 
 以上动作由用户点击触发。网页画中画需要在实际网页上选择区域。模板无法直接采集页面、读取备份、安装扩展或修改同步配置。
+
+
+## 星屿桌面
+
+[星屿桌面](home/orbit.html) 参考 [iTab 在线版](https://go.itab.link/) 的侧边分组、搜索和桌面卡片。可在[自定义市场](https://soulo.dkluge.com/custom-market/work/888e8d93-0f83-4bb8-8b7a-6e901a481ec0)安装，也可下载 HTML 后从 Soulo 的自定义首页编辑器导入文件。
+
+- 可选落日、夜色或当前壁纸。默认收起侧栏。点左上角展开或收起，切换分组时保持展开。也可在桌面设置中切换「显示侧栏」。侧栏开关、卡片顺序和备忘录保存在本机。
+- 长按图标或卡片弹出菜单，松手后仍可编辑、移动或隐藏。按住拖动可直接排序，松手保存。网站支持改名、换网址、自定文字图标和底色。预置网站可恢复默认，修改只在星屿内生效。系统入口保留原功能，媒体工具和影音可逐项改名和换网址。点「添加」建立网站、文件夹和分组。点齿轮进入「编辑与排序」也可以调整顺序。
+- 天气支持手动选择城市、按网络估算城市，或授权粗略定位后查询附近观测站。前两项使用中央气象台，选定城市后自动更新。普通模式下应用首页后，点击「定位获取附近天气」才申请权限。预览和无痕模式不申请权限。附近观测将经纬度按四分之一度取整后向 Aviation Weather Center 查询。
+- 上下滑动浏览整个桌面。热榜内左右滑动或点「换一批」翻页，每页 4 条。百度、微博、抖音热榜按需联网，前台显示时约每 5 分钟刷新，点榜单时间可手动刷新。微博使用热搜时光机公开的当前榜单，读取失败时尝试微博公开接口。抖音使用公开热榜。临时失败时可点「重试」，「全部」打开对应网站。
+- 展开侧栏可进入 Soulo 多标签管理。点击搜索框使用原生搜索，放大镜打开分组菜单，麦克风调用语音搜索。桌面设置中的平台管理、快捷链接、脚本与扩展、壁纸和设置打开 App 对应界面。仅在支持相应操作的版本显示入口。
+
+
+### 更新星屿桌面
+
+修改脚本请编辑 [orbit.js](home/orbit.js)，样式和标记在 [orbit.html](home/orbit.html)。在 Node 能解析 terser 5.39.0 的环境运行 `node scripts/build_orbit.cjs` 生成 64 KiB 以内的独立 HTML。运行 `node scripts/build_orbit.cjs --check` 确认源码与内联脚本一致。使用 Playwright 的 Chromium 分别运行 `scripts/tests/test_orbit_scrolling.cjs` 和 `scripts/tests/test_orbit_interactions.cjs`，覆盖滚动、热榜、侧栏、定位、图标编辑和恢复。

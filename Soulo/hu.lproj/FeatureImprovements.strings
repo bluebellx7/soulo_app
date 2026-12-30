@@ -169,3 +169,7 @@
 "reset_app_scope_description" = "Megjelenés, kezdőlap, böngészés, adatvédelem, eszköztárak és alkalmazásikon.";
 "reset_platform_scope_description" = "Visszaállítja az alapértelmezett platformokat, és eltávolítja a hozzáadott platformokat és csoportokat.";
 "Retry Download" = "Letöltés újrapróbálása";
+"Move cursor" = "Kurzor mozgatása";
+"Hide keyboard" = "Billentyűzet elrejtése";
+"Couldn’t verify the playback history file." = "Nem sikerült ellenőrizni a lejátszási előzmények fájlját.";
+"Conflicting versions of playback history in iCloud. No file was overwritten." = "A lejátszási előzmények verziói ütköznek az iCloudban. Egyetlen fájl sem lett felülírva.";

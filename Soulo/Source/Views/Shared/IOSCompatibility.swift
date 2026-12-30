@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UIKit.UIGestureRecognizerSubclass
 
 private struct AppPresentationColorSchemeKey: EnvironmentKey {
     static let defaultValue: ColorScheme? = nil
@@ -220,8 +221,8 @@ extension View {
     }
 
     @ViewBuilder
-    func compatibleSizeBasedBounce() -> some View {
-        if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize) }
+    func compatibleSizeBasedBounce(allowShortSwipes: Bool = false) -> some View {
+        if #available(iOS 16.4, *) { scrollBounceBehavior(allowShortSwipes ? .always : .basedOnSize) }
         else { self }
     }
 
@@ -411,18 +412,21 @@ extension View {
     /// Use UIKit's non-adapting popover so the same menu stays content-sized.
     func compatiblePopover<Panel: View>(isPresented: Binding<Bool>,
         attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds), arrowEdge: Edge? = .top,
-        tracksSourceView: Bool = false, usesAppAppearance: Bool = false, showsArrow: Bool = true,
-        backgroundColor: UIColor? = nil, usesSystemMaterial: Bool = false,
+        tracksSourceView: Bool = false, usesAppAppearance: Bool = false, backgroundColor: UIColor? = nil,
         fitsContentHeight: Bool = false, animatesFromAnchor: Bool = false, presentationRequest: UInt = 0,
         @ViewBuilder content: @escaping () -> Panel) -> AnyView {
         func panel() -> AnyView {
-            if usesAppAppearance { return AnyView(content().appPresentationAppearance()) }
+            if usesAppAppearance {
+                return AnyView(content().appPresentationAppearance().background {
+                    if animatesFromAnchor { MiniVideoObstruction().allowsHitTesting(false) }
+                })
+            }
             return AnyView(content())
         }
         // Keep both OS branches and the potentially large panel type out of
         // the caller's metadata. On device, resolving a deeply nested toolbar
         // type can exhaust the main stack before the popover is even opened.
-        if #available(iOS 16.4, *), showsArrow, !tracksSourceView, backgroundColor == nil, !fitsContentHeight, !animatesFromAnchor {
+        if #available(iOS 16.4, *), !tracksSourceView, backgroundColor == nil, !fitsContentHeight, !animatesFromAnchor {
             return AnyView(popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
                 panel()
             })
@@ -430,9 +434,9 @@ extension View {
             // A concrete source UIView also avoids stale SwiftUI popover
             // geometry after the keyboard or glass toolbar changes its layout.
             // Build the panel only when shown, keeping the anchor mounted.
-            return AnyView(background(LegacyContentPopover(isPresented: isPresented, arrowEdge: arrowEdge, showsArrow: showsArrow,
+            return AnyView(background(LegacyContentPopover(isPresented: isPresented, arrowEdge: arrowEdge,
                 usesAppAppearance: usesAppAppearance, backgroundColor: backgroundColor,
-                usesSystemMaterial: usesSystemMaterial, fitsContentHeight: fitsContentHeight, animatesFromAnchor: animatesFromAnchor,
+                fitsContentHeight: fitsContentHeight, animatesFromAnchor: animatesFromAnchor,
                 presentationRequest: presentationRequest, panel: isPresented.wrappedValue ? panel() : AnyView(EmptyView()))))
         }
     }
@@ -441,10 +445,8 @@ extension View {
 private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
     @Binding var isPresented: Bool
     let arrowEdge: Edge?
-    let showsArrow: Bool
     let usesAppAppearance: Bool
     let backgroundColor: UIColor?
-    let usesSystemMaterial: Bool
     let fitsContentHeight: Bool
     let animatesFromAnchor: Bool
     let presentationRequest: UInt
@@ -473,17 +475,17 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {
         let coordinator = context.coordinator
         coordinator.isPresented = $isPresented
+        // Scrolling a list can update dozens of dormant menu anchors per frame.
+        guard isPresented || coordinator.host != nil else { return }
         coordinator.panel = AnyView(panel.environment(\.self, context.environment))
         let appScheme = usesAppAppearance ? context.environment.appPresentationColorScheme : nil
         coordinator.interfaceStyle = appScheme.map {
             $0 == .dark ? UIUserInterfaceStyle.dark : .light
         } ?? .unspecified
         coordinator.backgroundColor = backgroundColor
-        coordinator.usesSystemMaterial = usesSystemMaterial
         coordinator.fitsContentHeight = fitsContentHeight
         coordinator.animatesFromAnchor = animatesFromAnchor
         coordinator.edge = arrowEdge
-        coordinator.showsArrow = showsArrow
         if isPresented { coordinator.checkPresentation(request: presentationRequest) }
         coordinator.scheduleUpdate(anchor: view)
     }
@@ -496,10 +498,8 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
         var isPresented: Binding<Bool>?
         var panel = AnyView(EmptyView()) { didSet { panelNeedsUpdate = true } }
         var edge: Edge? = .top
-        var showsArrow = true
         var interfaceStyle: UIUserInterfaceStyle = .unspecified
         var backgroundColor: UIColor?
-        var usesSystemMaterial = false
         var fitsContentHeight = false
         var animatesFromAnchor = false
         var host: UIHostingController<AnyView>?
@@ -528,7 +528,7 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
         }
 
         func scheduleUpdate(anchor: UIView) {
-            guard !updateScheduled else { return }
+            guard !updateScheduled, host != nil || isPresented?.wrappedValue == true else { return }
             updateScheduled = true
             DispatchQueue.main.async { [weak self, weak anchor] in
                 guard let self else { return }
@@ -553,9 +553,19 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
                 waitForTransition(of: current, anchor: anchor)
                 return nil
             }
+            // An exit from landscape can leave a geometry transition on a
+            // visible browser controller even after dismissal has completed.
+            // Keep the original tap pending until UIKit accepts a presentation.
+            if animatesFromAnchor, current.transitionCoordinator != nil,
+               VideoOrientation.restoringOrientationMask(in: window) != nil {
+                waitForTransition(of: current, anchor: anchor)
+                return nil
+            }
             if animatesFromAnchor && (current.presentationController is ToolbarPanelPresentation
                 || current.popoverPresentationController?.sourceItem != nil) {
-                // A second toolbar panel must not stack on the first.
+                // Extension buttons inside an open panel can have their own
+                // context menu. Never stack a menu from a covered source.
+                if edge == nil, anchor.isDescendant(of: current.view) { return current }
                 waitForTransition(of: current, anchor: anchor)
                 return nil
             }
@@ -617,7 +627,6 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
                     case .leading: popover.permittedArrowDirections = .left
                     case .trailing: popover.permittedArrowDirections = .right
                     }
-                    if !showsArrow { popover.permittedArrowDirections = [] }
                     popover.delegate = self
                 }
                 host = controller
@@ -660,7 +669,7 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
         }
 
         private func applyBackground(to controller: UIHostingController<AnyView>, anchor: UIView) {
-            guard !animatesFromAnchor, usesSystemMaterial || backgroundColor != nil,
+            guard !animatesFromAnchor, let backgroundColor,
                   let popover = controller.popoverPresentationController else { return }
             // An opaque hosting view can be rounded separately from the popover on device.
             if controller.view.backgroundColor != .clear {
@@ -669,7 +678,7 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
             controller.view.isOpaque = false
             let traits = interfaceStyle == .unspecified ? anchor.traitCollection : UITraitCollection(
                 traitsFrom: [anchor.traitCollection, UITraitCollection(userInterfaceStyle: interfaceStyle)])
-            let color = usesSystemMaterial ? nil : backgroundColor?.resolvedColor(with: traits)
+            let color = backgroundColor.resolvedColor(with: traits)
             if popover.backgroundColor != color { popover.backgroundColor = color }
         }
 
@@ -702,7 +711,8 @@ private struct LegacyContentPopover<Panel: View>: UIViewRepresentable {
 
         func presentationController(forPresented presented: UIViewController, presenting: UIViewController?,
                                     source: UIViewController) -> UIPresentationController? {
-            ToolbarPanelPresentation(presentedViewController: presented, presenting: presenting, anchor: sourceView) { [weak self, weak presented] in
+            ToolbarPanelPresentation(presentedViewController: presented, presenting: presenting, anchor: sourceView,
+                                     edge: edge) { [weak self, weak presented] in
                 guard let self, let presented, self.host === presented, !self.isClosing else { return }
                 self.isPresented?.wrappedValue = false
                 self.close()
@@ -732,11 +742,13 @@ private final class ToolbarPanelPresentation: UIPresentationController {
     private let chrome = ToolbarPanelChrome()
     private let curtain = UIControl()
     private weak var anchor: UIView?
+    private let edge: Edge?
     private var isDismissing = false
 
     init(presentedViewController: UIViewController, presenting: UIViewController?,
-         anchor: UIView?, onDismiss: @escaping () -> Void) {
+         anchor: UIView?, edge: Edge?, onDismiss: @escaping () -> Void) {
         self.anchor = anchor
+        self.edge = edge
         super.init(presentedViewController: presentedViewController, presenting: presenting)
         chrome.onDismiss = onDismiss
         curtain.backgroundColor = UIColor.black.withAlphaComponent(0.025)
@@ -790,16 +802,23 @@ private final class ToolbarPanelPresentation: UIPresentationController {
 
     func updateLayout() {
         guard !isDismissing, let containerView, let anchor, anchor.window != nil else { return }
-        let safe = containerView.bounds.inset(by: containerView.safeAreaInsets).insetBy(dx: 8, dy: 6)
+        var safe = containerView.bounds.inset(by: containerView.safeAreaInsets).insetBy(dx: 8, dy: 6)
+        let keyboard = containerView.keyboardLayoutGuide.layoutFrame
+        if !keyboard.isEmpty, keyboard.maxY >= containerView.bounds.maxY - 1, keyboard.minY > safe.minY {
+            safe.size.height = min(safe.height, keyboard.minY - safe.minY - 6)
+        }
         guard safe.width > 48, safe.height > 48 else { return }
         let anchorFrame = anchor.convert(anchor.bounds, to: containerView)
-        let top = min(max(anchorFrame.minY - 7, safe.minY), safe.maxY)
-        let bottom = min(max(anchorFrame.maxY + 7, safe.minY), safe.maxY)
+        // Context menus avoid the entire row. A background press has only
+        // a one-point anchor, so reserve extra space for the fingertip.
+        let gap: CGFloat = edge == nil ? (anchorFrame.height <= 1 ? 24 : 12) : 7
+        let top = min(max(anchorFrame.minY - gap, safe.minY), safe.maxY)
+        let bottom = min(max(anchorFrame.maxY + gap, safe.minY), safe.maxY)
         let above = top - safe.minY
         let below = safe.maxY - bottom
         let preferred = presentedViewController.preferredContentSize
         let height = preferred.height
-        let opensAbove = above >= height || above >= below
+        let opensAbove = edge == .top ? below < height && above > below : above >= height || above >= below
         let size = CGSize(width: min(preferred.width, safe.width), height: min(height, opensAbove ? above : below))
         guard size.width > 0, size.height > 0 else { return }
         let x = min(max(anchorFrame.midX - size.width / 2, safe.minX), safe.maxX - size.width)
@@ -919,15 +938,17 @@ private final class ToolbarPanelDismissal: NSObject, UIViewControllerAnimatedTra
 // Keep the same presentation for all feedback settings. Only the gesture
 // plays feedback, so UIKit's context-menu lift cannot bypass muted channels.
 extension View {
-    func appContextMenu<Actions: View>(isEnabled: Bool = true, atPressLocation: Bool = false,
+    func appContextMenu<Actions: View>(isEnabled: Bool = true, atPressLocation: Bool = false, sourceHighlight: Color? = nil,
         @ViewBuilder actions: @escaping () -> Actions) -> some View {
-        modifier(AppContextMenu(enabled: isEnabled, atPressLocation: atPressLocation, actions: actions))
+        modifier(AppContextMenu(enabled: isEnabled, atPressLocation: atPressLocation, sourceHighlight: sourceHighlight, actions: actions))
     }
 
     func appMenuPopover<Actions: View>(isPresented: Binding<Bool>, @ViewBuilder actions: @escaping () -> Actions) -> some View {
-        compatiblePopover(isPresented: isPresented, arrowEdge: nil, usesAppAppearance: true) {
+        // UIKit can center an arrowless popover over its source. Use the
+        // toolbar presenter so the pressed item stays visible on either side.
+        compatiblePopover(isPresented: isPresented, arrowEdge: nil, usesAppAppearance: true,
+                          fitsContentHeight: true, animatesFromAnchor: true) {
             AppMenuPanel(presented: isPresented, actions: actions)
-                .compatiblePopoverAdaptation()
         }
     }
 }
@@ -935,6 +956,8 @@ extension View {
 private struct AppContextMenu<Actions: View>: ViewModifier {
     let enabled: Bool
     let atPressLocation: Bool
+    let sourceHighlight: Color?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let actions: () -> Actions
     @State private var presented = false
 
@@ -964,8 +987,19 @@ private struct AppContextMenu<Actions: View>: ViewModifier {
                 .accessibilityActions { actions() }
                 .overlay { AppBackgroundMenu(actions: actions) }
         } else {
-            // Let the system choose the side with room, including near the keyboard.
             trigger(content)
+                .background {
+                    if let sourceHighlight, presented {
+                        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        shape.fill(sourceHighlight.opacity(0.32))
+                            .overlay(shape.strokeBorder(Color.white.opacity(0.60), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
+                            .padding(-5)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .scaleEffect(sourceHighlight != nil && presented && !reduceMotion ? 1.04 : 1)
+                .animation(sourceHighlight != nil && !reduceMotion ? .easeOut(duration: 0.14) : nil, value: presented)
                 .accessibilityActions { actions() }
                 .appMenuPopover(isPresented: $presented, actions: actions)
         }
@@ -988,10 +1022,7 @@ private struct AppBackgroundMenu<Actions: View>: View {
         }
         .overlay(alignment: .topLeading) {
             Color.clear.frame(width: 1, height: 1)
-                .compatiblePopover(isPresented: $presented, arrowEdge: nil, usesAppAppearance: true,
-                                   showsArrow: false, usesSystemMaterial: true, fitsContentHeight: true) {
-                    AppMenuPanel(presented: $presented, actions: actions)
-                }
+                .appMenuPopover(isPresented: $presented, actions: actions)
                 .position(point)
                 .allowsHitTesting(false)
         }
@@ -1036,6 +1067,23 @@ private struct AppMenuLabelStyle: LabelStyle {
     }
 }
 
+/// Resolve the natural label width before flexible rows fill the panel.
+/// Then measure again at the available width so wrapping and scrolling
+/// use the same bounds as the button hit areas and slide selection.
+struct MenuContentLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let menu = subviews.first else { return .zero }
+        let ideal = menu.sizeThatFits(.unspecified)
+        let width = min(ideal.width.rounded(.up), proposal.width ?? .infinity, 340)
+        let height = menu.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 private struct AppMenuPanel<Actions: View>: View {
     @Binding var presented: Bool
     let actions: () -> Actions
@@ -1049,11 +1097,12 @@ private struct AppMenuPanel<Actions: View>: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            rows.fixedSize(horizontal: false, vertical: true)
-            ScrollView { rows }
+        MenuContentLayout {
+            ViewThatFits(in: .vertical) {
+                rows.fixedSize(horizontal: false, vertical: true)
+                ScrollView { rows }
+            }
         }
-        .frame(width: 266)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("app.longPressMenu")
     }
@@ -1066,13 +1115,14 @@ private struct AppMenuActionStyle: PrimitiveButtonStyle {
         // The popover's appearance can differ from its source view. Keep
         // SF Symbols as templates and resolve both parts of the label here.
         let ink = configuration.role == .destructive ? Color.red : Color.primary
-        return Button(role: configuration.role) {
+        let perform = {
             // The primitive button may already be detached by onDisappear.
             // Start the action while it is live, in the same update as dismissal.
             guard presented else { return }
             presented = false
             configuration.trigger()
-        } label: {
+        }
+        return Button(role: configuration.role, action: perform) {
             configuration.label
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(ink)
@@ -1082,6 +1132,119 @@ private struct AppMenuActionStyle: PrimitiveButtonStyle {
                 .padding(.horizontal, 12)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HomePressButtonStyle(scale: 0.97))
+        .menuSlideTarget(allowed: configuration.role != .destructive, perform: perform)
+    }
+}
+
+// A popover gets its own hosting controller. Observe the original touch on the
+// window so a finger can cross the presentation boundary without a second tap.
+// The observer never recognizes or cancels a WebKit, scroll or button gesture.
+private final class MenuSlideObserver: UIGestureRecognizer {
+    let rows = NSHashTable<MenuSlideRow>.weakObjects()
+    private weak var selected: MenuSlideRow?
+    private var start: CGPoint = .zero
+    private var started: TimeInterval = 0
+    private var tracking = false
+
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard !tracking, touches.count == 1, let touch = touches.first, rows.count == 0,
+              !UIAccessibility.isVoiceOverRunning else { state = .failed; return }
+        tracking = true
+        start = touch.location(in: view)
+        started = touch.timestamp
+    }
+    private func update(_ touch: UITouch) {
+        guard tracking, touch.timestamp - started >= 0.35, rows.count != 0, let window = view as? UIWindow else { return }
+        let point = touch.location(in: window)
+        let next = hypot(point.x - start.x, point.y - start.y) < 14 ? nil : rows.allObjects.first {
+            $0.window === window && $0.perform != nil && $0.containsVisiblePoint(point, in: window)
+        }
+        guard selected !== next else { return }
+        selected?.setHighlighted(false)
+        selected = next
+        next?.setHighlighted(true)
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { update(touch) }
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { update(touch) }
+        let action = selected?.window == nil ? nil : selected?.perform
+        state = .failed
+        if let action { DispatchQueue.main.async(execute: action) }
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+    override func reset() {
+        selected?.setHighlighted(false)
+        selected = nil
+        tracking = false
+        super.reset()
+    }
+}
+
+private final class MenuSlideRow: UIView {
+    var perform: (() -> Void)?
+    private weak var observer: MenuSlideObserver?
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        observer?.rows.remove(self)
+        observer = window?.gestureRecognizers?.compactMap { $0 as? MenuSlideObserver }.first
+        observer?.rows.add(self)
+    }
+    func containsVisiblePoint(_ point: CGPoint, in window: UIWindow) -> Bool {
+        guard bounds.contains(convert(point, from: window)) else { return false }
+        var parent = superview
+        while let node = parent, node !== window {
+            if node.isHidden || node.alpha < 0.01 || (node.clipsToBounds && !node.bounds.contains(node.convert(point, from: window))) { return false }
+            parent = node.superview
+        }
+        return true
+    }
+    func setHighlighted(_ active: Bool) {
+        backgroundColor = active ? tintColor.withAlphaComponent(0.17) : .clear
+    }
+}
+
+struct MenuSlideAnchor: UIViewRepresentable {
+    final class Anchor: UIView {
+        private let observer = MenuSlideObserver(target: nil, action: nil)
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if observer.view !== window {
+                observer.view?.removeGestureRecognizer(observer)
+                observer.cancelsTouchesInView = false
+                observer.delaysTouchesEnded = false
+                window?.addGestureRecognizer(observer)
+            }
+        }
+    }
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+    func updateUIView(_ view: Anchor, context: Context) {}
+}
+
+private struct MenuSlideMarker: UIViewRepresentable {
+    @Environment(\.isEnabled) var enabled
+    let action: () -> Void
+    func makeUIView(context: Context) -> MenuSlideRow {
+        let view = MenuSlideRow()
+        view.layer.cornerRadius = 12
+        view.layer.cornerCurve = .continuous
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ view: MenuSlideRow, context: Context) {
+        view.perform = enabled ? action : nil
+    }
+}
+
+extension View {
+    @ViewBuilder func menuSlideTarget(allowed: Bool = true, perform: @escaping () -> Void) -> some View {
+        background {
+            if allowed { MenuSlideMarker(action: perform).allowsHitTesting(false) }
+        }
     }
 }

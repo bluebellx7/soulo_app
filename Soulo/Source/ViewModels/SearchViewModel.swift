@@ -67,7 +67,7 @@ class SearchViewModel: ObservableObject {
          }) {
         self.clipboardReader = clipboardReader ?? SystemClipboardReader()
         self.suggestionProvider = suggestionProvider
-        selectedRegion = UserDefaults.standard.string(forKey: "last_selected_region").flatMap(PlatformRegion.init(rawValue:)) ?? Self.detectDefaultRegion()
+        selectedRegion = Self.initialRegion()
         if let id = UserDefaults.standard.string(forKey: "last_selected_group_id").flatMap(UUID.init(uuidString:)),
            PlatformDataStore.shared.customGroups.contains(where: { $0.id == id }) { selectedGroupID = id }
         selectedPlatform = availableSearchPlatforms.first
@@ -143,7 +143,10 @@ class SearchViewModel: ObservableObject {
     deinit { suggestionTask?.cancel() }
 
     /// Detect if user is likely in China based on locale/timezone
-    private static func detectDefaultRegion() -> PlatformRegion {
+    static func initialRegion(in defaults: UserDefaults = .standard) -> PlatformRegion {
+        if let selected = defaults.string(forKey: "last_selected_region").flatMap(PlatformRegion.init(rawValue:)) {
+            return selected
+        }
         let locale = Locale.current
         let regionCode = locale.region?.identifier ?? ""
         let langCode = locale.language.languageCode?.identifier ?? ""
@@ -157,6 +160,7 @@ class SearchViewModel: ObservableObject {
         if regionCode == "JP" || langCode == "ja" || timezone.hasPrefix("Asia/Tokyo") {
             return .japan
         }
+        if regionCode == "KR" || langCode == "ko" || timezone == "Asia/Seoul" { return .korea }
         // Russia
         if regionCode == "RU" || langCode == "ru" || timezone.hasPrefix("Europe/Moscow") {
             return .russia

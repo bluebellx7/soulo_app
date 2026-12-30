@@ -438,6 +438,7 @@ private struct WidgetBookmarkPicker: View {
                     .disabled(item.link == nil)
                 }
             }
+            .background { SettingsSearchActivity() }
             .searchable(text: $query)
             .navigationTitle(AppLocalization.string("bookmarks"))
             .navigationBarTitleDisplayMode(.inline)

@@ -137,12 +137,24 @@ final class MediaSession: ObservableObject {
     @Published private(set) var playing = false
     @Published var error: String?
     @Published var expanded = false
-    @Published private(set) var hasVideo = false
+    @Published private(set) var hasVideo = false {
+        didSet { if hasVideo != oldValue { updateAutomaticMiniPlayer() } }
+    }
     @Published private(set) var videoIsLandscape = false
     @Published var playerSurfaces = 0
     @Published var playerPages = 0
     @Published var musicPlayerPages = 0
-    @Published private(set) var webMediaContext: WebMediaPlaybackContext?
+    @Published private(set) var webMediaContext: WebMediaPlaybackContext? {
+        didSet {
+            // Both native decoders and the dedicated page player adopt this
+            // context synchronously. A failed probe never takes over the page.
+            guard oldValue !== webMediaContext else { return }
+            oldValue?.automaticMiniSource?.endAutomaticMiniPlayback()
+            if let context = webMediaContext {
+                context.automaticMiniSource?.beginAutomaticMiniPlayback(context)
+            }
+        }
+    }
     @Published var pendingWebVideo: PendingWebVideo?
     @Published private(set) var pagePlayer: YouTubePlayerSource?
     @Published private(set) var showingPageAd = false
@@ -184,7 +196,9 @@ final class MediaSession: ObservableObject {
     func reservePreparation() -> UUID { preparation = UUID(); return preparation }
     func ownsPreparation(_ token: UUID) -> Bool { preparation == token }
     private var lastSavedSecond = -1
-    @Published private var wantsPlayback = false
+    @Published private var wantsPlayback = false {
+        didSet { if wantsPlayback != oldValue { updateAutomaticMiniPlayer() } }
+    }
     private(set) var playbackIntentRevision = 0
     private var isInBackground = UIApplication.shared.applicationState == .background
     private var miniPlayerPresentations = Set<UUID>()
@@ -193,6 +207,7 @@ final class MediaSession: ObservableObject {
     @Published private(set) var videoAudioOwner: UUID?
     var isVideoAudioMode: Bool { videoAudioOwner != nil }
     private var backgroundMiniPlayerGeneration: UUID?
+    private var miniAudioFallback: Task<Void, Never>?
     private weak var suspendedMiniPlayerSurface: MediaPictureInPicture.Surface?
     private weak var suspendedMiniPlayerDecoder: AVPlaybackDecoder?
     private var foregroundVideoResume: (context: WebMediaPlaybackContext, generation: UUID, intent: Int)?
@@ -206,7 +221,7 @@ final class MediaSession: ObservableObject {
     var showsMiniPlayer: Bool {
         url != nil && playerSurfaces == 0 && playerPages == 0 && musicPlayerPages == 0
             && soulo?.hasVisibleSurface != true && pagePlayer?.fullscreen != true && !expanded
-            && !pictureInPicture.active && retainedPiPController == nil
+            && (!pictureInPicture.active || pictureInPicture.automatic) && retainedPiPController == nil
     }
     private var persistsPosition = true
     private weak var sourceWebView: WKWebView?
@@ -295,7 +310,7 @@ final class MediaSession: ObservableObject {
         }.store(in: &observations)
         NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.endTemporaryRate()
-            self?.prepareMiniPlayerBackgroundAudio()
+            self?.prepareMiniPlayerForBackground()
         }.store(in: &observations)
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification).receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.setBackgrounded(true)
@@ -619,15 +634,46 @@ final class MediaSession: ObservableObject {
         updateScreenAwake()
     }
 
+    private func updateAutomaticMiniPlayer() {
+        guard !isInBackground else { return }
+        let eligible = !miniPlayerPresentations.isEmpty && showsMiniPlayer && hasVideo && isPlaybackRequested
+            && !isVideoAudioMode && pagePlayer == nil && !player.isExternalPlaybackActive
+        pictureInPicture.configureMiniPlayer(playing: eligible, decoder: soulo)
+    }
+
     private func updateMiniPlayerBackgroundPolicy() {
+        updateAutomaticMiniPlayer()
         player.audiovisualBackgroundPlaybackPolicy = isVideoAudioMode || (!miniPlayerPresentations.isEmpty && showsMiniPlayer)
             ? .continuesIfPossible : .automatic
     }
 
-    private func prepareMiniPlayerBackgroundAudio() {
+    private func prepareMiniPlayerForBackground() {
         guard isVideoAudioMode || (!miniPlayerPresentations.isEmpty && showsMiniPlayer) else { return }
         backgroundMiniPlayerGeneration = generation
         guard !pictureInPicture.keepsPlaybackInBackground, !player.isExternalPlaybackActive else { return }
+        if pictureInPicture.automaticStartEnabled {
+            // Detaching now prevents AVKit from picking up the inline layer.
+            // Keep the existing background-audio path if the system declines.
+            miniAudioFallback?.cancel()
+            miniAudioFallback = Task { @MainActor [weak self, generation] in
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, self.isInBackground, self.generation == generation,
+                      self.backgroundMiniPlayerGeneration == generation,
+                      !self.pictureInPicture.keepsPlaybackInBackground, !self.player.isExternalPlaybackActive else { return }
+                self.suspendMiniPlayerVideo()
+            }
+        } else {
+            suspendMiniPlayerVideo()
+        }
+    }
+
+    func automaticMiniPlayerStartFailed(_ source: MediaPictureInPicture) {
+        guard source === pictureInPicture, isInBackground, backgroundMiniPlayerGeneration == generation,
+              !pictureInPicture.keepsPlaybackInBackground, !player.isExternalPlaybackActive else { return }
+        suspendMiniPlayerVideo()
+    }
+
+    private func suspendMiniPlayerVideo() {
         if let soulo {
             prepareMiniPlayerDecoderForBackground(soulo)
         } else if let surface = pictureInPicture.surface, surface.playerLayer.player === player {
@@ -638,7 +684,7 @@ final class MediaSession: ObservableObject {
     }
 
     func prepareMiniPlayerDecoderForBackground(_ playback: MatroskaPlayback) {
-        guard backgroundMiniPlayerGeneration == generation, soulo === playback,
+        guard backgroundMiniPlayerGeneration == generation, !pictureInPicture.keepsPlaybackInBackground, soulo === playback,
               let decoder = playback.player as? AVPlaybackDecoder, suspendedMiniPlayerDecoder !== decoder else { return }
         suspendedMiniPlayerDecoder = decoder
         decoder.setBackgroundAudio(true)
@@ -658,7 +704,7 @@ final class MediaSession: ObservableObject {
     func setBackgrounded(_ backgrounded: Bool) {
         if isInBackground != backgrounded { videoFrames.resetContinuity() }
         let enteringBackground = backgrounded && !isInBackground
-        if enteringBackground { prepareMiniPlayerBackgroundAudio() }
+        if enteringBackground { prepareMiniPlayerForBackground() }
         isInBackground = backgrounded
         if backgrounded {
             let context = enteringBackground && isPlaybackRequested && SharedVideoFullscreenHost.isPresenting ? webMediaContext : nil
@@ -667,7 +713,10 @@ final class MediaSession: ObservableObject {
                 foregroundVideoResume = (context, generation, playbackIntentRevision)
             }
         } else {
+            miniAudioFallback?.cancel()
+            miniAudioFallback = nil
             backgroundMiniPlayerGeneration = nil
+            pictureInPicture.returnToMiniPlayer()
             restoreMiniPlayerVideo()
             updateMiniPlayerBackgroundPolicy()
             let resume = foregroundVideoResume
@@ -1244,6 +1293,7 @@ final class MediaSession: ObservableObject {
         if rate != playback.rate { rate = playback.rate }
         if wantsPlayback != playback.isPlaybackRequested { wantsPlayback = playback.isPlaybackRequested }
         if error != playback.error { error = playback.error }
+        if !miniPlayerPresentations.isEmpty { updateAutomaticMiniPlayer() }
         if (playback.player?.decodedFrameCount ?? 0) > 0, let clock = playback.player?.currentTime {
             if webMediaContext?.miniStartupFailure != nil { webMediaContext?.miniStartupFailure = nil }
             webHistoryProgress?.update(elapsed: clock, duration: duration, playing: playback.playing,

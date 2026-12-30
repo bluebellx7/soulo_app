@@ -13,12 +13,13 @@ enum BrowserSwipeDirection: String, CaseIterable, Identifiable {
 }
 
 enum BrowserSwipeAction: String, CaseIterable, Identifiable {
-    case none, closeTab, tabs, newTab, back, forward, reload, home, showToolbar, menu
+    case none, closeTab, tabs, newTab, back, forward, reload, home, showToolbar, menu, restoreTab
     var id: String { rawValue }
     @MainActor var title: String {
         switch self {
         case .none: LanguageManager.shared.localizedString("none")
         case .closeTab: LanguageManager.shared.localizedString("tab_close")
+        case .restoreTab: BrowserToolbarAction.restoreTab.localizedTitle
         case .tabs: LanguageManager.shared.localizedString("browser_tabs")
         case .newTab: LanguageManager.shared.localizedString("tab_new_tab")
         case .back: LanguageManager.shared.localizedString("browser_back")
@@ -33,6 +34,7 @@ enum BrowserSwipeAction: String, CaseIterable, Identifiable {
         switch self {
         case .none: "minus.circle"
         case .closeTab: "xmark.square"
+        case .restoreTab: BrowserToolbarAction.restoreTab.systemImage
         case .tabs: "square.on.square"
         case .newTab: "plus.square"
         case .back: "chevron.left"
@@ -43,7 +45,87 @@ enum BrowserSwipeAction: String, CaseIterable, Identifiable {
         case .menu: "square.grid.2x2"
         }
     }
-    static var menuChoices: [Self] { allCases.filter { $0 != .none && $0 != .menu } }
+    static var pageChoices: [Self] { allCases.filter { $0 != .restoreTab } }
+    static var menuChoices: [Self] { pageChoices.filter { $0 != .none && $0 != .menu } }
+
+    @MainActor var addressTitle: String {
+        switch self {
+        case .tabs: FeatureText.text("browser_all_tabs")
+        case .restoreTab: BrowserToolbarAction.restoreTab.compactTitle
+        case .reload: ToolText.text("browser_pull_refresh")
+        default: title
+        }
+    }
+}
+
+enum AddressSwipeSlot: String, CaseIterable, Identifiable {
+    case left = "addressUpLeft", up = "addressUp", right = "addressUpRight"
+    var id: String { rawValue }
+    var key: String {
+        switch self {
+        case .up: BrowserSwipePreferences.addressUpKey
+        case .left: "browser.addressBarSwipe.upLeft"
+        case .right: "browser.addressBarSwipe.upRight"
+        }
+    }
+    var defaultAction: BrowserSwipeAction {
+        switch self {
+        case .up: BrowserSwipePreferences.defaultAddressUp
+        case .left: .reload
+        case .right: .tabs
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .left: "arrow.turn.up.left"
+        case .up: "arrow.up"
+        case .right: "arrow.turn.up.right"
+        }
+    }
+    var title: String {
+        switch self {
+        case .left: BrowserSwipeDirection.left.title
+        case .up: ToolText.text("gesture_address_bar_swipe_up")
+        case .right: BrowserSwipeDirection.right.title
+        }
+    }
+    func resolve(_ value: String) -> BrowserSwipeAction {
+        BrowserSwipePreferences.addressUpChoices.first { $0.rawValue == value } ?? defaultAction
+    }
+}
+
+/// Only entered after the address bar pan has locked vertically. A turn is
+/// measured from the start of that pan, never from horizontal swipe velocity.
+struct AddressSwipeTrack: Equatable {
+    private(set) var slot: AddressSwipeSlot = .up
+    private(set) var armed = false
+    private(set) var visible = false
+    private var turned = false
+
+    static func commitDistance(viewportHeight: CGFloat) -> CGFloat {
+        min(118, max(72, viewportHeight * 0.18))
+    }
+
+    mutating func update(up: CGFloat, horizontal: CGFloat, viewportHeight: CGFloat, projected: CGFloat? = nil) {
+        let threshold = Self.commitDistance(viewportHeight: viewportHeight)
+        let turn = min(64, threshold * 0.62)
+        guard up >= 16 else { self = Self(); return }
+        visible = true
+        // A smaller return threshold prevents flicker on the boundary.
+        if abs(horizontal) >= turn {
+            slot = horizontal < 0 ? .left : .right
+            turned = true
+        } else if abs(horizontal) < turn * 0.65 {
+            slot = .up
+        }
+        if slot == .up {
+            // A flick can finish a straight swipe, but never turn a retreat
+            // from one of the sides into an accidental tab close.
+            armed = up >= threshold || (!turned && up >= 46 && (projected ?? 0) >= threshold * 1.25)
+        } else {
+            armed = up >= (armed ? 24 : 32)
+        }
+    }
 }
 
 enum BrowserSwipePreferences {
@@ -56,16 +138,13 @@ enum BrowserSwipePreferences {
     static let executionKey = "browser.swipe.execution"
     static let addressUpKey = "browser.addressBarSwipe.up"
     static let defaultAddressUp = BrowserSwipeAction.closeTab
-    static let addressUpChoices: [BrowserSwipeAction] = [.closeTab, .tabs, .none]
+    static let addressUpChoices: [BrowserSwipeAction] = [.closeTab, .reload, .restoreTab, .tabs, .newTab, .back, .forward, .home, .none]
     static let hapticsKey = AppFeedbackPreferences.hapticsKey
     static let soundKey = AppFeedbackPreferences.soundKey
     static let defaultMenu: [BrowserSwipeAction] = [.back, .forward, .tabs, .closeTab, .newTab, .showToolbar]
     static var defaultMenuValue: String { defaultMenu.map(\.rawValue).joined(separator: ",") }
     static func action(for direction: BrowserSwipeDirection, defaults: UserDefaults = .standard) -> BrowserSwipeAction {
         BrowserSwipeAction(rawValue: defaults.string(forKey: direction.storageKey) ?? "") ?? direction.defaultAction
-    }
-    static func addressUpAction(_ value: String) -> BrowserSwipeAction {
-        addressUpChoices.first { $0.rawValue == value } ?? defaultAddressUp
     }
     static func menu(value: String) -> [BrowserSwipeAction] {
         var seen = Set<BrowserSwipeAction>()

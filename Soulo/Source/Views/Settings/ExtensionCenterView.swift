@@ -869,6 +869,8 @@ struct WebExtensionStoreInstallView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var linkText: String
     @State private var allowPrivateBrowsing = true
+    @State private var grantRequestedAccess = true
+    @State private var review: WebExtensionInstallPreview?
     @State private var isInstalling = false
     @State private var installNotice: String?
     @State private var errorMessage: String?
@@ -920,6 +922,8 @@ struct WebExtensionStoreInstallView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
+                        Toggle(ToolText.text("extension_grant_requested"), isOn: $grantRequestedAccess)
+                            .accessibilityIdentifier("extensions.store-allow-requested")
                         Toggle(AppLocalization.string("extension_run_in_private"), isOn: $allowPrivateBrowsing)
                             .accessibilityIdentifier("extensions.store-private-browsing")
                         Text(AppLocalization.string("extension_run_in_private_help"))
@@ -964,6 +968,12 @@ struct WebExtensionStoreInstallView: View {
         }
         .interactiveDismissDisabled(isInstalling)
         .onDisappear { installationTask?.cancel() }
+        .sheet(item: $review) { item in
+            WebExtensionReviewView(preview: item, pinsInstallAction: true, grantOptionalAccess: grantRequestedAccess) { record in
+                installNotice = AppAccessibility.formatted("extension_installed_success_desc", record.name)
+                HapticsManager.success()
+            }
+        }
         .statusNotice($installNotice) { dismiss() }
         .alert(
             LanguageManager.shared.localizedString("extension_install_failed"),
@@ -986,7 +996,21 @@ struct WebExtensionStoreInstallView: View {
         installationTask = Task { @MainActor in
             defer { isInstalling = false; installationTask = nil }
             do {
-                let record = try await WebExtensionStoreInstallService.shared.install(from: source, allowPrivateBrowsing: allowPrivateBrowsing)
+                var preview = try await WebExtensionStoreInstallService.shared.preview(from: source)
+                let service = BrowserExtensionService.shared
+                if Task.isCancelled {
+                    service.discardWebExtensionPreview(preview)
+                    throw CancellationError()
+                }
+                if preview.replacingID == nil {
+                    preview.access.privateBrowsingAllowed = allowPrivateBrowsing && preview.supportsPrivateBrowsing
+                }
+                if !grantRequestedAccess || (preview.offersNewTab && preview.replacingID == nil) {
+                    review = preview
+                    return
+                }
+                defer { service.discardWebExtensionPreview(preview) }
+                let record = try await service.installWebExtension(preview, access: preview.reviewAccess)
                 installNotice = AppAccessibility.formatted("extension_installed_success_desc", record.name)
                 HapticsManager.success()
             } catch {

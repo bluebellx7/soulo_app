@@ -719,6 +719,59 @@ final class DownloadPlaybackTests: XCTestCase {
         _ = try await verifyDownloadedMovie(converted.localURL, expected: 3)
     }
 
+    func testYouTubeFragmentDurationIsCountedOnceAndCannotHideTruncation() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func track(_ name: String, _ ext: String) throws -> URL {
+            let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext,
+                subdirectory: "ReadingFixtures/ExtensionMedia"))
+            var bytes = try Data(contentsOf: fixture)
+            let mdhd = try XCTUnwrap(bytes.range(of: Data("mdhd".utf8))).upperBound
+            XCTAssertEqual(bytes[mdhd], 0)
+            let scale = bytes[mdhd+12..<mdhd+16].reduce(UInt32.zero) { ($0 << 8) | UInt32($1) }
+            let duration = (scale * 8).bigEndian
+            bytes.replaceSubrange(mdhd+16..<mdhd+20, with: withUnsafeBytes(of: duration) { Data($0) })
+            let url = folder.appendingPathComponent(name + "." + ext)
+            try bytes.write(to: url)
+            return url
+        }
+        let video = try track("video", "mp4")
+        let audio = try track("audio", "m4a")
+        let original = try Data(contentsOf: video)
+        let output = folder.appendingPathComponent("saved.mp4")
+        do {
+            try await StreamingMediaDownloadService.shared.muxYouTube(videoURL: video, audioURL: audio,
+                destinationURL: output, duration: 16)
+            XCTFail("Eight seconds of samples plus an eight-second header is not a sixteen-second movie")
+        } catch StreamingMediaDownloadError.missingTrack { }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        try await StreamingMediaDownloadService.shared.muxYouTube(videoURL: video, audioURL: audio,
+            destinationURL: output, duration: 8)
+        XCTAssertEqual(try Data(contentsOf: video), original)
+    }
+
+    func testYouTubeDeviceFragmentsMergeAndDecodeOffline() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["SOULO_QA_FRAGMENT_PAIR"],
+              let expected = environment["SOULO_QA_FRAGMENT_SECONDS"].flatMap(Double.init),
+              expected.isFinite, expected > 0 else { throw XCTSkip("Supply a local pair of video.mp4 and audio.m4a") }
+        let source = URL(fileURLWithPath: path, isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for file in ["video.mp4", "audio.m4a"] {
+            try FileManager.default.copyItem(at: source.appendingPathComponent(file), to: folder.appendingPathComponent(file))
+        }
+        let output = folder.appendingPathComponent("saved.mp4")
+        try await StreamingMediaDownloadService.shared.muxYouTube(videoURL: folder.appendingPathComponent("video.mp4"),
+            audioURL: folder.appendingPathComponent("audio.m4a"), destinationURL: output, duration: expected)
+        let movie = AVURLAsset(url: output)
+        let duration = try await movie.load(.duration)
+        XCTAssertEqual(duration.seconds, expected, accuracy: 0.35)
+        try await StreamingMediaDownloadService.verifyYouTubeMovie(output, duration: expected)
+    }
+
     func testYouTubeRepeatedInitializationAndRetriedFragmentDecodeBeyondFirstPeriod() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -854,14 +907,145 @@ final class DownloadPlaybackTests: XCTestCase {
         }
     }
 
+    func testYouTubeRetryUsesOriginalVideoAndRetainsDownloadBridgeUntilCompletion() async throws {
+        let manager = DownloadManagerService.shared
+        let source = WKWebView()
+        let episode = WebEpisode(title: "Retry test", url: try XCTUnwrap(URL(string:
+            "https://www.youtube.com/watch?v=\(UUID().uuidString)")))
+        let (failed, _) = manager.beginDownload(suggestedFilename: "Retry test.mp4", sourceURL: episode.url,
+            transport: .streaming, originatingPageURL: episode.url, startedInPrivateBrowsing: false)
+        manager.markFailed(id: failed.id, error: StreamingMediaDownloadError.missingTrack)
+        defer {
+            for item in manager.downloads.filter({ $0.sourceURLString == episode.url.absoluteString }) {
+                removeGeneratedDownload(item, manager: manager)
+            }
+        }
+        let wrong = WebEpisodeMediaResolver(episode: episode, sourceView: source)
+        defer { wrong.invalidate() }
+        do {
+            _ = try await wrong.resolveYouTubeRetry { view, _ in
+                view.loadHTMLString("<title>Next</title>", baseURL: URL(string: "https://m.youtube.com/watch?v=another"))
+            }
+            XCTFail("A redirect to another watch page must not replace the original download")
+        } catch StreamingMediaDownloadError.unavailable { }
+        XCTAssertTrue(manager.downloads.contains { $0.id == failed.id && $0.canRetryDownload })
+        wrong.invalidate()
+
+        let resolver = WebEpisodeMediaResolver(episode: episode, sourceView: source)
+        defer { resolver.invalidate() }
+        let video = try encodedFixture("video", "mp4")
+        let audio = try encodedFixture("audio", "m4a")
+        let resource = try await resolver.resolveYouTubeRetry { web, request in
+            XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+            XCTAssertEqual(request.url.flatMap(WebResourceMediaService.youtubeCanonicalURL(for:)), episode.url)
+            web.loadHTMLString("""
+                <script>
+                window.ytInitialPlayerResponse = {
+                  videoDetails: {videoId: new URL(location.href).searchParams.get('v'),lengthSeconds:'8'},
+                  streamingData: {serverAbrStreamingUrl: 'https://fixture.googlevideo.com/?sabr=1', adaptiveFormats: [{}]}
+                };
+                window.__souloSABREngineVersion = 2;
+                window.__souloSABRDownload = async ({downloadID}) => {
+                    const post = data => window.webkit.messageHandlers.souloSABRDownload.postMessage({downloadID, ...data});
+                    await post({type:'started'});
+                    await post({type:'chunk', track:'video',index:0,base64:'\(video)'});
+                    await post({type:'chunk', track:'audio',index:0,base64:'\(audio)'});
+                    return {durationSeconds:8};
+                };
+                </script>
+                """, baseURL: request.url)
+        }
+        XCTAssertNotNil(resolver.webView.window)
+        let saved = try await StreamingMediaDownloadService.shared.downloadYouTubeVideo(
+            resource: resource, preferredFilename: failed.fileName, webView: resolver.webView, retryingID: failed.id)
+        resolver.invalidate()
+        XCTAssertNil(resolver.webView.window)
+        try await StreamingMediaDownloadService.verifyYouTubeMovie(saved, duration: 8)
+        let records = manager.downloads.filter { $0.sourceURLString == episode.url.absoluteString }
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.status, .finished)
+        XCTAssertNotEqual(records.first?.id, failed.id)
+    }
+
+    func testYouTubeRecoveryResetsPartialTracksAndValidatesTheSecondAttemptOnlyOnce() async throws {
+        let manager = DownloadManagerService.shared
+        let service = StreamingMediaDownloadService.shared
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        let previous = scene.keyWindow
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.addScriptMessageHandler(service, contentWorld: .page,
+                                                             name: StreamingMediaDownloadService.messageHandlerName)
+        let web = WKWebView(frame: host.view.bounds, configuration: config)
+        host.view.addSubview(web)
+        let video = try encodedFixture("video", "mp4")
+        let audio = try encodedFixture("audio", "m4a")
+        // Both WebViews serve isolated local fixtures. A stalled transfer keeps
+        // open handles, whereas a missing track is detected after closing them.
+        for (stall, omitRetryAudio) in [(true, false), (false, false), (false, true)] {
+            let page = try XCTUnwrap(URL(string: "https://m.youtube.com/watch?v=\(UUID().uuidString)"))
+            let identity = try XCTUnwrap(WebResourceMediaService.youtubeCanonicalURL(for: page))
+            try await installYouTubeDownloadFixture(in: web, page: page)
+            _ = try await web.callAsyncJavaScript("""
+                window.ytInitialPlayerResponse.videoDetails.lengthSeconds = '2';
+                window.__souloSABRDownload = async ({downloadID}) => {
+                    const post = payload => window.webkit.messageHandlers.souloSABRDownload.postMessage({downloadID, ...payload});
+                    await post({type:'started',videoExpectedBytes:900,audioExpectedBytes:100});
+                    await post({type:'chunk',track:'video',index:0,base64:btoa('x'.repeat(190))});
+                    if (stall) throw new Error('Stream stalled 3 times, aborting');
+                    return {durationSeconds:2};
+                };
+                """, arguments: ["stall": stall], in: nil, contentWorld: .page)
+            let resource = WebMediaResource(kind: .video, url: page, title: "Recovery", posterURL: nil, delivery: .youtubeSABR)
+            defer {
+                for item in manager.downloads.filter({ $0.sourceURLString == identity.absoluteString }) { removeGeneratedDownload(item, manager: manager) }
+            }
+            var attempts = 0
+            do {
+                let file = try await service.downloadYouTubeVideo(resource: resource, preferredFilename: nil, webView: web) { view, url in
+                    attempts += 1
+                    XCTAssertEqual(url, page)
+                    XCTAssertEqual(manager.activeDownload(for: identity)?.receivedBytes, 0)
+                    view.loadHTMLString("""
+                        <script>
+                        (async () => {
+                          const send = payload => window.webkit.messageHandlers.souloYouTubePlaybackDownload.postMessage(payload);
+                          await send({type:'chunk',track:'video',index:0,base64:'\(video)'});
+                          if (!\(omitRetryAudio)) await send({type:'chunk',track:'audio',index:0,base64:'\(audio)'});
+                          await send({type:'complete',duration:2,covered:2});
+                        })();
+                        </script>
+                        """, baseURL: url)
+                }
+                XCTAssertFalse(omitRetryAudio, "A second incomplete transfer must not publish a video")
+                try await StreamingMediaDownloadService.verifyYouTubeMovie(file, duration: 2)
+            } catch StreamingMediaDownloadError.missingTrack {
+                XCTAssertTrue(omitRetryAudio)
+            }
+            XCTAssertEqual(attempts, 1)
+            let records = manager.downloads.filter { $0.sourceURLString == identity.absoluteString }
+            XCTAssertEqual(records.count, 1)
+            let item = try XCTUnwrap(records.first)
+            XCTAssertEqual(item.status, omitRetryAudio ? .failed : .finished)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: item.localPath), !omitRetryAudio)
+        }
+    }
+
+    private func encodedFixture(_ name: String, _ ext: String) throws -> String {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext,
+            subdirectory: "ReadingFixtures/ExtensionMedia"))
+        return try Data(contentsOf: url).base64EncodedString()
+    }
+
     private func installYouTubeDownloadFixture(in web: WKWebView, page: URL) async throws {
         web.loadHTMLString("<title>Streaming fixture</title>", baseURL: page)
         try await waitFor("Fixture page did not load") { web.url == page && !web.isLoading }
-        func encodedFixture(_ name: String, _ ext: String) throws -> String {
-            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext,
-                subdirectory: "ReadingFixtures/ExtensionMedia"))
-            return try Data(contentsOf: url).base64EncodedString()
-        }
         _ = try await web.callAsyncJavaScript(#"""
             window.ytInitialPlayerResponse = {
                 videoDetails: {videoId: new URL(location.href).searchParams.get('v')},
@@ -947,6 +1131,81 @@ final class DownloadPlaybackTests: XCTestCase {
             XCTAssertEqual(audio.count, 1)
             XCTAssertEqual(video.count, 1)
         }
+    }
+
+    func testLiveInstagramPublicVideoFilenameAndPlayback() async throws {
+        let key = "SOULO_QA_INSTAGRAM_PUBLIC_VIDEO"
+        guard let raw = ProcessInfo.processInfo.environment[key], let page = URL(string: raw),
+              page.scheme == "https", page.host == "www.instagram.com",
+              ["p", "reel"].contains(page.pathComponents.dropFirst().first ?? ""),
+              page.pathComponents.count >= 3 else { throw XCTSkip("Opt-in public Instagram video") }
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene), previous = scene.keyWindow
+        let model = WebViewModel()
+        let host = UIHostingController(rootView: WebViewRepresentable(viewModel: model))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.rootViewController = nil; window.isHidden = true; previous?.makeKeyAndVisible() }
+        model.loadURL(page)
+        // The mobile page may present a poster until the viewer chooses
+        // "Continue in browser". Only use controls on this public post.
+        let deadline = ContinuousClock.now + .seconds(30)
+        var requestedWebPage = false, requestedPlayback = false
+        while ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(450))
+            guard let web = model.webView, web.url?.host == page.host,
+                  web.url?.pathComponents.contains(page.pathComponents[2]) == true else { continue }
+            let outcome = try? await web.callAsyncJavaScript(#"""
+                const controls = [...document.querySelectorAll('button,a,[role="button"],[role="link"]')].filter(e => e.offsetWidth);
+                const proceed = controls.find(e => /^(继续使用网页版|继续使用網頁版|在浏览器中继续|continue (?:in|on) browser|continue using (?:the )?(?:web|browser))$/i.test(e.innerText?.trim()));
+                if (proceed && !entered) { proceed.click(); return "continue"; }
+                const v = document.querySelector('video');
+                if (v) {
+                    if (v.paused) { v.muted = true; v.play().catch(() => {}); }
+                    if (v.readyState > 0 && v.videoWidth) return "playing";
+                }
+                const play = controls.find(e => /^(play|播放|play video|播放视频)$/i.test(e.getAttribute('aria-label') || e.innerText?.trim()));
+                if (play && !attempted) { play.click(); return "play"; }
+                return "waiting";
+                """#, arguments: ["entered": requestedWebPage, "attempted": requestedPlayback], in: nil, contentWorld: .page)
+            guard let action = outcome as? String, action != "waiting" else { continue }
+            print("INSTA_QA action=\(action)")
+            if action == "continue" { requestedWebPage = true }
+            if action == "play" { requestedPlayback = true }
+            if action == "playing" { break }
+        }
+        guard let (web, resource, duration) = try await movieDownloadSource(model, inspectOnly: false),
+              web.url?.pathComponents.contains(page.pathComponents[2]) == true else {
+            return XCTFail("No playable media on the requested Instagram post")
+        }
+        let manager = DownloadManagerService.shared
+        let existing = Set(manager.downloads.map(\.id))
+        let identity = WebResourceMediaService.downloadIdentityURL(for: resource, pageURL: web.url)
+        let task = Task {
+            try await WebResourceDownloadService.shared.download(resource, pageURL: web.url, webView: web)
+        }
+        defer { task.cancel() }
+        var initialName: String?
+        for _ in 0..<200 {
+            if let item = manager.activeDownload(for: identity), !existing.contains(item.id) {
+                initialName = item.fileName
+                print("INSTA_QA started format=\(item.localURL.pathExtension) delivery=\(resource.delivery.rawValue)")
+                break
+            }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let file = try await task.value
+        let item = try XCTUnwrap(manager.downloads.first { !existing.contains($0.id) && $0.localURL == file })
+        defer { removeGeneratedDownload(item, manager: manager) }
+        XCTAssertEqual(item.status, .finished)
+        XCTAssertEqual(initialName, item.fileName)
+        XCTAssertNotEqual(file.pathExtension.lowercased(), "dat")
+        web.stopLoading()
+        web.removeFromSuperview()
+        let verified = try await verifyDownloadedMovie(file, expected: duration)
+        let played = try await verifyOfflinePlayback(file, expected: duration, in: host.view)
+        print("INSTA_QA saved format=\(file.pathExtension) bytes=\(item.receivedBytes) \(verified) \(played)")
     }
 
     func testLiveConcurrentYouTubeDownloads() async throws {
@@ -3339,6 +3598,170 @@ final class DownloadPlaybackTests: XCTestCase {
             WebMediaManifestCache.remember([url.absoluteString: other], webView: web)
             let unsupported = await HLSPlaybackBridge.assetIfNeeded(resource: resource, webView: web)
             XCTAssertNil(unsupported)
+        }
+    }
+
+    // The fixture is four seconds of test bars (HEVC) and silence (AAC) in a
+    // transport stream. Some OS versions only report its audio track as playable.
+    func testWebHLSMustOutputVideoWhenOnlyAudioStartsNatively() async throws {
+        let segment = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preview-hevc-aac",
+            withExtension: "ts", subdirectory: "ReadingFixtures"))
+        let playlist = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nclip.ts\n#EXT-X-ENDLIST\n"
+        let server = try DownloadPlaybackHTTPFixture(files: [
+            "/clip.ts": Data(contentsOf: segment), "/index.m3u8": Data(playlist.utf8)
+        ])
+        let root = try await server.start()
+        defer { server.stop() }
+        let url = root.appendingPathComponent("index.m3u8")
+        let resource = WebMediaResource(kind: .video, url: url, title: "Video", posterURL: nil, delivery: .hls)
+        let source = DownloadPlaybackSource(asset: AVURLAsset(url: url), pageURL: root, webView: nil, persistPosition: false)
+        source.webMediaContext = WebMediaPlaybackContext(resource: resource, pageURL: root, sourceWebView: nil, episodeList: nil)
+        let prepared = try await SouloMediaPlaybackSource.prepare(native: source, originalURL: url)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; previous?.makeKeyAndVisible() }
+        let playback = MatroskaPlayback()
+        defer { playback.stop() }
+        playback.attach(try XCTUnwrap(window.rootViewController?.view))
+        playback.open(prepared.url, resourceLease: prepared, originalURL: url)
+        try await waitFor("Audio started but no video reached the surface", attempts: 100) {
+            (playback.player?.decodedFrameCount ?? 0) > 3 && playback.elapsed > 0.25
+        }
+        XCTAssertTrue(playback.hasVideo)
+        XCTAssertGreaterThan(playback.player?.videoSize.width ?? 0, 0)
+        XCTAssertNil(playback.error)
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        preview.start(session: .shared, time: 2.2, duration: 4)
+        for target in [2.2, 0.4, 1.25, 3.1] {
+            preview.move(to: target, duration: 4)
+            // A small move keeps the previous frame visible while the new one decodes.
+            try await waitFor("HEVC seek preview did not finish", attempts: 50) {
+                abs((preview.imageTime ?? -1) - target) < 0.5
+            }
+            XCTAssertNotNil(preview.image)
+            XCTAssertEqual(preview.imageTime ?? -1, target, accuracy: 0.5)
+        }
+    }
+
+    func testScrubLocalHLSArchive() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SOULO_QA_LOCAL_HLS_ZIP"] else {
+            throw XCTSkip("Opt in with a local HLS archive")
+        }
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("ScrubArchive-\(UUID())")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let (file, input) = try await Task.detached {
+            let file = try ArchiveService.extract(URL(fileURLWithPath: path), to: scratch)
+            return (file, try LocalHLSMedia.playlistURL(for: file))
+        }.value
+        let source = DownloadPlaybackSource(asset: AVURLAsset(url: input), pageURL: nil, webView: nil)
+        let prepared = try await SouloMediaPlaybackSource.prepare(native: source, originalURL: file)
+        let playback = MatroskaPlayback()
+        defer { playback.stop() }
+        playback.open(prepared.url, resourceLease: prepared, autoplay: false, originalURL: file)
+        try await waitFor("Offline decoder did not open", attempts: 100) { playback.player?.isSeekable == true }
+        let decoder = try XCTUnwrap(playback.player as? ExtendedPlaybackDecoder)
+        let duration = decoder.duration
+        let start = decoder.currentTime
+        let preview = VideoScrubImages()
+        defer { preview.stop() }
+        let targets = [0.028, 0.30, 0.499, 0.973, 0.118, 0.539].map { duration * $0 }
+        preview.start(session: .shared, time: targets[0], duration: duration)
+        var samples = Set<Data>()
+        for target in targets {
+            let begin = CACurrentMediaTime()
+            preview.move(to: target, duration: duration)
+            try await waitFor("Missing archived frame", attempts: 50) { !preview.isLoading }
+            print("ARCHIVE_FRAME", target, preview.imageTime ?? -1, Int((CACurrentMediaTime() - begin) * 1000))
+            XCTAssertEqual(preview.imageTime ?? -1, target, accuracy: 0.5)
+            let image = try XCTUnwrap(preview.image)
+            let context = try XCTUnwrap(CGContext(data: nil, width: 32, height: 18, bitsPerComponent: 8,
+                bytesPerRow: 32, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 32, height: 18))
+            samples.insert(Data(bytes: try XCTUnwrap(context.data), count: 32 * 18))
+        }
+        XCTAssertGreaterThan(samples.count, 1)
+        for fraction in [0.4, 0.55, 0.61, 0.73, 0.82, 0.9, 0.76, 0.69, 0.58, 0.42] {
+            preview.move(to: duration * fraction, duration: duration)
+            try await Task.sleep(for: .milliseconds(28))
+            XCTAssertFalse(preview.showsLoadingIndicator)
+        }
+        try await waitFor("Rapid scrub did not settle", attempts: 65) {
+            abs((preview.imageTime ?? -1) - duration * 0.42) < 0.5
+        }
+        XCTAssertEqual(decoder.currentTime, start, accuracy: 0.1)
+    }
+
+    func testScrubOfflineHLSBundleAndSavedDownload() async throws {
+        let fixture = try encryptedPackage()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let saved = try writeConversionReference(fixture, at: fixture.root.appendingPathComponent("offline.soulohls"))
+        let bundle = fixture.root.appendingPathComponent("Local video.hls", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        var index = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+        for i in 0..<4 {
+            let segment = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "segment\(i)", withExtension: "ts",
+                                                                   subdirectory: "ReadingFixtures/HLSFragments"))
+            try FileManager.default.copyItem(at: segment, to: bundle.appendingPathComponent(segment.lastPathComponent))
+            index += "#EXTINF:2.022,\n\(segment.lastPathComponent)\n"
+        }
+        try (index + "#EXT-X-ENDLIST\n").write(to: bundle.appendingPathComponent("index.m3u8"), atomically: true, encoding: .utf8)
+        for file in [bundle, saved] {
+            let input = try file == saved ? fixture.package : LocalHLSMedia.playlistURL(for: file)
+            let source = DownloadPlaybackSource(asset: AVURLAsset(url: input), pageURL: nil, webView: nil)
+            let prepared = try await SouloMediaPlaybackSource.prepare(native: source, originalURL: file)
+            let playback = MatroskaPlayback()
+            defer { playback.stop() }
+            playback.open(prepared.url, resourceLease: prepared, autoplay: false, originalURL: file)
+            try await waitFor("Offline decoder did not open", attempts: 50) { playback.player?.isSeekable == true }
+            let decoder = try XCTUnwrap(playback.player as? ExtendedPlaybackDecoder)
+            let session = MediaSession.shared
+            defer { session.stop() }
+            for engine in ["soulo", "system"] {
+                if engine == "system" {
+                    let asset = try await prepared.systemAsset()
+                    let native = DownloadPlaybackSource(asset: asset, pageURL: nil, webView: nil)
+                    native.resourceLease = prepared
+                    session.open(url: file, asset: asset, persistPosition: false, downloadSource: native, autoplay: false)
+                }
+                let start = engine == "soulo" ? decoder.currentTime : session.player.currentTime().seconds
+                let preview = VideoScrubImages()
+                defer { preview.stop() }
+                preview.start(session: session, time: 0.6, duration: 8)
+                var samples = Set<Data>()
+                for target in [0.6, 6.8, 2.7] {
+                    preview.move(to: target, duration: 8)
+                    try await waitFor("Offline preview did not finish", attempts: 45) { !preview.isLoading }
+                    let detail = "\(file.pathExtension) \(engine) at \(target)"
+                    let image = try XCTUnwrap(preview.image, detail)
+                    XCTAssertEqual(preview.imageTime ?? -1, target, accuracy: 0.35, detail)
+                    let context = try XCTUnwrap(CGContext(data: nil, width: 32, height: 18, bitsPerComponent: 8,
+                        bytesPerRow: 32, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+                    context.draw(image, in: CGRect(x: 0, y: 0, width: 32, height: 18))
+                    let pixels = Data(bytes: try XCTUnwrap(context.data), count: 32 * 18)
+                    XCTAssertTrue(pixels.contains { $0 > 50 }, detail)
+                    XCTAssertTrue(samples.insert(pixels).inserted, detail)
+                }
+                // Cross several segments in both directions without stopping.
+                for target in [4.4, 5.3, 6.2, 7.1, 5.8, 4.7, 3.6, 2.3, 1.2, 3.1, 5.6] {
+                    preview.move(to: target, duration: 8)
+                    XCTAssertNotNil(preview.displayImage, "A sweep should not blank the last sample")
+                    XCTAssertFalse(preview.showsLoadingIndicator)
+                    try await Task.sleep(for: .milliseconds(28))
+                    XCTAssertFalse(preview.showsLoadingIndicator)
+                }
+                try await waitFor("Offline scrub failed to settle", attempts: 30) {
+                    abs((preview.imageTime ?? -1) - 5.6) < 0.35
+                }
+                let end = engine == "soulo" ? decoder.currentTime : session.player.currentTime().seconds
+                XCTAssertEqual(end, start, accuracy: 0.1)
+                preview.stop()
+                XCTAssertNil(preview.displayImage)
+            }
         }
     }
 

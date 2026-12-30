@@ -1,4 +1,5 @@
 import AVKit
+import Combine
 import WebKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -172,7 +173,14 @@ struct VideoOrientationErrorAlert: ViewModifier {
                     }
                     if scene.interfaceOrientation == orientation,
                        (sourceWindow.bounds.width > sourceWindow.bounds.height) == orientation.isLandscape {
-                        finishSourceLayout(for: key, id: id)
+                        // UIKit publishes the target bounds before the window has
+                        // stopped rotating. Revealing the browser now can map a
+                        // tap on the toolbar to a different point on screen.
+                        if restorations[key]?.onSourceLayout != nil,
+                           sourceWindow.rootViewController?.transitionCoordinator == nil,
+                           geometryHasSettled(sourceWindow.layer) {
+                            finishSourceLayout(for: key, id: id)
+                        }
                         settled += 1
                         if settled >= 20 { break }
                     } else {
@@ -194,6 +202,12 @@ struct VideoOrientationErrorAlert: ViewModifier {
         }
         restorations[key] = Restoration(id: id, orientation: orientation, awaitingHandoff: handoff, task: task, window: sourceWindow,
                                         controller: sourceController, onSourceLayout: completion)
+    }
+
+    private static func geometryHasSettled(_ layer: CALayer) -> Bool {
+        guard let visible = layer.presentation() else { return true }
+        return visible.bounds == layer.bounds && visible.position == layer.position
+            && CATransform3DEqualToTransform(visible.transform, layer.transform)
     }
 
     private static func finishSourceLayout(for key: ObjectIdentifier, id: UUID) {
@@ -1043,8 +1057,8 @@ enum MiniPlayerDocking {
         // Anchor the compact bar by its center and the bare video by its bottom.
         let minimum = videoHeight > 0 ? videoHeight - originY : 40
         let maximum = max(minimum, height - 100)
-        // Keep an untouched video pinned to the top through metadata and size changes.
-        let initial = videoHeight > 0 ? minimum : height - 140
+        // Start inside the host's safe area. A drag can still reach the screen edge.
+        let initial = videoHeight > 0 ? videoHeight : height - 140
         let resting = min(max(minimum, offset.map { height - 140 + $0 } ?? initial), maximum)
         return min(max(minimum, resting + translation), maximum)
     }
@@ -1072,23 +1086,32 @@ struct MiniVideoLayout {
     let start: CGRect
 
     init(size: CGSize, originY: CGFloat, safeTop: CGFloat, landscape: Bool?,
-         placement: Placement?, offset: CGFloat?) {
+         placement: Placement?, offset: CGFloat?, bottomLimit: CGFloat? = nil, initialTop: CGFloat? = nil) {
         let width = max(0, size.width)
         let height = MiniPlayerDocking.videoHeight(width: width, availableHeight: size.height, landscape: landscape)
-        bounds = CGRect(x: 0, y: -originY, width: width, height: max(0, size.height - 100 + originY))
+        // Project a user placement into the unobstructed area. Hiding a panel
+        // must restore the original size and position without a second drag.
+        let fullHeight = max(0, size.height - 100 + originY)
+        let limit = min(size.height - 100, (bottomLimit ?? .greatestFiniteMagnitude) - originY)
+        let top = bottomLimit == nil ? -originY : min(safeTop, limit - Self.minimumSize.height)
+        bounds = CGRect(x: 0, y: max(-originY, top), width: width, height: max(0, limit - max(-originY, top)))
         self.safeTop = safeTop
         minimum = CGSize(width: min(width, Self.minimumSize.width),
                          height: min(bounds.height, Self.minimumSize.height))
         // Only the first presentation follows the movie. Manual dimensions
         // stay independent, including when the decoder updates its metadata.
-        let w = min(width, max(minimum.width, placement?.size.width ?? width))
-        let h = min(bounds.height, max(minimum.height, placement?.size.height ?? height))
+        let preferredHeight = max(minimum.height, placement?.size.height ?? height)
+        let h = min(bounds.height, preferredHeight)
+        let scale = bottomLimit == nil ? 1 : h / max(1, preferredHeight)
+        let w = min(width, max(minimum.width, (placement?.size.width ?? width) * scale))
         let initial = MiniPlayerDocking.verticalPosition(offset: offset, height: size.height,
             videoHeight: h, originY: originY) - h
-        let x = (placement?.x ?? 0) * (width - w)
+        let contracted = scale < 1 && (placement?.size.width ?? width) >= width
+        let x = (contracted ? 0.5 : (placement?.x ?? 0)) * (width - w)
         let y: CGFloat
-        if let placement { y = placement.y * max(0, bounds.height - h) - originY }
-        else { y = initial }
+        if let placement { y = placement.y * max(0, fullHeight - h) - originY }
+        else if let initialTop, initialTop.isFinite, offset == nil { y = max(safeTop, initialTop - originY) }
+        else { y = offset == nil ? max(safeTop, initial) : initial }
         start = Self.fit(CGRect(x: x, y: y, width: w, height: h), in: bounds, safeTop: safeTop)
     }
 
@@ -1133,12 +1156,14 @@ struct VideoStartupInterval {
     let interval = VideoStartupInterval(seconds: 12)
     let mini: Bool
     let landscape: Bool?
+    let initialMiniTop: CGFloat?
     private let cancelRequest: (Bool) -> Void
     private var timer: Task<Void, Never>?
 
-    init(mini: Bool, landscape: Bool?, cancel: @escaping (Bool) -> Void) {
+    init(mini: Bool, landscape: Bool?, initialMiniTop: CGFloat? = nil, cancel: @escaping (Bool) -> Void) {
         self.mini = mini
         self.landscape = landscape
+        self.initialMiniTop = initialMiniTop
         cancelRequest = cancel
     }
 
@@ -1209,6 +1234,9 @@ private struct PendingVideoWindow: View {
         GeometryReader { geometry in
             let height = request.mini ? MiniPlayerDocking.videoHeight(width: geometry.size.width,
                 availableHeight: geometry.size.height, landscape: request.landscape) : geometry.size.height
+            let origin = geometry.frame(in: .global).minY
+            let top = request.mini ? min(geometry.size.height - height,
+                max(0, (request.initialMiniTop ?? topInset) - origin)) : 0
             ZStack {
                 Color.black
                 VideoStartupStatus(interval: request.interval, checking: true)
@@ -1222,11 +1250,13 @@ private struct PendingVideoWindow: View {
                 .accessibilityIdentifier("media.startup.close")
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.leading, 8 + leadingInset)
-                .padding(.top, 4 + topInset)
+                .padding(.top, 4 + max(0, topInset - top - origin))
             }
             .frame(width: geometry.size.width, height: height)
+            .background { MiniPlayerTouchRegion().allowsHitTesting(false) }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(request.mini ? "media.startup.mini" : "media.startup.fullscreen")
+            .offset(y: top)
         }
         .ignoresSafeArea()
     }
@@ -1685,7 +1715,262 @@ private struct PageFullscreen: View {
     }
 }
 
+/// Targets follow the finger, even if a full-width window is already pinned
+/// against the edge. Keep the visible targets and hit testing in one space.
+struct MiniVideoDropZones {
+    enum Corner: CaseIterable {
+        case topLeft, topRight
+        var closes: Bool { self == .topLeft }
+    }
+
+    let safeFrame: CGRect
+
+    func center(of corner: Corner) -> CGPoint {
+        CGPoint(x: corner == .topLeft ? safeFrame.minX + 42 : safeFrame.maxX - 42,
+                y: safeFrame.minY + 42)
+    }
+
+    func target(at point: CGPoint, translation: CGSize) -> Corner? {
+        // Crossing the drag threshold near a corner is not a drop.
+        guard safeFrame.width >= 200, safeFrame.height >= 200,
+              hypot(translation.width, translation.height) >= 36 else { return nil }
+        let x = min(safeFrame.maxX, max(safeFrame.minX, point.x))
+        let y = min(safeFrame.maxY, max(safeFrame.minY, point.y))
+        guard y < safeFrame.midY else { return nil }
+        let corner: Corner = x < safeFrame.midX ? .topLeft : .topRight
+        let center = center(of: corner)
+        return hypot(x - center.x, y - center.y) <= 60 ? corner : nil
+    }
+}
+
+private struct MiniVideoDropHints: View {
+    let zones: MiniVideoDropZones
+    let origin: CGPoint
+    let selected: MiniVideoDropZones.Corner?
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let left = zones.center(of: .topLeft)
+        let right = zones.center(of: .topRight)
+        // Grow the active label inward without moving either hit target.
+        HStack(spacing: 0) {
+            ForEach(MiniVideoDropZones.Corner.allCases, id: \.self) { corner in
+                if corner == .topRight { Spacer(minLength: 12) }
+                let active = selected == corner
+                let tint: Color = corner.closes ? .red : .blue
+                HStack(spacing: 0) {
+                    if active && !corner.closes { label(for: corner) }
+                    Image(systemName: corner.closes ? "xmark" : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(tint.opacity(active ? 1 : 0.26), in: Circle())
+                    if active && corner.closes { label(for: corner) }
+                }
+                .padding(4)
+                .background(.ultraThinMaterial, in: Capsule())
+                .background(.black.opacity(0.36), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(active ? 0.42 : 0.24), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+                .opacity(selected == nil || active ? 1 : 0.55)
+            }
+        }
+        .frame(width: right.x - left.x + 48)
+        .position(x: zones.safeFrame.midX - origin.x, y: left.y - origin.y)
+        .environment(\.layoutDirection, .leftToRight)
+        .environment(\.colorScheme, .dark)
+        .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.88), value: selected)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func label(for corner: MiniVideoDropZones.Corner) -> some View {
+        Text(ToolText.text(corner.closes ? "close" : "media_fullscreen"))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .environment(\.layoutDirection, layoutDirection)
+            .padding(.horizontal, 12)
+            .transition(.opacity)
+    }
+}
+
+/// A separate, non-key surface keeps the player above sheets and tab transitions.
+/// Limit hit testing to the actual player, including on systems where SwiftUI's
+/// transparent root returns a hit for the entire window.
+final class MiniVideoWindow: UIWindow {
+    weak var playerRegion: UIView?
+    override var canBecomeKey: Bool { false }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if rootViewController?.presentedViewController == nil {
+            guard let region = playerRegion, region.window === self,
+                  region.bounds.contains(region.convert(point, from: self)) else { return nil }
+        }
+        return super.hitTest(point, with: event)
+    }
+}
+
+private struct MiniPlayerTouchRegion: UIViewRepresentable {
+    final class Region: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            (window as? MiniVideoWindow)?.playerRegion = self
+        }
+    }
+    func makeUIView(context: Context) -> Region { Region() }
+    func updateUIView(_ view: Region, context: Context) {}
+}
+
+// Content in the main window and the floating player use different safe
+// areas. Share only visible panel rectangles, converted to the player's window.
+struct MiniVideoObstruction: UIViewRepresentable {
+    final class Marker: UIView {
+        static let visible = NSHashTable<Marker>.weakObjects()
+        static let changed = Notification.Name("Soulo.MiniVideoObstruction")
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { Self.visible.add(self) } else { Self.visible.remove(self) }
+            notify()
+        }
+        override func layoutSubviews() { super.layoutSubviews(); notify() }
+        private var pending = false
+        private func notify() {
+            guard !pending else { return }
+            pending = true
+            DispatchQueue.main.async { [self] in
+                pending = false
+                NotificationCenter.default.post(name: Marker.changed, object: nil)
+            }
+        }
+    }
+    func makeUIView(context: Context) -> Marker { Marker() }
+    func updateUIView(_ view: Marker, context: Context) {}
+}
+
+private struct MiniVideoClearance: UIViewRepresentable {
+    @Binding var bottom: CGFloat?
+    final class Reader: UIView {
+        var setLimit: ((CGFloat?) -> Void)?
+        private var keyboard: CGRect?
+        private var last: CGFloat?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            guard window != nil else { return }
+            center.addObserver(self, selector: #selector(refresh), name: MiniVideoObstruction.Marker.changed, object: nil)
+            for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardWillHideNotification] {
+                center.addObserver(self, selector: #selector(keyboardChanged(_:)), name: name, object: nil)
+            }
+            refresh()
+        }
+        override func layoutSubviews() { super.layoutSubviews(); refresh() }
+        @objc private func keyboardChanged(_ note: Notification) {
+            guard let window, window.windowScene?.activationState == .foregroundActive else { return }
+            if let screen = note.object as? UIScreen, screen !== window.windowScene?.screen { return }
+            keyboard = note.name == UIResponder.keyboardWillHideNotification ? nil :
+                note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            refresh()
+        }
+        @objc private func refresh() {
+            guard let window, let scene = window.windowScene else { return }
+            var limit = window.bounds.maxY
+            if let keyboard {
+                let rect = scene.screen.coordinateSpace.convert(keyboard, to: window)
+                if rect.intersects(window.bounds) { limit = min(limit, rect.minY) }
+            }
+            for item in MiniVideoObstruction.Marker.visible.allObjects {
+                guard let source = item.window, source.windowScene === scene else { continue }
+                let rect = source.convert(item.convert(item.bounds, to: source), to: window)
+                if rect.minY >= 112 && rect.maxY > window.bounds.midY && rect.intersects(window.bounds) {
+                    limit = min(limit, rect.minY)
+                }
+            }
+            // A full-width video must leave a tappable strip outside the sheet.
+            // Give the transport controls priority in short landscape viewports.
+            let gap = min(44, max(10, limit - window.safeAreaInsets.top - 152))
+            let result: CGFloat? = limit < window.bounds.maxY ? max(100, limit - gap) : nil
+            guard last != result else { return }
+            last = result
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil, self.last == result else { return }
+                self.setLimit?(result)
+            }
+        }
+    }
+    func makeUIView(context: Context) -> Reader { Reader() }
+    func updateUIView(_ view: Reader, context: Context) {
+        view.setLimit = { if bottom != $0 { bottom = $0 } }
+    }
+}
+
+struct MiniPlayerWindowAnchor: UIViewRepresentable {
+    let overviewVisible: Bool
+
+    final class Anchor: UIView {
+        var overviewVisible = false
+        private weak var source: UIWindow?
+        private var overlay: MiniVideoWindow?
+        private var observation: AnyCancellable?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            // A full-screen cover may temporarily remove the original view
+            // hierarchy. Keep the same window and the same video layer alive.
+            guard let window else { return }
+            source = window
+            if overlay?.windowScene !== window.windowScene { removeOverlay() }
+            let session = MediaSession.shared
+            observation = session.$url.map { $0 != nil }
+                .combineLatest(session.$pendingWebVideo.map { $0 != nil })
+                .map { $0 || $1 }.removeDuplicates()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.updateOverlay() }
+        }
+
+        private func updateOverlay() {
+            let session = MediaSession.shared
+            guard session.url != nil || session.pendingWebVideo != nil else { removeOverlay(); return }
+            guard overlay == nil, let scene = source?.windowScene else { return }
+            let window = MiniVideoWindow(windowScene: scene)
+            let host = UIHostingController(rootView: MediaMiniPlayer(expandOverPresentation: { [weak self] in
+                self?.expandOverPresentation() ?? false
+            }).appPresentationAppearance())
+            host.view.backgroundColor = .clear
+            window.backgroundColor = .clear
+            window.windowLevel = .normal + 1
+            window.rootViewController = host
+            overlay = window
+            window.isHidden = false
+        }
+
+        private func expandOverPresentation() -> Bool {
+            guard let source, let presenter = VideoOrientation.topController(in: source),
+                  overviewVisible || presenter !== source.rootViewController else { return false }
+            guard !presenter.isBeingDismissed, !presenter.isBeingPresented,
+                  presenter.transitionCoordinator == nil, !(presenter is UIAlertController) else { return true }
+            let page = UIHostingController(rootView: LegacyPlayerPage())
+            page.modalPresentationStyle = .overFullScreen
+            presenter.present(page, animated: false)
+            return true
+        }
+
+        func removeOverlay() {
+            overlay?.isHidden = true
+            overlay?.rootViewController = nil
+            overlay = nil
+        }
+    }
+
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+    func updateUIView(_ anchor: Anchor, context: Context) { anchor.overviewVisible = overviewVisible }
+    static func dismantleUIView(_ anchor: Anchor, coordinator: ()) { anchor.removeOverlay() }
+}
+
 struct MediaMiniPlayer: View {
+    var expandOverPresentation: (() -> Bool)?
     private static let buttonWidth = AppControlMetrics.minimumHitSize
     private static let thumbnailWidth: CGFloat = 48
     private static let spacing: CGFloat = 4
@@ -1702,9 +1987,11 @@ struct MediaMiniPlayer: View {
     @State private var enlarged = false
     @State private var y: CGFloat?
     @State private var seekPreview: Double?
+    @State private var clearance: CGFloat?
     @State private var videoPlacement: MiniVideoLayout.Placement?
     @StateObject private var videoControls = VideoControlsVisibility()
-    @GestureState private var drag = CGSize.zero
+    @GestureState private var windowMotion: DragGesture.Value?
+    private var drag: CGSize { windowMotion?.translation ?? .zero }
     @GestureState private var resizeDrag: CGSize?
 
     // AVPlayer can publish the presentation size after the mini player opens.
@@ -1715,7 +2002,7 @@ struct MediaMiniPlayer: View {
 
     private func expandPlayer() {
         if let page = session.pagePlayer { page.presentFullscreen() }
-        else { session.expanded = true }
+        else if expandOverPresentation?() != true { session.expanded = true }
     }
 
     private var compactVideoWidth: CGFloat {
@@ -1731,12 +2018,16 @@ struct MediaMiniPlayer: View {
                     leadingInset: geometry.safeAreaInsets.leading)
             } else if session.showsMiniPlayer {
                 let showLargerVideo = enlarged && showsVideo && !docked
-                let originY = max(0, geometry.frame(in: .global).minY)
+                let screen = geometry.frame(in: .global)
+                let originY = max(0, screen.minY)
                 let safeTop = max(0, geometry.safeAreaInsets.top - originY)
+                let zones = showsVideo && !docked ? dropZones(in: geometry, safeTop: safeTop) : nil
+                let selected = windowMotion.flatMap { zones?.target(at: $0.location, translation: $0.translation) }
                 let landscape = session.soulo?.videoLandscape
                     ?? (session.soulo == nil && session.hasVideo ? session.videoIsLandscape : session.webMediaContext?.initialVideoLandscape)
                 let layout = MiniVideoLayout(size: geometry.size, originY: originY, safeTop: safeTop,
-                    landscape: landscape, placement: videoPlacement, offset: y)
+                    landscape: landscape, placement: videoPlacement, offset: y, bottomLimit: clearance,
+                    initialTop: session.webMediaContext?.initialMiniTop)
                 let frame = resizeDrag.map { layout.resized(by: $0) } ?? layout.moved(by: drag)
                 let videoHeight = showLargerVideo ? frame.height : 0
                 let compactVideo = showsVideo && videoHeight == 0
@@ -1745,9 +2036,10 @@ struct MediaMiniPlayer: View {
                 let width = docked ? Self.buttonWidth : (videoHeight > 0 ? frame.width : barWidth)
                 let edgeInset: CGFloat = docked || showsVideo ? 0 : 12
                 let center = trailing ? geometry.size.width - width / 2 - edgeInset : width / 2 + edgeInset
-                let barY = MiniPlayerDocking.verticalPosition(offset: y, height: geometry.size.height, translation: drag.height)
+                let barY = min(MiniPlayerDocking.verticalPosition(offset: y, height: geometry.size.height, translation: drag.height),
+                               (clearance ?? .greatestFiniteMagnitude) - originY - Self.rowHeight / 2)
                 let buttonInset = max(0, safeTop - frame.minY)
-                let moveWindow = windowDrag(center: center, size: geometry.size, video: videoHeight > 0 ? layout : nil)
+                let moveWindow = windowDrag(center: center, size: geometry.size, video: videoHeight > 0 ? layout : nil, zones: zones)
                 let radius: CGFloat = videoHeight > 0 ? min(13, max(0, geometry.size.width - width)) : (docked ? 16 : 20)
                 let shape = panelShape(radius: radius, attached: docked || compactVideo)
                 ZStack {
@@ -1760,11 +2052,13 @@ struct MediaMiniPlayer: View {
                     if videoHeight == 0 { dockArrow(moveWindow: moveWindow) }
                 }
                 .background(.regularMaterial, in: shape)
+                .background { MiniPlayerTouchRegion().allowsHitTesting(false) }
                 .clipShape(shape)
                 .accessibilityIdentifier("media.mini-player")
                 .overlay {
                     if videoHeight > 0, videoControls.visible || session.showingPageAd {
-                        windowHandles(layout: layout, width: width, inset: buttonInset, moveWindow: moveWindow)
+                        windowHandles(layout: layout, width: width, inset: buttonInset,
+                            moveWindow: windowDrag(center: center, size: geometry.size, video: layout, zones: zones, fromHandle: true))
                     }
                 }
                 .onCompatibleChange(of: videoHeight > 0 && (resizeDrag != nil || drag != .zero)) { _, active in
@@ -1793,8 +2087,16 @@ struct MediaMiniPlayer: View {
                 .accessibilityAction(named: ToolText.text(docked ? "expand_player" : "dock_player")) {
                     withAnimation(.compatibleSnappy) { docked.toggle() }
                 }
+                .onCompatibleChange(of: selected) { _, target in
+                    if target != nil { HapticsManager.selection() }
+                }
+                if let zones, windowMotion != nil {
+                    MiniVideoDropHints(zones: zones, origin: screen.origin, selected: selected)
+                }
             }
         }
+        .background { MiniVideoClearance(bottom: $clearance).allowsHitTesting(false) }
+        .animation(reduceMotion || windowMotion != nil || resizeDrag != nil ? nil : .easeOut(duration: 0.22), value: clearance)
         .onCompatibleChange(of: session.url) { _, _ in
             videoPlacement = nil
             enlarged = session.webMediaContext?.startsInMiniPlayer == true
@@ -1809,10 +2111,33 @@ struct MediaMiniPlayer: View {
         }
     }
 
-    private func windowDrag(center: CGFloat, size: CGSize, video: MiniVideoLayout?) -> some Gesture {
-        DragGesture(minimumDistance: video == nil ? 12 : 5, coordinateSpace: .global)
-            .updating($drag) { value, state, _ in state = value.translation }
+    private func dropZones(in geometry: GeometryProxy, safeTop: CGFloat) -> MiniVideoDropZones? {
+        // The hosting window can already place the reader below the status bar.
+        // Use the same remaining top inset as the player and its move handle.
+        let frame = geometry.frame(in: .global)
+        let insets = geometry.safeAreaInsets
+        let safe = frame.inset(by: UIEdgeInsets(
+            top: safeTop, left: layoutDirection == .leftToRight ? insets.leading : insets.trailing,
+            bottom: max(insets.bottom, frame.maxY - (clearance ?? frame.maxY)),
+            right: layoutDirection == .leftToRight ? insets.trailing : insets.leading))
+        return safe.width >= 200 && safe.height >= 200 ? MiniVideoDropZones(safeFrame: safe) : nil
+    }
+
+    private func windowDrag(center: CGFloat, size: CGSize, video: MiniVideoLayout?,
+                            zones: MiniVideoDropZones?, fromHandle: Bool = false) -> some Gesture {
+        DragGesture(minimumDistance: video == nil ? 12 : (fromHandle ? 5 : EmbeddedVideoHoldSurface.moveDistance), coordinateSpace: .global)
+            .updating($windowMotion) { value, state, _ in
+                guard resizeDrag == nil, !videoControls.holdingSpeed,
+                      video == nil || fromHandle || !videoControls.speedHoldConsumedTouch else { return }
+                state = value
+            }
             .onEnded { value in
+                guard resizeDrag == nil, !videoControls.holdingSpeed,
+                      video == nil || fromHandle || !videoControls.speedHoldConsumedTouch else { return }
+                if let target = zones?.target(at: value.location, translation: value.translation) {
+                    if target.closes { session.stop() } else { expandPlayer() }
+                    return
+                }
                 if let video {
                     let frame = video.moved(by: value.translation)
                     videoPlacement = video.placement(for: frame)
@@ -1835,8 +2160,14 @@ struct MediaMiniPlayer: View {
 
     private func windowHandles(layout: MiniVideoLayout, width: CGFloat, inset: CGFloat, moveWindow: some Gesture) -> some View {
         let resize = DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .updating($resizeDrag) { value, state, _ in state = value.translation }
-            .onEnded { value in videoPlacement = layout.placement(for: layout.resized(by: value.translation)) }
+            .updating($resizeDrag) { value, state, _ in
+                guard !videoControls.holdingSpeed, windowMotion == nil else { return }
+                state = value.translation
+            }
+            .onEnded { value in
+                guard !videoControls.holdingSpeed, windowMotion == nil else { return }
+                videoPlacement = layout.placement(for: layout.resized(by: value.translation))
+            }
 
         func move(_ x: CGFloat, _ y: CGFloat) {
             videoPlacement = layout.placement(for: layout.moved(by: CGSize(width: x, height: y)))
@@ -1875,6 +2206,7 @@ struct MediaMiniPlayer: View {
             .accessibilityElement()
             .accessibilityLabel(CustomizationText.text("layout_short_page_zoom"))
             .accessibilityValue("\(Int(layout.start.width)) × \(Int(layout.start.height))")
+            .opacity(windowMotion == nil ? 1 : 0)
             .accessibilityIdentifier("media.mini.resize-handle")
             .accessibilityAdjustableAction { direction in
                 let delta: CGFloat = direction == .increment ? 48 : -48
@@ -1949,11 +2281,12 @@ struct MediaMiniPlayer: View {
         .overlay {
             if enlarged && session.showingPageAd {
                 PageAdControls(fullscreen: false, close: session.stop, resize: expandPlayer)
+                    .opacity(windowMotion == nil ? 1 : 0)
                     .padding(.top, buttonInset + 4)
                     .highPriorityGesture(moveWindow)
                     .frame(maxHeight: .infinity, alignment: .top)
             } else if enlarged {
-                EmbeddedVideoControls(visibility: videoControls, elapsed: session.elapsed, duration: session.duration,
+                EmbeddedVideoControls(session: session, visibility: videoControls, elapsed: session.elapsed, duration: session.duration,
                     playing: session.soulo?.showsPlaying ?? session.playing,
                     buffering: session.showsPlaybackWait,
                     startup: session.pagePlayer?.startupInterval,
@@ -1962,6 +2295,9 @@ struct MediaMiniPlayer: View {
                     shrink: toggleVideoSize, close: session.stop, buttonInset: buttonInset, minimal: minimal, moveWindow: moveWindow) {
                         if pip.supported, session.pagePlayer == nil { pictureInPictureButton }
                     }
+                    // Keep the gesture surface mounted while moving the window.
+                    .opacity(windowMotion == nil ? 1 : 0)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: windowMotion != nil)
             } else {
                 Button(action: expandPlayer) {
                     Color.clear.contentShape(Rectangle())

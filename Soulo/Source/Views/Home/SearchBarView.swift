@@ -6,9 +6,9 @@ struct SearchBarView: View {
     var isIncognito: Bool = false
     var isRecording: Bool = false
     var respondsToHomeFocus: Bool = true
-    var searchActionsArrowEdge: Edge = .top
     var usesWallpaperGlass: Bool = false
     var expandedOnPhone = false
+    var onAccessoryFrame: ((CGRect) -> Void)?
     var onSubmit: () -> Void
     var onMicTap: (() -> Void)? = nil
     var onClear: (() -> Void)?
@@ -50,11 +50,6 @@ struct SearchBarView: View {
         return isLight ? Color(hex: "2E2A47").opacity(0.85) : .white.opacity(0.9)
     }
     private var privateIconColor: Color { isLight ? Color(hex: "087F79") : Color(hex: "6BE6D6") }
-    private var menuBackground: UIColor? {
-        guard usesWallpaperGlass else { return nil }
-        return UIColor.secondarySystemGroupedBackground.resolvedColor(with: UITraitCollection(
-            userInterfaceStyle: colorScheme == .dark ? .dark : .light))
-    }
     private var textColor: Color {
         isLight ? Color(hex: "2E2A47") : .white
     }
@@ -91,12 +86,12 @@ struct SearchBarView: View {
                         isIncognito ? "privacy_exit_incognito" : "privacy_enter_incognito"
                     )
                 )
-                .compatiblePopover(isPresented: $showSearchActions, attachmentAnchor: .rect(.bounds), arrowEdge: searchActionsArrowEdge,
-                    usesAppAppearance: !usesWallpaperGlass, backgroundColor: menuBackground) {
+                .padding(.vertical, 11)
+                .compatiblePopover(isPresented: $showSearchActions, arrowEdge: .top, usesAppAppearance: true,
+                                    animatesFromAnchor: true) {
                     searchActionsPanel(onIncognitoTap: onIncognitoTap, onScanTap: onScanTap)
-                        .environment(\.colorScheme, colorScheme)
-                        .compatiblePopoverAdaptation()
                 }
+                .padding(.vertical, -11)
             } else {
                 Image(systemName: isIncognito ? "eye.slash.fill" : "magnifyingglass")
                     .font(.system(size: expandedOnPhone ? 16 : 14, weight: .medium))
@@ -111,6 +106,8 @@ struct SearchBarView: View {
                 fontSize: expandedOnPhone ? 17 : 15,
                 textColor: UIColor(textColor),
                 placeholderColor: UIColor(placeholderColor),
+                accessoryAppearance: isLight ? .light : .dark,
+                onAccessoryFrame: onAccessoryFrame,
                 focusRequest: focusRequest,
                 wantsFocus: isFocused,
                 onFocusChanged: { isFocused = $0 },

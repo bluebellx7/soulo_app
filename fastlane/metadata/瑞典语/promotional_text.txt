@@ -1,1 +1,1 @@
-Läser du med mobildata? Blockera bilder med ett tryck och välj vad som händer när du drar nedåt högst upp på sidan.
+Infoga https, www eller com med ett tryck. När du redigerar en lång webbadress kan du flytta markören med reglaget ovanför tangentbordet.

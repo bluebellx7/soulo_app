@@ -1,2 +1,3 @@
-• Risolto un problema che a volte impediva di aprire il menu Altro dopo aver chiuso la modalità a schermo intero di un video.
-• Nelle pagine iniziali personalizzate la barra di ricerca si sposta più fluidamente sopra la tastiera.
+• Il campo di ricerca ora offre scorciatoie per gli indirizzi web, un comando per spostare il cursore e un pulsante per nascondere la tastiera.
+• Trascina la barra del video e rilascia per passare al punto scelto. Scorri verso l’alto per annullare.
+• Migliorata la compatibilità con alcune estensioni del browser.
